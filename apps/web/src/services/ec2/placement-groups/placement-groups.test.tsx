@@ -15,6 +15,7 @@ const partitionGroup: PlacementGroupSummary = {
   strategy: 'partition',
   partitionCount: 3,
   spreadLevel: null,
+  parentGroupId: null,
   state: 'available',
   groupArn: 'arn:aws:ec2:us-east-1:000000000000:placement-group/hpc',
   tags: [{ key: 'team', value: 'research' }],
@@ -86,6 +87,45 @@ describe('Placement groups', () => {
     expect(await screen.findByText('Successfully created placement group hpc')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([
       { groupName: 'hpc', strategy: 'partition', partitionCount: 5, tags: [] },
+    ]);
+  });
+
+  it('should create a cluster group under a precision time group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const precisionGroup: PlacementGroupSummary = {
+      ...partitionGroup,
+      groupName: 'clocks',
+      groupId: 'pg-0000000000000000b',
+      strategy: 'precision-time',
+      partitionCount: null,
+    };
+    const fetchMock = mockApi({
+      [API]: { body: { placementGroups: [partitionGroup, precisionGroup] } },
+      [`POST ${API}`]: {
+        status: 201,
+        body: { placementGroup: { groupName: 'web', groupId: 'pg-0000000000000000c' } },
+      },
+    });
+    renderApp(ec2Paths.createPlacementGroup);
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'web');
+    await user.click(screen.getByRole('radio', { name: 'Cluster' }));
+    await user.click(screen.getByRole('button', { name: /Parent placement group/ }));
+    expect(screen.queryByRole('option', { name: /hpc/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: /clocks/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create group' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created placement group web')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([
+      {
+        groupName: 'web',
+        strategy: 'cluster',
+        parentGroupId: precisionGroup.groupId,
+        tags: [],
+      },
     ]);
   });
 

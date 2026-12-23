@@ -7,6 +7,7 @@ import { createPlacementGroupsService } from './placement-groups-service.js';
 
 const MAX_NAME_LENGTH = 255;
 const ASCII_PATTERN = /^[\x20-\x7e]+$/;
+const GROUP_ID_PATTERN = /^pg-[0-9a-f]+$/;
 // EC2 allows 1 to 7 partitions per placement group
 const MIN_PARTITIONS = 1;
 const MAX_PARTITIONS = 7;
@@ -17,9 +18,10 @@ const groupParam = z.object({ groupName: groupNameSchema });
 
 const createSchema = z.object({
   groupName: groupNameSchema,
-  strategy: z.enum(['cluster', 'spread', 'partition']),
+  strategy: z.enum(['cluster', 'spread', 'partition', 'precision-time']),
   spreadLevel: z.enum(['rack']).optional(),
   partitionCount: z.number().int().min(MIN_PARTITIONS).max(MAX_PARTITIONS).optional(),
+  parentGroupId: z.string().regex(GROUP_ID_PATTERN).optional(),
   tags: tagListSchema,
 });
 

@@ -182,6 +182,11 @@ export function PlacementGroupListPage() {
             cell: (group) => formatValue(group.spreadLevel),
           },
           {
+            id: 'parentGroupId',
+            header: 'Parent group ID',
+            cell: (group) => formatValue(group.parentGroupId),
+          },
+          {
             id: 'state',
             header: 'State',
             cell: (group) =>

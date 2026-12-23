@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
 import { createPlacementGroupsRoutes } from './routes.js';
 
+const PARENT_GROUP_ID = 'pg-0000000000000000c';
+
 const ec2Mock = mockClient(EC2Client);
 const routes = createPlacementGroupsRoutes(createTestContext());
 
@@ -45,11 +47,37 @@ describe('EC2 placement groups routes', () => {
           strategy: 'partition',
           partitionCount: 3,
           spreadLevel: null,
+          parentGroupId: null,
           state: 'available',
           groupArn: 'arn:aws:ec2:us-east-1:000000000000:placement-group/hpc',
           tags: [],
         },
       ],
+    });
+  });
+
+  it.each([
+    ['cluster', { ParentGroupId: PARENT_GROUP_ID }],
+    ['precision-time', {}],
+  ])('should send the parent group for the strategy "%s": %o', async (strategy, expected) => {
+    // Arrange
+    ec2Mock.on(CreatePlacementGroupCommand).resolves({
+      PlacementGroup: { GroupName: 'web', GroupId: 'pg-0000000000000000b' },
+    });
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      groupName: 'web',
+      strategy,
+      parentGroupId: PARENT_GROUP_ID,
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(ec2Mock.commandCalls(CreatePlacementGroupCommand)[0]?.args[0].input).toEqual({
+      GroupName: 'web',
+      Strategy: strategy,
+      ...expected,
     });
   });
 

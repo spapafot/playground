@@ -8,7 +8,7 @@ import {
 import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 import { toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
-export type PlacementStrategy = 'cluster' | 'spread' | 'partition';
+export type PlacementStrategy = 'cluster' | 'spread' | 'partition' | 'precision-time';
 
 export interface PlacementGroupSummary {
   groupName: string;
@@ -16,6 +16,8 @@ export interface PlacementGroupSummary {
   strategy: string | null;
   partitionCount: number | null;
   spreadLevel: string | null;
+  /** The precision time group whose hardware a cluster group uses. */
+  parentGroupId: string | null;
   state: string | null;
   groupArn: string | null;
   tags: Ec2Tag[];
@@ -28,6 +30,8 @@ export interface CreatePlacementGroupInput {
   spreadLevel?: 'rack';
   /** Partition only, 1 to 7. */
   partitionCount?: number;
+  /** Cluster only: the ID of a precision time group. */
+  parentGroupId?: string;
   tags: Ec2Tag[];
 }
 
@@ -38,6 +42,7 @@ export function toPlacementGroupSummary(group: PlacementGroup): PlacementGroupSu
     strategy: group.Strategy ?? null,
     partitionCount: group.PartitionCount ?? null,
     spreadLevel: group.SpreadLevel ?? null,
+    parentGroupId: group.ParentGroupId ?? null,
     state: group.State ?? null,
     groupArn: group.GroupArn ?? null,
     tags: toTags(group.Tags),
@@ -60,6 +65,7 @@ export function createPlacementGroupsService(getClient: () => EC2Client) {
         Strategy: input.strategy,
         SpreadLevel: input.strategy === 'spread' ? input.spreadLevel : undefined,
         PartitionCount: input.strategy === 'partition' ? input.partitionCount : undefined,
+        ParentGroupId: input.strategy === 'cluster' ? input.parentGroupId : undefined,
         TagSpecifications: toTagSpecifications('placement-group', input.tags),
       }),
     );

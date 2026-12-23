@@ -76,6 +76,33 @@ describeLive('EC2 placement groups against the emulator', () => {
     expect(groups.get(names.partition)).toMatchObject({ strategy: 'partition', partitionCount: 3 });
   });
 
+  it('should keep a precision time group while a cluster group names it as its parent', async () => {
+    // Arrange
+    const parentName = uniqueName(`${NAME_PREFIX}-precision`);
+    const childName = uniqueName(`${NAME_PREFIX}-child`);
+    // The child comes first, so the clean-up can delete both
+    [childName, parentName].forEach((name) => createdNames.add(name));
+
+    // Act
+    const parent = await send('', 'POST', { groupName: parentName, strategy: 'precision-time' });
+    const { placementGroup } = (await parent.json()) as { placementGroup: { groupId: string } };
+    const child = await send('', 'POST', {
+      groupName: childName,
+      strategy: 'cluster',
+      parentGroupId: placementGroup.groupId,
+    });
+    const deletedWhileUsed = await send(`/${parentName}`, 'DELETE');
+
+    // Assert
+    expect([parent.status, child.status]).toEqual([HTTP_CREATED, HTTP_CREATED]);
+    const groups = new Map((await listGroups()).map((group) => [group.groupName, group]));
+    expect(groups.get(parentName)).toMatchObject({ strategy: 'precision-time' });
+    expect(groups.get(childName)).toMatchObject({ parentGroupId: placementGroup.groupId });
+    expect(await deletedWhileUsed.json()).toMatchObject({
+      error: { code: 'InvalidPlacementGroup.InUse' },
+    });
+  });
+
   it('should refuse a duplicate name with 409, delete the group, then answer 404', async () => {
     // Arrange
     const groupName = uniqueName(NAME_PREFIX);

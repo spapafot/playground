@@ -14,8 +14,9 @@ import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
+import { lookupStatusProps } from '../components/network-select-status';
 import { ec2Paths } from '../ec2-paths';
-import { useCreatePlacementGroup } from './placement-groups-queries';
+import { useCreatePlacementGroup, usePlacementGroups } from './placement-groups-queries';
 import type { PlacementStrategy } from './placement-group-types';
 
 const MAX_NAME_LENGTH = 255;
@@ -32,6 +33,8 @@ const PARTITION_OPTIONS: SelectProps.Option[] = Array.from(
 );
 
 const SPREAD_LEVEL_OPTIONS: SelectProps.Option[] = [{ value: 'rack', label: 'Rack' }];
+
+const NO_PARENT_OPTION: SelectProps.Option = { value: '', label: 'None' };
 
 const STRATEGIES = [
   {
@@ -52,6 +55,12 @@ const STRATEGIES = [
     description:
       'Spreads instances across logical partitions so that groups in one partition do not share hardware with groups in different partitions.',
   },
+  {
+    value: 'precision-time',
+    label: 'Precision Time',
+    description:
+      'Places instances on supported hardware with direct access to high-precision time sources in AWS infrastructure.',
+  },
 ];
 
 function validateName(name: string): string | undefined {
@@ -70,8 +79,20 @@ export function CreatePlacementGroupPage() {
   const [groupName, setGroupName] = useState('');
   const [strategy, setStrategy] = useState<PlacementStrategy | null>(null);
   const [partitionCount, setPartitionCount] = useState(DEFAULT_PARTITIONS);
+  const [parentGroupId, setParentGroupId] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const groups = usePlacementGroups();
+  const parentOptions: SelectProps.Option[] = [
+    NO_PARENT_OPTION,
+    ...(groups.data ?? [])
+      .filter((group) => group.strategy === 'precision-time')
+      .map((group) => ({
+        value: group.groupId,
+        label: group.groupName,
+        description: group.groupId,
+      })),
+  ];
   const nameError = validateName(groupName);
   const strategyError = strategy ? undefined : 'Choose a placement strategy.';
   const tagErrors = validateTags(tags);
@@ -87,6 +108,7 @@ export function CreatePlacementGroupPage() {
         strategy,
         spreadLevel: strategy === 'spread' ? 'rack' : undefined,
         partitionCount: strategy === 'partition' ? partitionCount : undefined,
+        parentGroupId: strategy === 'cluster' && parentGroupId ? parentGroupId : undefined,
         tags: tags.map((tag) => ({ key: tag.key.trim(), value: tag.value })),
       },
       {
@@ -141,6 +163,28 @@ export function CreatePlacementGroupPage() {
                   onChange={({ detail }) => setStrategy(detail.value as PlacementStrategy)}
                 />
               </FormField>
+              {strategy === 'cluster' && (
+                <FormField
+                  label={
+                    <>
+                      Parent placement group - <i>optional</i>
+                    </>
+                  }
+                  description="A precision time placement group, so that the instances launch on precision time capable hardware."
+                  controlId="placement-group-parent"
+                >
+                  <Select
+                    controlId="placement-group-parent"
+                    options={parentOptions}
+                    selectedOption={
+                      parentOptions.find((option) => option.value === parentGroupId) ??
+                      NO_PARENT_OPTION
+                    }
+                    onChange={({ detail }) => setParentGroupId(detail.selectedOption.value ?? '')}
+                    {...lookupStatusProps(groups, 'Loading placement groups')}
+                  />
+                </FormField>
+              )}
               {strategy === 'spread' && (
                 <FormField label="Spread level" controlId="placement-group-spread-level">
                   <Select

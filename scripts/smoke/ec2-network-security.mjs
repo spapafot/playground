@@ -304,6 +304,7 @@ async function placementGroups(page) {
     heading(page, 'Create placement group'),
   );
   await page.getByLabel('Name').fill(placementGroupName);
+  await page.getByRole('radio', { name: 'Precision Time' }).waitFor();
   await page.getByRole('radio', { name: /^Partition/ }).check();
   await chooseOption(page, /Number of partitions/, '3');
   await screenshot(page, 'create-placement-group');
