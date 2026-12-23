@@ -5,7 +5,7 @@ export type EndChoice = 'unlimited' | 'limited';
 
 export const END_ITEMS: RadioGroupProps.RadioButtonDefinition[] = [
   { value: 'unlimited', label: 'Manually', description: 'Until you cancel it.' },
-  { value: 'limited', label: 'At a specific time' },
+  { value: 'limited', label: 'Specific time' },
 ];
 
 export const ELIGIBILITY_ITEMS: RadioGroupProps.RadioButtonDefinition[] = [

@@ -91,7 +91,7 @@ describe('Capacity Reservations', () => {
       await user.click(screen.getByRole('button', { name: 'Actions' }));
 
       // Assert
-      for (const name of ['Modify Capacity Reservation', 'Cancel Capacity Reservation']) {
+      for (const name of ['Edit', 'Cancel reservation']) {
         expect(await screen.findByRole('menuitem', { name })).toHaveAttribute(
           'aria-disabled',
           'true',
@@ -113,7 +113,7 @@ describe('Capacity Reservations', () => {
         [`PATCH ${DETAIL_API}`]: { status: 204 },
       });
       renderApp(capacityReservationPaths.list);
-      await openListAction(user, 'Modify Capacity Reservation');
+      await openListAction(user, 'Edit');
       const dialog = within(await screen.findByRole('dialog'));
       expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
 
@@ -139,7 +139,7 @@ describe('Capacity Reservations', () => {
         [`PATCH ${DETAIL_API}`]: { status: 204 },
       });
       renderApp(capacityReservationPaths.list);
-      await openListAction(user, 'Modify Capacity Reservation');
+      await openListAction(user, 'Edit');
       const dialog = within(await screen.findByRole('dialog'));
 
       // Act
@@ -161,7 +161,7 @@ describe('Capacity Reservations', () => {
         },
       });
       renderApp(capacityReservationPaths.list);
-      await openListAction(user, 'Modify Capacity Reservation');
+      await openListAction(user, 'Edit');
       const dialog = within(await screen.findByRole('dialog'));
 
       // Act
@@ -181,7 +181,7 @@ describe('Capacity Reservations', () => {
         [`PATCH ${DETAIL_API}`]: { status: 400, body: errorBody('IncorrectState', 'Not now.') },
       });
       renderApp(capacityReservationPaths.list);
-      await openListAction(user, 'Modify Capacity Reservation');
+      await openListAction(user, 'Edit');
       const dialog = within(await screen.findByRole('dialog'));
 
       // Act
@@ -204,7 +204,7 @@ describe('Capacity Reservations', () => {
       },
     });
     renderApp(capacityReservationPaths.list);
-    await openListAction(user, 'Split Capacity Reservation');
+    await openListAction(user, 'Split');
     const dialog = within(await screen.findByRole('dialog'));
 
     // Act
@@ -245,7 +245,7 @@ describe('Capacity Reservations', () => {
       [`POST ${DETAIL_API}/move`]: { status: 204 },
     });
     renderApp(capacityReservationPaths.list);
-    await openListAction(user, 'Move capacity');
+    await openListAction(user, 'Move');
     const dialog = within(await screen.findByRole('dialog'));
 
     // Act
@@ -314,11 +314,11 @@ describe('Capacity Reservations', () => {
         }),
       });
       renderApp(capacityReservationPaths.list);
-      await openListAction(user, 'Cancel Capacity Reservation');
+      await openListAction(user, 'Cancel reservation');
       const dialog = within(await screen.findByRole('dialog'));
 
       // Act
-      await user.click(dialog.getByRole('button', { name: 'Cancel Capacity Reservation' }));
+      await user.click(dialog.getByRole('button', { name: 'Cancel reservation' }));
 
       // Assert
       expect(
@@ -356,9 +356,9 @@ describe('Capacity Reservations', () => {
         [`POST ${DETAIL_API}/cancel`]: { status: 204 },
       });
       renderApp(capacityReservationPaths.list);
-      await openListAction(user, 'Cancel Capacity Reservation');
+      await openListAction(user, 'Cancel reservation');
       const dialog = within(await screen.findByRole('dialog'));
-      const confirm = dialog.getByRole('button', { name: 'Cancel Capacity Reservation' });
+      const confirm = dialog.getByRole('button', { name: 'Cancel reservation' });
       expect(confirm).toBeDisabled();
 
       // Act

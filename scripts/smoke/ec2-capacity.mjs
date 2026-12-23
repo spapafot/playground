@@ -105,13 +105,13 @@ async function walkReservations({ page, log, openPage, screenshot, expectText, c
   const [{ capacityReservationId: id }] = await findReservations();
   const act = async (action) => {
     await page.getByRole('button', { name: 'Actions' }).click();
-    await page.getByRole('menuitem', { name: action }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
     return page.getByRole('dialog');
   };
 
   log('Split two instances into a new reservation');
   await page.getByRole('radio', { name: `Select ${id}` }).check();
-  const split = await act('Split Capacity Reservation');
+  const split = await act('Split');
   await split.getByLabel('Quantity to split').fill('2');
   await split.getByRole('button', { name: 'Add new tag' }).click();
   await split.getByRole('textbox', { name: 'Key' }).fill('Name');
@@ -123,13 +123,13 @@ async function walkReservations({ page, log, openPage, screenshot, expectText, c
   log('Move capacity to the new reservation, then change the source');
   await openPage(`${RESERVATIONS_PATH}/${id}`);
   await expectText('0 of 1 instances');
-  const modify = await act('Modify Capacity Reservation');
+  const modify = await act('Edit');
   await modify.getByLabel('Total capacity').fill('4');
   await modify.getByRole('radio', { name: 'Targeted' }).check();
   await screenshot('modify');
   await modify.getByRole('button', { name: 'Save' }).click();
   await expectText('0 of 4 instances');
-  const move = await act('Move capacity');
+  const move = await act('Move');
   await move.getByRole('button', { name: /Destination Capacity Reservation/ }).click();
   await page.getByRole('option', { name: new RegExp(names.split) }).click();
   await move.getByRole('button', { name: 'Move', exact: true }).click();
@@ -149,8 +149,8 @@ async function walkReservations({ page, log, openPage, screenshot, expectText, c
   await expectText('0 of 3 instances');
 
   log('Cancel the reservation');
-  const cancel = await act('Cancel Capacity Reservation');
-  await cancel.getByRole('button', { name: 'Cancel Capacity Reservation' }).click();
+  const cancel = await act('Cancel reservation');
+  await cancel.getByRole('button', { name: 'Cancel reservation' }).click();
   await expectText(/Successfully cancelled Capacity Reservation/);
   await page.getByText('Cancelled', { exact: true }).waitFor();
 }

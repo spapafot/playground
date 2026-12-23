@@ -53,11 +53,21 @@ export function useReservationActions(reservation: CapacityReservationSummary | 
 
   return {
     items: [
-      { id: 'modify', text: 'Modify Capacity Reservation', disabled: !allowed?.canModify },
-      { id: 'split', text: 'Split Capacity Reservation', disabled: !allowed?.canSplit },
-      { id: 'move', text: 'Move capacity', disabled: !allowed?.canMove },
-      { id: 'interruptible', text: 'Manage interruptible capacity', disabled: !allowed?.canLend },
-      { id: 'cancel', text: 'Cancel Capacity Reservation', disabled: !allowed?.canCancel },
+      { id: 'modify', text: 'Edit', disabled: !allowed?.canModify },
+      {
+        id: 'capacity',
+        text: 'Manage capacity',
+        items: [
+          { id: 'split', text: 'Split', disabled: !allowed?.canSplit },
+          { id: 'move', text: 'Move', disabled: !allowed?.canMove },
+          {
+            id: 'interruptible',
+            text: 'Manage interruptible capacity',
+            disabled: !allowed?.canLend,
+          },
+        ],
+      },
+      { id: 'cancel', text: 'Cancel reservation', disabled: !allowed?.canCancel },
       { id: 'tags', text: 'Manage tags', disabled: !reservation },
     ],
     open: (action) => {

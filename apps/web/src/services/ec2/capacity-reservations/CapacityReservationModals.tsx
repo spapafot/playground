@@ -46,7 +46,7 @@ interface ReservationModalProps {
   onDismiss: () => void;
 }
 
-/** "Modify Capacity Reservation"; only what changed is sent. */
+/** "Edit" of a Capacity Reservation; only what changed is sent. */
 export function ModifyCapacityReservationModal({ reservation, onDismiss }: ReservationModalProps) {
   const { notify } = useNotifications();
   const { capacityReservationId: id, totalInstanceCount: total } = reservation;
@@ -93,7 +93,7 @@ export function ModifyCapacityReservationModal({ reservation, onDismiss }: Reser
 
   return (
     <ActionModal
-      header="Modify Capacity Reservation"
+      header="Edit Capacity Reservation"
       confirmLabel="Save"
       loading={change.isPending}
       error={change.error}
@@ -368,7 +368,7 @@ export function InterruptibleCapacityModal({ reservation, onDismiss }: Reservati
 }
 
 /**
- * "Cancel Capacity Reservation". Inside the commitment of a future-dated reservation EC2 asks
+ * "Cancel reservation". Inside the commitment of a future-dated reservation EC2 asks
  * for a quote first, which says what is still charged.
  */
 export function CancelCapacityReservationModal({ reservation, onDismiss }: ReservationModalProps) {
@@ -395,8 +395,8 @@ export function CancelCapacityReservationModal({ reservation, onDismiss }: Reser
 
   return (
     <ActionModal
-      header="Cancel Capacity Reservation"
-      confirmLabel="Cancel Capacity Reservation"
+      header="Cancel reservation"
+      confirmLabel="Cancel reservation"
       dismissLabel="Keep"
       loading={cancel.isPending}
       confirmDisabled={needsQuote && !quote.data}
