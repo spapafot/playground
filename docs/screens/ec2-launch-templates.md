@@ -73,21 +73,22 @@ Playground keeps that grid with the widgets it can fill: left 8 columns with Res
 - Text: `You are using the following Amazon EC2 resources in the US East (N. Virginia) Region:` (captured with another Region).
 - Counters in a 3-column grid without gutters, each a link around a box with a 1px `#eaeded` border, 2px radius and 8px padding: the underlined label on the left, the count floated right (not underlined). The console uses its secondary link variant, which its theme underlines; Playground's underlined variant is the primary one. In the captured order:
 
-  | Label                 | Link (Playground)              | Count                                                             |
-  | --------------------- | ------------------------------ | ----------------------------------------------------------------- |
-  | `Instances (running)` | `/ec2/instances?state=running` | instances in state `running`                                      |
-  | `Auto Scaling Groups` | `/ec2/auto-scaling-groups`     | DescribeAutoScalingGroups                                         |
-  | `Elastic IPs`         | `/ec2/elastic-ips`             | DescribeAddresses                                                 |
-  | `Instances`           | `/ec2/instances`               | instances that are not terminated                                 |
-  | `Key pairs`           | `/ec2/key-pairs`               | DescribeKeyPairs                                                  |
-  | `Load balancers`      | `/ec2/load-balancers`          | ELBv2 (application, network, gateway) plus Classic Load Balancers |
-  | `Placement groups`    | `/ec2/placement-groups`        | DescribePlacementGroups, without `deleted` groups                 |
-  | `Security groups`     | `/ec2/security-groups`         | DescribeSecurityGroups                                            |
-  | `Snapshots`           | `/ec2/snapshots`               | DescribeSnapshots owned by self                                   |
-  | `Volumes`             | `/ec2/volumes`                 | DescribeVolumes                                                   |
+  | Label                   | Link (Playground)              | Count                                                             |
+  | ----------------------- | ------------------------------ | ----------------------------------------------------------------- |
+  | `Instances (running)`   | `/ec2/instances?state=running` | instances in state `running`                                      |
+  | `Auto Scaling Groups`   | `/ec2/auto-scaling-groups`     | DescribeAutoScalingGroups                                         |
+  | `Capacity Reservations` | `/ec2/capacity-reservations`   | DescribeCapacityReservations, without those that ended            |
+  | `Dedicated Hosts`       | `/ec2/dedicated-hosts`         | DescribeHosts, without released hosts                             |
+  | `Elastic IPs`           | `/ec2/elastic-ips`             | DescribeAddresses                                                 |
+  | `Instances`             | `/ec2/instances`               | instances that are not terminated                                 |
+  | `Key pairs`             | `/ec2/key-pairs`               | DescribeKeyPairs                                                  |
+  | `Load balancers`        | `/ec2/load-balancers`          | ELBv2 (application, network, gateway) plus Classic Load Balancers |
+  | `Placement groups`      | `/ec2/placement-groups`        | DescribePlacementGroups, without `deleted` groups                 |
+  | `Security groups`       | `/ec2/security-groups`         | DescribeSecurityGroups                                            |
+  | `Snapshots`             | `/ec2/snapshots`               | DescribeSnapshots owned by self                                   |
+  | `Volumes`               | `/ec2/volumes`                 | DescribeVolumes                                                   |
 
 - The console links `Instances (running)` to the Instances list filtered by `instanceState=running`. Playground's list presets its property filter from query parameters named like its filtering properties, so the link is `/ec2/instances?state=running` and opens with the token "Instance state = running" (see `ec2-instances.md`).
-- Left out: `Capacity Reservations` and `Dedicated Hosts` (not built in Playground).
 - Loading (convention): a small spinner in place of each count. Error (convention): a red alert with the emulator's message and "Retry" instead of the counters.
 
 ### Launch instance

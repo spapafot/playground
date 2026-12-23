@@ -1,6 +1,7 @@
 // Browser smoke test for EC2 capacity: On-Demand Capacity Reservations (create, modify, split,
-// move, lend, cancel), an instance that runs in one, and the search for Capacity Blocks. It buys
-// no block, because a purchase cannot be undone. Needs the API, the web dev server and the
+// move, lend, cancel), an instance that runs in one, the search for Capacity Blocks, and a
+// Dedicated Host (allocate, modify, release). It buys no block, because a purchase cannot be
+// undone. Needs the API, the web dev server and the
 // emulator running, and removes everything it made.
 // Usage: node scripts/smoke/ec2-capacity.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -8,6 +9,7 @@
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const RESERVATIONS_PATH = '/ec2/capacity-reservations';
+const HOSTS_PATH = '/ec2/dedicated-hosts';
 const POLL_MS = 500;
 const POLL_ATTEMPTS = 40;
 const suffix = uniqueSuffix();
@@ -16,12 +18,18 @@ const names = {
   split: `lc-ec2-capacity-split-${suffix}`,
   launch: `lc-ec2-capacity-launch-${suffix}`,
   instance: `lc-ec2-capacity-instance-${suffix}`,
+  host: `lc-ec2-capacity-host-${suffix}`,
 };
 
 async function findReservations() {
   const response = await api('GET', RESERVATIONS_PATH);
   const { capacityReservations } = await response.json();
   return capacityReservations.filter((item) => Object.values(names).includes(item.name));
+}
+
+async function findHosts() {
+  const { dedicatedHosts } = await (await api('GET', HOSTS_PATH)).json();
+  return dedicatedHosts.filter((host) => host.name === names.host && host.state === 'available');
 }
 
 /** The list of instance types is virtual, so the option exists only after a search. */
@@ -57,6 +65,8 @@ async function walkReservations({ page, log, openPage, screenshot, expectText, c
   await screenshot('create-reservation');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expectText(/Successfully created Capacity Reservation cr-/);
+  // Cancelled reservations of earlier runs stay listed, so the new one can be on a later page
+  await page.getByRole('searchbox').fill(names.reservation);
   await expectText(names.reservation);
   await screenshot('reservations');
 
@@ -194,15 +204,56 @@ async function walkCapacityBlocks({ page, log, openPage, screenshot }) {
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 }
 
+async function walkHosts({ page, log, openPage, screenshot, expectText, chooseOption }) {
+  log('Allocate a Dedicated Host');
+  await openPage(`${HOSTS_PATH}/allocate`);
+  await page.getByLabel('Name tag').fill(names.host);
+  await page.getByRole('button', { name: /^Instance family/ }).click();
+  await page.getByRole('combobox').last().fill('t3');
+  await page.getByRole('option', { name: 't3', exact: true }).click();
+  await chooseInstanceType(page, 't3.micro');
+  await chooseOption(/^Availability Zone/, /us-east-1b/);
+  await screenshot('allocate-host');
+  await page.getByRole('button', { name: 'Allocate', exact: true }).click();
+  await expectText(/Successfully allocated Dedicated Host h-/);
+  await page.getByRole('searchbox').fill(names.host);
+  await expectText(names.host);
+  await screenshot('hosts');
+
+  log('Let the host take every type of its family, then release it');
+  const [{ hostId }] = await findHosts();
+  await openPage(`${HOSTS_PATH}/${hostId}`);
+  await expectText('t3.micro');
+  const act = async (action) => {
+    await page.getByRole('button', { name: 'Actions' }).click();
+    await page.getByRole('menuitem', { name: action }).click();
+    return page.getByRole('dialog');
+  };
+  const modify = await act('Modify host');
+  await modify.getByRole('checkbox').first().check();
+  await modify.getByRole('checkbox').last().check();
+  await screenshot('modify-host');
+  await modify.getByRole('button', { name: 'Save' }).click();
+  await expectText('Every type of the instance family');
+  await page.getByRole('rowheader', { name: 't3.large', exact: true }).waitFor();
+  await screenshot('host-detail');
+  const release = await act('Release host');
+  await release.getByRole('button', { name: 'Release', exact: true }).click();
+  await expectText(/Successfully released Dedicated Host/);
+  await page.getByText('Released', { exact: true }).waitFor();
+}
+
 await runSmoke({
   name: 'ec2-capacity',
-  warmUpPaths: [RESERVATIONS_PATH, `${RESERVATIONS_PATH}/create`],
+  warmUpPaths: [RESERVATIONS_PATH, `${RESERVATIONS_PATH}/create`, HOSTS_PATH],
   walk: async (tools) => {
     await walkReservations(tools);
     await walkInstance(tools);
     await walkCapacityBlocks(tools);
+    await walkHosts(tools);
   },
   cleanUp: async () => {
+    for (const { hostId } of await findHosts()) await api('DELETE', `${HOSTS_PATH}/${hostId}`);
     const instanceIds = (await findInstances()).map((instance) => instance.instanceId);
     if (instanceIds.length > 0) await api('POST', '/ec2/instances/terminate', { instanceIds });
     for (const { capacityReservationId, state } of await findReservations()) {

@@ -1,10 +1,11 @@
 # EC2 capacity screen specs
 
-Capacity Reservations and Capacity Blocks. Shared chrome, routes and cross-area emulator facts are in `ec2.md`; `docs/service-coverage/ec2.md` records what is built. Labels are verbatim from the real console unless marked "(convention)".
+Capacity Reservations, Capacity Blocks and Dedicated Hosts. Shared chrome, routes and cross-area emulator facts are in `ec2.md`; `docs/service-coverage/ec2.md` records what is built. Labels are verbatim from the real console unless marked "(convention)".
 
 ## Captures used
 
-None for Capacity Reservations. The section is **built without a capture**: the terms come from the EC2 User Guide and the API, the layout from the console's conventions.
+- Capacity Reservations: none. The section is **built without a capture**: the terms come from the EC2 User Guide and the API, the layout from the console's conventions.
+- Dedicated Hosts: the saved console pages of the empty list and of `Allocate Dedicated Host` (2026-11-14). The details page and the dialogs are **built without a capture**.
 
 ## Capacity Reservations (`/ec2/capacity-reservations`, convention)
 
@@ -60,3 +61,55 @@ None for Capacity Reservations. The section is **built without a capture**: the 
 - A zone that does not offer the type is accepted, so the form offers only the zones that have it. The placement group of a reservation never validates.
 - CreateInterruptibleCapacityReservationAllocation moves capacity to a second reservation (`Interruptible`) within seconds; the update call returns it, and 0 ends the allocation. No instance is interrupted: one that runs in the reservation keeps running without it.
 - Capacity Blocks: the emulator sells blocks for every instance type. A purchased block is `payment-pending`, then `scheduled`, then `active`, and cannot be modified or cancelled. The purchase takes tags for the block only, so Playground tags its reservation afterwards. Launches into a block work, also before it starts, and do not lower its available capacity.
+
+## Dedicated Hosts (`/ec2/dedicated-hosts`)
+
+### List
+
+- Full-page table, header `Dedicated Hosts` with the counter `(n)` and Info. Actions in order: refresh icon, `Actions`, primary `Allocate Dedicated Host`.
+- Single selection. Columns: `Name` · `Host ID` (link) · `Availability Zone` · `State` · `vCPU utilization` (`<used> of <total> (<n>%)`) · `Instance family` · `Instance type` ("-" for a host that takes every type of its family) · `Host Reservation ID` · `AMD SEV-SNP` · `Owner` · `Auto-placement` · `Host recovery` · `Host maintenance` · `Allocation time` · `Release time` · `Physical cores` · `Sockets` · `Total vCPUs`.
+- Sorted by name. Hosts without a name follow, the newest first, because released hosts stay in the list.
+- Empty state: `No Dedicated Hosts`, "You do not have any Dedicated Hosts in this Region."
+- `Actions` (also on the details page): `Modify host` · `Release host` · `Manage tags`. A released host allows only `Manage tags`, and `Release host` waits until the host is empty ("Terminate the instances on the host first.").
+
+### Details (`/ec2/dedicated-hosts/:hostId`, convention)
+
+- h1 the ID. `Details` with the columns of the list. `Available capacity`: Instance type · Available · Total. `Instances`: Instance ID (link) · Instance type. `Tags` with `Manage tags`.
+- Not found: `Dedicated Host not found`.
+
+### Dialogs (convention)
+
+- `Modify host`: the three switches of the allocate form, `Support multiple instance types` and `Instance type` within the family of the host. `Save` sends only what changed.
+- `Release host`: "Are you sure that you want to release the Dedicated Host `<id>`? You cannot launch instances onto it afterwards. The released host stays in the list." Confirm `Release`.
+
+### Allocate Dedicated Host (`/allocate`)
+
+- h1 `Allocate Dedicated Host`, "Dedicated Hosts allow you to provision EC2 instances on physical servers fully dedicated for your use."
+- `Dedicated Host settings`, in order:
+
+| Field                             | Captured text and rules                                                                                                                                                                                                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Name tag`                        | placeholder "Name your Dedicated Host"; becomes the tag `Name`                                                                                                                                                                                                   |
+| `Instance family`                 | "Specifies the instance family to be supported by the Dedicated Host."; the families that run on a Dedicated Host                                                                                                                                                |
+| `Support multiple instance types` | "Launch different instance types from the same instance family on the Dedicated Host."; `Enable`, off. "Not supported for the selected instance family." for a family on Xen or with a single type (convention)                                                  |
+| `Instance type`                   | "The instance type that can be launched onto the Dedicated Host(s)."; away when the host takes several types                                                                                                                                                     |
+| `Availability Zone`               | "The Availability Zone in which the Dedicated Host is located."; only the zones that offer the type                                                                                                                                                              |
+| `Instance auto-placement`         | "Disabling auto-placement will preserve the Dedicated Host for targeted launch requests. Enabling auto-placement will allow untargeted (no host ID specified) launch requests to succeed."; `Enable`, off                                                        |
+| `Host recovery`                   | "Automatically restarts your instances on to a new replacement host if your current host is unreachable due to a permanent failure."; `Enable`, off                                                                                                              |
+| `Host maintenance`                | "Automatically allocates a new dedicated host when degradation is detected on current host, and reboots your instances on the new host during a scheduled maintenance event. Degraded hosts are reachable until a maintenance event is initiated."; `Enable`, on |
+| `AMD SEV-SNP`                     | "Enable AMD SEV-SNP confidential computing. The host will be rebooted during allocation to apply the latest security firmware."; `Enable`, off, only for types that have it                                                                                      |
+| `Quantity`                        | "The number of Dedicated Hosts you'd like to purchase for this configuration.", "Note: You will be billed per allocated Dedicated host, not per instance."; 1 to 100, default 1                                                                                  |
+
+- `Tags - optional`. Buttons `Cancel`, `Allocate`. Flash `Successfully allocated Dedicated Host <id>`, or `Successfully allocated <n> Dedicated Hosts`.
+
+### Left out
+
+- `Dedicated Host Reservations`: a billing discount, with pages of its own. A host that has one shows its ID.
+- `Share host` (the emulator has one account), `Outpost ARN` and `Hardware asset ID` (no Outposts), `Config recording` and `Config timeline` (AWS Config), `Preview code`.
+
+### Emulator behaviour
+
+- AllocateHosts takes a type or a family, not both. It accepts types that do not run on a Dedicated Host, a zone without the type and AMD SEV-SNP on every type, so the form offers only what fits. A family without host support gives a host with no capacity.
+- ModifyHosts works while instances run on the host, and only within its family. ModifyHosts and ReleaseHosts answer 200 and list the hosts they refused, which the API turns into an error.
+- Released hosts stay listed as `released`, and their tags can still change. A missing ID answers `InvalidHostID.Malformed`, so the API looks the host up in the list.
+- Auto-placement, host recovery and host maintenance are stored only: the emulator places no instance by itself and no host ever fails.

@@ -4,6 +4,8 @@ import { autoScalingGroupsRoutes } from './auto-scaling-groups/auto-scaling-grou
 import { capacityReservationPaths } from './capacity-reservations/capacity-reservations-paths';
 import { capacityReservationsRoutes } from './capacity-reservations/capacity-reservations-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
+import { dedicatedHostPaths } from './dedicated-hosts/dedicated-hosts-paths';
+import { dedicatedHostsRoutes } from './dedicated-hosts/dedicated-hosts-routes';
 import { EC2_BASE_PATH, ec2Paths } from './ec2-paths';
 import { elasticIpsRoutes } from './elastic-ips/elastic-ips-routes';
 import { imagesRoutes } from './images/images-routes';
@@ -24,7 +26,8 @@ import { volumesRoutes } from './volumes/volumes-routes';
 
 /**
  * The console's side navigation, keeping only what Playground builds: AWS Global View, Events,
- * Spot Requests, Savings Plans, Reserved Instances, Dedicated Hosts, UltraServers, Capacity Manager and Lifecycle Manager are left out (docs/screens/ec2.md).
+ * Spot Requests, Savings Plans, Reserved Instances, UltraServers, Capacity Manager and Lifecycle
+ * Manager are left out (docs/screens/ec2.md).
  */
 const EC2_NAV_ITEMS: ServiceDefinition['navItems'] = [
   { type: 'link', text: 'Dashboard', href: ec2Paths.dashboard },
@@ -36,6 +39,7 @@ const EC2_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Instances', href: ec2Paths.instances },
       { type: 'link', text: 'Instance Types', href: ec2Paths.instanceTypes },
       { type: 'link', text: 'Launch Templates', href: ec2Paths.launchTemplates },
+      { type: 'link', text: 'Dedicated Hosts', href: dedicatedHostPaths.list },
       { type: 'link', text: 'Capacity Reservations', href: capacityReservationPaths.list },
     ],
   },
@@ -108,6 +112,7 @@ export const ec2Service: ServiceDefinition = {
     ...instancesRoutes,
     ...instanceTypesRoutes,
     ...launchTemplatesRoutes,
+    ...dedicatedHostsRoutes,
     ...capacityReservationsRoutes,
     ...imagesRoutes,
     ...volumesRoutes,

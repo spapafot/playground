@@ -45,16 +45,16 @@ The sections are Cloudscape `section` items (expandable, all expanded). Link tex
 
 ### Playground side navigation
 
-Header "EC2", then Dashboard; Instances: Instances, Instance Types, Launch Templates, Capacity Reservations; Images: AMIs, AMI Catalog; Elastic Block Store: Volumes, Snapshots; Network & Security: Security Groups, Elastic IPs, Placement Groups, Key Pairs, Network Interfaces; Load Balancing: Load Balancers, Target Groups, Trust Stores; Auto Scaling: Auto Scaling Groups; divider; Settings. Defined in `apps/web/src/services/ec2/ec2-service.ts`. The service name links to the Instances list (`homePath`).
+Header "EC2", then Dashboard; Instances: Instances, Instance Types, Launch Templates, Dedicated Hosts, Capacity Reservations; Images: AMIs, AMI Catalog; Elastic Block Store: Volumes, Snapshots; Network & Security: Security Groups, Elastic IPs, Placement Groups, Key Pairs, Network Interfaces; Load Balancing: Load Balancers, Target Groups, Trust Stores; Auto Scaling: Auto Scaling Groups; divider; Settings. Defined in `apps/web/src/services/ec2/ec2-service.ts`. The service name links to the Instances list (`homePath`).
 
 Left out:
 
-| Item                                               | Why                                                                                    |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| AWS Global View, Events                            | Cross-Region and scheduled-event views; the emulator runs one Region and has no events |
-| Spot Requests, Reserved Instances, Dedicated Hosts | They work in the emulator but are not in this wave's scope (user decision 2026-11-15)  |
-| Savings Plans, UltraServers, Capacity Manager      | Billing and capacity products the emulator does not model                              |
-| Lifecycle Manager                                  | Amazon Data Lifecycle Manager is a separate service the emulator does not have         |
+| Item                                          | Why                                                                                    |
+| --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| AWS Global View, Events                       | Cross-Region and scheduled-event views; the emulator runs one Region and has no events |
+| Spot Requests, Reserved Instances             | They work in the emulator but are not in this wave's scope (user decision 2026-11-15)  |
+| Savings Plans, UltraServers, Capacity Manager | Billing and capacity products the emulator does not model                              |
+| Lifecycle Manager                             | Amazon Data Lifecycle Manager is a separate service the emulator does not have         |
 
 Trust Stores stays: the probe confirmed that trust stores work on the emulator.
 
@@ -83,6 +83,7 @@ All paths come from `apps/web/src/services/ec2/ec2-paths.ts`. Each area folder h
 | `/ec2/launch-templates`                                                               | `LaunchTemplateListPage`                                                                        | Launch templates                                                     | launch-templates    |
 | `/ec2/launch-templates/create` (`?imageId`)                                           | `CreateLaunchTemplatePage`                                                                      | Create launch template                                               | launch-templates    |
 | `/ec2/launch-templates/:launchTemplateId`                                             | `LaunchTemplateDetailPage`                                                                      | the template ID                                                      | launch-templates    |
+| `/ec2/dedicated-hosts`, `/allocate`, `/:hostId`                                       | `DedicatedHostListPage`, `AllocateDedicatedHostPage`, `DedicatedHostDetailPage`                 | Dedicated Hosts, Allocate Dedicated Host, the ID                     |
 | `/ec2/capacity-reservations`, `/create`, `/:capacityReservationId`                    | `CapacityReservationListPage`, `CreateCapacityReservationPage`, `CapacityReservationDetailPage` | Capacity Reservations, Create Capacity Reservation, the ID           |
 | `/ec2/capacity-reservations/purchase-capacity-block`                                  | `PurchaseCapacityBlockPage`                                                                     | Purchase Capacity Blocks for ML                                      |
 | `/ec2/amis`                                                                           | `AmiListPage`                                                                                   | AMIs                                                                 | images              |

@@ -14,6 +14,8 @@ const COUNTS: ResourceCounts = {
   runningInstances: 2,
   instances: 3,
   autoScalingGroups: 1,
+  capacityReservations: 11,
+  dedicatedHosts: 12,
   elasticIps: 4,
   keyPairs: 5,
   loadBalancers: 6,
@@ -86,7 +88,7 @@ describe('Ec2DashboardPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('should leave out the counters Playground has no pages for', async () => {
+    it('should link the counters of reserved capacity to their lists', async () => {
       // Arrange
       mockDashboardApi();
 
@@ -94,9 +96,14 @@ describe('Ec2DashboardPage', () => {
       renderApp(ec2Paths.dashboard);
 
       // Assert
-      await screen.findByRole('link', { name: 'Volumes 10' });
-      expect(screen.queryByText('Capacity Reservations')).not.toBeInTheDocument();
-      expect(screen.queryByText('Dedicated Hosts')).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: 'Capacity Reservations 11' })).toHaveAttribute(
+        'href',
+        '/ec2/capacity-reservations',
+      );
+      expect(screen.getByRole('link', { name: 'Dedicated Hosts 12' })).toHaveAttribute(
+        'href',
+        '/ec2/dedicated-hosts',
+      );
     });
 
     it('should show the emulator message with Retry when the counts fail', async () => {

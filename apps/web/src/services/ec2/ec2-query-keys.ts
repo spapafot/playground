@@ -7,6 +7,7 @@ export type Ec2QueryArea =
   | 'instances'
   | 'instance-types'
   | 'launch-templates'
+  | 'dedicated-hosts'
   | 'capacity-reservations'
   | 'images'
   | 'volumes'

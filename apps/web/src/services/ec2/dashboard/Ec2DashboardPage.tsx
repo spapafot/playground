@@ -12,6 +12,8 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import './dashboard.css';
 import { VpcLink } from '../../vpc/components/network-links';
+import { capacityReservationPaths } from '../capacity-reservations/capacity-reservations-paths';
+import { dedicatedHostPaths } from '../dedicated-hosts/dedicated-hosts-paths';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../instances/instance-columns';
@@ -26,10 +28,16 @@ const RUNNING_INSTANCES_PATH = filteredListPath(ec2Paths.instances, {
   [INSTANCE_STATE_FILTER_KEY]: 'running',
 });
 
-/** The captured counters in their order; Capacity Reservations and Dedicated Hosts are left out. */
+/** The captured counters in their order. */
 const COUNTERS: ReadonlyArray<{ key: keyof ResourceCounts; label: string; href: string }> = [
   { key: 'runningInstances', label: 'Instances (running)', href: RUNNING_INSTANCES_PATH },
   { key: 'autoScalingGroups', label: 'Auto Scaling Groups', href: ec2Paths.autoScalingGroups },
+  {
+    key: 'capacityReservations',
+    label: 'Capacity Reservations',
+    href: capacityReservationPaths.list,
+  },
+  { key: 'dedicatedHosts', label: 'Dedicated Hosts', href: dedicatedHostPaths.list },
   { key: 'elasticIps', label: 'Elastic IPs', href: ec2Paths.elasticIps },
   { key: 'instances', label: 'Instances', href: ec2Paths.instances },
   { key: 'keyPairs', label: 'Key pairs', href: ec2Paths.keyPairs },

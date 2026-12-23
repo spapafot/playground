@@ -9,6 +9,8 @@ import {
   DescribeKeyPairsCommand,
   DescribePlacementGroupsCommand,
   type EC2Client,
+  paginateDescribeCapacityReservations,
+  paginateDescribeHosts,
   paginateDescribeInstances,
   paginateDescribeSecurityGroups,
   paginateDescribeSnapshots,
@@ -27,6 +29,18 @@ import type { Ec2Context } from '../ec2-context.js';
 const RUNNING_STATE = 'running';
 const TERMINATED_STATE = 'terminated';
 const DELETED_PLACEMENT_GROUP_STATE = 'deleted';
+/** Hosts and reservations stay listed after their end. */
+const RELEASED_HOST_STATES = new Set<string | undefined>([
+  'released',
+  'released-permanent-failure',
+]);
+const ENDED_RESERVATION_STATES = new Set<string | undefined>([
+  'cancelled',
+  'expired',
+  'failed',
+  'payment-failed',
+  'unsupported',
+]);
 const DEFAULT_VPC_ATTRIBUTE = 'default-vpc';
 // DescribeAccountAttributes says "none" when the Region has no default VPC
 const NO_DEFAULT_VPC = 'none';
@@ -37,6 +51,10 @@ export interface ResourceCounts {
   /** Every instance that is not terminated. */
   instances: number;
   autoScalingGroups: number;
+  /** Capacity Reservations that have not ended. */
+  capacityReservations: number;
+  /** Hosts that are not released. */
+  dedicatedHosts: number;
   elasticIps: number;
   keyPairs: number;
   /** Application, Network and Gateway Load Balancers plus Classic Load Balancers. */
@@ -118,6 +136,8 @@ export function createDashboardService(clients: Ec2Context) {
     const [
       instanceCounts,
       autoScalingGroups,
+      capacityReservations,
+      dedicatedHosts,
       elasticIps,
       keyPairs,
       loadBalancers,
@@ -128,6 +148,14 @@ export function createDashboardService(clients: Ec2Context) {
     ] = await Promise.all([
       countInstances(ec2),
       countAutoScalingGroups(clients.autoScaling()),
+      countPages(paginateDescribeCapacityReservations({ client: ec2 }, {}), (page) =>
+        page.CapacityReservations?.filter(
+          (reservation) => !ENDED_RESERVATION_STATES.has(reservation.State),
+        ),
+      ),
+      countPages(paginateDescribeHosts({ client: ec2 }, {}), (page) =>
+        page.Hosts?.filter((host) => !RELEASED_HOST_STATES.has(host.State)),
+      ),
       ec2
         .send(new DescribeAddressesCommand({}))
         .then((response) => response.Addresses?.length ?? 0),
@@ -147,6 +175,8 @@ export function createDashboardService(clients: Ec2Context) {
     return {
       ...instanceCounts,
       autoScalingGroups,
+      capacityReservations,
+      dedicatedHosts,
       elasticIps,
       keyPairs,
       loadBalancers,

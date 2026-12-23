@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createAutoScalingGroupsRoutes } from './auto-scaling-groups/routes.js';
 import { createCapacityReservationsRoutes } from './capacity-reservations/routes.js';
 import { createDashboardRoutes } from './dashboard/routes.js';
+import { createDedicatedHostsRoutes } from './dedicated-hosts/routes.js';
 import type { Ec2AreaRoutes, Ec2Context } from './ec2-context.js';
 import { createElasticIpsRoutes } from './elastic-ips/routes.js';
 import { createImagesRoutes } from './images/routes.js';
@@ -29,6 +30,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: Ec2AreaRo
   ['instance-types', createInstanceTypesRoutes],
   ['instances', createInstancesRoutes],
   ['launch', createLaunchRoutes],
+  ['dedicated-hosts', createDedicatedHostsRoutes],
   ['capacity-reservations', createCapacityReservationsRoutes],
   ['images', createImagesRoutes],
   ['volumes', createVolumesRoutes],
