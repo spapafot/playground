@@ -21,6 +21,15 @@ import {
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { Ec2Context } from '../ec2-context.js';
 import { AutoScalingRequestError } from './group-lookup.js';
+import {
+  ALB_REQUEST_COUNT_PAIR,
+  getPolicyForecast,
+  PREDICTIVE_SCALING,
+  type PredictivePolicyInput,
+  type PredictiveScalingSummary,
+  toPredictiveScalingConfiguration,
+  toPredictiveScalingSummary,
+} from './predictive-scaling.js';
 import { albResourceLabel, toTargetGroupLoadBalancer } from './target-group-options.js';
 
 export const ALB_REQUEST_COUNT_METRIC = 'ALBRequestCountPerTarget';
@@ -68,6 +77,7 @@ export interface ScalingPolicySummary {
   enabled: boolean;
   estimatedInstanceWarmup: number | null;
   targetTracking: TargetTrackingSummary | null;
+  predictive: PredictiveScalingSummary | null;
   adjustmentType: string | null;
   scalingAdjustment: number | null;
   minAdjustmentMagnitude: number | null;
@@ -121,13 +131,19 @@ export interface StepPolicyInput extends AlarmPolicyInput {
   instanceWarmup?: number;
 }
 
-export type ScalingPolicyInput = TargetTrackingPolicyInput | SimplePolicyInput | StepPolicyInput;
+export type ScalingPolicyInput =
+  TargetTrackingPolicyInput | SimplePolicyInput | StepPolicyInput | PredictivePolicyInput;
 
 export interface ExecutePolicyInput {
   /** Both are required for a step scaling policy: they pick the step. */
   metricValue?: number;
   breachThreshold?: number;
   honorCooldown?: boolean;
+}
+
+/** Target tracking has alarms of its own, and a forecast needs none. */
+function isRunByLinkedAlarms(policyType: string | undefined): boolean {
+  return policyType !== 'TargetTrackingScaling' && policyType !== PREDICTIVE_SCALING;
 }
 
 export function toScalingPolicySummary(
@@ -152,6 +168,9 @@ export function toScalingPolicySummary(
           disableScaleIn: tracking.DisableScaleIn ?? false,
           customizedMetric: tracking.CustomizedMetricSpecification !== undefined,
         }
+      : null,
+    predictive: policy.PredictiveScalingConfiguration
+      ? toPredictiveScalingSummary(policy.PredictiveScalingConfiguration)
       : null,
     adjustmentType: policy.AdjustmentType ?? null,
     scalingAdjustment: policy.ScalingAdjustment ?? null,
@@ -267,6 +286,15 @@ export function createScalingPoliciesService(clients: Ec2Context) {
             DisableScaleIn: input.disableScaleIn,
           },
         };
+      case PREDICTIVE_SCALING:
+        return {
+          PredictiveScalingConfiguration: toPredictiveScalingConfiguration(
+            input,
+            input.metricType === ALB_REQUEST_COUNT_PAIR && input.targetGroupArn
+              ? await findApplicationLoadBalancerLabel(input.targetGroupArn)
+              : undefined,
+          ),
+        };
       case 'SimpleScaling':
         return {
           AdjustmentType: input.adjustmentType,
@@ -323,8 +351,8 @@ export function createScalingPoliciesService(clients: Ec2Context) {
   }
 
   async function putPolicy(groupName: string, input: ScalingPolicyInput, enabled?: boolean) {
-    const alarmName = input.policyType === 'TargetTrackingScaling' ? undefined : input.alarmName;
-    const alarms = input.policyType === 'TargetTrackingScaling' ? [] : await listMetricAlarms();
+    const alarmName = 'alarmName' in input ? input.alarmName : undefined;
+    const alarms = isRunByLinkedAlarms(input.policyType) ? await listMetricAlarms() : [];
     const target = alarms.find((alarm) => alarm.AlarmName === alarmName);
     if (alarmName && !target) {
       throw new AutoScalingRequestError('AlarmNotFound', `The alarm ${alarmName} does not exist.`);
@@ -346,10 +374,9 @@ export function createScalingPoliciesService(clients: Ec2Context) {
     policyName: string,
   ): Promise<ScalingPolicySummary> {
     const policy = await describePolicy(groupName, policyName);
-    const alarmNames =
-      policy.PolicyType === 'TargetTrackingScaling'
-        ? []
-        : alarmNamesOf(policy.PolicyARN, await listMetricAlarms());
+    const alarmNames = isRunByLinkedAlarms(policy.PolicyType)
+      ? alarmNamesOf(policy.PolicyARN, await listMetricAlarms())
+      : [];
     return toScalingPolicySummary(policy, alarmNames);
   }
 
@@ -437,7 +464,7 @@ export function createScalingPoliciesService(clients: Ec2Context) {
     await getAutoScaling().send(
       new DeletePolicyCommand({ AutoScalingGroupName: groupName, PolicyName: policyName }),
     );
-    if (policy.PolicyARN && policy.PolicyType !== 'TargetTrackingScaling') {
+    if (policy.PolicyARN && isRunByLinkedAlarms(policy.PolicyType)) {
       await linkAlarm(policy.PolicyARN, undefined, await listMetricAlarms());
     }
   }
@@ -449,7 +476,7 @@ export function createScalingPoliciesService(clients: Ec2Context) {
       { AutoScalingGroupName: groupName },
     );
     for await (const page of pages) policies.push(...(page.ScalingPolicies ?? []));
-    const alarms = policies.some((policy) => policy.PolicyType !== 'TargetTrackingScaling')
+    const alarms = policies.some((policy) => isRunByLinkedAlarms(policy.PolicyType))
       ? await listMetricAlarms()
       : [];
     return policies.map((policy) =>
@@ -468,6 +495,8 @@ export function createScalingPoliciesService(clients: Ec2Context) {
     setPolicyEnabled,
     executePolicy,
     deleteScalingPolicy,
+    getForecast: (groupName: string, policyName: string) =>
+      getPolicyForecast(getAutoScaling(), groupName, policyName),
     listAlarmOptions,
   };
 }

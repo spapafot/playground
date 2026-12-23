@@ -606,6 +606,7 @@ describe('EC2 Auto Scaling groups routes', () => {
               disableScaleIn: false,
               customizedMetric: false,
             },
+            predictive: null,
             adjustmentType: null,
             scalingAdjustment: null,
             minAdjustmentMagnitude: null,

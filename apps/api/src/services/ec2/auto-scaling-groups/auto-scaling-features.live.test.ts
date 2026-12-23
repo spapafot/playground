@@ -3,12 +3,14 @@ import {
   CreateAutoScalingGroupCommand,
   DeleteAutoScalingGroupCommand,
   DescribeAutoScalingGroupsCommand,
+  PutScalingPolicyCommand,
 } from '@aws-sdk/client-auto-scaling';
 import {
   CloudWatchClient,
   DeleteAlarmsCommand,
   DescribeAlarmsCommand,
   PutMetricAlarmCommand,
+  PutMetricDataCommand,
 } from '@aws-sdk/client-cloudwatch';
 import {
   CreateLaunchTemplateCommand,
@@ -33,6 +35,7 @@ import type { AutoScalingGroupSummary } from './auto-scaling-groups-service.js';
 import type { NotificationInput } from './group-settings-service.js';
 import type { InstanceRefreshSummary } from './instance-refresh-service.js';
 import type { LifecycleHookSummary, WarmPoolSummary } from './lifecycle-service.js';
+import type { PolicyForecast } from './predictive-scaling.js';
 import type { ScalingPolicySummary } from './scaling-policies-service.js';
 import type { ScheduledActionSummary } from './scheduled-actions-service.js';
 
@@ -45,6 +48,7 @@ const WAIT = { timeout: 20_000, interval: 250 };
 const REFRESH_WAIT = { timeout: 60_000, interval: 500 };
 const TEST_TIMEOUT_MS = 90_000;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
 const app = liveApp();
 const config = loadConfig();
@@ -348,6 +352,87 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it('should keep the settings of a predictive policy, which has no forecast at first', async () => {
+    const policy = {
+      policyType: 'PredictiveScaling',
+      policyName: 'ahead',
+      metricType: 'ASGCPUUtilization',
+      targetValue: 40,
+      scalesFromForecast: false,
+      schedulingBufferSeconds: 300,
+    };
+    const created = await statusOf('/policies', 'POST', policy);
+    const updated = await statusOf('/policies/ahead', 'PUT', {
+      ...policy,
+      scalesFromForecast: true,
+      maxCapacityBuffer: 10,
+    });
+    const { policies } = await read<{ policies: ScalingPolicySummary[] }>('/policies');
+    const { forecast } = await read<{ forecast: PolicyForecast }>('/policies/ahead/forecast');
+    const deleted = await statusOf('/policies/ahead', 'DELETE');
+
+    expect([created, updated, deleted]).toEqual([201, 200, 204]);
+    expect(policies.find(({ policyName }) => policyName === 'ahead')?.predictive).toEqual({
+      metricType: 'ASGCPUUtilization',
+      resourceLabel: null,
+      targetValue: 40,
+      scalesFromForecast: true,
+      schedulingBufferSeconds: 300,
+      maxCapacityBuffer: 10,
+    });
+    expect(forecast).toMatchObject({ load: [], capacity: [] });
+  });
+
+  it('should forecast from the metric data of the last day', async () => {
+    // The namespaces of AWS take no data from outside, so the policy names a metric of its own
+    const metric = {
+      Namespace: NAME_PREFIX,
+      MetricName: 'Requests',
+      Dimensions: [{ Name: 'AutoScalingGroupName', Value: groupName }],
+    };
+    const queries = (stat: string) => ({
+      MetricDataQueries: [{ Id: 'm1', MetricStat: { Metric: metric, Stat: stat } }],
+    });
+    await getCloudWatch().send(
+      new PutMetricDataCommand({
+        Namespace: metric.Namespace,
+        MetricData: Array.from({ length: 30 }, (_, index) => ({
+          MetricName: metric.MetricName,
+          Dimensions: metric.Dimensions,
+          Timestamp: new Date(Date.now() - (index + 1) * HOUR_MS),
+          Value: 80,
+        })),
+      }),
+    );
+    await getAutoScaling().send(
+      new PutScalingPolicyCommand({
+        AutoScalingGroupName: groupName,
+        PolicyName: 'own-metric',
+        PolicyType: 'PredictiveScaling',
+        PredictiveScalingConfiguration: {
+          MetricSpecifications: [
+            {
+              TargetValue: 40,
+              CustomizedScalingMetricSpecification: queries('Average'),
+              CustomizedLoadMetricSpecification: queries('Sum'),
+            },
+          ],
+        },
+      }),
+    );
+    const { policies } = await read<{ policies: ScalingPolicySummary[] }>('/policies');
+    const { forecast } = await read<{ forecast: PolicyForecast }>('/policies/own-metric/forecast');
+    const deleted = await statusOf('/policies/own-metric', 'DELETE');
+
+    expect(deleted).toBe(204);
+    expect(
+      policies.find(({ policyName }) => policyName === 'own-metric')?.predictive,
+    ).toMatchObject({ metricType: null, scalesFromForecast: false });
+    expect(forecast.load).toHaveLength(48);
+    expect(forecast.load[0]?.value).toBe(80);
+    expect(forecast.capacity[0]?.value).toBe(2);
+  });
 
   it(
     'should attach, protect, put in standby and detach an instance',

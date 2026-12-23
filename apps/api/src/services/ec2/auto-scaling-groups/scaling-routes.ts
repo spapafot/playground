@@ -10,6 +10,11 @@ import {
   wholeNumberSchema,
 } from './group-schemas.js';
 import {
+  ALB_REQUEST_COUNT_PAIR,
+  PREDICTIVE_METRIC_TYPES,
+  PREDICTIVE_SCALING,
+} from './predictive-scaling.js';
+import {
   ADJUSTMENT_TYPES,
   ALB_REQUEST_COUNT_METRIC,
   createScalingPoliciesService,
@@ -21,6 +26,10 @@ import { createScheduledActionsService } from './scheduled-actions-service.js';
 /** Auto Scaling takes up to 20 step adjustments per policy. */
 const MAX_STEP_ADJUSTMENTS = 20;
 const MAX_ALARM_NAME_LENGTH = 255;
+/** The limit of AWS, which the emulator does not check. */
+const MAX_SCHEDULING_BUFFER_SECONDS = 3600;
+const MAX_CAPACITY_BUFFER_PERCENT = 100;
+const TARGET_GROUP_MESSAGE = 'Choose the target group of the Application Load Balancer';
 
 const policyParam = groupParam.extend({ policyName: nameSchema });
 const scheduledActionParam = groupParam.extend({ scheduledActionName: nameSchema });
@@ -37,7 +46,7 @@ export const targetTrackingSchema = z
   })
   .refine((policy) => policy.metricType !== ALB_REQUEST_COUNT_METRIC || policy.targetGroupArn, {
     path: ['targetGroupArn'],
-    message: 'Choose the target group of the Application Load Balancer',
+    message: TARGET_GROUP_MESSAGE,
   });
 
 const alarmPolicyShape = {
@@ -71,10 +80,27 @@ const stepPolicySchema = z.object({
   instanceWarmup: wholeNumberSchema.optional(),
 });
 
+const predictivePolicySchema = z
+  .object({
+    policyType: z.literal(PREDICTIVE_SCALING),
+    policyName: nameSchema,
+    metricType: z.enum(PREDICTIVE_METRIC_TYPES),
+    targetValue: z.number().positive(),
+    scalesFromForecast: z.boolean(),
+    schedulingBufferSeconds: wholeNumberSchema.max(MAX_SCHEDULING_BUFFER_SECONDS),
+    maxCapacityBuffer: wholeNumberSchema.max(MAX_CAPACITY_BUFFER_PERCENT).optional(),
+    targetGroupArn: arnSchema.optional(),
+  })
+  .refine((policy) => policy.metricType !== ALB_REQUEST_COUNT_PAIR || policy.targetGroupArn, {
+    path: ['targetGroupArn'],
+    message: TARGET_GROUP_MESSAGE,
+  });
+
 const scalingPolicySchema = z.discriminatedUnion('policyType', [
   targetTrackingSchema,
   simplePolicySchema,
   stepPolicySchema,
+  predictivePolicySchema,
 ]);
 
 const executePolicySchema = z.object({
@@ -106,7 +132,7 @@ const scheduledActionSchema = z
     message: 'An action that runs once needs a start time',
   });
 
-/** Dynamic scaling policies and scheduled actions of a group. */
+/** Dynamic and predictive scaling policies and scheduled actions of a group. */
 export function createScalingRoutes(clients: Ec2Context) {
   const policies = createScalingPoliciesService(clients);
   const scheduledActions = createScheduledActionsService(clients.autoScaling);
@@ -172,6 +198,16 @@ export function createScalingRoutes(clients: Ec2Context) {
         const { autoScalingGroupName, policyName } = context.req.valid('param');
         await policies.executePolicy(autoScalingGroupName, policyName, context.req.valid('json'));
         return context.body(null, 204);
+      },
+    )
+    .get(
+      '/:autoScalingGroupName/policies/:policyName/forecast',
+      validate('param', policyParam),
+      async (context) => {
+        const { autoScalingGroupName, policyName } = context.req.valid('param');
+        return context.json({
+          forecast: await policies.getForecast(autoScalingGroupName, policyName),
+        });
       },
     )
     .delete(
