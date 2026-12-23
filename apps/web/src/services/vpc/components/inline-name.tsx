@@ -2,13 +2,12 @@ import Input from '@cloudscape-design/components/input';
 import type { TableProps } from '@cloudscape-design/components/table';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { ApiError } from '../../../api/client';
+import { ApiError, request } from '../../../api/client';
 import type { InlineEdit } from '../../../components/ResourceTable';
 import { useReportError } from '../../../shell/notifications';
 import { ec2QueryKeys } from '../../ec2/ec2-query-keys';
 import { formatValue } from '../../ec2/ec2-format';
-import { validateNameTag, withNameTag } from '../../ec2/security-groups/name-tag';
-import { tagsApi } from '../../ec2/shared/tags-api';
+import { validateNameTag } from '../../ec2/security-groups/name-tag';
 import { useVpcMutation } from '../vpc-mutations';
 import type { VpcQueryArea } from '../vpc-query-keys';
 
@@ -58,9 +57,11 @@ export function useInlineNameEdit<Resource extends NamedResource>(
   const reportError = useReportError();
   const saveName = useVpcMutation<void, NameChange>(
     async ({ resourceId, name }) => {
-      // Not the tags of the row: a tag added since the list loaded would be lost
-      const tags = await tagsApi.getTags(resourceId);
-      await tagsApi.setTags(resourceId, withNameTag(tags, name));
+      // Not the tags route: it takes the whole tag set, and would undo a change made elsewhere
+      await request<void>(`/vpc/names/${encodeURIComponent(resourceId)}`, {
+        method: 'PUT',
+        body: { name: name.trim() },
+      });
       await queryClient.invalidateQueries({ queryKey: ec2QueryKeys.tags(resourceId) });
     },
     { vpc: [area] },

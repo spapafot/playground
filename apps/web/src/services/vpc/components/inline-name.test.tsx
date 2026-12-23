@@ -6,12 +6,11 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import { createDhcpOptionSet } from '../dhcp-option-sets/dhcp-option-set-test-data';
 import { createVpcSummary, VPC_ID, VPCS_API } from '../vpcs/vpc-test-data';
 
-const VPC_TAGS_API = `/api/ec2/tags/${VPC_ID}`;
+const VPC_NAME_API = `/api/vpc/names/${VPC_ID}`;
 const TEAM_TAG = { key: 'team', value: 'network' };
-const NEW_TAG = { key: 'stage', value: 'test' };
 
 describe('Name edited in a list', () => {
-  it('should save the Name tag next to the other tags and show the new name', async () => {
+  it('should send the name without the other tags and show the new name', async () => {
     // Arrange
     const user = userEvent.setup();
     let vpc = createVpcSummary({
@@ -20,9 +19,7 @@ describe('Name edited in a list', () => {
     });
     const fetchMock = mockApi({
       [VPCS_API]: () => ({ body: { vpcs: [vpc] } }),
-      // A tag was added elsewhere since the list loaded
-      [VPC_TAGS_API]: { body: { tags: [...vpc.tags, NEW_TAG] } },
-      [`PUT ${VPC_TAGS_API}`]: () => {
+      [`PUT ${VPC_NAME_API}`]: () => {
         vpc = { ...vpc, name: 'new-name' };
         return { status: 204 };
       },
@@ -38,20 +35,17 @@ describe('Name edited in a list', () => {
 
     // Assert
     expect(await screen.findByText('new-name')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', VPC_TAGS_API)).toEqual([
-      { tags: [TEAM_TAG, NEW_TAG, { key: 'Name', value: 'new-name' }] },
-    ]);
+    expect(getRequestBodies(fetchMock, 'PUT', VPC_NAME_API)).toEqual([{ name: 'new-name' }]);
   });
 
-  it('should remove the Name tag when the name is cleared', async () => {
+  it('should send an empty name when the name is cleared', async () => {
     // Arrange
     const user = userEvent.setup();
     const optionSet = createDhcpOptionSet({ name: 'old-name', tags: [TEAM_TAG] });
-    const tagsApi = `/api/ec2/tags/${optionSet.dhcpOptionsId}`;
+    const nameApi = `/api/vpc/names/${optionSet.dhcpOptionsId}`;
     const fetchMock = mockApi({
       '/api/vpc/dhcp-option-sets': { body: { dhcpOptionSets: [optionSet] } },
-      [tagsApi]: { body: { tags: [{ key: 'Name', value: 'old-name' }, TEAM_TAG] } },
-      [`PUT ${tagsApi}`]: { status: 204 },
+      [`PUT ${nameApi}`]: { status: 204 },
     });
     renderApp('/vpc/dhcp-option-sets');
 
@@ -63,7 +57,7 @@ describe('Name edited in a list', () => {
     await user.click(screen.getByRole('button', { name: 'Save Name' }));
 
     // Assert
-    expect(getRequestBodies(fetchMock, 'PUT', tagsApi)).toEqual([{ tags: [TEAM_TAG] }]);
+    expect(getRequestBodies(fetchMock, 'PUT', nameApi)).toEqual([{ name: '' }]);
   });
 
   it('should report a name that could not be saved and keep the editor open', async () => {
@@ -71,8 +65,7 @@ describe('Name edited in a list', () => {
     const user = userEvent.setup();
     mockApi({
       [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
-      [VPC_TAGS_API]: { body: { tags: [] } },
-      [`PUT ${VPC_TAGS_API}`]: { status: 400, body: errorBody('InvalidID', 'not valid') },
+      [`PUT ${VPC_NAME_API}`]: { status: 400, body: errorBody('InvalidID', 'not valid') },
     });
     renderApp('/vpc/vpcs');
 

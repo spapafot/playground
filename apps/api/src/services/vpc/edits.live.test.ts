@@ -3,6 +3,7 @@ import {
   CreateCustomerGatewayCommand,
   CreateRouteServerCommand,
   CreateSecurityGroupCommand,
+  CreateTagsCommand,
   CreateTransitGatewayCommand,
   CreateVpcEndpointCommand,
   CreateVpnConnectionCommand,
@@ -14,6 +15,7 @@ import {
   DeleteVpnGatewayCommand,
   DescribeClientVpnEndpointsCommand,
   DescribeRouteServersCommand,
+  DescribeTagsCommand,
   DescribeTransitGatewaysCommand,
   DescribeVpcEndpointsCommand,
   DescribeVpnConnectionsCommand,
@@ -31,6 +33,31 @@ const NO_CHANGE = { add: [], remove: [] };
 /** Resources made with the SDK have options that the forms do not show; an edit keeps them. */
 describeLive('edits of resources made elsewhere (live)', () => {
   const live = createLiveVpcContext('edits');
+
+  it('should change the name of a VPC and leave its other tags alone', async () => {
+    // Arrange
+    const vpcId = await live.createVpc('10.61.0.0/16');
+    const Team = { Key: 'team', Value: 'network' };
+    await live.client().send(new CreateTagsCommand({ Resources: [vpcId], Tags: [Team] }));
+    const readTags = async () => {
+      const Filters = [{ Name: 'resource-id', Values: [vpcId] }];
+      const { Tags } = await live.client().send(new DescribeTagsCommand({ Filters }));
+      return Tags?.map(({ Key, Value }) => ({ Key, Value }));
+    };
+    const name = live.name();
+
+    // Act
+    const renamed = await live.send(`vpc/names/${vpcId}`, 'PUT', { name });
+    const tagsWithName = await readTags();
+    const cleared = await live.send(`vpc/names/${vpcId}`, 'PUT', { name: '' });
+    const unknown = await live.send('vpc/names/vpc-0123456789abcdef0', 'PUT', { name });
+
+    // Assert
+    expect([renamed.status, cleared.status, unknown.status]).toEqual([204, 204, 404]);
+    expect(tagsWithName).toHaveLength(2);
+    expect(tagsWithName).toEqual(expect.arrayContaining([Team, { Key: 'Name', Value: name }]));
+    expect(await readTags()).toEqual([Team]);
+  });
 
   it('should keep the options of a transit gateway that its form lacks', async () => {
     // Arrange

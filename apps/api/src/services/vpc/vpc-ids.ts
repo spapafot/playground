@@ -47,6 +47,11 @@ export const flowLogIdSchema = idSchema('fl', 'fl-0123abcd');
 export const networkInterfaceIdSchema = idSchema('eni', 'eni-0123abcd');
 export const instanceIdSchema = idSchema('i', 'i-0123abcd');
 
+/** The ID of any resource: a type prefix such as "vpc" or "tgw-attach" and a hexadecimal suffix. */
+export const taggedResourceIdSchema = z
+  .string()
+  .regex(/^[a-z]+(?:-[a-z]+)*-[0-9a-f]+$/, 'Expected a resource ID such as vpc-0123abcd');
+
 /** Tags as the forms send them; the Name tag travels separately as `name`. */
 export const tagsSchema = z
   .array(z.object({ key: z.string().min(1).max(128), value: z.string().max(256) }))

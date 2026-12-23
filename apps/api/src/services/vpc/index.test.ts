@@ -95,6 +95,7 @@ describe('vpcModule', () => {
       'traffic-mirror-filters',
       'flow-logs',
       'service-roles',
+      'names',
     ]);
   });
 });

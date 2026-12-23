@@ -26,6 +26,7 @@ import { createTransitGatewayAttachmentsRoutes } from './transit-gateway-attachm
 import { createTransitGatewayRouteTablesRoutes } from './transit-gateway-route-tables/routes.js';
 import { createTransitGatewaysRoutes } from './transit-gateways/routes.js';
 import { createVpnConnectionsRoutes } from './vpn-connections/routes.js';
+import { createNamesRoutes } from './names/routes.js';
 import type { VpcAreaRoutes, VpcContext } from './vpc-context.js';
 import { createVpcWorkflowsRoutes } from './vpc-workflows/routes.js';
 import { createVpcsRoutes } from './vpcs/routes.js';
@@ -60,6 +61,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['traffic-mirror-filters', createTrafficMirrorFiltersRoutes],
   ['flow-logs', createFlowLogsRoutes],
   ['service-roles', createServiceRolesRoutes],
+  ['names', createNamesRoutes],
 ];
 
 export const VPC_AREAS = AREA_ROUTES.map(([area]) => area);
