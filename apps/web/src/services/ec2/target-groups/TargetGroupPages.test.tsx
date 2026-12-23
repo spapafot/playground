@@ -189,6 +189,29 @@ describe('CreateTargetGroupPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should give a gRPC group its own codes, and the HTTP ones back after it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ ...networkLookups, [loadBalancingUrls.instances]: { body: { instances: [] } } });
+    renderApp(ec2Paths.createTargetGroup);
+    const codes = await screen.findByLabelText('Success codes');
+    const path = screen.getByLabelText('Health check path');
+    await user.clear(path);
+    await user.type(path, '/ready');
+    await user.click(screen.getByRole('radio', { name: 'HTTP2' }));
+    expect(path).toHaveValue('/ready');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'gRPC' }));
+
+    // Assert
+    expect(codes).toHaveValue('12');
+    expect(path).toHaveValue('/AWS.ALB/healthcheck');
+    await user.click(screen.getByRole('radio', { name: 'HTTP1' }));
+    expect(codes).toHaveValue('200');
+    expect(path).toHaveValue('/');
+  });
+
   it('should create a Lambda target group with health checks and its function', async () => {
     // Arrange
     const user = userEvent.setup();

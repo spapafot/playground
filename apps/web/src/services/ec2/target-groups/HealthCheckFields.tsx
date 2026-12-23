@@ -20,12 +20,18 @@ const MIN_INTERVAL = 5;
 const MAX_INTERVAL = 300;
 const MAX_PATH_LENGTH = 1024;
 const HTTP_PROTOCOLS = ['HTTP', 'HTTPS'];
+// The defaults of CreateTargetGroup for gRPC groups, and for Network and Gateway Load Balancers
+const GRPC_PATH = '/AWS.ALB/healthcheck';
+const GRPC_SUCCESS_CODES = '12';
+const NETWORK_SUCCESS_CODES = '200-399';
 
 /** What decides the health check settings a target group can have. */
 export interface HealthCheckTarget {
   targetType: string | null;
   /** The protocol of the target group; a Lambda group has none. */
   protocol: string | null;
+  /** HTTP1, HTTP2 or GRPC. Only HTTP and HTTPS groups use it. */
+  protocolVersion?: string | null;
 }
 
 export interface HealthCheckDraft {
@@ -47,6 +53,23 @@ export type HealthCheckErrors = Partial<Record<keyof HealthCheckDraft, string>>;
 
 function isHttp(protocol: string | null): boolean {
   return protocol !== null && HTTP_PROTOCOLS.includes(protocol);
+}
+
+/** Whether an Application Load Balancer sends the group HTTP requests; a function gets events. */
+function sendsHttp(target: HealthCheckTarget): boolean {
+  return target.targetType !== 'lambda' && isHttp(target.protocol);
+}
+
+/** A gRPC check calls a method and compares its gRPC code, not an HTTP code. */
+export function isGrpc(target: HealthCheckTarget): boolean {
+  return sendsHttp(target) && target.protocolVersion === 'GRPC';
+}
+
+/** The codes that count as success depend on the load balancer that sends the check. */
+function successCodeRange(target: HealthCheckTarget): { min: number; max: number } {
+  if (isGrpc(target)) return { min: 0, max: 99 };
+  if (target.targetType === 'lambda' || sendsHttp(target)) return { min: 200, max: 499 };
+  return { min: 200, max: target.protocol === 'GENEVE' ? 399 : 599 };
 }
 
 /** HTTP checks and the check of a function ask for a path and compare the status code. */
@@ -72,28 +95,43 @@ export function defaultHealthCheck(target: HealthCheckTarget): HealthCheckDraft 
     interval: '30',
     successCodes: '200',
   } as const;
+  if (isGrpc(target)) {
+    return {
+      ...defaults,
+      path: GRPC_PATH,
+      successCodes: GRPC_SUCCESS_CODES,
+      protocol: target.protocol,
+      timeout: '5',
+    };
+  }
   if (target.targetType === 'lambda') {
     return { ...defaults, enabled: false, protocol: null, timeout: '30', interval: '35' };
   }
-  if (target.targetType === 'alb') return { ...defaults, protocol: 'HTTP', timeout: '6' };
+  if (target.targetType === 'alb') {
+    return { ...defaults, successCodes: NETWORK_SUCCESS_CODES, protocol: 'HTTP', timeout: '6' };
+  }
   return isHttp(target.protocol)
     ? { ...defaults, protocol: target.protocol, timeout: '5' }
-    : { ...defaults, protocol: 'TCP', timeout: '10' };
+    : { ...defaults, successCodes: NETWORK_SUCCESS_CODES, protocol: 'TCP', timeout: '10' };
 }
 
-export function toHealthCheckDraft(healthCheck: TargetGroupHealthCheck): HealthCheckDraft {
+export function toHealthCheckDraft(
+  healthCheck: TargetGroupHealthCheck,
+  target: HealthCheckTarget,
+): HealthCheckDraft {
+  const defaults = defaultHealthCheck(target);
   const override = healthCheck.port !== null && healthCheck.port !== TRAFFIC_PORT;
   return {
     enabled: healthCheck.enabled,
     protocol: healthCheck.protocol,
-    path: healthCheck.path ?? '/',
+    path: healthCheck.path ?? defaults.path,
     portMode: override ? 'override' : TRAFFIC_PORT,
     port: override ? (healthCheck.port ?? '') : '',
     healthyThreshold: String(healthCheck.healthyThreshold ?? ''),
     unhealthyThreshold: String(healthCheck.unhealthyThreshold ?? ''),
     timeout: String(healthCheck.timeout ?? ''),
     interval: String(healthCheck.interval ?? ''),
-    successCodes: healthCheck.successCodes ?? '200',
+    successCodes: healthCheck.successCodes ?? defaults.successCodes,
   };
 }
 
@@ -104,7 +142,7 @@ export function toHealthCheckInput(draft: HealthCheckDraft): HealthCheckInput {
     unhealthyThreshold: Number(draft.unhealthyThreshold),
     timeout: Number(draft.timeout),
     interval: Number(draft.interval),
-    successCodes: hasPath(draft) ? draft.successCodes.trim() : undefined,
+    successCodes: hasPath(draft) ? draft.successCodes.replaceAll(' ', '') : undefined,
   };
   if (draft.protocol === null) return { ...thresholds, enabled: draft.enabled };
   return {
@@ -127,14 +165,32 @@ export function toHealthCheckChanges(
   );
 }
 
-export function validateHealthCheck(draft: HealthCheckDraft): HealthCheckErrors {
+/** Codes and ranges of codes, such as "200,202-299". */
+function successCodesError(text: string, target: HealthCheckTarget): string | undefined {
+  const { min, max } = successCodeRange(target);
+  const isValid = text.split(',').every((part) => {
+    const [first = '', last = first, ...rest] = part.split('-');
+    const isRange = isWholeNumberIn(first, min, max) && isWholeNumberIn(last, min, max);
+    return isRange && Number(first) <= Number(last) && rest.length === 0;
+  });
+  if (isValid) return undefined;
+  return isGrpc(target)
+    ? `Enter gRPC codes from ${min} to ${max}, such as 12 or 0-5.`
+    : `Enter HTTP codes from ${min} to ${max}, such as 200 or 200-299.`;
+}
+
+export function validateHealthCheck(
+  draft: HealthCheckDraft,
+  target: HealthCheckTarget,
+): HealthCheckErrors {
   const errors: HealthCheckErrors = {};
   if (hasPath(draft)) {
     const path = draft.path.trim();
     if (!path.startsWith('/') || path.length > MAX_PATH_LENGTH) {
       errors.path = 'The path must start with / and have up to 1024 characters.';
     }
-    if (!draft.successCodes.trim()) errors.successCodes = 'Enter the success codes, such as 200.';
+    const codesError = successCodesError(draft.successCodes, target);
+    if (codesError) errors.successCodes = codesError;
   }
   if (draft.portMode === 'override') {
     const portError = validatePort(draft.port);
@@ -214,7 +270,11 @@ export function HealthCheckFields({ target, value, onChange, errors }: HealthChe
         <FormField
           label="Health check path"
           controlId="health-check-path"
-          description='Use the default path of "/" to perform health checks on the root, or specify a custom path if preferred.'
+          description={
+            isGrpc(target)
+              ? 'The health check method, in the format /package.service/method.'
+              : 'Use the default path of "/" to perform health checks on the root, or specify a custom path if preferred.'
+          }
           constraintText="Up to 1024 characters allowed."
           errorText={errors.path}
         >
@@ -329,7 +389,11 @@ export function HealthCheckFields({ target, value, onChange, errors }: HealthChe
             <FormField
               label="Success codes"
               controlId="health-check-success-codes"
-              description='The HTTP codes to use when checking for a successful response from a target. You can specify multiple values (for example, "200,202") or a range of values (for example, "200-299").'
+              description={
+                isGrpc(target)
+                  ? 'The gRPC codes to use when checking for a successful response from a target. You can specify multiple values (for example, "0,1") or a range of values (for example, "0-5").'
+                  : 'The HTTP codes to use when checking for a successful response from a target. You can specify multiple values (for example, "200,202") or a range of values (for example, "200-299").'
+              }
               errorText={errors.successCodes}
             >
               <Input

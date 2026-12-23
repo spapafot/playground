@@ -95,10 +95,10 @@ export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModa
   const { notify } = useNotifications();
   const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
-  const [loaded] = useState(() => toHealthCheckDraft(targetGroup.healthCheck));
+  const [loaded] = useState(() => toHealthCheckDraft(targetGroup.healthCheck, targetGroup));
   const [draft, setDraft] = useState(loaded);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateHealthCheck(draft);
+  const errors = validateHealthCheck(draft, targetGroup);
   const save = useLoadBalancingMutation(() =>
     targetGroupsApi.changeHealthCheck(targetGroup.name, toHealthCheckChanges(draft, loaded)),
   );

@@ -31,6 +31,7 @@ import {
 import {
   defaultHealthCheck,
   HealthCheckFields,
+  isGrpc,
   toHealthCheckInput,
   validateHealthCheck,
   type HealthCheckDraft,
@@ -177,7 +178,7 @@ function validateSettings(settings: Settings) {
     targetControlPort: usesTargetOptimizer(settings)
       ? validatePort(settings.targetControlPort)
       : undefined,
-    healthCheck: validateHealthCheck(settings.healthCheck),
+    healthCheck: validateHealthCheck(settings.healthCheck, settings),
     tags: validateTags(settings.tags),
   };
 }
@@ -261,7 +262,7 @@ function SettingsStep({
     update({
       protocol,
       port: protocol === 'GENEVE' ? GENEVE_PORT : settings.port,
-      healthCheck: defaultHealthCheck({ targetType: settings.targetType, protocol }),
+      healthCheck: defaultHealthCheck({ ...settings, protocol }),
     });
   }
 
@@ -269,7 +270,23 @@ function SettingsStep({
     const protocol = protocolsFor(targetType).includes(settings.protocol)
       ? settings.protocol
       : (protocolsFor(targetType)[0] ?? 'TCP');
-    update({ targetType, protocol, healthCheck: defaultHealthCheck({ targetType, protocol }) });
+    update({
+      targetType,
+      protocol,
+      healthCheck: defaultHealthCheck({ ...settings, targetType, protocol }),
+    });
+  }
+
+  function changeProtocolVersion(protocolVersion: string): void {
+    const target = { ...settings, protocolVersion };
+    const { path, successCodes } = defaultHealthCheck(target);
+    update({
+      protocolVersion,
+      healthCheck:
+        isGrpc(target) === isGrpc(settings)
+          ? settings.healthCheck
+          : { ...settings.healthCheck, path, successCodes },
+    });
   }
 
   return (
@@ -393,7 +410,7 @@ function SettingsStep({
               <RadioGroup
                 ariaLabel="Protocol version"
                 value={settings.protocolVersion}
-                onChange={({ detail }) => update({ protocolVersion: detail.value })}
+                onChange={({ detail }) => changeProtocolVersion(detail.value)}
                 items={PROTOCOL_VERSIONS}
               />
             </FormField>
