@@ -98,12 +98,69 @@ describe('CreateRepositoryPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'team/app' })).toBeInTheDocument();
   });
 
+  it('should show at the repository name that it is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      baseRoutes({
+        [CREATE_API]: { status: 409, body: errorBody('RepositoryAlreadyExistsException', 'taken') },
+      }),
+    );
+    renderApp(CREATE_PATH);
+    const nameInput = await screen.findByRole('textbox', { name: 'Repository name' });
+    await user.type(nameInput, 'web');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(nameInput).toHaveAccessibleDescription(/A repository with this name already exists\./),
+    );
+    expect(screen.queryByText('Failed to create repository')).not.toBeInTheDocument();
+    await user.type(nameInput, '2');
+    expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
+  });
+
+  it('should show at the key why ECR can not use it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      baseRoutes({
+        [CREATE_API]: {
+          status: 400,
+          body: errorBody('KmsException', 'Alias alias/none is not found.'),
+        },
+      }),
+    );
+    renderApp(CREATE_PATH);
+    await user.type(await screen.findByRole('textbox', { name: 'Repository name' }), 'web');
+    await user.click(screen.getByRole('radio', { name: /^AWS KMS/ }));
+    const keyField = screen.getByRole('combobox', { name: 'AWS KMS key' });
+    await user.clear(keyField);
+    await user.type(keyField, 'not a key');
+
+    // Act and assert: the form knows what a key looks like
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText(/^Enter a key ARN, key ID or alias/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/ecr/repositories')).toHaveLength(0);
+
+    // Act and assert: only ECR knows whether the key exists
+    await user.clear(keyField);
+    await user.type(keyField, 'alias/none');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText('Alias alias/none is not found.')).toBeInTheDocument();
+    expect(screen.queryByText('Failed to create repository')).not.toBeInTheDocument();
+    await user.type(keyField, '2');
+    expect(screen.queryByText('Alias alias/none is not found.')).not.toBeInTheDocument();
+  });
+
   it('should send no filters when the filter field is empty', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi(
       baseRoutes({
-        [CREATE_API]: { status: 409, body: errorBody('RepositoryAlreadyExistsException', 'taken') },
+        [CREATE_API]: { status: 400, body: errorBody('LimitExceededException', 'too many') },
       }),
     );
     renderApp(CREATE_PATH);

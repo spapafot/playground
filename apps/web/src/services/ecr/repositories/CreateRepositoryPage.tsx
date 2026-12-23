@@ -28,6 +28,9 @@ import { TagMutabilitySection } from './TagMutabilitySection';
 
 import '../ecr-inline-row.css';
 
+const NAME_TAKEN_CODE = 'RepositoryAlreadyExistsException';
+const KEY_REFUSED_CODE = 'KmsException';
+
 export function CreateRepositoryPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -37,9 +40,20 @@ export function CreateRepositoryPage() {
   const [values, setValues] = useState<RepositoryFormValues>(createDefaultValues);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const nameError = hasSubmitted ? validateRepositoryName(values.name) : null;
+  const refused = createRepository.error && createRepository.variables;
+  const isNameTaken =
+    createRepository.error?.code === NAME_TAKEN_CODE && refused?.name === values.name;
+  const nameError = isNameTaken
+    ? 'A repository with this name already exists.'
+    : hasSubmitted
+      ? validateRepositoryName(values.name)
+      : null;
   const filterError = hasSubmitted ? validateExclusionDraft(values) : null;
-  const keyError = hasSubmitted ? validateKmsKey(values) : null;
+  const refusedKeyError =
+    createRepository.error?.code === KEY_REFUSED_CODE && refused?.kmsKey === kmsKeyToSend(values)
+      ? createRepository.error.message
+      : null;
+  const keyError = hasSubmitted ? (validateKmsKey(values) ?? refusedKeyError) : null;
 
   function change(changes: Partial<RepositoryFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -70,7 +84,10 @@ export function CreateRepositoryPage() {
         });
         navigate(ecrPaths.repository(repository.name));
       },
-      onError: (error) => reportError(error, 'Failed to create repository'),
+      onError: (error) => {
+        if (error.code === NAME_TAKEN_CODE || error.code === KEY_REFUSED_CODE) return;
+        reportError(error, 'Failed to create repository');
+      },
     });
   }
 

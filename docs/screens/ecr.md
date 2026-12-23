@@ -149,7 +149,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
   - "Encryption configuration", "By default, repositories use the industry standard Advanced Encryption Standard (AES) encryption. You can optionally choose to use a key stored in the AWS Key Management Service (KMS) to encrypt the images in your repository."
     - "AES-256", "Industry standard Advanced Encryption Standard (AES) encryption" (default)
     - "AWS KMS", "AWS Key Management Service (KMS)"
-  - The console's key choice under "AWS KMS" was not captured. Playground shows the shared AWS KMS key field with "(Default) aws/ecr" filled in.
+  - The console's key choice under "AWS KMS" was not captured. Playground shows the shared AWS KMS key field with "(Default) aws/ecr" filled in. A text that is no key ARN, key ID or alias shows "Enter a key ARN, key ID or alias, such as alias/my-key.", and a key that ECR can't use shows ECR's reason, both at the field. `KMS_DSSE` is not offered here: the captured page does not have it.
 - **"Image scanning settings - deprecated"**: the deprecation warning and the toggle "Scan on push", off by default. Edit private repository has it too.
 - **Footer:** "Cancel", "Create".
 - On success (convention): green flash "Successfully created private repository, `<repository>`." and the repository page.
@@ -213,8 +213,8 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
   - `repositoryUri` is `000000000000.dkr.ecr.us-east-1.amazonaws.com/<name>`, a host that does not resolve. Playground shows `127.0.0.1:9297/<name>` instead: the host from `proxyEndpoint`, where login and pull work.
   - Names follow AWS's pattern and 2-256 characters (`InvalidParameterException` otherwise); namespaced names such as `team/app` work.
   - All four tag mutabilities work, and so do `imageTagMutabilityExclusionFilters` (`WILDCARD` filters), in CreateRepository and PutImageTagMutability.
-  - `encryptionType` `KMS` takes a key ARN, key ID or alias, and reports the key's ARN. Without a key it uses the AWS managed key `aws/ecr`. A missing key fails with `KmsException` (400).
-  - A duplicate name is `RepositoryAlreadyExistsException` (400; Playground answers 409). Deleting a repository with images without `force` is `RepositoryNotEmptyException` (400; Playground answers 409). A missing repository is `RepositoryNotFoundException` (404 in Playground). `DescribeRepositories` pages with `nextToken`.
+  - `encryptionType` `KMS` takes a key ARN, key ID or alias, and reports the key's ARN. Without a key it uses the AWS managed key `aws/ecr`. A key that is missing, disabled or pending deletion fails with `KmsException` (400), whose message Playground cuts down to the reason. `KMS_DSSE` is accepted for repositories and templates.
+  - A duplicate name is `RepositoryAlreadyExistsException` (400; Playground answers 409 and shows "A repository with this name already exists." at the name). Deleting a repository with images without `force` is `RepositoryNotEmptyException` (400; Playground answers 409). A missing repository is `RepositoryNotFoundException` (404 in Playground). `DescribeRepositories` pages with `nextToken`.
 - **Images:**
   - DescribeImages returns tags, `imageSizeInBytes` (config plus layers), `imagePushedAt`, `imageManifestMediaType`, `artifactMediaType` and `imageStatus` `ACTIVE`.
   - A `docker pull` (manifest GET) sets `lastRecordedPullTime` at once and publishes an `AWS/ECR` `RepositoryPullCount` datapoint (dimension `RepositoryName`).

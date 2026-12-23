@@ -11,6 +11,9 @@ const MAX_FILTER_WILDCARDS = 2;
 const NAME_PATTERN =
   /^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$/;
 const STARTS_WITH_LETTER = /^[a-z]/;
+// The ARN of a key or an alias, an alias, or a key ID
+const KMS_KEY_PATTERN =
+  /^(?:arn:aws(?:-\w+)*:kms:[\w-]+:\d{12}:(?:key|alias)\/\S+|alias\/\S+|(?:mrk-)?[0-9a-f-]{32,36})$/;
 const FILTER_PATTERN = /^[A-Za-z0-9._*-]+$/;
 
 export interface TagMutabilityValues {
@@ -90,14 +93,21 @@ export function validateExclusionDraft(values: TagMutabilityValues): string | nu
   return null;
 }
 
-export function validateKmsKey({ encryptionType, kmsKey }: EncryptionValues): string | null {
-  return encryptionType === 'KMS' && kmsKey.trim().length === 0
-    ? 'Choose a key or enter its ARN or alias.'
-    : null;
+export function usesKmsKey({ encryptionType }: Pick<EncryptionValues, 'encryptionType'>): boolean {
+  return encryptionType !== 'AES256';
 }
 
-export function kmsKeyToSend({ encryptionType, kmsKey }: EncryptionValues): string | undefined {
-  return encryptionType === 'KMS' ? kmsKey.trim() : undefined;
+export function validateKmsKey(values: EncryptionValues): string | null {
+  if (!usesKmsKey(values)) return null;
+  const key = values.kmsKey.trim();
+  if (key.length === 0) return 'Choose a key or enter its ARN or alias.';
+  return KMS_KEY_PATTERN.test(key)
+    ? null
+    : 'Enter a key ARN, key ID or alias, such as alias/my-key.';
+}
+
+export function kmsKeyToSend(values: EncryptionValues): string | undefined {
+  return usesKmsKey(values) ? values.kmsKey.trim() : undefined;
 }
 
 /** The filters to send: the added ones, plus a filter typed but not added yet. */
