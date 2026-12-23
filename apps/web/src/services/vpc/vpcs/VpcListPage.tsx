@@ -20,6 +20,7 @@ import { useSplitPanel } from '../../../shell/split-panel';
 import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
 import { DhcpOptionSetLink, EncryptionControlLink } from '../components/network-links';
 import { vpcPaths } from '../vpc-paths';
@@ -92,7 +93,7 @@ function routeTableLink(routeTableId: string | null) {
 
 /** The captured column order (02). */
 const COLUMNS: TableProps.ColumnDefinition<VpcRow>[] = [
-  { id: 'name', header: 'Name', cell: (vpc) => formatValue(vpc.name), sortingField: 'name' },
+  editableNameColumn(),
   {
     id: 'vpcId',
     header: 'VPC ID',
@@ -173,6 +174,7 @@ export function VpcListPage() {
   const navigate = useNavigate();
   const vpcs = useVpcList();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const inlineEdit = useInlineNameEdit<VpcRow>('vpcs', (vpc) => vpc.vpcId);
   const rows = useMemo(() => vpcs.data?.map(toRow), [vpcs.data]);
   const collection = useEc2Collection(rows, {
     filteringProperties: FILTERING_PROPERTIES,
@@ -240,7 +242,9 @@ export function VpcListPage() {
           loading={vpcs.isPending}
           loadingText="Loading VPCs"
           columnDefinitions={COLUMNS}
+          submitEdit={inlineEdit.submitEdit}
           ariaLabels={{
+            ...inlineEdit.ariaLabels,
             selectionGroupLabel: 'VPC selection',
             itemSelectionLabel: (_selection, vpc) => `Select ${vpc.vpcId}`,
           }}

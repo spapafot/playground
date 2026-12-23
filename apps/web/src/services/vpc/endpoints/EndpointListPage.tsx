@@ -7,6 +7,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatListDate, formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
@@ -17,12 +18,7 @@ import type { EndpointSummary } from './endpoints-api';
 import { useEndpoints } from './endpoints-queries';
 
 const COLUMNS: TableProps.ColumnDefinition<EndpointSummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (endpoint) => formatValue(endpoint.name),
-    sortingField: 'name',
-  },
+  editableNameColumn(),
   {
     id: 'endpointId',
     header: 'VPC endpoint ID',
@@ -87,6 +83,10 @@ function searchTexts(endpoint: EndpointSummary): string[] {
 export function EndpointListPage() {
   const navigate = useNavigate();
   const endpoints = useEndpoints();
+  const inlineEdit = useInlineNameEdit<EndpointSummary>(
+    'endpoints',
+    (endpoint) => endpoint.endpointId,
+  );
   const actions = useEndpointActions();
   const openCreate = () => navigate(endpointPaths.create());
   return (
@@ -95,6 +95,7 @@ export function EndpointListPage() {
       info={<InfoLink topic="Endpoints" />}
       query={endpoints}
       columnDefinitions={COLUMNS}
+      inlineEdit={inlineEdit}
       getKey={(endpoint) => endpoint.endpointId}
       getName={(endpoint) => endpoint.endpointId}
       getSearchTexts={searchTexts}

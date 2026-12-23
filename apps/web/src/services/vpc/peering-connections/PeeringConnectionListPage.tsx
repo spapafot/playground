@@ -2,6 +2,7 @@ import type { TableProps } from '@cloudscape-design/components/table';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { formatListDate, formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
 import { VpcResourceList } from '../components/VpcResourceList';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
@@ -15,12 +16,7 @@ function formatCidrs({ cidrBlocks, ipv6CidrBlocks }: PeeredVpc): string {
 }
 
 const COLUMNS: TableProps.ColumnDefinition<PeeringConnectionSummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (connection) => formatValue(connection.name),
-    sortingField: 'name',
-  },
+  editableNameColumn(),
   {
     id: 'id',
     header: 'Peering connection ID',
@@ -84,6 +80,10 @@ export function PeeringConnectionListPage() {
       paths={peeringConnectionPaths}
       query={usePeeringConnections()}
       columnDefinitions={COLUMNS}
+      inlineEdit={useInlineNameEdit<PeeringConnectionSummary>(
+        'peering-connections',
+        (connection) => connection.peeringConnectionId,
+      )}
       getId={(connection) => connection.peeringConnectionId}
       getTexts={({ name, status, requester, accepter }) => [
         name,

@@ -7,6 +7,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { formatYesNo } from '../vpc-format';
@@ -17,7 +18,7 @@ import type { NetworkAclSummary } from './network-acls-api';
 import { useNetworkAcls } from './network-acls-queries';
 
 const COLUMNS: TableProps.ColumnDefinition<NetworkAclSummary>[] = [
-  { id: 'name', header: 'Name', cell: (acl) => formatValue(acl.name), sortingField: 'name' },
+  editableNameColumn(),
   {
     id: 'networkAclId',
     header: 'Network ACL ID',
@@ -71,6 +72,10 @@ function searchTexts(acl: NetworkAclSummary): string[] {
 export function NetworkAclListPage() {
   const navigate = useNavigate();
   const networkAcls = useNetworkAcls();
+  const inlineEdit = useInlineNameEdit<NetworkAclSummary>(
+    'network-acls',
+    (acl) => acl.networkAclId,
+  );
   const actions = useNetworkAclActions();
   const openCreate = () => navigate(networkAclPaths.create());
   return (
@@ -79,6 +84,7 @@ export function NetworkAclListPage() {
       info={<InfoLink topic="Network ACLs" />}
       query={networkAcls}
       columnDefinitions={COLUMNS}
+      inlineEdit={inlineEdit}
       getKey={(acl) => acl.networkAclId}
       getName={(acl) => acl.networkAclId}
       getSearchTexts={searchTexts}

@@ -1,7 +1,7 @@
 import type { TableProps } from '@cloudscape-design/components/table';
 
 import { RouterLink } from '../../../components/RouterLink';
-import { formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
 import { VpcResourceList } from '../components/VpcResourceList';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
@@ -11,12 +11,7 @@ import type { EgressOnlyGatewaySummary } from './egress-only-gateways-api';
 import { useEgressOnlyGateways } from './egress-only-gateways-queries';
 
 const COLUMNS: TableProps.ColumnDefinition<EgressOnlyGatewaySummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (gateway) => formatValue(gateway.name),
-    sortingField: 'name',
-  },
+  editableNameColumn(),
   {
     id: 'id',
     header: 'Egress-only internet gateway ID',
@@ -51,6 +46,10 @@ export function EgressOnlyGatewayListPage() {
       paths={egressOnlyGatewayPaths}
       query={useEgressOnlyGateways()}
       columnDefinitions={COLUMNS}
+      inlineEdit={useInlineNameEdit<EgressOnlyGatewaySummary>(
+        'egress-only-gateways',
+        (gateway) => gateway.egressOnlyInternetGatewayId,
+      )}
       getId={(gateway) => gateway.egressOnlyInternetGatewayId}
       getTexts={(gateway) => [gateway.name, gateway.state, gateway.vpcId]}
       actions={ACTIONS}

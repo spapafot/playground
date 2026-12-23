@@ -17,7 +17,12 @@ import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePr
 import { useSplitPanel } from '../../../shell/split-panel';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
-import { TAG_FILTER_PROPERTY, useTagFilterRows } from '../components/tag-filter';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
+import {
+  TAG_FILTER_PROPERTY,
+  useTagFilterRows,
+  type WithTagValues,
+} from '../components/tag-filter';
 import { formatIdWithName, formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
@@ -38,8 +43,8 @@ const FILTERING_PROPERTIES = [
   TAG_FILTER_PROPERTY,
 ].map((property) => ({ ...property, groupValuesLabel: `${property.propertyLabel} values` }));
 
-const COLUMNS: TableProps.ColumnDefinition<RouteTableSummary>[] = [
-  { id: 'name', header: 'Name', cell: (table) => formatValue(table.name), sortingField: 'name' },
+const COLUMNS: TableProps.ColumnDefinition<WithTagValues<RouteTableSummary>>[] = [
+  editableNameColumn(),
   {
     id: 'routeTableId',
     header: 'Route table ID',
@@ -82,6 +87,10 @@ export function RouteTableListPage() {
   const routeTables = useRouteTables();
   const rows = useTagFilterRows(routeTables.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const inlineEdit = useInlineNameEdit<WithTagValues<RouteTableSummary>>(
+    'route-tables',
+    (table) => table.routeTableId,
+  );
   const collection = useEc2Collection(rows, {
     filteringProperties: FILTERING_PROPERTIES,
     filteringPlaceholder: 'Find route tables by attribute or tag',
@@ -166,7 +175,9 @@ export function RouteTableListPage() {
         loading={routeTables.isPending}
         loadingText="Loading route tables"
         columnDefinitions={COLUMNS}
+        submitEdit={inlineEdit.submitEdit}
         ariaLabels={{
+          ...inlineEdit.ariaLabels,
           selectionGroupLabel: 'Route table selection',
           itemSelectionLabel: (_selection, table) => `Select ${table.routeTableId}`,
         }}

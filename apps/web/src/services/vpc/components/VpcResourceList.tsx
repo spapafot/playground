@@ -10,7 +10,7 @@ import { type ResourceAction, ResourceActions } from './ResourceActions';
 
 interface VpcResourceListProps<Item extends { tags: readonly Ec2Tag[] }> extends Pick<
   ResourceTableProps<Item>,
-  'query' | 'columnDefinitions' | 'description' | 'filters' | 'variant'
+  'query' | 'columnDefinitions' | 'description' | 'filters' | 'variant' | 'inlineEdit'
 > {
   /** The plural name, for example "Peering connections". */
   title: string;

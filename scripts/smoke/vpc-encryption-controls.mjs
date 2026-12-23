@@ -3,7 +3,8 @@
 // Usage: node scripts/smoke/vpc-encryption-controls.mjs [screenshot directory]
 //
 // It creates a VPC in 10.180.0.0/16-10.189.0.0/16 through the API. From the pages it creates an
-// encryption control for it, enforces it with an exclusion and deletes it. Clean-up deletes the
+// encryption control for it, enforces it with an exclusion, renames the VPC in the list and
+// deletes the control. Clean-up deletes the
 // VPC, which takes a control that is left with it.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
@@ -54,6 +55,11 @@ async function walk(tools) {
   await openPage('/vpc/vpcs');
   await page.getByRole('link', { name: controlId }).waitFor();
   await screenshot('your-vpcs');
+  await page.getByRole('button', { name: `Edit Name of ${created.vpcId}` }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill(`${prefix}-renamed`);
+  await screenshot('your-vpcs-edit-name');
+  await page.getByRole('button', { name: 'Save Name' }).click();
+  await expectText(`${prefix}-renamed`);
   await page.getByRole('tab', { name: 'VPC encryption controls' }).click();
   await page.waitForURL(`**${LIST_PATH}`);
   await page.getByRole('radio', { name: `Select ${controlId}` }).check();

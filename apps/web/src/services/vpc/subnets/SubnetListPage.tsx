@@ -19,9 +19,14 @@ import { useSplitPanel } from '../../../shell/split-panel';
 import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
 import { NetworkAclLink } from '../components/network-links';
-import { TAG_FILTER_PROPERTY, useTagFilterRows } from '../components/tag-filter';
+import {
+  TAG_FILTER_PROPERTY,
+  useTagFilterRows,
+  type WithTagValues,
+} from '../components/tag-filter';
 import { formatAvailabilityZone, formatIdWithName, formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
@@ -45,8 +50,8 @@ const FILTERING_PROPERTIES = [
   TAG_FILTER_PROPERTY,
 ].map((property) => ({ ...property, groupValuesLabel: `${property.propertyLabel} values` }));
 
-const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
-  { id: 'name', header: 'Name', cell: (subnet) => formatValue(subnet.name), sortingField: 'name' },
+const COLUMNS: TableProps.ColumnDefinition<WithTagValues<SubnetSummary>>[] = [
+  editableNameColumn(),
   {
     id: 'subnetId',
     header: 'Subnet ID',
@@ -176,6 +181,10 @@ export function SubnetListPage() {
   const subnets = useVpcSubnets();
   const rows = useTagFilterRows(subnets.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const inlineEdit = useInlineNameEdit<WithTagValues<SubnetSummary>>(
+    'subnets',
+    (subnet) => subnet.subnetId,
+  );
   const collection = useEc2Collection(rows, {
     filteringProperties: FILTERING_PROPERTIES,
     filteringPlaceholder: 'Find subnets by attribute or tag',
@@ -265,7 +274,9 @@ export function SubnetListPage() {
         loading={subnets.isPending}
         loadingText="Loading subnets"
         columnDefinitions={COLUMNS}
+        submitEdit={inlineEdit.submitEdit}
         ariaLabels={{
+          ...inlineEdit.ariaLabels,
           selectionGroupLabel: 'Subnet selection',
           allItemsSelectionLabel: () => 'Select all subnets',
           itemSelectionLabel: (_selection, subnet) => `Select ${subnet.subnetId}`,

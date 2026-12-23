@@ -2,6 +2,7 @@ import type { TableProps } from '@cloudscape-design/components/table';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcResourceList } from '../components/VpcResourceList';
 import { dhcpOptionSetPaths } from '../vpc-paths';
 import { dhcpOptionSetActions } from './dhcp-option-set-actions';
@@ -9,12 +10,7 @@ import type { DhcpOptionSetSummary } from './dhcp-option-sets-api';
 import { useDhcpOptionSets } from './dhcp-option-sets-queries';
 
 const COLUMNS: TableProps.ColumnDefinition<DhcpOptionSetSummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (optionSet) => formatValue(optionSet.name),
-    sortingField: 'name',
-  },
+  editableNameColumn(),
   {
     id: 'id',
     header: 'DHCP option set ID',
@@ -61,6 +57,10 @@ export function DhcpOptionSetListPage() {
       paths={dhcpOptionSetPaths}
       query={useDhcpOptionSets()}
       columnDefinitions={COLUMNS}
+      inlineEdit={useInlineNameEdit<DhcpOptionSetSummary>(
+        'dhcp-option-sets',
+        (optionSet) => optionSet.dhcpOptionsId,
+      )}
       getId={(optionSet) => optionSet.dhcpOptionsId}
       getTexts={(optionSet) => [
         optionSet.name,

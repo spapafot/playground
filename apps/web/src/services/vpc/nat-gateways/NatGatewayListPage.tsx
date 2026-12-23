@@ -7,6 +7,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatListDate, formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { SubnetLink, VpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
@@ -17,12 +18,7 @@ import type { NatGatewaySummary } from './nat-gateways-api';
 import { useNatGateways } from './nat-gateways-queries';
 
 const COLUMNS: TableProps.ColumnDefinition<NatGatewaySummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (gateway) => formatValue(gateway.name),
-    sortingField: 'name',
-  },
+  editableNameColumn(),
   {
     id: 'natGatewayId',
     header: 'NAT gateway ID',
@@ -108,6 +104,10 @@ function searchTexts(gateway: NatGatewaySummary): string[] {
 export function NatGatewayListPage() {
   const navigate = useNavigate();
   const natGateways = useNatGateways();
+  const inlineEdit = useInlineNameEdit<NatGatewaySummary>(
+    'nat-gateways',
+    (gateway) => gateway.natGatewayId,
+  );
   const actions = useNatGatewayActions();
   const openCreate = () => navigate(natGatewayPaths.create());
   return (
@@ -116,6 +116,7 @@ export function NatGatewayListPage() {
       info={<InfoLink topic="NAT gateways" />}
       query={natGateways}
       columnDefinitions={COLUMNS}
+      inlineEdit={inlineEdit}
       getKey={(gateway) => gateway.natGatewayId}
       getName={(gateway) => gateway.natGatewayId}
       getSearchTexts={searchTexts}
