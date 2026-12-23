@@ -40,6 +40,18 @@ export const elasticIpsApi = {
       body: { associationId },
     }),
 
+  updateReverseDns: (allocationId: string, domainName: string | null): Promise<void> =>
+    request<void>(`${addressPath(allocationId)}/reverse-dns`, {
+      method: 'PUT',
+      body: { domainName },
+    }),
+
+  enableTransfer: (allocationId: string, accountId: string): Promise<void> =>
+    request<void>(`${addressPath(allocationId)}/transfer`, { method: 'PUT', body: { accountId } }),
+
+  disableTransfer: (allocationId: string): Promise<void> =>
+    request<void>(`${addressPath(allocationId)}/transfer`, { method: 'DELETE' }),
+
   releaseAddress: (allocationId: string): Promise<void> =>
     request<void>(addressPath(allocationId), { method: 'DELETE' }),
 };

@@ -12,6 +12,10 @@ const NETWORK_INTERFACE_ID_PATTERN = /^eni-[0-9a-f]+$/;
 const NETWORK_BORDER_GROUP_PATTERN = /^[a-z0-9-]+$/;
 const IPV4_PATTERN = /^\d{1,3}(\.\d{1,3}){3}$/;
 
+const ACCOUNT_ID_PATTERN = /^\d{12}$/;
+const DOMAIN_NAME_PATTERN =
+  /^(?=.{1,253}\.?$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}\.?$/i;
+
 const allocationParam = z.object({
   allocationId: z
     .string()
@@ -36,6 +40,17 @@ const associateSchema = z
 
 const disassociateSchema = z.object({
   associationId: z.string().regex(ASSOCIATION_ID_PATTERN),
+});
+
+const reverseDnsSchema = z.object({
+  domainName: z
+    .string()
+    .regex(DOMAIN_NAME_PATTERN, 'Expected a domain name such as mail.example.com')
+    .nullable(),
+});
+
+const transferSchema = z.object({
+  accountId: z.string().regex(ACCOUNT_ID_PATTERN, 'Expected an account ID of 12 digits'),
 });
 
 export function createElasticIpsRoutes(clients: Ec2Context) {
@@ -69,6 +84,34 @@ export function createElasticIpsRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
+    .put(
+      '/:allocationId/reverse-dns',
+      validate('param', allocationParam),
+      validate('json', reverseDnsSchema),
+      async (context) => {
+        await service.updateReverseDns(
+          context.req.valid('param').allocationId,
+          context.req.valid('json').domainName,
+        );
+        return context.body(null, 204);
+      },
+    )
+    .put(
+      '/:allocationId/transfer',
+      validate('param', allocationParam),
+      validate('json', transferSchema),
+      async (context) => {
+        await service.enableTransfer(
+          context.req.valid('param').allocationId,
+          context.req.valid('json').accountId,
+        );
+        return context.body(null, 204);
+      },
+    )
+    .delete('/:allocationId/transfer', validate('param', allocationParam), async (context) => {
+      await service.disableTransfer(context.req.valid('param').allocationId);
+      return context.body(null, 204);
+    })
     .delete('/:allocationId', validate('param', allocationParam), async (context) => {
       await service.releaseAddress(context.req.valid('param').allocationId);
       return context.body(null, 204);

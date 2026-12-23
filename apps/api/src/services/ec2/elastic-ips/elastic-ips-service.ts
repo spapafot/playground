@@ -1,17 +1,34 @@
 import {
   type Address,
+  type AddressAttribute,
+  type AddressTransfer,
   AllocateAddressCommand,
   AssociateAddressCommand,
   DescribeAddressesCommand,
+  DisableAddressTransferCommand,
   DisassociateAddressCommand,
   type EC2Client,
+  EnableAddressTransferCommand,
+  ModifyAddressAttributeCommand,
+  paginateDescribeAddressesAttribute,
+  paginateDescribeAddressTransfers,
   ReleaseAddressCommand,
+  ResetAddressAttributeCommand,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** EC2 answers 400 for a missing allocation; the error mapper makes the NotFound name a 404. */
 const HTTP_BAD_REQUEST = 400;
+
+/** The offer to move an address to another account. */
+export interface ElasticIpTransfer {
+  accountId: string;
+  /** "pending", "accepted" or "disabled". */
+  status: string;
+  /** ISO time until which the other account can accept. */
+  expiresAt: string | null;
+}
 
 export interface ElasticIpSummary {
   allocationId: string;
@@ -27,6 +44,11 @@ export interface ElasticIpSummary {
   privateIpAddress: string | null;
   networkBorderGroup: string | null;
   publicIpv4Pool: string | null;
+  /** The domain name of the reverse DNS record, with the trailing dot EC2 adds. */
+  reverseDnsRecord: string | null;
+  /** "PENDING" while a change of the record is being applied. */
+  reverseDnsUpdateStatus: string | null;
+  transfer: ElasticIpTransfer | null;
   tags: Ec2Tag[];
 }
 
@@ -43,7 +65,19 @@ export interface AssociateAddressInput {
   allowReassociation: boolean;
 }
 
-export function toElasticIpSummary(address: Address): ElasticIpSummary {
+function toElasticIpTransfer(transfer: AddressTransfer): ElasticIpTransfer {
+  return {
+    accountId: transfer.TransferAccountId ?? '',
+    status: transfer.AddressTransferStatus ?? '',
+    expiresAt: transfer.TransferOfferExpirationTimestamp?.toISOString() ?? null,
+  };
+}
+
+export function toElasticIpSummary(
+  address: Address,
+  attribute?: AddressAttribute,
+  transfer?: AddressTransfer,
+): ElasticIpSummary {
   return {
     allocationId: address.AllocationId ?? '',
     publicIp: address.PublicIp ?? '',
@@ -56,15 +90,57 @@ export function toElasticIpSummary(address: Address): ElasticIpSummary {
     privateIpAddress: address.PrivateIpAddress ?? null,
     networkBorderGroup: address.NetworkBorderGroup ?? null,
     publicIpv4Pool: address.PublicIpv4Pool ?? null,
+    reverseDnsRecord: attribute?.PtrRecord ?? null,
+    reverseDnsUpdateStatus: attribute?.PtrRecordUpdate?.Status ?? null,
+    transfer: transfer ? toElasticIpTransfer(transfer) : null,
     tags: toTags(address.Tags),
   };
 }
 
 export function createElasticIpsService(getClient: () => EC2Client) {
+  /** Only addresses with a reverse DNS record, or a change of one, are listed. */
+  async function readReverseDns(allocationIds?: string[]): Promise<Map<string, AddressAttribute>> {
+    const attributes = new Map<string, AddressAttribute>();
+    const pages = paginateDescribeAddressesAttribute(
+      { client: getClient() },
+      { Attribute: 'domain-name', AllocationIds: allocationIds },
+    );
+    for await (const page of pages) {
+      for (const attribute of page.Addresses ?? []) {
+        attributes.set(attribute.AllocationId ?? '', attribute);
+      }
+    }
+    return attributes;
+  }
+
+  async function readTransfers(allocationIds?: string[]): Promise<Map<string, AddressTransfer>> {
+    const transfers = new Map<string, AddressTransfer>();
+    const pages = paginateDescribeAddressTransfers(
+      { client: getClient() },
+      { AllocationIds: allocationIds },
+    );
+    for await (const page of pages) {
+      for (const transfer of page.AddressTransfers ?? []) {
+        transfers.set(transfer.AllocationId ?? '', transfer);
+      }
+    }
+    return transfers;
+  }
+
   /** DescribeAddresses has no paging: it always returns every address. */
   async function listAddresses(): Promise<ElasticIpSummary[]> {
-    const response = await getClient().send(new DescribeAddressesCommand({}));
-    return (response.Addresses ?? []).map(toElasticIpSummary);
+    const [response, attributes, transfers] = await Promise.all([
+      getClient().send(new DescribeAddressesCommand({})),
+      readReverseDns(),
+      readTransfers(),
+    ]);
+    return (response.Addresses ?? []).map((address) =>
+      toElasticIpSummary(
+        address,
+        attributes.get(address.AllocationId ?? ''),
+        transfers.get(address.AllocationId ?? ''),
+      ),
+    );
   }
 
   async function getAddress(allocationId: string): Promise<ElasticIpSummary> {
@@ -79,7 +155,12 @@ export function createElasticIpsService(getClient: () => EC2Client) {
         HTTP_BAD_REQUEST,
       );
     }
-    return toElasticIpSummary(address);
+    // Asked after the address is known to exist, so a missing one gives a single plain error
+    const [attributes, transfers] = await Promise.all([
+      readReverseDns([allocationId]),
+      readTransfers([allocationId]),
+    ]);
+    return toElasticIpSummary(address, attributes.get(allocationId), transfers.get(allocationId));
   }
 
   async function allocateAddress(
@@ -115,6 +196,32 @@ export function createElasticIpsService(getClient: () => EC2Client) {
     await getClient().send(new DisassociateAddressCommand({ AssociationId: associationId }));
   }
 
+  /** Null removes the record. */
+  async function updateReverseDns(allocationId: string, domainName: string | null): Promise<void> {
+    if (domainName === null) {
+      await getClient().send(
+        new ResetAddressAttributeCommand({ AllocationId: allocationId, Attribute: 'domain-name' }),
+      );
+      return;
+    }
+    await getClient().send(
+      new ModifyAddressAttributeCommand({ AllocationId: allocationId, DomainName: domainName }),
+    );
+  }
+
+  async function enableTransfer(allocationId: string, accountId: string): Promise<void> {
+    await getClient().send(
+      new EnableAddressTransferCommand({
+        AllocationId: allocationId,
+        TransferAccountId: accountId,
+      }),
+    );
+  }
+
+  async function disableTransfer(allocationId: string): Promise<void> {
+    await getClient().send(new DisableAddressTransferCommand({ AllocationId: allocationId }));
+  }
+
   async function releaseAddress(allocationId: string): Promise<void> {
     await getClient().send(new ReleaseAddressCommand({ AllocationId: allocationId }));
   }
@@ -125,6 +232,9 @@ export function createElasticIpsService(getClient: () => EC2Client) {
     allocateAddress,
     associateAddress,
     disassociateAddress,
+    updateReverseDns,
+    enableTransfer,
+    disableTransfer,
     releaseAddress,
   };
 }

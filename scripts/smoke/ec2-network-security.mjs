@@ -382,10 +382,34 @@ async function elasticIps(page) {
   await page.getByRole('link', { name: created.networkInterfaceId }).waitFor();
   await screenshot(page, 'elastic-ip-detail');
 
-  log('Disassociate and release it');
+  log('Disassociate it');
   await clickAction(page, 'Disassociate Elastic IP address');
   await page.getByRole('dialog').getByRole('button', { name: 'Disassociate' }).click();
   await expectFlash(page, 'Elastic IP address disassociated successfully.');
+
+  log('Give it a reverse DNS record and offer it to another account');
+  await clickAction(page, 'Update reverse DNS');
+  const dns = page.getByRole('dialog', { name: 'Update reverse DNS' });
+  await dns.getByRole('textbox', { name: 'Reverse DNS domain name' }).fill('mail.example.com');
+  await dns.getByPlaceholder('update').fill('update');
+  await screenshot(page, 'update-reverse-dns');
+  await dns.getByRole('button', { name: 'Update' }).click();
+  await expectFlash(page, 'Successfully updated the reverse DNS record');
+  await page.getByText('mail.example.com.').first().waitFor();
+  await clickAction(page, 'Enable transfers');
+  const enable = page.getByRole('dialog', { name: 'Enable transfers' });
+  await enable.getByRole('textbox', { name: 'Transfer account ID' }).fill('111122223333');
+  await enable.getByPlaceholder('enable').fill('enable');
+  await screenshot(page, 'enable-transfers');
+  await enable.getByRole('button', { name: 'Submit' }).click();
+  await expectFlash(page, 'Successfully enabled the transfer');
+  await page.getByText('111122223333', { exact: true }).waitFor();
+  await screenshot(page, 'elastic-ip-with-transfer');
+  await clickAction(page, 'Disable transfers');
+  const disable = page.getByRole('dialog', { name: 'Disable transfers' });
+  await disable.getByPlaceholder('disable').fill('disable');
+  await disable.getByRole('button', { name: 'Submit' }).click();
+  await expectFlash(page, 'Successfully disabled the transfer');
   await clickAction(page, 'Release Elastic IP address');
   await page.getByRole('dialog').getByRole('button', { name: 'Release' }).click();
   await expectFlash(page, 'released successfully');

@@ -18,6 +18,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { useReportError } from '../../../shell/notifications';
 import { useSplitPanel } from '../../../shell/split-panel';
+import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
@@ -27,6 +28,10 @@ import { useElasticIps } from './elastic-ips-queries';
 import type { ElasticIpSummary } from './elastic-ip-types';
 import { DisassociateElasticIpModal, ReleaseElasticIpsModal } from './ElasticIpModals';
 import { addressTypeLabel, ElasticIpSummaryContainer } from './ElasticIpSummaryContainer';
+import { ReverseDnsRecord } from './ReverseDnsRecord';
+import { dnsAndTransferItems } from './transfer-actions';
+import { DisableTransfersModal, EnableTransfersModal } from './TransferModals';
+import { UpdateReverseDnsModal } from './UpdateReverseDnsModal';
 
 export function ElasticIpListPage() {
   const navigate = useNavigate();
@@ -36,6 +41,11 @@ export function ElasticIpListPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [releasingAddresses, setReleasingAddresses] = useState<readonly ElasticIpSummary[]>([]);
   const [disassociatingAddress, setDisassociatingAddress] = useState<ElasticIpSummary | null>(null);
+  const [reverseDnsAddress, setReverseDnsAddress] = useState<ElasticIpSummary | null>(null);
+  const [transfer, setTransfer] = useState<{
+    action: 'enable' | 'disable';
+    addresses: readonly ElasticIpSummary[];
+  } | null>(null);
   const collection = useEc2Collection(addresses.data, {
     filteringProperties: [
       {
@@ -80,6 +90,12 @@ export function ElasticIpListPage() {
         groupValuesLabel: 'Network border group values',
         operators: ['=', '!='],
       },
+      {
+        key: 'reverseDnsRecord',
+        propertyLabel: 'Reverse DNS record',
+        groupValuesLabel: 'Reverse DNS record values',
+        operators: [':', '='],
+      },
     ],
     filteringPlaceholder: 'Find elastic IP addresses by attribute or tag',
     empty: (
@@ -121,6 +137,9 @@ export function ElasticIpListPage() {
     if (id === 'associate' && selected) navigate(elasticIpPaths.associate(selected.allocationId));
     if (id === 'release') setReleasingAddresses(selectedItems);
     if (id === 'disassociate' && selected) setDisassociatingAddress(selected);
+    if (id === 'reverse-dns' && selected) setReverseDnsAddress(selected);
+    if (id === 'enable-transfers') setTransfer({ action: 'enable', addresses: selectedItems });
+    if (id === 'disable-transfers') setTransfer({ action: 'disable', addresses: selectedItems });
   }
 
   const columns: TableProps.ColumnDefinition<ElasticIpSummary>[] = [
@@ -160,7 +179,12 @@ export function ElasticIpListPage() {
       cell: (address) => address.allocationId,
       sortingField: 'allocationId',
     },
-    { id: 'reverseDns', header: 'Reverse DNS record', cell: () => MISSING_VALUE },
+    {
+      id: 'reverseDns',
+      header: 'Reverse DNS record',
+      cell: (address) => <ReverseDnsRecord address={address} />,
+      sortingField: 'reverseDnsRecord',
+    },
     {
       id: 'instanceId',
       header: 'Associated instance ID',
@@ -190,6 +214,11 @@ export function ElasticIpListPage() {
       id: 'borderGroup',
       header: 'Network border group',
       cell: (address) => formatValue(address.networkBorderGroup),
+    },
+    {
+      id: 'transferStatus',
+      header: 'Transfer status',
+      cell: (address) => <Ec2StateIndicator state={address.transfer?.status} />,
     },
   ];
 
@@ -261,6 +290,7 @@ export function ElasticIpListPage() {
                       text: 'Disassociate Elastic IP address',
                       disabled: !selected?.associationId,
                     },
+                    ...dnsAndTransferItems(selectedItems),
                   ]}
                   onItemClick={({ detail }) => onAction(detail.id)}
                 >
@@ -290,6 +320,18 @@ export function ElasticIpListPage() {
           address={disassociatingAddress}
           onDismiss={() => setDisassociatingAddress(null)}
         />
+      )}
+      {reverseDnsAddress && (
+        <UpdateReverseDnsModal
+          address={reverseDnsAddress}
+          onDismiss={() => setReverseDnsAddress(null)}
+        />
+      )}
+      {transfer?.action === 'enable' && (
+        <EnableTransfersModal addresses={transfer.addresses} onDismiss={() => setTransfer(null)} />
+      )}
+      {transfer?.action === 'disable' && (
+        <DisableTransfersModal addresses={transfer.addresses} onDismiss={() => setTransfer(null)} />
       )}
       {releasingAddresses.length > 0 && (
         <ReleaseElasticIpsModal

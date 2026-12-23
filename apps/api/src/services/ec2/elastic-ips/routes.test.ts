@@ -1,10 +1,16 @@
 import {
   AllocateAddressCommand,
   AssociateAddressCommand,
+  DescribeAddressesAttributeCommand,
   DescribeAddressesCommand,
+  DescribeAddressTransfersCommand,
+  DisableAddressTransferCommand,
   DisassociateAddressCommand,
   EC2Client,
+  EnableAddressTransferCommand,
+  ModifyAddressAttributeCommand,
   ReleaseAddressCommand,
+  ResetAddressAttributeCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -16,11 +22,15 @@ const ASSOCIATION_ID = 'eipassoc-0000000000000000a';
 const INSTANCE_ID = 'i-0000000000000000a';
 const NETWORK_INTERFACE_ID = 'eni-0000000000000000a';
 
+const OTHER_ACCOUNT_ID = '111122223333';
+
 const ec2Mock = mockClient(EC2Client);
 const routes = createElasticIpsRoutes(createTestContext());
 
 beforeEach(() => {
   ec2Mock.reset();
+  ec2Mock.on(DescribeAddressesAttributeCommand).resolves({ Addresses: [] });
+  ec2Mock.on(DescribeAddressTransfersCommand).resolves({ AddressTransfers: [] });
 });
 
 describe('EC2 Elastic IP routes', () => {
@@ -65,6 +75,9 @@ describe('EC2 Elastic IP routes', () => {
               privateIpAddress: '172.31.0.5',
               networkBorderGroup: 'us-east-1',
               publicIpv4Pool: 'amazon',
+              reverseDnsRecord: null,
+              reverseDnsUpdateStatus: null,
+              transfer: null,
               tags: [{ key: 'Name', value: 'web' }],
             },
           ],
@@ -74,6 +87,48 @@ describe('EC2 Elastic IP routes', () => {
   });
 
   describe('GET /:allocationId', () => {
+    it('should add the reverse DNS record and the transfer of the address', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeAddressesCommand)
+        .resolves({ Addresses: [{ AllocationId: ALLOCATION_ID }] });
+      ec2Mock.on(DescribeAddressesAttributeCommand, { AllocationIds: [ALLOCATION_ID] }).resolves({
+        Addresses: [
+          {
+            AllocationId: ALLOCATION_ID,
+            PtrRecord: 'mail.example.com.',
+            PtrRecordUpdate: { Value: 'mail.example.com.', Status: 'PENDING' },
+          },
+        ],
+      });
+      ec2Mock.on(DescribeAddressTransfersCommand, { AllocationIds: [ALLOCATION_ID] }).resolves({
+        AddressTransfers: [
+          {
+            AllocationId: ALLOCATION_ID,
+            TransferAccountId: OTHER_ACCOUNT_ID,
+            TransferOfferExpirationTimestamp: new Date('2030-01-08T00:00:00Z'),
+            AddressTransferStatus: 'pending',
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}`);
+
+      // Assert
+      expect(response.body).toMatchObject({
+        address: {
+          reverseDnsRecord: 'mail.example.com.',
+          reverseDnsUpdateStatus: 'PENDING',
+          transfer: {
+            accountId: OTHER_ACCOUNT_ID,
+            status: 'pending',
+            expiresAt: '2030-01-08T00:00:00.000Z',
+          },
+        },
+      });
+    });
+
     it('should answer 404 when the emulator returns no address', async () => {
       // Arrange
       ec2Mock.on(DescribeAddressesCommand).resolves({ Addresses: [] });
@@ -161,6 +216,100 @@ describe('EC2 Elastic IP routes', () => {
       expect(response.status).toBe(204);
       expect(ec2Mock.commandCalls(DisassociateAddressCommand)[0]?.args[0].input).toEqual({
         AssociationId: ASSOCIATION_ID,
+      });
+    });
+  });
+
+  describe('PUT /:allocationId/reverse-dns', () => {
+    it('should set the domain name of the record', async () => {
+      // Arrange
+      ec2Mock.on(ModifyAddressAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/reverse-dns`, 'PUT', {
+        domainName: 'mail.example.com',
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyAddressAttributeCommand)[0]?.args[0].input).toEqual({
+        AllocationId: ALLOCATION_ID,
+        DomainName: 'mail.example.com',
+      });
+    });
+
+    it('should reset the attribute when the domain name is null', async () => {
+      // Arrange
+      ec2Mock.on(ResetAddressAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/reverse-dns`, 'PUT', {
+        domainName: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(ResetAddressAttributeCommand)[0]?.args[0].input).toEqual({
+        AllocationId: ALLOCATION_ID,
+        Attribute: 'domain-name',
+      });
+    });
+
+    it.each(['localhost', 'not a domain', '-mail.example.com', ''])(
+      'should refuse the domain name "%s"',
+      async (domainName) => {
+        // Act
+        const response = await callRoutes(routes, `/${ALLOCATION_ID}/reverse-dns`, 'PUT', {
+          domainName,
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(ec2Mock.calls()).toHaveLength(0);
+      },
+    );
+  });
+
+  describe('/:allocationId/transfer', () => {
+    it('should offer the address to the other account', async () => {
+      // Arrange
+      ec2Mock.on(EnableAddressTransferCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/transfer`, 'PUT', {
+        accountId: OTHER_ACCOUNT_ID,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(EnableAddressTransferCommand)[0]?.args[0].input).toEqual({
+        AllocationId: ALLOCATION_ID,
+        TransferAccountId: OTHER_ACCOUNT_ID,
+      });
+    });
+
+    it('should refuse an account ID that does not have 12 digits', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/transfer`, 'PUT', {
+        accountId: '1234',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+
+    it('should take the offer back', async () => {
+      // Arrange
+      ec2Mock.on(DisableAddressTransferCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/transfer`, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DisableAddressTransferCommand)[0]?.args[0].input).toEqual({
+        AllocationId: ALLOCATION_ID,
       });
     });
   });

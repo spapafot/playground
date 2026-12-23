@@ -5,7 +5,7 @@ import {
   EC2Client,
   ReleaseAddressCommand,
 } from '@aws-sdk/client-ec2';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
@@ -15,6 +15,8 @@ import type { ElasticIpSummary } from './elastic-ips-service.js';
 const NAME_PREFIX = 'lc-ec2-net-eip';
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+const OTHER_ACCOUNT_ID = '111122223333';
+const DNS_UPDATE_TIMEOUT_MS = 10_000;
 
 const app = liveApp();
 const config = loadConfig();
@@ -121,6 +123,56 @@ describeLive('EC2 Elastic IP addresses against the emulator', () => {
     expect(released.status).toBe(HTTP_NO_CONTENT);
     createdAllocationIds.delete(allocationId);
     expect((await send(`/${allocationId}`, 'GET')).status).toBe(404);
+  });
+
+  it('should set a reverse DNS record, apply it and remove it again', async () => {
+    // Arrange
+    const allocationId = await allocate(uniqueName(NAME_PREFIX));
+    const updateRecord = (domainName: string | null) =>
+      send(`/${allocationId}/reverse-dns`, 'PUT', { domainName });
+    const waitUntilApplied = () =>
+      vi.waitFor(
+        async () => {
+          const address = await getAddress(allocationId);
+          expect(address.reverseDnsUpdateStatus).toBeNull();
+          return address;
+        },
+        { timeout: DNS_UPDATE_TIMEOUT_MS, interval: 300 },
+      );
+
+    // Act
+    const set = await updateRecord('mail.example.com');
+    const pending = await getAddress(allocationId);
+    const applied = await waitUntilApplied();
+    const removed = await updateRecord(null);
+
+    // Assert
+    expect(set.status).toBe(HTTP_NO_CONTENT);
+    expect(pending.reverseDnsUpdateStatus).toBe('PENDING');
+    expect(applied.reverseDnsRecord).toBe('mail.example.com.');
+    expect(removed.status).toBe(HTTP_NO_CONTENT);
+    expect((await waitUntilApplied()).reverseDnsRecord).toBeNull();
+  });
+
+  it('should offer an address to another account and take the offer back', async () => {
+    // Arrange
+    const allocationId = await allocate(uniqueName(NAME_PREFIX));
+
+    // Act
+    const enabled = await send(`/${allocationId}/transfer`, 'PUT', { accountId: OTHER_ACCOUNT_ID });
+    const { transfer } = await getAddress(allocationId);
+    const ownAccount = await send(`/${allocationId}/transfer`, 'PUT', {
+      accountId: '000000000000',
+    });
+    const disabled = await send(`/${allocationId}/transfer`, 'DELETE');
+
+    // Assert
+    expect(enabled.status).toBe(HTTP_NO_CONTENT);
+    expect(transfer).toMatchObject({ accountId: OTHER_ACCOUNT_ID, status: 'pending' });
+    expect(Date.parse(transfer?.expiresAt ?? '')).toBeGreaterThan(Date.now());
+    expect(ownAccount.status).toBe(400);
+    expect(disabled.status).toBe(HTTP_NO_CONTENT);
+    expect((await getAddress(allocationId)).transfer).toBeNull();
   });
 
   it('should show the association on the address while it lasts', async () => {

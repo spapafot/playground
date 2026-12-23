@@ -14,6 +14,9 @@ export function createElasticIp(overrides: Partial<ElasticIpSummary> = {}): Elas
     privateIpAddress: null,
     networkBorderGroup: 'us-east-1',
     publicIpv4Pool: 'amazon',
+    reverseDnsRecord: null,
+    reverseDnsUpdateStatus: null,
+    transfer: null,
     tags: [],
     ...overrides,
   };
