@@ -23,6 +23,7 @@ import {
 import { ecrPaths } from '../ecr-paths';
 import { useImage, useRepository } from '../ecr-queries';
 import type { ImageDetail, RepositorySummary } from '../ecr-types';
+import { ImageReplicationContainer } from '../registry/ImageReplicationContainer';
 import { ImageScanContainer } from '../scanning/ImageScanContainer';
 
 function ImageDetails({
@@ -59,6 +60,7 @@ function ImageDetails({
         digest={image.digest}
         imageLabel={image.tags[0] ?? shortDigest(image.digest)}
       />
+      <ImageReplicationContainer repositoryName={repository.name} digest={image.digest} />
       <Container header={<Header variant="h2">Image manifest</Header>}>
         {image.manifest ? (
           // The manifest is shown re-indented; its digest covers the bytes as pushed

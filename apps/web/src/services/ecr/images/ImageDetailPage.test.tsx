@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +13,7 @@ const image = {
 const PAGE_PATH = `/ecr/private-registry/repositories/web/images/${encodeURIComponent(image.digest)}`;
 const IMAGE_API_PATH = repositoryApiUrl('web', `/images/${encodeURIComponent(image.digest)}`);
 const SCAN_API_PATH = `${IMAGE_API_PATH}/scan`;
+const REPLICATION_API_PATH = `${IMAGE_API_PATH}/replication`;
 
 function scanRoutes(
   scan: unknown,
@@ -23,6 +24,7 @@ function scanRoutes(
     [IMAGE_API_PATH]: { body: { image } },
     [SCAN_API_PATH]: { body: { scan } },
     [`POST ${SCAN_API_PATH}`]: { status: 204 },
+    [REPLICATION_API_PATH]: { body: { replicationStatuses: [] } },
     ...extra,
   };
 }
@@ -46,6 +48,34 @@ describe('ImageDetailPage', () => {
     expect(screen.getByText(image.digest)).toBeInTheDocument();
     expect(screen.getByText('420.85')).toBeInTheDocument();
     expect(screen.getByLabelText('Image manifest')).toHaveTextContent('"schemaVersion": 2');
+  });
+
+  it('should show where the image was replicated to', async () => {
+    // Arrange
+    mockApi(
+      scanRoutes(null, {
+        [REPLICATION_API_PATH]: {
+          body: {
+            replicationStatuses: [
+              {
+                region: 'eu-west-1',
+                registryId: '000000000000',
+                status: 'COMPLETE',
+                failureCode: null,
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    // Act
+    renderApp(PAGE_PATH);
+
+    // Assert
+    const table = await screen.findByRole('table', { name: 'Replication status' });
+    expect(within(table).getByText('Europe (Ireland) eu-west-1')).toBeInTheDocument();
+    expect(within(table).getByText('Complete')).toBeInTheDocument();
   });
 
   it('should start the first scan of an image', async () => {

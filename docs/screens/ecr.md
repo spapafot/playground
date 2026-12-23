@@ -1,6 +1,6 @@
 # Amazon ECR screen specs
 
-Amazon Elastic Container Registry, private repositories (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Public registry, replication, pull through cache and the other "Features & Settings" pages are out of scope. `docs/service-coverage/ecr.md` records what is built.
+Amazon Elastic Container Registry, private repositories and the settings of the private registry. Labels are verbatim from the real console unless marked "(convention)". The public registry is out of scope. `docs/service-coverage/ecr.md` records what is built.
 
 ## Captures
 
@@ -22,18 +22,19 @@ Built without a capture (from console conventions):
 - The items of the list's "Actions" dropdown.
 - The Lifecycle policy, Permissions and Repository tags tabs, the Edit repository page and the image details page.
 - Every empty state, and the list and Images tab with no rows.
+- Everything under "Features & Settings".
 
 ## Shared chrome
 
 - **Browser title:** the console reads "Elastic Container Registry - Private repositories" (list), "Elastic Container Registry - Private repository" (repository page) and "Elastic Container Registry - Create Private Repository". Playground builds `<page> | Elastic Container Registry | us-east-1`.
-- **Breadcrumbs:** "Amazon ECR" > "Private registry" > "Repositories", then `<repository>` on the repository page or "Create private repository" on the form. The console links "Amazon ECR" to its getting-started page and "Private registry" to the "Features & Settings" page; Playground has neither, so both go to the repositories list.
+- **Breadcrumbs:** "Amazon ECR" > "Private registry" > "Repositories", then `<repository>` on the repository page or "Create private repository" on the form. As in the console, "Private registry" links to the "Features & Settings" page. The console links "Amazon ECR" to its getting-started page; Playground has none, so it goes to the repositories list.
 - **Side nav** (captured verbatim):
   - Title "Amazon Elastic Container Registry".
   - Section "Private registry" (expanded): "Repositories"; on a repository page the repository name is listed under "Repositories" as the active link. Then "Features & Settings".
   - Section "Public registry": "Repositories", "Settings".
   - Divider, then "ECR public gallery", "Amazon ECS", "Amazon EKS" (external, "(Opens in a new tab)").
   - Divider, then "Getting started", "Documentation" (external).
-  - Playground shows the "Private registry" section with "Repositories" and the nested repository only. Features & Settings, the public registry and the external links are left out.
+  - Playground shows the "Private registry" section only. The public registry and the external links are left out.
 
 ## Playground routes
 
@@ -46,6 +47,10 @@ Repository names can hold `/` (namespaces), so each name is one URL-encoded path
 | `/ecr/private-registry/repositories/:name`                | Repository page; `?tab=images` (default), `summary`, `lifecycle`, `permissions`, `tags` |
 | `/ecr/private-registry/repositories/:name/edit`           | Edit repository (built without a capture)                                               |
 | `/ecr/private-registry/repositories/:name/images/:digest` | Image details (built without a capture)                                                 |
+| `/ecr/private-registry/features-settings`                 | Features & Settings (built without a capture)                                           |
+| `/ecr/private-registry/features-settings/permissions`     | Registry permissions (built without a capture)                                          |
+| `/ecr/private-registry/features-settings/replication`     | Replication rules (built without a capture)                                             |
+| `/ecr/private-registry/features-settings/scanning/edit`   | Edit scanning configuration (built without a capture)                                   |
 
 The console opens a repository on its Images tab: the Images capture was taken first, right after the list, and both tabs share one URL. Playground keeps the tab in `?tab=` so a tab can be linked.
 
@@ -119,6 +124,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
 - Title: the first tag, or the short digest for an untagged image.
 - "Details" container: "Image tags", "Image digest" (copy), "Image URI" (copy), "Type", "Pushed at", "Image size (MB)", "Last pulled at", "Manifest media type", "Artifact media type".
 - "Scanning and vulnerabilities" container with "Scan": "Scan status" with the reason of a scan that did not complete, "Scan completed at", "Severity counts" ("1 Critical, 2 High", "None") and, when there are any, the table "Vulnerabilities (<n>)" with "Name", "Package", "Severity", "Description", the most severe first. "The emulator has no vulnerability data, so a completed scan never finds anything." is its description. An image that was never scanned shows "Not scanned". It reads again every 2 seconds while a scan runs.
+- "Replication status" container: a table with "Destination Region", "Account ID" and "Status" ("Complete", "In progress", "Failed: `<code>`"), or "No replication rule applied to this image."
 - "Image manifest" container: the manifest JSON in a read-only block.
 
 ## Create private repository
@@ -145,6 +151,20 @@ The console opens a repository on its Images tab: the Images capture was taken f
 - **Footer:** "Cancel", "Create".
 - On success (convention): green flash "Successfully created private repository, `<repository>`." and the repository page.
 
+## Features & Settings (built without a capture)
+
+The settings of the whole private registry. "Features & Settings", "These settings apply to every repository of your private registry.", then one container per feature with its state and a button to its page.
+
+- **"Permissions"** ("View"): "Policy statements", the number of them or "No registry policy".
+  - The page has "Delete policy" and "Edit policy JSON", a table "Policy statements (<n>)" with "Statement ID", "Effect", "Principals", "Actions", "Resources", and the container "Policy JSON".
+  - Empty state: "No registry policy", "Only this account can use the registry.", "Edit policy JSON". The editor then starts with a policy that lets another account replicate.
+- **"Replication"** ("View"): "Replication rules", the number of them.
+  - The page is the table "Replication rules (<n>)" with "Edit", "Delete" and "Create rule" (primary). ECR gives a rule no name, so the first column "Rule" is its place in the list. Then "Destination registries" ("Europe (Ireland) eu-west-1", with ", account `<account id>`" for another account) and "Repository filters" (prefixes, or "All repositories"). Up to 10 rules.
+  - Info alert: "Playground shows one Region and one account, so the copies are not visible here. The details of an image show where it was replicated to."
+  - "Create replication rule" / "Edit replication rule `<n>`" dialog: "Destination registries" with rows of "Destination Region" and "Account ID" (this account filled in), up to 25, and "Repository filters - optional" with "Add filter". This Region of this account is refused: "This is the source registry. Choose another Region or another account."
+- **"Scanning configuration"** ("Edit"): "Scan type", "Scan on push" and, for enhanced scanning, "Continuous scan": "All repositories", the filters, or "None".
+  - The form has "Basic scanning" and "Enhanced scanning". "Scan on push" and, for enhanced scanning, "Continuous scan" each have a checkbox for all repositories, or filters with `*` as a wildcard. Up to 100 filters together.
+
 ## View push commands
 
 The console's modal (not captured) is "Push commands for `<repository>`" with "macOS / Linux" and "Windows" tabs and four steps: authenticate with `aws ecr get-login-password | docker login`, `docker build`, `docker tag`, `docker push`. **The emulator's registry does not accept `docker push`** (see "Emulator behaviour"), so Playground's modal keeps the console's shape but changes steps 3 and 4:
@@ -164,8 +184,12 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
 - **Registry:**
   - `GetAuthorizationToken` answers `proxyEndpoint` `https://127.0.0.1:9297` and a 12-hour token.
   - `docker login 127.0.0.1:9297` with that password works (Docker Desktop 29 treats `127.0.0.0/8` as an insecure registry, so the emulator's CA is not needed on the docker side).
-  - The registry serves pulls only. `GET /v2/`, manifests and blobs work, so `docker pull` works. Every blob upload (`POST /v2/<name>/blobs/uploads/`), `tags/list` and the catalog answer 405 `UNSUPPORTED` "the operation is unsupported", so **`docker push` fails** with that message. The emulator source says so on purpose (`services/.../src/service/registry_v2.rs` treats `uploads`, `tags` and `referrers` as unserved).
+  - The registry serves pulls only. `GET /v2/`, manifests and blobs work, so `docker pull` works. `tags/list`, the catalog and a manifest `PUT` answer 405 `UNSUPPORTED` "the operation is unsupported", so **`docker push` fails** with that message after its layers were uploaded, and leaves no image.
   - Pushing through the ECR API works: `InitiateLayerUpload` (part size 10 MiB), `UploadLayerPart`, `CompleteLayerUpload` (checks the digest: a wrong one is `InvalidLayerException`), `BatchCheckLayerAvailability`, then `PutImage` with a Docker v2 or OCI manifest. `docker pull` then gets the image with the same digest.
+- **Registry settings:**
+  - `GetRegistryPolicy` without a policy is `RegistryPolicyNotFoundException`. A policy with one resource in a list comes back with the resource as a text.
+  - Registry scan rules win over a repository's scan on push setting. A filter without a wildcard matches only the exact name; AWS matches every name that contains it. ENHANCED takes `CONTINUOUS_SCAN` and `SCAN_ON_PUSH`, BASIC takes `SCAN_ON_PUSH` and `MANUAL`, and both types scan alike.
+  - Replication to another Region of the account makes a real copy there, and creates the repository. For another account only the status reads `COMPLETE`. The Region and account of the registry itself are refused with `InvalidParameterException`, and so is an unknown Region.
 - **Repositories:**
   - `repositoryUri` is `000000000000.dkr.ecr.us-east-1.amazonaws.com/<name>`, a host that does not resolve. Playground shows `127.0.0.1:9297/<name>` instead: the host from `proxyEndpoint`, where login and pull work.
   - Names follow AWS's pattern and 2-256 characters (`InvalidParameterException` otherwise); namespaced names such as `team/app` work.

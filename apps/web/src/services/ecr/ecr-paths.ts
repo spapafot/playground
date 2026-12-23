@@ -1,6 +1,7 @@
 export const ECR_BASE_PATH = '/ecr';
 
 const REPOSITORIES_PATH = `${ECR_BASE_PATH}/private-registry/repositories`;
+const FEATURES_SETTINGS_PATH = `${ECR_BASE_PATH}/private-registry/features-settings`;
 export const REPOSITORY_TAB_SEARCH_PARAM = 'tab';
 
 export type RepositoryTabId = 'summary' | 'images' | 'lifecycle' | 'permissions' | 'tags';
@@ -13,6 +14,10 @@ function repositoryPath(name: string, tab?: RepositoryTabId): string {
 }
 
 export const ecrPaths = {
+  featuresSettings: FEATURES_SETTINGS_PATH,
+  registryPermissions: `${FEATURES_SETTINGS_PATH}/permissions`,
+  replication: `${FEATURES_SETTINGS_PATH}/replication`,
+  editScanning: `${FEATURES_SETTINGS_PATH}/scanning/edit`,
   repositories: REPOSITORIES_PATH,
   // "create" is not a valid target for the :name routes; register it before them
   createRepository: `${REPOSITORIES_PATH}/create`,

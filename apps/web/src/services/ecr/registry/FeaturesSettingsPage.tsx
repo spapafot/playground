@@ -1,0 +1,67 @@
+import ContentLayout from '@cloudscape-design/components/content-layout';
+import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+
+import { countPolicyStatements } from '../ecr-format';
+import { ecrPaths } from '../ecr-paths';
+import { FeatureCard } from './FeatureCard';
+import { useRegistryPolicy, useRegistryScanning, useReplication } from './registry-queries';
+import { formatScanFilters, scanTypeLabel } from './scanning-form-model';
+
+/** The settings of the whole private registry, built without a capture. */
+export function FeaturesSettingsPage() {
+  const policy = useRegistryPolicy();
+  const scanning = useRegistryScanning();
+  const replication = useReplication();
+
+  return (
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          description="These settings apply to every repository of your private registry."
+        >
+          Features &amp; Settings
+        </Header>
+      }
+    >
+      <SpaceBetween size="l">
+        <FeatureCard
+          title="Permissions"
+          description="A registry policy lets other accounts replicate images to this registry or use its pull through cache."
+          actionLabel="View"
+          href={ecrPaths.registryPermissions}
+          query={policy}
+          toStatus={(text) => [
+            {
+              label: 'Policy statements',
+              value: text === null ? 'No registry policy' : countPolicyStatements(text),
+            },
+          ]}
+        />
+        <FeatureCard
+          title="Replication"
+          description="Replication rules copy each new image to other Regions and accounts."
+          actionLabel="View"
+          href={ecrPaths.replication}
+          query={replication}
+          toStatus={({ rules }) => [{ label: 'Replication rules', value: rules.length }]}
+        />
+        <FeatureCard
+          title="Scanning configuration"
+          description="Choose how images are scanned for vulnerabilities, and in which repositories."
+          actionLabel="Edit"
+          href={ecrPaths.editScanning}
+          query={scanning}
+          toStatus={({ scanType, continuousScanFilters, scanOnPushFilters }) => [
+            { label: 'Scan type', value: scanTypeLabel(scanType) },
+            { label: 'Scan on push', value: formatScanFilters(scanOnPushFilters) },
+            ...(scanType === 'ENHANCED'
+              ? [{ label: 'Continuous scan', value: formatScanFilters(continuousScanFilters) }]
+              : []),
+          ]}
+        />
+      </SpaceBetween>
+    </ContentLayout>
+  );
+}

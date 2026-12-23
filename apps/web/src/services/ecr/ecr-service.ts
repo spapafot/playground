@@ -2,7 +2,12 @@ import { lazy } from 'react';
 
 import { SERVICE_ICONS } from '../../components/service-icons';
 import type { Breadcrumb, RouteParams, ServiceDefinition } from '../types';
-import { buildEcrNavItems, RepositoryNavigation, REPOSITORIES_TITLE } from './EcrNavigation';
+import {
+  buildEcrNavItems,
+  FEATURES_SETTINGS_TITLE,
+  RepositoryNavigation,
+  REPOSITORIES_TITLE,
+} from './EcrNavigation';
 import { shortDigest } from './ecr-format';
 import { ECR_BASE_PATH, ecrPaths } from './ecr-paths';
 
@@ -22,11 +27,27 @@ const ImageDetailPage = lazy(async () => ({
   default: (await import('./images/ImageDetailPage')).ImageDetailPage,
 }));
 
+const FeaturesSettingsPage = lazy(async () => ({
+  default: (await import('./registry/FeaturesSettingsPage')).FeaturesSettingsPage,
+}));
+const RegistryPermissionsPage = lazy(async () => ({
+  default: (await import('./registry/RegistryPermissionsPage')).RegistryPermissionsPage,
+}));
+const ReplicationPage = lazy(async () => ({
+  default: (await import('./registry/ReplicationPage')).ReplicationPage,
+}));
+const EditScanningPage = lazy(async () => ({
+  default: (await import('./registry/EditScanningPage')).EditScanningPage,
+}));
+
 const CREATE_TITLE = 'Create private repository';
-// The console links "Private registry" to its Features & Settings page, which Playground has not
 const PRIVATE_REGISTRY_BREADCRUMB: Breadcrumb = {
   text: 'Private registry',
-  href: ecrPaths.repositories,
+  href: ecrPaths.featuresSettings,
+};
+const FEATURES_SETTINGS_BREADCRUMB: Breadcrumb = {
+  text: FEATURES_SETTINGS_TITLE,
+  href: ecrPaths.featuresSettings,
 };
 const REPOSITORIES_BREADCRUMB: Breadcrumb = {
   text: REPOSITORIES_TITLE,
@@ -44,6 +65,10 @@ function repositoryBreadcrumbs(params: RouteParams): Breadcrumb[] {
     REPOSITORIES_BREADCRUMB,
     { text: name, href: ecrPaths.repository(name) },
   ];
+}
+
+function featureBreadcrumbs(...crumbs: Breadcrumb[]): Breadcrumb[] {
+  return [PRIVATE_REGISTRY_BREADCRUMB, FEATURES_SETTINGS_BREADCRUMB, ...crumbs];
 }
 
 export const ecrService: ServiceDefinition = {
@@ -105,6 +130,33 @@ export const ecrService: ServiceDefinition = {
         },
       ],
       sideNavigation: RepositoryNavigation,
+    },
+    {
+      path: ecrPaths.featuresSettings,
+      component: FeaturesSettingsPage,
+      pageTitle: () => FEATURES_SETTINGS_TITLE,
+      breadcrumbs: () => featureBreadcrumbs(),
+    },
+    {
+      path: ecrPaths.registryPermissions,
+      component: RegistryPermissionsPage,
+      pageTitle: () => 'Registry permissions',
+      breadcrumbs: () =>
+        featureBreadcrumbs({ text: 'Permissions', href: ecrPaths.registryPermissions }),
+    },
+    {
+      path: ecrPaths.replication,
+      component: ReplicationPage,
+      pageTitle: () => 'Replication',
+      breadcrumbs: () => featureBreadcrumbs({ text: 'Replication', href: ecrPaths.replication }),
+    },
+    {
+      path: ecrPaths.editScanning,
+      component: EditScanningPage,
+      pageTitle: () => 'Edit scanning configuration',
+      breadcrumbs: () =>
+        featureBreadcrumbs({ text: 'Edit scanning configuration', href: ecrPaths.editScanning }),
+      closesNavigation: true,
     },
   ],
 };

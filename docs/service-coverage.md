@@ -19,7 +19,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [EC2](service-coverage/ec2.md)                            | 91    | 3       | 65      | 1             | 15           |
 | [VPC](service-coverage/vpc.md)                            | 29    | 3       | 31      | 2             | 9            |
 | [ECS](service-coverage/ecs.md)                            | 43    | 0       | 3       | 0             | 4            |
-| [ECR](service-coverage/ecr.md)                            | 23    | 1       | 1       | 0             | 2            |
+| [ECR](service-coverage/ecr.md)                            | 27    | 1       | 2       | 0             | 2            |
 | [Cognito](service-coverage/cognito.md)                    | 59    | 8       | 14      | 3             | 3            |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 21    | 4       | 0       | 0             | 7            |
