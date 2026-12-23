@@ -57,7 +57,10 @@ const startRefreshSchema = z
 
 const lifecycleHookParam = groupParam.extend({ lifecycleHookName: nameSchema });
 const lifecycleHookSchema = z.object({
-  name: nameSchema,
+  name: nameSchema.regex(
+    /^[A-Za-z0-9_/-]+$/,
+    'Use only the letters A-Z and a-z, digits, hyphens, underscores and slashes.',
+  ),
   transition: z.enum(LIFECYCLE_TRANSITIONS),
   heartbeatTimeout: z.number().int().min(MIN_HEARTBEAT_TIMEOUT).max(MAX_HEARTBEAT_TIMEOUT),
   defaultResult: z.enum(['CONTINUE', 'ABANDON']),

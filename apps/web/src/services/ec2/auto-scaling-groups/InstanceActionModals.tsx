@@ -12,7 +12,7 @@ import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import { useAutoScalingGroups } from './auto-scaling-groups-queries';
 import type { AutoScalingGroupSummary, LeavingInstancesInput } from './auto-scaling-groups-types';
 import { deselectLabel } from './GroupFields';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 /** Auto Scaling moves at most this many instances per call. */
 export const MAX_MOVED_INSTANCES = 20;
@@ -67,7 +67,11 @@ export function LeavingInstancesModal({
       ).length,
   );
   const countedInstances = instanceIds.length - standbyCount;
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (input: LeavingInstancesInput) =>
       type === 'detach'
         ? autoScalingGroupsApi.detachInstances(group.name, input)
@@ -82,6 +86,7 @@ export function LeavingInstancesModal({
       header={texts.header}
       saveLabel={texts.save}
       saving={isSaving}
+      error={saveError}
       onSave={() =>
         save({
           instanceIds,
@@ -132,7 +137,11 @@ export function AttachInstancesModal({ group, onDismiss }: AttachInstancesModalP
   const groups = useAutoScalingGroups();
   const [instanceIds, setInstanceIds] = useState<string[]>([]);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (ids: string[]) => autoScalingGroupsApi.attachInstances(group.name, ids),
     success: (ids) =>
       `Successfully attached ${countInstances(ids.length)} to Auto Scaling group ${group.name}.`,
@@ -174,6 +183,7 @@ export function AttachInstancesModal({ group, onDismiss }: AttachInstancesModalP
       header="Attach instances"
       saveLabel="Attach"
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

@@ -1,8 +1,8 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   GROUP_NAME,
@@ -32,7 +32,10 @@ const GROUP_METRICS_PATH = `${groupApiPath()}/group-metrics`;
 const OTHER_TARGET_GROUP_ARN = `${TARGET_GROUP_ARN}-other`;
 const UPDATED = `Successfully updated Auto Scaling group ${GROUP_NAME}.`;
 
-function mockGroup(overrides: Parameters<typeof group>[0] = {}) {
+function mockGroup(
+  overrides: Parameters<typeof group>[0] = {},
+  extraRoutes: Parameters<typeof mockApi>[0] = {},
+) {
   return mockApi({
     [groupApiPath()]: { body: { autoScalingGroup: group(overrides) } },
     [GROUPS_PATH]: { body: { autoScalingGroups: [] } },
@@ -70,6 +73,20 @@ function mockGroup(overrides: Parameters<typeof group>[0] = {}) {
     [`PATCH ${NOTIFICATIONS_PATH}`]: { status: 204 },
     [`PUT ${GROUP_METRICS_PATH}`]: { status: 204 },
     [`DELETE ${NOTIFICATIONS_PATH}?topicArn=${encodeURIComponent(TOPIC_ARN)}`]: { status: 204 },
+    '/api/ec2/network/vpcs': {
+      body: {
+        vpcs: [
+          {
+            vpcId: subnet(SUBNET_A, 'us-east-1a').vpcId,
+            name: null,
+            cidrBlock: '172.31.0.0/16',
+            isDefault: true,
+            state: 'available',
+          },
+        ],
+      },
+    },
+    ...extraRoutes,
   });
 }
 
@@ -164,6 +181,111 @@ describe('Auto Scaling group settings', () => {
       dialog.getByText('Choose at least one Availability Zone and subnet.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toHaveLength(0);
+  });
+
+  it('should ask for a subnet only after the first try to save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup({ subnetIds: [SUBNET_A] });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit network');
+
+    // Act
+    await user.click(
+      await dialog.findByRole('button', { name: new RegExp(`Remove .*${SUBNET_A}`) }),
+    );
+
+    // Assert
+    expect(
+      dialog.queryByText('Choose at least one Availability Zone and subnet.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should keep the zone of a group without subnets when another one is added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ subnetIds: [], availabilityZones: ['us-east-1b'] });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit network');
+    expect(dialog.getByText(/default subnets of the default VPC/)).toBeInTheDocument();
+    await dialog.findByRole('button', { name: new RegExp(`Remove .*${SUBNET_B}`) });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /^Availability Zones and subnets/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_A) }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { addedSubnetIds: [SUBNET_B, SUBNET_A] },
+    ]);
+  });
+
+  it('should keep a target group that the list does not offer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const goneArn = `${TARGET_GROUP_ARN}-gone`;
+    const fetchMock = mockGroup({ targetGroupArns: [goneArn] });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit load balancing');
+    expect(await dialog.findByText(goneArn)).toBeInTheDocument();
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /Existing load balancer target groups/ }));
+    await user.click(await screen.findByRole('option', { name: /other-tg/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { addedTargetGroupArns: [OTHER_TARGET_GROUP_ARN], removedTargetGroupArns: [] },
+    ]);
+  });
+
+  it('should show inside the dialog why a save failed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup(
+      {},
+      {
+        [`PUT ${SETTINGS_PATH}`]: {
+          status: 400,
+          body: errorBody('ValidationError', 'The grace period is too long.'),
+        },
+      },
+    );
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit health checks');
+    fireEvent.change(dialog.getByRole('spinbutton'), { target: { value: '301' } });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    const alert = await dialog.findByRole('alert');
+    expect(alert).toHaveTextContent('The grace period is too long.');
+    expect(alert).toHaveTextContent(`Failed to update Auto Scaling group ${GROUP_NAME}`);
+    expect(screen.getAllByText('The grace period is too long.')).toHaveLength(1);
+    expect(dialog.getByRole('spinbutton')).toHaveValue(301);
+  });
+
+  it('should show one message after two equal changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+
+    // Act
+    for (const seconds of ['301', '302']) {
+      const dialog = await openDialog(user, 'Edit health checks');
+      fireEvent.change(dialog.getByRole('spinbutton'), { target: { value: seconds } });
+      await user.click(dialog.getByRole('button', { name: 'Update' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+
+    // Assert
+    expect(await screen.findAllByText(UPDATED)).toHaveLength(1);
   });
 
   it('should suspend a process and turn the lifetime and warmup settings off', async () => {
@@ -347,6 +469,48 @@ describe('Auto Scaling activity notifications', () => {
       {
         topicArn: TOPIC_ARN,
         addedTypes: ['autoscaling:EC2_INSTANCE_TERMINATE'],
+        removedTypes: [],
+      },
+    ]);
+  });
+
+  it('should name a test notification and keep it when another event is added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup(
+      {},
+      {
+        [NOTIFICATIONS_PATH]: {
+          body: {
+            notifications: [
+              {
+                topicArn: TOPIC_ARN,
+                types: ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:TEST_NOTIFICATION'],
+              },
+            ],
+          },
+        },
+      },
+    );
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    await user.click(await screen.findByRole('tab', { name: 'Activity' }));
+    expect(await screen.findByText('Launch, Test notification')).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: 'Select ops' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    // Act
+    expect(dialog.getByText('Stays on as well: Test notification.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('checkbox', { name: /Fail to launch/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the notification for ops.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', NOTIFICATIONS_PATH)).toEqual([
+      {
+        topicArn: TOPIC_ARN,
+        addedTypes: ['autoscaling:EC2_INSTANCE_LAUNCH_ERROR'],
         removedTypes: [],
       },
     ]);

@@ -26,7 +26,7 @@ import type {
   WarmPoolState,
   WarmPoolSummary,
 } from './auto-scaling-groups-types';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 const DETAIL_COLUMNS = 4;
 
@@ -63,7 +63,11 @@ function WarmPoolModal({ group, warmPool, onDismiss }: WarmPoolModalProps) {
   const [maxPrepared, setMaxPrepared] = useState(loadedMax === null ? '' : String(loadedMax));
   const [reuseOnScaleIn, setReuseOnScaleIn] = useState(loaded?.reuseOnScaleIn ?? false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (input: WarmPoolInput) => {
       if (!loaded) return autoScalingGroupsApi.createWarmPool(group.name, input);
       const nextMax = input.maxPreparedCapacity ?? null;
@@ -94,6 +98,7 @@ function WarmPoolModal({ group, warmPool, onDismiss }: WarmPoolModalProps) {
       header={isEdit ? 'Edit warm pool' : 'Create warm pool'}
       saveLabel={isEdit ? 'Update' : 'Create'}
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

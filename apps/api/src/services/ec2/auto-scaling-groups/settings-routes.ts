@@ -25,6 +25,18 @@ import {
 const MIN_INSTANCE_LIFETIME = 86_400;
 const MAX_INSTANCE_LIFETIME = 31_536_000;
 
+/** Any version or alias of a function that chooses the instances to terminate. */
+const LAMBDA_FUNCTION_ARN_PATTERN = /^arn:[^:]+:lambda:[^:]+:\d+:function:.+$/;
+
+const terminationPolicySchema = z
+  .string()
+  .refine(
+    (policy) =>
+      (TERMINATION_POLICIES as readonly string[]).includes(policy) ||
+      LAMBDA_FUNCTION_ARN_PATTERN.test(policy),
+    'Expected a termination policy or the ARN of a Lambda function',
+  );
+
 const settingsSchema = z.object({
   launchTemplate: launchTemplateSchema.optional(),
   addedSubnetIds: subnetIdsSchema.optional(),
@@ -42,7 +54,7 @@ const settingsSchema = z.object({
     .max(MAX_INSTANCE_LIFETIME)
     .nullable()
     .optional(),
-  terminationPolicies: z.array(z.enum(TERMINATION_POLICIES)).min(1).optional(),
+  terminationPolicies: z.array(terminationPolicySchema).min(1).optional(),
   newInstancesProtectedFromScaleIn: z.boolean().optional(),
   capacityRebalance: z.boolean().optional(),
   deletionProtection: z.enum(DELETION_PROTECTIONS).optional(),

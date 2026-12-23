@@ -25,8 +25,9 @@ import type {
   LifecycleTransition,
 } from './auto-scaling-groups-types';
 import { SecondsInput } from './TargetTrackingFields';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
+const NAME_PATTERN = /^[A-Za-z0-9_/-]+$/;
 const MIN_HEARTBEAT_SECONDS = 30;
 const MAX_HEARTBEAT_SECONDS = 7200;
 const DEFAULT_HEARTBEAT_SECONDS = 3600;
@@ -77,6 +78,8 @@ function validateHook(
   if (!name) errors.name = 'Enter a name for the lifecycle hook.';
   else if (name.length > MAX_NAME_LENGTH) {
     errors.name = 'The name must be no more than 255 characters.';
+  } else if (!NAME_PATTERN.test(name)) {
+    errors.name = 'Use only the letters A-Z and a-z, digits, hyphens, underscores and slashes.';
   } else if (takenNames.includes(name)) {
     errors.name = 'A lifecycle hook with this name already exists.';
   }
@@ -140,7 +143,11 @@ function LifecycleHookModal({ groupName, hook, takenNames, onDismiss }: Lifecycl
   const [isSubmitted, setIsSubmitted] = useState(false);
   const found = validateHook(draft, hook, takenNames);
   const errors = isSubmitted ? found : {};
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (next: HookDraft) =>
       isEdit
         ? autoScalingGroupsApi.updateLifecycleHook(
@@ -168,6 +175,7 @@ function LifecycleHookModal({ groupName, hook, takenNames, onDismiss }: Lifecycl
       header={isEdit ? 'Edit lifecycle hook' : 'Create lifecycle hook'}
       saveLabel={isEdit ? 'Update' : 'Create'}
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

@@ -15,7 +15,7 @@ import type {
 } from './auto-scaling-groups-types';
 import { LaunchTemplateFields, MixedInstancesNote } from './GroupFields';
 import { SecondsInput } from './TargetTrackingFields';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 const FULL_PERCENTAGE = 100;
 const MAX_HEALTHY_PERCENTAGE = 200;
@@ -92,7 +92,11 @@ export function StartInstanceRefreshModal({ group, onDismiss }: StartInstanceRef
     version: group.launchTemplate?.version ?? DEFAULT_VERSION,
   });
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (input: StartInstanceRefreshInput) =>
       autoScalingGroupsApi.startInstanceRefresh(group.name, input),
     success: `Successfully started an instance refresh of ${group.name}.`,
@@ -113,6 +117,7 @@ export function StartInstanceRefreshModal({ group, onDismiss }: StartInstanceRef
       size="large"
       saveLabel="Start instance refresh"
       saving={isSaving}
+      error={saveError}
       onSave={() => {
         setIsSubmitted(true);
         if (!hasErrors(found)) save(toRefreshInput(draft));

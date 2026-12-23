@@ -9,7 +9,7 @@ import { MISSING_VALUE } from '../ec2-format';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import type { AutoScalingGroupSummary, AutoScalingGroupTag } from './auto-scaling-groups-types';
 import { GroupTagsEditor } from './GroupTagsEditor';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 import { validateWizardTags } from './wizard/asg-wizard-model';
 
 interface EditGroupTagsModalProps {
@@ -20,7 +20,11 @@ interface EditGroupTagsModalProps {
 function EditGroupTagsModal({ group, onDismiss }: EditGroupTagsModalProps) {
   const [tags, setTags] = useState<AutoScalingGroupTag[]>(group.tags);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (input: AutoScalingGroupTag[]) => autoScalingGroupsApi.setTags(group.name, input),
     success: `Successfully updated the tags of Auto Scaling group ${group.name}.`,
     failure: `Failed to update the tags of Auto Scaling group ${group.name}`,
@@ -40,6 +44,7 @@ function EditGroupTagsModal({ group, onDismiss }: EditGroupTagsModalProps) {
       size="large"
       saveLabel="Update"
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

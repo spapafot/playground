@@ -23,7 +23,7 @@ import {
   type ScheduledActionDraft,
   type ScheduledActionErrors,
 } from './scheduled-action-form';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 /** Keeps the three sizes side by side in the dialog. */
 const SIZE_FIELD_MIN_WIDTH = 120;
@@ -125,7 +125,11 @@ export function ScheduledActionModal({
   // Checked at the click: a start time can pass while the dialog is open
   const [errors, setErrors] = useState<ScheduledActionErrors>({});
   const name = draft.name.trim();
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (next: ScheduledActionDraft) =>
       isEdit
         ? autoScalingGroupsApi.updateScheduledAction(
@@ -159,6 +163,7 @@ export function ScheduledActionModal({
       header={isEdit ? 'Edit scheduled action' : 'Create scheduled action'}
       saveLabel={isEdit ? 'Update' : 'Create'}
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

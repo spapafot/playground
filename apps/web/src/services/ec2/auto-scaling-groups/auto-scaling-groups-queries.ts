@@ -313,12 +313,15 @@ export function useGroupMutation<Input = void, Result = void>(
   change: (input: Input) => Promise<Result>,
 ): UseMutationResult<Result, ApiError, Input> {
   const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      invalidateEc2Areas(queryClient, [...AREAS_CHANGED_BY_CAPACITY, 'target-groups']),
+      queryClient.invalidateQueries({ queryKey: CLOUDWATCH_QUERY_KEY }),
+    ]);
   return useMutation<Result, ApiError, Input>({
     mutationFn: change,
-    onSuccess: () =>
-      Promise.all([
-        invalidateEc2Areas(queryClient, [...AREAS_CHANGED_BY_CAPACITY, 'target-groups']),
-        queryClient.invalidateQueries({ queryKey: CLOUDWATCH_QUERY_KEY }),
-      ]),
+    onSuccess: refresh,
+    // A change of several calls can fail halfway. Not awaited, so the error shows at once
+    onError: () => void refresh(),
   });
 }

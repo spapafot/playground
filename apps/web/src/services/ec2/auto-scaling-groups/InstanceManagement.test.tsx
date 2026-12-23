@@ -278,6 +278,10 @@ describe('lifecycle hooks', () => {
     const dialog = within(screen.getByRole('dialog'));
 
     // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Lifecycle hook name' }), 'drain it');
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
+    expect(dialog.getByText(/^Use only the letters A-Z and a-z/)).toBeInTheDocument();
+    await user.clear(dialog.getByRole('textbox', { name: 'Lifecycle hook name' }));
     await user.type(dialog.getByRole('textbox', { name: 'Lifecycle hook name' }), 'drain');
     await user.click(dialog.getByRole('button', { name: /^Lifecycle transition/ }));
     await user.click(await screen.findByRole('option', { name: 'Instance terminate' }));

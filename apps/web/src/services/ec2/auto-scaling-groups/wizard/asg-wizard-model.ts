@@ -66,7 +66,7 @@ export interface WizardNotification extends NotificationDraft {
 export interface AsgWizardValues extends GroupSizeDraft {
   name: string;
   launchTemplateId: string | null;
-  /** $Default, $Latest or a version number. */
+  /** $Default, $Latest, a version number, or empty when the version of a link is gone. */
   launchTemplateVersion: string;
   vpcId: string | null;
   subnetIds: string[];
@@ -80,7 +80,9 @@ export interface AsgWizardValues extends GroupSizeDraft {
   tags: WizardTag[];
 }
 
-export type LaunchTemplateErrors = Partial<Record<'name' | 'launchTemplateId', string>>;
+export type LaunchTemplateErrors = Partial<
+  Record<'name' | 'launchTemplateId' | 'launchTemplateVersion', string>
+>;
 
 export type LaunchOptionsErrors = Partial<Record<'subnetIds', string>>;
 
@@ -146,6 +148,7 @@ export function validateLaunchTemplate(
     errors.name = 'An Auto Scaling group with this name already exists.';
   }
   if (!values.launchTemplateId) errors.launchTemplateId = 'Choose a launch template.';
+  else if (!values.launchTemplateVersion) errors.launchTemplateVersion = 'Choose a version.';
   return errors;
 }
 

@@ -164,6 +164,22 @@ describe('CreateAutoScalingGroupPage', () => {
     expect(await screen.findByText('Choose a launch template.')).toBeInTheDocument();
   });
 
+  it('should ask for a version when the one of the link is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWizardApi();
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=${TEMPLATE_ID}&version=9`);
+    expect(await screen.findByText('Select a version')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: /Auto Scaling group name/ }), 'web');
+
+    // Act
+    await next(user);
+
+    // Assert
+    expect(await screen.findByText('Choose a version.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Choose launch template/ })).toBeVisible();
+  });
+
   it('should create the group with target groups, a policy, a notification and tags', async () => {
     // Arrange
     const user = userEvent.setup();

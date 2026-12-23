@@ -96,6 +96,11 @@ export const NOTIFICATION_TYPE_LABELS: Readonly<Record<string, string>> = {
   'autoscaling:EC2_INSTANCE_TERMINATE_ERROR': 'Fail to terminate',
 };
 
+/** Events that only other tools set. The form keeps them, but offers no checkbox. */
+const OTHER_NOTIFICATION_TYPE_LABELS: Readonly<Record<string, string>> = {
+  'autoscaling:TEST_NOTIFICATION': 'Test notification',
+};
+
 const POLICY_TYPE_LABELS: Readonly<Record<string, string>> = {
   TargetTrackingScaling: 'Target tracking scaling',
   SimpleScaling: 'Simple scaling',
@@ -160,7 +165,11 @@ export function labelsOf(
 }
 
 export function notificationTypesLabel(types: readonly string[]): string {
-  return formatList(types.map((type) => NOTIFICATION_TYPE_LABELS[type] ?? type));
+  return formatList(
+    types.map(
+      (type) => NOTIFICATION_TYPE_LABELS[type] ?? OTHER_NOTIFICATION_TYPE_LABELS[type] ?? type,
+    ),
+  );
 }
 
 export function onOff(value: boolean): string {

@@ -11,10 +11,9 @@ import type {
   ScheduledActionInput,
   ScheduledActionSummary,
 } from './auto-scaling-groups-types';
+import { cronExpressionError } from './cron-expression';
 
 const MAX_NAME_LENGTH = 255;
-/** Minute, hour, day of month, month and day of week. */
-const CRON_PATTERN = /^\S+(\s+\S+){4}$/;
 const INCOMPLETE_TIME_ERROR = 'Enter a date and a time.';
 
 /** Runs once at the start time. */
@@ -157,10 +156,9 @@ export function validateScheduledAction(
   } else if (existingNames.includes(name)) {
     errors.name = 'A scheduled action with this name already exists.';
   }
-  if (draft.recurrence === CRON && !CRON_PATTERN.test(draft.cronExpression.trim())) {
-    errors.cronExpression =
-      'Enter five fields with spaces between them: minute, hour, day of month, month and day of week.';
-  }
+  const cronError =
+    draft.recurrence === CRON ? cronExpressionError(draft.cronExpression) : undefined;
+  if (cronError) errors.cronExpression = cronError;
   return errors;
 }
 

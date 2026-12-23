@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
@@ -9,7 +10,7 @@ import { useState } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import { SECONDS_PER_UNIT } from '../../../utils/duration';
 import { FormModal } from '../components/FormModal';
-import { useSubnets } from '../shared/network-queries';
+import { useSubnets, useVpcs } from '../shared/network-queries';
 import { parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
 import {
   DEFAULT_VERSION,
@@ -32,7 +33,7 @@ import {
   TargetGroupsField,
 } from './GroupFields';
 import { SecondsInput } from './TargetTrackingFields';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 const MIN_LIFETIME_DAYS = 1;
 const MAX_LIFETIME_DAYS = 365;
@@ -45,7 +46,7 @@ interface GroupModalProps {
 }
 
 function useSaveSettings({ group, onDismiss }: GroupModalProps) {
-  return useGroupChange({
+  return useGroupDialogChange({
     change: (input: GroupSettingsInput) => autoScalingGroupsApi.updateSettings(group.name, input),
     success: `Successfully updated Auto Scaling group ${group.name}.`,
     failure: `Failed to update Auto Scaling group ${group.name}`,
@@ -53,14 +54,34 @@ function useSaveSettings({ group, onDismiss }: GroupModalProps) {
   });
 }
 
-/** The VPC of the group's subnets: the group itself does not name it. */
+/** A group can be created with Availability Zones only. */
+function hasOnlyZones(group: AutoScalingGroupSummary): boolean {
+  return group.subnetIds.length === 0;
+}
+
+/**
+ * The VPC of the group's subnets: the group itself does not name it. Without subnets, the
+ * instances start in the default VPC.
+ */
 function useGroupVpcId(group: AutoScalingGroupSummary): string | null {
   const subnets = useSubnets();
+  const vpcs = useVpcs();
+  if (hasOnlyZones(group)) return vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId ?? null;
   return subnets.data?.find((subnet) => group.subnetIds.includes(subnet.subnetId))?.vpcId ?? null;
 }
 
+function OnlyZonesNote({ group }: { group: AutoScalingGroupSummary }) {
+  if (!hasOnlyZones(group)) return null;
+  return (
+    <Alert type="info">
+      This group has Availability Zones but no subnets of its own. Its instances start in the
+      default subnets of the default VPC.
+    </Alert>
+  );
+}
+
 export function EditLaunchTemplateModal({ group, onDismiss }: GroupModalProps) {
-  const { save, isSaving } = useSaveSettings({ group, onDismiss });
+  const { save, isSaving, error: saveError } = useSaveSettings({ group, onDismiss });
   const [launchTemplateId, setLaunchTemplateId] = useState(
     group.launchTemplate?.launchTemplateId ?? null,
   );
@@ -78,6 +99,7 @@ export function EditLaunchTemplateModal({ group, onDismiss }: GroupModalProps) {
       size="large"
       saveLabel="Update"
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >
@@ -98,14 +120,27 @@ export function EditLaunchTemplateModal({ group, onDismiss }: GroupModalProps) {
 }
 
 export function EditNetworkModal({ group, onDismiss }: GroupModalProps) {
-  const { save, isSaving } = useSaveSettings({ group, onDismiss });
+  const { save, isSaving, error: saveError } = useSaveSettings({ group, onDismiss });
   const vpcId = useGroupVpcId(group);
+  const vpcSubnets = useSubnets(vpcId ?? undefined);
   const [loadedIds] = useState(group.subnetIds);
-  const [subnetIds, setSubnetIds] = useState(loadedIds);
+  const [changedIds, setChangedIds] = useState<string[] | null>(null);
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  // Subnets replace the zones of a group. Its present ones are chosen, so that none gets lost
+  const zoneSubnetIds = (vpcSubnets.data ?? [])
+    .filter(
+      (subnet) =>
+        subnet.vpcId === vpcId &&
+        subnet.defaultForAz &&
+        group.availabilityZones.includes(subnet.availabilityZone ?? ''),
+    )
+    .map((subnet) => subnet.subnetId);
+  const subnetIds = changedIds ?? (hasOnlyZones(group) ? zoneSubnetIds : loadedIds);
   const error =
     subnetIds.length === 0 ? 'Choose at least one Availability Zone and subnet.' : undefined;
 
   function submit(): void {
+    setIsSubmitted(true);
     if (error) return;
     const added = subnetIds.filter((subnetId) => !loadedIds.includes(subnetId));
     const removed = loadedIds.filter((subnetId) => !subnetIds.includes(subnetId));
@@ -120,21 +155,25 @@ export function EditNetworkModal({ group, onDismiss }: GroupModalProps) {
       header="Edit network"
       saveLabel="Update"
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >
-      <SubnetZonesField
-        vpcId={vpcId}
-        subnetIds={subnetIds}
-        errorText={error}
-        onChange={setSubnetIds}
-      />
+      <SpaceBetween size="l">
+        <OnlyZonesNote group={group} />
+        <SubnetZonesField
+          vpcId={vpcId}
+          subnetIds={subnetIds}
+          errorText={isSubmitted ? error : undefined}
+          onChange={setChangedIds}
+        />
+      </SpaceBetween>
     </FormModal>
   );
 }
 
 export function EditLoadBalancingModal({ group, onDismiss }: GroupModalProps) {
-  const { save, isSaving } = useSaveSettings({ group, onDismiss });
+  const { save, isSaving, error: saveError } = useSaveSettings({ group, onDismiss });
   const vpcId = useGroupVpcId(group);
   const [loadedArns] = useState(group.targetGroupArns);
   const [targetGroupArns, setTargetGroupArns] = useState(loadedArns);
@@ -144,6 +183,7 @@ export function EditLoadBalancingModal({ group, onDismiss }: GroupModalProps) {
       header="Edit load balancing"
       saveLabel="Update"
       saving={isSaving}
+      error={saveError}
       onSave={() =>
         save({
           addedTargetGroupArns: targetGroupArns.filter((arn) => !loadedArns.includes(arn)),
@@ -152,17 +192,20 @@ export function EditLoadBalancingModal({ group, onDismiss }: GroupModalProps) {
       }
       onDismiss={onDismiss}
     >
-      <TargetGroupsField
-        vpcId={vpcId}
-        targetGroupArns={targetGroupArns}
-        onChange={setTargetGroupArns}
-      />
+      <SpaceBetween size="l">
+        <OnlyZonesNote group={group} />
+        <TargetGroupsField
+          vpcId={vpcId}
+          targetGroupArns={targetGroupArns}
+          onChange={setTargetGroupArns}
+        />
+      </SpaceBetween>
     </FormModal>
   );
 }
 
 export function EditHealthChecksModal({ group, onDismiss }: GroupModalProps) {
-  const { save, isSaving } = useSaveSettings({ group, onDismiss });
+  const { save, isSaving, error: saveError } = useSaveSettings({ group, onDismiss });
   const [loaded] = useState({
     elbHealthCheck: group.healthCheckType === 'ELB',
     gracePeriod: String(group.healthCheckGracePeriod ?? 0),
@@ -176,6 +219,7 @@ export function EditHealthChecksModal({ group, onDismiss }: GroupModalProps) {
       header="Edit health checks"
       saveLabel="Update"
       saving={isSaving}
+      error={saveError}
       onSave={() => {
         if (seconds === null) return;
         const healthCheckType = elbHealthCheck ? 'ELB' : 'EC2';
@@ -296,7 +340,11 @@ function toAdvancedChanges(draft: AdvancedDraft, loaded: AdvancedDraft): GroupSe
 export function EditAdvancedConfigurationsModal({ group, onDismiss }: GroupModalProps) {
   const [loaded] = useState(() => toAdvancedDraft(group));
   const [draft, setDraft] = useState(loaded);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: async (next: AdvancedDraft) => {
       await autoScalingGroupsApi.updateSettings(group.name, toAdvancedChanges(next, loaded));
       await autoScalingGroupsApi.changeSuspendedProcesses(group.name, {
@@ -323,6 +371,7 @@ export function EditAdvancedConfigurationsModal({ group, onDismiss }: GroupModal
       header="Edit advanced configurations"
       saveLabel="Update"
       saving={isSaving}
+      error={saveError}
       onSave={() => {
         if (Object.keys(errors).length === 0) save(draft);
       }}

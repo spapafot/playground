@@ -62,6 +62,7 @@ interface LaunchTemplateFieldsProps {
   /** $Default, $Latest or a version number. */
   version: string;
   errorText?: string;
+  versionErrorText?: string;
   onChange: (launchTemplateId: string | null, version: string) => void;
 }
 
@@ -70,6 +71,7 @@ export function LaunchTemplateFields({
   launchTemplateId,
   version,
   errorText,
+  versionErrorText,
   onChange,
 }: LaunchTemplateFieldsProps) {
   const templates = useLaunchTemplateOptions();
@@ -120,8 +122,9 @@ export function LaunchTemplateFields({
       </SpaceBetween>
       {launchTemplateId && (
         <SpaceBetween size="l">
-          <FormField label="Version">
+          <FormField label="Version" errorText={versionErrorText}>
             <Select
+              placeholder="Select a version"
               options={options}
               statusType={versions.isPending ? 'loading' : 'finished'}
               loadingText="Loading versions"
@@ -157,6 +160,21 @@ export function deselectLabel(option: MultiselectProps.Option): string {
   return `Remove ${option.label ?? option.value ?? ''}`;
 }
 
+/**
+ * The options of the chosen values. A value without an option, such as a deleted subnet, still
+ * shows: hidden, the next change of the field would drop it without a word.
+ */
+function chosenOptions(
+  options: readonly MultiselectProps.Option[],
+  values: readonly string[],
+  isLoaded: boolean,
+): MultiselectProps.Option[] {
+  const known = options.filter((option) => values.includes(option.value ?? ''));
+  if (!isLoaded) return known;
+  const unknown = values.filter((value) => !options.some((option) => option.value === value));
+  return [...known, ...unknown.map((value) => ({ value, label: value }))];
+}
+
 function selectedValues(options: readonly MultiselectProps.Option[]): string[] {
   return options.flatMap((option) => (option.value ? [option.value] : []));
 }
@@ -186,7 +204,7 @@ export function SubnetZonesField({ vpcId, subnetIds, errorText, onChange }: Subn
         invalid={Boolean(errorText)}
         statusType={vpcId && subnets.isPending ? 'loading' : 'finished'}
         loadingText="Loading subnets"
-        selectedOptions={options.filter((option) => subnetIds.includes(option.value ?? ''))}
+        selectedOptions={chosenOptions(options, subnetIds, vpcId !== null && subnets.isSuccess)}
         tokenLimit={SUBNET_TOKEN_LIMIT}
         onChange={({ detail }) => onChange(selectedValues(detail.selectedOptions))}
       />
@@ -244,7 +262,11 @@ export function TargetGroupsField({
         empty="No instance target groups in this VPC"
         options={options}
         invalid={Boolean(errorText)}
-        selectedOptions={options.filter((option) => targetGroupArns.includes(option.value ?? ''))}
+        selectedOptions={chosenOptions(
+          options,
+          targetGroupArns,
+          vpcId !== null && targetGroups.isSuccess,
+        )}
         onChange={({ detail }) => onChange(selectedValues(detail.selectedOptions))}
         {...lookupStatusProps(targetGroups, 'Loading target groups')}
       />

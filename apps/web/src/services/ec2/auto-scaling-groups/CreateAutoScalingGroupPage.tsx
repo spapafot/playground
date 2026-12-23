@@ -5,10 +5,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
+import { resolveVersion } from './asg-format';
 import {
   useAutoScalingGroups,
   useCreateAutoScalingGroup,
   useLaunchTemplateOptions,
+  useLaunchTemplateVersions,
 } from './auto-scaling-groups-queries';
 import {
   createInitialValues,
@@ -58,6 +60,7 @@ export function CreateAutoScalingGroupPage() {
     ...createInitialValues(),
     ...templateFromLink(searchParams),
   }));
+  const versions = useLaunchTemplateVersions(draft.launchTemplateId);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.launchTemplate);
   // A step shows its errors once the user has tried to leave it
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
@@ -65,7 +68,14 @@ export function CreateAutoScalingGroupPage() {
   // A link can name a template that is gone: the user then chooses one, as without a link
   const isTemplateGone =
     templates.data?.every((item) => item.launchTemplateId !== draft.launchTemplateId) ?? false;
-  const values = isTemplateGone ? { ...draft, launchTemplateId: null } : draft;
+  // The same for its version, which is empty until the user chooses one
+  const isVersionGone =
+    versions.isSuccess && !resolveVersion(versions.data, draft.launchTemplateVersion);
+  const values = {
+    ...draft,
+    launchTemplateId: isTemplateGone ? null : draft.launchTemplateId,
+    launchTemplateVersion: isVersionGone ? '' : draft.launchTemplateVersion,
+  };
 
   function change(changes: Partial<AsgWizardValues>): void {
     setDraft((current) => ({ ...current, ...changes }));

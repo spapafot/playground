@@ -11,7 +11,7 @@ import type {
   ScalingAlarmOption,
   ScalingPolicySummary,
 } from './auto-scaling-groups-types';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 const NUMBER_ERROR = 'Enter a number.';
 
@@ -38,7 +38,11 @@ export function ExecutePolicyModal({
   const [metricValue, setMetricValue] = useState('');
   const [breachThreshold, setBreachThreshold] = useState(String(alarm?.threshold ?? ''));
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (input: ExecutePolicyInput) =>
       autoScalingGroupsApi.executePolicy(groupName, policy.policyName, input),
     success: `Successfully executed scaling policy ${policy.policyName}.`,
@@ -61,6 +65,7 @@ export function ExecutePolicyModal({
       header="Execute policy"
       saveLabel="Execute"
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

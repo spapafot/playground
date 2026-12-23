@@ -33,6 +33,7 @@ export function AssociateWebAclModal({
   return (
     <FormModal
       header={currentArn ? 'Change web ACL' : 'Associate web ACL'}
+      size="large"
       saveLabel={currentArn ? 'Save changes' : 'Associate web ACL'}
       saving={save.isPending}
       onDismiss={onDismiss}

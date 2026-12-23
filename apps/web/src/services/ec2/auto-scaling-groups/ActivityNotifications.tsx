@@ -21,7 +21,7 @@ import {
   type NotificationDraft,
 } from './notification-draft';
 import { NotificationFields } from './NotificationFields';
-import { useGroupChange } from './use-group-change';
+import { useGroupDialogChange } from './use-group-change';
 
 function topicNameOf(topicArn: string): string {
   return topicArn.split(':').at(-1) ?? topicArn;
@@ -65,7 +65,11 @@ function NotificationModal({
   const [loaded] = useState<NotificationDraft>(() => notification ?? createNotificationDraft());
   const [draft, setDraft] = useState(loaded);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const { save, isSaving } = useGroupChange({
+  const {
+    save,
+    isSaving,
+    error: saveError,
+  } = useGroupDialogChange({
     change: (input: GroupNotification) =>
       isEdit
         ? autoScalingGroupsApi.updateNotification(groupName, {
@@ -88,8 +92,10 @@ function NotificationModal({
   return (
     <FormModal
       header={isEdit ? 'Edit notification' : 'Create notification'}
+      size="large"
       saveLabel={isEdit ? 'Update' : 'Create'}
       saving={isSaving}
+      error={saveError}
       onSave={submit}
       onDismiss={onDismiss}
     >

@@ -180,6 +180,28 @@ describe('Auto Scaling settings routes', () => {
       expect(autoScalingMock.commandCalls(DetachLoadBalancerTargetGroupsCommand)).toHaveLength(0);
     });
 
+    it('should keep a Lambda function among the termination policies', async () => {
+      // Arrange
+      stubGroup();
+      const functionArn = 'arn:aws:lambda:us-east-1:000000000000:function:choose:live';
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        terminationPolicies: [functionArn, 'OldestInstance'],
+      });
+      const refused = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        terminationPolicies: ['Random'],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input
+          .TerminationPolicies,
+      ).toEqual([functionArn, 'OldestInstance']);
+      expect(refused.status).toBe(400);
+    });
+
     it('should refuse to remove the last subnet', async () => {
       // Arrange
       stubGroup({ VPCZoneIdentifier: 'subnet-0a' });

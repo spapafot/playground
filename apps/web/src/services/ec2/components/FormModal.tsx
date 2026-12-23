@@ -1,8 +1,11 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+
+import type { FailureMessage } from '../../../shell/notifications';
 
 interface FormModalProps {
   header: string;
@@ -12,6 +15,21 @@ interface FormModalProps {
   children: ReactNode;
   saveLabel?: string;
   size?: ModalProps.Size;
+  /** Why the last save failed. A flash message would stand behind the dialog. */
+  error?: FailureMessage;
+}
+
+/** Comes into view by itself, because the dialog can be longer than the window. */
+function SaveError({ error }: { error: FailureMessage }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.scrollIntoView({ block: 'nearest' }), [error.content]);
+  return (
+    <div ref={ref} role="alert">
+      <Alert type={error.type} header={error.header}>
+        {error.content}
+      </Alert>
+    </div>
+  );
 }
 
 /** A modal with the console's "Cancel" and primary "Save" footer. */
@@ -23,6 +41,7 @@ export function FormModal({
   children,
   saveLabel = 'Save changes',
   size,
+  error,
 }: FormModalProps) {
   return (
     <Modal
@@ -44,7 +63,10 @@ export function FormModal({
         </Box>
       }
     >
-      {children}
+      <SpaceBetween size="l">
+        <div>{children}</div>
+        {error && <SaveError error={error} />}
+      </SpaceBetween>
     </Modal>
   );
 }

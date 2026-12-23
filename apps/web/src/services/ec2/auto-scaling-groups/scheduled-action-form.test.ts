@@ -55,6 +55,16 @@ describe('validateScheduledAction', () => {
     });
   });
 
+  it('should name the wrong field of a cron expression', () => {
+    const errors = validateScheduledAction(
+      draft({ recurrence: CRON, cronExpression: '99 99 * * *' }),
+      [],
+      NOW,
+    );
+
+    expect(errors.cronExpression).toBe('"99" is not a valid minute. Use 0-59.');
+  });
+
   it('should refuse a cron expression without five fields', () => {
     const errors = validateScheduledAction(
       draft({ recurrence: CRON, cronExpression: '0 9 * *' }),

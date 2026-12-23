@@ -97,12 +97,9 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
     if (hasErrors(validateGroupSize(draft))) return;
     updateGroupSize.mutate(toGroupSizeChanges(draft, loaded), {
       onSuccess: () => {
-        notify({
-          // A second edit replaces the flash of the first instead of stacking it
-          id: `asg-updated-${group.name}`,
-          type: 'success',
-          content: `Successfully updated Auto Scaling group ${group.name}.`,
-        });
+        const content = `Successfully updated Auto Scaling group ${group.name}.`;
+        // The text is the id, so a second edit replaces the flash of the first
+        notify({ id: content, type: 'success', content });
         onDismiss();
       },
       onError: (error) => reportError(error, `Failed to update Auto Scaling group ${group.name}`),

@@ -43,6 +43,7 @@ export function LaunchTemplateStep({ values, errors, onChange }: LaunchTemplateS
           launchTemplateId={values.launchTemplateId}
           version={values.launchTemplateVersion}
           errorText={errors.launchTemplateId}
+          versionErrorText={errors.launchTemplateVersion}
           onChange={(launchTemplateId, launchTemplateVersion) =>
             onChange({ launchTemplateId, launchTemplateVersion })
           }

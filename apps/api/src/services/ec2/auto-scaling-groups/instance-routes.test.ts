@@ -298,6 +298,18 @@ describe('Auto Scaling instance routes', () => {
       });
     });
 
+    it('should refuse a name with a space', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/lifecycle-hooks`, 'POST', {
+        ...HOOK,
+        name: 'drain it',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(autoScalingMock.commandCalls(PutLifecycleHookCommand)).toHaveLength(0);
+    });
+
     it('should refuse a heartbeat timeout below 30 seconds', async () => {
       // Act
       const response = await callRoutes(routes, `/${GROUP_NAME}/lifecycle-hooks`, 'POST', {

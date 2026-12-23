@@ -7,7 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { RouterLink } from '../../../components/RouterLink';
 import { snsPaths } from '../../sns/sns-paths';
 import { lookupStatusProps } from '../components/network-select-status';
-import { NOTIFICATION_TYPE_LABELS } from './asg-format';
+import { NOTIFICATION_TYPE_LABELS, notificationTypesLabel } from './asg-format';
 import { useNotificationTopics } from './auto-scaling-groups-queries';
 import type { NotificationDraft, NotificationErrors } from './notification-draft';
 
@@ -35,6 +35,7 @@ export function NotificationFields({
   const selected =
     options.find((option) => option.value === draft.topicArn) ??
     (draft.topicArn ? { value: draft.topicArn, label: draft.topicArn } : null);
+  const otherTypes = draft.types.filter((type) => !(type in NOTIFICATION_TYPE_LABELS));
 
   return (
     <SpaceBetween size="l">
@@ -69,6 +70,11 @@ export function NotificationFields({
       <FormField
         label="Event types"
         description="Notify subscribers whenever instances"
+        constraintText={
+          otherTypes.length > 0
+            ? `Stays on as well: ${notificationTypesLabel(otherTypes)}.`
+            : undefined
+        }
         errorText={errors.types}
       >
         <SpaceBetween size="xxs">

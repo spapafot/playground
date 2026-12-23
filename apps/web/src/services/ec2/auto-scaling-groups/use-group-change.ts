@@ -1,4 +1,10 @@
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import type { ApiError } from '../../../api/client';
+import {
+  describeFailure,
+  useNotifications,
+  useReportError,
+  type FailureMessage,
+} from '../../../shell/notifications';
 import { useGroupMutation } from './auto-scaling-groups-queries';
 
 interface GroupChange<Input> {
@@ -10,28 +16,44 @@ interface GroupChange<Input> {
   onDone: () => void;
 }
 
-/** One change of a group with its messages; the dialog that made it closes when it worked. */
-export function useGroupChange<Input = void>({
-  change,
-  success,
-  failure,
-  onDone,
-}: GroupChange<Input>): { isSaving: boolean; save: (input: Input) => void } {
+interface GroupChangeState<Input> {
+  isSaving: boolean;
+  save: (input: Input) => void;
+}
+
+function useSaveChange<Input>(
+  { change, success, onDone }: GroupChange<Input>,
+  onError?: (error: ApiError) => void,
+) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const mutation = useGroupMutation<Input, unknown>(change);
-  return {
-    isSaving: mutation.isPending,
-    save: (input) =>
-      mutation.mutate(input, {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: typeof success === 'string' ? success : success(input),
-          });
-          onDone();
-        },
-        onError: (error) => reportError(error, failure),
-      }),
-  };
+  const save = (input: Input) =>
+    mutation.mutate(input, {
+      onSuccess: () => {
+        const content = typeof success === 'string' ? success : success(input);
+        // The text is the id, so the same change made twice does not stack two equal messages
+        notify({ id: content, type: 'success', content });
+        onDone();
+      },
+      onError,
+    });
+  return { isSaving: mutation.isPending, save, error: mutation.error };
+}
+
+/** One change of a group made on a page, with its messages above the page. */
+export function useGroupChange<Input = void>(change: GroupChange<Input>): GroupChangeState<Input> {
+  const reportError = useReportError();
+  const { isSaving, save } = useSaveChange(change, (error) => reportError(error, change.failure));
+  return { isSaving, save };
+}
+
+/**
+ * One change of a group made in a dialog, which closes when it worked. Show the error inside the
+ * dialog: it covers the messages of the page.
+ */
+export function useGroupDialogChange<Input = void>(
+  change: GroupChange<Input>,
+): GroupChangeState<Input> & { error: FailureMessage | undefined } {
+  const { isSaving, save, error } = useSaveChange(change);
+  return { isSaving, save, error: error ? describeFailure(error, change.failure) : undefined };
 }
