@@ -75,12 +75,17 @@ export type RelatedResourceType =
   | 'load-balancer'
   | 'classic-load-balancer'
   | 'launch-template'
-  | 'security-group';
+  | 'security-group'
+  | 'db-instance'
+  | 'db-cluster'
+  | 'db-proxy'
+  | 'function'
+  | 'ecs-service';
 
 /** Something that uses a security group, or another group whose rules reference it. */
 export interface RelatedResource {
   type: RelatedResourceType;
-  /** The ID, or the name of a load balancer. */
+  /** The ID, or the name; "<cluster>/<service>" for an ECS service. */
   id: string;
   name: string | null;
 }

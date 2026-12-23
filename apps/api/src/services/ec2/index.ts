@@ -3,7 +3,10 @@ import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { ECSClient } from '@aws-sdk/client-ecs';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { LambdaClient } from '@aws-sdk/client-lambda';
+import { RDSClient } from '@aws-sdk/client-rds';
 import type { ServiceModule } from '../service-module.js';
 import type { Ec2Context } from './ec2-context.js';
 import { countActiveInstances } from './instance-count.js';
@@ -33,6 +36,9 @@ export const ec2Module: ServiceModule = {
         'ec2-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
+      rds: clients.provider('ec2-rds', (baseConfig) => new RDSClient(baseConfig)),
+      lambda: clients.provider('ec2-lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      ecs: clients.provider('ec2-ecs', (baseConfig) => new ECSClient(baseConfig)),
     };
     return {
       routes: createEc2Routes(context),

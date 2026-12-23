@@ -3,8 +3,19 @@ import {
   DeleteLaunchTemplateCommand,
   DeleteSecurityGroupCommand,
   DescribeSecurityGroupsCommand,
+  DescribeSubnetsCommand,
   EC2Client,
 } from '@aws-sdk/client-ec2';
+import {
+  CreateClusterCommand,
+  CreateServiceCommand,
+  DeleteClusterCommand,
+  DeleteServiceCommand,
+  DeregisterTaskDefinitionCommand,
+  ECSClient,
+  RegisterTaskDefinitionCommand,
+} from '@aws-sdk/client-ecs';
+import { CreateDBClusterCommand, DeleteDBClusterCommand, RDSClient } from '@aws-sdk/client-rds';
 import { afterAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
@@ -24,9 +35,18 @@ const HTTP_NO_CONTENT = 204;
 
 const app = liveApp();
 const config = loadConfig();
-const getSeedClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+const clients = new ClientFactory(config, new EmulatorConnection(config));
+const getSeedClient = clients.provider(
   'ec2-security-groups-live',
   (baseConfig) => new EC2Client(baseConfig),
+);
+const getEcsClient = clients.provider(
+  'ec2-security-groups-live-ecs',
+  (baseConfig) => new ECSClient(baseConfig),
+);
+const getRdsClient = clients.provider(
+  'ec2-security-groups-live-rds',
+  (baseConfig) => new RDSClient(baseConfig),
 );
 const createdGroupIds = new Set<string>();
 
@@ -215,6 +235,78 @@ describeLive('EC2 security groups against the emulator', () => {
       { type: 'launch-template', id: LaunchTemplate?.LaunchTemplateId, name: templateName },
       { type: 'security-group', id: referencingId, name: referencingName },
     ]);
+  });
+
+  it('should list a DB cluster and an ECS service as related resources', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    const groupId = await createGroup({ groupName: name, description: 'Playground live test' });
+    const { vpcId } = await getGroup(groupId);
+    const { Subnets = [] } = await getSeedClient().send(
+      new DescribeSubnetsCommand({ Filters: [{ Name: 'vpc-id', Values: [vpcId ?? ''] }] }),
+    );
+    const subnets = Subnets.slice(0, 1).map((subnet) => subnet.SubnetId ?? '');
+    const ecs = getEcsClient();
+    await ecs.send(new CreateClusterCommand({ clusterName: name }));
+    const { taskDefinition } = await ecs.send(
+      new RegisterTaskDefinitionCommand({
+        family: name,
+        networkMode: 'awsvpc',
+        requiresCompatibilities: ['FARGATE'],
+        cpu: '256',
+        memory: '512',
+        containerDefinitions: [{ name: 'web', image: 'busybox' }],
+      }),
+    );
+
+    try {
+      await ecs.send(
+        new CreateServiceCommand({
+          cluster: name,
+          serviceName: name,
+          taskDefinition: name,
+          desiredCount: 0,
+          launchType: 'FARGATE',
+          networkConfiguration: { awsvpcConfiguration: { subnets, securityGroups: [groupId] } },
+        }),
+      );
+      await getRdsClient().send(
+        new CreateDBClusterCommand({
+          DBClusterIdentifier: name,
+          Engine: 'aurora-postgresql',
+          MasterUsername: 'dbadmin',
+          ManageMasterUserPassword: true,
+          VpcSecurityGroupIds: [groupId],
+        }),
+      );
+
+      // Act
+      const response = await send(`/${groupId}/related-resources`, 'GET');
+
+      // Assert
+      expect(await response.json()).toEqual({
+        relatedResources: [
+          { type: 'db-cluster', id: name, name },
+          { type: 'ecs-service', id: `${name}/${name}`, name },
+        ],
+      });
+    } finally {
+      const cleanUps = [
+        () => ecs.send(new DeleteServiceCommand({ cluster: name, service: name, force: true })),
+        () => ecs.send(new DeleteClusterCommand({ cluster: name })),
+        () =>
+          ecs.send(
+            new DeregisterTaskDefinitionCommand({
+              taskDefinition: taskDefinition?.taskDefinitionArn,
+            }),
+          ),
+        () =>
+          getRdsClient().send(
+            new DeleteDBClusterCommand({ DBClusterIdentifier: name, SkipFinalSnapshot: true }),
+          ),
+      ];
+      for (const cleanUp of cleanUps) await cleanUp().catch(() => undefined);
+    }
   });
 
   it('should delete the new group again when a rule is refused', async () => {

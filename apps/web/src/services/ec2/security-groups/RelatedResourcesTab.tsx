@@ -2,12 +2,20 @@ import type { TableProps } from '@cloudscape-design/components/table';
 
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
+import { ecsPaths } from '../../ecs/ecs-paths';
+import { lambdaPaths } from '../../lambda/lambda-paths';
+import { rdsPaths } from '../../rds/rds-paths';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { useRelatedResources } from './security-groups-queries';
 import type { RelatedResource, RelatedResourceType } from './security-group-types';
 
 const USES_GROUP = 'Uses this security group';
+
+function ecsServicePath(id: string): string {
+  const [cluster = '', service = ''] = id.split('/');
+  return ecsPaths.service(cluster, service);
+}
 
 const RESOURCE_TYPES: Record<
   RelatedResourceType,
@@ -39,6 +47,15 @@ const RESOURCE_TYPES: Record<
     relationship: 'Has a rule that references this security group',
     pathOf: ec2Paths.securityGroup,
   },
+  'db-instance': { label: 'DB instance', relationship: USES_GROUP, pathOf: rdsPaths.instance },
+  'db-cluster': { label: 'DB cluster', relationship: USES_GROUP, pathOf: rdsPaths.cluster },
+  'db-proxy': { label: 'RDS Proxy', relationship: USES_GROUP, pathOf: rdsPaths.proxy },
+  function: {
+    label: 'Lambda function',
+    relationship: USES_GROUP,
+    pathOf: (name) => lambdaPaths.function(name),
+  },
+  'ecs-service': { label: 'ECS service', relationship: USES_GROUP, pathOf: ecsServicePath },
 };
 
 const labelOf = (resource: RelatedResource) => RESOURCE_TYPES[resource.type].label;
@@ -76,7 +93,7 @@ export function RelatedResourcesTab({ groupId }: { groupId: string }) {
     <ResourceTable
       title="Related resources"
       variant="container"
-      description="The EC2 resources that use this security group or reference it in a rule."
+      description="The resources that use this security group or reference it in a rule."
       query={resources}
       columnDefinitions={COLUMNS}
       getKey={(resource) => `${resource.type} ${resource.id}`}
@@ -88,7 +105,7 @@ export function RelatedResourcesTab({ groupId }: { groupId: string }) {
         relationshipOf(resource),
       ]}
       emptyTitle="No related resources"
-      emptyDescription="No EC2 resource uses or references this security group."
+      emptyDescription="No resource uses or references this security group."
     />
   );
 }

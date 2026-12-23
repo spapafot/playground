@@ -3,7 +3,10 @@ import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { ECSClient } from '@aws-sdk/client-ecs';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
+import type { RDSClient } from '@aws-sdk/client-rds';
 import type { Hono } from 'hono';
 
 /**
@@ -21,6 +24,10 @@ export interface Ec2Context {
   iam: () => IAMClient;
   /** For the instance Monitoring tab; the CloudWatch module keeps its own client. */
   cloudWatch: () => CloudWatchClient;
+  /** For the databases, functions and container services that use a security group. */
+  rds: () => RDSClient;
+  lambda: () => LambdaClient;
+  ecs: () => ECSClient;
 }
 
 /** The signature of every routes.ts under ec2/<area>/; mounted at /api/ec2/<area>. */

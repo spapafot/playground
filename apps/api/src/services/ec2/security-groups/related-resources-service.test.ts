@@ -13,6 +13,19 @@ import {
   DescribeLoadBalancersCommand,
   ElasticLoadBalancingV2Client,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import {
+  DescribeServicesCommand,
+  ECSClient,
+  ListClustersCommand,
+  ListServicesCommand,
+} from '@aws-sdk/client-ecs';
+import { LambdaClient, ListFunctionsCommand } from '@aws-sdk/client-lambda';
+import {
+  DescribeDBClustersCommand,
+  DescribeDBInstancesCommand,
+  DescribeDBProxiesCommand,
+  RDSClient,
+} from '@aws-sdk/client-rds';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
@@ -24,12 +37,23 @@ const OTHER_GROUP_ID = 'sg-0000000000000000b';
 const ec2Mock = mockClient(EC2Client);
 const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
 const elbMock = mockClient(ElasticLoadBalancingClient);
+const rdsMock = mockClient(RDSClient);
+const lambdaMock = mockClient(LambdaClient);
+const ecsMock = mockClient(ECSClient);
 const routes = createSecurityGroupsRoutes(createTestContext());
 
 beforeEach(() => {
   ec2Mock.reset();
   elbv2Mock.reset();
   elbMock.reset();
+  rdsMock.reset();
+  lambdaMock.reset();
+  ecsMock.reset();
+  rdsMock.on(DescribeDBInstancesCommand).resolves({ DBInstances: [] });
+  rdsMock.on(DescribeDBClustersCommand).resolves({ DBClusters: [] });
+  rdsMock.on(DescribeDBProxiesCommand).resolves({ DBProxies: [] });
+  lambdaMock.on(ListFunctionsCommand).resolves({ Functions: [] });
+  ecsMock.on(ListClustersCommand).resolves({ clusterArns: [] });
   ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
   ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({ NetworkInterfaces: [] });
   ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({ LaunchTemplateVersions: [] });
@@ -128,5 +152,58 @@ describe('GET /:groupId/related-resources', () => {
         .commandCalls(DescribeSecurityGroupsCommand)
         .map((call) => call.args[0].input.Filters?.[0]?.Name),
     ).toEqual(['ip-permission.group-id', 'egress.ip-permission.group-id']);
+  });
+
+  it('should list databases, functions and ECS services that use the group', async () => {
+    // Arrange
+    const uses = [{ VpcSecurityGroupId: GROUP_ID, Status: 'active' }];
+    const usesOther = [{ VpcSecurityGroupId: OTHER_GROUP_ID, Status: 'active' }];
+    rdsMock.on(DescribeDBInstancesCommand).resolves({
+      DBInstances: [
+        { DBInstanceIdentifier: 'orders', VpcSecurityGroups: uses },
+        { DBInstanceIdentifier: 'other', VpcSecurityGroups: usesOther },
+      ],
+    });
+    rdsMock
+      .on(DescribeDBClustersCommand)
+      .resolves({ DBClusters: [{ DBClusterIdentifier: 'aurora', VpcSecurityGroups: uses }] });
+    rdsMock
+      .on(DescribeDBProxiesCommand)
+      .resolves({ DBProxies: [{ DBProxyName: 'pool', VpcSecurityGroupIds: [GROUP_ID] }] });
+    lambdaMock.on(ListFunctionsCommand).resolves({
+      Functions: [
+        { FunctionName: 'worker', VpcConfig: { SecurityGroupIds: [GROUP_ID] } },
+        { FunctionName: 'no-vpc' },
+      ],
+    });
+    ecsMock
+      .on(ListClustersCommand)
+      .resolves({ clusterArns: ['arn:aws:ecs:us-east-1:000000000000:cluster/shop'] });
+    ecsMock.on(ListServicesCommand, { cluster: 'shop' }).resolves({ serviceArns: ['a', 'b'] });
+    ecsMock.on(DescribeServicesCommand, { cluster: 'shop', services: ['a', 'b'] }).resolves({
+      services: [
+        {
+          serviceName: 'api',
+          networkConfiguration: {
+            awsvpcConfiguration: { subnets: ['subnet-1'], securityGroups: [GROUP_ID] },
+          },
+        },
+        { serviceName: 'bridge' },
+      ],
+    });
+
+    // Act
+    const response = await listRelatedResources();
+
+    // Assert
+    expect(response.body).toEqual({
+      relatedResources: [
+        { type: 'db-instance', id: 'orders', name: 'orders' },
+        { type: 'db-cluster', id: 'aurora', name: 'aurora' },
+        { type: 'db-proxy', id: 'pool', name: 'pool' },
+        { type: 'function', id: 'worker', name: 'worker' },
+        { type: 'ecs-service', id: 'shop/api', name: 'api' },
+      ],
+    });
   });
 });

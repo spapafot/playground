@@ -9,6 +9,10 @@ import { paginateDescribeLoadBalancers as paginateClassicLoadBalancers } from '@
 import { paginateDescribeLoadBalancers } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { Ec2Context } from '../ec2-context.js';
 import { nameFromTags } from '../ec2-mappers.js';
+import {
+  createRelatedServiceResources,
+  type RelatedServiceResourceType,
+} from './related-service-resources.js';
 
 export type RelatedResourceType =
   | 'instance'
@@ -16,12 +20,13 @@ export type RelatedResourceType =
   | 'load-balancer'
   | 'classic-load-balancer'
   | 'launch-template'
-  | 'security-group';
+  | 'security-group'
+  | RelatedServiceResourceType;
 
 /** Something that uses a security group, or another group whose rules reference it. */
 export interface RelatedResource {
   type: RelatedResourceType;
-  /** The ID, or the name of a load balancer, which is how its page is addressed. */
+  /** The ID, or the name for resources whose page is addressed by name. */
   id: string;
   name: string | null;
 }
@@ -37,6 +42,7 @@ function usesGroup({ LaunchTemplateData: data }: LaunchTemplateVersion, groupId:
 }
 
 export function createRelatedResourcesService(clients: Ec2Context) {
+  const { listServiceResources } = createRelatedServiceResources(clients);
   const groupFilter = (name: string, groupId: string) => [{ Name: name, Values: [groupId] }];
 
   async function listInstances(groupId: string): Promise<RelatedResource[]> {
@@ -135,6 +141,7 @@ export function createRelatedResourcesService(clients: Ec2Context) {
       listClassicLoadBalancers(groupId),
       listLaunchTemplates(groupId),
       listReferencingGroups(groupId),
+      listServiceResources(groupId),
     ]);
     return lists.flat();
   }

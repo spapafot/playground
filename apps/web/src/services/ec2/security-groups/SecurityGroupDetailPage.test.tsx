@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ecsPaths } from '../../ecs/ecs-paths';
+import { rdsPaths } from '../../rds/rds-paths';
 import { ec2Paths } from '../ec2-paths';
 import {
   createGroup,
@@ -92,6 +94,8 @@ describe('SecurityGroupDetailPage', () => {
             { type: 'instance', id: 'i-0a', name: 'web-1' },
             { type: 'classic-load-balancer', id: 'old', name: 'old' },
             { type: 'security-group', id: OTHER_GROUP_ID, name: 'default' },
+            { type: 'db-instance', id: 'orders', name: 'orders' },
+            { type: 'ecs-service', id: 'shop/api', name: 'api' },
           ],
         },
       },
@@ -109,6 +113,14 @@ describe('SecurityGroupDetailPage', () => {
     expect(screen.getByRole('link', { name: 'old' })).toHaveAttribute(
       'href',
       ec2Paths.loadBalancer('old', { classic: true }),
+    );
+    expect(screen.getByRole('link', { name: 'orders' })).toHaveAttribute(
+      'href',
+      rdsPaths.instance('orders'),
+    );
+    expect(screen.getByRole('link', { name: 'shop/api' })).toHaveAttribute(
+      'href',
+      ecsPaths.service('shop', 'api'),
     );
     const group = screen.getByRole('link', { name: OTHER_GROUP_ID }).closest('tr');
     expect(group).toHaveTextContent('Has a rule that references this security group');
