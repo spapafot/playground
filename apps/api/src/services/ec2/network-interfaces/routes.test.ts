@@ -315,6 +315,33 @@ describe('EC2 network interfaces routes', () => {
       });
     });
 
+    it('should send the current idle timeouts with the changed one', async () => {
+      // Arrange
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+        NetworkInterfaces: [
+          {
+            NetworkInterfaceId: NETWORK_INTERFACE_ID,
+            ConnectionTrackingConfiguration: { TcpEstablishedTimeout: 600, UdpTimeout: 45 },
+          },
+        ],
+      });
+      ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+        idleTimeouts: { udp: 50 },
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyNetworkInterfaceAttributeCommand)[0]?.args[0].input,
+      ).toEqual({
+        NetworkInterfaceId: NETWORK_INTERFACE_ID,
+        ConnectionTrackingSpecification: { TcpEstablishedTimeout: 600, UdpTimeout: 50 },
+      });
+    });
+
     it('should leave a security group alone that was added after the page loaded', async () => {
       // Arrange
       ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({

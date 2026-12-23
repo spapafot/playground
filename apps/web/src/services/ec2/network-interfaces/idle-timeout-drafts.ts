@@ -40,20 +40,13 @@ export function idleTimeoutErrors(
   );
 }
 
-/**
- * What to send when a timeout differs from the current ones, otherwise undefined. It names the
- * timeouts that are already set too, because the emulator resets the ones that are left out.
- */
+/** The timeouts that differ from the current ones, or undefined when none does. */
 export function idleTimeoutChange(
   draft: IdleTimeoutDraft,
   current: IdleTimeouts,
 ): Partial<Record<IdleTimeoutKey, number>> | undefined {
   const initial = toIdleTimeoutDraft(current);
-  const isChanged = (key: IdleTimeoutKey) => draft[key].trim() !== initial[key];
-  if (!IDLE_TIMEOUT_FIELDS.some(({ key }) => isChanged(key))) return undefined;
-  return Object.fromEntries(
-    IDLE_TIMEOUT_FIELDS.filter(({ key }) => isChanged(key) || current[key] !== null).map(
-      ({ key }) => [key, Number(draft[key])],
-    ),
-  );
+  const changed = IDLE_TIMEOUT_FIELDS.filter(({ key }) => draft[key].trim() !== initial[key]);
+  if (changed.length === 0) return undefined;
+  return Object.fromEntries(changed.map(({ key }) => [key, Number(draft[key])]));
 }

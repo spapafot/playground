@@ -151,6 +151,39 @@ describe('Spot Requests', () => {
       ]);
     });
 
+    it('should keep the instances of a fleet that does not end its excess capacity', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const request = createFleetRequest();
+      const fetchMock = mockRequests(
+        [
+          {
+            ...request,
+            fleet: request.fleet && {
+              ...request.fleet,
+              excessCapacityTermination: 'noTermination',
+            },
+          },
+        ],
+        { [`PUT ${CAPACITY_API}`]: { status: 204 } },
+      );
+      renderApp(spotRequestPaths.list);
+      await openAction(user, 'Modify target capacity');
+      const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
+      const capacity = within(dialog).getByRole('spinbutton', { name: 'New target capacity' });
+
+      // Act
+      await user.clear(capacity);
+      await user.type(capacity, '1');
+      await user.click(within(dialog).getByRole('button', { name: 'Submit' }));
+
+      // Assert
+      await screen.findByText(`Successfully modified the target capacity of ${FLEET_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', CAPACITY_API)).toEqual([
+        { targetCapacity: 1, terminateExcess: false },
+      ]);
+    });
+
     it('should not send a capacity that is not a whole number', async () => {
       const user = userEvent.setup();
       mockRequests([createFleetRequest()]);

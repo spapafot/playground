@@ -471,7 +471,7 @@ describe('Network interfaces', () => {
       ]);
     });
 
-    it('should send a changed idle timeout with the ones that are already set', async () => {
+    it('should send only the idle timeout that changed', async () => {
       // Arrange
       const user = userEvent.setup();
       const fetchMock = mockApi({
@@ -506,7 +506,7 @@ describe('Network interfaces', () => {
         ),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', `${API}/${ENI_ID}`)).toEqual([
-        { idleTimeouts: { tcpEstablished: 600, udpStream: 90 } },
+        { idleTimeouts: { udpStream: 90 } },
       ]);
     });
 

@@ -28,10 +28,10 @@ Spot Fleet requests, Spot Instance requests, the pricing history and the Spot pl
 
 ### Dialogs (convention)
 
-| Dialog                   | Fields and rules                                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Modify target capacity` | `New target capacity` (0 to 10,000), `Terminate instances` (checked): ends the instances above the new capacity, or leaves them running. `Submit` |
-| `Cancel Spot request`    | `Terminate instances` (checked), otherwise they keep running. Confirm `Confirm`, dismiss `Close`. The request stays in the list as cancelled      |
+| Dialog                   | Fields and rules                                                                                                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Modify target capacity` | `New target capacity` (0 to 10,000), `Terminate instances` (checked, unless the fleet keeps its excess capacity): ends the instances above the new capacity, or leaves them running. `Submit` |
+| `Cancel Spot request`    | `Terminate instances` (checked), otherwise they keep running. Confirm `Confirm`, dismiss `Close`. The request stays in the list as cancelled                                                  |
 
 ## Create Spot Fleet request (`/ec2/spot-requests/create-fleet`)
 

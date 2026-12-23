@@ -118,7 +118,7 @@ describeLive('EC2 network interface settings against the emulator', () => {
     expect(body).toMatchObject({ error: { code: 'InvalidParameterValue' } });
   });
 
-  it('should add an IPv6 address and IPv6 prefixes, and reset a timeout that is left out', async () => {
+  it('should add an IPv6 address and IPv6 prefixes, and keep a timeout that is left out', async () => {
     // Arrange
     const networkInterfaceId = await createInterface();
 
@@ -130,7 +130,7 @@ describeLive('EC2 network interface settings against the emulator', () => {
         idleTimeouts: { tcpEstablished: 600, udp: 45 },
       }),
       await send(`/${networkInterfaceId}`, 'PATCH', {
-        idleTimeouts: { tcpEstablished: 600, udpStream: 90 },
+        idleTimeouts: { udpStream: 90 },
       }),
     ];
 
@@ -144,7 +144,7 @@ describeLive('EC2 network interface settings against the emulator', () => {
     expect(networkInterface.idleTimeouts).toEqual({
       tcpEstablished: 600,
       udpStream: 90,
-      udp: null,
+      udp: 45,
     });
   });
 });

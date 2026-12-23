@@ -13,6 +13,9 @@ import type { SpotRequest } from './spot-request-types';
 import { spotRequestsApi } from './spot-requests-api';
 import { useSpotRequestChange } from './spot-requests-queries';
 
+/** The policy of a fleet that leaves the instances above its target capacity running. */
+const KEEP_EXCESS_CAPACITY = 'noTermination';
+
 interface SpotRequestModalProps {
   request: SpotRequest;
   onDismiss: () => void;
@@ -21,7 +24,9 @@ interface SpotRequestModalProps {
 export function ModifyTargetCapacityModal({ request, onDismiss }: SpotRequestModalProps) {
   const { notify } = useNotifications();
   const [capacity, setCapacity] = useState(String(request.fleet?.targetCapacity ?? 0));
-  const [terminateExcess, setTerminateExcess] = useState(true);
+  const [terminateExcess, setTerminateExcess] = useState(
+    request.fleet?.excessCapacityTermination !== KEEP_EXCESS_CAPACITY,
+  );
   const modify = useSpotRequestChange(() =>
     spotRequestsApi.modifyTargetCapacity(request.requestId, {
       targetCapacity: Number(capacity),

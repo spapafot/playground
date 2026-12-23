@@ -214,11 +214,13 @@ export function toNetworkInterfaceSummary(
   };
 }
 
-function toConnectionTracking(timeouts: IdleTimeoutChange): ConnectionTrackingSpecificationRequest {
+function toConnectionTracking(
+  timeouts: Partial<IdleTimeouts>,
+): ConnectionTrackingSpecificationRequest {
   return {
-    TcpEstablishedTimeout: timeouts.tcpEstablished,
-    UdpStreamTimeout: timeouts.udpStream,
-    UdpTimeout: timeouts.udp,
+    TcpEstablishedTimeout: timeouts.tcpEstablished ?? undefined,
+    UdpStreamTimeout: timeouts.udpStream ?? undefined,
+    UdpTimeout: timeouts.udp ?? undefined,
   };
 }
 
@@ -335,7 +337,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     if (input.idleTimeouts) {
       // The emulator refuses the timeouts in the create call, but takes them right after it
       try {
-        await modifyNetworkInterface(networkInterfaceId, { idleTimeouts: input.idleTimeouts });
+        await setIdleTimeouts(networkInterfaceId, input.idleTimeouts);
       } catch (error) {
         await deleteNetworkInterface(networkInterfaceId).catch(() => undefined);
         throw error;
@@ -403,6 +405,18 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     return groupIds;
   }
 
+  async function setIdleTimeouts(
+    networkInterfaceId: string,
+    timeouts: Partial<IdleTimeouts>,
+  ): Promise<void> {
+    await getClient().send(
+      new ModifyNetworkInterfaceAttributeCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        ConnectionTrackingSpecification: toConnectionTracking(timeouts),
+      }),
+    );
+  }
+
   async function modifyNetworkInterface(
     networkInterfaceId: string,
     change: NetworkInterfaceChange,
@@ -415,6 +429,16 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
           HostnameType: change.publicHostnameType,
         }),
       );
+      return;
+    }
+    if ('idleTimeouts' in change) {
+      // The emulator resets the timeouts that a request leaves out
+      const { idleTimeouts } = await getNetworkInterface(networkInterfaceId);
+      await setIdleTimeouts(networkInterfaceId, {
+        tcpEstablished: change.idleTimeouts.tcpEstablished ?? idleTimeouts.tcpEstablished,
+        udpStream: change.idleTimeouts.udpStream ?? idleTimeouts.udpStream,
+        udp: change.idleTimeouts.udp ?? idleTimeouts.udp,
+      });
       return;
     }
     let command: ModifyNetworkInterfaceAttributeCommand;
@@ -432,11 +456,6 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       command = new ModifyNetworkInterfaceAttributeCommand({
         ...target,
         Groups: await mergedGroupIds(networkInterfaceId, change.groupIds, change.loadedGroupIds),
-      });
-    } else if ('idleTimeouts' in change) {
-      command = new ModifyNetworkInterfaceAttributeCommand({
-        ...target,
-        ConnectionTrackingSpecification: toConnectionTracking(change.idleTimeouts),
       });
     } else if ('enaExpress' in change) {
       command = new ModifyNetworkInterfaceAttributeCommand({
