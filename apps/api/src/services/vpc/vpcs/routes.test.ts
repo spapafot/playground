@@ -6,7 +6,7 @@ import {
   DeleteEgressOnlyInternetGatewayCommand,
   DeleteFlowLogsCommand,
   DeleteInstanceConnectEndpointCommand,
-  DeleteSecurityGroupCommand,
+  DeleteSubnetCommand,
   DeleteTransitGatewayVpcAttachmentCommand,
   DeleteVpcCommand,
   DeleteVpcEncryptionControlCommand,
@@ -24,6 +24,7 @@ import {
   DescribeClientVpnTargetNetworksCommand,
   DescribeRouteServerEndpointsCommand,
   DescribeRouteTablesCommand,
+  DescribeSecurityGroupRulesCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
   DescribeTransitGatewayVpcAttachmentsCommand,
@@ -38,6 +39,9 @@ import {
   EC2ServiceException,
   ModifyVpcAttributeCommand,
   ModifyVpcEncryptionControlCommand,
+  type NetworkInterface,
+  RevokeSecurityGroupIngressCommand,
+  type SecurityGroupRule,
   type Vpc,
   type VpcCidrBlockAssociation,
   type VpcCidrBlockStateCode,
@@ -794,8 +798,17 @@ describe('GET /api/vpc/vpcs/:vpcId/resource-map', () => {
         { NetworkInterfaceId: 'eni-0inst', Attachment: { InstanceId: 'i-0run' } },
         { NetworkInterfaceId: 'eni-0nat', InterfaceType: 'natGateway' },
         { NetworkInterfaceId: 'eni-0free' },
+      ].map((networkInterface) => ({ ...networkInterface, VpcId: VPC_ID }) as NetworkInterface),
+    });
+    ec2Mock.on(DescribeNetworkAclsCommand).resolves({
+      NetworkAcls: [
+        { NetworkAclId: 'acl-0def', IsDefault: true },
+        { NetworkAclId: 'acl-0web', IsDefault: false },
       ],
     });
+    ec2Mock
+      .on(DescribeVpcEncryptionControlsCommand)
+      .resolves({ VpcEncryptionControls: [{ VpcEncryptionControlId: 'vec-0aaa', VpcId: VPC_ID }] });
 
     // Act
     const response = await callRoutes(routes(), `/${VPC_ID}/resource-map`);
@@ -867,11 +880,15 @@ describe('GET /api/vpc/vpcs/:vpcId/resource-map', () => {
           ],
           otherResources: {
             securityGroups: 1,
-            instances: 1,
-            networkInterfaces: 1,
+            networkAcls: 1,
+            encryptionControls: 1,
             instanceConnectEndpoints: 0,
             flowLogs: 0,
           },
+          deletionBlockers: [
+            'Terminate the instances in this VPC first: i-0run.',
+            'Delete the network interfaces in this VPC first: eni-0free.',
+          ],
         },
       },
     });
@@ -974,7 +991,17 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     ec2Mock.onAnyCommand().resolves({});
     ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
     ec2Mock.on(DescribeInstancesCommand).resolves({
-      Reservations: [{ Instances: [{ InstanceId: 'i-0aaa', State: { Name: 'stopped' } }] }],
+      Reservations: [
+        {
+          Instances: [
+            {
+              InstanceId: 'i-0aaa',
+              State: { Name: 'stopped' },
+              Tags: [{ Key: 'Name', Value: 'web' }],
+            },
+          ],
+        },
+      ],
     });
 
     // Act
@@ -986,20 +1013,29 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
       body: {
         error: {
           code: 'DependencyViolation',
-          message: 'Terminate the instances in this VPC first.',
+          message: 'Terminate the instances in this VPC first: i-0aaa (web).',
         },
       },
     });
     expect(commandNames()).not.toContain('DeleteVpcCommand');
   });
 
-  it('should refuse with 409 while network interfaces remain', async () => {
+  it('should refuse with 409 and name the load balancer and the network interfaces', async () => {
     // Arrange
     ec2Mock.onAnyCommand().resolves({});
     ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
-    ec2Mock
-      .on(DescribeNetworkInterfacesCommand)
-      .resolves({ NetworkInterfaces: [{ NetworkInterfaceId: 'eni-0aaa' }] });
+    const loadBalancerInterface = {
+      InterfaceType: 'network_load_balancer' as const,
+      Description: 'ELB net/orders/0123456789abcdef',
+    };
+    ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+      NetworkInterfaces: [
+        { NetworkInterfaceId: 'eni-0aaa', ...loadBalancerInterface },
+        { NetworkInterfaceId: 'eni-0bbb', ...loadBalancerInterface },
+        { NetworkInterfaceId: 'eni-0ccc', Description: 'database' },
+        { NetworkInterfaceId: 'eni-0ddd' },
+      ],
+    });
 
     // Act
     const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
@@ -1007,8 +1043,34 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     // Assert
     expect(response.status).toBe(409);
     expect((response.body as { error: { message: string } }).error.message).toBe(
-      'Delete the network interfaces in this VPC first.',
+      'Delete the load balancers in this VPC first: orders. ' +
+        'Delete the network interfaces in this VPC first: eni-0ccc (database), eni-0ddd.',
     );
+    expect(mutationNames()).toEqual([]);
+  });
+
+  it('should refuse with 409 while another VPC uses a security group of the VPC', async () => {
+    // Arrange
+    ec2Mock.onAnyCommand().resolves({});
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+    ec2Mock
+      .on(DescribeSecurityGroupsCommand)
+      .resolves({ SecurityGroups: [{ GroupId: 'sg-0web', GroupName: 'web' }] });
+    ec2Mock
+      .on(DescribeNetworkInterfacesCommand, {
+        Filters: [{ Name: 'group-id', Values: ['sg-0web'] }],
+      })
+      .resolves({ NetworkInterfaces: [{ NetworkInterfaceId: 'eni-0aaa', VpcId: 'vpc-0bbb' }] });
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { message: expect.stringContaining('eni-0aaa (vpc-0bbb)') } },
+    });
+    expect(mutationNames()).toEqual([]);
   });
 
   it('should delete the resources in the console order and keep the Elastic IPs', async () => {
@@ -1224,29 +1286,94 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     ).toEqual({ TransitGatewayAttachmentId: 'tgw-attach-0aaa' });
   });
 
-  it('should retry a security group that another group still references', async () => {
+  it('should revoke the rules between the groups of the VPC before it deletes the groups', async () => {
     // Arrange
     ec2Mock.onAnyCommand().resolves({});
     ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+    const naming = (...groupIds: string[]) => [
+      { IpProtocol: '-1', UserIdGroupPairs: groupIds.map((GroupId) => ({ GroupId })) },
+    ];
     ec2Mock.on(DescribeSecurityGroupsCommand).resolves({
       SecurityGroups: [
-        { GroupId: 'sg-0db', GroupName: 'db' },
-        { GroupId: 'sg-0web', GroupName: 'web' },
+        { GroupId: 'sg-0def', GroupName: 'default', IpPermissionsEgress: naming('sg-0db') },
+        { GroupId: 'sg-0db', GroupName: 'db', IpPermissions: naming('sg-0web', 'sg-0peer') },
+        { GroupId: 'sg-0web', GroupName: 'web', IpPermissions: naming('sg-0db') },
+        { GroupId: 'sg-0own', GroupName: 'own', IpPermissions: naming('sg-0own') },
       ],
     });
-    ec2Mock
-      .on(DeleteSecurityGroupCommand, { GroupId: 'sg-0db' })
-      .rejectsOnce(emulatorError('DependencyViolation', 'resource sg-0db has a dependent object'))
-      .resolves({});
+    const mockRules = (groupId: string, rules: SecurityGroupRule[]) =>
+      ec2Mock
+        .on(DescribeSecurityGroupRulesCommand, {
+          Filters: [{ Name: 'group-id', Values: [groupId] }],
+        })
+        .resolves({ SecurityGroupRules: rules });
+    mockRules('sg-0def', [
+      {
+        SecurityGroupRuleId: 'sgr-0a',
+        IsEgress: true,
+        ReferencedGroupInfo: { GroupId: 'sg-0db' },
+      },
+    ]);
+    mockRules('sg-0db', [
+      { SecurityGroupRuleId: 'sgr-0b', ReferencedGroupInfo: { GroupId: 'sg-0web' } },
+      { SecurityGroupRuleId: 'sgr-0c', ReferencedGroupInfo: { GroupId: 'sg-0peer' } },
+      { SecurityGroupRuleId: 'sgr-0d', CidrIpv4: '10.0.0.0/8' },
+    ]);
+    mockRules('sg-0web', [
+      { SecurityGroupRuleId: 'sgr-0e', ReferencedGroupInfo: { GroupId: 'sg-0db' } },
+    ]);
 
     // Act
     const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
 
     // Assert
     expect(response.status).toBe(204);
+    expect(mutationNames()).toEqual([
+      'RevokeSecurityGroupEgressCommand',
+      'RevokeSecurityGroupIngressCommand',
+      'RevokeSecurityGroupIngressCommand',
+      'DeleteSecurityGroupCommand',
+      'DeleteSecurityGroupCommand',
+      'DeleteSecurityGroupCommand',
+      'DeleteVpcCommand',
+    ]);
     expect(
-      ec2Mock.commandCalls(DeleteSecurityGroupCommand).map((call) => call.args[0].input.GroupId),
-    ).toEqual(['sg-0db', 'sg-0web', 'sg-0db']);
+      ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand).map(({ args }) => args[0].input),
+    ).toEqual([
+      { GroupId: 'sg-0db', SecurityGroupRuleIds: ['sgr-0b'] },
+      { GroupId: 'sg-0web', SecurityGroupRuleIds: ['sgr-0e'] },
+    ]);
+  });
+
+  it('should say what is gone when a later step fails', async () => {
+    // Arrange
+    ec2Mock.onAnyCommand().resolves({});
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+    ec2Mock
+      .on(DescribeInternetGatewaysCommand)
+      .resolves({ InternetGateways: [{ InternetGatewayId: 'igw-0aaa' }] });
+    ec2Mock
+      .on(DescribeSubnetsCommand)
+      .resolves({ Subnets: [{ SubnetId: 'subnet-0a' }, { SubnetId: 'subnet-0b' }] });
+    ec2Mock
+      .on(DeleteSubnetCommand, { SubnetId: 'subnet-0b' })
+      .rejects(emulatorError('DependencyViolation', 'subnet-0b has dependencies'));
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'DependencyViolation',
+          message:
+            'subnet-0b has dependencies. The VPC is still there. Already removed: igw-0aaa, subnet-0a.',
+        },
+      },
+    });
+    expect(commandNames()).not.toContain('DeleteVpcCommand');
   });
 
   it('should answer 404 when the VPC does not exist', async () => {

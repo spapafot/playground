@@ -115,6 +115,7 @@ export function createResourceMap(overrides: Partial<VpcResourceMap> = {}): VpcR
       { id: 'nat-0aaa', name: null, type: 'nat-gateway', state: 'available', serviceName: null },
     ],
     otherResources: createOtherResources({ securityGroups: 2 }),
+    deletionBlockers: [],
     ...overrides,
   };
 }
@@ -124,8 +125,8 @@ export function createOtherResources(
 ): ResourceMapOtherResources {
   return {
     securityGroups: 0,
-    instances: 0,
-    networkInterfaces: 0,
+    networkAcls: 0,
+    encryptionControls: 0,
     instanceConnectEndpoints: 0,
     flowLogs: 0,
     ...overrides,

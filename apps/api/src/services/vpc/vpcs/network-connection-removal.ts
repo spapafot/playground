@@ -11,6 +11,7 @@ import {
   DetachInternetGatewayCommand,
   DetachVpnGatewayCommand,
   type EC2Client,
+  type UnsuccessfulItem,
 } from '@aws-sdk/client-ec2';
 import { assertAllDeleted } from '../vpc-errors.js';
 import {
@@ -29,31 +30,41 @@ import { waitUntil, type WaitOptions } from './wait.js';
 
 /** What Delete VPC takes away before the subnets: endpoints, gateways, peering, flow logs. */
 
+/** What a delete has removed so far, for the message when a later step fails. */
+export type RemovedResources = Array<string | undefined>;
+
 const DELETING_STATE = 'deleting';
 const DETACHING_STATE = 'detaching';
 const INSTANCE_CONNECT_DELETING_STATE = 'delete-in-progress';
 
-async function deleteFlowLogs(client: EC2Client, vpcId: string): Promise<void> {
+function withoutFailures(ids: readonly string[], failures: UnsuccessfulItem[] = []): string[] {
+  return ids.filter((id) => !failures.some((failure) => failure.ResourceId === id));
+}
+
+async function deleteFlowLogs(
+  client: EC2Client,
+  vpcId: string,
+  removed: RemovedResources,
+): Promise<void> {
   const flowLogs = await listVpcFlowLogs(client, vpcId);
   if (flowLogs.length === 0) return;
-  const output = await client.send(
-    new DeleteFlowLogsCommand({ FlowLogIds: flowLogs.map((flowLog) => flowLog.FlowLogId ?? '') }),
-  );
+  const FlowLogIds = flowLogs.map((flowLog) => flowLog.FlowLogId ?? '');
+  const output = await client.send(new DeleteFlowLogsCommand({ FlowLogIds }));
+  removed.push(...withoutFailures(FlowLogIds, output.Unsuccessful));
   assertAllDeleted(output.Unsuccessful, 'flow log');
 }
 
 async function deleteEndpoints(
   client: EC2Client,
   vpcId: string,
+  removed: RemovedResources,
   waitOptions: WaitOptions,
 ): Promise<void> {
   const endpoints = await listLiveVpcEndpoints(client, vpcId);
   if (endpoints.length === 0) return;
-  const output = await client.send(
-    new DeleteVpcEndpointsCommand({
-      VpcEndpointIds: endpoints.map((endpoint) => endpoint.VpcEndpointId ?? ''),
-    }),
-  );
+  const VpcEndpointIds = endpoints.map((endpoint) => endpoint.VpcEndpointId ?? '');
+  const output = await client.send(new DeleteVpcEndpointsCommand({ VpcEndpointIds }));
+  removed.push(...withoutFailures(VpcEndpointIds, output.Unsuccessful));
   assertAllDeleted(output.Unsuccessful, 'VPC endpoint');
   await waitUntil(
     async () => (await listLiveVpcEndpoints(client, vpcId)).length === 0,
@@ -65,6 +76,7 @@ async function deleteEndpoints(
 async function deleteInstanceConnectEndpoints(
   client: EC2Client,
   vpcId: string,
+  removed: RemovedResources,
   waitOptions: WaitOptions,
 ): Promise<void> {
   const endpoints = await listInstanceConnectEndpoints(client, vpcId);
@@ -76,6 +88,7 @@ async function deleteInstanceConnectEndpoints(
         InstanceConnectEndpointId: endpoint.InstanceConnectEndpointId,
       }),
     );
+    removed.push(endpoint.InstanceConnectEndpointId);
   }
   await waitUntil(
     async () => (await listInstanceConnectEndpoints(client, vpcId)).length === 0,
@@ -88,12 +101,14 @@ async function deleteInstanceConnectEndpoints(
 async function deleteNatGateways(
   client: EC2Client,
   vpcId: string,
+  removed: RemovedResources,
   waitOptions: WaitOptions,
 ): Promise<void> {
   const gateways = await listLiveNatGateways(client, vpcId);
   if (gateways.length === 0) return;
   for (const gateway of gateways.filter((candidate) => candidate.State !== DELETING_STATE)) {
     await client.send(new DeleteNatGatewayCommand({ NatGatewayId: gateway.NatGatewayId }));
+    removed.push(gateway.NatGatewayId);
   }
   await waitUntil(
     async () => (await listLiveNatGateways(client, vpcId)).length === 0,
@@ -102,42 +117,62 @@ async function deleteNatGateways(
   );
 }
 
-async function deleteInternetGateways(client: EC2Client, vpcId: string): Promise<void> {
+async function deleteInternetGateways(
+  client: EC2Client,
+  vpcId: string,
+  removed: RemovedResources,
+): Promise<void> {
   for (const gateway of await listAttachedInternetGateways(client, vpcId)) {
     const internetGatewayId = gateway.InternetGatewayId;
     await client.send(
       new DetachInternetGatewayCommand({ InternetGatewayId: internetGatewayId, VpcId: vpcId }),
     );
     await client.send(new DeleteInternetGatewayCommand({ InternetGatewayId: internetGatewayId }));
+    removed.push(internetGatewayId);
   }
 }
 
-async function deleteEgressOnlyInternetGateways(client: EC2Client, vpcId: string): Promise<void> {
+async function deleteEgressOnlyInternetGateways(
+  client: EC2Client,
+  vpcId: string,
+  removed: RemovedResources,
+): Promise<void> {
   for (const gateway of await listEgressOnlyInternetGateways(client, vpcId)) {
     await client.send(
       new DeleteEgressOnlyInternetGatewayCommand({
         EgressOnlyInternetGatewayId: gateway.EgressOnlyInternetGatewayId,
       }),
     );
+    removed.push(gateway.EgressOnlyInternetGatewayId);
   }
 }
 
-async function deleteCarrierGateways(client: EC2Client, vpcId: string): Promise<void> {
+async function deleteCarrierGateways(
+  client: EC2Client,
+  vpcId: string,
+  removed: RemovedResources,
+): Promise<void> {
   for (const gateway of await listCarrierGateways(client, vpcId)) {
     await client.send(
       new DeleteCarrierGatewayCommand({ CarrierGatewayId: gateway.CarrierGatewayId }),
     );
+    removed.push(gateway.CarrierGatewayId);
   }
 }
 
 /** DeleteVpc succeeds with an open peering connection, which would then stay "active". */
-async function deletePeeringConnections(client: EC2Client, vpcId: string): Promise<void> {
+async function deletePeeringConnections(
+  client: EC2Client,
+  vpcId: string,
+  removed: RemovedResources,
+): Promise<void> {
   for (const connection of await listOpenPeeringConnections(client, vpcId)) {
     await client.send(
       new DeleteVpcPeeringConnectionCommand({
         VpcPeeringConnectionId: connection.VpcPeeringConnectionId,
       }),
     );
+    removed.push(connection.VpcPeeringConnectionId);
   }
 }
 
@@ -145,6 +180,7 @@ async function deletePeeringConnections(client: EC2Client, vpcId: string): Promi
 async function deleteTransitGatewayAttachments(
   client: EC2Client,
   vpcId: string,
+  removed: RemovedResources,
   waitOptions: WaitOptions,
 ): Promise<void> {
   const attachments = await listTransitGatewayAttachments(client, vpcId);
@@ -155,6 +191,7 @@ async function deleteTransitGatewayAttachments(
         TransitGatewayAttachmentId: attachment.TransitGatewayAttachmentId,
       }),
     );
+    removed.push(attachment.TransitGatewayAttachmentId);
   }
   await waitUntil(
     async () => (await listTransitGatewayAttachments(client, vpcId)).length === 0,
@@ -170,6 +207,7 @@ async function deleteTransitGatewayAttachments(
 async function detachVpnGateways(
   client: EC2Client,
   vpcId: string,
+  removed: RemovedResources,
   waitOptions: WaitOptions,
 ): Promise<void> {
   const gateways = await listAttachedVpnGateways(client, vpcId);
@@ -182,6 +220,7 @@ async function detachVpnGateways(
     await client.send(
       new DetachVpnGatewayCommand({ VpnGatewayId: gateway.VpnGatewayId, VpcId: vpcId }),
     );
+    removed.push(`${gateway.VpnGatewayId} (detached)`);
   }
   await waitUntil(
     async () => (await listAttachedVpnGateways(client, vpcId)).length === 0,
@@ -197,16 +236,17 @@ async function detachVpnGateways(
 export async function removeNetworkConnections(
   client: EC2Client,
   vpcId: string,
+  removed: RemovedResources,
   waitOptions: WaitOptions,
 ): Promise<void> {
-  await deleteFlowLogs(client, vpcId);
-  await deleteEndpoints(client, vpcId, waitOptions);
-  await deleteInstanceConnectEndpoints(client, vpcId, waitOptions);
-  await deleteNatGateways(client, vpcId, waitOptions);
-  await deleteTransitGatewayAttachments(client, vpcId, waitOptions);
-  await deletePeeringConnections(client, vpcId);
-  await detachVpnGateways(client, vpcId, waitOptions);
-  await deleteInternetGateways(client, vpcId);
-  await deleteEgressOnlyInternetGateways(client, vpcId);
-  await deleteCarrierGateways(client, vpcId);
+  await deleteFlowLogs(client, vpcId, removed);
+  await deleteEndpoints(client, vpcId, removed, waitOptions);
+  await deleteInstanceConnectEndpoints(client, vpcId, removed, waitOptions);
+  await deleteNatGateways(client, vpcId, removed, waitOptions);
+  await deleteTransitGatewayAttachments(client, vpcId, removed, waitOptions);
+  await deletePeeringConnections(client, vpcId, removed);
+  await detachVpnGateways(client, vpcId, removed, waitOptions);
+  await deleteInternetGateways(client, vpcId, removed);
+  await deleteEgressOnlyInternetGateways(client, vpcId, removed);
+  await deleteCarrierGateways(client, vpcId, removed);
 }

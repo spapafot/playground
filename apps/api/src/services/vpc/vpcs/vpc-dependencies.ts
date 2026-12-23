@@ -94,16 +94,24 @@ export async function listLiveVpcEndpoints(
   return endpoints.filter((endpoint) => endpoint.State?.toLowerCase() !== DELETED_STATE);
 }
 
-/** Security groups other than the VPC's "default" group, which goes with the VPC. */
+export function listSecurityGroups(client: EC2Client, vpcId: string): Promise<SecurityGroup[]> {
+  return collect(
+    paginateDescribeSecurityGroups({ client }, { Filters: vpcFilter(vpcId) }),
+    (page) => page.SecurityGroups,
+  );
+}
+
+/** The VPC's "default" group, which goes with the VPC. */
+export function isDefaultSecurityGroup(group: SecurityGroup): boolean {
+  return group.GroupName === DEFAULT_SECURITY_GROUP_NAME;
+}
+
 export async function listNonDefaultSecurityGroups(
   client: EC2Client,
   vpcId: string,
 ): Promise<SecurityGroup[]> {
-  const groups = await collect(
-    paginateDescribeSecurityGroups({ client }, { Filters: vpcFilter(vpcId) }),
-    (page) => page.SecurityGroups,
-  );
-  return groups.filter((group) => group.GroupName !== DEFAULT_SECURITY_GROUP_NAME);
+  const groups = await listSecurityGroups(client, vpcId);
+  return groups.filter((group) => !isDefaultSecurityGroup(group));
 }
 
 /** Instances in the VPC that are not terminated; they block Delete VPC. */

@@ -13,9 +13,6 @@ import { useDeleteVpc, useVpcResourceMap } from './vpcs-queries';
 import type { ResourceMapConnectionType, VpcResourceMap, VpcSummary } from './vpcs-types';
 
 const CONFIRMATION_TEXT = 'delete';
-// The API's refusals, shown before the user tries (docs/screens/vpc.md, "Delete VPC")
-const INSTANCES_MESSAGE = 'Terminate the instances in this VPC first.';
-const INTERFACES_MESSAGE = 'Delete the network interfaces in this VPC first.';
 
 interface DeleteVpcModalProps {
   vpc: Pick<VpcSummary, 'vpcId' | 'name'>;
@@ -30,21 +27,23 @@ interface DeleteVpcModalProps {
 export function deletedResourceLines(resourceMap: VpcResourceMap): string[] {
   const connections = (type: ResourceMapConnectionType) =>
     resourceMap.connections.filter((connection) => connection.type === type).length;
-  const { securityGroups, instanceConnectEndpoints, flowLogs } = resourceMap.otherResources;
+  const { otherResources } = resourceMap;
   const lines: Array<[count: number, singular: string, outcome?: string]> = [
     [resourceMap.subnets.length, 'subnet'],
     [resourceMap.routeTables.length, 'route table'],
     [connections('internet-gateway'), 'internet gateway', 'detached and deleted'],
     [connections('egress-only-internet-gateway'), 'egress-only internet gateway'],
     [connections('carrier-gateway'), 'carrier gateway'],
-    [securityGroups, 'security group'],
+    [otherResources.networkAcls, 'network ACL'],
+    [otherResources.securityGroups, 'security group'],
     [connections('nat-gateway'), 'NAT gateway'],
     [connections('vpc-endpoint'), 'VPC endpoint'],
-    [instanceConnectEndpoints, 'EC2 Instance Connect endpoint'],
+    [otherResources.instanceConnectEndpoints, 'EC2 Instance Connect endpoint'],
     [connections('peering-connection'), 'peering connection'],
-    [flowLogs, 'flow log'],
+    [otherResources.flowLogs, 'flow log'],
     [connections('virtual-private-gateway'), 'virtual private gateway', 'detached, not deleted'],
     [connections('transit-gateway'), 'transit gateway attachment'],
+    [otherResources.encryptionControls, 'encryption control'],
   ];
   return lines
     .filter(([count]) => count > 0)
@@ -52,14 +51,6 @@ export function deletedResourceLines(resourceMap: VpcResourceMap): string[] {
       ([count, singular, outcome]) =>
         `${pluralize(count, singular)}${outcome ? ` (${outcome})` : ''}`,
     );
-}
-
-function blockers(resourceMap: VpcResourceMap | undefined): string[] {
-  if (!resourceMap) return [];
-  return [
-    ...(resourceMap.otherResources.instances > 0 ? [INSTANCES_MESSAGE] : []),
-    ...(resourceMap.otherResources.networkInterfaces > 0 ? [INTERFACES_MESSAGE] : []),
-  ];
 }
 
 /** "Delete VPC" with the resources it removes; mount it only while it is open. */
@@ -70,6 +61,9 @@ export function DeleteVpcModal({ vpc, onDismiss, onDeleted }: DeleteVpcModalProp
   const hasNatGateways = (resourceMap.data?.connections ?? []).some(
     (connection) => connection.type === 'nat-gateway',
   );
+
+  // The refusal of the API repeats them
+  const blockers = deleteVpc.error ? [] : (resourceMap.data?.deletionBlockers ?? []);
 
   function confirmDelete(): void {
     deleteVpc.mutate(vpc.vpcId, {
@@ -116,7 +110,7 @@ export function DeleteVpcModal({ vpc, onDismiss, onDeleted }: DeleteVpcModalProp
             <RouterLink href={ec2Paths.elasticIps}>Elastic IPs page</RouterLink>.
           </Box>
         )}
-        {blockers(resourceMap.data).map((message) => (
+        {blockers.map((message) => (
           <Alert key={message} type="warning">
             {message}
           </Alert>

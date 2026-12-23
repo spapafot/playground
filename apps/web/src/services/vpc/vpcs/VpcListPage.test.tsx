@@ -276,7 +276,12 @@ describe('VpcListPage', () => {
               connection('pcx-0bbb', 'peering-connection'),
               connection('tgw-0aaa', 'transit-gateway'),
             ],
-            otherResources: createOtherResources({ flowLogs: 3, instanceConnectEndpoints: 1 }),
+            otherResources: createOtherResources({
+              flowLogs: 3,
+              instanceConnectEndpoints: 1,
+              networkAcls: 2,
+              encryptionControls: 1,
+            }),
           }),
         },
       },
@@ -298,39 +303,38 @@ describe('VpcListPage', () => {
       '1 subnet',
       '2 route tables',
       '1 egress-only internet gateway',
+      '2 network ACLs',
       '1 EC2 Instance Connect endpoint',
       '2 peering connections',
       '3 flow logs',
       '1 virtual private gateway (detached, not deleted)',
       '1 transit gateway attachment',
+      '1 encryption control',
     ]);
   });
 
-  it('should warn about instances and keep the API refusal in the dialog', async () => {
+  it('should name what blocks the delete, and keep the API refusal in the dialog', async () => {
     // Arrange
     const user = userEvent.setup();
+    const blocker = 'Terminate the instances in this VPC first: i-0aaa (web).';
     mockApi({
       [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
       [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
       [vpcApi(VPC_ID, '/resource-map')]: {
         body: {
-          resourceMap: createResourceMap({
-            otherResources: createOtherResources({ instances: 1 }),
-          }),
+          resourceMap: createResourceMap({ deletionBlockers: [blocker] }),
         },
       },
       [`DELETE ${vpcApi(VPC_ID)}`]: {
         status: 409,
-        body: errorBody('DependencyViolation', 'Terminate the instances in this VPC first.'),
+        body: errorBody('DependencyViolation', blocker),
       },
     });
     renderApp(vpcPaths.vpcs);
     await openActions(user, VPC_ID);
     await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
     const dialog = await screen.findByRole('dialog');
-    expect(
-      await within(dialog).findByText('Terminate the instances in this VPC first.'),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByText(blocker)).toBeInTheDocument();
 
     // Act
     await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
@@ -338,6 +342,6 @@ describe('VpcListPage', () => {
 
     // Assert
     expect(await within(dialog).findByText(`Failed to delete VPC ${VPC_ID}`)).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).getByText(blocker)).toBeInTheDocument();
   });
 });

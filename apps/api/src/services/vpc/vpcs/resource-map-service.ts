@@ -1,8 +1,9 @@
 import type { EC2Client, RouteTable, Tag } from '@aws-sdk/client-ec2';
 import { nameFromTags } from '../../ec2/ec2-mappers.js';
-import { listRouteTables, routeTableForSubnet } from '../vpc-lookups.js';
+import { listEncryptionControls } from '../encryption-controls/encryption-controls-service.js';
+import { listNetworkAcls, listRouteTables, routeTableForSubnet } from '../vpc-lookups.js';
+import { listDeletionBlockers } from './vpc-delete-blockers.js';
 import {
-  listActiveInstances,
   listAttachedInternetGateways,
   listAttachedVpnGateways,
   listCarrierGateways,
@@ -12,7 +13,6 @@ import {
   listLiveVpcEndpoints,
   listNonDefaultSecurityGroups,
   listOpenPeeringConnections,
-  listOtherNetworkInterfaces,
   listTransitGatewayAttachments,
   listVpcFlowLogs,
   listVpcSubnets,
@@ -62,14 +62,13 @@ export interface ResourceMapConnection {
   serviceName: string | null;
 }
 
-/** What Delete VPC removes besides the map's resources, and what makes it refuse. */
+/** What Delete VPC removes besides the map's resources. */
 export interface ResourceMapOtherResources {
   /** Security groups other than "default"; the cascade deletes them. */
   securityGroups: number;
-  /** Instances that are not terminated; they block the delete. */
-  instances: number;
-  /** Interfaces not attached to an instance; they block the delete. */
-  networkInterfaces: number;
+  /** Network ACLs other than the default one; they go with the VPC. */
+  networkAcls: number;
+  encryptionControls: number;
   /** EC2 Instance Connect endpoints; the cascade deletes them. */
   instanceConnectEndpoints: number;
   /** Flow logs of the VPC, its subnets and interfaces; the cascade deletes them. */
@@ -82,6 +81,8 @@ export interface VpcResourceMap {
   routeTables: ResourceMapRouteTable[];
   connections: ResourceMapConnection[];
   otherResources: ResourceMapOtherResources;
+  /** Why Delete VPC refuses, as sentences that name what the user has to remove first. */
+  deletionBlockers: string[];
 }
 
 function routeTargetIds(table: RouteTable): string[] {
@@ -227,19 +228,21 @@ export async function getVpcResourceMap(client: EC2Client, vpcId: string): Promi
     routeTables,
     connections,
     securityGroups,
-    instances,
-    networkInterfaces,
+    networkAcls,
+    encryptionControls,
     instanceConnectEndpoints,
     flowLogs,
+    deletionBlockers,
   ] = await Promise.all([
     listVpcSubnets(client, vpcId),
     listRouteTables(client, vpcId),
     listConnections(client, vpcId),
     listNonDefaultSecurityGroups(client, vpcId),
-    listActiveInstances(client, vpcId),
-    listOtherNetworkInterfaces(client, vpcId),
+    listNetworkAcls(client, vpcId),
+    listEncryptionControls(client, [vpcId]),
     listInstanceConnectEndpoints(client, vpcId),
     listVpcFlowLogs(client, vpcId),
+    listDeletionBlockers(client, vpcId),
   ]);
   return {
     vpcId,
@@ -260,10 +263,11 @@ export async function getVpcResourceMap(client: EC2Client, vpcId: string): Promi
     connections,
     otherResources: {
       securityGroups: securityGroups.length,
-      instances: instances.length,
-      networkInterfaces: networkInterfaces.length,
+      networkAcls: networkAcls.filter((acl) => !acl.IsDefault).length,
+      encryptionControls: encryptionControls.length,
       instanceConnectEndpoints: instanceConnectEndpoints.length,
       flowLogs: flowLogs.length,
     },
+    deletionBlockers,
   };
 }

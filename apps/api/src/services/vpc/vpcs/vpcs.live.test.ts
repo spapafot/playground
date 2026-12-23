@@ -1,8 +1,10 @@
 import {
   AcceptVpcPeeringConnectionCommand,
   AttachVpnGatewayCommand,
+  AuthorizeSecurityGroupIngressCommand,
   CreateEgressOnlyInternetGatewayCommand,
   CreateFlowLogsCommand,
+  CreateSecurityGroupCommand,
   CreateSubnetCommand,
   CreateVpcEndpointCommand,
   CreateVpcPeeringConnectionCommand,
@@ -13,6 +15,7 @@ import {
   DescribeAddressesCommand,
   DescribeEgressOnlyInternetGatewaysCommand,
   DescribeFlowLogsCommand,
+  DescribeSecurityGroupsCommand,
   DescribeVpcEncryptionControlsCommand,
   DescribeVpcPeeringConnectionsCommand,
   DescribeVpcsCommand,
@@ -20,6 +23,11 @@ import {
   EC2Client,
   ReleaseAddressCommand,
 } from '@aws-sdk/client-ec2';
+import {
+  CreateLoadBalancerCommand,
+  DeleteLoadBalancerCommand,
+  ElasticLoadBalancingV2Client,
+} from '@aws-sdk/client-elastic-load-balancing-v2';
 import { afterAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
@@ -41,12 +49,15 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
 
 const app = liveApp();
 const config = loadConfig();
-const getSeedClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
-  'vpc-vpcs-live',
-  (baseConfig) => new EC2Client(baseConfig),
+const clients = new ClientFactory(config, new EmulatorConnection(config));
+const getSeedClient = clients.provider('vpc-vpcs-live', (baseConfig) => new EC2Client(baseConfig));
+const getLoadBalancingClient = clients.provider(
+  'vpc-vpcs-live-elb',
+  (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
 );
 const createdVpcIds = new Set<string>();
 
@@ -76,6 +87,17 @@ async function createVpcOnly(cidrBlock: string): Promise<string> {
   const { vpc } = (await response.json()) as { vpc: VpcDetail };
   createdVpcIds.add(vpc.vpcId);
   return vpc.vpcId;
+}
+
+async function createSecurityGroup(vpcId: string): Promise<string> {
+  const { GroupId = '' } = await getSeedClient().send(
+    new CreateSecurityGroupCommand({
+      GroupName: uniqueName(NAME_PREFIX),
+      Description: 'lc-vpc-a live test',
+      VpcId: vpcId,
+    }),
+  );
+  return GroupId;
 }
 
 async function listEncryptionControlVpcIds(): Promise<string[]> {
@@ -261,8 +283,8 @@ describeLive('VPCs against the emulator', () => {
     expect(privateTable?.connectionIds.some((id) => id.startsWith('vpce-'))).toBe(true);
     expect(resourceMap.otherResources).toEqual({
       securityGroups: 0,
-      instances: 0,
-      networkInterfaces: 0,
+      networkAcls: 0,
+      encryptionControls: 1,
       instanceConnectEndpoints: 0,
       flowLogs: 0,
     });
@@ -316,6 +338,27 @@ describeLive('VPCs against the emulator', () => {
     };
     await expect.poll(readPeeringStatus).toBe('pending-acceptance');
     await client.send(new AcceptVpcPeeringConnectionCommand({ VpcPeeringConnectionId: peeringId }));
+    await expect.poll(readPeeringStatus).toBe('active');
+    // Two groups that name each other, one that names itself, and one that the peer VPC names
+    const [firstId, secondId, ownId] = [
+      await createSecurityGroup(vpcId),
+      await createSecurityGroup(vpcId),
+      await createSecurityGroup(vpcId),
+    ];
+    const peerGroupId = await createSecurityGroup(peerVpcId);
+    for (const [GroupId, named] of [
+      [firstId, secondId],
+      [secondId, firstId],
+      [ownId, ownId],
+      [peerGroupId, firstId],
+    ] as const) {
+      await client.send(
+        new AuthorizeSecurityGroupIngressCommand({
+          GroupId,
+          IpPermissions: [{ IpProtocol: '-1', UserIdGroupPairs: [{ GroupId: named }] }],
+        }),
+      );
+    }
     const { FlowLogIds = [] } = await client.send(
       new CreateFlowLogsCommand({
         ResourceIds: [subnetId],
@@ -334,7 +377,8 @@ describeLive('VPCs against the emulator', () => {
       'virtual-private-gateway',
       'vpc-endpoint',
     ]);
-    expect(resourceMap.otherResources).toMatchObject({ flowLogs: 1, networkInterfaces: 0 });
+    expect(resourceMap.otherResources).toMatchObject({ flowLogs: 1 });
+    expect(resourceMap.deletionBlockers).toEqual([]);
 
     // Act
     const deleted = await send(`/vpcs/${vpcId}`, 'DELETE');
@@ -365,6 +409,43 @@ describeLive('VPCs against the emulator', () => {
       await client.send(new DeleteFlowLogsCommand({ FlowLogIds }));
     }
     expect(leftFlowLogs).toEqual([]);
+    const { SecurityGroups: peerGroups = [] } = await client.send(
+      new DescribeSecurityGroupsCommand({ GroupIds: [peerGroupId] }),
+    );
+    expect(peerGroups[0]?.IpPermissions?.[0]?.UserIdGroupPairs?.[0]?.GroupId).toBe(firstId);
+  });
+
+  it('should name the load balancer in a VPC and remove nothing', async () => {
+    // Arrange
+    const vpcId = await createVpcOnly(CONNECTED_CIDR);
+    const { Subnet } = await getSeedClient().send(
+      new CreateSubnetCommand({ VpcId: vpcId, CidrBlock: CONNECTED_SUBNET_CIDR }),
+    );
+    const loadBalancers = getLoadBalancingClient();
+    const Name = uniqueName('lc-vpc-a');
+    const { LoadBalancers = [] } = await loadBalancers.send(
+      new CreateLoadBalancerCommand({
+        Name,
+        Type: 'network',
+        Scheme: 'internal',
+        Subnets: [Subnet?.SubnetId ?? ''],
+      }),
+    );
+
+    // Act
+    const refused = await send(`/vpcs/${vpcId}`, 'DELETE');
+    const { subnets, deletionBlockers } = await getResourceMap(vpcId);
+    await loadBalancers.send(
+      new DeleteLoadBalancerCommand({ LoadBalancerArn: LoadBalancers[0]?.LoadBalancerArn }),
+    );
+
+    // Assert
+    const message = `Delete the load balancers in this VPC first: ${Name}.`;
+    expect(refused.status).toBe(HTTP_CONFLICT);
+    expect(await refused.json()).toMatchObject({ error: { message } });
+    expect(deletionBlockers).toEqual([message]);
+    expect(subnets).toHaveLength(1);
+    await expect.poll(async () => (await getResourceMap(vpcId)).deletionBlockers).toEqual([]);
   });
 
   it('should refuse a workflow whose subnets overlap before creating anything', async () => {

@@ -86,13 +86,12 @@ export interface ResourceMapConnection {
   serviceName: string | null;
 }
 
-/** What Delete VPC removes besides the map's resources, and what blocks it. */
+/** What Delete VPC removes besides the map's resources. */
 export interface ResourceMapOtherResources {
   securityGroups: number;
-  /** Instances that are not terminated; they block the delete. */
-  instances: number;
-  /** Interfaces not attached to an instance; they block the delete. */
-  networkInterfaces: number;
+  /** Network ACLs other than the default one. */
+  networkAcls: number;
+  encryptionControls: number;
   instanceConnectEndpoints: number;
   flowLogs: number;
 }
@@ -103,6 +102,8 @@ export interface VpcResourceMap {
   routeTables: ResourceMapRouteTable[];
   connections: ResourceMapConnection[];
   otherResources: ResourceMapOtherResources;
+  /** Why Delete VPC refuses, as sentences that name what the user has to remove first. */
+  deletionBlockers: string[];
 }
 
 /** An IPv6 block is always Amazon-provided, so it takes no CIDR. */

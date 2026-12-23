@@ -116,6 +116,8 @@ export function useDeleteVpc(): UseMutationResult<void, ApiError, string> {
         [vpcId],
         VPC_QUERY_AREAS.filter((area) => area !== 'vpcs'),
       ),
+    // Parts of the VPC can be gone when a later step fails
+    onError: () => invalidateVpcAreas(queryClient, VPC_QUERY_AREAS),
   });
 }
 
