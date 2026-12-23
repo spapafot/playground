@@ -35,7 +35,7 @@ Left out: "Enable SNS notifications" (the emulator stores the setting but create
 - With SNS notifications on, a route server reports the ARN of a topic that does not exist.
 - A route server without a VPC takes endpoints in any subnet, and the network interface of an endpoint is not in the list of network interfaces.
 - A subnet or a VPC can be deleted while it holds a route server endpoint. The endpoint then stays `available`.
-- Disassociating keeps the endpoints and ends the propagations. Deleting a route table ends its propagation.
+- Disassociating keeps the endpoints and ends the propagations. Deleting the VPC ends the association. Deleting a route table ends its propagation.
 - A peer takes any IPv4 address, also one outside the VPC.
 - An endpoint with peers and a route server with an association cannot be deleted (`IncorrectState`). Deleting a route server deletes the endpoints and peers it still has.
 - Deleted route servers, endpoints and peers stay listed with the state `deleted`.

@@ -17,6 +17,7 @@ export const VPC_QUERY_AREAS = [
   'prefix-lists',
   'nat-gateways',
   'peering-connections',
+  'route-servers',
   'network-acls',
   'endpoints',
   'endpoint-services',

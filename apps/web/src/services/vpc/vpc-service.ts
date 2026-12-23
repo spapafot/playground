@@ -15,6 +15,7 @@ import { networkAclsRoutes } from './network-acls/network-acls-routes';
 import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
 import { peeringConnectionsRoutes } from './peering-connections/peering-connections-routes';
 import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
+import { routeServersRoutes } from './route-servers/route-servers-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
 import { transitGatewayAttachmentsRoutes } from './transit-gateway-attachments/attachments-routes';
@@ -33,6 +34,7 @@ import {
   networkAclPaths,
   peeringConnectionPaths,
   prefixListPaths,
+  routeServerPaths,
   transitGatewayAttachmentPaths,
   transitGatewayPaths,
   transitGatewayRouteTablePaths,
@@ -68,6 +70,7 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Managed prefix lists', href: prefixListPaths.list },
       { type: 'link', text: 'NAT gateways', href: natGatewayPaths.list },
       { type: 'link', text: 'Peering connections', href: peeringConnectionPaths.list },
+      { type: 'link', text: 'Route servers', href: routeServerPaths.list },
     ],
   },
   {
@@ -146,6 +149,7 @@ export const vpcService: ServiceDefinition = {
     ...prefixListsRoutes,
     ...natGatewaysRoutes,
     ...peeringConnectionsRoutes,
+    ...routeServersRoutes,
     ...networkAclsRoutes,
     ...endpointsRoutes,
     ...endpointServicesRoutes,

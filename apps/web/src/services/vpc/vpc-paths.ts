@@ -169,6 +169,7 @@ export const encryptionControlPaths = resourcePaths(
   'encryptionControlId',
 );
 export const natGatewayPaths = resourcePaths('nat-gateways', 'natGatewayId');
+export const routeServerPaths = resourcePaths('route-servers', 'routeServerId');
 export const networkAclPaths = resourcePaths('network-acls', 'networkAclId');
 export const customerGatewayPaths = resourcePaths('customer-gateways', 'customerGatewayId');
 export const virtualPrivateGatewayPaths = resourcePaths(

@@ -11,6 +11,7 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   enabled: 'success',
   enabling: 'in-progress',
   disabling: 'in-progress',
+  resetting: 'in-progress',
   disabled: 'stopped',
   assigning: 'in-progress',
   associating: 'in-progress',
