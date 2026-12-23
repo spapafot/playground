@@ -203,7 +203,7 @@ describe('Modify prefix list', () => {
     const fetchMock = mockApi({
       [LIST_API]: { body: { prefixList: prefixList() } },
       [`${LIST_API}/entries`]: ENTRIES,
-      [`PUT ${LIST_API}`]: { status: 204 },
+      [`PATCH ${LIST_API}`]: { status: 204 },
     });
     renderApp(`${LIST_PATH}/${LIST_ID}/modify`);
 
@@ -215,8 +215,8 @@ describe('Modify prefix list', () => {
 
     // Assert
     expect(await screen.findByText(`Prefix list ${LIST_ID} was updated.`)).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', LIST_API)).toEqual([
-      { name: 'offices', version: 2, entries: [{ cidr: '10.2.0.0/16', description: null }] },
+    expect(getRequestBodies(fetchMock, 'PATCH', LIST_API)).toEqual([
+      { contents: { version: 2, entries: [{ cidr: '10.2.0.0/16', description: null }] } },
     ]);
   });
 });
@@ -245,7 +245,9 @@ describe('Restore prefix list', () => {
     expect(
       await screen.findByText(`Prefix list ${LIST_ID} has the entries of version 1 again.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'POST', `${LIST_API}/restore`)).toEqual([{ version: 1 }]);
+    expect(getRequestBodies(fetchMock, 'POST', `${LIST_API}/restore`)).toEqual([
+      { version: 1, currentVersion: 2 },
+    ]);
   });
 });
 

@@ -61,11 +61,21 @@ export interface CreatePrefixListInput {
   tags: Ec2Tag[];
 }
 
+/** What to change. The name or the entries stay when they are left out. */
 export interface UpdatePrefixListInput {
-  name: string;
-  /** The version the entries were edited from; an older one is refused. */
+  name?: string;
+  contents?: {
+    entries: PrefixListEntry[];
+    /** The version the entries were edited from; an older one is refused. */
+    version: number;
+  };
+}
+
+export interface RestorePrefixListInput {
+  /** The version whose entries come back. */
   version: number;
-  entries: PrefixListEntry[];
+  /** The current version that the page showed; an older one is refused. */
+  currentVersion: number;
 }
 
 export function toPrefixListSummary(list: ManagedPrefixList): PrefixListSummary {
@@ -206,31 +216,35 @@ async function modifyPrefixList(
   return waitForPrefixList(client, change.PrefixListId);
 }
 
+/** Refuses a change made from entries that are not the current ones any more. */
+function assertCurrentVersion(list: PrefixListSummary, shownVersion: number): void {
+  assertUnchanged(`The prefix list ${list.prefixListId}`, [`${list.version}`], [`${shownVersion}`]);
+}
+
 /**
- * Saves the name and the entries. Changed entries make a new version, and only from the version
- * that the page showed: EC2 checks it too, for a change that comes in between.
+ * Saves the name, the entries or both. Changed entries make a new version, and only from the
+ * version that the page showed: EC2 checks it too, for a change that comes in between.
  */
 export async function updatePrefixList(
   client: EC2Client,
   prefixListId: string,
-  input: UpdatePrefixListInput,
+  { name, contents }: UpdatePrefixListInput,
 ): Promise<void> {
   const list = await getPrefixList(client, prefixListId);
-  assertUnchanged(`The prefix list ${prefixListId}`, [`${list.version}`], [`${input.version}`]);
-  const { added, removed } = planEntryChanges(
-    await listPrefixListEntries(client, prefixListId),
-    input.entries,
-  );
+  if (contents) assertCurrentVersion(list, contents.version);
+  const { added, removed } = contents
+    ? planEntryChanges(await listPrefixListEntries(client, prefixListId), contents.entries)
+    : { added: [], removed: [] };
   if (added.length > MAX_CHANGES || removed.length > MAX_CHANGES) {
     throw invalidInputError(`Add or remove up to ${MAX_CHANGES} entries at a time.`);
   }
-  const hasNewName = list.name !== input.name;
+  const hasNewName = name !== undefined && name !== list.name;
   const hasNewEntries = added.length > 0 || removed.length > 0;
   if (!hasNewName && !hasNewEntries) return;
   await modifyPrefixList(client, {
     PrefixListId: prefixListId,
-    PrefixListName: hasNewName ? input.name : undefined,
-    CurrentVersion: hasNewEntries ? input.version : undefined,
+    PrefixListName: hasNewName ? name : undefined,
+    CurrentVersion: hasNewEntries ? contents?.version : undefined,
     AddEntries: added.length > 0 ? added.map(toAddEntry) : undefined,
     RemoveEntries: removed.length > 0 ? removed.map((cidr) => ({ Cidr: cidr })) : undefined,
   });
@@ -248,14 +262,14 @@ export async function resizePrefixList(
 export async function restorePrefixListVersion(
   client: EC2Client,
   prefixListId: string,
-  previousVersion: number,
+  { version, currentVersion }: RestorePrefixListInput,
 ): Promise<void> {
-  const list = await getPrefixList(client, prefixListId);
+  assertCurrentVersion(await getPrefixList(client, prefixListId), currentVersion);
   await client.send(
     new RestoreManagedPrefixListVersionCommand({
       PrefixListId: prefixListId,
-      PreviousVersion: previousVersion,
-      CurrentVersion: list.version ?? undefined,
+      PreviousVersion: version,
+      CurrentVersion: currentVersion,
     }),
   );
   await waitForPrefixList(client, prefixListId);

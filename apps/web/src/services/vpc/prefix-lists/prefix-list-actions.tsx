@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
 import { prefixListPaths } from '../vpc-paths';
 import { validateMaxEntries } from './prefix-list-form';
@@ -27,14 +28,21 @@ interface PrefixListModalProps {
 function ResizeModal({ prefixList, onDismiss }: PrefixListModalProps) {
   const { prefixListId } = prefixList;
   const entries = usePrefixListEntries(prefixListId);
-  const [maxEntries, setMaxEntries] = useState(String(prefixList.maxEntries ?? ''));
+  const [openedMaximum] = useState(prefixList.maxEntries);
+  const [maxEntries, setMaxEntries] = useState(String(openedMaximum ?? ''));
   const error = validateMaxEntries(maxEntries, entries.data?.length ?? 0);
+
+  function toInput() {
+    if (error) return null;
+    return Number(maxEntries) === openedMaximum ? UNCHANGED : Number(maxEntries);
+  }
+
   return (
     <ActionDialog
       title="Resize prefix list"
       confirmLabel="Resize"
       action={useResizePrefixList(prefixListId)}
-      toInput={() => (error ? null : Number(maxEntries))}
+      toInput={toInput}
       successText={`Prefix list ${prefixListId} takes up to ${maxEntries} entries now.`}
       failureHeader="Failed to resize prefix list"
       onDismiss={onDismiss}

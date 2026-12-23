@@ -8,6 +8,7 @@ import {
   type PrefixListAssociation,
   type PrefixListEntry,
   prefixListsApi,
+  type RestorePrefixListInput,
   type UpdatePrefixListInput,
 } from './prefix-lists-api';
 
@@ -57,7 +58,10 @@ export function useResizePrefixList(id: string) {
 }
 
 export function useRestorePrefixList(id: string) {
-  return useVpcMutation<void, number>((version) => prefixListsApi.restore(id, version), {
-    vpc: [AREA],
-  });
+  return useVpcMutation<void, RestorePrefixListInput>(
+    (input) => prefixListsApi.restore(id, input),
+    {
+      vpc: [AREA],
+    },
+  );
 }

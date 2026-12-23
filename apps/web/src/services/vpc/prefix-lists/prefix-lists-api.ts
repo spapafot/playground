@@ -40,11 +40,20 @@ export interface CreatePrefixListInput {
   tags: Ec2Tag[];
 }
 
+/** What to change. The API keeps the name or the entries when they are left out. */
 export interface UpdatePrefixListInput {
-  name: string;
-  /** The version the entries were edited from; the API refuses an older one. */
+  name?: string;
+  contents?: {
+    entries: PrefixListEntry[];
+    /** The version the entries were edited from; the API refuses an older one. */
+    version: number;
+  };
+}
+
+export interface RestorePrefixListInput {
   version: number;
-  entries: PrefixListEntry[];
+  /** The current version that the page showed; the API refuses an older one. */
+  currentVersion: number;
 }
 
 const resourceApi = createResourceApi<PrefixListSummary, CreatePrefixListInput>({
@@ -69,11 +78,11 @@ export const prefixListsApi = {
   },
 
   update: (id: string, input: UpdatePrefixListInput): Promise<void> =>
-    request<void>(resourceApi.pathOf(id), { method: 'PUT', body: input }),
+    request<void>(resourceApi.pathOf(id), { method: 'PATCH', body: input }),
 
   resize: (id: string, maxEntries: number): Promise<void> =>
     request<void>(`${resourceApi.pathOf(id)}/max-entries`, { method: 'PUT', body: { maxEntries } }),
 
-  restore: (id: string, version: number): Promise<void> =>
-    request<void>(`${resourceApi.pathOf(id)}/restore`, { method: 'POST', body: { version } }),
+  restore: (id: string, input: RestorePrefixListInput): Promise<void> =>
+    request<void>(`${resourceApi.pathOf(id)}/restore`, { method: 'POST', body: input }),
 };

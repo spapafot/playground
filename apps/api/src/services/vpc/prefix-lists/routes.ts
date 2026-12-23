@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import type { VpcContext } from '../vpc-context.js';
 import { ipv4CidrSchema, ipv6CidrSchema, prefixListIdSchema, tagsSchema } from '../vpc-ids.js';
 import {
@@ -61,11 +62,14 @@ const createSchema = z
     message: 'More entries than the maximum',
   });
 
-const updateSchema = z.object({
+/** The version that a page showed when it opened. */
+const shownVersionSchema = z.int().min(1);
+
+const updateSchema = changesSchema({
   name: prefixListNameSchema,
-  version: z.int().min(1),
-  entries: entriesSchema,
+  contents: z.object({ entries: entriesSchema, version: shownVersionSchema }),
 });
+const restoreSchema = z.object({ version: z.int().min(1), currentVersion: shownVersionSchema });
 
 /** /api/vpc/managed-prefix-lists: the lists of the account and, read-only, those of AWS. */
 export function createPrefixListsRoutes(context: VpcContext) {
@@ -103,7 +107,7 @@ export function createPrefixListsRoutes(context: VpcContext) {
         ),
       }),
     )
-    .put(
+    .patch(
       '/:prefixListId',
       validate('param', listParam),
       validate('json', updateSchema),
@@ -126,11 +130,10 @@ export function createPrefixListsRoutes(context: VpcContext) {
     .post(
       '/:prefixListId/restore',
       validate('param', listParam),
-      validate('json', z.object({ version: z.int().min(1) })),
+      validate('json', restoreSchema),
       async (request) => {
         const { prefixListId } = request.req.valid('param');
-        const { version } = request.req.valid('json');
-        await restorePrefixListVersion(context.ec2(), prefixListId, version);
+        await restorePrefixListVersion(context.ec2(), prefixListId, request.req.valid('json'));
         return request.body(null, HTTP_NO_CONTENT);
       },
     )

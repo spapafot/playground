@@ -151,10 +151,9 @@ describe('changes of a prefix list', () => {
     ec2Mock.on(ModifyManagedPrefixListCommand).resolves({});
 
     // Act
-    const response = await call(`/${LIST_ID}`, 'PUT', {
+    const response = await call(`/${LIST_ID}`, 'PATCH', {
       name: 'offices',
-      version: 3,
-      entries: [{ cidr: '10.0.0.0/16', description: null }],
+      contents: { version: 3, entries: [{ cidr: '10.0.0.0/16', description: null }] },
     });
 
     // Assert
@@ -166,13 +165,32 @@ describe('changes of a prefix list', () => {
     });
   });
 
+  it('should rename a list that got new entries after the page opened', async () => {
+    // Arrange
+    mockStates('modify-complete', 'modify-complete');
+    ec2Mock.on(ModifyManagedPrefixListCommand).resolves({});
+
+    // Act
+    const response = await call(`/${LIST_ID}`, 'PATCH', { name: 'branches' });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)[0]?.args[0].input).toEqual({
+      PrefixListId: LIST_ID,
+      PrefixListName: 'branches',
+    });
+  });
+
   it('should send nothing when nothing changed', async () => {
     // Arrange
     mockStates('create-complete');
     ec2Mock.on(GetManagedPrefixListEntriesCommand).resolves({ Entries: [] });
 
     // Act
-    await call(`/${LIST_ID}`, 'PUT', { name: 'offices', version: 3, entries: [] });
+    await call(`/${LIST_ID}`, 'PATCH', {
+      name: 'offices',
+      contents: { version: 3, entries: [] },
+    });
 
     // Assert
     expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)).toHaveLength(0);
@@ -183,10 +201,8 @@ describe('changes of a prefix list', () => {
     mockStates('modify-complete');
 
     // Act
-    const response = await call(`/${LIST_ID}`, 'PUT', {
-      name: 'offices',
-      version: 2,
-      entries: [{ cidr: '10.0.0.0/16', description: null }],
+    const response = await call(`/${LIST_ID}`, 'PATCH', {
+      contents: { version: 2, entries: [{ cidr: '10.0.0.0/16', description: null }] },
     });
 
     // Assert
@@ -203,7 +219,10 @@ describe('changes of a prefix list', () => {
     ec2Mock.on(RestoreManagedPrefixListVersionCommand).resolves({});
 
     // Act
-    const response = await call(`/${LIST_ID}/restore`, 'POST', { version: 1 });
+    const response = await call(`/${LIST_ID}/restore`, 'POST', {
+      version: 1,
+      currentVersion: 3,
+    });
 
     // Assert
     expect(response.status).toBe(204);
@@ -212,5 +231,20 @@ describe('changes of a prefix list', () => {
       PreviousVersion: 1,
       CurrentVersion: 3,
     });
+  });
+
+  it('should not restore over a version that the page did not show', async () => {
+    // Arrange
+    mockStates('modify-complete');
+
+    // Act
+    const response = await call(`/${LIST_ID}/restore`, 'POST', { version: 1, currentVersion: 2 });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
+    expect(ec2Mock.commandCalls(RestoreManagedPrefixListVersionCommand)).toHaveLength(0);
   });
 });

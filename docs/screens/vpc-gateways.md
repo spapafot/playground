@@ -131,8 +131,8 @@ A prefix list has a real name, not a `Name` tag.
 - Tab "Entries": the entries of one version; the select offers every version, the newest marked "(current)". Button "Modify prefix list".
 - Tab "Associations": the route tables and security groups that use the list, with links.
 - Tab "Tags". The lists of AWS have only the tab "Entries".
-- **Modify prefix list:** the name and the entries. A save sends the version that the page was opened with and is refused when the list has a newer one (see "Edits" in `vpc.md`).
-- **Restore prefix list:** "Prefix list version", with the entries of the chosen version under it. The restore makes a new version.
+- **Modify prefix list:** the name and the entries. A save of the entries sends the version that the page was opened with and is refused when the list has a newer one; a new name alone is always saved (see "Edits" in `vpc.md`).
+- **Restore prefix list:** "Prefix list version", with the entries of the chosen version under it. The restore makes a new version, and is refused when the list got a newer one after the page opened.
 
 ### Emulator behaviour
 

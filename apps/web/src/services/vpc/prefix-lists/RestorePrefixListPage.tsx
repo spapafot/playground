@@ -20,13 +20,15 @@ interface RestoreFormProps {
   currentVersion: number;
 }
 
-function RestoreForm({ prefixListId, currentVersion }: RestoreFormProps) {
+function RestoreForm({ prefixListId, currentVersion: loadedVersion }: RestoreFormProps) {
+  // The version on the page, so entries that came in meanwhile are not replaced unseen
+  const [currentVersion] = useState(loadedVersion);
   const [version, setVersion] = useState<number | null>(null);
   return (
     <EditResourceForm
       flashId={`vpc-restore-${prefixListId}`}
       update={useRestorePrefixList(prefixListId)}
-      toInput={() => version}
+      toInput={() => (version === null ? null : { version, currentVersion })}
       successText={`Prefix list ${prefixListId} has the entries of version ${version} again.`}
       failureHeader="Failed to restore prefix list"
       returnPath={prefixListPaths.details(prefixListId)}

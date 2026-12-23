@@ -67,18 +67,23 @@ describeLive('DHCP option sets and managed prefix lists', () => {
       (await live.send<{ entries: PrefixListEntry[] }>(`${path}/entries${query}`)).body.entries;
 
     // Act
-    const updated = await live.send(path, 'PUT', {
+    const updated = await live.send(path, 'PATCH', {
       name: `${name}-2`,
-      version: 1,
-      entries: [
-        { cidr: '10.0.0.0/16', description: 'renamed' },
-        { cidr: '10.2.0.0/16', description: null },
-      ],
+      contents: {
+        version: 1,
+        entries: [
+          { cidr: '10.0.0.0/16', description: 'renamed' },
+          { cidr: '10.2.0.0/16', description: null },
+        ],
+      },
     });
-    const stale = await live.send(path, 'PUT', { name: `${name}-2`, version: 1, entries: [] });
+    const stale = await live.send(path, 'PATCH', { contents: { version: 1, entries: [] } });
     const resized = await live.send(`${path}/max-entries`, 'PUT', { maxEntries: 5 });
     const entries = await readEntries();
-    const restored = await live.send(`${path}/restore`, 'POST', { version: 1 });
+    const restored = await live.send(`${path}/restore`, 'POST', {
+      version: 1,
+      currentVersion: 2,
+    });
     const read = await live.send<{ prefixList: PrefixListSummary }>(path);
     const firstEntries = await readEntries('?version=1');
     const restoredEntries = await readEntries();
