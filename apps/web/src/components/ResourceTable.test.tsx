@@ -59,6 +59,37 @@ describe('ResourceTable', () => {
     expect(screen.getByPlaceholderText('Find API destinations')).toBeInTheDocument();
   });
 
+  it('should open in the given order', () => {
+    // Arrange
+    const pipes = [
+      { name: 'orders', state: 'RUNNING' },
+      { name: 'zebra', state: 'RUNNING' },
+      { name: 'alpha', state: 'STOPPED' },
+    ];
+
+    // Act
+    render(
+      <ResourceTable
+        title="Pipes"
+        query={createQuery(pipes)}
+        columnDefinitions={[
+          { id: 'state', header: 'State', cell: (pipe) => pipe.state },
+          { id: 'name', header: 'Name', cell: (pipe) => pipe.name, sortingField: 'name' },
+        ]}
+        defaultSorting={{ columnId: 'name', isDescending: true }}
+        getKey={(pipe) => pipe.name}
+        getName={(pipe) => pipe.name}
+        getSearchTexts={(pipe) => [pipe.name]}
+        emptyTitle="No pipes"
+        emptyDescription="No pipes to display."
+      />,
+    );
+
+    // Assert
+    const names = screen.getAllByText(/^(orders|zebra|alpha)$/).map((cell) => cell.textContent);
+    expect(names).toEqual(['zebra', 'orders', 'alpha']);
+  });
+
   it('should keep plural acronyms such as APIs in the search box', () => {
     // Arrange
     const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
