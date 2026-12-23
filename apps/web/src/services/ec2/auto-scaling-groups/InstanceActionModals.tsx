@@ -21,18 +21,22 @@ function countInstances(count: number): string {
   return count === 1 ? '1 instance' : `${count} instances`;
 }
 
+const STANDBY_STATE = 'Standby';
+
 const LEAVING_TEXTS = {
   detach: {
     header: 'Detach instances',
     save: 'Detach',
-    explanation: 'keep running, outside the group and its target groups.',
+    explanation: 'keeps running, outside the group and its target groups.',
+    explanationOfMany: 'keep running, outside the group and its target groups.',
     success: 'detached',
     failure: 'Failed to detach the instances',
   },
   standby: {
     header: 'Set to Standby',
     save: 'Set to Standby',
-    explanation: 'stay in the group, but get no traffic and no health checks.',
+    explanation: 'stays in the group, but gets no traffic and no health checks.',
+    explanationOfMany: 'stay in the group, but get no traffic and no health checks.',
     success: 'set to Standby',
     failure: 'Failed to set the instances to Standby',
   },
@@ -54,6 +58,15 @@ export function LeavingInstancesModal({
 }: LeavingInstancesModalProps) {
   const texts = LEAVING_TEXTS[type];
   const [isReplacing, setIsReplacing] = useState(false);
+  // Read once: a detached instance is gone from the group before the dialog closes
+  const [standbyCount] = useState(
+    () =>
+      group.instances.filter(
+        (instance) =>
+          instanceIds.includes(instance.instanceId) && instance.lifecycleState === STANDBY_STATE,
+      ).length,
+  );
+  const countedInstances = instanceIds.length - standbyCount;
   const { save, isSaving } = useGroupChange({
     change: (input: LeavingInstancesInput) =>
       type === 'detach'
@@ -69,24 +82,40 @@ export function LeavingInstancesModal({
       header={texts.header}
       saveLabel={texts.save}
       saving={isSaving}
-      onSave={() => save({ instanceIds, decrementDesiredCapacity: !isReplacing })}
+      onSave={() =>
+        save({
+          instanceIds,
+          decrementDesiredCapacity: countedInstances > 0 && !isReplacing,
+        })
+      }
       onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
         <Box>
-          {instanceIds.join(', ')} {texts.explanation}
+          {instanceIds.join(', ')}{' '}
+          {instanceIds.length === 1 ? texts.explanation : texts.explanationOfMany}
         </Box>
-        <Checkbox
-          checked={isReplacing}
-          description={
-            isReplacing
-              ? 'The desired capacity stays as it is.'
-              : `The desired capacity goes down by ${instanceIds.length}.`
-          }
-          onChange={({ detail }) => setIsReplacing(detail.checked)}
-        >
-          Launch new instances to replace them
-        </Checkbox>
+        {standbyCount > 0 && (
+          <Box>
+            Instances in standby do not count in the desired capacity, and the group launches no
+            replacement for them.
+          </Box>
+        )}
+        {countedInstances > 0 && (
+          <Checkbox
+            checked={isReplacing}
+            description={
+              isReplacing
+                ? 'The desired capacity stays as it is.'
+                : `The desired capacity goes down by ${countedInstances}.`
+            }
+            onChange={({ detail }) => setIsReplacing(detail.checked)}
+          >
+            {countedInstances === 1
+              ? 'Launch a new instance to replace it'
+              : 'Launch new instances to replace them'}
+          </Checkbox>
+        )}
       </SpaceBetween>
     </FormModal>
   );

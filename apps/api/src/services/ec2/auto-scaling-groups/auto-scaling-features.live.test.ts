@@ -552,6 +552,39 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
   );
 
   it(
+    'should keep the other instances when it detaches one in standby',
+    async () => {
+      const before = await waitForInService(2);
+      const [standbyId = '', ...otherIds] = before.instances.map(({ instanceId }) => instanceId);
+      seenInstanceIds.add(standbyId);
+      await statusOf('/instances/enter-standby', 'POST', {
+        instanceIds: [standbyId],
+        decrementDesiredCapacity: true,
+      });
+      await vi.waitFor(async () => {
+        const group = await getGroup();
+        const standby = group.instances.find(({ instanceId }) => instanceId === standbyId);
+        expect(standby?.lifecycleState).toBe('Standby');
+      }, WAIT);
+
+      const detached = await statusOf('/instances/detach', 'POST', {
+        instanceIds: [standbyId],
+        decrementDesiredCapacity: true,
+      });
+      const after = await waitForInService(1);
+
+      expect(detached).toBe(204);
+      expect(after.desiredCapacity).toBe(1);
+      expect(after.instances.map(({ instanceId }) => instanceId)).toEqual(otherIds);
+
+      // The tests below count on two instances
+      expect(await statusOf('', 'PATCH', { desiredCapacity: 2 })).toBe(204);
+      await waitForInService(2);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should replace the instances with the new launch template version',
     async () => {
       const before = (await getGroup()).instances.map((instance) => instance.instanceId);

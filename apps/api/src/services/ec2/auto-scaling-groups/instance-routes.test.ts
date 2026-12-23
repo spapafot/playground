@@ -19,7 +19,14 @@ import { createGroupInstancesRoutes } from './instance-routes.js';
 
 const GROUP_NAME = 'web';
 const INSTANCE_ID = 'i-0000000000000000e';
+const OTHER_INSTANCE_ID = 'i-0000000000000000f';
 const TEMPLATE_ID = 'lt-0000000000000012d';
+const GROUP_INSTANCE = {
+  InstanceId: INSTANCE_ID,
+  AvailabilityZone: 'us-east-1a',
+  HealthStatus: 'Healthy',
+  ProtectedFromScaleIn: false,
+};
 
 const autoScalingMock = mockClient(AutoScalingClient);
 const routes = createGroupInstancesRoutes(createTestContext());
@@ -64,6 +71,9 @@ describe('Auto Scaling instance routes', () => {
     });
 
     it('should say whether detached and standby instances are replaced', async () => {
+      // Arrange
+      stubGroup({ Instances: [{ ...GROUP_INSTANCE, LifecycleState: 'InService' }] });
+
       // Act
       await callRoutes(routes, `/${GROUP_NAME}/instances/detach`, 'POST', {
         instanceIds: [INSTANCE_ID],
@@ -83,6 +93,39 @@ describe('Auto Scaling instance routes', () => {
         autoScalingMock.commandCalls(EnterStandbyCommand)[0]?.args[0].input
           .ShouldDecrementDesiredCapacity,
       ).toBe(true);
+    });
+
+    it('should lower the desired capacity only for the instances that count in it', async () => {
+      // Arrange
+      stubGroup({
+        Instances: [
+          { ...GROUP_INSTANCE, LifecycleState: 'Standby' },
+          { ...GROUP_INSTANCE, InstanceId: OTHER_INSTANCE_ID, LifecycleState: 'InService' },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/instances/detach`, 'POST', {
+        instanceIds: [INSTANCE_ID, OTHER_INSTANCE_ID],
+        decrementDesiredCapacity: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        autoScalingMock.commandCalls(DetachInstancesCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        {
+          AutoScalingGroupName: GROUP_NAME,
+          InstanceIds: [OTHER_INSTANCE_ID],
+          ShouldDecrementDesiredCapacity: true,
+        },
+        {
+          AutoScalingGroupName: GROUP_NAME,
+          InstanceIds: [INSTANCE_ID],
+          ShouldDecrementDesiredCapacity: false,
+        },
+      ]);
     });
 
     it('should set the scale-in protection', async () => {

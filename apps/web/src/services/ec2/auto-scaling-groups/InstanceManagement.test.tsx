@@ -120,6 +120,7 @@ describe('instances of a group', () => {
     await chooseAction(user, INSTANCES_MENU, 'Detach');
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('The desired capacity goes down by 1.')).toBeInTheDocument();
+    expect(dialog.getByText(/keeps running, outside the group/)).toBeInTheDocument();
 
     // Act
     await user.click(dialog.getByRole('button', { name: 'Detach' }));
@@ -129,6 +130,59 @@ describe('instances of a group', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${INSTANCES_PATH}/detach`)).toEqual([
       { instanceIds: [INSTANCE_ID], decrementDesiredCapacity: true },
     ]);
+  });
+
+  it('should keep the desired capacity when it detaches an instance in standby', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({
+      overrides: {
+        desiredCapacity: 1,
+        instances: [
+          groupInstance({ lifecycleState: 'Standby' }),
+          groupInstance({ instanceId: OTHER_INSTANCE_ID }),
+        ],
+      },
+    });
+    await openTab(user);
+    await user.click(await screen.findByRole('checkbox', { name: `Select ${INSTANCE_ID}` }));
+    await chooseAction(user, INSTANCES_MENU, 'Detach');
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/do not count in the desired capacity/)).toBeInTheDocument();
+    expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Detach' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully detached: ${INSTANCE_ID}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', `${INSTANCES_PATH}/detach`)).toEqual([
+      { instanceIds: [INSTANCE_ID], decrementDesiredCapacity: false },
+    ]);
+  });
+
+  it('should lower the desired capacity only by the instances that are not in standby', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup({
+      overrides: {
+        desiredCapacity: 1,
+        instances: [
+          groupInstance({ lifecycleState: 'Standby' }),
+          groupInstance({ instanceId: OTHER_INSTANCE_ID }),
+        ],
+      },
+    });
+    await openTab(user);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select all instances' }));
+
+    // Act
+    await chooseAction(user, INSTANCES_MENU, 'Detach');
+
+    // Assert
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('The desired capacity goes down by 1.')).toBeInTheDocument();
+    expect(dialog.getByText(/do not count in the desired capacity/)).toBeInTheDocument();
   });
 
   it('should return an instance from standby', async () => {
