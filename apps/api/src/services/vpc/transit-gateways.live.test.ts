@@ -139,6 +139,13 @@ describeLive('transit gateways (live)', () => {
     expect(vpcSettings?.subnetIds.toSorted()).toEqual([second, third].toSorted());
     const inUse = await live.send(`vpc/transit-gateways/${id}`, 'DELETE');
     expect(inUse.status).toBeGreaterThanOrEqual(400);
+    const usedSubnet = await live.send(`vpc/subnets/${second}`, 'DELETE');
+    const freeSubnet = await live.send(`vpc/subnets/${first}`, 'DELETE');
+    expect(usedSubnet).toMatchObject({
+      status: 409,
+      body: { error: { message: expect.stringContaining(attachmentId) } },
+    });
+    expect(freeSubnet.status).toBe(204);
   });
 
   it('should run a route table with its associations, propagations and routes', async () => {

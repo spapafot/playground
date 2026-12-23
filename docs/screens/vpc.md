@@ -403,7 +403,7 @@ Fields in captured order:
 
 ### Delete subnet (built without a capture)
 
-- Modal "Delete subnet", "Are you sure that you want to delete the following subnets?" with the IDs and names, typed confirmation `To confirm deletion, type "delete" in the field:`, "Cancel", "Delete". A subnet with instances, interfaces or a NAT gateway answers DependencyViolation (409), shown in the modal as "Failed to delete subnet `<subnet id>`" with the emulator's message. A subnet with route server endpoints (`vpc-route-servers.md`) or a Client VPN target network (`vpc-client-vpn.md`) is refused by the API. Flash "Successfully deleted subnet `<subnet id>`" or "Successfully deleted `<n>` subnets" (conventions).
+- Modal "Delete subnet", "Are you sure that you want to delete the following subnets?" with the IDs and names, typed confirmation `To confirm deletion, type "delete" in the field:`, "Cancel", "Delete". A subnet with instances, interfaces or a NAT gateway answers DependencyViolation (409), shown in the modal as "Failed to delete subnet `<subnet id>`" with the emulator's message. A subnet with route server endpoints (`vpc-route-servers.md`) or a Client VPN target network (`vpc-client-vpn.md`), or one that a transit gateway attachment uses (`vpc-transit-gateways.md`), is refused by the API. Flash "Successfully deleted subnet `<subnet id>`" or "Successfully deleted `<n>` subnets" (conventions).
 
 ## Flow logs (built without a capture)
 

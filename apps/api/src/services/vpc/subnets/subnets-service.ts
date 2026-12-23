@@ -23,6 +23,7 @@ import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
 import { applyAllOrNothing } from '../all-or-nothing.js';
 import { assertNoClientVpnTargetNetworks } from '../client-vpn/endpoints-service.js';
 import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
+import { listTransitGatewayAttachments } from '../vpcs/vpc-dependencies.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { isActiveCidrState } from '../vpc-cidrs.js';
 import { DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
@@ -446,12 +447,30 @@ export async function setSubnetRouteTable(
   if (change) await applyRouteTableChange(client, change);
 }
 
+/** AWS keeps a subnet that an attachment uses; the emulator leaves the attachment without it. */
+async function assertNoTransitGatewayAttachment(
+  client: EC2Client,
+  vpcId: string,
+  subnetId: string,
+): Promise<void> {
+  const attachments = await listTransitGatewayAttachments(client, vpcId);
+  const attachment = attachments.find(({ SubnetIds }) => SubnetIds?.includes(subnetId));
+  if (attachment) {
+    throw new VpcRequestError(
+      'DependencyViolation',
+      `The transit gateway attachment ${attachment.TransitGatewayAttachmentId} uses this subnet. Remove the subnet from the attachment or delete the attachment first.`,
+    );
+  }
+}
+
 export async function deleteSubnet(client: EC2Client, subnetId: string): Promise<void> {
   const subnet = await describeSubnet(client, subnetId);
   if (subnet.DefaultForAz) {
     throw new VpcRequestError(DEFAULT_VPC_PROTECTED, 'Playground does not delete default subnets.');
   }
   await assertNoRouteServerEndpoints(client, 'subnet', subnetId);
-  await assertNoClientVpnTargetNetworks(client, 'subnet', { vpcId: subnet.VpcId ?? '', subnetId });
+  const vpcId = subnet.VpcId ?? '';
+  await assertNoClientVpnTargetNetworks(client, 'subnet', { vpcId, subnetId });
+  await assertNoTransitGatewayAttachment(client, vpcId, subnetId);
   await client.send(new DeleteSubnetCommand({ SubnetId: subnetId }));
 }

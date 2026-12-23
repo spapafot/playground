@@ -9,6 +9,7 @@ import {
   DescribeNetworkAclsCommand,
   DescribeRouteTablesCommand,
   DescribeSubnetsCommand,
+  DescribeTransitGatewayVpcAttachmentsCommand,
   DescribeVpcsCommand,
   DisassociateRouteTableCommand,
   EC2Client,
@@ -520,6 +521,7 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
   beforeEach(() => {
     ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({});
     ec2Mock.on(DescribeClientVpnEndpointsCommand).resolves({});
+    ec2Mock.on(DescribeTransitGatewayVpcAttachmentsCommand).resolves({});
   });
 
   it('should delete a subnet and answer 204', async () => {
@@ -551,6 +553,37 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
         error: {
           code: 'DEFAULT_VPC_PROTECTED',
           message: 'Playground does not delete default subnets.',
+        },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a subnet that a transit gateway attachment uses, with its ID', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(DescribeTransitGatewayVpcAttachmentsCommand).resolves({
+      TransitGatewayVpcAttachments: [
+        { TransitGatewayAttachmentId: 'tgw-attach-0a', State: 'deleted', SubnetIds: [SUBNET_ID] },
+        {
+          TransitGatewayAttachmentId: 'tgw-attach-0b',
+          State: 'available',
+          SubnetIds: ['subnet-1'],
+        },
+        { TransitGatewayAttachmentId: 'tgw-attach-0c', State: 'available', SubnetIds: [SUBNET_ID] },
+      ],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'DependencyViolation',
+          message: expect.stringContaining('The transit gateway attachment tgw-attach-0c uses'),
         },
       },
     });
