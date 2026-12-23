@@ -164,6 +164,7 @@ export function createRule(overrides: Partial<RuleSummary> = {}): RuleSummary {
         isRegex: false,
       },
     ],
+    transforms: [],
     actions: listener.defaultActions,
     ...overrides,
   };

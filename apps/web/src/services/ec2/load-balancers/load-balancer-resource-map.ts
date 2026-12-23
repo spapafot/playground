@@ -9,7 +9,12 @@ import {
   healthStateLabel,
   TARGET_TYPE_LABELS,
 } from '../target-groups/target-group-format';
-import { describeAction, describeCondition, listenerLabel } from './load-balancer-format';
+import {
+  describeAction,
+  describeCondition,
+  describeTransform,
+  listenerLabel,
+} from './load-balancer-format';
 import type {
   Elbv2LoadBalancerType,
   ListenerAction,
@@ -48,7 +53,9 @@ function ruleNode(listener: ListenerSummary, rule: RuleSummary): GraphNode {
   return {
     id: rule.arn,
     label: rule.name ? `${rule.name} (${place})` : place,
-    detail: [conditions, describeActions(rule.actions)].filter(Boolean).join('. '),
+    detail: [conditions, ...rule.transforms.map(describeTransform), describeActions(rule.actions)]
+      .filter(Boolean)
+      .join('. '),
     href: null,
   };
 }

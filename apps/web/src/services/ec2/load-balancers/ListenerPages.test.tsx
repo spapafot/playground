@@ -239,6 +239,13 @@ describe('Edit listener', () => {
 
     // Assert
     expect(await screen.findByText("This listener can't be edited here")).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Edit listener HTTP:80' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to web' })).toHaveAttribute(
+      'href',
+      ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }),
+    );
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 });
@@ -265,6 +272,11 @@ describe('Listener rules', () => {
 
     // Assert
     expect(await screen.findByText("This rule can't be edited here")).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit rule' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to web' })).toHaveAttribute(
+      'href',
+      ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }),
+    );
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 
@@ -334,6 +346,29 @@ describe('Listener rules', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', `${LISTENER_URL}/rules/${RULE_ID}`)).toEqual([
       { conditions: [{ field: 'path-pattern', values: ['/v2/*'] }] },
     ]);
+  });
+
+  it('should show what a rule rewrites, in the table and on the edit page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const rule = createRule({
+      transforms: [{ type: 'url-rewrite', regex: '^/old', replace: '/new' }],
+    });
+    mockListenerApi({
+      [`${LISTENER_URL}/rules`]: { body: { rules: [rule, createDefaultRule()] } },
+    });
+    renderApp(ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }));
+    expect(await screen.findByText('URL rewrite: ^/old to /new')).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Select rule 10' }));
+    await user.click(screen.getByRole('button', { name: 'Edit rule' }));
+
+    // Assert
+    expect(
+      await screen.findByText('This rule rewrites the request before it runs the action'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('URL rewrite: ^/old to /new')).toBeInTheDocument();
   });
 
   it('should show a regular expression and keep it when another value is added', async () => {

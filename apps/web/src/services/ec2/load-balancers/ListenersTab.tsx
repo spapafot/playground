@@ -19,8 +19,10 @@ import { isSecureProtocol } from './listener-protocols';
 import {
   describeAction,
   describeCondition,
+  describeTransform,
   listenerLabel,
   weightSuffix,
+  TextLines,
 } from './load-balancer-format';
 import type {
   ListenerAction,
@@ -156,11 +158,16 @@ function RulesTable({
             id: 'conditions',
             header: 'Conditions (If)',
             cell: (rule) =>
-              rule.isDefault
-                ? 'If no other rule applies'
-                : rule.conditions.map((condition, index) => (
-                    <Box key={index}>{describeCondition(condition)}</Box>
-                  )),
+              rule.isDefault ? (
+                'If no other rule applies'
+              ) : (
+                <TextLines lines={rule.conditions.map(describeCondition)} />
+              ),
+          },
+          {
+            id: 'transforms',
+            header: 'Transforms',
+            cell: (rule) => <TextLines lines={rule.transforms.map(describeTransform)} />,
           },
           {
             id: 'actions',

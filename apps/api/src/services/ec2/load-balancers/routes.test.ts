@@ -397,6 +397,7 @@ describe('load balancer routes', () => {
                 isRegex: false,
               },
             ],
+            transforms: [],
             actions: [
               {
                 type: 'fixed-response',
@@ -414,6 +415,7 @@ describe('load balancer routes', () => {
             priority: 'default',
             isDefault: true,
             conditions: [],
+            transforms: [],
             actions: [
               {
                 type: 'forward',

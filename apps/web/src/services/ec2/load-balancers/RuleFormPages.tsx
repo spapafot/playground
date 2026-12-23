@@ -11,10 +11,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { NotEditablePage } from '../components/NotEditablePage';
 import { ec2Paths } from '../ec2-paths';
 import { canEditActions, hasMessages } from './listener-draft';
 import { RulesLoader } from './ListenerLoader';
-import { listenerLabel } from './load-balancer-format';
+import { describeTransform, listenerLabel, TextLines } from './load-balancer-format';
 import type { ListenerSummary, LoadBalancerSummary, RuleSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';
@@ -141,6 +142,12 @@ function RuleForm({
               </FormField>
             </SpaceBetween>
           </Container>
+          {rule && rule.transforms.length > 0 && (
+            <Alert type="info" header="This rule rewrites the request before it runs the action">
+              <TextLines lines={rule.transforms.map(describeTransform)} />
+              You can&apos;t change this here, and an edit keeps it.
+            </Alert>
+          )}
           <RuleConditionFields
             conditions={draft.conditions}
             errors={shown?.conditions ?? []}
@@ -191,10 +198,13 @@ export function EditRulePage() {
         }
         if (!canEditActions(rule.actions)) {
           return (
-            <Alert type="info" header="This rule can't be edited here">
-              The rule authenticates users or validates tokens before it routes the request.
-              Playground cannot edit that action, and a change here would remove it.
-            </Alert>
+            <NotEditablePage
+              title="Edit rule"
+              header="This rule can't be edited here"
+              reason="The rule authenticates users or validates tokens before it routes the request. Playground cannot edit that action, and a change here would remove it."
+              backHref={backPath}
+              backText={`Go to ${context.loadBalancer.name}`}
+            />
           );
         }
         return <RuleForm {...context} rule={rule} />;

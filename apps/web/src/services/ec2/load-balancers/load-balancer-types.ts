@@ -95,6 +95,14 @@ export interface RuleCondition {
   isRegex: boolean;
 }
 
+/** Rewrites the request before the actions run. */
+export interface RuleTransform {
+  /** url-rewrite or host-header-rewrite */
+  type: string;
+  regex: string;
+  replace: string;
+}
+
 export interface RuleSummary {
   ruleId: string;
   arn: string;
@@ -103,6 +111,7 @@ export interface RuleSummary {
   priority: string;
   isDefault: boolean;
   conditions: RuleCondition[];
+  transforms: RuleTransform[];
   actions: ListenerAction[];
 }
 

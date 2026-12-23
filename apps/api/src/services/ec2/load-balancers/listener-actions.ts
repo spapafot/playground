@@ -4,6 +4,7 @@ import type {
   RedirectActionConfig,
   Rule,
   RuleCondition,
+  RuleTransform as SdkRuleTransform,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { arnId, LoadBalancingRequestError, nameFromArn } from './load-balancing-helpers.js';
 
@@ -94,6 +95,14 @@ export type RuleConditionInput =
   | { field: 'http-header'; headerName: string; values: string[]; isRegex?: boolean }
   | { field: 'query-string'; queryStrings: Array<{ key?: string; value: string }> };
 
+/** Rewrites the request before the actions run. Playground shows it and leaves it as it is. */
+export interface RuleTransform {
+  /** url-rewrite or host-header-rewrite */
+  type: string;
+  regex: string;
+  replace: string;
+}
+
 export interface RuleSummary {
   ruleId: string;
   arn: string;
@@ -103,6 +112,7 @@ export interface RuleSummary {
   priority: string;
   isDefault: boolean;
   conditions: RuleConditionSummary[];
+  transforms: RuleTransform[];
   actions: ListenerAction[];
 }
 
@@ -288,6 +298,16 @@ export function toSdkCondition(input: RuleConditionInput): RuleCondition {
   }
 }
 
+function toRuleTransforms(transform: SdkRuleTransform): RuleTransform[] {
+  const { Rewrites: rewrites = [] } =
+    transform.UrlRewriteConfig ?? transform.HostHeaderRewriteConfig ?? {};
+  return rewrites.map((rewrite) => ({
+    type: transform.Type ?? '',
+    regex: rewrite.Regex ?? '',
+    replace: rewrite.Replace ?? '',
+  }));
+}
+
 export function toRuleSummary(
   rule: Rule,
   tags: ReadonlyArray<{ key: string; value: string }> = [],
@@ -300,6 +320,7 @@ export function toRuleSummary(
     priority: rule.Priority ?? '',
     isDefault: rule.IsDefault ?? false,
     conditions: (rule.Conditions ?? []).map(toRuleCondition),
+    transforms: (rule.Transforms ?? []).flatMap(toRuleTransforms),
     actions: toListenerActions(rule.Actions),
   };
 }

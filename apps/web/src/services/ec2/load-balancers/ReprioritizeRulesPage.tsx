@@ -1,4 +1,3 @@
-import Box from '@cloudscape-design/components/box';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -13,7 +12,13 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { RulesLoader } from './ListenerLoader';
-import { describeAction, describeCondition, listenerLabel } from './load-balancer-format';
+import {
+  describeAction,
+  describeCondition,
+  describeTransform,
+  listenerLabel,
+  TextLines,
+} from './load-balancer-format';
 import type { ListenerSummary, LoadBalancerSummary, RuleSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';
@@ -129,18 +134,17 @@ function ReprioritizeForm({
             {
               id: 'conditions',
               header: 'Conditions (If)',
-              cell: (rule) =>
-                rule.conditions.map((condition, index) => (
-                  <Box key={index}>{describeCondition(condition)}</Box>
-                )),
+              cell: (rule) => <TextLines lines={rule.conditions.map(describeCondition)} />,
+            },
+            {
+              id: 'transforms',
+              header: 'Transforms',
+              cell: (rule) => <TextLines lines={rule.transforms.map(describeTransform)} />,
             },
             {
               id: 'actions',
               header: 'Actions (Then)',
-              cell: (rule) =>
-                rule.actions.map((action, index) => (
-                  <Box key={index}>{describeAction(action)}</Box>
-                )),
+              cell: (rule) => <TextLines lines={rule.actions.map(describeAction)} />,
             },
           ]}
         />

@@ -1,3 +1,4 @@
+import Box from '@cloudscape-design/components/box';
 import StatusIndicator, {
   type StatusIndicatorProps,
 } from '@cloudscape-design/components/status-indicator';
@@ -10,6 +11,7 @@ import type {
   ListenerSummary,
   LoadBalancerType,
   RuleCondition,
+  RuleTransform,
 } from './load-balancer-types';
 
 export const LOAD_BALANCER_TYPE_LABELS: Readonly<Record<LoadBalancerType, string>> = {
@@ -96,6 +98,21 @@ export function describeCondition(condition: RuleCondition): string {
       : condition.values;
   const verb = condition.isRegex ? 'matches the regular expression' : 'is';
   return `${label} ${verb} ${values.join(' or ')}`;
+}
+
+const TRANSFORM_LABELS: Readonly<Record<string, string>> = {
+  'url-rewrite': 'URL rewrite',
+  'host-header-rewrite': 'Host header rewrite',
+};
+
+export function describeTransform({ type, regex, replace }: RuleTransform): string {
+  return `${TRANSFORM_LABELS[type] ?? type}: ${regex} to ${replace}`;
+}
+
+/** The conditions, transforms and actions of a rule, for the tables that list rules. */
+export function TextLines({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return <>{MISSING_VALUE}</>;
+  return lines.map((line, index) => <Box key={index}>{line}</Box>);
 }
 
 export interface AttributeDefinition {

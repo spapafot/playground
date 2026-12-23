@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
@@ -7,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { NotEditablePage } from '../components/NotEditablePage';
 import { ec2Paths } from '../ec2-paths';
 import {
   canEditActions,
@@ -142,10 +142,15 @@ export function EditListenerPage() {
         canEditActions(context.listener.defaultActions) ? (
           <ListenerForm {...context} />
         ) : (
-          <Alert type="info" header="This listener can't be edited here">
-            The listener authenticates users or validates tokens before it routes the request.
-            Playground cannot edit that action, and a change here would remove it.
-          </Alert>
+          <NotEditablePage
+            title={`Edit listener ${listenerLabel(context.listener)}`}
+            header="This listener can't be edited here"
+            reason="The listener authenticates users or validates tokens before it routes the request. Playground cannot edit that action, and a change here would remove it."
+            backHref={ec2Paths.loadBalancer(context.loadBalancer.name, {
+              listenerId: context.listener.listenerId,
+            })}
+            backText={`Go to ${context.loadBalancer.name}`}
+          />
         )
       }
     </ListenerLoader>

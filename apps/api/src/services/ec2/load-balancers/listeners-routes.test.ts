@@ -523,6 +523,45 @@ describe('listener rules', () => {
     });
   });
 
+  it('should list what a rule rewrites in the request', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeRulesCommand).resolves({
+      Rules: [
+        {
+          RuleArn: RULE_ARN,
+          Priority: '10',
+          Transforms: [
+            {
+              Type: 'host-header-rewrite',
+              HostHeaderRewriteConfig: {
+                Rewrites: [{ Regex: '^.*$', Replace: 'api.example.com' }],
+              },
+            },
+            {
+              Type: 'url-rewrite',
+              UrlRewriteConfig: { Rewrites: [{ Regex: '^/old', Replace: '/new' }] },
+            },
+          ],
+        },
+      ],
+    });
+
+    // Act
+    const response = await callRoutes(routes, `${LISTENER}/rules`);
+
+    // Assert
+    expect(response.body).toMatchObject({
+      rules: [
+        {
+          transforms: [
+            { type: 'host-header-rewrite', regex: '^.*$', replace: 'api.example.com' },
+            { type: 'url-rewrite', regex: '^/old', replace: '/new' },
+          ],
+        },
+      ],
+    });
+  });
+
   it('should read and write the regular expressions of a condition', async () => {
     // Arrange
     const path = { Field: 'path-pattern', PathPatternConfig: { RegexValues: ['^/v[0-9]+$'] } };
