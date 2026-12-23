@@ -68,6 +68,40 @@ describe('ClusterPage', () => {
     expect(screen.getByText('web')).toBeInTheDocument();
   });
 
+  it('should show the saved settings on the Configuration tab', async () => {
+    // Arrange
+    mockApi({
+      [clusterApiUrl('dev')]: {
+        body: {
+          cluster: clusterDetail('dev', {
+            executeCommand: {
+              kmsKeyId: 'alias/exec',
+              logging: 'OVERRIDE',
+              cloudWatchLogGroupName: '/ecs/exec',
+              s3BucketName: null,
+              s3KeyPrefix: null,
+            },
+            managedStorage: { kmsKeyId: 'alias/storage', fargateEphemeralStorageKmsKeyId: null },
+            defaultNamespace: 'internal',
+          }),
+        },
+      },
+    });
+
+    // Act
+    renderApp(`${CLUSTER_PATH}?tab=configuration`);
+
+    // Assert
+    expect(await screen.findByText('Cluster configuration')).toBeInTheDocument();
+    const valueOf = (label: string) =>
+      screen.getByText(label).closest('dt')?.nextElementSibling?.textContent;
+    expect(valueOf('Default Service Connect namespace')).toBe('internal');
+    expect(valueOf('Managed storage')).toBe('alias/storage');
+    expect(valueOf('Fargate ephemeral storage')).toBe('AWS owned key');
+    expect(valueOf('Logging')).toBe('Override');
+    expect(screen.getByRole('link', { name: '/ecs/exec' })).toBeInTheDocument();
+  });
+
   it('should save the user tags and keep the aws: tags out of the editor', async () => {
     // Arrange
     const user = userEvent.setup();

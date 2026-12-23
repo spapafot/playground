@@ -1,5 +1,5 @@
 import { DescribeTaskDefinitionCommand } from '@aws-sdk/client-ecs';
-import { ListRuleNamesByTargetCommand } from '@aws-sdk/client-eventbridge';
+
 import { DEFAULT_EVENT_BUS_NAME } from '../../eventbridge/buses/bus-service.js';
 import {
   createRule,
@@ -20,6 +20,7 @@ import {
   type NetworkSettings,
 } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
+import { listRuleNamesByTarget } from '../rules-by-target.js';
 import { withRollback } from '../with-rollback.js';
 import { ensureEventsRole } from './events-role.js';
 import { readContainerOverrides, toOverrideInput } from './override-input.js';
@@ -99,25 +100,12 @@ async function findRule(context: EcsContext, ruleName: string): Promise<RuleDeta
   }
 }
 
-async function listRuleNames(context: EcsContext, targetArn: string): Promise<string[]> {
-  const ruleNames: string[] = [];
-  let nextToken: string | undefined;
-  do {
-    const page = await context.eventBridge
-      .eventbridge()
-      .send(new ListRuleNamesByTargetCommand({ TargetArn: targetArn, NextToken: nextToken }));
-    ruleNames.push(...(page.RuleNames ?? []));
-    nextToken = page.NextToken;
-  } while (nextToken);
-  return ruleNames;
-}
-
 export async function listScheduledTasks(
   context: EcsContext,
   clusterName: string,
 ): Promise<ScheduledTask[]> {
   const clusterArn = await getClusterArn(context, clusterName);
-  const ruleNames = await listRuleNames(context, clusterArn);
+  const ruleNames = await listRuleNamesByTarget(context, clusterArn);
   const rules = await Promise.all(ruleNames.map((ruleName) => findRule(context, ruleName)));
   return rules.flatMap((rule) => (rule && toScheduledTask(rule, clusterArn)) ?? []);
 }

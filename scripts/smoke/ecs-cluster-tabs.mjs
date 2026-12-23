@@ -1,7 +1,8 @@
-// Browser smoke test for the tabs of the cluster page that reach into EventBridge: scheduled
-// tasks. It makes a cluster and a task definition through the API, creates, runs, edits, turns
-// off and deletes a schedule in the browser, and deletes everything again. Needs the emulator,
-// the API and the web dev server.
+// Browser smoke test for the tabs of the cluster page that reach into EventBridge: event history
+// and scheduled tasks, and for its Configuration tab. It makes a cluster and a task definition
+// through the API, turns event capture on, creates, runs, edits, turns off and deletes a schedule,
+// reads the events of its task, and deletes everything again. Needs the emulator, the API and the
+// web dev server.
 // Usage: node scripts/smoke/ecs-cluster-tabs.mjs [screenshot directory]
 import { createEcsSmoke, readApi, waitForValue } from './lib/ecs-smoke.mjs';
 import { api, runSmoke } from './lib/smoke-run.mjs';
@@ -11,6 +12,7 @@ const FIRST_RUN_TIMEOUT_MS = 90_000;
 
 const ecs = createEcsSmoke('tabs');
 const ruleName = `lc-ecs-tabs-tick-${ecs.suffix}`;
+const eventLogGroupName = `/aws/events/ecs/containerinsights/${ecs.clusterName}/performance`;
 
 async function walk({
   page,
@@ -21,6 +23,15 @@ async function walk({
   chooseOption,
   confirmDeletion,
 }) {
+  log('Configuration, and event capture turned on');
+  await openPage(`${ecs.clusterPath}?tab=configuration`);
+  await expectText('Default Service Connect namespace');
+  await screenshot('configuration');
+  await page.getByRole('tab', { name: 'Event history' }).click();
+  await expectText('Event capture is turned off');
+  await page.getByRole('button', { name: 'Turn on event capture' }).click();
+  await expectText('No events to display for this time range.');
+
   log('Create a schedule');
   await openPage(`${ecs.clusterPath}?tab=scheduled-tasks`);
   await expectText('No scheduled tasks');
@@ -73,11 +84,23 @@ async function walk({
   await confirmDeletion();
   await expectText(`Scheduled task ${ruleName} was deleted.`);
   await expectText('No scheduled tasks');
+
+  log('The events of the task, and event capture turned off');
+  await page.getByRole('tab', { name: 'Event history' }).click();
+  await page.getByRole('gridcell', { name: 'Task state change' }).first().waitFor();
+  await screenshot('event-history');
+  await chooseOption(/^Filter by event type/, 'Service action');
+  await expectText('No events to display for this time range.');
+  await page.getByRole('button', { name: 'Turn off event capture' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
+  await expectText('Event capture is turned off');
 }
 
 async function cleanUp() {
   await api('DELETE', `/eventbridge/buses/default/rules/${ruleName}`);
+  await api('DELETE', `${ecs.clusterApi}/event-capture`);
   await ecs.cleanUp();
+  await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(eventLogGroupName)}`);
 }
 
 await ecs.setUp();

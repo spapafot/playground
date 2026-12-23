@@ -41,6 +41,7 @@ export function clusterDetail(
     drainingServicesCount: null,
     executeCommand: null,
     managedStorage: null,
+    defaultNamespace: null,
     capacityProviderDetails: [
       { name: 'FARGATE', type: 'FARGATE', status: 'ACTIVE' },
       { name: 'FARGATE_SPOT', type: 'FARGATE', status: 'ACTIVE' },

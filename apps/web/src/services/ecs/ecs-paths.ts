@@ -8,13 +8,22 @@ export const TAB_SEARCH_PARAM = 'tab';
 export const TASK_DEFINITION_SEARCH_PARAM = 'taskDefinition';
 
 export type ClusterTabId =
-  'services' | 'tasks' | 'infrastructure' | 'metrics' | 'scheduled-tasks' | 'tags';
+  | 'services'
+  | 'tasks'
+  | 'infrastructure'
+  | 'metrics'
+  | 'scheduled-tasks'
+  | 'configuration'
+  | 'event-history'
+  | 'tags';
 export const CLUSTER_TAB_IDS: readonly ClusterTabId[] = [
   'services',
   'tasks',
   'infrastructure',
   'metrics',
   'scheduled-tasks',
+  'configuration',
+  'event-history',
   'tags',
 ];
 

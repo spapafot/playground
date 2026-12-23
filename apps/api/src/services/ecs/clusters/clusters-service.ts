@@ -80,6 +80,8 @@ export interface ClusterDetail extends ClusterSummary {
   drainingServicesCount: number | null;
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** The Cloud Map namespace that services use for Service Connect unless they name another. */
+  defaultNamespace: string | null;
   capacityProviderDetails: CapacityProviderSummary[];
   tags: TagMap;
 }
@@ -155,6 +157,7 @@ export function toClusterDetail(
     drainingServicesCount: drainingServices(cluster),
     executeCommand: toExecuteCommandSettings(cluster.configuration),
     managedStorage: toManagedStorageSettings(cluster.configuration),
+    defaultNamespace: cluster.serviceConnectDefaults?.namespace ?? null,
     capacityProviderDetails,
     tags: fromSdkTags(cluster.tags),
   };

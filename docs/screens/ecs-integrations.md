@@ -47,6 +47,18 @@ What the cluster, service and task pages show or set up in other services: logs,
 - The tasks use the Fargate launch type. Editing keeps the rule's state, its tags, its other targets and what else its target sets; a rule with other targets says so at the top.
 - A create that fails deletes the rule and the role it made.
 
+## Configuration tab (cluster page)
+
+- After "Scheduled tasks", `?tab=configuration`; the saved settings, read-only ("Update cluster" changes them).
+- "Cluster configuration": "CloudWatch monitoring", "Default capacity provider strategy", "Default Service Connect namespace". "Encryption": "Managed storage" and "Fargate ephemeral storage" (the KMS key, or "AWS owned key"). "ECS Exec": "Logging" ("Default", "Override", "None"), "KMS key", "CloudWatch log group" and "S3 bucket" (links), "S3 key prefix".
+
+## Event history tab (cluster page)
+
+- After "Configuration", `?tab=event-history`. While event capture is off: "Event capture is turned off", "Turn it on to save the task, service and deployment events of this cluster. An Amazon EventBridge rule sends them to a log group in Amazon CloudWatch Logs.", button "Turn on event capture".
+- Turning it on makes the log group `/aws/events/ecs/containerinsights/<cluster>/performance`, lets EventBridge write to it (resource policy `TrustEventsToStoreLogEvents`, the one the EventBridge rules use) and makes the rule `ecs-event-capture-<cluster>`. A failure leaves none of it. A rule that is only disabled is enabled again.
+- On: table "Events (<n>)", newest first, at most the newest 1000 of the time range. Columns "Time", "Event type" ("Task state change", "Service action", "Deployment state change"), "Resource" (link to the task or the service), "Status" (the task's last status, or what happened, such as "Service steady state"), "Reason". "Find events", an event type filter and the range buttons "1h" to "1w" (3h at first). It reads again every 10 seconds.
+- Actions "View in CloudWatch" (the log group) and "Turn off event capture", whose dialog says that the rule is deleted and that the log group with the events so far stays.
+
 ## Logs tab (service and task pages)
 
 - Third tab of the task page ("Logs", after "Configuration") and second tab of the service page (after "Tasks"), `?tab=logs`.
@@ -92,4 +104,8 @@ What the cluster, service and task pages show or set up in other services: logs,
 - **Scheduled tasks:**
   - A rule with a cluster as its target runs its tasks on time. Their "Started by" is `events-rule/<rule name>`, and the container overrides come from the target's constant input (`{"containerOverrides": [...]}`).
   - `PutTargets` does not check the task definition or the subnets, and a run that ECS refuses shows nowhere, so Playground first checks that the task definition exists, has the overridden containers and gets a subnet when it needs one.
+- **Events:**
+  - EventBridge gets "ECS Task State Change", "ECS Service Action" (`SERVICE_STEADY_STATE`), "ECS Deployment State Change" (`SERVICE_DEPLOYMENT_IN_PROGRESS`, `SERVICE_DEPLOYMENT_COMPLETED`) and "ECS Container Instance State Change". A stopped task carries its `stoppedReason`.
+  - Deployment events have no `clusterArn`, only the service's ARN in `resources`, so the rule matches either of the two (`$or`).
+  - Event times have whole seconds. All events of a rule go to one log stream, named after the rule.
 - **Network:** a task's public IP address (3.0.0.x) answers nothing. A load balancer reaches the task on its private address.

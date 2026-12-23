@@ -84,7 +84,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - **Header:** h1 `<cluster name>` with "Info"; actions "Delete cluster" and "Update cluster".
 - **"Cluster overview"** container, four columns: "ARN" (copyable), "Status" ("Active", "Inactive"), "CloudWatch monitoring" (as the list column), "Registered container instances" ("-" when none); "Services" with "Draining" and "Active" counts; "Tasks" with "Pending" and "Running" counts. A missing count is "-".
-- **Tabs:** "Services", "Tasks", "Infrastructure", "Metrics" and "Scheduled tasks" (both in `ecs-integrations.md`), "Tags", kept in the URL as `?tab=`. The console also has "Configuration" and "Event history"; left out.
+- **Tabs:** "Services", "Tasks", "Infrastructure", "Metrics", "Scheduled tasks", "Configuration" and "Event history" (these four in `ecs-integrations.md`), "Tags", kept in the URL as `?tab=`.
 - **Not found:** "Cluster not found", "The cluster <cluster name> does not exist in this Region.", "View clusters". An `INACTIVE` cluster counts as not found.
 - **Delete cluster:** modal "Delete <cluster name>?" with "Deleting a cluster is permanent. A cluster that still has active services or running tasks can't be deleted." and the typed confirmation "To confirm deletion, type delete in the field." (`TypedConfirmationModal`); buttons "Cancel", "Delete". Flash "Cluster <cluster name> has been deleted." on the Clusters list. A 409 (services, tasks, or the cluster still settling after create) shows the emulator's message in the modal.
 
