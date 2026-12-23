@@ -12,6 +12,8 @@ interface RuleLockFieldsProps {
   resourceType: RecycleBinResourceType;
   unlockDelayDays: string;
   onUnlockDelayDaysChange: (days: string) => void;
+  /** A rule that is unlocking keeps the delay it has. */
+  isUnlockDelayFixed?: boolean;
   isAcknowledged: boolean;
   onAcknowledgedChange: (isAcknowledged: boolean) => void;
   unlockDelayError?: string;
@@ -23,6 +25,7 @@ export function RuleLockFields({
   resourceType,
   unlockDelayDays,
   onUnlockDelayDaysChange,
+  isUnlockDelayFixed = false,
   isAcknowledged,
   onAcknowledgedChange,
   unlockDelayError,
@@ -42,6 +45,7 @@ export function RuleLockFields({
           controlId="unlock-delay-days"
           type="number"
           inputMode="numeric"
+          disabled={isUnlockDelayFixed}
           value={unlockDelayDays}
           onChange={({ detail }) => onUnlockDelayDaysChange(detail.value)}
         />

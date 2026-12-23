@@ -150,7 +150,7 @@ export function createTrustStoresService(clients: Pick<Ec2Context, 'elbv2' | 's3
     return toTrustStoreSummary(await findTrustStore(name));
   }
 
-  /** The fields of a CA bundle that was read and checked: the emulator can hang on a broken one. */
+  /** The fields of a CA bundle that was read and checked, so an error can name the broken block. */
   async function checkedBundleFields(input: PemObjectInput) {
     const { bucket, key } = parseS3Uri(input.s3Uri);
     const checkedVersion = await checkTruststore(

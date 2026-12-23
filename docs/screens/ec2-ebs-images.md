@@ -241,7 +241,7 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
 - **CreateVolume from a snapshot:** works for your own snapshots; the size must be at least the snapshot's. The snapshots of public AMIs answer `InvalidSnapshot.NotFound`, so only own snapshots are offered.
 - **CopyVolumes:** the copy is gp2 unless a type is sent, so Playground always sends one. The size must be at least the source's.
 - **AutoEnableIO** is stored and read back. The emulator never stops the I/O of a volume.
-- **Snapshot lock:** governance and compliance locks work, and DeleteSnapshot is refused while a lock lasts. DescribeLockedSnapshots with the ID of an unlocked snapshot answers `SnapshotLockNotFound` (Playground shows "Not locked").
+- **Snapshot lock:** governance and compliance locks work, and DeleteSnapshot is refused while a lock lasts (`SnapshotLocked`). A compliance lock without a cooling-off period, or after it, cannot be removed, shortened or changed to governance mode (`OperationNotPermitted`); only a longer duration is accepted. DescribeLockedSnapshots with the ID of an unlocked snapshot answers `SnapshotLockNotFound` (Playground shows "Not locked").
 - **Fast snapshot restore:** `enabled` after about a second. A zone that was turned off stays listed as `disabled`.
 - **Archiving:** ModifySnapshotTier and RestoreSnapshotTier finish in under a second. DescribeSnapshots has no RestoreExpiryTime; DescribeSnapshotTierStatus has it.
 - **RegisterImage** from a snapshot makes an `available` AMI, and the snapshot can't be deleted while the AMI exists. Whether instances start from it depends on what the snapshot holds.

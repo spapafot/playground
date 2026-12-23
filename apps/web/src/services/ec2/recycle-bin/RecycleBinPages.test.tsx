@@ -354,11 +354,44 @@ describe('Retention rule details', () => {
     // Assert
     expect(await screen.findByText('Unlocking')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Actions for the retention rule' }));
-    for (const name of ['Edit', 'Unlock', 'Delete']) {
+    for (const name of ['Edit', 'Delete']) {
       expect(
         screen.getByRole('menuitem', { name: new RegExp(`^${name} retention rule`) }),
       ).toHaveAttribute('aria-disabled', 'true');
     }
+  });
+
+  it('should lock an unlocking rule again with the delay it has', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let rule: RetentionRule = {
+      ...REGION_RULE,
+      lockState: 'pending_unlock',
+      unlockDelayDays: 14,
+      unlocksAt: '2027-01-05T10:00:00.000Z',
+    };
+    const fetchMock = mockApi({
+      [RULE_URL]: () => ({ body: { rule } }),
+      [`PUT ${RULE_URL}/lock`]: () => {
+        rule = { ...rule, lockState: 'locked', unlocksAt: null };
+        return { status: 204 };
+      },
+    });
+    renderApp(ec2Paths.retentionRule(RULE_ID));
+    await screen.findByText('Unlocking');
+    await openRuleAction(user, 'Lock retention rule');
+    const dialog = within(screen.getByRole('dialog', { name: 'Lock retention rule' }));
+    expect(dialog.getByRole('spinbutton', { name: /Unlock delay period/ })).toBeDisabled();
+    await user.click(dialog.getByRole('checkbox', { name: /I understand/ }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Lock' }));
+
+    // Assert
+    expect(await screen.findByText('Locked')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${RULE_URL}/lock`)).toEqual([
+      { unlockDelayDays: 14 },
+    ]);
   });
 
   it('should show the not-found state', async () => {

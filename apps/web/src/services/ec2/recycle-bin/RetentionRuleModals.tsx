@@ -57,6 +57,7 @@ export function LockRuleModal({ rule, onDismiss }: RuleModalProps) {
         resourceType={rule.resourceType}
         unlockDelayDays={days}
         onUnlockDelayDaysChange={setDays}
+        isUnlockDelayFixed={rule.lockState === 'pending_unlock'}
         isAcknowledged={isAcknowledged}
         onAcknowledgedChange={setIsAcknowledged}
         unlockDelayError={hasSubmitted ? delayError : undefined}

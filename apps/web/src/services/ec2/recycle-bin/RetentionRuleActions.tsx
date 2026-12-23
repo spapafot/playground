@@ -37,13 +37,10 @@ function menuItems(rule: RetentionRule): ButtonDropdownProps.Items {
   });
   return [
     { id: 'edit', text: 'Edit retention rule', ...guarded(lockedReason(rule)) },
-    rule.lockState === 'unlocked'
-      ? { id: 'lock', text: 'Lock retention rule', ...guarded(lockDisabledReason(rule)) }
-      : {
-          id: 'unlock',
-          text: 'Unlock retention rule',
-          ...guarded(rule.lockState === 'pending_unlock' ? UNLOCKING_REASON : undefined),
-        },
+    // A rule that is unlocking can be locked again, which ends the unlock
+    rule.lockState === 'locked'
+      ? { id: 'unlock', text: 'Unlock retention rule' }
+      : { id: 'lock', text: 'Lock retention rule', ...guarded(lockDisabledReason(rule)) },
     { id: 'tags', text: 'Manage tags' },
     { id: 'delete', text: 'Delete retention rule', ...guarded(lockedReason(rule)) },
   ];

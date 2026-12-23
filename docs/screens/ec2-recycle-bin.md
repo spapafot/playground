@@ -14,7 +14,7 @@ The Recycle Bin of deleted snapshots, AMIs and volumes, with its retention rules
 - **Resources**: single selection, "Find resources", the select "Resource type" (EBS snapshots, EBS-backed AMIs, EBS volumes), refresh and "Recover". Columns: Resource ID; Volume ID and Description (snapshots), AMI name and Description (AMIs), Size (volumes); Entered Recycle Bin; Deleted permanently. Empty: "No snapshots in the Recycle Bin", "Deleted snapshots are kept here when a retention rule applies to them." (with the type's own word).
 - "Recover" opens the modal "Recover snapshot" (AMI, volume): "Recover `<id>`? It goes back to your snapshots with the tags it had." Flash "Successfully recovered `<id>`."
 - **Retention rules**: single selection, "Find retention rules", refresh, "Actions", primary "Create retention rule". Columns: Retention rule ID (link), Name, Resource type, Applies to ("All AMIs", "All AMIs but those with 2 tags", "EBS snapshots with 1 tag"), Retention period, Lock state (Unlocked, Locked, Unlocking), Status (Pending, Available). Empty: "No retention rules", "Without a retention rule, a deleted resource is gone at once."
-- Actions, here and on the rule's page: "Edit retention rule", "Lock retention rule" or "Unlock retention rule", "Manage tags", "Delete retention rule" (typed "delete"). A locked or unlocking rule has Edit and Delete off, with the reason. Lock is off for a rule with tags to match or exclusion tags.
+- Actions, here and on the rule's page: "Edit retention rule", "Lock retention rule" or "Unlock retention rule", "Manage tags", "Delete retention rule" (typed "delete"). A locked or unlocking rule has Edit and Delete off, with the reason. Lock is off for a rule with tags to match or exclusion tags. A rule that is unlocking shows "Lock retention rule" again, with its unlock delay fixed: locking it ends the unlock.
 
 ## Create and edit retention rule (`/ec2/recycle-bin/rules/create`, `/ec2/recycle-bin/rules/:ruleId/edit`)
 
@@ -43,3 +43,5 @@ The Recycle Bin of deleted snapshots, AMIs and volumes, with its retention rules
 - A volume in the bin cannot be described or deleted, and its tags are back after it is recovered. Deleting the rule leaves the resources in the bin until their date.
 - UpdateRule turns a rule for tags into one for all resources and back. It ignores another resource type without an error.
 - A lock is refused for a rule with tags to match (`ConflictException`) or exclusion tags (`ValidationException`).
+- **The lock is enforced.** UpdateRule and DeleteRule of a locked rule answer `ConflictException`, also during the unlock delay. TagResource still works, so the tags of a locked rule can change, its name too.
+- UnlockRule starts the delay and reports its end. LockRule works again in that time, but only with the same delay, and clears the end. Another delay answers `ConflictException`.
