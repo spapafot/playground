@@ -28,8 +28,12 @@ const nameParam = z.object({ name: loadBalancerNameSchema });
 
 const healthCheckSchema = z
   .object({
-    protocol: z.enum(['HTTP', 'HTTPS', 'TCP']),
-    port: z.union([z.literal(TRAFFIC_PORT), z.string().regex(/^\d{1,5}$/, 'Expected a port')]),
+    /** Only Lambda target groups can turn their health checks off. */
+    enabled: z.boolean().optional(),
+    protocol: z.enum(['HTTP', 'HTTPS', 'TCP']).optional(),
+    port: z
+      .union([z.literal(TRAFFIC_PORT), z.string().regex(/^\d{1,5}$/, 'Expected a port')])
+      .optional(),
     path: z.string().startsWith('/', 'The path must start with /').max(MAX_PATH_LENGTH).optional(),
     healthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
     unhealthyThreshold: z.number().int().min(MIN_THRESHOLD).max(MAX_THRESHOLD),
@@ -61,6 +65,8 @@ const createTargetGroupSchema = z
       .regex(/^vpc-[0-9a-f]+$/, 'Expected a VPC ID')
       .optional(),
     healthCheck: healthCheckSchema.optional(),
+    /** The port of the target control agent: turns the target optimizer on. */
+    targetControlPort: portSchema.optional(),
     tags: tagsSchema.default([]),
     targets: z.array(targetSchema).max(MAX_TARGETS).default([]),
   })

@@ -5,7 +5,9 @@ import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { SNSClient } from '@aws-sdk/client-sns';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { Hono } from 'hono';
 
 /**
@@ -27,6 +29,10 @@ export interface Ec2Context {
   acm: () => ACMClient;
   /** For the topics of Auto Scaling notifications. */
   sns: () => SNSClient;
+  /** For the permission a function needs before a target group can invoke it. */
+  lambda: () => LambdaClient;
+  /** For the web ACL that protects an Application Load Balancer. */
+  wafv2: () => WAFV2Client;
   /** The address the API listens on; in a container it is not a loopback one. */
   apiHost: string;
 }

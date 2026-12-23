@@ -1,4 +1,5 @@
 import Button from '@cloudscape-design/components/button';
+import Checkbox from '@cloudscape-design/components/checkbox';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
@@ -17,9 +18,20 @@ const MAX_TIMEOUT = 120;
 const MIN_INTERVAL = 5;
 const MAX_INTERVAL = 300;
 const MAX_PATH_LENGTH = 1024;
+const HTTP_PROTOCOLS = ['HTTP', 'HTTPS'];
+
+/** What decides the health check settings a target group can have. */
+export interface HealthCheckTarget {
+  targetType: string | null;
+  /** The protocol of the target group; a Lambda group has none. */
+  protocol: string | null;
+}
 
 export interface HealthCheckDraft {
-  protocol: string;
+  /** Only a Lambda target group can turn its health checks off. */
+  enabled: boolean;
+  /** null for a Lambda target group, which is checked by invoking the function. */
+  protocol: string | null;
   path: string;
   portMode: 'traffic-port' | 'override';
   port: string;
@@ -32,35 +44,47 @@ export interface HealthCheckDraft {
 
 export type HealthCheckErrors = Partial<Record<keyof HealthCheckDraft, string>>;
 
-function isHttp(protocol: string): boolean {
-  return protocol === 'HTTP' || protocol === 'HTTPS';
+function isHttp(protocol: string | null): boolean {
+  return protocol !== null && HTTP_PROTOCOLS.includes(protocol);
 }
 
-/** The health check protocols for a target group protocol. */
-export function healthCheckProtocols(targetGroupProtocol: string): readonly string[] {
-  return isHttp(targetGroupProtocol) ? ['HTTP', 'HTTPS'] : ['TCP', 'HTTP', 'HTTPS'];
+/** HTTP checks and the check of a function ask for a path and compare the status code. */
+function hasPath(draft: HealthCheckDraft): boolean {
+  return draft.protocol === null || isHttp(draft.protocol);
 }
 
-/** The console's defaults: the captured HTTP values, and the emulator's for TCP-style groups. */
-export function defaultHealthCheck(targetGroupProtocol: string): HealthCheckDraft {
-  const http = isHttp(targetGroupProtocol);
-  return {
-    protocol: http ? targetGroupProtocol : 'TCP',
+/** The health check protocols a target group offers. A load balancer is only checked by HTTP. */
+export function healthCheckProtocols(target: HealthCheckTarget): readonly string[] {
+  const isHttpOnly = target.targetType === 'alb' || isHttp(target.protocol);
+  return isHttpOnly ? HTTP_PROTOCOLS : ['TCP', ...HTTP_PROTOCOLS];
+}
+
+/** The console's defaults: the captured HTTP values, and the emulator's for the other groups. */
+export function defaultHealthCheck(target: HealthCheckTarget): HealthCheckDraft {
+  const defaults = {
+    enabled: true,
     path: '/',
     portMode: TRAFFIC_PORT,
     port: '',
     healthyThreshold: '5',
     unhealthyThreshold: '2',
-    timeout: http ? '5' : '10',
     interval: '30',
     successCodes: '200',
-  };
+  } as const;
+  if (target.targetType === 'lambda') {
+    return { ...defaults, enabled: false, protocol: null, timeout: '30', interval: '35' };
+  }
+  if (target.targetType === 'alb') return { ...defaults, protocol: 'HTTP', timeout: '6' };
+  return isHttp(target.protocol)
+    ? { ...defaults, protocol: target.protocol, timeout: '5' }
+    : { ...defaults, protocol: 'TCP', timeout: '10' };
 }
 
 export function toHealthCheckDraft(healthCheck: TargetGroupHealthCheck): HealthCheckDraft {
   const override = healthCheck.port !== null && healthCheck.port !== TRAFFIC_PORT;
   return {
-    protocol: healthCheck.protocol ?? 'TCP',
+    enabled: healthCheck.enabled,
+    protocol: healthCheck.protocol,
     path: healthCheck.path ?? '/',
     portMode: override ? 'override' : TRAFFIC_PORT,
     port: override ? (healthCheck.port ?? '') : '',
@@ -73,16 +97,19 @@ export function toHealthCheckDraft(healthCheck: TargetGroupHealthCheck): HealthC
 }
 
 export function toHealthCheckInput(draft: HealthCheckDraft): HealthCheckInput {
-  const http = isHttp(draft.protocol);
-  return {
-    protocol: draft.protocol,
-    port: draft.portMode === TRAFFIC_PORT ? TRAFFIC_PORT : draft.port,
-    path: http ? draft.path.trim() : undefined,
+  const thresholds = {
+    path: hasPath(draft) ? draft.path.trim() : undefined,
     healthyThreshold: Number(draft.healthyThreshold),
     unhealthyThreshold: Number(draft.unhealthyThreshold),
     timeout: Number(draft.timeout),
     interval: Number(draft.interval),
-    successCodes: http ? draft.successCodes.trim() : undefined,
+    successCodes: hasPath(draft) ? draft.successCodes.trim() : undefined,
+  };
+  if (draft.protocol === null) return { ...thresholds, enabled: draft.enabled };
+  return {
+    ...thresholds,
+    protocol: draft.protocol,
+    port: draft.portMode === TRAFFIC_PORT ? TRAFFIC_PORT : draft.port,
   };
 }
 
@@ -93,7 +120,7 @@ function wholeNumberIn(text: string, min: number, max: number): boolean {
 
 export function validateHealthCheck(draft: HealthCheckDraft): HealthCheckErrors {
   const errors: HealthCheckErrors = {};
-  if (isHttp(draft.protocol)) {
+  if (hasPath(draft)) {
     const path = draft.path.trim();
     if (!path.startsWith('/') || path.length > MAX_PATH_LENGTH) {
       errors.path = 'The path must start with / and have up to 1024 characters.';
@@ -123,23 +150,19 @@ export function validateHealthCheck(draft: HealthCheckDraft): HealthCheckErrors 
 }
 
 interface HealthCheckFieldsProps {
-  /** The target group's protocol, which decides the health check protocols offered. */
-  targetGroupProtocol: string;
+  target: HealthCheckTarget;
   value: HealthCheckDraft;
   onChange: (value: HealthCheckDraft) => void;
   errors: HealthCheckErrors;
 }
 
 /** The "Health checks" fields of Create target group and of "Edit health check settings". */
-export function HealthCheckFields({
-  targetGroupProtocol,
-  value,
-  onChange,
-  errors,
-}: HealthCheckFieldsProps) {
+export function HealthCheckFields({ target, value, onChange, errors }: HealthCheckFieldsProps) {
   const update = (changes: Partial<HealthCheckDraft>) => onChange({ ...value, ...changes });
-  const defaults = defaultHealthCheck(targetGroupProtocol);
-  const isDefault = JSON.stringify(value) === JSON.stringify(defaults);
+  const defaults = defaultHealthCheck(target);
+  const resetValue = { ...defaults, enabled: value.enabled };
+  const isDefault = JSON.stringify(value) === JSON.stringify(resetValue);
+  const isLambda = value.protocol === null;
   const advancedErrors = Boolean(
     errors.port ||
     errors.healthyThreshold ||
@@ -148,22 +171,37 @@ export function HealthCheckFields({
     errors.interval ||
     errors.successCodes,
   );
+  // Turning the checks off hides the fields, so it must not leave an invalid value in them
+  const enabledField = isLambda && (
+    <Checkbox
+      checked={value.enabled}
+      description="Every health check invokes the function."
+      onChange={({ detail }) => onChange(detail.checked ? { ...value, enabled: true } : defaults)}
+    >
+      Enable health checks
+    </Checkbox>
+  );
+  if (!value.enabled) return enabledField;
+
   return (
     <SpaceBetween size="l">
-      <FormField label="Health check protocol" controlId="health-check-protocol">
-        <Select
-          controlId="health-check-protocol"
-          options={healthCheckProtocols(targetGroupProtocol).map((protocol) => ({
-            value: protocol,
-            label: protocol,
-          }))}
-          selectedOption={{ value: value.protocol, label: value.protocol }}
-          onChange={({ detail }) =>
-            update({ protocol: detail.selectedOption.value ?? value.protocol })
-          }
-        />
-      </FormField>
-      {isHttp(value.protocol) && (
+      {enabledField}
+      {!isLambda && (
+        <FormField label="Health check protocol" controlId="health-check-protocol">
+          <Select
+            controlId="health-check-protocol"
+            options={healthCheckProtocols(target).map((protocol) => ({
+              value: protocol,
+              label: protocol,
+            }))}
+            selectedOption={{ value: value.protocol ?? '', label: value.protocol ?? '' }}
+            onChange={({ detail }) =>
+              update({ protocol: detail.selectedOption.value ?? value.protocol })
+            }
+          />
+        </FormField>
+      )}
+      {hasPath(value) && (
         <FormField
           label="Health check path"
           controlId="health-check-path"
@@ -182,40 +220,42 @@ export function HealthCheckFields({
         headerText="Advanced health check settings"
         defaultExpanded={advancedErrors}
         headerActions={
-          <Button formAction="none" disabled={isDefault} onClick={() => onChange(defaults)}>
+          <Button formAction="none" disabled={isDefault} onClick={() => onChange(resetValue)}>
             Restore defaults
           </Button>
         }
       >
         <SpaceBetween size="l">
-          <FormField
-            label="Health check port"
-            description="The port the load balancer uses when performing health checks on targets. By default, the health check port is the same as the target group's traffic port. However, you can specify a different port as an override."
-            errorText={errors.port}
-          >
-            <SpaceBetween size="xs">
-              <RadioGroup
-                ariaLabel="Health check port"
-                value={value.portMode}
-                onChange={({ detail }) =>
-                  update({ portMode: detail.value as HealthCheckDraft['portMode'] })
-                }
-                items={[
-                  { value: TRAFFIC_PORT, label: 'Traffic port' },
-                  { value: 'override', label: 'Override' },
-                ]}
-              />
-              {value.portMode === 'override' && (
-                <Input
-                  ariaLabel="Health check override port"
-                  type="number"
-                  inputMode="numeric"
-                  value={value.port}
-                  onChange={({ detail }) => update({ port: detail.value })}
+          {!isLambda && (
+            <FormField
+              label="Health check port"
+              description="The port the load balancer uses when performing health checks on targets. By default, the health check port is the same as the target group's traffic port. However, you can specify a different port as an override."
+              errorText={errors.port}
+            >
+              <SpaceBetween size="xs">
+                <RadioGroup
+                  ariaLabel="Health check port"
+                  value={value.portMode}
+                  onChange={({ detail }) =>
+                    update({ portMode: detail.value as HealthCheckDraft['portMode'] })
+                  }
+                  items={[
+                    { value: TRAFFIC_PORT, label: 'Traffic port' },
+                    { value: 'override', label: 'Override' },
+                  ]}
                 />
-              )}
-            </SpaceBetween>
-          </FormField>
+                {value.portMode === 'override' && (
+                  <Input
+                    ariaLabel="Health check override port"
+                    type="number"
+                    inputMode="numeric"
+                    value={value.port}
+                    onChange={({ detail }) => update({ port: detail.value })}
+                  />
+                )}
+              </SpaceBetween>
+            </FormField>
+          )}
           <FormField
             label="Healthy threshold"
             controlId="health-check-healthy-threshold"
@@ -276,7 +316,7 @@ export function HealthCheckFields({
               onChange={({ detail }) => update({ interval: detail.value })}
             />
           </FormField>
-          {isHttp(value.protocol) && (
+          {hasPath(value) && (
             <FormField
               label="Success codes"
               controlId="health-check-success-codes"

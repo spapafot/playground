@@ -213,6 +213,7 @@ export function createTargetGroup(overrides: Partial<TargetGroupSummary> = {}): 
     protocolVersion: 'HTTP1',
     ipAddressType: 'ipv4',
     vpcId: VPC_ID,
+    targetControlPort: null,
     loadBalancers: [],
     healthCheck: {
       enabled: true,

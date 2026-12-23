@@ -25,6 +25,13 @@ import {
   toHealthCheckInput,
   validateHealthCheck,
 } from './HealthCheckFields';
+import {
+  isSingleTargetType,
+  SingleTargetField,
+  type SingleTargetType,
+  toSingleTarget,
+  validateSingleTarget,
+} from './SingleTargetField';
 import { targetGroupAttributes } from './target-group-format';
 import type { TargetGroupSummary, TargetInput } from './target-group-types';
 import { targetGroupsApi } from './target-groups-api';
@@ -111,7 +118,7 @@ export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModa
       }}
     >
       <HealthCheckFields
-        targetGroupProtocol={targetGroup.protocol ?? 'TCP'}
+        target={targetGroup}
         value={draft}
         onChange={setDraft}
         errors={hasSubmitted ? errors : {}}
@@ -151,12 +158,71 @@ export function TargetGroupTagsModal({ targetGroup, onDismiss }: TargetGroupModa
   return <ElbTagsModal tags={tags.data} onSave={save.mutateAsync} onDismiss={onDismiss} />;
 }
 
+/** Registers the one target of a Lambda or Application Load Balancer target group. */
+function RegisterSingleTargetModal({
+  targetGroup,
+  targetType,
+  onDismiss,
+}: TargetGroupModalProps & { targetType: SingleTargetType }) {
+  const { notify } = useNotifications();
+  const reportError = useReportError();
+  const [targetId, setTargetId] = useState('');
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const errorText = validateSingleTarget(targetType, targetId);
+  const register = useLoadBalancingMutation(() =>
+    targetGroupsApi.registerTargets(targetGroup.name, [
+      toSingleTarget(targetType, targetId, targetGroup.port),
+    ]),
+  );
+  return (
+    <FormModal
+      header="Register target"
+      saveLabel="Register target"
+      saving={register.isPending}
+      onDismiss={onDismiss}
+      onSave={() => {
+        setHasSubmitted(true);
+        if (errorText) return;
+        register.mutate(undefined, {
+          onSuccess: () => {
+            notify({ type: 'success', content: 'Successfully registered the target.' });
+            onDismiss();
+          },
+          onError: (error) => reportError(error, 'Failed to register the target'),
+        });
+      }}
+    >
+      <SingleTargetField
+        targetType={targetType}
+        vpcId={targetGroup.vpcId}
+        port={targetGroup.port}
+        value={targetId}
+        onChange={setTargetId}
+        errorText={hasSubmitted ? errorText : undefined}
+      />
+    </FormModal>
+  );
+}
+
+interface RegisterTargetsModalProps extends TargetGroupModalProps {
+  registeredIds: readonly string[];
+}
+
+export function RegisterTargetsModal(props: RegisterTargetsModalProps) {
+  const { targetType } = props.targetGroup;
+  return isSingleTargetType(targetType) ? (
+    <RegisterSingleTargetModal {...props} targetType={targetType} />
+  ) : (
+    <RegisterPendingTargetsModal {...props} />
+  );
+}
+
 /** Register targets of an instance or IP target group. */
-export function RegisterTargetsModal({
+function RegisterPendingTargetsModal({
   targetGroup,
   registeredIds,
   onDismiss,
-}: TargetGroupModalProps & { registeredIds: readonly string[] }) {
+}: RegisterTargetsModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [port, setPort] = useState(String(targetGroup.port ?? ''));
@@ -262,8 +328,7 @@ export function useTargetGroupActions(
     {
       id: 'edit-health-check',
       text: 'Edit health check settings',
-      // Lambda target groups have health checks turned off on the emulator
-      disabled: !targetGroup || targetGroup.targetType === 'lambda',
+      disabled: !targetGroup,
     },
     { id: 'edit-attributes', text: 'Edit target group attributes', disabled: !targetGroup },
     { id: 'manage-tags', text: 'Manage tags', disabled: !targetGroup },

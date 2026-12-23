@@ -15,6 +15,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { VpcLink } from '../../vpc/components/network-links';
+import { lambdaPaths } from '../../lambda/lambda-paths';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { ElbTagsTab } from '../load-balancers/ElbTags';
@@ -24,10 +25,10 @@ import {
   useLoadBalancingMutation,
 } from '../load-balancers/load-balancers-queries';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
+import { isSingleTargetType } from './SingleTargetField';
 import {
   HEALTH_STATE_ORDER,
   healthStateLabel,
-  isHttpTargetGroup,
   protocolPort,
   TARGET_TYPE_LABELS,
   targetGroupAttributes,
@@ -44,6 +45,7 @@ import {
 
 const DETAIL_COLUMNS = 4;
 const COUNT_COLUMNS = 4;
+const FUNCTION_NAME_SEGMENT = 6;
 
 interface TargetGroupTabProps {
   targetGroup: TargetGroupSummary;
@@ -68,6 +70,9 @@ export function TargetGroupDetails({ targetGroup }: TargetGroupTabProps) {
           { label: 'Protocol version', value: formatValue(targetGroup.protocolVersion) },
           { label: 'VPC', value: <VpcLink vpcId={targetGroup.vpcId} /> },
           { label: 'IP address type', value: formatValue(targetGroup.ipAddressType) },
+          ...(targetGroup.targetControlPort === null
+            ? []
+            : [{ label: 'Target control port', value: targetGroup.targetControlPort }]),
           {
             label: 'Load balancer',
             value:
@@ -101,6 +106,30 @@ export function TargetGroupDetails({ targetGroup }: TargetGroupTabProps) {
   );
 }
 
+const TARGET_COLUMN_HEADERS: Readonly<Record<string, string>> = {
+  instance: 'Instance ID',
+  ip: 'IP address',
+  lambda: 'Lambda function',
+  alb: 'Application Load Balancer',
+};
+
+/** The page of a target in Playground; an IP address has none. */
+function TargetLink({ targetType, id }: { targetType: string | null; id: string }) {
+  if (targetType === 'instance') return <RouterLink href={ec2Paths.instance(id)}>{id}</RouterLink>;
+  if (targetType === 'alb') {
+    // loadbalancer/app/<name>/<id>
+    const name = id.split('/').at(-2) ?? id;
+    return <RouterLink href={ec2Paths.loadBalancer(name)}>{name}</RouterLink>;
+  }
+  if (targetType === 'lambda') {
+    // arn:aws:lambda:<region>:<account>:function:<name>[:<version or alias>]
+    const [name = id, qualifier] = id.split(':').slice(FUNCTION_NAME_SEGMENT);
+    const label = qualifier ? `${name}:${qualifier}` : name;
+    return <RouterLink href={lambdaPaths.function(name)}>{label}</RouterLink>;
+  }
+  return <>{id}</>;
+}
+
 function TargetsTab({ targetGroup }: TargetGroupTabProps) {
   const targets = useTargets(targetGroup.name);
   const instances = useInstanceOptions();
@@ -115,7 +144,8 @@ function TargetsTab({ targetGroup }: TargetGroupTabProps) {
     ),
   );
   const isInstanceGroup = targetGroup.targetType === 'instance';
-  const canRegister = isInstanceGroup || targetGroup.targetType === 'ip';
+  // A Lambda or load balancer group holds one target
+  const isFull = isSingleTargetType(targetGroup.targetType) && (targets.data?.length ?? 0) > 0;
   const nameOf = (id: string) =>
     instances.data?.find((instance) => instance.instanceId === id)?.name ?? null;
   const zoneOf = (target: RegisteredTarget) =>
@@ -167,9 +197,17 @@ function TargetsTab({ targetGroup }: TargetGroupTabProps) {
                 >
                   Deregister
                 </Button>
-                {canRegister && (
-                  <Button onClick={() => setRegistering(true)}>Register targets</Button>
-                )}
+                <Button
+                  disabled={isFull}
+                  disabledReason={
+                    isFull
+                      ? 'A target group of this type has one target. Deregister it first.'
+                      : undefined
+                  }
+                  onClick={() => setRegistering(true)}
+                >
+                  Register targets
+                </Button>
               </SpaceBetween>
             }
           >
@@ -187,13 +225,8 @@ function TargetsTab({ targetGroup }: TargetGroupTabProps) {
         columnDefinitions={[
           {
             id: 'id',
-            header: isInstanceGroup ? 'Instance ID' : 'Target',
-            cell: (target) =>
-              isInstanceGroup ? (
-                <RouterLink href={ec2Paths.instance(target.id)}>{target.id}</RouterLink>
-              ) : (
-                target.id
-              ),
+            header: TARGET_COLUMN_HEADERS[targetGroup.targetType ?? ''] ?? 'Target',
+            cell: (target) => <TargetLink targetType={targetGroup.targetType} id={target.id} />,
             isRowHeader: true,
           },
           ...(isInstanceGroup
@@ -238,10 +271,7 @@ function HealthChecksTab({ targetGroup }: TargetGroupTabProps) {
   return (
     <Container
       header={
-        <Header
-          variant="h2"
-          actions={!isLambda && <Button onClick={() => setEditing(true)}>Edit</Button>}
-        >
+        <Header variant="h2" actions={<Button onClick={() => setEditing(true)}>Edit</Button>}>
           Health check settings
         </Header>
       }
@@ -250,18 +280,24 @@ function HealthChecksTab({ targetGroup }: TargetGroupTabProps) {
         columns={DETAIL_COLUMNS}
         items={[
           { label: 'Health checks', value: healthCheck.enabled ? 'Enabled' : 'Disabled' },
-          { label: 'Protocol', value: formatValue(healthCheck.protocol) },
+          ...(isLambda
+            ? []
+            : [
+                { label: 'Protocol', value: formatValue(healthCheck.protocol) },
+                {
+                  label: 'Port',
+                  value:
+                    healthCheck.port === 'traffic-port'
+                      ? 'Traffic port'
+                      : formatValue(healthCheck.port),
+                },
+              ]),
           { label: 'Path', value: formatValue(healthCheck.path) },
-          {
-            label: 'Port',
-            value:
-              healthCheck.port === 'traffic-port' ? 'Traffic port' : formatValue(healthCheck.port),
-          },
           { label: 'Healthy threshold', value: formatValue(healthCheck.healthyThreshold) },
           { label: 'Unhealthy threshold', value: formatValue(healthCheck.unhealthyThreshold) },
           { label: 'Timeout', value: seconds(healthCheck.timeout) },
           { label: 'Interval', value: seconds(healthCheck.interval) },
-          ...(isHttpTargetGroup(targetGroup)
+          ...(healthCheck.successCodes !== null
             ? [{ label: 'Success codes', value: formatValue(healthCheck.successCodes) }]
             : []),
         ]}
