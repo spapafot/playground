@@ -244,6 +244,7 @@ describe('workload-form-model', () => {
       // Act and Assert
       expect(taskDefinitionValue({ family: 'web', revision: 2 })).toBe('web:2');
       expect(taskDefinitionValue({ family: 'web', revision: null })).toBeNull();
+      expect(taskDefinitionValue({ family: 'web', revision: 'latest' })).toBe('web');
     });
   });
 });

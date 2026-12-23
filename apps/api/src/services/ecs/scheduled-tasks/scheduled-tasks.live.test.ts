@@ -68,8 +68,9 @@ describeLive('ECS scheduled tasks (live)', () => {
   it(
     'should run the tasks on schedule until the rule is turned off',
     async () => {
-      // Act
-      await sendOk(listPath, 'POST', await body());
+      // Act: without a revision, so the rule runs the latest one
+      const [family] = taskDefinition.split(':');
+      await sendOk(listPath, 'POST', await body({ taskDefinition: family }));
       const tasks = await waitUntil(
         async () =>
           (await sendOk<{ tasks: Task[] }>(`${fixture.clusterPath}/tasks?desiredStatus=ANY`)).tasks,
@@ -81,7 +82,13 @@ describeLive('ECS scheduled tasks (live)', () => {
       // Assert
       expect(tasks[0]?.startedBy).toBe(`events-rule/${ruleName}`);
       expect(await listScheduledTasks()).toMatchObject([
-        { ruleName, state: 'DISABLED', scheduleExpression: 'rate(1 minute)', taskCount: 1 },
+        {
+          ruleName,
+          state: 'DISABLED',
+          scheduleExpression: 'rate(1 minute)',
+          taskDefinition: family,
+          taskCount: 1,
+        },
       ]);
     },
     TEST_TIMEOUT_MS,

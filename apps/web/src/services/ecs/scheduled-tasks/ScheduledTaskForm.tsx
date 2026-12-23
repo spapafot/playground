@@ -20,9 +20,11 @@ import { NetworkingSection, TaskDefinitionFields } from '../clusters/WorkloadSec
 import { ConsoleRoleField } from '../ConsoleRoleField';
 import { launchVolumeName, scheduleVolumeWarning } from '../launch-volume/launch-volume-model';
 import {
+  ALWAYS_LATEST,
   parseTaskDefinitionParam,
   taskDefinitionValue,
   type NetworkValues,
+  type TaskDefinitionChoice,
 } from '../clusters/workload-form-model';
 import {
   TaskOverridesSection,
@@ -66,6 +68,12 @@ interface OverrideState {
   drafts: ContainerOverrideDraft[];
 }
 
+/** A saved schedule without a revision runs the latest one, unlike a link, which leaves it open. */
+function toSavedChoice(taskDefinition: string): TaskDefinitionChoice {
+  const { family, revision } = parseTaskDefinitionParam(taskDefinition);
+  return { family, revision: revision ?? ALWAYS_LATEST };
+}
+
 /** Create and edit a scheduled task, built without a capture. */
 export function ScheduledTaskForm({
   cluster,
@@ -80,7 +88,7 @@ export function ScheduledTaskForm({
 }: ScheduledTaskFormProps) {
   const [values, setValues] = useState<ScheduleValues>(() => toScheduleValues(scheduledTask));
   const workload = useWorkloadForm(cluster, {
-    choice: scheduledTask && parseTaskDefinitionParam(scheduledTask.taskDefinition),
+    choice: scheduledTask && toSavedChoice(scheduledTask.taskDefinition),
     network: initialNetwork,
   });
   const [overrideState, setOverrideState] = useState<OverrideState | null>(null);
@@ -228,6 +236,7 @@ export function ScheduledTaskForm({
                 choice={workload.choice}
                 onChange={workload.setChoice}
                 familyError={workloadErrors.family}
+                canFollowLatest
               />
               {volumeName !== null && (
                 <Alert type="warning">{scheduleVolumeWarning(volumeName)}</Alert>

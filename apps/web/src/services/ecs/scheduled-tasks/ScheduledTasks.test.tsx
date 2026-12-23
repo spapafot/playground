@@ -103,6 +103,21 @@ describe('ScheduledTasksTab', () => {
     );
   });
 
+  it('should say that a schedule without a revision follows the latest one', async () => {
+    // Arrange
+    mockApi(routes([scheduledTask({ taskDefinition: 'web' })]));
+
+    // Act
+    renderApp(TAB_PATH);
+
+    // Assert
+    const row = await screen.findByRole('row', { name: /nightly/ });
+    expect(within(row).getByRole('link', { name: 'web (always the latest)' })).toHaveAttribute(
+      'href',
+      '/ecs/task-definitions/web',
+    );
+  });
+
   it('should turn the selected schedule off', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -185,6 +200,30 @@ describe('CreateScheduledTaskPage', () => {
       'aria-selected',
       'true',
     );
+  });
+
+  it('should let the schedule follow the latest revision', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      routes([scheduledTask()], {
+        [`POST ${LIST_API_PATH}`]: { status: 201, body: { scheduledTask: scheduledTask() } },
+      }),
+    );
+    renderApp(createPath);
+    await waitForNetworking();
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: 'Scheduled rule name' }), 'nightly');
+    await user.click(screen.getByRole('button', { name: /^Task definition revision/ }));
+    await user.click(await screen.findByRole('option', { name: /Always the latest/ }));
+    await user.click(screen.getByRole('button', { name: 'Create scheduled task' }));
+
+    // Assert
+    expect(await screen.findByText('Scheduled task nightly was created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', LIST_API_PATH)).toMatchObject([
+      { taskDefinition: 'web', network: NETWORK },
+    ]);
   });
 
   it('should explain what is missing and send nothing', async () => {
@@ -289,6 +328,35 @@ describe('EditScheduledTaskPage', () => {
         containerOverrides: [{ name: 'web', command: ['sh', '-c', 'echo a,b'] }],
         roleArn: REPORTS_ROLE_ARN,
       },
+    ]);
+  });
+
+  it('should keep a task definition without a revision that was not touched', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saved = scheduledTask({
+      taskDefinition: 'web',
+      containerOverrides: [{ name: 'web', command: ['run'] }],
+    });
+    const fetchMock = mockApi(
+      routes([saved], {
+        [NIGHTLY_API_PATH]: { body: { scheduledTask: saved } },
+        [`PUT ${NIGHTLY_API_PATH}`]: { body: { scheduledTask: saved } },
+      }),
+    );
+    renderApp(editPath);
+    await waitForNetworking();
+
+    // Act
+    expect(screen.getByRole('button', { name: /^Task definition revision/ })).toHaveTextContent(
+      'Always the latest',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Scheduled task nightly was updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', NIGHTLY_API_PATH)).toMatchObject([
+      { taskDefinition: 'web', containerOverrides: [{ name: 'web', command: ['run'] }] },
     ]);
   });
 

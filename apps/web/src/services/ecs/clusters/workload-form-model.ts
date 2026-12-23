@@ -30,9 +30,13 @@ export interface NetworkValues {
   assignPublicIp: boolean;
 }
 
+/** Follows the newest revision at each run, where the form allows it. */
+export const ALWAYS_LATEST = 'latest';
+
 export interface TaskDefinitionChoice {
   family: string | null;
-  revision: number | null;
+  /** null until a revision is chosen. */
+  revision: number | typeof ALWAYS_LATEST | null;
 }
 
 export const LATEST_PLATFORM_VERSION = 'LATEST';
@@ -159,6 +163,8 @@ export function activeRevisions(revisions: readonly TaskDefinitionRevision[]): n
     .sort((first, second) => second - first);
 }
 
-export function taskDefinitionValue(choice: TaskDefinitionChoice): string | null {
-  return choice.family && choice.revision !== null ? `${choice.family}:${choice.revision}` : null;
+/** "family:revision", or the family alone for its latest revision; null while one is missing. */
+export function taskDefinitionValue({ family, revision }: TaskDefinitionChoice): string | null {
+  if (!family || revision === null) return null;
+  return revision === ALWAYS_LATEST ? family : `${family}:${revision}`;
 }

@@ -314,6 +314,77 @@ describe('ECS scheduled task routes', () => {
       ]);
     });
 
+    it('should keep the capacity provider strategy and what else the form does not show', async () => {
+      // Arrange
+      const kept = {
+        CapacityProviderStrategy: [{ capacityProvider: 'FARGATE_SPOT', weight: 1 }],
+        PlatformVersion: '1.4.0',
+        Group: 'reports',
+        EnableExecuteCommand: true,
+        PropagateTags: 'TASK_DEFINITION' as const,
+        Tags: [{ Key: 'team', Value: 'data' }],
+      };
+      mockRule([
+        {
+          ...CLUSTER_TARGET,
+          EcsParameters: {
+            TaskDefinitionArn: TASK_DEFINITION_ARN,
+            TaskCount: 1,
+            NetworkConfiguration: CLUSTER_TARGET.EcsParameters?.NetworkConfiguration,
+            ...kept,
+          },
+        },
+      ]);
+
+      // Act
+      const response = await callRoute(routes, RULE_PATH, 'PUT', UPDATE_BODY);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(putTargets()[0]?.EcsParameters).toMatchObject(kept);
+      expect(putTargets()[0]?.EcsParameters?.LaunchType).toBeUndefined();
+      expect(response.body).toMatchObject({ scheduledTask: { launchType: null } });
+    });
+
+    it('should follow the latest revision when the task definition has none', async () => {
+      // Arrange
+      const familyArn = `${ARN_PREFIX}:task-definition/report`;
+      mockRule([
+        {
+          ...CLUSTER_TARGET,
+          EcsParameters: { ...CLUSTER_TARGET.EcsParameters, TaskDefinitionArn: familyArn },
+        },
+      ]);
+
+      // Act
+      await callRoute(routes, RULE_PATH, 'PUT', { ...UPDATE_BODY, taskDefinition: 'report' });
+
+      // Assert
+      expect(putTargets()[0]?.EcsParameters?.TaskDefinitionArn).toBe(familyArn);
+    });
+
+    it('should put the rule and its targets back when the new target is refused', async () => {
+      // Arrange
+      mockRule([CLUSTER_TARGET], { Description: 'Before' });
+      eventsMock
+        .on(PutTargetsCommand)
+        .rejectsOnce(ecsError('ValidationException', 'Bad target.'))
+        .resolves({ FailedEntryCount: 0 });
+
+      // Act
+      const response = await callRoute(routes, RULE_PATH, 'PUT', UPDATE_BODY);
+
+      // Assert
+      expect(response).toMatchObject({ status: 400, body: { error: { message: 'Bad target.' } } });
+      expect(eventsMock.commandCalls(PutRuleCommand).at(-1)?.args[0].input).toMatchObject({
+        Description: 'Before',
+        ScheduleExpression: SCHEDULE,
+      });
+      expect(eventsMock.commandCalls(PutTargetsCommand).at(-1)?.args[0].input.Targets).toEqual([
+        CLUSTER_TARGET,
+      ]);
+    });
+
     it('should clear the input when the last override is removed', async () => {
       // Arrange
       mockRule([

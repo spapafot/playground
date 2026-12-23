@@ -27,6 +27,7 @@ import { readContainerOverrides, toOverrideInput } from './override-input.js';
 
 const FARGATE = 'FARGATE';
 const AWSVPC_NETWORK_MODE = 'awsvpc';
+const REVISION_SUFFIX = /:\d+$/;
 
 export interface ScheduledTask {
   ruleName: string;
@@ -37,7 +38,8 @@ export interface ScheduledTask {
   /** "family:revision", or a family when the rule follows its latest revision. */
   taskDefinition: string;
   taskCount: number;
-  launchType: string;
+  /** Null when a capacity provider strategy places the tasks. */
+  launchType: string | null;
   network: NetworkSettings | null;
   roleArn: string | null;
   containerOverrides: ContainerOverrideInput[];
@@ -58,6 +60,7 @@ export interface ScheduledTaskInput {
 }
 
 interface TaskDefinitionFacts {
+  /** Without a revision when the rule follows the latest one. */
   arn: string;
   containerNames: string[];
 }
@@ -154,7 +157,11 @@ async function checkTaskDefinition(
   if (unknown) {
     throw invalidParameter(`The task definition has no container named ${unknown.name}.`);
   }
-  return { arn: taskDefinition?.taskDefinitionArn ?? '', containerNames };
+  const revisionArn = taskDefinition?.taskDefinitionArn ?? '';
+  const arn = REVISION_SUFFIX.test(input.taskDefinition)
+    ? revisionArn
+    : revisionArn.replace(REVISION_SUFFIX, '');
+  return { arn, containerNames };
 }
 
 function toTarget(
@@ -176,7 +183,7 @@ function toTarget(
     ecsTask: {
       taskDefinitionArn: taskDefinition.arn,
       taskCount: input.taskCount,
-      launchType: current?.ecsTask?.launchType ?? FARGATE,
+      launchType: current?.ecsTask ? current.ecsTask.launchType : FARGATE,
       subnets: input.network?.subnets ?? [],
       securityGroups: input.network?.securityGroups ?? [],
       assignPublicIp: input.network?.assignPublicIp ?? false,

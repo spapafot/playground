@@ -10,7 +10,7 @@ export interface ScheduledTask {
   /** "family:revision", or a family when the rule follows its latest revision. */
   taskDefinition: string;
   taskCount: number;
-  launchType: string;
+  launchType: string | null;
   network: NetworkSettings | null;
   roleArn: string | null;
   containerOverrides: ContainerOverrideInput[];

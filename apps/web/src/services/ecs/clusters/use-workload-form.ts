@@ -2,9 +2,11 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { TASK_DEFINITION_SEARCH_PARAM } from '../ecs-paths';
-import { useCluster, useTaskDefinition } from './clusters-queries';
+import { useCluster, useTaskDefinition, useTaskDefinitionRevisions } from './clusters-queries';
 import type { ComputeInput, NetworkSettings, TaskDefinitionDetail } from './clusters-types';
 import {
+  activeRevisions,
+  ALWAYS_LATEST,
   DEFAULT_NETWORK,
   defaultCompute,
   hasComputeErrors,
@@ -70,7 +72,13 @@ export function useWorkloadForm(
   );
   const [network, setNetwork] = useState<NetworkValues>(initial.network ?? DEFAULT_NETWORK);
   const clusterDetail = useCluster(cluster);
-  const taskDefinition = useTaskDefinition(choice.family, choice.revision);
+  const followsLatest = choice.revision === ALWAYS_LATEST;
+  const revisions = useTaskDefinitionRevisions(followsLatest ? choice.family : null);
+  const latestRevision = activeRevisions(revisions.data ?? [])[0] ?? null;
+  const taskDefinition = useTaskDefinition(
+    choice.family,
+    choice.revision === ALWAYS_LATEST ? latestRevision : choice.revision,
+  );
 
   const compute =
     editedCompute ?? defaultCompute(clusterDetail.data?.defaultCapacityProviderStrategy ?? []);

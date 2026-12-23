@@ -11,6 +11,7 @@ import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { eventbridgePaths } from '../../eventbridge/eventbridge-paths';
+import { parseTaskDefinitionParam } from '../clusters/workload-form-model';
 import { ecsPaths } from '../ecs-paths';
 import {
   SCHEDULE_BUS_NAME,
@@ -19,6 +20,10 @@ import {
   useSetScheduledTaskState,
 } from './scheduled-tasks-queries';
 import type { ScheduledTask } from './scheduled-tasks-types';
+
+function hasRevision(taskDefinition: string): boolean {
+  return parseTaskDefinitionParam(taskDefinition).revision !== null;
+}
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<ScheduledTask>[] = [
   {
@@ -50,7 +55,9 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<ScheduledTask>[] = [
     id: 'taskDefinition',
     header: 'Task definition',
     cell: ({ taskDefinition }) => (
-      <RouterLink href={ecsPaths.taskDefinition(taskDefinition)}>{taskDefinition}</RouterLink>
+      <RouterLink href={ecsPaths.taskDefinition(taskDefinition)}>
+        {hasRevision(taskDefinition) ? taskDefinition : `${taskDefinition} (always the latest)`}
+      </RouterLink>
     ),
     sortingField: 'taskDefinition',
   },

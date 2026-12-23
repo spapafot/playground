@@ -42,9 +42,9 @@ What the cluster, service and task pages show or set up in other services: logs,
 - "Delete scheduled task" is the typed confirmation: "This deletes its EventBridge rule. Tasks that are running already keep running." and, for a rule with more targets, "Its <n> other targets go too."
 - The forms ("Create scheduled task", "Edit <rule name>" with "Save changes") have three containers and the "Task overrides - optional" section of Run task:
   - "Schedule": "Scheduled rule name" (up to 64 letters, numbers, periods, hyphens and underscores; read-only when editing; a taken name shows "A rule named <name> already exists on the default event bus."), "Scheduled rule description - optional" (512 characters), "Scheduled rule type" ("Run at fixed interval", "Cron expression" in UTC) with the rate and cron fields of EventBridge.
-  - "Target": "Task definition family", "Task definition revision", "Number of tasks" (1 to 10), "EventBridge IAM role for this target": `ecsEventsRole` (made with the policy `AmazonEC2ContainerServiceEventsRole` when the account has none) or another role that EventBridge can assume.
+  - "Target": "Task definition family", "Task definition revision" with "Always the latest" ("Each run uses the newest active revision at that time.") before the numbers, "Number of tasks" (1 to 10), "EventBridge IAM role for this target": `ecsEventsRole` (made with the policy `AmazonEC2ContainerServiceEventsRole` when the account has none) or another role that EventBridge can assume.
   - "Networking", as in Run task.
-- The tasks use the Fargate launch type. Editing keeps the rule's state, its tags, its other targets and what else its target sets; a rule with other targets says so at the top.
+- A new schedule uses the Fargate launch type. Editing keeps the rule's state, its tags, its other targets and what else its target sets, for example a capacity provider strategy or a platform version. A rule with other targets says so at the top. A schedule without a revision stays without one, and the tab shows it as "<family> (always the latest)". An edit that EventBridge refuses leaves the rule and its targets as they were.
 - A create that fails deletes the rule and the role it made.
 
 ## Service Connect (Create service, Update service)
@@ -145,6 +145,7 @@ What the cluster, service and task pages show or set up in other services: logs,
   - Deleting a service leaves its scalable target behind.
 - **Scheduled tasks:**
   - A rule with a cluster as its target runs its tasks on time. Their "Started by" is `events-rule/<rule name>`, and the container overrides come from the target's constant input (`{"containerOverrides": [...]}`).
+  - A task definition ARN without a revision runs the newest active revision.
   - `PutTargets` does not check the task definition or the subnets, and a run that ECS refuses shows nowhere, so Playground first checks that the task definition exists, has the overridden containers and gets a subnet when it needs one.
 - **Volumes configured at deployment:**
   - `RunTask` creates a real EBS volume for each task, attaches it before the containers start and deletes it when the task stops, unless `deleteOnTermination` is false. EC2 lists it with the tags `AmazonECSCreated` (the task) and `AmazonECSManaged`.
