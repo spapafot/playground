@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -18,7 +19,11 @@ import {
   useLaunchTemplateVersions,
   useTargetGroupOptions,
 } from './auto-scaling-groups-queries';
-import type { LaunchTemplateVersionSummary, TargetGroupOption } from './auto-scaling-groups-types';
+import type {
+  AutoScalingGroupSummary,
+  LaunchTemplateVersionSummary,
+  TargetGroupOption,
+} from './auto-scaling-groups-types';
 import { LaunchTemplateDetails } from './LaunchTemplateDetails';
 import { SecondsInput } from './TargetTrackingFields';
 
@@ -39,6 +44,17 @@ export function versionOptions(
       description: version.versionDescription ?? undefined,
     })),
   ];
+}
+
+/** Says what a new launch template does not change in a group with a mixed instances policy. */
+export function MixedInstancesNote({ group }: { group: AutoScalingGroupSummary }) {
+  if (!group.mixedInstancesPolicy) return null;
+  return (
+    <Alert type="info">
+      This group uses a mixed instances policy. Only the launch template in the policy changes. The
+      instance types, weights and purchase options stay as they are.
+    </Alert>
+  );
 }
 
 interface LaunchTemplateFieldsProps {

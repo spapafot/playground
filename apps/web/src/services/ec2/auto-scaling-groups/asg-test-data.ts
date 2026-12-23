@@ -67,6 +67,7 @@ export function group(overrides: Partial<AutoScalingGroupSummary> = {}): AutoSca
       launchTemplateName: TEMPLATE_NAME,
       version: '$Default',
     },
+    mixedInstancesPolicy: null,
     launchConfigurationName: null,
     minSize: 1,
     maxSize: 2,

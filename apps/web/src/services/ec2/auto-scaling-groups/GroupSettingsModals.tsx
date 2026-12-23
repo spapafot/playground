@@ -27,6 +27,7 @@ import {
   deselectLabel,
   HealthCheckFields,
   LaunchTemplateFields,
+  MixedInstancesNote,
   SubnetZonesField,
   TargetGroupsField,
 } from './GroupFields';
@@ -78,15 +79,18 @@ export function EditLaunchTemplateModal({ group, onDismiss }: GroupModalProps) {
       onSave={submit}
       onDismiss={onDismiss}
     >
-      <LaunchTemplateFields
-        launchTemplateId={launchTemplateId}
-        version={version}
-        errorText={isSubmitted && !launchTemplateId ? 'Choose a launch template.' : undefined}
-        onChange={(nextId, nextVersion) => {
-          setLaunchTemplateId(nextId);
-          setVersion(nextVersion);
-        }}
-      />
+      <SpaceBetween size="l">
+        <MixedInstancesNote group={group} />
+        <LaunchTemplateFields
+          launchTemplateId={launchTemplateId}
+          version={version}
+          errorText={isSubmitted && !launchTemplateId ? 'Choose a launch template.' : undefined}
+          onChange={(nextId, nextVersion) => {
+            setLaunchTemplateId(nextId);
+            setVersion(nextVersion);
+          }}
+        />
+      </SpaceBetween>
     </FormModal>
   );
 }

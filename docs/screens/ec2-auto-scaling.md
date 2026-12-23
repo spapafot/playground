@@ -22,7 +22,7 @@ Capture values that are account data (the Region, account and role names) are no
 - `Actions`: `Edit` (opens the Edit group size dialog), `Attach instances`, `Start instance refresh`, `Delete`. They need a selected group. The dialogs are described with the detail page.
 - PropertyFilter, placeholder `Search your Auto Scaling groups`; properties Name, Launch template/configuration, Status, Availability Zones. Pagination and Preferences (page size, wrap lines, column visibility).
 - Single selection. Columns: Name (link to the detail page), Launch template/configuration, Instances, Status, Desired capacity, Min, Max, Availability Zones, Creation time. All visible by default.
-  - Launch template/configuration: `<template name> | Version <Default, Latest or n>`, the name a link to the launch template; `-` for none.
+  - Launch template/configuration: `<template name> | Version <Default, Latest or n>`, the name a link to the launch template; `-` for none. A group with a mixed instances policy shows the template of the policy and `Mixed instances policy` below it (convention).
   - Instances: the number of instances the group lists.
   - Status: `Updating capacity...` (in progress) while an instance is Pending or Terminating or the group has fewer or more instances than its desired capacity (instances in Standby do not count); `Delete in progress` when the group reports it; otherwise `-`.
   - Availability Zones: `us-east-1a, us-east-1b`. Creation time: the detail date format (`Sun Nov 15 2026 10:00:00 GMT+0200 (...)`).
@@ -119,12 +119,12 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
 
 Every container has an `Edit` button (aria `Edit <container in lower case>`) that opens a dialog with `Cancel` / `Update`. Flash `Successfully updated Auto Scaling group <name>.`
 
-- `Edit launch template`: the launch template and version fields of wizard step 1.
+- `Edit launch template`: the launch template and version fields of wizard step 1. In a group with a mixed instances policy only the template of the policy changes, and the dialog says so: "This group uses a mixed instances policy. Only the launch template in the policy changes. The instance types, weights and purchase options stay as they are."
 - `Edit network`: `Availability Zones and subnets` of the group's VPC. `Edit load balancing`: `Existing load balancer target groups` of the same VPC. `Edit health checks`: the health check fields of wizard step 3.
 - `Edit advanced configurations`: `Termination policies` ("The policies apply in the order in which you choose them."; `Default`, `Allocation strategy`, `Oldest launch template`, `Oldest launch configuration`, `Closest to next instance hour`, `Newest instance`, `Oldest instance`), `Suspended processes` + Info ("A suspended process does not run until you remove it here."; the nine processes with what each does), `Maximum instance lifetime - optional` (days, 1 to 365, empty for none), `Default cooldown`, checkbox `Turn on the default instance warmup` with `Default instance warmup`, checkboxes `Turn on Capacity Rebalancing` and `Enable instance scale-in protection`, `Deletion protection` (`None`, `Prevent force deletion`, `Prevent all deletion`).
 
 - `Group details` with `Edit` (Edit group size): `Auto Scaling group name`, `Desired capacity`, `Minimum capacity`, `Maximum capacity`, `Status`, `Date created`, `Amazon Resource Name (ARN)` (copyable).
-- `Launch template`: `Launch template` (name link to the launch template, with its ID), `Version`, `Description`, `AMI ID`, `Instance type`, `Key pair name`, `Security group IDs`, `Request Spot Instances`, `Date created`. A group without a template shows `-`.
+- `Launch template`: `Launch template` (name link to the launch template, with its ID), `Version`, `Description`, `AMI ID`, `Instance type`, `Key pair name`, `Security group IDs`, `Request Spot Instances`, `Date created`. A group without a template shows `-`. For a group with a mixed instances policy, `Mixed instances policy` follows with `Instance types`, `On-Demand base capacity`, `On-Demand percentage above base` and `Spot allocation strategy`.
 - `Network`: `Availability Zones`, `Subnet ID` (one per line).
 - `Load balancing`: `Load balancer target groups` (names, links to the target group), `Classic Load Balancers` (`-`).
 - `Health checks`: `Health check type` (`EC2`, `EC2, ELB`), `Health check grace period` (`300 seconds`).
@@ -217,4 +217,5 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - **Group metrics** have data within a few seconds after collection is turned on.
 - **Deletion protection** is enforced.
 - **Validation:** min greater than max, desired outside min-max, and no subnet are refused with `ValidationError`; an unknown launch template ID is accepted. A duplicate name answers `AlreadyExistsFault`, UpdateAutoScalingGroup of a missing group `ValidationError` "AutoScalingGroup name not found". DescribeAutoScalingGroups of a missing name returns an empty list, which Playground answers with 404.
+- **Mixed instances policy:** a group that is sent a launch template loses its policy, and a policy that is sent replaces the old one as a whole. So the API reads the policy, changes its template and sends it all back. A read answers the ID and the name of a template, a write takes only one of them. An instance refresh to a launch template leaves the group with the template and the old policy side by side, so the refresh gets the changed policy too.
 - **CreateLaunchConfiguration** is refused (`UnsupportedOperation`): groups take launch templates only. The instance maintenance policy is accepted and not read back.

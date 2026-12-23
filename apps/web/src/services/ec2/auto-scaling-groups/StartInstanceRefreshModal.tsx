@@ -13,7 +13,7 @@ import type {
   AutoScalingGroupSummary,
   StartInstanceRefreshInput,
 } from './auto-scaling-groups-types';
-import { LaunchTemplateFields } from './GroupFields';
+import { LaunchTemplateFields, MixedInstancesNote } from './GroupFields';
 import { SecondsInput } from './TargetTrackingFields';
 import { useGroupChange } from './use-group-change';
 
@@ -177,6 +177,7 @@ export function StartInstanceRefreshModal({ group, onDismiss }: StartInstanceRef
         >
           Update launch template
         </Checkbox>
+        {draft.isTemplateUpdated && <MixedInstancesNote group={group} />}
         {draft.isTemplateUpdated && (
           <LaunchTemplateFields
             launchTemplateId={draft.launchTemplateId}

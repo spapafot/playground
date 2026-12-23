@@ -27,6 +27,14 @@ export interface AutoScalingGroupTag {
   propagateAtLaunch: boolean;
 }
 
+/** What a mixed instances policy adds to its launch template. */
+export interface MixedInstancesSummary {
+  instanceTypes: string[];
+  onDemandBaseCapacity: number | null;
+  onDemandPercentageAboveBaseCapacity: number | null;
+  spotAllocationStrategy: string | null;
+}
+
 export type DeletionProtection = 'none' | 'prevent-force-deletion' | 'prevent-all-deletion';
 
 export interface AutoScalingGroupSummary {
@@ -34,7 +42,9 @@ export interface AutoScalingGroupSummary {
   arn: string | null;
   status: string | null;
   createdTime: string | null;
+  /** Of the mixed instances policy when the group has one. */
   launchTemplate: AutoScalingLaunchTemplateRef | null;
+  mixedInstancesPolicy: MixedInstancesSummary | null;
   launchConfigurationName: string | null;
   minSize: number;
   maxSize: number;

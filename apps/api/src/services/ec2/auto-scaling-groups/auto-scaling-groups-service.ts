@@ -37,6 +37,11 @@ import {
   type NotificationInput,
 } from './group-settings-service.js';
 import {
+  launchTemplateOf,
+  type MixedInstancesSummary,
+  toMixedInstancesSummary,
+} from './mixed-instances.js';
+import {
   createScalingPoliciesService,
   type TargetTrackingPolicyInput,
 } from './scaling-policies-service.js';
@@ -77,7 +82,10 @@ export interface AutoScalingGroupSummary {
   /** Set only while the group is being deleted. */
   status: string | null;
   createdTime: string | null;
+  /** Of the mixed instances policy when the group has one. */
   launchTemplate: AutoScalingLaunchTemplateRef | null;
+  /** null for a group with a launch template only. */
+  mixedInstancesPolicy: MixedInstancesSummary | null;
   launchConfigurationName: string | null;
   minSize: number;
   maxSize: number;
@@ -204,7 +212,8 @@ export function toAutoScalingGroupSummary(
     arn: group.AutoScalingGroupARN ?? null,
     status: group.Status ?? null,
     createdTime: toIsoTime(group.CreatedTime),
-    launchTemplate: toLaunchTemplateRef(group.LaunchTemplate),
+    launchTemplate: toLaunchTemplateRef(launchTemplateOf(group)),
+    mixedInstancesPolicy: toMixedInstancesSummary(group.MixedInstancesPolicy),
     launchConfigurationName: group.LaunchConfigurationName ?? null,
     minSize: group.MinSize ?? 0,
     maxSize: group.MaxSize ?? 0,

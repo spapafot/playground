@@ -7,6 +7,8 @@ import {
   StartInstanceRefreshCommand,
 } from '@aws-sdk/client-auto-scaling';
 import { toIsoTime } from '../ec2-mappers.js';
+import { describeGroup } from './group-lookup.js';
+import { type LaunchTemplateChoice, launchTemplateParameters } from './mixed-instances.js';
 
 const ROLLING_STRATEGY = 'Rolling';
 
@@ -36,11 +38,15 @@ export interface StartInstanceRefreshInput {
   skipMatching: boolean;
   autoRollback: boolean;
   /** Also becomes the launch template of the group. */
-  launchTemplate?: { launchTemplateId: string; version: string };
+  launchTemplate?: LaunchTemplateChoice;
 }
 
 export function toInstanceRefreshSummary(refresh: InstanceRefresh): InstanceRefreshSummary {
   const preferences = refresh.Preferences ?? {};
+  const desired = refresh.DesiredConfiguration;
+  const launchTemplate =
+    desired?.MixedInstancesPolicy?.LaunchTemplate?.LaunchTemplateSpecification ??
+    desired?.LaunchTemplate;
   return {
     instanceRefreshId: refresh.InstanceRefreshId ?? '',
     status: refresh.Status ?? null,
@@ -54,7 +60,7 @@ export function toInstanceRefreshSummary(refresh: InstanceRefresh): InstanceRefr
     instanceWarmup: preferences.InstanceWarmup ?? null,
     skipMatching: preferences.SkipMatching ?? false,
     autoRollback: preferences.AutoRollback ?? false,
-    launchTemplateVersion: refresh.DesiredConfiguration?.LaunchTemplate?.Version ?? null,
+    launchTemplateVersion: launchTemplate?.Version ?? null,
   };
 }
 
@@ -79,12 +85,12 @@ export function createInstanceRefreshService(getClient: () => AutoScalingClient)
       new StartInstanceRefreshCommand({
         AutoScalingGroupName: groupName,
         Strategy: ROLLING_STRATEGY,
-        DesiredConfiguration: input.launchTemplate && {
-          LaunchTemplate: {
-            LaunchTemplateId: input.launchTemplate.launchTemplateId,
-            Version: input.launchTemplate.version,
-          },
-        },
+        DesiredConfiguration:
+          input.launchTemplate &&
+          launchTemplateParameters(
+            await describeGroup(getClient(), groupName),
+            input.launchTemplate,
+          ),
         Preferences: {
           MinHealthyPercentage: input.minHealthyPercentage,
           MaxHealthyPercentage: input.maxHealthyPercentage,

@@ -43,6 +43,29 @@ describe('AutoScalingGroupListPage', () => {
     ).toEqual(expect.arrayContaining(['1', '2', '-']));
   });
 
+  it('should tell a mixed instances policy from a launch template', async () => {
+    // Arrange
+    const mixedInstancesPolicy = {
+      instanceTypes: ['t3.small'],
+      onDemandBaseCapacity: 0,
+      onDemandPercentageAboveBaseCapacity: 100,
+      spotAllocationStrategy: null,
+    };
+    mockApi({
+      [GROUPS_PATH]: {
+        body: { autoScalingGroups: [group(), group({ name: 'mixed', mixedInstancesPolicy })] },
+      },
+    });
+
+    // Act
+    renderApp(ec2Paths.autoScalingGroups);
+
+    // Assert
+    const row = (await screen.findByRole('link', { name: 'mixed' })).closest('tr');
+    expect(within(row as HTMLElement).getByText('Mixed instances policy')).toBeInTheDocument();
+    expect(screen.getAllByText('Mixed instances policy')).toHaveLength(1);
+  });
+
   it('should show a group that is still launching as updating its capacity', async () => {
     // Arrange
     mockApi({

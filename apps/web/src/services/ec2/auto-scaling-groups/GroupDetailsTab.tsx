@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
 import { SubnetLink } from '../../vpc/components/network-links';
-import { formatDetailDate, MISSING_VALUE } from '../ec2-format';
+import { formatDetailDate, formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
   DELETION_PROTECTION_OPTIONS,
@@ -27,7 +27,7 @@ import {
 } from './asg-format';
 import { EditGroupSizeModal } from './AutoScalingGroupModals';
 import { useLaunchTemplateVersions } from './auto-scaling-groups-queries';
-import type { AutoScalingGroupSummary } from './auto-scaling-groups-types';
+import type { AutoScalingGroupSummary, MixedInstancesSummary } from './auto-scaling-groups-types';
 import {
   EditAdvancedConfigurationsModal,
   EditHealthChecksModal,
@@ -75,6 +75,32 @@ function SectionHeader({ title, onEdit }: SectionHeaderProps) {
   );
 }
 
+/** The instance types and purchase options that the group uses with its launch template. */
+function MixedInstancesDetails({ policy }: { policy: MixedInstancesSummary }) {
+  return (
+    <SpaceBetween size="s">
+      <Header variant="h3" description="Its instance types replace the one of the launch template.">
+        Mixed instances policy
+      </Header>
+      <KeyValuePairs
+        columns={DETAIL_COLUMNS}
+        items={[
+          { label: 'Instance types', value: formatList(policy.instanceTypes) },
+          { label: 'On-Demand base capacity', value: formatValue(policy.onDemandBaseCapacity) },
+          {
+            label: 'On-Demand percentage above base',
+            value:
+              policy.onDemandPercentageAboveBaseCapacity === null
+                ? MISSING_VALUE
+                : `${policy.onDemandPercentageAboveBaseCapacity}%`,
+          },
+          { label: 'Spot allocation strategy', value: formatValue(policy.spotAllocationStrategy) },
+        ]}
+      />
+    </SpaceBetween>
+  );
+}
+
 interface LaunchTemplateContainerProps {
   group: AutoScalingGroupSummary;
   onEdit: () => void;
@@ -86,12 +112,17 @@ function LaunchTemplateContainer({ group, onEdit }: LaunchTemplateContainerProps
   return (
     <Container header={<SectionHeader title="Launch template" onEdit={onEdit} />}>
       {reference?.launchTemplateId ? (
-        <LaunchTemplateDetails
-          launchTemplateId={reference.launchTemplateId}
-          launchTemplateName={reference.launchTemplateName}
-          version={resolveVersion(versions.data, reference.version)}
-          versionText={versionLabel(reference.version)}
-        />
+        <SpaceBetween size="l">
+          <LaunchTemplateDetails
+            launchTemplateId={reference.launchTemplateId}
+            launchTemplateName={reference.launchTemplateName}
+            version={resolveVersion(versions.data, reference.version)}
+            versionText={versionLabel(reference.version)}
+          />
+          {group.mixedInstancesPolicy && (
+            <MixedInstancesDetails policy={group.mixedInstancesPolicy} />
+          )}
+        </SpaceBetween>
       ) : (
         <Box>{MISSING_VALUE}</Box>
       )}

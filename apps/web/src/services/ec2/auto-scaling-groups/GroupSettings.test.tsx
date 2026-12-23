@@ -97,6 +97,35 @@ describe('Auto Scaling group settings', () => {
     ]);
   });
 
+  it('should show a mixed instances policy and say that it stays', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockGroup({
+      mixedInstancesPolicy: {
+        instanceTypes: ['t3.small', 't3.micro'],
+        onDemandBaseCapacity: 1,
+        onDemandPercentageAboveBaseCapacity: 50,
+        spotAllocationStrategy: 'price-capacity-optimized',
+      },
+    });
+
+    // Act
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { name: 'Mixed instances policy' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('t3.small, t3.micro')).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+
+    // Act
+    const dialog = await openDialog(user, 'Edit launch template');
+
+    // Assert
+    expect(dialog.getByText(/Only the launch template in the policy changes/)).toBeInTheDocument();
+  });
+
   it('should attach another target group of the same VPC', async () => {
     // Arrange
     const user = userEvent.setup();

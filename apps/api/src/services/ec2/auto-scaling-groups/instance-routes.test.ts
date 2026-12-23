@@ -1,6 +1,8 @@
 import {
   AttachInstancesCommand,
   AutoScalingClient,
+  type AutoScalingGroup,
+  DescribeAutoScalingGroupsCommand,
   DescribeLifecycleHooksCommand,
   DescribeWarmPoolCommand,
   DetachInstancesCommand,
@@ -26,6 +28,24 @@ beforeEach(() => {
   autoScalingMock.reset();
   autoScalingMock.onAnyCommand().resolves({});
 });
+
+function stubGroup(overrides: Partial<AutoScalingGroup> = {}): void {
+  autoScalingMock.on(DescribeAutoScalingGroupsCommand).resolves({
+    AutoScalingGroups: [
+      {
+        AutoScalingGroupName: GROUP_NAME,
+        MinSize: 0,
+        MaxSize: 2,
+        DesiredCapacity: 1,
+        DefaultCooldown: 300,
+        AvailabilityZones: ['us-east-1a'],
+        HealthCheckType: 'EC2',
+        CreatedTime: new Date(0),
+        ...overrides,
+      },
+    ],
+  });
+}
 
 describe('Auto Scaling instance routes', () => {
   describe('instances', () => {
@@ -104,6 +124,7 @@ describe('Auto Scaling instance routes', () => {
 
     it('should start a refresh with another launch template version', async () => {
       // Arrange
+      stubGroup();
       autoScalingMock.on(StartInstanceRefreshCommand).resolves({ InstanceRefreshId: 'refresh-1' });
 
       // Act
@@ -124,6 +145,40 @@ describe('Auto Scaling instance routes', () => {
           MaxHealthyPercentage: 120,
           SkipMatching: true,
           AutoRollback: false,
+        },
+      });
+    });
+
+    it('should keep the mixed instances policy of the group in a refresh', async () => {
+      // Arrange
+      const overrides = [{ InstanceType: 't3.small' as const, WeightedCapacity: '2' }];
+      stubGroup({
+        MixedInstancesPolicy: {
+          LaunchTemplate: {
+            LaunchTemplateSpecification: { LaunchTemplateId: TEMPLATE_ID, Version: '1' },
+            Overrides: overrides,
+          },
+          InstancesDistribution: { OnDemandBaseCapacity: 1 },
+        },
+      });
+
+      // Act
+      await callRoutes(routes, `/${GROUP_NAME}/instance-refreshes`, 'POST', {
+        ...PREFERENCES,
+        launchTemplate: { launchTemplateId: TEMPLATE_ID, version: '2' },
+      });
+
+      // Assert
+      expect(
+        autoScalingMock.commandCalls(StartInstanceRefreshCommand)[0]?.args[0].input
+          .DesiredConfiguration,
+      ).toEqual({
+        MixedInstancesPolicy: {
+          LaunchTemplate: {
+            LaunchTemplateSpecification: { LaunchTemplateId: TEMPLATE_ID, Version: '2' },
+            Overrides: overrides,
+          },
+          InstancesDistribution: { OnDemandBaseCapacity: 1 },
         },
       });
     });

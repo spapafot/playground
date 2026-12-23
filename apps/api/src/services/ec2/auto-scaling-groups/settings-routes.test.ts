@@ -90,6 +90,62 @@ describe('Auto Scaling settings routes', () => {
       ).toMatchObject({ TargetGroupARNs: [OLD_TARGET_GROUP] });
     });
 
+    it('should change only the launch template inside a mixed instances policy', async () => {
+      // Arrange
+      const override = { InstanceType: 't3.micro' as const, WeightedCapacity: '1' };
+      const distribution = { OnDemandBaseCapacity: 1, SpotAllocationStrategy: 'lowest-price' };
+      stubGroup({
+        MixedInstancesPolicy: {
+          LaunchTemplate: {
+            LaunchTemplateSpecification: {
+              LaunchTemplateId: 'lt-1',
+              LaunchTemplateName: 'web',
+              Version: '1',
+            },
+            Overrides: [
+              { InstanceType: 't3.small', WeightedCapacity: '2' },
+              {
+                ...override,
+                LaunchTemplateSpecification: {
+                  LaunchTemplateId: 'lt-3',
+                  LaunchTemplateName: 'other',
+                  Version: '4',
+                },
+              },
+            ],
+          },
+          InstancesDistribution: distribution,
+        },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        launchTemplate: { launchTemplateId: 'lt-00000000000000002', version: '$Latest' },
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const input = autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input;
+      expect(input?.LaunchTemplate).toBeUndefined();
+      expect(input?.MixedInstancesPolicy).toEqual({
+        LaunchTemplate: {
+          LaunchTemplateSpecification: {
+            LaunchTemplateId: 'lt-00000000000000002',
+            Version: '$Latest',
+          },
+          Overrides: [
+            { InstanceType: 't3.small', WeightedCapacity: '2' },
+            // The API takes the ID or the name of a template, not both
+            {
+              ...override,
+              LaunchTemplateSpecification: { LaunchTemplateId: 'lt-3', Version: '4' },
+            },
+          ],
+        },
+        InstancesDistribution: distribution,
+      });
+    });
+
     it('should leave the target groups alone when they are not sent', async () => {
       // Arrange
       stubGroup({ TargetGroupARNs: [OLD_TARGET_GROUP] });

@@ -17,6 +17,7 @@ import {
 import { GetTopicAttributesCommand, paginateListTopics } from '@aws-sdk/client-sns';
 import type { Ec2Context } from '../ec2-context.js';
 import { describeGroup } from './group-lookup.js';
+import { type LaunchTemplateChoice, launchTemplateParameters } from './mixed-instances.js';
 
 const TAG_RESOURCE_TYPE = 'auto-scaling-group';
 /** Detailed group metrics have one granularity. */
@@ -72,7 +73,7 @@ export interface NotificationInput {
 
 /** Only the settings that are present change. */
 export interface GroupSettingsInput {
-  launchTemplate?: { launchTemplateId: string; version: string };
+  launchTemplate?: LaunchTemplateChoice;
   subnetIds?: string[];
   targetGroupArns?: string[];
   healthCheckType?: 'EC2' | 'ELB';
@@ -127,10 +128,7 @@ export function createGroupSettingsService(clients: Ec2Context) {
     await getAutoScaling().send(
       new UpdateAutoScalingGroupCommand({
         AutoScalingGroupName: name,
-        LaunchTemplate: input.launchTemplate && {
-          LaunchTemplateId: input.launchTemplate.launchTemplateId,
-          Version: input.launchTemplate.version,
-        },
+        ...(input.launchTemplate && launchTemplateParameters(group, input.launchTemplate)),
         VPCZoneIdentifier: input.subnetIds?.join(','),
         HealthCheckType: input.healthCheckType,
         HealthCheckGracePeriod: input.healthCheckGracePeriod,
