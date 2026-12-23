@@ -25,7 +25,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 ## Volumes (`/ec2/volumes`, captured empty)
 
 - Full-page table, header h1 `Volumes` with counter `(n)` and Info. Under it "Last updated" / "less than a minute ago" is left out (the refresh button is enough).
-- Header buttons in order: refresh (aria "Refresh volumes"), `Actions`, primary `Create volume`. `Recycle Bin` is left out (no Recycle Bin in the emulator). `Saved filter sets` is left out.
+- Header buttons in order: refresh (aria "Refresh volumes"), `Recycle Bin` (opens the bin with the volumes), `Actions`, primary `Create volume`. `Saved filter sets` is left out.
 - PropertyFilter, placeholder `Search`. Pagination and Preferences (page size, wrap lines, column visibility).
 - Multi selection. Columns, in the captured order: Name, Volume ID, Type, Size, IOPS, Throughput, Owner ID, Snapshot ID, Source volume ID, Created, Availability Zone, Volume state, Alarm status, Attached resources, Status check, Initialization state, Encryption, KMS key ID, KMS key alias, Fast snapshot restored, Multi-Attach enabled, Managed, Operator.
   - Visible by default: Name to Throughput, Snapshot ID, Created, Availability Zone, Volume state, Attached resources, Status check, Encryption. The others are in Preferences (convention).
@@ -106,7 +106,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 ## Snapshots (`/ec2/snapshots`, captured empty)
 
-- Header h1 `Snapshots` + Info, counter `(n)`. Buttons: refresh, `Actions`, primary `Create snapshot`.
+- Header h1 `Snapshots` + Info, counter `(n)`. Buttons: refresh, `Recycle Bin` (opens the bin with the snapshots), `Actions`, primary `Create snapshot`.
 - `Snapshot scope` select, default `Owned by me`; `Public snapshots` (convention) lists the snapshots owned by `amazon`: the emulator's AMI snapshots.
 - PropertyFilter placeholder `Search`, pagination, Preferences.
 - Columns (captured order): Name, Snapshot ID, Full snapshot size, Volume size, Description, Storage tier, Snapshot status, Started, Progress, Encryption, KMS key ID, KMS key alias, Availability Zone (Local Zone), Outposts ARN. The last four are hidden by default and show `-` (the emulator returns none of them).

@@ -316,6 +316,9 @@ export function VolumeListPage() {
                 ariaLabel="Refresh volumes"
                 onClick={() => void volumes.refetch()}
               />
+              <Button onClick={() => navigate(ec2Paths.recycleBinResources('EBS_VOLUME'))}>
+                Recycle Bin
+              </Button>
               <VolumeActions volumes={selected} />
               <Button variant="primary" onClick={() => navigate(ec2Paths.createVolume)}>
                 Create volume

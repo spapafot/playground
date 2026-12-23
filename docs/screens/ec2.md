@@ -127,6 +127,7 @@ Each builder writes its area's spec with the captured labels, a "built without a
 - `ec2-launch-templates.md`: Launch templates list, create, detail and versions, Dashboard.
 - `ec2-load-balancing.md`: Load balancers, Target groups, Trust stores.
 - `ec2-auto-scaling.md`: Auto Scaling groups.
+- `ec2-recycle-bin.md`: Recycle Bin and its retention rules.
 
 ## Instance type catalog
 

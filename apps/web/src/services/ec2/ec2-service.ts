@@ -13,6 +13,7 @@ import { launchRoutes } from './launch/launch-routes';
 import { loadBalancersRoutes } from './load-balancers/load-balancers-routes';
 import { networkInterfacesRoutes } from './network-interfaces/network-interfaces-routes';
 import { placementGroupsRoutes } from './placement-groups/placement-groups-routes';
+import { recycleBinRoutes } from './recycle-bin/recycle-bin-routes';
 import { securityGroupsRoutes } from './security-groups/security-groups-routes';
 import { settingsRoutes } from './settings/settings-routes';
 import { snapshotsRoutes } from './snapshots/snapshots-routes';
@@ -109,6 +110,7 @@ export const ec2Service: ServiceDefinition = {
     ...imagesRoutes,
     ...volumesRoutes,
     ...snapshotsRoutes,
+    ...recycleBinRoutes,
     ...securityGroupsRoutes,
     ...elasticIpsRoutes,
     ...placementGroupsRoutes,

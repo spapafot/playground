@@ -9,6 +9,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { validatePort } from '../load-balancers/listener-protocols';
 import type { HealthCheckInput, TargetGroupHealthCheck } from './target-group-types';
+import { isWholeNumberIn } from '../shared/whole-number';
 
 const TRAFFIC_PORT = 'traffic-port';
 const MIN_THRESHOLD = 2;
@@ -113,11 +114,6 @@ export function toHealthCheckInput(draft: HealthCheckDraft): HealthCheckInput {
   };
 }
 
-function wholeNumberIn(text: string, min: number, max: number): boolean {
-  const value = Number(text);
-  return text.trim() !== '' && Number.isInteger(value) && value >= min && value <= max;
-}
-
 export function validateHealthCheck(draft: HealthCheckDraft): HealthCheckErrors {
   const errors: HealthCheckErrors = {};
   if (hasPath(draft)) {
@@ -131,16 +127,16 @@ export function validateHealthCheck(draft: HealthCheckDraft): HealthCheckErrors 
     const portError = validatePort(draft.port);
     if (portError) errors.port = portError;
   }
-  if (!wholeNumberIn(draft.healthyThreshold, MIN_THRESHOLD, MAX_THRESHOLD)) {
+  if (!isWholeNumberIn(draft.healthyThreshold, MIN_THRESHOLD, MAX_THRESHOLD)) {
     errors.healthyThreshold = 'Enter a number from 2 to 10.';
   }
-  if (!wholeNumberIn(draft.unhealthyThreshold, MIN_THRESHOLD, MAX_THRESHOLD)) {
+  if (!isWholeNumberIn(draft.unhealthyThreshold, MIN_THRESHOLD, MAX_THRESHOLD)) {
     errors.unhealthyThreshold = 'Enter a number from 2 to 10.';
   }
-  if (!wholeNumberIn(draft.timeout, MIN_TIMEOUT, MAX_TIMEOUT)) {
+  if (!isWholeNumberIn(draft.timeout, MIN_TIMEOUT, MAX_TIMEOUT)) {
     errors.timeout = 'Enter a number of seconds from 2 to 120.';
   }
-  if (!wholeNumberIn(draft.interval, MIN_INTERVAL, MAX_INTERVAL)) {
+  if (!isWholeNumberIn(draft.interval, MIN_INTERVAL, MAX_INTERVAL)) {
     errors.interval = 'Enter a number of seconds from 5 to 300.';
   }
   if (!errors.timeout && !errors.interval && Number(draft.timeout) >= Number(draft.interval)) {

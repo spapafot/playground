@@ -240,6 +240,9 @@ export function SnapshotListPage() {
                 ariaLabel="Refresh snapshots"
                 onClick={() => void snapshots.refetch()}
               />
+              <Button onClick={() => navigate(ec2Paths.recycleBinResources('EBS_SNAPSHOT'))}>
+                Recycle Bin
+              </Button>
               <SnapshotActions snapshots={selected} owned={scope === 'self'} />
               <Button variant="primary" onClick={() => navigate(createSnapshotPath())}>
                 Create snapshot

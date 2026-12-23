@@ -18,6 +18,7 @@ import type {
   ListenerInput,
   ListenerSummary,
 } from './load-balancer-types';
+import { isWholeNumberIn } from '../shared/whole-number';
 
 // The limits of CreateListener
 export const MAX_TARGET_GROUPS = 5;
@@ -202,11 +203,6 @@ export function toListenerDraft(
   };
 }
 
-function wholeNumberIn(text: string, min: number, max: number): boolean {
-  const value = Number(text);
-  return text.trim() !== '' && Number.isInteger(value) && value >= min && value <= max;
-}
-
 function validateForward(draft: ActionDraft): ActionErrors {
   const isWeighted = draft.targetGroups.length > 1;
   return {
@@ -221,13 +217,13 @@ function validateForward(draft: ActionDraft): ActionErrors {
             ? 'Choose each target group once.'
             : undefined,
         weight:
-          isWeighted && !wholeNumberIn(group.weight, 0, MAX_WEIGHT)
+          isWeighted && !isWholeNumberIn(group.weight, 0, MAX_WEIGHT)
             ? `Enter a weight from 0 to ${MAX_WEIGHT}.`
             : undefined,
       };
     }),
     stickinessSeconds:
-      draft.isSticky && !wholeNumberIn(draft.stickinessSeconds, 1, MAX_STICKINESS_SECONDS)
+      draft.isSticky && !isWholeNumberIn(draft.stickinessSeconds, 1, MAX_STICKINESS_SECONDS)
         ? `Enter a duration from 1 to ${MAX_STICKINESS_SECONDS} seconds.`
         : undefined,
   };

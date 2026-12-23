@@ -14,7 +14,6 @@ import { DateTimeField } from '../../../components/DateTimeField';
 import { EMPTY_DATE_TIME, isDateTimeComplete, utcToIso } from '../../../components/date-time-value';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { parseWholeNumber } from '../../../utils/duration';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { FormModal } from '../components/FormModal';
 import { formatDetailDate } from '../ec2-format';
@@ -34,6 +33,7 @@ import type {
   SnapshotLockMode,
   SnapshotSummary,
 } from './snapshots-types';
+import { isWholeNumberIn } from '../shared/whole-number';
 
 // The limits of LockSnapshot and RestoreSnapshotTier
 const MAX_LOCK_DAYS = 36_500;
@@ -46,11 +46,6 @@ const ACTIVE_RESTORE_STATES = new Set(['enabling', 'optimizing', 'enabled']);
 interface SnapshotModalProps {
   snapshot: SnapshotSummary;
   onDismiss: () => void;
-}
-
-function wholeNumberIn(text: string, max: number): boolean {
-  const value = parseWholeNumber(text);
-  return value !== null && value >= 1 && value <= max;
 }
 
 function ModalLoading({
@@ -93,7 +88,7 @@ function LockForm({
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const daysError =
-    endsBy === 'duration' && !wholeNumberIn(days, MAX_LOCK_DAYS)
+    endsBy === 'duration' && !isWholeNumberIn(days, 1, MAX_LOCK_DAYS)
       ? `Enter a whole number of days from 1 to ${MAX_LOCK_DAYS}.`
       : undefined;
   const expirationError =
@@ -102,7 +97,9 @@ function LockForm({
       ? 'Enter a date and time in the future.'
       : undefined;
   const coolOffError =
-    mode === 'compliance' && coolOffHours !== '' && !wholeNumberIn(coolOffHours, MAX_COOL_OFF_HOURS)
+    mode === 'compliance' &&
+    coolOffHours !== '' &&
+    !isWholeNumberIn(coolOffHours, 1, MAX_COOL_OFF_HOURS)
       ? `Enter a whole number of hours from 1 to ${MAX_COOL_OFF_HOURS}, or leave the field empty.`
       : undefined;
   const acknowledgeError =
@@ -404,7 +401,7 @@ export function RestoreSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps
   const isRestored = snapshot.tiering?.restoreExpiryTime != null;
   const header = isRestored ? 'Change restore period' : 'Restore snapshot from archive';
   const daysError =
-    restoreType === 'temporary' && !wholeNumberIn(days, MAX_TEMPORARY_RESTORE_DAYS)
+    restoreType === 'temporary' && !isWholeNumberIn(days, 1, MAX_TEMPORARY_RESTORE_DAYS)
       ? `Enter a whole number of days from 1 to ${MAX_TEMPORARY_RESTORE_DAYS}.`
       : undefined;
 
