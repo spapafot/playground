@@ -16,7 +16,7 @@ const PREVIEW_IN_PROGRESS = 'IN_PROGRESS';
 
 const DESCRIPTION = 'What the saved policy selects now. A preview changes no image.';
 const SEVERAL_TAGS_NOTE =
-  'The emulator selects an image that matches any of its prefixes or patterns. AWS needs a match with all of them.';
+  "The emulator selects an image that matches any of a rule's prefixes or patterns. AWS needs a match with all of them.";
 
 interface LifecyclePreviewTableProps {
   repositoryName: string;

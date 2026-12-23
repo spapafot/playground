@@ -350,7 +350,7 @@ describe('LifecyclePolicyTab', () => {
         screen.getByRole('heading', { name: /^Images matching lifecycle rules/ }),
       ).toHaveTextContent('(1)'),
     );
-    expect(screen.queryByText(/any of its prefixes or patterns/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/any of a rule's prefixes or patterns/)).not.toBeInTheDocument();
   });
 
   it('should say at the preview how a rule with two prefixes selects images', async () => {
@@ -369,6 +369,6 @@ describe('LifecyclePolicyTab', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
     // Assert
-    expect(await screen.findByText(/any of its prefixes or patterns/)).toBeInTheDocument();
+    expect(await screen.findByText(/any of a rule's prefixes or patterns/)).toBeInTheDocument();
   });
 });
