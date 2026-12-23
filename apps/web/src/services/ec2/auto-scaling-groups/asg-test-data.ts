@@ -4,7 +4,9 @@ import type {
   AutoScalingGroupSummary,
   LaunchTemplateOption,
   LaunchTemplateVersionSummary,
+  ScalingAlarmOption,
   ScalingPolicySummary,
+  ScheduledActionSummary,
   TargetGroupOption,
 } from './auto-scaling-groups-types';
 
@@ -156,6 +158,34 @@ export function policy(overrides: Partial<ScalingPolicySummary> = {}): ScalingPo
     steps: [],
     cooldown: null,
     alarmNames: ['TargetTracking-high', 'TargetTracking-low'],
+    ...overrides,
+  };
+}
+
+export function scalingAlarm(overrides: Partial<ScalingAlarmOption> = {}): ScalingAlarmOption {
+  return {
+    alarmName: 'cpu-high',
+    state: 'OK',
+    namespace: 'AWS/EC2',
+    metricName: 'CPUUtilization',
+    comparisonOperator: 'GreaterThanThreshold',
+    threshold: 70,
+    ...overrides,
+  };
+}
+
+export function scheduledAction(
+  overrides: Partial<ScheduledActionSummary> = {},
+): ScheduledActionSummary {
+  return {
+    name: 'office-hours',
+    minSize: 1,
+    maxSize: 3,
+    desiredCapacity: null,
+    recurrence: '0 9 * * 1-5',
+    timeZone: 'Europe/Athens',
+    startTime: '2026-12-24T07:00:00.000Z',
+    endTime: null,
     ...overrides,
   };
 }

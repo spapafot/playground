@@ -136,12 +136,25 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 
 ### Automatic scaling
 
-- `Dynamic scaling policies (n)` with `Create dynamic scaling policy`. One container per policy (DescribePolicies): `Policy type` (`Target tracking scaling`, `Simple scaling`, `Step scaling`), `Enabled or disabled?`, `Execute policy when` ("As required to maintain Average CPU utilization at 50"), `Take the action` ("Add or remove capacity units as required"), `Instances need` ("300 seconds to warm up before including in metric"), `Scale in` (`Enabled` / `Disabled`). Empty: `No dynamic scaling policies` / "This Auto Scaling group has no dynamic scaling policies."
-- Delete and Enable/Disable policy are left out (DeletePolicy is a stub). Predictive scaling and Scheduled actions are left out (PutScheduledUpdateGroupAction is a stub).
+- `Dynamic scaling policies (n)` with `Create dynamic scaling policy`. One container per policy (DescribePolicies) with `Policy type` (`Target tracking scaling`, `Step scaling`, `Simple scaling`), `Enabled or disabled?`, and:
+  - `Execute policy when`: "As required to maintain Average CPU utilization at 50", or the link to the alarm with "breaches the alarm threshold: CPUUtilization > 70".
+  - `Take the action`: "Add or remove capacity units as required", "Remove 2 capacity units", "Set to 3 capacity units", "Add 20 percent of group", or one line per step ("Add 1 capacity units when 70 <= CPUUtilization < 85").
+  - `Instances need` ("300 seconds to warm up before including in metric"), or for simple scaling `And then wait` ("300 seconds before allowing another scaling activity").
+  - Target tracking only: `Scale in` (`Enabled` / `Disabled`), `CloudWatch alarms` (links).
+  - Empty: `No dynamic scaling policies` / "This Auto Scaling group has no dynamic scaling policies."
+- `Actions` of a policy (aria `Actions for <policy>`): `Edit`, `Enable` or `Disable`, `Execute`, `Delete`. A target tracking policy and a disabled policy cannot be executed.
+- `Execute policy` dialog: a step scaling policy asks for `Metric value` and `Breach threshold` (the alarm's threshold), which pick the step. Flash `Successfully executed scaling policy <name>.`
+- Table `Scheduled actions (n)`: `Name`, `Start time`, `End time`, `Recurrence` (cron expression or `Once`), `Time zone`, `Desired capacity`, `Min`, `Max`. `Actions` (`Edit`, `Delete`) and `Create scheduled action`. Empty: `No scheduled actions` / "This Auto Scaling group has no scheduled actions."
+- `Create scheduled action` / `Edit scheduled action` dialog: `Name` (fixed in an edit); `Desired capacity`, `Min`, `Max` ("Provide at least one value. The group keeps the values you leave empty."); `Recurrence` (`Once`, `Every 5 minutes`, `Every 30 minutes`, `Every hour`, `Every day`, `Every week`, `Cron` with `Cron expression`); `Time zone` (the browser's at first); `Start time` (required for `Once`, in the future); `End time - optional` (not for `Once`). Times are in the chosen time zone.
 
 ### Create dynamic scaling policy (`/ec2/auto-scaling-groups/:name/scaling-policies/create`, convention)
 
-- h1 `Create dynamic scaling policy`, breadcrumbs `Auto Scaling groups > <name> > Create dynamic scaling policy`. Container `Dynamic scaling policy`: `Policy type` (only `Target tracking scaling`; simple and step scaling need CloudWatch alarms, which target tracking does not create either), then the target tracking fields of step 4. The `Target group` choices are the group's own target groups. Buttons `Cancel` / `Create`. Flash `Successfully created scaling policy <name>.` and back to the group.
+- h1 `Create dynamic scaling policy`, breadcrumbs `Auto Scaling groups > <name> > Create dynamic scaling policy`. Container `Dynamic scaling policy`: `Policy type`, then the fields of the type. Buttons `Cancel` / `Create`. Flash `Successfully created scaling policy <name>.` and back to the group.
+- `Target tracking scaling`: the target tracking fields of step 4. The `Target group` choices are the group's own target groups.
+- `Step scaling` and `Simple scaling`: `Scaling policy name`; `CloudWatch alarm` ("Choose an alarm that can scale capacity whenever its state changes to In alarm.", refresh, link `Create a CloudWatch alarm`); `Take the action` (`Add`, `Remove`, `Set to`; `capacity units` or `percent of group`, with `Minimum change - optional`).
+  - Simple: the amount beside the action, `And then wait` (seconds).
+  - Step: one row per step, "<amount> when <lower> <= <metric> < <upper>" with values of the metric. The first step starts at the alarm's threshold and each step starts where the one before it ends, so there are no gaps. `Add step` (up to 20), `Instance warmup`.
+- `Edit dynamic scaling policy` (`.../scaling-policies/:policyName/edit`): the same form with a fixed type and name, and `Update`. A policy with a customized metric cannot be edited.
 
 ### Instance management
 
@@ -168,6 +181,9 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - **Target groups:** the group's instances are registered in its target groups; DescribeLoadBalancerTargetGroups reports `InService`.
 - **Default instance warmup and maximum instance lifetime** read back as -1 and 0 after they are turned off; Playground shows `-`.
 - **Notifications** reach the topic for real (a test message, launches, terminations). The emulator accepts a topic that does not exist, so Playground reads the topic first.
+- **Target tracking creates two CloudWatch alarms**, which go away with the policy. For step and simple scaling the alarm must exist: Playground adds the policy to the alarm's actions, and takes it out when the policy is deleted.
+- **PutScalingPolicy** replaces a policy of the same name and enables it again, so Playground refuses a taken name and sends the state with each edit.
+- **Scheduled actions run for real.** An action that runs once leaves the list afterwards. A recurring one reports its next run as the start time. Two actions of a group cannot start at the same time (`AlreadyExistsFault`), and a start in the past is refused.
 - **Group metrics** have data within a few seconds after collection is turned on.
 - **Deletion protection** is enforced.
 - **Validation:** min greater than max, desired outside min-max, and no subnet are refused with `ValidationError`; an unknown launch template ID is accepted. A duplicate name answers `AlreadyExistsFault`, UpdateAutoScalingGroup of a missing group `ValidationError` "AutoScalingGroup name not found". DescribeAutoScalingGroups of a missing name returns an empty list, which Playground answers with 404.

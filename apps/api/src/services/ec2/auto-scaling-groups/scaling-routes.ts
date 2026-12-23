@@ -198,11 +198,12 @@ export function createScalingRoutes(clients: Ec2Context) {
       validate('param', groupParam),
       validate('json', scheduledActionSchema),
       async (context) => {
+        const input = context.req.valid('json');
         await scheduledActions.createScheduledAction(
           context.req.valid('param').autoScalingGroupName,
-          context.req.valid('json'),
+          input,
         );
-        return context.body(null, 201);
+        return context.json({ scheduledAction: { name: input.name } }, 201);
       },
     )
     .put(

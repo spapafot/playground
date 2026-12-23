@@ -3,7 +3,8 @@ import { useGroupMutation } from './auto-scaling-groups-queries';
 
 interface GroupChange<Input> {
   change: (input: Input) => Promise<unknown>;
-  success: string;
+  /** A function when the message depends on what was changed. */
+  success: string | ((input: Input) => string);
   /** The header of the error message. */
   failure: string;
   onDone: () => void;
@@ -24,7 +25,10 @@ export function useGroupChange<Input = void>({
     save: (input) =>
       mutation.mutate(input, {
         onSuccess: () => {
-          notify({ type: 'success', content: success });
+          notify({
+            type: 'success',
+            content: typeof success === 'string' ? success : success(input),
+          });
           onDone();
         },
         onError: (error) => reportError(error, failure),

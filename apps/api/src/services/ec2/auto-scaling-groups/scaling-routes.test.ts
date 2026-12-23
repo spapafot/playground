@@ -338,6 +338,7 @@ describe('Auto Scaling scaling routes', () => {
 
       // Assert
       expect(response.status).toBe(201);
+      expect(response.body).toEqual({ scheduledAction: { name: 'morning' } });
       expect(
         autoScalingMock.commandCalls(PutScheduledUpdateGroupActionCommand)[0]?.args[0].input,
       ).toEqual({

@@ -149,6 +149,19 @@ describe('Auto Scaling instance routes', () => {
       defaultResult: 'CONTINUE',
     };
 
+    it('should answer a create with the name of the new hook', async () => {
+      // Arrange
+      autoScalingMock.on(DescribeLifecycleHooksCommand).resolves({ LifecycleHooks: [] });
+      autoScalingMock.on(PutLifecycleHookCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/lifecycle-hooks`, 'POST', HOOK);
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(response.body).toEqual({ lifecycleHook: { name: HOOK.name } });
+    });
+
     it('should not overwrite a hook of the same name on create', async () => {
       // Arrange
       autoScalingMock

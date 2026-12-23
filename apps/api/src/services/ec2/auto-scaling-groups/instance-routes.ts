@@ -195,11 +195,9 @@ export function createGroupInstancesRoutes(clients: Ec2Context) {
       validate('param', groupParam),
       validate('json', lifecycleHookSchema),
       async (context) => {
-        await lifecycle.createLifecycleHook(
-          context.req.valid('param').autoScalingGroupName,
-          context.req.valid('json'),
-        );
-        return context.body(null, 201);
+        const input = context.req.valid('json');
+        await lifecycle.createLifecycleHook(context.req.valid('param').autoScalingGroupName, input);
+        return context.json({ lifecycleHook: { name: input.name } }, 201);
       },
     )
     .put(

@@ -44,6 +44,8 @@ interface TargetTrackingFieldsProps {
   errors: TargetTrackingErrors;
   /** Target groups an Application Load Balancer uses, for the request count metric. */
   targetGroups: readonly TargetGroupOption[];
+  /** The name identifies the policy, so an edit keeps it. */
+  isNameFixed?: boolean;
   onChange: (changes: Partial<TargetTrackingDraft>) => void;
 }
 
@@ -52,6 +54,7 @@ export function TargetTrackingFields({
   draft,
   errors,
   targetGroups,
+  isNameFixed = false,
   onChange,
 }: TargetTrackingFieldsProps) {
   const metricOptions: SelectProps.Option[] = (
@@ -76,6 +79,7 @@ export function TargetTrackingFields({
         <Input
           value={draft.policyName}
           invalid={Boolean(errors.policyName)}
+          disabled={isNameFixed}
           onChange={({ detail }) => onChange({ policyName: detail.value })}
         />
       </FormField>

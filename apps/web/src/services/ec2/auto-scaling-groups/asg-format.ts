@@ -7,8 +7,11 @@ import type {
   AutoScalingLaunchTemplateRef,
   DeletionProtection,
   LaunchTemplateVersionSummary,
+  ScalingAlarmOption,
   ScalingPolicySummary,
+  StepAdjustmentSummary,
   TargetTrackingMetricType,
+  TargetTrackingSummary,
 } from './auto-scaling-groups-types';
 
 export const DEFAULT_VERSION = '$Default';
@@ -170,26 +173,81 @@ export function metricTypeLabel(metricType: string | null): string {
   return METRIC_TYPE_LABELS[metricType as TargetTrackingMetricType] ?? metricType;
 }
 
+const COMPARISON_SIGNS: Readonly<Record<string, string>> = {
+  GreaterThanOrEqualToThreshold: '>=',
+  GreaterThanThreshold: '>',
+  LessThanThreshold: '<',
+  LessThanOrEqualToThreshold: '<=',
+};
+
+/** An alarm on low values, whose steps go down from the threshold. */
+export function alarmFiresBelow(alarm: ScalingAlarmOption): boolean {
+  return alarm.comparisonOperator?.startsWith('LessThan') ?? false;
+}
+
+/** "CPUUtilization > 70". */
+export function alarmConditionText(alarm: ScalingAlarmOption): string {
+  const sign = COMPARISON_SIGNS[alarm.comparisonOperator ?? ''];
+  const metric = alarm.metricName ?? 'the metric';
+  return sign && alarm.threshold !== null ? `${metric} ${sign} ${alarm.threshold}` : metric;
+}
+
 /** "As required to maintain Average CPU utilization at 50". */
-export function executePolicyWhen(policy: ScalingPolicySummary): string {
-  const tracking = policy.targetTracking;
-  if (!tracking) return policy.alarmNames.length > 0 ? policy.alarmNames.join(', ') : MISSING_VALUE;
+export function targetTrackingText(tracking: TargetTrackingSummary): string {
   const metric = tracking.customizedMetric
     ? 'a customized metric'
     : metricTypeLabel(tracking.metricType);
   return `As required to maintain ${metric} at ${tracking.targetValue ?? MISSING_VALUE}`;
 }
 
-/** "Add or remove capacity units as required", or the simple scaling adjustment. */
-export function policyAction(policy: ScalingPolicySummary): string {
+function adjustmentText(adjustment: number, adjustmentType: string | null): string {
+  if (adjustmentType === 'ExactCapacity') return `Set to ${adjustment} capacity units`;
+  const verb = adjustment < 0 ? 'Remove' : 'Add';
+  const unit = adjustmentType === 'PercentChangeInCapacity' ? 'percent of group' : 'capacity units';
+  return `${verb} ${Math.abs(adjustment)} ${unit}`;
+}
+
+/** Adding and subtracting thresholds such as 70.1 leaves digits that nobody typed. */
+const BOUND_PRECISION_DIGITS = 12;
+
+export function roundBound(value: number): number {
+  return Number(value.toPrecision(BOUND_PRECISION_DIGITS));
+}
+
+/** "70 <= CPUUtilization < 80". Without the alarm the bounds are distances from its threshold. */
+function stepConditionText(
+  step: StepAdjustmentSummary,
+  alarm: ScalingAlarmOption | undefined,
+): string {
+  const threshold = alarm?.threshold ?? 0;
+  const metric = alarm?.metricName ?? 'distance from the alarm threshold';
+  // The bound next to the threshold belongs to the step, on both sides of it
+  const [lowerSign, upperSign] = alarm && alarmFiresBelow(alarm) ? ['<', '<='] : ['<=', '<'];
+  const lower = step.lowerBound === null ? '-infinity' : roundBound(step.lowerBound + threshold);
+  const upper = step.upperBound === null ? '+infinity' : roundBound(step.upperBound + threshold);
+  return `${lower} ${lowerSign} ${metric} ${upperSign} ${upper}`;
+}
+
+/** What the policy does, one line per step. */
+export function policyActions(
+  policy: ScalingPolicySummary,
+  alarm: ScalingAlarmOption | undefined,
+): string[] {
   if (policy.targetTracking) {
-    return policy.targetTracking.disableScaleIn
-      ? 'Add capacity units as required'
-      : 'Add or remove capacity units as required';
+    return [
+      policy.targetTracking.disableScaleIn
+        ? 'Add capacity units as required'
+        : 'Add or remove capacity units as required',
+    ];
   }
-  if (policy.scalingAdjustment === null) return MISSING_VALUE;
-  const verb = policy.scalingAdjustment < 0 ? 'Remove' : 'Add';
-  return `${verb} ${Math.abs(policy.scalingAdjustment)} capacity units`;
+  if (policy.steps.length > 0) {
+    return policy.steps.map(
+      (step) =>
+        `${adjustmentText(step.adjustment, policy.adjustmentType)} when ${stepConditionText(step, alarm)}`,
+    );
+  }
+  if (policy.scalingAdjustment === null) return [];
+  return [adjustmentText(policy.scalingAdjustment, policy.adjustmentType)];
 }
 
 export function activityStatusType(statusCode: string | null): StatusIndicatorProps.Type {
