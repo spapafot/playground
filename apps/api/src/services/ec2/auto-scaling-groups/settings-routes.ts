@@ -27,8 +27,10 @@ const MAX_INSTANCE_LIFETIME = 31_536_000;
 
 const settingsSchema = z.object({
   launchTemplate: launchTemplateSchema.optional(),
-  subnetIds: subnetIdsSchema.optional(),
-  targetGroupArns: z.array(arnSchema).optional(),
+  addedSubnetIds: subnetIdsSchema.optional(),
+  removedSubnetIds: subnetIdsSchema.optional(),
+  addedTargetGroupArns: z.array(arnSchema).optional(),
+  removedTargetGroupArns: z.array(arnSchema).optional(),
   healthCheckType: z.enum(['EC2', 'ELB']).optional(),
   healthCheckGracePeriod: wholeNumberSchema.optional(),
   defaultCooldown: wholeNumberSchema.optional(),
@@ -45,6 +47,9 @@ const settingsSchema = z.object({
   capacityRebalance: z.boolean().optional(),
   deletionProtection: z.enum(DELETION_PROTECTIONS).optional(),
 });
+
+const processesSchema = z.array(z.enum(SCALING_PROCESSES)).default([]);
+const processChangesSchema = z.object({ suspended: processesSchema, resumed: processesSchema });
 
 export const notificationSchema = z.object({
   topicArn: arnSchema,
@@ -70,14 +75,14 @@ export function createGroupSettingsRoutes(clients: Ec2Context) {
         return context.body(null, 204);
       },
     )
-    .put(
+    .patch(
       '/:autoScalingGroupName/suspended-processes',
       validate('param', groupParam),
-      validate('json', z.object({ processes: z.array(z.enum(SCALING_PROCESSES)) })),
+      validate('json', processChangesSchema),
       async (context) => {
-        await service.setSuspendedProcesses(
+        await service.changeSuspendedProcesses(
           context.req.valid('param').autoScalingGroupName,
-          context.req.valid('json').processes,
+          context.req.valid('json'),
         );
         return context.body(null, 204);
       },

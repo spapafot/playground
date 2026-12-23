@@ -227,7 +227,9 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
       await statusOf('/tags', 'PUT', {
         tags: [{ key: 'team', value: 'web', propagateAtLaunch: true }],
       }),
-      await statusOf('/suspended-processes', 'PUT', { processes: ['AZRebalance', 'HealthCheck'] }),
+      await statusOf('/suspended-processes', 'PATCH', {
+        suspended: ['AZRebalance', 'HealthCheck'],
+      }),
     ];
     const changed = await getGroup();
     statuses.push(
@@ -237,7 +239,9 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
         deletionProtection: 'none',
       }),
       await statusOf('/tags', 'PUT', { tags: [] }),
-      await statusOf('/suspended-processes', 'PUT', { processes: [] }),
+      await statusOf('/suspended-processes', 'PATCH', {
+        resumed: ['AZRebalance', 'HealthCheck'],
+      }),
     );
     const restored = await getGroup();
 

@@ -64,7 +64,7 @@ function mockGroup(overrides: Parameters<typeof group>[0] = {}) {
       },
     },
     [`PUT ${SETTINGS_PATH}`]: { status: 204 },
-    [`PUT ${PROCESSES_PATH}`]: { status: 204 },
+    [`PATCH ${PROCESSES_PATH}`]: { status: 204 },
     [`PUT ${TAGS_PATH}`]: { status: 204 },
     [`PUT ${NOTIFICATIONS_PATH}`]: { status: 204 },
     [`PUT ${GROUP_METRICS_PATH}`]: { status: 204 },
@@ -141,7 +141,7 @@ describe('Auto Scaling group settings', () => {
     // Assert
     expect(await screen.findByText(UPDATED)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
-      { targetGroupArns: [TARGET_GROUP_ARN, OTHER_TARGET_GROUP_ARN] },
+      { addedTargetGroupArns: [OTHER_TARGET_GROUP_ARN], removedTargetGroupArns: [] },
     ]);
   });
 
@@ -184,18 +184,76 @@ describe('Auto Scaling group settings', () => {
     // Assert
     expect(await screen.findByText(UPDATED)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
-      {
-        defaultCooldown: 300,
-        terminationPolicies: ['Default'],
-        maxInstanceLifetime: null,
-        defaultInstanceWarmup: null,
-        capacityRebalance: false,
-        newInstancesProtectedFromScaleIn: false,
-        deletionProtection: 'none',
-      },
+      { maxInstanceLifetime: null, defaultInstanceWarmup: null },
     ]);
-    expect(getRequestBodies(fetchMock, 'PUT', PROCESSES_PATH)).toEqual([
-      { processes: ['AZRebalance'] },
+    expect(getRequestBodies(fetchMock, 'PATCH', PROCESSES_PATH)).toEqual([
+      { suspended: ['AZRebalance'], resumed: [] },
+    ]);
+  });
+
+  it('should send only the changed setting, and keep a lifetime that is no whole day', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({
+      maxInstanceLifetime: 129_600,
+      suspendedProcesses: ['Launch'],
+      deletionProtection: 'prevent-all-deletion',
+    });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit advanced configurations');
+    expect(dialog.getByRole('spinbutton', { name: /Maximum instance lifetime/ })).toHaveValue(1.5);
+
+    // Act
+    fireEvent.change(dialog.getByRole('spinbutton', { name: /Default cooldown/ }), {
+      target: { value: '60' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([{ defaultCooldown: 60 }]);
+    expect(getRequestBodies(fetchMock, 'PATCH', PROCESSES_PATH)).toEqual([
+      { suspended: [], resumed: [] },
+    ]);
+  });
+
+  it('should send only the grace period when the health check type stays', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit health checks');
+
+    // Act
+    fireEvent.change(dialog.getByRole('spinbutton'), { target: { value: '45' } });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { healthCheckGracePeriod: 45 },
+    ]);
+  });
+
+  it('should send the added and the removed subnet', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ subnetIds: [SUBNET_A] });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit network');
+
+    // Act
+    await user.click(
+      await dialog.findByRole('button', { name: new RegExp(`Remove .*${SUBNET_A}`) }),
+    );
+    await user.click(dialog.getByRole('button', { name: /Availability Zones and subnets/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_B) }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { addedSubnetIds: [SUBNET_B], removedSubnetIds: [SUBNET_A] },
     ]);
   });
 

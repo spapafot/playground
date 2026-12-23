@@ -28,6 +28,9 @@ const OLD_TARGET_GROUP =
 const NEW_TARGET_GROUP =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/new/2222222222222222';
 
+const ELSEWHERE_TARGET_GROUP =
+  'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/else/3333333333333333';
+
 const autoScalingMock = mockClient(AutoScalingClient);
 const cloudWatchMock = mockClient(CloudWatchClient);
 const snsMock = mockClient(SNSClient);
@@ -61,14 +64,19 @@ beforeEach(() => {
 
 describe('Auto Scaling settings routes', () => {
   describe('PUT /:autoScalingGroupName/settings', () => {
-    it('should attach and detach the changed target groups', async () => {
+    it('should add and remove only the named subnets and target groups', async () => {
       // Arrange
-      stubGroup({ TargetGroupARNs: [OLD_TARGET_GROUP] });
+      stubGroup({
+        TargetGroupARNs: [OLD_TARGET_GROUP, ELSEWHERE_TARGET_GROUP],
+        VPCZoneIdentifier: 'subnet-0a,subnet-0e',
+      });
 
       // Act
       const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
-        subnetIds: ['subnet-0a', 'subnet-0b'],
-        targetGroupArns: [NEW_TARGET_GROUP],
+        addedSubnetIds: ['subnet-0b'],
+        removedSubnetIds: ['subnet-0a'],
+        addedTargetGroupArns: [NEW_TARGET_GROUP],
+        removedTargetGroupArns: [OLD_TARGET_GROUP],
         defaultInstanceWarmup: null,
         maxInstanceLifetime: null,
       });
@@ -78,7 +86,7 @@ describe('Auto Scaling settings routes', () => {
       expect(
         autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input,
       ).toMatchObject({
-        VPCZoneIdentifier: 'subnet-0a,subnet-0b',
+        VPCZoneIdentifier: 'subnet-0e,subnet-0b',
         DefaultInstanceWarmup: -1,
         MaxInstanceLifetime: 0,
       });
@@ -146,15 +154,35 @@ describe('Auto Scaling settings routes', () => {
       });
     });
 
-    it('should leave the target groups alone when they are not sent', async () => {
+    it('should change only the setting that is sent', async () => {
       // Arrange
-      stubGroup({ TargetGroupARNs: [OLD_TARGET_GROUP] });
+      stubGroup({ TargetGroupARNs: [OLD_TARGET_GROUP], VPCZoneIdentifier: 'subnet-0a' });
 
       // Act
-      await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', { capacityRebalance: true });
+      await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', { defaultCooldown: 60 });
 
       // Assert
+      const input = autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input;
+      expect(JSON.parse(JSON.stringify(input))).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        DefaultCooldown: 60,
+      });
+      expect(autoScalingMock.commandCalls(AttachLoadBalancerTargetGroupsCommand)).toHaveLength(0);
       expect(autoScalingMock.commandCalls(DetachLoadBalancerTargetGroupsCommand)).toHaveLength(0);
+    });
+
+    it('should refuse to remove the last subnet', async () => {
+      // Arrange
+      stubGroup({ VPCZoneIdentifier: 'subnet-0a' });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        removedSubnetIds: ['subnet-0a'],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)).toHaveLength(0);
     });
 
     it('should refuse a maximum instance lifetime below one day', async () => {
@@ -168,14 +196,12 @@ describe('Auto Scaling settings routes', () => {
     });
   });
 
-  describe('PUT /:autoScalingGroupName/suspended-processes', () => {
-    it('should suspend the new processes and resume the ones left out', async () => {
-      // Arrange
-      stubGroup({ SuspendedProcesses: [{ ProcessName: 'Launch' }, { ProcessName: 'Terminate' }] });
-
+  describe('PATCH /:autoScalingGroupName/suspended-processes', () => {
+    it('should suspend and resume only the named processes', async () => {
       // Act
-      const response = await callRoutes(routes, `/${GROUP_NAME}/suspended-processes`, 'PUT', {
-        processes: ['Launch', 'AZRebalance'],
+      const response = await callRoutes(routes, `/${GROUP_NAME}/suspended-processes`, 'PATCH', {
+        suspended: ['AZRebalance'],
+        resumed: ['Terminate'],
       });
 
       // Assert
@@ -191,13 +217,8 @@ describe('Auto Scaling settings routes', () => {
     });
 
     it('should not call AWS without a change, which would touch every process', async () => {
-      // Arrange
-      stubGroup({ SuspendedProcesses: [{ ProcessName: 'Launch' }] });
-
       // Act
-      await callRoutes(routes, `/${GROUP_NAME}/suspended-processes`, 'PUT', {
-        processes: ['Launch'],
-      });
+      await callRoutes(routes, `/${GROUP_NAME}/suspended-processes`, 'PATCH', {});
 
       // Assert
       expect(autoScalingMock.commandCalls(SuspendProcessesCommand)).toHaveLength(0);

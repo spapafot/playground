@@ -25,6 +25,7 @@ import type {
   ScheduledActionInput,
   ScheduledActionSummary,
   StartInstanceRefreshInput,
+  SuspendedProcessChanges,
   TargetGroupOption,
   WarmPoolInput,
   WarmPoolSummary,
@@ -150,11 +151,8 @@ export const autoScalingGroupsApi = {
   updateSettings: (name: string, input: GroupSettingsInput): Promise<void> =>
     request<void>(`${groupPath(name)}/settings`, { method: 'PUT', body: input }),
 
-  setSuspendedProcesses: (name: string, processes: string[]): Promise<void> =>
-    request<void>(`${groupPath(name)}/suspended-processes`, {
-      method: 'PUT',
-      body: { processes },
-    }),
+  changeSuspendedProcesses: (name: string, changes: SuspendedProcessChanges): Promise<void> =>
+    request<void>(`${groupPath(name)}/suspended-processes`, { method: 'PATCH', body: changes }),
 
   setTags: (name: string, tags: AutoScalingGroupTag[]): Promise<void> =>
     request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: { tags } }),

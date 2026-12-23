@@ -1,6 +1,7 @@
 import {
   AttachLoadBalancerTargetGroupsCommand,
   type AutoScalingClient,
+  type AutoScalingGroup,
   CreateOrUpdateTagsCommand,
   DeleteNotificationConfigurationCommand,
   DeleteTagsCommand,
@@ -16,7 +17,7 @@ import {
 } from '@aws-sdk/client-auto-scaling';
 import { GetTopicAttributesCommand, paginateListTopics } from '@aws-sdk/client-sns';
 import type { Ec2Context } from '../ec2-context.js';
-import { describeGroup } from './group-lookup.js';
+import { AutoScalingRequestError, describeGroup } from './group-lookup.js';
 import { type LaunchTemplateChoice, launchTemplateParameters } from './mixed-instances.js';
 
 const TAG_RESOURCE_TYPE = 'auto-scaling-group';
@@ -71,11 +72,16 @@ export interface NotificationInput {
   types: string[];
 }
 
-/** Only the settings that are present change. */
+/**
+ * Only the settings that are present change. Lists that others can change as well, such as the
+ * target groups, come as differences, so that a save undoes nothing that changed elsewhere.
+ */
 export interface GroupSettingsInput {
   launchTemplate?: LaunchTemplateChoice;
-  subnetIds?: string[];
-  targetGroupArns?: string[];
+  addedSubnetIds?: string[];
+  removedSubnetIds?: string[];
+  addedTargetGroupArns?: string[];
+  removedTargetGroupArns?: string[];
   healthCheckType?: 'EC2' | 'ELB';
   healthCheckGracePeriod?: number;
   defaultCooldown?: number;
@@ -89,36 +95,47 @@ export interface GroupSettingsInput {
   deletionProtection?: (typeof DELETION_PROTECTIONS)[number];
 }
 
+export interface SuspendedProcessChanges {
+  suspended: string[];
+  resumed: string[];
+}
+
 export interface NotificationTopicOption {
   topicArn: string;
   name: string;
 }
 
-function missingFrom(items: readonly string[], others: readonly string[]): string[] {
-  return items.filter((item) => !others.includes(item));
+function toSubnetIds(group: AutoScalingGroup, input: GroupSettingsInput): string | undefined {
+  const { addedSubnetIds: added = [], removedSubnetIds: removed = [] } = input;
+  if (added.length === 0 && removed.length === 0) return undefined;
+  const current = group.VPCZoneIdentifier?.split(',').filter(Boolean) ?? [];
+  const next = new Set([...current.filter((subnetId) => !removed.includes(subnetId)), ...added]);
+  if (next.size === 0) {
+    throw new AutoScalingRequestError('ValidationError', 'The group needs at least one subnet.');
+  }
+  return [...next].join(',');
 }
 
 /** The settings of a group that have their own dialogs: processes, tags, metrics, notifications. */
 export function createGroupSettingsService(clients: Ec2Context) {
   const getAutoScaling: () => AutoScalingClient = clients.autoScaling;
 
-  async function setTargetGroups(name: string, current: string[], next: string[]): Promise<void> {
-    const added = missingFrom(next, current);
-    const removed = missingFrom(current, next);
+  async function changeTargetGroups(
+    group: AutoScalingGroup,
+    { addedTargetGroupArns = [], removedTargetGroupArns = [] }: GroupSettingsInput,
+  ): Promise<void> {
+    const current = group.TargetGroupARNs ?? [];
+    const target = { AutoScalingGroupName: group.AutoScalingGroupName };
+    const added = addedTargetGroupArns.filter((arn) => !current.includes(arn));
+    const removed = removedTargetGroupArns.filter((arn) => current.includes(arn));
     if (added.length > 0) {
       await getAutoScaling().send(
-        new AttachLoadBalancerTargetGroupsCommand({
-          AutoScalingGroupName: name,
-          TargetGroupARNs: added,
-        }),
+        new AttachLoadBalancerTargetGroupsCommand({ ...target, TargetGroupARNs: added }),
       );
     }
     if (removed.length > 0) {
       await getAutoScaling().send(
-        new DetachLoadBalancerTargetGroupsCommand({
-          AutoScalingGroupName: name,
-          TargetGroupARNs: removed,
-        }),
+        new DetachLoadBalancerTargetGroupsCommand({ ...target, TargetGroupARNs: removed }),
       );
     }
   }
@@ -129,7 +146,7 @@ export function createGroupSettingsService(clients: Ec2Context) {
       new UpdateAutoScalingGroupCommand({
         AutoScalingGroupName: name,
         ...(input.launchTemplate && launchTemplateParameters(group, input.launchTemplate)),
-        VPCZoneIdentifier: input.subnetIds?.join(','),
+        VPCZoneIdentifier: toSubnetIds(group, input),
         HealthCheckType: input.healthCheckType,
         HealthCheckGracePeriod: input.healthCheckGracePeriod,
         DefaultCooldown: input.defaultCooldown,
@@ -142,19 +159,13 @@ export function createGroupSettingsService(clients: Ec2Context) {
         DeletionProtection: input.deletionProtection,
       }),
     );
-    if (input.targetGroupArns) {
-      await setTargetGroups(name, group.TargetGroupARNs ?? [], input.targetGroupArns);
-    }
+    await changeTargetGroups(group, input);
   }
 
-  /** Suspends the listed processes and resumes every other one. */
-  async function setSuspendedProcesses(name: string, processes: string[]): Promise<void> {
-    const group = await describeGroup(getAutoScaling(), name);
-    const current = (group.SuspendedProcesses ?? []).flatMap((process) =>
-      process.ProcessName ? [process.ProcessName] : [],
-    );
-    const suspended = missingFrom(processes, current);
-    const resumed = missingFrom(current, processes);
+  async function changeSuspendedProcesses(
+    name: string,
+    { suspended, resumed }: SuspendedProcessChanges,
+  ): Promise<void> {
     // Without a list, both calls change every process
     if (suspended.length > 0) {
       await getAutoScaling().send(
@@ -264,7 +275,7 @@ export function createGroupSettingsService(clients: Ec2Context) {
 
   return {
     updateSettings,
-    setSuspendedProcesses,
+    changeSuspendedProcesses,
     setTags,
     setGroupMetrics,
     listNotifications,

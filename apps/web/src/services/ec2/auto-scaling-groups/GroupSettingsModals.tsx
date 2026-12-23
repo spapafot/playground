@@ -36,6 +36,8 @@ import { useGroupChange } from './use-group-change';
 
 const MIN_LIFETIME_DAYS = 1;
 const MAX_LIFETIME_DAYS = 365;
+/** For a lifetime that another tool set to less than a whole day more. */
+const LIFETIME_DECIMALS = 2;
 
 interface GroupModalProps {
   group: AutoScalingGroupSummary;
@@ -98,18 +100,27 @@ export function EditLaunchTemplateModal({ group, onDismiss }: GroupModalProps) {
 export function EditNetworkModal({ group, onDismiss }: GroupModalProps) {
   const { save, isSaving } = useSaveSettings({ group, onDismiss });
   const vpcId = useGroupVpcId(group);
-  const [subnetIds, setSubnetIds] = useState(group.subnetIds);
+  const [loadedIds] = useState(group.subnetIds);
+  const [subnetIds, setSubnetIds] = useState(loadedIds);
   const error =
     subnetIds.length === 0 ? 'Choose at least one Availability Zone and subnet.' : undefined;
+
+  function submit(): void {
+    if (error) return;
+    const added = subnetIds.filter((subnetId) => !loadedIds.includes(subnetId));
+    const removed = loadedIds.filter((subnetId) => !subnetIds.includes(subnetId));
+    save({
+      addedSubnetIds: added.length > 0 ? added : undefined,
+      removedSubnetIds: removed.length > 0 ? removed : undefined,
+    });
+  }
 
   return (
     <FormModal
       header="Edit network"
       saveLabel="Update"
       saving={isSaving}
-      onSave={() => {
-        if (!error) save({ subnetIds });
-      }}
+      onSave={submit}
       onDismiss={onDismiss}
     >
       <SubnetZonesField
@@ -125,14 +136,20 @@ export function EditNetworkModal({ group, onDismiss }: GroupModalProps) {
 export function EditLoadBalancingModal({ group, onDismiss }: GroupModalProps) {
   const { save, isSaving } = useSaveSettings({ group, onDismiss });
   const vpcId = useGroupVpcId(group);
-  const [targetGroupArns, setTargetGroupArns] = useState(group.targetGroupArns);
+  const [loadedArns] = useState(group.targetGroupArns);
+  const [targetGroupArns, setTargetGroupArns] = useState(loadedArns);
 
   return (
     <FormModal
       header="Edit load balancing"
       saveLabel="Update"
       saving={isSaving}
-      onSave={() => save({ targetGroupArns })}
+      onSave={() =>
+        save({
+          addedTargetGroupArns: targetGroupArns.filter((arn) => !loadedArns.includes(arn)),
+          removedTargetGroupArns: loadedArns.filter((arn) => !targetGroupArns.includes(arn)),
+        })
+      }
       onDismiss={onDismiss}
     >
       <TargetGroupsField
@@ -146,8 +163,12 @@ export function EditLoadBalancingModal({ group, onDismiss }: GroupModalProps) {
 
 export function EditHealthChecksModal({ group, onDismiss }: GroupModalProps) {
   const { save, isSaving } = useSaveSettings({ group, onDismiss });
-  const [elbHealthCheck, setElbHealthCheck] = useState(group.healthCheckType === 'ELB');
-  const [gracePeriod, setGracePeriod] = useState(String(group.healthCheckGracePeriod ?? 0));
+  const [loaded] = useState({
+    elbHealthCheck: group.healthCheckType === 'ELB',
+    gracePeriod: String(group.healthCheckGracePeriod ?? 0),
+  });
+  const [elbHealthCheck, setElbHealthCheck] = useState(loaded.elbHealthCheck);
+  const [gracePeriod, setGracePeriod] = useState(loaded.gracePeriod);
   const seconds = parseWholeNumber(gracePeriod);
 
   return (
@@ -157,7 +178,11 @@ export function EditHealthChecksModal({ group, onDismiss }: GroupModalProps) {
       saving={isSaving}
       onSave={() => {
         if (seconds === null) return;
-        save({ healthCheckType: elbHealthCheck ? 'ELB' : 'EC2', healthCheckGracePeriod: seconds });
+        const healthCheckType = elbHealthCheck ? 'ELB' : 'EC2';
+        save({
+          healthCheckType: elbHealthCheck === loaded.elbHealthCheck ? undefined : healthCheckType,
+          healthCheckGracePeriod: gracePeriod === loaded.gracePeriod ? undefined : seconds,
+        });
       }}
       onDismiss={onDismiss}
     >
@@ -204,7 +229,9 @@ function toAdvancedDraft(group: AutoScalingGroupSummary): AdvancedDraft {
     maxInstanceLifetime:
       group.maxInstanceLifetime === null
         ? ''
-        : String(Math.round(group.maxInstanceLifetime / SECONDS_PER_UNIT.days)),
+        : String(
+            Number((group.maxInstanceLifetime / SECONDS_PER_UNIT.days).toFixed(LIFETIME_DECIMALS)),
+          ),
     hasDefaultWarmup: group.defaultInstanceWarmup !== null,
     defaultInstanceWarmup: String(group.defaultInstanceWarmup ?? 0),
     capacityRebalance: group.capacityRebalance,
@@ -213,13 +240,14 @@ function toAdvancedDraft(group: AutoScalingGroupSummary): AdvancedDraft {
   };
 }
 
-function validateAdvanced(draft: AdvancedDraft): AdvancedErrors {
+function validateAdvanced(draft: AdvancedDraft, loaded: AdvancedDraft): AdvancedErrors {
   const errors: AdvancedErrors = {};
   if (parseWholeNumber(draft.defaultCooldown) === null) errors.defaultCooldown = WHOLE_NUMBER_ERROR;
   if (draft.terminationPolicies.length === 0) {
     errors.terminationPolicies = 'Choose at least one termination policy.';
   }
-  if (draft.maxInstanceLifetime.trim() !== '') {
+  const hasNewLifetime = draft.maxInstanceLifetime !== loaded.maxInstanceLifetime;
+  if (hasNewLifetime && draft.maxInstanceLifetime.trim() !== '') {
     const days = parseWholeNumber(draft.maxInstanceLifetime);
     if (days === null || days < MIN_LIFETIME_DAYS || days > MAX_LIFETIME_DAYS) {
       errors.maxInstanceLifetime = `Enter a whole number of days from ${MIN_LIFETIME_DAYS} to ${MAX_LIFETIME_DAYS}, or leave the field empty.`;
@@ -231,35 +259,60 @@ function validateAdvanced(draft: AdvancedDraft): AdvancedErrors {
   return errors;
 }
 
-/** Call after validateAdvanced found no errors. */
-function toAdvancedInput(draft: AdvancedDraft): GroupSettingsInput {
-  const days = parseWholeNumber(draft.maxInstanceLifetime);
-  return {
-    defaultCooldown: parseWholeNumber(draft.defaultCooldown) ?? 0,
-    terminationPolicies: draft.terminationPolicies,
-    maxInstanceLifetime: days === null ? null : days * SECONDS_PER_UNIT.days,
-    defaultInstanceWarmup: draft.hasDefaultWarmup
+/** Only the settings that differ from the loaded ones. Call after validateAdvanced found no errors. */
+function toAdvancedChanges(draft: AdvancedDraft, loaded: AdvancedDraft): GroupSettingsInput {
+  const changes: GroupSettingsInput = {};
+  if (draft.defaultCooldown !== loaded.defaultCooldown) {
+    changes.defaultCooldown = parseWholeNumber(draft.defaultCooldown) ?? 0;
+  }
+  if (draft.terminationPolicies.join() !== loaded.terminationPolicies.join()) {
+    changes.terminationPolicies = draft.terminationPolicies;
+  }
+  if (draft.maxInstanceLifetime !== loaded.maxInstanceLifetime) {
+    const days = parseWholeNumber(draft.maxInstanceLifetime);
+    changes.maxInstanceLifetime = days === null ? null : days * SECONDS_PER_UNIT.days;
+  }
+  if (
+    draft.hasDefaultWarmup !== loaded.hasDefaultWarmup ||
+    draft.defaultInstanceWarmup !== loaded.defaultInstanceWarmup
+  ) {
+    changes.defaultInstanceWarmup = draft.hasDefaultWarmup
       ? parseWholeNumber(draft.defaultInstanceWarmup)
-      : null,
-    capacityRebalance: draft.capacityRebalance,
-    newInstancesProtectedFromScaleIn: draft.newInstancesProtectedFromScaleIn,
-    deletionProtection: draft.deletionProtection,
-  };
+      : null;
+  }
+  if (draft.capacityRebalance !== loaded.capacityRebalance) {
+    changes.capacityRebalance = draft.capacityRebalance;
+  }
+  if (draft.newInstancesProtectedFromScaleIn !== loaded.newInstancesProtectedFromScaleIn) {
+    changes.newInstancesProtectedFromScaleIn = draft.newInstancesProtectedFromScaleIn;
+  }
+  if (draft.deletionProtection !== loaded.deletionProtection) {
+    changes.deletionProtection = draft.deletionProtection;
+  }
+  return changes;
 }
 
 /** Also suspends and resumes the scaling processes, as the console's dialog does. */
 export function EditAdvancedConfigurationsModal({ group, onDismiss }: GroupModalProps) {
-  const [draft, setDraft] = useState(() => toAdvancedDraft(group));
+  const [loaded] = useState(() => toAdvancedDraft(group));
+  const [draft, setDraft] = useState(loaded);
   const { save, isSaving } = useGroupChange({
-    change: async (input: AdvancedDraft) => {
-      await autoScalingGroupsApi.updateSettings(group.name, toAdvancedInput(input));
-      await autoScalingGroupsApi.setSuspendedProcesses(group.name, input.suspendedProcesses);
+    change: async (next: AdvancedDraft) => {
+      await autoScalingGroupsApi.updateSettings(group.name, toAdvancedChanges(next, loaded));
+      await autoScalingGroupsApi.changeSuspendedProcesses(group.name, {
+        suspended: next.suspendedProcesses.filter(
+          (process) => !loaded.suspendedProcesses.includes(process),
+        ),
+        resumed: loaded.suspendedProcesses.filter(
+          (process) => !next.suspendedProcesses.includes(process),
+        ),
+      });
     },
     success: `Successfully updated Auto Scaling group ${group.name}.`,
     failure: `Failed to update Auto Scaling group ${group.name}`,
     onDone: onDismiss,
   });
-  const errors = validateAdvanced(draft);
+  const errors = validateAdvanced(draft, loaded);
 
   function change(changes: Partial<AdvancedDraft>): void {
     setDraft((current) => ({ ...current, ...changes }));

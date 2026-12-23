@@ -269,11 +269,13 @@ export interface ScheduledActionInput {
   endTime?: string;
 }
 
-/** Only the settings that are present change. */
+/** What the user changed, compared with the group that the form loaded; the rest stays. */
 export interface GroupSettingsInput {
   launchTemplate?: { launchTemplateId: string; version: string };
-  subnetIds?: string[];
-  targetGroupArns?: string[];
+  addedSubnetIds?: string[];
+  removedSubnetIds?: string[];
+  addedTargetGroupArns?: string[];
+  removedTargetGroupArns?: string[];
   healthCheckType?: 'EC2' | 'ELB';
   healthCheckGracePeriod?: number;
   defaultCooldown?: number;
@@ -284,6 +286,11 @@ export interface GroupSettingsInput {
   newInstancesProtectedFromScaleIn?: boolean;
   capacityRebalance?: boolean;
   deletionProtection?: DeletionProtection;
+}
+
+export interface SuspendedProcessChanges {
+  suspended: string[];
+  resumed: string[];
 }
 
 export interface GroupNotification {
