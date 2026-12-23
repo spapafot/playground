@@ -53,6 +53,14 @@ export interface RuleInput {
   description?: string;
 }
 
+/** A rule whose referenced group is deleted, or no longer reachable over VPC peering. */
+export interface StaleRule extends SecurityGroupRule {
+  direction: RuleDirection;
+  groupId: string;
+  groupName: string;
+  peeringConnectionId: string | null;
+}
+
 /** What saving the rules would do; new rules have an empty ruleId. */
 export interface RuleChanges {
   added: SecurityGroupRule[];

@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { tagListSchema } from './network-security-helpers.js';
 import { createSecurityGroupsService } from './security-groups-service.js';
+import { createStaleRulesService } from './stale-rules-service.js';
 
 const GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
 const RULE_ID_PATTERN = /^sgr-[0-9a-f]+$/;
@@ -46,9 +47,17 @@ const rulesSchema = z.array(ruleSchema).max(MAX_RULES);
 
 const saveRulesSchema = z.object({ rules: rulesSchema });
 
-const previewRulesSchema = z.object({
-  direction: z.enum(['inbound', 'outbound']),
-  rules: rulesSchema,
+const direction = z.enum(['inbound', 'outbound']);
+
+const previewRulesSchema = z.object({ direction, rules: rulesSchema });
+
+const revokeRulesSchema = z.object({
+  direction,
+  ruleIds: z.array(z.string().regex(RULE_ID_PATTERN)).min(1),
+});
+
+const staleRulesQuery = z.object({
+  vpcId: z.string().regex(VPC_ID_PATTERN, 'Expected a VPC ID such as vpc-0abc'),
 });
 
 const createSchema = z.object({
@@ -69,12 +78,18 @@ const createSchema = z.object({
 
 export function createSecurityGroupsRoutes(clients: Ec2Context) {
   const service = createSecurityGroupsService(clients.ec2);
+  const staleRules = createStaleRulesService(clients.ec2);
   return new Hono()
     .get('/', async (context) =>
       context.json({ securityGroups: await service.listSecurityGroups() }),
     )
     .get('/prefix-lists', async (context) =>
       context.json({ prefixLists: await service.listPrefixLists() }),
+    )
+    .get('/stale-rules', validate('query', staleRulesQuery), async (context) =>
+      context.json({
+        staleRules: await staleRules.listStaleRules(context.req.valid('query').vpcId),
+      }),
     )
     .post('/', validate('json', createSchema), async (context) => {
       const securityGroup = await service.createSecurityGroup(context.req.valid('json'));
@@ -115,6 +130,16 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
         return context.json({
           ruleChanges: await service.previewRules(groupId, direction, rules),
         });
+      },
+    )
+    .post(
+      '/:groupId/revoke-rules',
+      validate('param', groupParam),
+      validate('json', revokeRulesSchema),
+      async (context) => {
+        const { direction, ruleIds } = context.req.valid('json');
+        await staleRules.revokeRules(context.req.valid('param').groupId, direction, ruleIds);
+        return context.body(null, 204);
       },
     )
     .delete('/:groupId', validate('param', groupParam), async (context) => {

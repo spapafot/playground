@@ -29,7 +29,7 @@ import { downloadTextFile } from '../../../utils/download-text-file';
 import { toCsvLine } from './csv-line';
 import { useSaveNameTag, validateNameTag } from './name-tag';
 import { SecurityGroupOverview } from './SecurityGroupDetails';
-import { copySecurityGroupPath } from './security-group-paths';
+import { copySecurityGroupPath, staleRulesPath } from './security-group-paths';
 import { permissionEntriesLabel } from './security-group-rules';
 import { useSecurityGroup, useSecurityGroups } from './security-groups-queries';
 import type { SecurityGroupSummary } from './security-group-types';
@@ -170,6 +170,7 @@ export function SecurityGroupListPage() {
     if (id === 'edit-outbound' && selected) navigate(ec2Paths.editOutboundRules(selected.groupId));
     if (id === 'copy' && selected) navigate(copySecurityGroupPath(selected.groupId));
     if (id === 'tags' && selected) setTaggingGroup(selected);
+    if (id === 'stale') navigate(staleRulesPath(selected?.vpcId));
     if (id === 'delete') setDeletingGroups(selectedItems);
   }
 
@@ -298,6 +299,7 @@ export function SecurityGroupListPage() {
                     { id: 'edit-inbound', text: 'Edit inbound rules', disabled: !selected },
                     { id: 'edit-outbound', text: 'Edit outbound rules', disabled: !selected },
                     { id: 'tags', text: 'Manage tags', disabled: !selected },
+                    { id: 'stale', text: 'Manage stale rules' },
                     { id: 'copy', text: 'Copy to new security group', disabled: !selected },
                     {
                       id: 'delete',

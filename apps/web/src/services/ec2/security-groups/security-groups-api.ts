@@ -7,6 +7,7 @@ import type {
   RuleInput,
   SecurityGroupDetail,
   SecurityGroupSummary,
+  StaleRule,
 } from './security-group-types';
 
 const SECURITY_GROUPS_API_PATH = '/ec2/security-groups';
@@ -29,6 +30,13 @@ export const securityGroupsApi = {
         `${SECURITY_GROUPS_API_PATH}/prefix-lists`,
       )
     ).prefixLists,
+
+  listStaleRules: async (vpcId: string): Promise<StaleRule[]> =>
+    (
+      await request<{ staleRules: StaleRule[] }>(
+        `${SECURITY_GROUPS_API_PATH}/stale-rules?${new URLSearchParams({ vpcId }).toString()}`,
+      )
+    ).staleRules,
 
   createSecurityGroup: async (input: CreateSecurityGroupInput): Promise<{ groupId: string }> =>
     (
@@ -54,6 +62,12 @@ export const securityGroupsApi = {
         body: { direction, rules },
       })
     ).ruleChanges,
+
+  revokeRules: (groupId: string, direction: RuleDirection, ruleIds: string[]): Promise<void> =>
+    request<void>(`${groupPath(groupId)}/revoke-rules`, {
+      method: 'POST',
+      body: { direction, ruleIds },
+    }),
 
   deleteSecurityGroup: (groupId: string): Promise<void> =>
     request<void>(groupPath(groupId), { method: 'DELETE' }),

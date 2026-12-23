@@ -19,6 +19,7 @@ import type {
   RuleInput,
   SecurityGroupDetail,
   SecurityGroupSummary,
+  StaleRule,
 } from './security-group-types';
 
 const AREA_KEY = ec2QueryKeys.area('security-groups');
@@ -27,6 +28,7 @@ export const securityGroupQueryKeys = {
   list: [...AREA_KEY, 'list'] as const,
   detail: (groupId: string) => ec2QueryKeys.resource('security-groups', groupId),
   prefixLists: [...AREA_KEY, 'prefix-lists'] as const,
+  staleRules: (vpcId: string) => [...AREA_KEY, 'stale-rules', vpcId] as const,
 };
 
 export function useSecurityGroups(): UseQueryResult<SecurityGroupSummary[], ApiError> {
@@ -86,6 +88,47 @@ export function usePreviewRules(
 ): UseMutationResult<RuleChanges, ApiError, RuleInput[]> {
   return useMutation<RuleChanges, ApiError, RuleInput[]>({
     mutationFn: (rules) => securityGroupsApi.previewRules(groupId, direction, rules),
+  });
+}
+
+export function useStaleRules(vpcId: string | null): UseQueryResult<StaleRule[], ApiError> {
+  return useQuery<StaleRule[], ApiError>({
+    queryKey: securityGroupQueryKeys.staleRules(vpcId ?? ''),
+    queryFn: () => securityGroupsApi.listStaleRules(vpcId ?? ''),
+    enabled: Boolean(vpcId),
+  });
+}
+
+/** The rules that one request can revoke: those of one direction of one group. */
+interface RuleBatch {
+  groupId: string;
+  direction: RuleDirection;
+  ruleIds: string[];
+}
+
+function toRuleBatches(rules: readonly StaleRule[]): RuleBatch[] {
+  const batches = new Map<string, RuleBatch>();
+  for (const { groupId, direction, ruleId } of rules) {
+    const key = `${groupId} ${direction}`;
+    const batch = batches.get(key) ?? { groupId, direction, ruleIds: [] };
+    batches.set(key, { ...batch, ruleIds: [...batch.ruleIds, ruleId] });
+  }
+  return [...batches.values()];
+}
+
+/** Deletes stale rules group by group; one that fails doesn't stop the others. */
+export function useDeleteStaleRules(): UseMutationResult<
+  BatchResult<RuleBatch>,
+  ApiError,
+  readonly StaleRule[]
+> {
+  const queryClient = useQueryClient();
+  return useMutation<BatchResult<RuleBatch>, ApiError, readonly StaleRule[]>({
+    mutationFn: (rules) =>
+      runEach(toRuleBatches(rules), ({ groupId, direction, ruleIds }) =>
+        securityGroupsApi.revokeRules(groupId, direction, ruleIds),
+      ),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['security-groups']),
   });
 }
 

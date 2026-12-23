@@ -13,7 +13,7 @@ import { ManageTagsModal } from '../components/ManageTagsModal';
 import { ec2Paths } from '../ec2-paths';
 import { DeleteSecurityGroupsModal } from './DeleteSecurityGroupsModal';
 import { SecurityGroupOverview } from './SecurityGroupDetails';
-import { copySecurityGroupPath } from './security-group-paths';
+import { copySecurityGroupPath, staleRulesPath } from './security-group-paths';
 import { useSecurityGroup } from './security-groups-queries';
 
 type DetailModal = 'tags' | 'delete' | null;
@@ -28,6 +28,7 @@ export function SecurityGroupDetailPage() {
     if (id === 'edit-inbound') navigate(ec2Paths.editInboundRules(groupId));
     if (id === 'edit-outbound') navigate(ec2Paths.editOutboundRules(groupId));
     if (id === 'copy') navigate(copySecurityGroupPath(groupId));
+    if (id === 'stale') navigate(staleRulesPath(group?.vpcId));
     if (id === 'tags' || id === 'delete') setModal(id);
   }
 
@@ -43,6 +44,7 @@ export function SecurityGroupDetailPage() {
                 { id: 'edit-inbound', text: 'Edit inbound rules' },
                 { id: 'edit-outbound', text: 'Edit outbound rules' },
                 { id: 'tags', text: 'Manage tags' },
+                { id: 'stale', text: 'Manage stale rules' },
                 { id: 'copy', text: 'Copy to new security group' },
                 { id: 'delete', text: 'Delete security groups' },
               ]}

@@ -2,12 +2,16 @@ import { lazy } from 'react';
 
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { ec2Paths } from '../ec2-paths';
+import { STALE_RULES_PATH } from './security-group-paths';
 
 const SecurityGroupListPage = lazy(async () => ({
   default: (await import('./SecurityGroupListPage')).SecurityGroupListPage,
 }));
 const CreateSecurityGroupPage = lazy(async () => ({
   default: (await import('./CreateSecurityGroupPage')).CreateSecurityGroupPage,
+}));
+const ManageStaleRulesPage = lazy(async () => ({
+  default: (await import('./ManageStaleRulesPage')).ManageStaleRulesPage,
 }));
 const SecurityGroupDetailPage = lazy(async () => ({
   default: (await import('./SecurityGroupDetailPage')).SecurityGroupDetailPage,
@@ -43,6 +47,16 @@ export const securityGroupsRoutes: ServiceRoute[] = [
     breadcrumbs: () => [
       SECURITY_GROUPS_BREADCRUMB,
       { text: 'Create security group', href: ec2Paths.createSecurityGroup },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: STALE_RULES_PATH,
+    component: ManageStaleRulesPage,
+    pageTitle: () => 'Manage stale rules',
+    breadcrumbs: () => [
+      SECURITY_GROUPS_BREADCRUMB,
+      { text: 'Manage stale rules', href: STALE_RULES_PATH },
     ],
     closesNavigation: true,
   },

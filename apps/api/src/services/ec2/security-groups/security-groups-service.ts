@@ -303,6 +303,25 @@ function toPreviewRule(
   };
 }
 
+/** Names of the groups that rules reference; a filter, so a missing group is no error. */
+export async function describeGroupNames(
+  client: EC2Client,
+  groupIds: readonly string[],
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  if (groupIds.length === 0) return names;
+  const pages = paginateDescribeSecurityGroups(
+    { client },
+    { Filters: [{ Name: 'group-id', Values: [...new Set(groupIds)] }] },
+  );
+  for await (const page of pages) {
+    for (const group of page.SecurityGroups ?? []) {
+      if (group.GroupId) names.set(group.GroupId, group.GroupName ?? '');
+    }
+  }
+  return names;
+}
+
 export function createSecurityGroupsService(getClient: () => EC2Client) {
   async function listSecurityGroups(): Promise<SecurityGroupSummary[]> {
     const groups: SecurityGroupSummary[] = [];
@@ -325,22 +344,6 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
       );
     }
     return group;
-  }
-
-  /** Names of the groups that rules reference; a filter, so a missing group is no error. */
-  async function groupNamesOf(groupIds: readonly string[]): Promise<Map<string, string>> {
-    const names = new Map<string, string>();
-    if (groupIds.length === 0) return names;
-    const pages = paginateDescribeSecurityGroups(
-      { client: getClient() },
-      { Filters: [{ Name: 'group-id', Values: [...new Set(groupIds)] }] },
-    );
-    for await (const page of pages) {
-      for (const group of page.SecurityGroups ?? []) {
-        if (group.GroupId) names.set(group.GroupId, group.GroupName ?? '');
-      }
-    }
-    return names;
   }
 
   async function describeRules(groupId: string): Promise<SecurityGroupRule[]> {
@@ -367,7 +370,7 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     const group = await describeGroup(groupId);
     const rules = await describeRules(groupId);
     const referencedIds = rules.flatMap((rule) => rule.ReferencedGroupInfo?.GroupId ?? []);
-    const names = await groupNamesOf(referencedIds);
+    const names = await describeGroupNames(getClient(), referencedIds);
     const summaries = rules.map((rule) => ({
       isEgress: rule.IsEgress ?? false,
       rule: toRuleSummary(rule, names),
@@ -437,7 +440,10 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     const current = direction === 'inbound' ? group.inboundRules : group.outboundRules;
     const currentById = new Map(current.map((rule) => [rule.ruleId, rule]));
     const changes = planRuleChanges(current, desired);
-    const names = await groupNamesOf(desired.flatMap((rule) => rule.referencedGroupId ?? []));
+    const names = await describeGroupNames(
+      getClient(),
+      desired.flatMap((rule) => rule.referencedGroupId ?? []),
+    );
     return {
       added: changes.authorize.map((rule) => toPreviewRule(rule, undefined, names)),
       modified: changes.modify.flatMap(({ ruleId, rule }) => {

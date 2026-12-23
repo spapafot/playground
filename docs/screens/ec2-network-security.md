@@ -25,9 +25,10 @@ All git-ignored; account values are replaced by placeholders such as `<sg id>`.
 
 - Full-page table, header h1 "Security Groups" with counter "(n)" and Info. Multi selection.
 - Actions in order: refresh (aria "Refresh security groups"), "Actions", "Export security groups to CSV", primary "Create security group".
-- Actions menu, verbatim, working items only: "View details", "Edit inbound rules", "Edit outbound rules", "Manage tags", "Copy to new security group", "Delete security groups". "View details", the rule editors, "Manage tags" and "Copy" need exactly one group; "Delete security groups" needs at least one.
+- Actions menu, verbatim, working items only: "View details", "Edit inbound rules", "Edit outbound rules", "Manage tags", "Manage stale rules", "Copy to new security group", "Delete security groups". "View details", the rule editors, "Manage tags" and "Copy" need exactly one group; "Delete security groups" needs at least one.
 - "Export security groups to CSV" (convention: a plain button; the console's split button also offers the rules export) downloads `security-groups.csv` in the browser: the 8 columns of the table for the selected groups, or all groups when none is selected.
-- Left out: "Manage stale rules" and "Share security group" (no peering or RAM sharing in Playground), "Export security groups inbound/outbound rules to CSV".
+- "Manage stale rules" is always enabled and opens its page with the VPC of the selected group.
+- Left out: "Share security group" (it needs a second account), "Export security groups inbound/outbound rules to CSV".
 - Property filter placeholder: "Find security groups by attribute or tag". Properties (convention): Name, Security group ID, Security group name, VPC ID, Description, Owner.
 - Columns, verbatim: Name | Security group ID | Security group name | VPC ID | Description | Owner | Inbound rules count | Outbound rules count.
   - Name is the Name tag ("-" when missing), editable inline (pencil, convention).
@@ -102,6 +103,14 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 - Container "Tags - optional", "You can add up to 50 more tags".
 - Buttons "Cancel", "Create security group". Flash (convention): "Security group (`<sg id>` | `<name>`) was created successfully", then the detail page. If a rule is refused, the new group is deleted again and the error is shown, so the create is all or nothing.
 - "Copy to new security group" opens this page with the group's description, VPC and rules prefilled (`?copyFrom=<sg id>`); rules that referenced the copied group itself keep that reference.
+
+### Manage stale rules (built without a capture)
+
+- Opened from the Actions menus. AWS documents the steps: choose a VPC, then delete the stale rules of its groups.
+- h1 "Manage stale rules" + Info, description "A stale rule references a security group that was deleted, or a group in a peer VPC whose peering connection was deleted."
+- Container with "VPC" (the shared VPC select, "The VPC whose security groups you want to check."). It starts from `?vpcId=`, otherwise from the default VPC, and writes the choice to the URL.
+- Table "Stale rules (n)", multi selection, search "Find stale rules", refresh, "Delete stale rules". Columns: Security group rule ID | Security group ID (link) | Security group name | Direction | Type | Protocol | Port range | Source or destination | Peering connection ID | Description. Empty: "No stale rules" / "The security groups of this VPC have no stale rules."
+- "Delete stale rules": modal "Delete stale rule?" / "Delete `<n>` stale rules?", "The rules are removed from their security groups. They no longer allow any traffic.", the rules one per line, "Cancel", "Delete". One request per group and direction. Flash "Successfully deleted 1 stale rule" / "Successfully deleted `<n>` stale rules"; a group that fails gets "Failed to delete stale rules of security group `<sg id>`".
 
 ### Delete security groups (convention)
 
@@ -257,7 +266,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 
 ## API (`/api/ec2/<area>`)
 
-- `security-groups`: `GET /` `{ securityGroups }`, `GET /prefix-lists` `{ prefixLists }`, `GET /:groupId` `{ securityGroup }` (with `inboundRules` and `outboundRules`), `POST /` (201 `{ securityGroup: { groupId } }`), `PUT /:groupId/inbound-rules` and `/outbound-rules` (`{ rules }`, 204), `POST /:groupId/rule-changes` (`{ direction, rules }`, answers `{ ruleChanges: { added, modified, deleted } }` and changes nothing), `DELETE /:groupId` (204).
+- `security-groups`: `GET /` `{ securityGroups }`, `GET /prefix-lists` `{ prefixLists }`, `GET /:groupId` `{ securityGroup }` (with `inboundRules` and `outboundRules`), `POST /` (201 `{ securityGroup: { groupId } }`), `PUT /:groupId/inbound-rules` and `/outbound-rules` (`{ rules }`, 204), `GET /stale-rules?vpcId=` `{ staleRules }`, `POST /:groupId/revoke-rules` (`{ direction, ruleIds }`, 204), `POST /:groupId/rule-changes` (`{ direction, rules }`, answers `{ ruleChanges: { added, modified, deleted } }` and changes nothing), `DELETE /:groupId` (204).
 - `key-pairs`: `GET /` `{ keyPairs }`, `POST /` (201 `{ keyPair }` with `keyMaterial`), `POST /import` (201 `{ keyPair }`), `DELETE /:keyPairId` (204).
 - `elastic-ips`: `GET /` `{ addresses }`, `GET /:allocationId` `{ address }`, `POST /` (201 `{ address }`), `POST /:allocationId/associate` (`{ associationId }`), `POST /:allocationId/disassociate` (204), `DELETE /:allocationId` (204).
 - `network-interfaces`: `GET /` `{ networkInterfaces }`, `GET /instance-options` `{ instances }` (the instance lookup of the attach and associate forms), `GET /:id` `{ networkInterface }`, `POST /` (201), `POST /:id/attach` (`{ attachmentId }`), `POST /:id/detach` (204), `PATCH /:id` (one of description, sourceDestCheck, groupIds, deleteOnTermination; 204), `PUT /:id/ip-addresses` (`{ unassignIpv4, unassignIpv6, assignIpv4, assignIpv4Count, assignIpv6, assignIpv6Count, allowReassignment }`; 204, all or nothing), `DELETE /:id` (204).
@@ -270,6 +279,7 @@ Probed on 2026-11-15 (several probe scripts and a follow-up).
 - **Security groups:** CreateSecurityGroup adds the default egress rule `-1 0.0.0.0/0`. Names starting with `sg-` and non-ASCII descriptions are refused. Duplicate rules give `InvalidPermission.Duplicate`; bad CIDRs `InvalidParameterValue` "CIDR block ... is malformed"; from > to `InvalidPermission.Malformed`.
 - **ModifySecurityGroupRules** keeps the rule ID for port, protocol, description and referenced-group changes, but refuses to change the source kind ("a modification cannot change the rule type"): IPv4 to IPv6, CIDR to prefix list, CIDR to group and back. Playground revokes and re-authorizes those rules, so they get a new ID.
 - **Rule tags:** CreateTags and DeleteTags take a `sgr-` ID. A modified rule keeps its tags; a rule that is revoked and authorized again (its source kind changed) loses them with its ID.
+- **Stale rules:** DescribeStaleSecurityGroups lists every group with a rule over a peering connection, also while that connection is active and both groups exist. Playground reads the rules of those groups and leaves out the ones that still work: the referenced group exists and its VPC has an accepted peering connection ("provisioning" for about a second, then "active"). A rule can only become stale over VPC peering, because a group that is referenced in its own VPC cannot be deleted.
 - **DeleteSecurityGroup** answers `DependencyViolation` while another group's rule references the group or an instance uses it; it works once the instance is terminated.
 - **Key pairs:** RSA keys come as PKCS#1 PEM (`-----BEGIN RSA PRIVATE KEY-----`), ED25519 as OpenSSH; `.ppk` is PuTTY format 2. Fingerprints are SHA-1 colon hex for created RSA keys, MD5 colon hex for imported RSA keys and a SHA-256 digest for ED25519 (base64, with a `SHA256:` prefix up to release 1.0.553, without one since 1.0.1111). CreateTags and DeleteTags take the `key-` ID. DeleteKeyPair of a missing name reports success.
 - **Elastic IPs:** associated addresses stay in DescribeAddresses (the old "vanish" issue did not reproduce). Associating a second address to an instance replaces the first. An address stays associated with a terminated instance until it is disassociated (AWS does that at termination). AllowReassociation is not enforced: an associated address moves to a new target even without it. Disassociating leaves the instance without a public IP (AWS would assign a new one). An address stays associated to a terminated instance until it is disassociated. The 5-address limit is not enforced. Release of an associated address answers `InvalidIPAddress.InUse`.
