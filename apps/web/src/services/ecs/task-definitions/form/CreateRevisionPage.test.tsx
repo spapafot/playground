@@ -46,6 +46,35 @@ describe('CreateRevisionPage', () => {
     ]);
   });
 
+  it('should change a bind mount and keep the volume types that the form does not offer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const efsVolume = { name: 'shared', efsVolumeConfiguration: { fileSystemId: 'fs-1' } };
+    const fetchMock = mockApi({
+      '/api/iam/roles': { body: { roles: [] } },
+      [revisionApiUrl('web', 2)]: {
+        body: revisionDetail('web', 2, { volumes: [{ name: 'data', host: {} }, efsVolume] }),
+      },
+      [`POST ${REGISTER_API}`]: { status: 201, body: revisionDetail('web', 3) },
+      [revisionApiUrl('web', 3)]: { body: revisionDetail('web', 3) },
+    });
+    renderApp(CREATE_REVISION_PATH);
+    const [bindType, efsType] = await screen.findAllByRole('button', { name: / Volume type / });
+    expect(efsType).toHaveTextContent('EFS');
+    expect(efsType).toBeDisabled();
+
+    // Act
+    await user.click(bindType!);
+    await user.click(await screen.findByRole('option', { name: /^Configure at deployment/ }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    await screen.findByText('Task definition web:3 has been successfully created.');
+    expect(getRequestBodies(fetchMock, 'POST', REGISTER_API)).toEqual([
+      expect.objectContaining({ volumes: [{ name: 'data', configuredAtLaunch: true }, efsVolume] }),
+    ]);
+  });
+
   it('should prefill the JSON mode with the registrable members only', async () => {
     // Arrange
     mockApi({ [revisionApiUrl('web', 2)]: { body: revisionDetail('web', 2) } });

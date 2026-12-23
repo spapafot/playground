@@ -1,12 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import {
-  MAX_ARN_LENGTH,
-  MAX_DESCRIPTION_LENGTH,
-  NAME_CHARACTERS,
-} from '../../eventbridge/schemas.js';
-import { containerOverrideSchema, networkInputSchema } from '../ecs-common.js';
+import { MAX_DESCRIPTION_LENGTH, NAME_CHARACTERS } from '../../eventbridge/schemas.js';
+import { containerOverrideSchema, networkInputSchema, roleArnSchema } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
 import {
   createScheduledTask,
@@ -31,11 +27,7 @@ const scheduledTaskSchema = z.object({
   taskCount: z.int().min(1).max(MAX_TASK_COUNT),
   network: networkInputSchema.optional(),
   containerOverrides: z.array(containerOverrideSchema).default([]),
-  roleArn: z
-    .string()
-    .max(MAX_ARN_LENGTH)
-    .startsWith('arn:', 'Role ARNs start with "arn:"')
-    .optional(),
+  roleArn: roleArnSchema.optional(),
 });
 
 const createScheduledTaskSchema = scheduledTaskSchema.extend({

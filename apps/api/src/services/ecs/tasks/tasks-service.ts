@@ -8,6 +8,7 @@ import {
   type DesiredStatus,
   type Task,
   type TaskOverride,
+  type TaskVolumeConfiguration,
 } from '@aws-sdk/client-ecs';
 import {
   describeTaskSetup,
@@ -17,6 +18,7 @@ import {
   type TaskSetup,
   type TaskVolumeType,
 } from '../container-setup.js';
+import { ensureConsoleRole, INFRASTRUCTURE_ROLE } from '../console-role.js';
 import {
   arnName,
   chunk,
@@ -34,11 +36,14 @@ import {
   type TagMap,
 } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
+import { withRollback, type OnFailure } from '../with-rollback.js';
 
 const DESCRIBE_TASKS_LIMIT = 100;
 const ENI_ATTACHMENT_TYPE = 'ElasticNetworkInterface';
 const EBS_ATTACHMENT_TYPE = 'AmazonElasticBlockStorage';
 const CPU_ARCHITECTURE_ATTRIBUTE = 'ecs.cpu-architecture';
+// Without a type the emulator makes a gp2 volume, where AWS makes a gp3 one
+const LAUNCH_VOLUME_TYPE = 'gp3';
 
 export type DesiredStatusFilter = 'RUNNING' | 'STOPPED' | 'ANY';
 
@@ -111,6 +116,18 @@ export interface TaskDetail extends TaskSummary {
   tags: TagMap;
 }
 
+export const FILE_SYSTEM_TYPES = ['xfs', 'ext4', 'ext3'] as const;
+
+/** The EBS volume each task gets for the volume its task definition configures at deployment. */
+export interface LaunchVolumeInput {
+  name: string;
+  sizeInGiB: number;
+  fileSystemType: (typeof FILE_SYSTEM_TYPES)[number];
+  deleteOnTermination: boolean;
+  /** Left out for ecsInfrastructureRole, which is made when the account does not have it. */
+  infrastructureRoleArn?: string;
+}
+
 export interface RunTaskInput extends ComputeInput {
   /** "family:revision" or a family, whose latest ACTIVE revision ECS uses. */
   taskDefinition: string;
@@ -118,6 +135,7 @@ export interface RunTaskInput extends ComputeInput {
   group?: string;
   network?: NetworkInput;
   containerOverrides?: ContainerOverrideInput[];
+  volume?: LaunchVolumeInput;
   tags: TagMap;
 }
 
@@ -315,23 +333,49 @@ function toSdkOverrides(overrides: ContainerOverrideInput[] | undefined): TaskOv
   return containerOverrides.length > 0 ? { containerOverrides } : undefined;
 }
 
+async function toVolumeConfigurations(
+  context: EcsContext,
+  volume: LaunchVolumeInput | undefined,
+  onFailure: OnFailure,
+): Promise<TaskVolumeConfiguration[] | undefined> {
+  if (!volume) return undefined;
+  const roleArn =
+    volume.infrastructureRoleArn ??
+    (await ensureConsoleRole(context.eventBridge.iam(), INFRASTRUCTURE_ROLE, onFailure));
+  return [
+    {
+      name: volume.name,
+      managedEBSVolume: {
+        roleArn,
+        volumeType: LAUNCH_VOLUME_TYPE,
+        sizeInGiB: volume.sizeInGiB,
+        filesystemType: volume.fileSystemType,
+        terminationPolicy: { deleteOnTermination: volume.deleteOnTermination },
+      },
+    },
+  ];
+}
+
 /** Failures that RunTask answers in its body (no capacity, for example) come back as data. */
 export async function runTask(
   context: EcsContext,
   clusterName: string,
   input: RunTaskInput,
 ): Promise<RunTaskResult> {
-  const response = await context.ecs().send(
-    new RunTaskCommand({
-      cluster: clusterName,
-      taskDefinition: input.taskDefinition,
-      count: input.count,
-      ...toSdkCompute(input),
-      group: input.group,
-      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
-      overrides: toSdkOverrides(input.containerOverrides),
-      tags: toOptionalSdkTags(input.tags),
-    }),
+  const response = await withRollback(async (onFailure) =>
+    context.ecs().send(
+      new RunTaskCommand({
+        cluster: clusterName,
+        taskDefinition: input.taskDefinition,
+        count: input.count,
+        ...toSdkCompute(input),
+        group: input.group,
+        networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+        overrides: toSdkOverrides(input.containerOverrides),
+        volumeConfigurations: await toVolumeConfigurations(context, input.volume, onFailure),
+        tags: toOptionalSdkTags(input.tags),
+      }),
+    ),
   );
   return {
     tasks: (response.tasks ?? []).map(toTaskSummary),

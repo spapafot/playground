@@ -25,6 +25,14 @@ import {
 import { taskDefinitionValue } from '../clusters/workload-form-model';
 import { ecsPaths } from '../ecs-paths';
 import {
+  DEFAULT_LAUNCH_VOLUME,
+  launchVolumeName,
+  toLaunchVolumeInput,
+  validateVolumeSize,
+  type LaunchVolumeValues,
+} from '../launch-volume/launch-volume-model';
+import { LaunchVolumeSection } from '../launch-volume/LaunchVolumeSection';
+import {
   TaskOverridesSection,
   toContainerOverrides,
   toOverrideDrafts,
@@ -80,6 +88,7 @@ function RunTaskForm() {
   const [count, setCount] = useState('1');
   const [group, setGroup] = useState('');
   const [overrideState, setOverrideState] = useState<OverrideState | null>(null);
+  const [volume, setVolume] = useState<LaunchVolumeValues>(DEFAULT_LAUNCH_VOLUME);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
 
@@ -91,6 +100,9 @@ function RunTaskForm() {
     overrideState?.taskDefinition === taskDefinitionKey
       ? overrideState.drafts
       : toOverrideDrafts(containerNames);
+
+  const volumeName = launchVolumeName(workload.taskDefinition);
+  const volumeSizeError = volumeName === null ? null : validateVolumeSize(volume.sizeInGiB);
 
   const workloadErrors = workload.errors(hasSubmitted);
   const countError = hasSubmitted ? validateTaskCount(count) : null;
@@ -119,6 +131,7 @@ function RunTaskForm() {
       !workload.isValid() ||
       validateTaskCount(count) !== null ||
       validateGroup(group) !== null ||
+      volumeSizeError !== null ||
       validateOverrides(overrideDrafts).some((errors) => errors.some(Boolean)) ||
       validateTags(tags).some((message) => message !== null)
     ) {
@@ -131,6 +144,7 @@ function RunTaskForm() {
       count: Number(count),
       group: group.trim() || undefined,
       containerOverrides: containerOverrides.length > 0 ? containerOverrides : undefined,
+      volume: volumeName === null ? undefined : toLaunchVolumeInput(volumeName, volume),
       tags: toTagMap(tags),
     };
     runTask.mutate(
@@ -226,6 +240,14 @@ function RunTaskForm() {
               values={workload.network}
               onChange={workload.changeNetwork}
               subnetError={workloadErrors.subnets}
+            />
+          )}
+          {volumeName !== null && (
+            <LaunchVolumeSection
+              volumeName={volumeName}
+              values={volume}
+              sizeError={hasSubmitted ? volumeSizeError : null}
+              onChange={(changes) => setVolume((current) => ({ ...current, ...changes }))}
             />
           )}
           <TaskOverridesSection

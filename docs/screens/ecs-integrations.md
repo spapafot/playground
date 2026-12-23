@@ -89,6 +89,13 @@ What the cluster, service and task pages show or set up in other services: logs,
 - With a public IP address, an info alert: "The emulator does not route traffic to the public IP address. To open the containers of this task, put a load balancer in front of its service."
 - Table "Port mappings (<n>)": "Container name", "Container port", "Protocol", "Port name", "App protocol". Empty "No port mappings", "No container maps a port."
 
+## Volume (Run task)
+
+- Container "Volume" with "Info": "The task definition leaves this volume to the deployment. ECS creates one EBS volume for each task."
+- "Volume name" and "EBS volume type" ("General Purpose SSD (gp3)") read-only; "Size (GiB)" (1 to 16384, 20 at first); "File system type" ("XFS", "ext4", "ext3"); "Infrastructure role": `ecsInfrastructureRole` (made with the policy `AmazonECSInfrastructureRolePolicyForVolumes` when the account has none) or another role that ECS can assume; checkbox "Delete the volume when the task stops" (on).
+- Left out: other volume types, IOPS, throughput, snapshots, encryption and volume tags.
+- A scheduled task can't configure the volume, as on AWS. Its form warns: "The task definition leaves the volume <name> to the deployment, which a schedule can't configure. Its tasks will not start."
+
 ## Volumes tab (task page)
 
 - Table "Volumes (<n>)": "Volume name", "Volume type" ("Bind mount", "Amazon EBS", "Amazon EFS"), "Volume ID" (the EBS volume as a link, or the EFS file system ID), "Status" (the EBS attachment). Empty "No volumes", "The task definition declares no volumes."
@@ -118,6 +125,11 @@ What the cluster, service and task pages show or set up in other services: logs,
 - **Scheduled tasks:**
   - A rule with a cluster as its target runs its tasks on time. Their "Started by" is `events-rule/<rule name>`, and the container overrides come from the target's constant input (`{"containerOverrides": [...]}`).
   - `PutTargets` does not check the task definition or the subnets, and a run that ECS refuses shows nowhere, so Playground first checks that the task definition exists, has the overridden containers and gets a subnet when it needs one.
+- **Volumes configured at deployment:**
+  - `RunTask` creates a real EBS volume for each task, attaches it before the containers start and deletes it when the task stops, unless `deleteOnTermination` is false. EC2 lists it with the tags `AmazonECSCreated` (the task) and `AmazonECSManaged`.
+  - `RunTask` refuses a volume without its configuration, a configuration for another name, a second configuration, and a file system other than `ext3`, `ext4`, `ntfs` or `xfs`. It takes any size and any role, also one that does not exist. Without a type it makes a `gp2` volume.
+  - `CreateService` and `UpdateService` store `volumeConfigurations` on the deployment and check nothing. The tasks get no volume: the mount path is on their own ephemeral storage.
+  - A task definition with two such volumes registers, but no task can run from it.
 - **Service Connect:**
   - A client task reaches the DNS name and port of a server task in the same namespace.
   - ECS checks nothing: a namespace that does not exist, no namespace at all and a port name the task definition lacks are all taken. Playground checks them.

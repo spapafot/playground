@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
@@ -31,6 +32,7 @@ import {
   TaskDefinitionFields,
 } from '../clusters/WorkloadSections';
 import { ecsPaths } from '../ecs-paths';
+import { launchVolumeName, serviceVolumeWarning } from '../launch-volume/launch-volume-model';
 import { LoadBalancingSection } from '../load-balancing/LoadBalancingSection';
 import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
 import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
@@ -48,7 +50,7 @@ import {
 
 /**
  * Create service, built without a capture: a replica service on Fargate with a rolling
- * deployment. Service discovery, VPC Lattice and volumes are left out.
+ * deployment. VPC Lattice and volumes are left out.
  */
 export function CreateServicePage() {
   const { cluster = '' } = useParams();
@@ -81,6 +83,7 @@ function CreateServiceForm() {
   const [autoScaling, setAutoScaling] = useState<AutoScalingValues>(DEFAULT_AUTO_SCALING);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const volumeName = launchVolumeName(workload.taskDefinition);
   const workloadErrors = workload.errors(hasSubmitted);
   const nameError = hasSubmitted ? validateServiceName(serviceName) : null;
   const deploymentErrors = hasSubmitted ? validateDeployment(deployment) : null;
@@ -159,6 +162,9 @@ function CreateServiceForm() {
                 onChange={workload.setChoice}
                 familyError={workloadErrors.family}
               />
+              {volumeName !== null && (
+                <Alert type="warning">{serviceVolumeWarning(volumeName)}</Alert>
+              )}
               <FormField
                 label="Service name"
                 description="Assign a unique name for this service."

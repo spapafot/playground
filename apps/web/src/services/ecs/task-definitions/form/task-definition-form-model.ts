@@ -918,6 +918,11 @@ export function validateForm(values: TaskDefinitionFormValues, executionRole: st
     );
     if (!NAME_PATTERN.test(name) || isRepeated) {
       errors[`volumes.${index}`] = isRepeated ? 'Volume names must be unique.' : NAME_CONSTRAINT;
+    } else if (
+      volume.base.configuredAtLaunch &&
+      values.volumes.slice(0, index).some((other) => other.base.configuredAtLaunch)
+    ) {
+      errors[`volumes.${index}`] = 'Only one volume can be configured at deployment.';
     }
   });
   const containerNames = values.containers.map((container) => container.name.trim());

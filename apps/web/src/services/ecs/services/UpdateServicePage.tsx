@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
@@ -42,6 +43,7 @@ import {
 import type { ServiceDetail } from '../clusters/clusters-types';
 import { activeRevisions } from '../clusters/workload-form-model';
 import { ecsPaths } from '../ecs-paths';
+import { launchVolumeName, serviceVolumeWarning } from '../launch-volume/launch-volume-model';
 import { validateGracePeriod } from '../load-balancing/load-balancing-model';
 import {
   UpdateLoadBalancingSection,
@@ -82,6 +84,7 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     fromDeploymentSettings(service.desiredCount, service.deploymentConfiguration),
   );
   const taskDefinition = useTaskDefinition(family, revision);
+  const volumeName = launchVolumeName(taskDefinition.data);
   const network = service.networkConfiguration;
   const subnets = useSubnets();
   const loadBalancing = useLoadBalancingForm({
@@ -218,6 +221,9 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
                   {...lookupStatusProps(revisions, 'Loading revisions')}
                 />
               </FormField>
+              {volumeName !== null && (
+                <Alert type="warning">{serviceVolumeWarning(volumeName)}</Alert>
+              )}
               <Checkbox
                 checked={forceNewDeployment}
                 description="Starts a new deployment with the same task definition, which replaces the running tasks."

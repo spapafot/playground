@@ -6,19 +6,8 @@ import Table from '@cloudscape-design/components/table';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../../config';
-import type { TaskDefinition, Volume } from '../task-definitions-types';
-
-const VOLUME_TYPES: Record<string, string> = {
-  efsVolumeConfiguration: 'EFS',
-  fsxWindowsFileServerVolumeConfiguration: 'FSx for Windows File Server',
-  dockerVolumeConfiguration: 'Docker volume',
-  configuredAtLaunch: 'Configure at deployment',
-};
-
-function volumeType(volume: Volume): string {
-  const member = Object.keys(VOLUME_TYPES).find((key) => volume[key] !== undefined);
-  return (member && VOLUME_TYPES[member]) ?? 'Bind mount';
-}
+import { formatVolumeType } from '../task-definitions-format';
+import type { TaskDefinition } from '../task-definitions-types';
 
 /** Ephemeral storage and volumes with their mount points (built without a capture). */
 export function StorageTab({ taskDefinition }: { taskDefinition: TaskDefinition }) {
@@ -55,7 +44,7 @@ export function StorageTab({ taskDefinition }: { taskDefinition: TaskDefinition 
             cell: (volume) => volume.name ?? EMPTY_VALUE,
             isRowHeader: true,
           },
-          { id: 'type', header: 'Type', cell: volumeType },
+          { id: 'type', header: 'Type', cell: formatVolumeType },
           {
             id: 'mountPoints',
             header: 'Mount points',

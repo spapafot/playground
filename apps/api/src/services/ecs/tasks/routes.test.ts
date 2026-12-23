@@ -9,12 +9,20 @@ import {
   TagResourceCommand,
   type Task,
 } from '@aws-sdk/client-ecs';
+import {
+  AttachRolePolicyCommand,
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  GetRoleCommand,
+  IAMClient,
+} from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestEcsContext, ecsError, withApiErrors } from '../ecs-test-context.js';
 import { createTasksRoutes } from './routes.js';
 
 const ecsMock = mockClient(ECSClient);
+const iamMock = mockClient(IAMClient);
 const CLUSTER = 'lc-ecs-cl';
 const TASK_ID = '0123456789abcdef0123456789abcdef';
 const TASKS_PATH = `/clusters/${CLUSTER}/tasks`;
@@ -35,6 +43,14 @@ const RUN_BODY = {
   network: { subnets: ['subnet-1'], securityGroups: ['sg-1'], assignPublicIp: true },
 };
 
+const INFRASTRUCTURE_ROLE_ARN = 'arn:aws:iam::000000000000:role/ecsInfrastructureRole';
+const VOLUME = {
+  name: 'data',
+  sizeInGiB: 10,
+  fileSystemType: 'xfs',
+  deleteOnTermination: true,
+};
+
 function routes() {
   return withApiErrors(createTasksRoutes(createTestEcsContext()));
 }
@@ -42,6 +58,7 @@ function routes() {
 describe('ECS tasks routes', () => {
   beforeEach(() => {
     ecsMock.reset();
+    iamMock.reset();
   });
 
   describe('GET /clusters/:cluster/tasks', () => {
@@ -119,6 +136,12 @@ describe('ECS tasks routes', () => {
         },
       ],
       ['an empty group', { ...RUN_BODY, group: '' }],
+      ['a volume without a size', { ...RUN_BODY, volume: { ...VOLUME, sizeInGiB: 0 } }],
+      ['another file system', { ...RUN_BODY, volume: { ...VOLUME, fileSystemType: 'ntfs' } }],
+      [
+        'a role that is not an ARN',
+        { ...RUN_BODY, volume: { ...VOLUME, infrastructureRoleArn: 'my-role' } },
+      ],
     ])('should answer 400 for %s', async (_label, body) => {
       // Act
       const response = await callRoute(routes(), TASKS_PATH, 'POST', body);
@@ -126,6 +149,59 @@ describe('ECS tasks routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(ecsMock.commandCalls(RunTaskCommand)).toHaveLength(0);
+    });
+
+    it('should give each task a gp3 volume with the chosen role', async () => {
+      // Arrange
+      const roleArn = 'arn:aws:iam::000000000000:role/volumes';
+      ecsMock.on(RunTaskCommand).resolves({ tasks: [RUNNING_TASK], failures: [] });
+
+      // Act
+      const response = await callRoute(routes(), TASKS_PATH, 'POST', {
+        ...RUN_BODY,
+        volume: { ...VOLUME, deleteOnTermination: false, infrastructureRoleArn: roleArn },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(ecsMock.commandCalls(RunTaskCommand)[0]?.args[0].input.volumeConfigurations).toEqual([
+        {
+          name: 'data',
+          managedEBSVolume: {
+            roleArn,
+            volumeType: 'gp3',
+            sizeInGiB: 10,
+            filesystemType: 'xfs',
+            terminationPolicy: { deleteOnTermination: false },
+          },
+        },
+      ]);
+      expect(iamMock.calls()).toHaveLength(0);
+    });
+
+    it('should make ecsInfrastructureRole for a volume, and take it back when no task runs', async () => {
+      // Arrange
+      iamMock
+        .on(GetRoleCommand)
+        .rejects(ecsError('NoSuchEntityException'))
+        .on(CreateRoleCommand)
+        .resolves({ Role: { Arn: INFRASTRUCTURE_ROLE_ARN } as never });
+      ecsMock.on(RunTaskCommand).rejects(ecsError('ClientException', 'Refused.'));
+
+      // Act
+      const response = await callRoute(routes(), TASKS_PATH, 'POST', {
+        ...RUN_BODY,
+        volume: VOLUME,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(AttachRolePolicyCommand)[0]?.args[0].input).toEqual({
+        RoleName: 'ecsInfrastructureRole',
+        PolicyArn:
+          'arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRolePolicyForVolumes',
+      });
+      expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
     });
 
     it('should answer 404 when the task definition does not exist', async () => {

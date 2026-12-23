@@ -17,6 +17,8 @@ import {
 } from '../../eventbridge/schedule-expression/ScheduleExpressionFields';
 import { useWorkloadForm } from '../clusters/use-workload-form';
 import { NetworkingSection, TaskDefinitionFields } from '../clusters/WorkloadSections';
+import { ConsoleRoleField } from '../ConsoleRoleField';
+import { launchVolumeName, scheduleVolumeWarning } from '../launch-volume/launch-volume-model';
 import {
   parseTaskDefinitionParam,
   taskDefinitionValue,
@@ -29,8 +31,8 @@ import {
   validateOverrides,
   type ContainerOverrideDraft,
 } from '../tasks/TaskOverridesSection';
-import { EventsRoleField } from './EventsRoleField';
 import {
+  EVENTS_ROLE_NAME,
   hasScheduleErrors,
   MAX_TASK_COUNT,
   MIN_TASK_COUNT,
@@ -41,6 +43,7 @@ import {
 } from './scheduled-task-model';
 import type { ScheduledTask, ScheduledTaskInput } from './scheduled-tasks-types';
 
+const EVENTS_PRINCIPAL = 'events.amazonaws.com';
 const NAME_TAKEN_CODE = 'ResourceAlreadyExistsException';
 
 interface ScheduledTaskFormProps {
@@ -95,6 +98,7 @@ export function ScheduledTaskForm({
 
   const isNameTaken = error?.code === NAME_TAKEN_CODE && values.ruleName.trim() === takenName;
   const errors = hasSubmitted ? validateSchedule(values) : {};
+  const volumeName = launchVolumeName(workload.taskDefinition);
   const workloadErrors = workload.errors(hasSubmitted);
   const overrideErrors = hasSubmitted ? validateOverrides(overrideDrafts) : [];
   const ruleNameError = isNameTaken
@@ -225,6 +229,9 @@ export function ScheduledTaskForm({
                 onChange={workload.setChoice}
                 familyError={workloadErrors.family}
               />
+              {volumeName !== null && (
+                <Alert type="warning">{scheduleVolumeWarning(volumeName)}</Alert>
+              )}
               <FormField
                 label="Number of tasks"
                 description="The tasks each run starts."
@@ -238,7 +245,11 @@ export function ScheduledTaskForm({
                   onChange={({ detail }) => change({ taskCount: detail.value })}
                 />
               </FormField>
-              <EventsRoleField
+              <ConsoleRoleField
+                label="EventBridge IAM role for this target"
+                description="EventBridge starts the tasks as this role."
+                defaultRoleName={EVENTS_ROLE_NAME}
+                servicePrincipal={EVENTS_PRINCIPAL}
                 roleArn={values.roleArn}
                 onChange={(roleArn) => change({ roleArn })}
               />

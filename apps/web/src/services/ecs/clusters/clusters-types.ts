@@ -286,12 +286,23 @@ export interface ContainerOverrideInput {
   environment?: { name: string; value: string }[];
 }
 
+/** The EBS volume each task gets for the volume its task definition configures at deployment. */
+export interface LaunchVolumeInput {
+  name: string;
+  sizeInGiB: number;
+  fileSystemType: 'xfs' | 'ext4' | 'ext3';
+  deleteOnTermination: boolean;
+  /** Left out for ecsInfrastructureRole. */
+  infrastructureRoleArn?: string;
+}
+
 export interface RunTaskInput extends ComputeInput {
   taskDefinition: string;
   count: number;
   group?: string;
   network?: NetworkSettings;
   containerOverrides?: ContainerOverrideInput[];
+  volume?: LaunchVolumeInput;
   tags: TagMap;
 }
 
@@ -328,6 +339,7 @@ export interface TaskDefinitionDetail {
   cpu?: string;
   memory?: string;
   containerDefinitions?: TaskDefinitionContainer[];
+  volumes?: { name?: string; configuredAtLaunch?: boolean }[];
 }
 
 export interface TaskDefinitionContainer {

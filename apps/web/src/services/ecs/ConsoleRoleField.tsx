@@ -3,58 +3,66 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import type { ApiError } from '../../api/client';
 import {
   listServiceRoleOptions,
   serviceRolesQueryKey,
   type ServiceRoleOption,
-} from '../../../components/service-role';
-import { EVENTS_ROLE_NAME } from './scheduled-task-model';
+} from '../../components/service-role';
 
-const EVENTBRIDGE_SERVICE_ID = 'eventbridge';
-const EVENTS_PRINCIPAL = 'events.amazonaws.com';
-const EVENTS_ROLE_OPTION: SelectProps.Option = {
-  value: '',
-  label: EVENTS_ROLE_NAME,
-  description: 'Created when the account does not have it yet',
-};
+// The EventBridge module lists every role with the services that can assume it
+const ROLES_SERVICE_ID = 'eventbridge';
 
-interface EventsRoleFieldProps {
-  /** null for ecsEventsRole. */
+interface ConsoleRoleFieldProps {
+  label: string;
+  description: string;
+  /** The role the console makes and shares, for example ecsEventsRole. */
+  defaultRoleName: string;
+  /** Only roles that this service can assume are offered. */
+  servicePrincipal: string;
+  /** null for the default role, which the API makes when it is missing. */
   roleArn: string | null;
   onChange: (roleArn: string | null) => void;
 }
 
-/** The role EventBridge starts the tasks with: ecsEventsRole, or another one it can assume. */
-export function EventsRoleField({ roleArn, onChange }: EventsRoleFieldProps) {
+/** A role select that starts with the role the console makes for everyone. */
+export function ConsoleRoleField({
+  label,
+  description,
+  defaultRoleName,
+  servicePrincipal,
+  roleArn,
+  onChange,
+}: ConsoleRoleFieldProps) {
   const controlId = useId();
   const roles = useQuery<ServiceRoleOption[], ApiError>({
-    queryKey: serviceRolesQueryKey(EVENTBRIDGE_SERVICE_ID),
-    queryFn: () => listServiceRoleOptions(EVENTBRIDGE_SERVICE_ID),
+    queryKey: serviceRolesQueryKey(ROLES_SERVICE_ID),
+    queryFn: () => listServiceRoleOptions(ROLES_SERVICE_ID),
   });
+  const defaultOption: SelectProps.Option = {
+    value: '',
+    label: defaultRoleName,
+    description: 'Created when the account does not have it yet',
+  };
   const otherRoles = (roles.data ?? [])
     .filter(
-      (role) => role.servicePrincipals.includes(EVENTS_PRINCIPAL) && role.name !== EVENTS_ROLE_NAME,
+      (role) => role.servicePrincipals.includes(servicePrincipal) && role.name !== defaultRoleName,
     )
     .map((role) => ({ value: role.arn, label: role.name }));
   const selectedOption =
     roleArn === null
-      ? EVENTS_ROLE_OPTION
+      ? defaultOption
       : (otherRoles.find((option) => option.value === roleArn) ?? {
           value: roleArn,
           label: roleArn,
         });
 
   return (
-    <FormField
-      label="EventBridge IAM role for this target"
-      description="EventBridge starts the tasks as this role."
-      controlId={controlId}
-    >
+    <FormField label={label} description={description} controlId={controlId}>
       <Select
         controlId={controlId}
         selectedOption={selectedOption}
-        options={[EVENTS_ROLE_OPTION, ...otherRoles]}
+        options={[defaultOption, ...otherRoles]}
         filteringType="auto"
         statusType={roles.isPending ? 'loading' : roles.error ? 'error' : 'finished'}
         loadingText="Loading roles"

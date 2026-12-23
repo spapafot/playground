@@ -2,7 +2,7 @@
 
 The clusters area of the ECS console: the Clusters list, Create cluster, the cluster page with its services and tasks, Update cluster, Create service, Update service, Run task, and the service and task pages. `ecs.md` holds the shared chrome, the routes and the emulator probe. Labels are verbatim from the saved console pages (2026-11-20) unless marked "(convention)"; sections marked "built without a capture" use console conventions and keep their labels to a minimum.
 
-**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, service discovery, VPC Lattice, volumes and container instances are left out. ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
+**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, service discovery, VPC Lattice and container instances are left out, and so are the volumes of services (`ecs-integrations.md`). ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
 
 ## Clusters (captured empty)
 
@@ -129,6 +129,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - **"Networking"** (shown unless the chosen revision is loaded and does not use `awsvpc`): "VPC" (the default VPC chosen), "Subnets" (multiselect, every subnet of the VPC chosen by default), "Security group" (multiselect, the VPC's `default` group chosen), "Public IP" toggle "Turned on" / "Turned off". Uses the EC2 `VpcSelect` and `SecurityGroupMultiselect`. At least one subnet: "Choose at least one subnet."
 - **"Tags - optional"**: "Tags help you to identify and organize your services."
 - **"Service Connect - optional"**, **"Load balancing - optional"** and **"Service auto scaling - optional"**, after "Networking": see `ecs-integrations.md`.
+- A task definition with a volume "Configure at deployment" shows a warning under the revision, here and on Update service: "The task definition leaves the volume <name> to the deployment. The emulator creates such volumes only for Run task: the tasks of a service start without it and write to their ephemeral storage."
 - Left out: service discovery, VPC Lattice, volumes and alarms.
 - Footer "Cancel", "Create". On success: the service page with "Service <service name> has been created successfully."
 
@@ -158,6 +159,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - **"Environment":** "Existing cluster" and "Compute configuration - advanced" as on Create service.
 - **"Deployment configuration":** "Task definition family", "Task definition revision", "Desired tasks" ("Specify the number of tasks to launch.", 1 to 10, constraint "From 1 to 10 tasks."), "Task group - optional" ("The name of the task group to associate with the task. Without one, the group is the family of the task definition.").
 - **"Networking":** as on Create service (awsvpc only).
+- **"Volume"**, only for a task definition with a volume "Configure at deployment": see `ecs-integrations.md`.
 - **"Task overrides - optional"** (collapsed, "Override the command and the environment variables of the containers for these tasks only."): per container of the revision, an h3 with its name, "Command override" (constraint "Comma-separated, for example: sh,-c,echo hello") and "Environment variable overrides" (attribute editor "Key" / "Value", "Add environment variable", unique keys). Only containers with an override are sent.
 - **"Tags - optional"**: "Tags help you to identify and organize your tasks."
 - Footer "Cancel", "Create". On success: the cluster page's Tasks tab with "Created <n> task." or "Created <n> tasks." Failures that `RunTask` returns in `failures` show in a red flash "Failed to run task" with their reason.

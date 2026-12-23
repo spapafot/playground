@@ -5,21 +5,41 @@ import {
   computeSchema,
   containerOverrideSchema,
   networkInputSchema,
+  roleArnSchema,
   tagMapSchema,
   tagsBodySchema,
 } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
-import { getTask, listTasks, runTask, setTaskTags, stopTasks } from './tasks-service.js';
+import {
+  FILE_SYSTEM_TYPES,
+  getTask,
+  listTasks,
+  runTask,
+  setTaskTags,
+  stopTasks,
+} from './tasks-service.js';
 
 const MAX_RUN_COUNT = 10;
 const MAX_TASK_DEFINITION_LENGTH = 512;
 const MAX_GROUP_LENGTH = 255;
 const MAX_STOP_REASON_LENGTH = 255;
 const MAX_STOP_TASKS = 100;
+const MAX_VOLUME_NAME_LENGTH = 255;
+// The sizes of a gp3 volume. The emulator accepts any number.
+const MIN_VOLUME_SIZE_GIB = 1;
+const MAX_VOLUME_SIZE_GIB = 16_384;
 
 const listQuerySchema = z.object({
   desiredStatus: z.enum(['RUNNING', 'STOPPED', 'ANY']).default('RUNNING'),
   serviceName: z.string().min(1).optional(),
+});
+
+const launchVolumeSchema = z.object({
+  name: z.string().min(1).max(MAX_VOLUME_NAME_LENGTH),
+  sizeInGiB: z.number().int().min(MIN_VOLUME_SIZE_GIB).max(MAX_VOLUME_SIZE_GIB),
+  fileSystemType: z.enum(FILE_SYSTEM_TYPES),
+  deleteOnTermination: z.boolean(),
+  infrastructureRoleArn: roleArnSchema.optional(),
 });
 
 const runTaskSchema = computeSchema.extend({
@@ -29,6 +49,7 @@ const runTaskSchema = computeSchema.extend({
   group: z.string().trim().min(1).max(MAX_GROUP_LENGTH).optional(),
   network: networkInputSchema.optional(),
   containerOverrides: z.array(containerOverrideSchema).optional(),
+  volume: launchVolumeSchema.optional(),
   tags: tagMapSchema.default({}),
 });
 

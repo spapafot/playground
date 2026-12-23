@@ -44,6 +44,7 @@ export const capacityProviderStrategySchema = z
   .min(1);
 
 const MAX_PLATFORM_VERSION_LENGTH = 32;
+const MAX_ROLE_ARN_LENGTH = 2048;
 const MAX_COMMAND_LENGTH = 8192;
 const MAX_ENVIRONMENT_NAME_LENGTH = 255;
 const MAX_ENVIRONMENT_VALUE_LENGTH = 8192;
@@ -65,6 +66,11 @@ export const networkInputSchema = z.object({
 });
 
 export type NetworkInput = z.infer<typeof networkInputSchema>;
+
+export const roleArnSchema = z
+  .string()
+  .max(MAX_ROLE_ARN_LENGTH)
+  .startsWith('arn:', 'Role ARNs start with "arn:"');
 
 /** What a run changes in a container of the task definition. */
 export const containerOverrideSchema = z.object({

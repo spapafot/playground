@@ -19,10 +19,10 @@ import {
   type NetworkInput,
   type NetworkSettings,
 } from '../ecs-common.js';
+import { ensureConsoleRole, EVENTS_ROLE } from '../console-role.js';
 import type { EcsContext } from '../ecs-context.js';
 import { listRuleNamesByTarget } from '../rules-by-target.js';
 import { withRollback } from '../with-rollback.js';
-import { ensureEventsRole } from './events-role.js';
 import { readContainerOverrides, toOverrideInput } from './override-input.js';
 
 const FARGATE = 'FARGATE';
@@ -210,7 +210,8 @@ export async function createScheduledTask(
   const clusterArn = await getClusterArn(context, clusterName);
   const taskDefinition = await checkTaskDefinition(context, input);
   await withRollback(async (onFailure) => {
-    const roleArn = input.roleArn ?? (await ensureEventsRole(context.eventBridge.iam(), onFailure));
+    const roleArn =
+      input.roleArn ?? (await ensureConsoleRole(context.eventBridge.iam(), EVENTS_ROLE, onFailure));
     const { targetError } = await createRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, {
       name: ruleName,
       description: input.description,
@@ -237,7 +238,8 @@ export async function updateScheduledTask(
   const taskDefinition = await checkTaskDefinition(context, input);
   const current = rule.targets.find((target) => target.arn === clusterArn);
   await withRollback(async (onFailure) => {
-    const roleArn = input.roleArn ?? (await ensureEventsRole(context.eventBridge.iam(), onFailure));
+    const roleArn =
+      input.roleArn ?? (await ensureConsoleRole(context.eventBridge.iam(), EVENTS_ROLE, onFailure));
     await updateRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, ruleName, {
       description: input.description,
       state: rule.state,
