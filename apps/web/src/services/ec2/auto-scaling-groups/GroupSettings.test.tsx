@@ -66,7 +66,8 @@ function mockGroup(overrides: Parameters<typeof group>[0] = {}) {
     [`PUT ${SETTINGS_PATH}`]: { status: 204 },
     [`PATCH ${PROCESSES_PATH}`]: { status: 204 },
     [`PUT ${TAGS_PATH}`]: { status: 204 },
-    [`PUT ${NOTIFICATIONS_PATH}`]: { status: 204 },
+    [`POST ${NOTIFICATIONS_PATH}`]: { status: 201, body: {} },
+    [`PATCH ${NOTIFICATIONS_PATH}`]: { status: 204 },
     [`PUT ${GROUP_METRICS_PATH}`]: { status: 204 },
     [`DELETE ${NOTIFICATIONS_PATH}?topicArn=${encodeURIComponent(TOPIC_ARN)}`]: { status: 204 },
   });
@@ -322,7 +323,7 @@ describe('Auto Scaling activity notifications', () => {
     expect(
       dialog.getByText('The group already has a notification for this topic.'),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toHaveLength(0);
+    expect(getRequestBodies(fetchMock, 'POST', NOTIFICATIONS_PATH)).toHaveLength(0);
   });
 
   it('should change the events of a notification', async () => {
@@ -342,10 +343,11 @@ describe('Auto Scaling activity notifications', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated the notification for ops.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toEqual([
+    expect(getRequestBodies(fetchMock, 'PATCH', NOTIFICATIONS_PATH)).toEqual([
       {
         topicArn: TOPIC_ARN,
-        types: ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE'],
+        addedTypes: ['autoscaling:EC2_INSTANCE_TERMINATE'],
+        removedTypes: [],
       },
     ]);
   });

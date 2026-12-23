@@ -15,7 +15,7 @@ import type {
   AutoScalingGroupSummary,
   CreateAutoScalingGroupInput,
   GroupNotification,
-  GroupSizeInput,
+  GroupSizeChanges,
   InstanceRefreshSummary,
   LaunchTemplateOption,
   LaunchTemplateVersionSummary,
@@ -184,10 +184,10 @@ export function useCreateAutoScalingGroup(): UseMutationResult<
 
 export function useUpdateGroupSize(
   name: string,
-): UseMutationResult<void, ApiError, GroupSizeInput> {
+): UseMutationResult<void, ApiError, GroupSizeChanges> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, GroupSizeInput>({
-    mutationFn: (size) => autoScalingGroupsApi.updateGroupSize(name, size),
+  return useMutation<void, ApiError, GroupSizeChanges>({
+    mutationFn: (changes) => autoScalingGroupsApi.updateGroupSize(name, changes),
     onSuccess: () => invalidateEc2Areas(queryClient, AREAS_CHANGED_BY_CAPACITY),
   });
 }

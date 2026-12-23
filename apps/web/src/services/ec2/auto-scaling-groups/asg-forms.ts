@@ -1,4 +1,5 @@
 import type {
+  GroupSizeChanges,
   GroupSizeInput,
   TargetGroupOption,
   TargetTrackingMetricType,
@@ -77,6 +78,20 @@ export function toGroupSize(draft: GroupSizeDraft): GroupSizeInput {
     desiredCapacity: parseWholeNumber(draft.desiredCapacity) ?? 0,
     minSize: parseWholeNumber(draft.minSize) ?? 0,
     maxSize: parseWholeNumber(draft.maxSize) ?? 0,
+  };
+}
+
+/** Only the sizes that differ from the loaded ones. Call after validateGroupSize found no errors. */
+export function toGroupSizeChanges(
+  draft: GroupSizeDraft,
+  loaded: GroupSizeDraft,
+): GroupSizeChanges {
+  const next = toGroupSize(draft);
+  return {
+    desiredCapacity:
+      draft.desiredCapacity === loaded.desiredCapacity ? undefined : next.desiredCapacity,
+    minSize: draft.minSize === loaded.minSize ? undefined : next.minSize,
+    maxSize: draft.maxSize === loaded.maxSize ? undefined : next.maxSize,
   };
 }
 

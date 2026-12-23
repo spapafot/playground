@@ -26,6 +26,7 @@ import { createScheduledActionsService } from './scheduled-actions-service.js';
 /** Auto Scaling takes up to 20 step adjustments per policy. */
 const MAX_STEP_ADJUSTMENTS = 20;
 const MAX_ALARM_NAME_LENGTH = 255;
+const MAX_RECURRENCE_LENGTH = 255;
 /** The limit of AWS, which the emulator does not check. */
 const MAX_SCHEDULING_BUFFER_SECONDS = 3600;
 const MAX_CAPACITY_BUFFER_PERCENT = 100;
@@ -109,13 +110,15 @@ const executePolicySchema = z.object({
   honorCooldown: z.boolean().optional(),
 });
 
+const sizeSchema = wholeNumberSchema.optional();
+const recurrenceSchema = z.string().min(1).max(MAX_RECURRENCE_LENGTH);
 const scheduledActionSchema = z
   .object({
     name: nameSchema,
-    minSize: wholeNumberSchema.optional(),
-    maxSize: wholeNumberSchema.optional(),
-    desiredCapacity: wholeNumberSchema.optional(),
-    recurrence: z.string().min(1).max(MAX_ALARM_NAME_LENGTH).optional(),
+    minSize: sizeSchema,
+    maxSize: sizeSchema,
+    desiredCapacity: sizeSchema,
+    recurrence: recurrenceSchema.optional(),
     timeZone: z.string().min(1).optional(),
     startTime: z.iso.datetime().optional(),
     endTime: z.iso.datetime().optional(),
@@ -131,6 +134,17 @@ const scheduledActionSchema = z
     path: ['startTime'],
     message: 'An action that runs once needs a start time',
   });
+
+/** null clears a setting; what is left out stays. */
+const scheduledActionChangesSchema = z.object({
+  minSize: sizeSchema.nullable(),
+  maxSize: sizeSchema.nullable(),
+  desiredCapacity: sizeSchema.nullable(),
+  recurrence: recurrenceSchema.nullable().optional(),
+  timeZone: z.string().min(1).optional(),
+  startTime: z.iso.datetime().nullable().optional(),
+  endTime: z.iso.datetime().nullable().optional(),
+});
 
 /** Dynamic and predictive scaling policies and scheduled actions of a group. */
 export function createScalingRoutes(clients: Ec2Context) {
@@ -242,16 +256,17 @@ export function createScalingRoutes(clients: Ec2Context) {
         return context.json({ scheduledAction: { name: input.name } }, 201);
       },
     )
-    .put(
+    .patch(
       '/:autoScalingGroupName/scheduled-actions/:scheduledActionName',
       validate('param', scheduledActionParam),
-      validate('json', scheduledActionSchema),
+      validate('json', scheduledActionChangesSchema),
       async (context) => {
         const { autoScalingGroupName, scheduledActionName } = context.req.valid('param');
-        await scheduledActions.updateScheduledAction(autoScalingGroupName, {
-          ...context.req.valid('json'),
-          name: scheduledActionName,
-        });
+        await scheduledActions.updateScheduledAction(
+          autoScalingGroupName,
+          scheduledActionName,
+          context.req.valid('json'),
+        );
         return context.body(null, 204);
       },
     )

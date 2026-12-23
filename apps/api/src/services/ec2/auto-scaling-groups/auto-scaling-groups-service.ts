@@ -150,6 +150,9 @@ export interface GroupSizeInput {
   desiredCapacity: number;
 }
 
+/** Only what the user changed: a scaling policy can change the desired capacity at any time. */
+export type GroupSizeChanges = Partial<GroupSizeInput>;
+
 export interface CreateAutoScalingGroupInput extends GroupSizeInput {
   name: string;
   launchTemplateId: string;
@@ -383,7 +386,7 @@ export function createAutoScalingGroupsService(
         await scalingPolicies.createScalingPolicy(input.name, input.scalingPolicy);
       }
       for (const notification of input.notifications ?? []) {
-        await settings.setNotification(input.name, notification);
+        await settings.createNotification(input.name, notification);
       }
     } catch (error) {
       await deleteAutoScalingGroup(input.name).catch(() => undefined);
@@ -396,9 +399,11 @@ export function createAutoScalingGroupsService(
    * Auto Scaling alone decides which instances a scale-in ends: a lifecycle hook can hold one, and
    * a warm pool can take one back.
    */
-  async function updateGroupSize(name: string, size: GroupSizeInput): Promise<void> {
+  async function updateGroupSize(name: string, size: GroupSizeChanges): Promise<void> {
     const group = await describeGroup(getAutoScaling(), name);
-    const isScaleIn = size.desiredCapacity < (group.DesiredCapacity ?? 0);
+    // A maximum below the desired capacity lowers that as well
+    const newLimit = size.desiredCapacity ?? size.maxSize;
+    const isScaleIn = newLimit !== undefined && newLimit < (group.DesiredCapacity ?? 0);
     const volumes = await instances.listOwnedVolumes(isScaleIn ? instanceIdsOf([group]) : []);
     await getAutoScaling().send(
       new UpdateAutoScalingGroupCommand({

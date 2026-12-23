@@ -32,6 +32,13 @@ export interface ScheduledActionInput {
   endTime?: string;
 }
 
+type ScheduledActionSettings = Omit<ScheduledActionInput, 'name'>;
+
+/** Only what is present changes; null clears a setting. */
+export type ScheduledActionChanges = {
+  [Setting in keyof ScheduledActionSettings]?: ScheduledActionSettings[Setting] | null;
+};
+
 export function toScheduledActionSummary(
   action: ScheduledUpdateGroupAction,
 ): ScheduledActionSummary {
@@ -47,8 +54,8 @@ export function toScheduledActionSummary(
   };
 }
 
-function toDate(text: string | undefined): Date | undefined {
-  return text === undefined ? undefined : new Date(text);
+function toDate(text: string | null | undefined): Date | undefined {
+  return text ? new Date(text) : undefined;
 }
 
 export function createScheduledActionsService(getClient: () => AutoScalingClient) {
@@ -64,26 +71,30 @@ export function createScheduledActionsService(getClient: () => AutoScalingClient
     return actions;
   }
 
-  async function exists(groupName: string, name: string): Promise<boolean> {
+  async function find(groupName: string, name: string): Promise<ScheduledActionSummary | null> {
     const response = await getClient().send(
       new DescribeScheduledActionsCommand({
         AutoScalingGroupName: groupName,
         ScheduledActionNames: [name],
       }),
     );
-    return (response.ScheduledUpdateGroupActions ?? []).length > 0;
+    const [action] = response.ScheduledUpdateGroupActions ?? [];
+    return action ? toScheduledActionSummary(action) : null;
   }
 
-  async function put(groupName: string, input: ScheduledActionInput): Promise<void> {
+  async function put(
+    groupName: string,
+    input: ScheduledActionChanges & { name: string },
+  ): Promise<void> {
     await getClient().send(
       new PutScheduledUpdateGroupActionCommand({
         AutoScalingGroupName: groupName,
         ScheduledActionName: input.name,
-        MinSize: input.minSize,
-        MaxSize: input.maxSize,
-        DesiredCapacity: input.desiredCapacity,
-        Recurrence: input.recurrence,
-        TimeZone: input.timeZone,
+        MinSize: input.minSize ?? undefined,
+        MaxSize: input.maxSize ?? undefined,
+        DesiredCapacity: input.desiredCapacity ?? undefined,
+        Recurrence: input.recurrence ?? undefined,
+        TimeZone: input.timeZone ?? undefined,
         StartTime: toDate(input.startTime),
         EndTime: toDate(input.endTime),
       }),
@@ -95,7 +106,7 @@ export function createScheduledActionsService(getClient: () => AutoScalingClient
     groupName: string,
     input: ScheduledActionInput,
   ): Promise<void> {
-    if (await exists(groupName, input.name)) {
+    if (await find(groupName, input.name)) {
       throw new AutoScalingRequestError(
         'AlreadyExistsFault',
         `The group already has a scheduled action named ${input.name}.`,
@@ -104,18 +115,27 @@ export function createScheduledActionsService(getClient: () => AutoScalingClient
     await put(groupName, input);
   }
 
-  /** The new settings replace the old ones: the emulator clears what is left out. */
+  /** The call clears every setting that it leaves out, so the current ones are sent along. */
   async function updateScheduledAction(
     groupName: string,
-    input: ScheduledActionInput,
+    name: string,
+    changes: ScheduledActionChanges,
   ): Promise<void> {
-    if (!(await exists(groupName, input.name))) {
+    const current = await find(groupName, name);
+    if (!current) {
       throw new AutoScalingRequestError(
         'ScheduledActionNotFound',
-        `The scheduled action ${input.name} does not exist.`,
+        `The scheduled action ${name} does not exist.`,
       );
     }
-    await put(groupName, input);
+    const next = { ...current, ...changes };
+    if (!next.recurrence && !next.startTime) {
+      throw new AutoScalingRequestError(
+        'ValidationError',
+        'An action that runs once needs a start time.',
+      );
+    }
+    await put(groupName, next);
   }
 
   async function deleteScheduledAction(groupName: string, name: string): Promise<void> {

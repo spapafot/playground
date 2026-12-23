@@ -95,6 +95,13 @@ export interface GroupSettingsInput {
   deletionProtection?: (typeof DELETION_PROTECTIONS)[number];
 }
 
+/** The events of a topic that has a notification; events that are not named stay. */
+export interface NotificationChanges {
+  topicArn: string;
+  addedTypes: string[];
+  removedTypes: string[];
+}
+
 export interface SuspendedProcessChanges {
   suspended: string[];
   resumed: string[];
@@ -243,7 +250,7 @@ export function createGroupSettingsService(clients: Ec2Context) {
   }
 
   /** Replaces the events of the topic. The emulator accepts a missing topic, so it is read first. */
-  async function setNotification(name: string, input: NotificationInput): Promise<void> {
+  async function putNotification(name: string, input: NotificationInput): Promise<void> {
     await clients.sns().send(new GetTopicAttributesCommand({ TopicArn: input.topicArn }));
     await getAutoScaling().send(
       new PutNotificationConfigurationCommand({
@@ -252,6 +259,38 @@ export function createGroupSettingsService(clients: Ec2Context) {
         NotificationTypes: input.types,
       }),
     );
+  }
+
+  async function findNotification(name: string, topicArn: string) {
+    return (await listNotifications(name)).find((item) => item.topicArn === topicArn);
+  }
+
+  /** The call would replace the events of a topic that has a notification, so it is looked up. */
+  async function createNotification(name: string, input: NotificationInput): Promise<void> {
+    if (await findNotification(name, input.topicArn)) {
+      throw new AutoScalingRequestError(
+        'AlreadyExistsFault',
+        'The group already has a notification for this topic.',
+      );
+    }
+    await putNotification(name, input);
+  }
+
+  async function updateNotification(name: string, changes: NotificationChanges): Promise<void> {
+    const { topicArn, addedTypes, removedTypes } = changes;
+    const current = await findNotification(name, topicArn);
+    if (!current) {
+      throw new AutoScalingRequestError(
+        'NotificationNotFound',
+        'The group no longer has a notification for this topic.',
+      );
+    }
+    const kept = current.types.filter((type) => !removedTypes.includes(type));
+    const types = [...new Set([...kept, ...addedTypes])];
+    if (types.length === 0) {
+      throw new AutoScalingRequestError('ValidationError', 'A notification needs an event type.');
+    }
+    await putNotification(name, { topicArn, types });
   }
 
   async function deleteNotification(name: string, topicArn: string): Promise<void> {
@@ -279,7 +318,8 @@ export function createGroupSettingsService(clients: Ec2Context) {
     setTags,
     setGroupMetrics,
     listNotifications,
-    setNotification,
+    createNotification,
+    updateNotification,
     deleteNotification,
     listTopicOptions,
   };

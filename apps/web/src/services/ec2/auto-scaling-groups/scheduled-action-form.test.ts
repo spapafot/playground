@@ -5,6 +5,7 @@ import {
   createScheduledActionDraft,
   CRON,
   ONCE,
+  toScheduledActionChanges,
   toScheduledActionDraft,
   toScheduledActionInput,
   validateScheduledAction,
@@ -37,6 +38,15 @@ describe('validateScheduledAction', () => {
       'The start time must be in the future.',
     );
     expect(validateScheduledAction({ ...past, timeZone: 'UTC' }, [], NOW).startAt).toBeUndefined();
+  });
+
+  it('should accept a past start that an edit does not change', () => {
+    const past = draft({ startAt: { date: '2026-12-22', time: '09:00:00' } });
+
+    expect(validateScheduledAction(past, [], NOW, past)).toEqual({});
+    expect(validateScheduledAction({ ...past, timeZone: 'UTC' }, [], NOW, past).startAt).toBe(
+      'The start time must be in the future.',
+    );
   });
 
   it('should ask for at least one size', () => {
@@ -92,6 +102,29 @@ describe('toScheduledActionInput', () => {
       timeZone: 'Europe/Athens',
       startTime: '2026-12-24T07:00:00.000Z',
       endTime: undefined,
+    });
+  });
+});
+
+describe('toScheduledActionChanges', () => {
+  it('should clear the settings that the user emptied and leave out the others', () => {
+    const loaded = toScheduledActionDraft(scheduledAction());
+
+    expect(toScheduledActionChanges(loaded, loaded)).toEqual({});
+    expect(
+      toScheduledActionChanges(
+        { ...loaded, minSize: '', recurrence: ONCE, desiredCapacity: '2' },
+        loaded,
+      ),
+    ).toEqual({ minSize: null, recurrence: null, desiredCapacity: 2 });
+  });
+
+  it('should send the start again when only its time zone changed', () => {
+    const loaded = toScheduledActionDraft(scheduledAction());
+
+    expect(toScheduledActionChanges({ ...loaded, timeZone: 'UTC' }, loaded)).toEqual({
+      timeZone: 'UTC',
+      startTime: '2026-12-24T09:00:00.000Z',
     });
   });
 });

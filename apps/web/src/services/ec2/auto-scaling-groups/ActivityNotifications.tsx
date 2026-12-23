@@ -62,10 +62,18 @@ function NotificationModal({
   onDismiss,
 }: NotificationModalProps) {
   const isEdit = notification !== undefined;
-  const [draft, setDraft] = useState<NotificationDraft>(notification ?? createNotificationDraft());
+  const [loaded] = useState<NotificationDraft>(() => notification ?? createNotificationDraft());
+  const [draft, setDraft] = useState(loaded);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const { save, isSaving } = useGroupChange({
-    change: (input: GroupNotification) => autoScalingGroupsApi.setNotification(groupName, input),
+    change: (input: GroupNotification) =>
+      isEdit
+        ? autoScalingGroupsApi.updateNotification(groupName, {
+            topicArn: input.topicArn,
+            addedTypes: input.types.filter((type) => !loaded.types.includes(type)),
+            removedTypes: loaded.types.filter((type) => !input.types.includes(type)),
+          })
+        : autoScalingGroupsApi.createNotification(groupName, input),
     success: `Successfully ${isEdit ? 'updated' : 'created'} the notification for ${topicNameOf(draft.topicArn ?? '')}.`,
     failure: `Failed to ${isEdit ? 'update' : 'create'} the notification`,
     onDone: onDismiss,

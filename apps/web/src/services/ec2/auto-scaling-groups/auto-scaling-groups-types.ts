@@ -269,6 +269,13 @@ export interface ScheduledActionInput {
   endTime?: string;
 }
 
+type ScheduledActionSettings = Omit<ScheduledActionInput, 'name'>;
+
+/** What the user changed since the form loaded; null clears a setting. */
+export type ScheduledActionChanges = {
+  [Setting in keyof ScheduledActionSettings]?: ScheduledActionSettings[Setting] | null;
+};
+
 /** What the user changed, compared with the group that the form loaded; the rest stays. */
 export interface GroupSettingsInput {
   launchTemplate?: { launchTemplateId: string; version: string };
@@ -297,6 +304,12 @@ export interface GroupNotification {
   topicArn: string;
   /** autoscaling:EC2_INSTANCE_LAUNCH and the like. */
   types: string[];
+}
+
+export interface NotificationChanges {
+  topicArn: string;
+  addedTypes: string[];
+  removedTypes: string[];
 }
 
 export interface NotificationTopicOption {
@@ -356,6 +369,9 @@ export interface LifecycleHookInput {
   notificationMetadata?: string;
 }
 
+/** What the user changed since the form loaded. */
+export type LifecycleHookChanges = Partial<Omit<LifecycleHookInput, 'name'>>;
+
 export type WarmPoolState = 'Stopped' | 'Running' | 'Hibernated';
 
 export interface WarmPoolInstance {
@@ -383,11 +399,20 @@ export interface WarmPoolInput {
   reuseOnScaleIn: boolean;
 }
 
+/** What the user changed since the form loaded. */
+export interface WarmPoolChanges extends Partial<Omit<WarmPoolInput, 'maxPreparedCapacity'>> {
+  /** null: the maximum size of the group. */
+  maxPreparedCapacity?: number | null;
+}
+
 export interface GroupSizeInput {
   minSize: number;
   maxSize: number;
   desiredCapacity: number;
 }
+
+/** What the user changed: a scaling policy can change the desired capacity at any time. */
+export type GroupSizeChanges = Partial<GroupSizeInput>;
 
 export interface CreateAutoScalingGroupInput extends GroupSizeInput {
   name: string;

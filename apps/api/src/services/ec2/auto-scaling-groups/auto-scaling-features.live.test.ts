@@ -266,8 +266,16 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
 
   it('should send notifications to a topic and refuse a missing one', async () => {
     const types = ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE'];
-    const created = await statusOf('/notifications', 'PUT', { topicArn, types });
-    const missing = await send('/notifications', 'PUT', { topicArn: `${topicArn}-none`, types });
+    const created = await statusOf('/notifications', 'POST', {
+      topicArn,
+      types: types.slice(0, 1),
+    });
+    const taken = await send('/notifications', 'POST', { topicArn, types });
+    const changed = await statusOf('/notifications', 'PATCH', {
+      topicArn,
+      addedTypes: types.slice(1),
+    });
+    const missing = await send('/notifications', 'POST', { topicArn: `${topicArn}-none`, types });
     const { notifications } = await read<{ notifications: NotificationInput[] }>('/notifications');
     const deleted = await statusOf(
       `/notifications?topicArn=${encodeURIComponent(topicArn)}`,
@@ -275,7 +283,9 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     );
     const after = await read<{ notifications: NotificationInput[] }>('/notifications');
 
-    expect([created, missing.status, deleted]).toEqual([204, 404, 204]);
+    expect([created, taken.status, changed, missing.status, deleted]).toEqual([
+      201, 409, 204, 404, 204,
+    ]);
     expect(notifications).toEqual([{ topicArn, types: expect.arrayContaining(types) }]);
     expect(after.notifications).toEqual([]);
   });
@@ -293,10 +303,9 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     const created = await statusOf('/scheduled-actions', 'POST', recurring);
     const taken = await send('/scheduled-actions', 'POST', recurring);
     const first = await read<{ scheduledActions: ScheduledActionSummary[] }>('/scheduled-actions');
-    const updated = await statusOf('/scheduled-actions/morning', 'PUT', {
-      name: 'morning',
+    const updated = await statusOf('/scheduled-actions/morning', 'PATCH', {
+      minSize: null,
       desiredCapacity: 2,
-      startTime,
     });
     const second = await read<{ scheduledActions: ScheduledActionSummary[] }>('/scheduled-actions');
     const deleted = await statusOf('/scheduled-actions/morning', 'DELETE');
@@ -312,7 +321,7 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     expect(second.scheduledActions[0]).toMatchObject({
       minSize: null,
       desiredCapacity: 2,
-      recurrence: null,
+      recurrence: '0 8 * * 1-5',
     });
   });
 
@@ -537,8 +546,7 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
       };
       const hookCreated = await statusOf('/lifecycle-hooks', 'POST', hook);
       const hookTaken = await send('/lifecycle-hooks', 'POST', hook);
-      const hookChanged = await statusOf('/lifecycle-hooks/prepare', 'PUT', {
-        ...hook,
+      const hookChanged = await statusOf('/lifecycle-hooks/prepare', 'PATCH', {
         heartbeatTimeout: 90,
       });
       const { lifecycleHooks } = await read<{ lifecycleHooks: LifecycleHookSummary[] }>(
@@ -546,12 +554,13 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
       );
       const hookDeleted = await statusOf('/lifecycle-hooks/prepare', 'DELETE');
 
-      const poolCreated = await statusOf('/warm-pool', 'PUT', {
-        minSize: 1,
+      const poolCreated = await statusOf('/warm-pool', 'POST', {
+        minSize: 0,
         maxPreparedCapacity: 3,
         poolState: 'Stopped',
         reuseOnScaleIn: true,
       });
+      const poolChanged = await statusOf('/warm-pool', 'PATCH', { minSize: 1 });
       const pool = await vi.waitFor(async () => {
         const { warmPool } = await read<{ warmPool: WarmPoolSummary | null }>('/warm-pool');
         warmPool?.instances.forEach((instance) => seenInstanceIds.add(instance.instanceId));
@@ -567,9 +576,13 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
         201, 409, 204, 204,
       ]);
       expect(lifecycleHooks).toEqual([
-        expect.objectContaining({ name: 'prepare', heartbeatTimeout: 90 }),
+        expect.objectContaining({
+          name: 'prepare',
+          heartbeatTimeout: 90,
+          defaultResult: 'CONTINUE',
+        }),
       ]);
-      expect([poolCreated, poolDeleted]).toEqual([204, 204]);
+      expect([poolCreated, poolChanged, poolDeleted]).toEqual([201, 204, 204]);
       expect(pool).toMatchObject({ minSize: 1, maxPreparedCapacity: 3, reuseOnScaleIn: true });
     },
     TEST_TIMEOUT_MS,

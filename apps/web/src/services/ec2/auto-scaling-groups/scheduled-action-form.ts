@@ -6,7 +6,11 @@ import {
 } from '../../../components/date-time-value';
 import { browserTimeZone, isoToZoned, zonedToIso } from '../../eventbridge/scheduler/time-zones';
 import { parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
-import type { ScheduledActionInput, ScheduledActionSummary } from './auto-scaling-groups-types';
+import type {
+  ScheduledActionChanges,
+  ScheduledActionInput,
+  ScheduledActionSummary,
+} from './auto-scaling-groups-types';
 
 const MAX_NAME_LENGTH = 255;
 /** Minute, hour, day of month, month and day of week. */
@@ -108,7 +112,15 @@ function validateSizes(draft: ScheduledActionDraft): ScheduledActionErrors {
   return errors;
 }
 
-function validateTimes(draft: ScheduledActionDraft, now: number): ScheduledActionErrors {
+function startInstant(draft: ScheduledActionDraft): string | undefined {
+  return isDateTimeComplete(draft.startAt) ? zonedToIso(draft.startAt, draft.timeZone) : undefined;
+}
+
+function validateTimes(
+  draft: ScheduledActionDraft,
+  now: number,
+  loaded: ScheduledActionDraft | undefined,
+): ScheduledActionErrors {
   const errors: ScheduledActionErrors = {};
   const isOnce = draft.recurrence === ONCE;
   let start = now;
@@ -118,7 +130,9 @@ function validateTimes(draft: ScheduledActionDraft, now: number): ScheduledActio
     errors.startAt = INCOMPLETE_TIME_ERROR;
   } else {
     start = Date.parse(zonedToIso(draft.startAt, draft.timeZone));
-    if (start <= now) errors.startAt = 'The start time must be in the future.';
+    // The start of a recurring action is its next run, which can pass while the page stays open
+    const isUnchanged = loaded !== undefined && startInstant(loaded) === startInstant(draft);
+    if (start <= now && !isUnchanged) errors.startAt = 'The start time must be in the future.';
   }
   if (isOnce || isDateTimeEmpty(draft.endAt)) return errors;
   if (!isDateTimeComplete(draft.endAt)) errors.endAt = INCOMPLETE_TIME_ERROR;
@@ -132,8 +146,10 @@ export function validateScheduledAction(
   draft: ScheduledActionDraft,
   existingNames: readonly string[],
   now: number,
+  /** The action as the form loaded it, for an edit. */
+  loaded?: ScheduledActionDraft,
 ): ScheduledActionErrors {
-  const errors = { ...validateSizes(draft), ...validateTimes(draft, now) };
+  const errors = { ...validateSizes(draft), ...validateTimes(draft, now, loaded) };
   const name = draft.name.trim();
   if (!name) errors.name = 'Enter a name for the scheduled action.';
   else if (name.length > MAX_NAME_LENGTH) {
@@ -166,4 +182,24 @@ export function toScheduledActionInput(draft: ScheduledActionDraft): ScheduledAc
     startTime: toInstant(draft.startAt),
     endTime: isOnce ? undefined : toInstant(draft.endAt),
   };
+}
+
+/** Only the settings that differ from the loaded ones. The API keeps the others as they are now. */
+export function toScheduledActionChanges(
+  draft: ScheduledActionDraft,
+  loadedDraft: ScheduledActionDraft,
+): ScheduledActionChanges {
+  const next = toScheduledActionInput(draft);
+  const loaded = toScheduledActionInput(loadedDraft);
+  const changes: ScheduledActionChanges = {};
+  if (next.desiredCapacity !== loaded.desiredCapacity) {
+    changes.desiredCapacity = next.desiredCapacity ?? null;
+  }
+  if (next.minSize !== loaded.minSize) changes.minSize = next.minSize ?? null;
+  if (next.maxSize !== loaded.maxSize) changes.maxSize = next.maxSize ?? null;
+  if (next.recurrence !== loaded.recurrence) changes.recurrence = next.recurrence ?? null;
+  if (next.timeZone !== loaded.timeZone) changes.timeZone = next.timeZone;
+  if (next.startTime !== loaded.startTime) changes.startTime = next.startTime ?? null;
+  if (next.endTime !== loaded.endTime) changes.endTime = next.endTime ?? null;
+  return changes;
 }

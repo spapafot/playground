@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import {
   type AutoScalingGroupsServiceOptions,
+  type GroupSizeChanges,
   createAutoScalingGroupsService,
 } from './auto-scaling-groups-service.js';
 import {
@@ -22,21 +23,18 @@ import { createGroupSettingsRoutes, notificationSchema } from './settings-routes
 
 const launchTemplateParam = z.object({ launchTemplateId: launchTemplateIdSchema });
 
-interface GroupSize {
-  minSize: number;
-  maxSize: number;
-  desiredCapacity: number;
-}
-
-function checkGroupSize(size: GroupSize, context: z.RefinementCtx): void {
-  if (size.minSize > size.desiredCapacity) {
+/** The sizes that a request leaves out stay, so Auto Scaling checks the others against them. */
+function checkGroupSize(size: GroupSizeChanges, context: z.RefinementCtx): void {
+  const { minSize, maxSize, desiredCapacity } = size;
+  if (desiredCapacity === undefined) return;
+  if (minSize !== undefined && minSize > desiredCapacity) {
     context.addIssue({
       code: 'custom',
       path: ['minSize'],
       message: 'Min desired capacity must be equal or less than desired capacity',
     });
   }
-  if (size.maxSize < size.desiredCapacity) {
+  if (maxSize !== undefined && maxSize < desiredCapacity) {
     context.addIssue({
       code: 'custom',
       path: ['maxSize'],
@@ -50,7 +48,7 @@ const groupSizeShape = {
   maxSize: wholeNumberSchema,
   desiredCapacity: wholeNumberSchema,
 };
-const groupSizeSchema = z.object(groupSizeShape).superRefine(checkGroupSize);
+const groupSizeSchema = z.object(groupSizeShape).partial().superRefine(checkGroupSize);
 
 const createGroupSchema = z
   .object({

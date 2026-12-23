@@ -174,7 +174,7 @@ describe('AutoScalingGroupListPage', () => {
       await screen.findByText(`Successfully updated Auto Scaling group ${GROUP_NAME}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', groupApiPath())).toEqual([
-      { desiredCapacity: 2, minSize: 0, maxSize: 2 },
+      { desiredCapacity: 2, minSize: 0 },
     ]);
   });
 });

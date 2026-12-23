@@ -71,6 +71,10 @@ const warmPoolSchema = z.object({
   reuseOnScaleIn: z.boolean(),
 });
 
+const warmPoolChangesSchema = warmPoolSchema.partial().extend({
+  maxPreparedCapacity: wholeNumberSchema.nullable().optional(),
+});
+
 /**
  * What happens to the instances of a group: joining and leaving it, standby, scale-in
  * protection, instance refreshes, lifecycle hooks and the warm pool.
@@ -200,16 +204,17 @@ export function createGroupInstancesRoutes(clients: Ec2Context) {
         return context.json({ lifecycleHook: { name: input.name } }, 201);
       },
     )
-    .put(
+    .patch(
       '/:autoScalingGroupName/lifecycle-hooks/:lifecycleHookName',
       validate('param', lifecycleHookParam),
-      validate('json', lifecycleHookSchema),
+      validate('json', lifecycleHookSchema.omit({ name: true }).partial()),
       async (context) => {
         const { autoScalingGroupName, lifecycleHookName } = context.req.valid('param');
-        await lifecycle.updateLifecycleHook(autoScalingGroupName, {
-          ...context.req.valid('json'),
-          name: lifecycleHookName,
-        });
+        await lifecycle.updateLifecycleHook(
+          autoScalingGroupName,
+          lifecycleHookName,
+          context.req.valid('json'),
+        );
         return context.body(null, 204);
       },
     )
@@ -227,12 +232,22 @@ export function createGroupInstancesRoutes(clients: Ec2Context) {
         warmPool: await lifecycle.getWarmPool(context.req.valid('param').autoScalingGroupName),
       }),
     )
-    .put(
+    .post(
       '/:autoScalingGroupName/warm-pool',
       validate('param', groupParam),
       validate('json', warmPoolSchema),
       async (context) => {
-        await lifecycle.setWarmPool(
+        const { autoScalingGroupName } = context.req.valid('param');
+        await lifecycle.createWarmPool(autoScalingGroupName, context.req.valid('json'));
+        return context.json({ warmPool: await lifecycle.getWarmPool(autoScalingGroupName) }, 201);
+      },
+    )
+    .patch(
+      '/:autoScalingGroupName/warm-pool',
+      validate('param', groupParam),
+      validate('json', warmPoolChangesSchema),
+      async (context) => {
+        await lifecycle.updateWarmPool(
           context.req.valid('param').autoScalingGroupName,
           context.req.valid('json'),
         );

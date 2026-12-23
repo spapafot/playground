@@ -54,6 +54,15 @@ function stubGroup(overrides: Partial<AutoScalingGroup> = {}): void {
   });
 }
 
+function stubNotification(types: string[]): void {
+  autoScalingMock.on(DescribeNotificationConfigurationsCommand).resolves({
+    NotificationConfigurations: types.map((NotificationType) => ({
+      TopicARN: TOPIC_ARN,
+      NotificationType,
+    })),
+  });
+}
+
 beforeEach(() => {
   autoScalingMock.reset();
   cloudWatchMock.reset();
@@ -341,9 +350,66 @@ describe('Auto Scaling settings routes', () => {
       );
 
       // Act
-      const response = await callRoutes(routes, `/${GROUP_NAME}/notifications`, 'PUT', {
+      const response = await callRoutes(routes, `/${GROUP_NAME}/notifications`, 'POST', {
         topicArn: TOPIC_ARN,
         types: ['autoscaling:EC2_INSTANCE_LAUNCH'],
+      });
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(autoScalingMock.commandCalls(PutNotificationConfigurationCommand)).toHaveLength(0);
+    });
+
+    it('should not overwrite the notification of a topic on create', async () => {
+      // Arrange
+      stubNotification(['autoscaling:EC2_INSTANCE_TERMINATE']);
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/notifications`, 'POST', {
+        topicArn: TOPIC_ARN,
+        types: ['autoscaling:EC2_INSTANCE_LAUNCH'],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(autoScalingMock.commandCalls(PutNotificationConfigurationCommand)).toHaveLength(0);
+    });
+
+    it('should add and remove events and keep the ones the request does not name', async () => {
+      // Arrange
+      stubNotification([
+        'autoscaling:EC2_INSTANCE_TERMINATE',
+        'autoscaling:EC2_INSTANCE_LAUNCH_ERROR',
+        'autoscaling:TEST_NOTIFICATION',
+      ]);
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/notifications`, 'PATCH', {
+        topicArn: TOPIC_ARN,
+        addedTypes: ['autoscaling:EC2_INSTANCE_LAUNCH'],
+        removedTypes: ['autoscaling:EC2_INSTANCE_TERMINATE'],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        autoScalingMock.commandCalls(PutNotificationConfigurationCommand)[0]?.args[0].input
+          .NotificationTypes,
+      ).toEqual([
+        'autoscaling:EC2_INSTANCE_LAUNCH_ERROR',
+        'autoscaling:TEST_NOTIFICATION',
+        'autoscaling:EC2_INSTANCE_LAUNCH',
+      ]);
+    });
+
+    it('should answer 404 for an edit of a notification that is gone', async () => {
+      // Arrange
+      stubNotification([]);
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/notifications`, 'PATCH', {
+        topicArn: TOPIC_ARN,
+        addedTypes: ['autoscaling:EC2_INSTANCE_LAUNCH'],
       });
 
       // Assert

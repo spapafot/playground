@@ -67,7 +67,9 @@ function mockGroup({ overrides = {}, pool = null, refreshes = [] }: MockOptions 
     [`PUT ${HOOKS_PATH}/prepare`]: { status: 204 },
     [`DELETE ${HOOKS_PATH}/prepare`]: { status: 204 },
     [WARM_POOL_PATH]: { body: { warmPool: pool } },
-    [`PUT ${WARM_POOL_PATH}`]: { status: 204 },
+    [`POST ${WARM_POOL_PATH}`]: { status: 201, body: { warmPool: warmPool() } },
+    [`PATCH ${WARM_POOL_PATH}`]: { status: 204 },
+    [`PATCH ${HOOKS_PATH}/prepare`]: { status: 204 },
     [`DELETE ${WARM_POOL_PATH}`]: { status: 204 },
     [REFRESHES_PATH]: { body: { instanceRefreshes: refreshes } },
     [`POST ${REFRESHES_PATH}`]: { status: 201, body: { instanceRefreshId: 'r-2' } },
@@ -262,7 +264,29 @@ describe('lifecycle hooks', () => {
 
     // Assert
     expect(dialog.getByText(/Metadata can be changed but not removed/)).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${HOOKS_PATH}/prepare`)).toHaveLength(0);
+    expect(getRequestBodies(fetchMock, 'PATCH', `${HOOKS_PATH}/prepare`)).toHaveLength(0);
+  });
+
+  it('should send only the changed settings of a hook', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    await openTab(user);
+    await user.click(await screen.findByRole('radio', { name: 'Select prepare' }));
+    await chooseAction(user, HOOKS_MENU, 'Edit');
+    const dialog = within(screen.getByRole('dialog'));
+
+    // Act
+    fireEvent.change(dialog.getByRole('spinbutton', { name: /Heartbeat timeout/ }), {
+      target: { value: '61' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated lifecycle hook prepare.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', `${HOOKS_PATH}/prepare`)).toEqual([
+      { heartbeatTimeout: 61 },
+    ]);
   });
 
   it('should delete a hook', async () => {
@@ -300,8 +324,29 @@ describe('warm pool', () => {
     expect(
       await screen.findByText(`Successfully created the warm pool of ${GROUP_NAME}.`),
     ).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', WARM_POOL_PATH)).toEqual([
+    expect(getRequestBodies(fetchMock, 'POST', WARM_POOL_PATH)).toEqual([
       { minSize: 0, poolState: 'Stopped', reuseOnScaleIn: true },
+    ]);
+  });
+
+  it('should send only the changed settings of a warm pool', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ pool: warmPool({ maxPreparedCapacity: 3 }) });
+    await openTab(user);
+    await user.click(await screen.findByRole('button', { name: 'Edit warm pool' }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    // Act
+    await user.clear(dialog.getByRole('spinbutton', { name: /Maximum prepared capacity/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully updated the warm pool of ${GROUP_NAME}.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', WARM_POOL_PATH)).toEqual([
+      { maxPreparedCapacity: null },
     ]);
   });
 

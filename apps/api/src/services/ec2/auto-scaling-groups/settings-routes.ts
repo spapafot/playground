@@ -56,6 +56,13 @@ export const notificationSchema = z.object({
   types: z.array(z.enum(NOTIFICATION_TYPES)).min(1, 'Choose at least one event'),
 });
 
+const eventTypesSchema = z.array(z.enum(NOTIFICATION_TYPES)).default([]);
+const notificationChangesSchema = z.object({
+  topicArn: arnSchema,
+  addedTypes: eventTypesSchema,
+  removedTypes: eventTypesSchema,
+});
+
 /** The settings of a group, its tags, suspended processes, notifications and group metrics. */
 export function createGroupSettingsRoutes(clients: Ec2Context) {
   const service = createGroupSettingsService(clients);
@@ -131,12 +138,25 @@ export function createGroupSettingsRoutes(clients: Ec2Context) {
         ),
       }),
     )
-    .put(
+    .post(
       '/:autoScalingGroupName/notifications',
       validate('param', groupParam),
       validate('json', notificationSchema),
       async (context) => {
-        await service.setNotification(
+        const notification = context.req.valid('json');
+        await service.createNotification(
+          context.req.valid('param').autoScalingGroupName,
+          notification,
+        );
+        return context.json({ notification }, 201);
+      },
+    )
+    .patch(
+      '/:autoScalingGroupName/notifications',
+      validate('param', groupParam),
+      validate('json', notificationChangesSchema),
+      async (context) => {
+        await service.updateNotification(
           context.req.valid('param').autoScalingGroupName,
           context.req.valid('json'),
         );

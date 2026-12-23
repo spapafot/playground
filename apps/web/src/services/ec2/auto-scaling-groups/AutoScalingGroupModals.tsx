@@ -10,7 +10,7 @@ import { TypedConfirmationModal } from '../../../components/TypedConfirmationMod
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import {
   hasErrors,
-  toGroupSize,
+  toGroupSizeChanges,
   toGroupSizeDraft,
   validateGroupSize,
   type GroupSizeDraft,
@@ -83,7 +83,8 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateGroupSize = useUpdateGroupSize(group.name);
-  const [draft, setDraft] = useState<GroupSizeDraft>(() => toGroupSizeDraft(group));
+  const [loaded] = useState(() => toGroupSizeDraft(group));
+  const [draft, setDraft] = useState<GroupSizeDraft>(loaded);
   const [showErrors, setShowErrors] = useState(false);
   const errors = showErrors ? validateGroupSize(draft) : {};
 
@@ -94,7 +95,7 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
   function submit(): void {
     setShowErrors(true);
     if (hasErrors(validateGroupSize(draft))) return;
-    updateGroupSize.mutate(toGroupSize(draft), {
+    updateGroupSize.mutate(toGroupSizeChanges(draft, loaded), {
       onSuccess: () => {
         notify({
           // A second edit replaces the flash of the first instead of stacking it

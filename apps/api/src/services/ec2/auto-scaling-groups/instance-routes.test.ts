@@ -231,6 +231,30 @@ describe('Auto Scaling instance routes', () => {
       expect(autoScalingMock.commandCalls(PutLifecycleHookCommand)).toHaveLength(0);
     });
 
+    it('should change only the setting that is sent', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeLifecycleHooksCommand)
+        .resolves({ LifecycleHooks: [{ LifecycleHookName: HOOK.name }] });
+
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${GROUP_NAME}/lifecycle-hooks/${HOOK.name}`,
+        'PATCH',
+        { heartbeatTimeout: 90 },
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      const input = autoScalingMock.commandCalls(PutLifecycleHookCommand)[0]?.args[0].input;
+      expect(JSON.parse(JSON.stringify(input))).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        LifecycleHookName: HOOK.name,
+        HeartbeatTimeout: 90,
+      });
+    });
+
     it('should refuse a heartbeat timeout below 30 seconds', async () => {
       // Act
       const response = await callRoutes(routes, `/${GROUP_NAME}/lifecycle-hooks`, 'POST', {
@@ -300,14 +324,14 @@ describe('Auto Scaling instance routes', () => {
 
     it('should fall back to the group maximum without a prepared capacity', async () => {
       // Act
-      const response = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'PUT', {
+      const response = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'POST', {
         minSize: 0,
         poolState: 'Running',
         reuseOnScaleIn: true,
       });
 
       // Assert
-      expect(response.status).toBe(204);
+      expect(response.status).toBe(201);
       expect(autoScalingMock.commandCalls(PutWarmPoolCommand)[0]?.args[0].input).toEqual({
         AutoScalingGroupName: GROUP_NAME,
         MinSize: 0,
@@ -315,6 +339,49 @@ describe('Auto Scaling instance routes', () => {
         PoolState: 'Running',
         InstanceReusePolicy: { ReuseOnScaleIn: true },
       });
+    });
+
+    it('should change only the settings that are sent', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeWarmPoolCommand)
+        .resolves({ WarmPoolConfiguration: { MinSize: 1, PoolState: 'Running' } });
+
+      // Act
+      const resized = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'PATCH', { minSize: 2 });
+      const unlimited = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'PATCH', {
+        maxPreparedCapacity: null,
+      });
+
+      // Assert
+      expect([resized.status, unlimited.status]).toEqual([204, 204]);
+      const inputs = autoScalingMock
+        .commandCalls(PutWarmPoolCommand)
+        .map((call) => call.args[0].input);
+      expect(JSON.parse(JSON.stringify(inputs))).toEqual([
+        { AutoScalingGroupName: GROUP_NAME, MinSize: 2 },
+        { AutoScalingGroupName: GROUP_NAME, MaxGroupPreparedCapacity: -1 },
+      ]);
+    });
+
+    it('should not change an existing pool on create, nor create one on edit', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeWarmPoolCommand)
+        .resolvesOnce({ WarmPoolConfiguration: { MinSize: 1 } })
+        .resolves({});
+
+      // Act
+      const taken = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'POST', {
+        minSize: 0,
+        poolState: 'Stopped',
+        reuseOnScaleIn: false,
+      });
+      const missing = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'PATCH', { minSize: 2 });
+
+      // Assert
+      expect([taken.status, missing.status]).toEqual([409, 404]);
+      expect(autoScalingMock.commandCalls(PutWarmPoolCommand)).toHaveLength(0);
     });
   });
 });

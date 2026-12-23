@@ -18,6 +18,7 @@ import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import { useGroupMutation, useLifecycleHooks } from './auto-scaling-groups-queries';
 import type {
   AutoScalingGroupSummary,
+  LifecycleHookChanges,
   LifecycleHookInput,
   LifecycleHookSummary,
   LifecycleResult,
@@ -98,6 +99,32 @@ function validateHook(
   return errors;
 }
 
+/** Call after validateHook found no errors. */
+function toHookInput(draft: HookDraft): LifecycleHookInput {
+  return {
+    name: draft.name.trim(),
+    transition: draft.transition,
+    heartbeatTimeout: parseWholeNumber(draft.heartbeatTimeout) ?? DEFAULT_HEARTBEAT_SECONDS,
+    defaultResult: draft.defaultResult,
+    notificationMetadata: draft.notificationMetadata || undefined,
+  };
+}
+
+/** Only the settings that differ from the loaded ones. */
+function toHookChanges(draft: HookDraft, loaded: HookDraft): LifecycleHookChanges {
+  const next = toHookInput(draft);
+  return {
+    transition: draft.transition === loaded.transition ? undefined : next.transition,
+    heartbeatTimeout:
+      draft.heartbeatTimeout === loaded.heartbeatTimeout ? undefined : next.heartbeatTimeout,
+    defaultResult: draft.defaultResult === loaded.defaultResult ? undefined : next.defaultResult,
+    notificationMetadata:
+      draft.notificationMetadata === loaded.notificationMetadata
+        ? undefined
+        : next.notificationMetadata,
+  };
+}
+
 interface LifecycleHookModalProps {
   groupName: string;
   /** Left out for a new hook. */
@@ -108,16 +135,21 @@ interface LifecycleHookModalProps {
 
 function LifecycleHookModal({ groupName, hook, takenNames, onDismiss }: LifecycleHookModalProps) {
   const isEdit = hook !== undefined;
-  const [draft, setDraft] = useState(() => toHookDraft(hook));
+  const [loaded] = useState(() => toHookDraft(hook));
+  const [draft, setDraft] = useState(loaded);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const found = validateHook(draft, hook, takenNames);
   const errors = isSubmitted ? found : {};
   const { save, isSaving } = useGroupChange({
-    change: (input: LifecycleHookInput) =>
+    change: (next: HookDraft) =>
       isEdit
-        ? autoScalingGroupsApi.updateLifecycleHook(groupName, input)
-        : autoScalingGroupsApi.createLifecycleHook(groupName, input),
-    success: ({ name }) => `Successfully ${isEdit ? 'updated' : 'created'} lifecycle hook ${name}.`,
+        ? autoScalingGroupsApi.updateLifecycleHook(
+            groupName,
+            loaded.name,
+            toHookChanges(next, loaded),
+          )
+        : autoScalingGroupsApi.createLifecycleHook(groupName, toHookInput(next)),
+    success: `Successfully ${isEdit ? 'updated' : 'created'} lifecycle hook ${draft.name.trim()}.`,
     failure: `Failed to ${isEdit ? 'update' : 'create'} the lifecycle hook`,
     onDone: onDismiss,
   });
@@ -128,14 +160,7 @@ function LifecycleHookModal({ groupName, hook, takenNames, onDismiss }: Lifecycl
 
   function submit(): void {
     setIsSubmitted(true);
-    if (hasErrors(found)) return;
-    save({
-      name: draft.name.trim(),
-      transition: draft.transition,
-      heartbeatTimeout: parseWholeNumber(draft.heartbeatTimeout) ?? DEFAULT_HEARTBEAT_SECONDS,
-      defaultResult: draft.defaultResult,
-      notificationMetadata: draft.notificationMetadata || undefined,
-    });
+    if (!hasErrors(found)) save(draft);
   }
 
   return (

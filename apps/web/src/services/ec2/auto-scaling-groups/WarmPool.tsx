@@ -52,18 +52,29 @@ interface WarmPoolModalProps {
 }
 
 function WarmPoolModal({ group, warmPool, onDismiss }: WarmPoolModalProps) {
-  const isEdit = warmPool !== null;
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(warmPool);
+  const isEdit = loaded !== null;
+  const loadedMax = loaded?.maxPreparedCapacity ?? null;
   const [poolState, setPoolState] = useState<WarmPoolState>(
-    (warmPool?.poolState as WarmPoolState | null | undefined) ?? 'Stopped',
+    (loaded?.poolState as WarmPoolState | null | undefined) ?? 'Stopped',
   );
-  const [minSize, setMinSize] = useState(String(warmPool?.minSize ?? 0));
-  const [maxPrepared, setMaxPrepared] = useState(
-    warmPool?.maxPreparedCapacity == null ? '' : String(warmPool.maxPreparedCapacity),
-  );
-  const [reuseOnScaleIn, setReuseOnScaleIn] = useState(warmPool?.reuseOnScaleIn ?? false);
+  const [minSize, setMinSize] = useState(String(loaded?.minSize ?? 0));
+  const [maxPrepared, setMaxPrepared] = useState(loadedMax === null ? '' : String(loadedMax));
+  const [reuseOnScaleIn, setReuseOnScaleIn] = useState(loaded?.reuseOnScaleIn ?? false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const { save, isSaving } = useGroupChange({
-    change: (input: WarmPoolInput) => autoScalingGroupsApi.setWarmPool(group.name, input),
+    change: (input: WarmPoolInput) => {
+      if (!loaded) return autoScalingGroupsApi.createWarmPool(group.name, input);
+      const nextMax = input.maxPreparedCapacity ?? null;
+      return autoScalingGroupsApi.updateWarmPool(group.name, {
+        minSize: input.minSize === loaded.minSize ? undefined : input.minSize,
+        maxPreparedCapacity: nextMax === loadedMax ? undefined : nextMax,
+        poolState: input.poolState === loaded.poolState ? undefined : input.poolState,
+        reuseOnScaleIn:
+          input.reuseOnScaleIn === loaded.reuseOnScaleIn ? undefined : input.reuseOnScaleIn,
+      });
+    },
     success: `Successfully ${isEdit ? 'updated' : 'created'} the warm pool of ${group.name}.`,
     failure: `Failed to ${isEdit ? 'update' : 'create'} the warm pool`,
     onDone: onDismiss,

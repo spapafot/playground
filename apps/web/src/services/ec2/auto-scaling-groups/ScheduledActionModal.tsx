@@ -10,12 +10,13 @@ import { listTimeZones } from '../../eventbridge/scheduler/time-zones';
 import { FormModal } from '../components/FormModal';
 import { hasErrors } from './asg-forms';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
-import type { ScheduledActionInput, ScheduledActionSummary } from './auto-scaling-groups-types';
+import type { ScheduledActionSummary } from './auto-scaling-groups-types';
 import {
   createScheduledActionDraft,
   CRON,
   ONCE,
   RECURRENCE_OPTIONS,
+  toScheduledActionChanges,
   toScheduledActionDraft,
   toScheduledActionInput,
   validateScheduledAction,
@@ -117,17 +118,22 @@ export function ScheduledActionModal({
   onDismiss,
 }: ScheduledActionModalProps) {
   const isEdit = action !== undefined;
-  const [draft, setDraft] = useState(() =>
+  const [loaded] = useState(() =>
     action ? toScheduledActionDraft(action) : createScheduledActionDraft(),
   );
+  const [draft, setDraft] = useState(loaded);
   // Checked at the click: a start time can pass while the dialog is open
   const [errors, setErrors] = useState<ScheduledActionErrors>({});
   const name = draft.name.trim();
   const { save, isSaving } = useGroupChange({
-    change: (input: ScheduledActionInput) =>
+    change: (next: ScheduledActionDraft) =>
       isEdit
-        ? autoScalingGroupsApi.updateScheduledAction(groupName, input)
-        : autoScalingGroupsApi.createScheduledAction(groupName, input),
+        ? autoScalingGroupsApi.updateScheduledAction(
+            groupName,
+            loaded.name,
+            toScheduledActionChanges(next, loaded),
+          )
+        : autoScalingGroupsApi.createScheduledAction(groupName, toScheduledActionInput(next)),
     success: `Successfully ${isEdit ? 'updated' : 'created'} scheduled action ${name}.`,
     failure: `Failed to ${isEdit ? 'update' : 'create'} scheduled action ${name}`,
     onDone: onDismiss,
@@ -138,9 +144,14 @@ export function ScheduledActionModal({
   }
 
   function submit(): void {
-    const found = validateScheduledAction(draft, takenNames, Date.now());
+    const found = validateScheduledAction(
+      draft,
+      takenNames,
+      Date.now(),
+      isEdit ? loaded : undefined,
+    );
     setErrors(found);
-    if (!hasErrors(found)) save(toScheduledActionInput(draft));
+    if (!hasErrors(found)) save(draft);
   }
 
   return (

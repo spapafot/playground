@@ -29,19 +29,22 @@ const STEP_POLICY = policy({
   alarmNames: ['cpu-high'],
 });
 
-function mockGroup(policies = [STEP_POLICY]) {
+function mockGroup(
+  policies = [STEP_POLICY],
+  actionOverrides: Parameters<typeof scheduledAction>[0] = {},
+) {
   return mockApi({
     [groupApiPath()]: { body: { autoScalingGroup: group() } },
     [GROUPS_PATH]: { body: { autoScalingGroups: [] } },
     [VERSIONS_PATH]: { body: { versions: [templateVersion()] } },
     [POLICIES_PATH]: { body: { policies } },
     [ALARMS_PATH]: { body: { alarms: [scalingAlarm()] } },
-    [SCHEDULED_ACTIONS_PATH]: { body: { scheduledActions: [scheduledAction()] } },
+    [SCHEDULED_ACTIONS_PATH]: { body: { scheduledActions: [scheduledAction(actionOverrides)] } },
     [`POST ${SCHEDULED_ACTIONS_PATH}`]: {
       status: 201,
       body: { scheduledAction: { name: 'nightly' } },
     },
-    [`PUT ${SCHEDULED_ACTIONS_PATH}/office-hours`]: { status: 204 },
+    [`PATCH ${SCHEDULED_ACTIONS_PATH}/office-hours`]: { status: 204 },
     [`DELETE ${SCHEDULED_ACTIONS_PATH}/office-hours`]: { status: 204 },
     [`PUT ${POLICIES_PATH}/steps/enabled`]: { status: 204 },
     [`POST ${POLICIES_PATH}/steps/execute`]: { status: 204 },
@@ -178,10 +181,10 @@ describe('scheduled actions', () => {
     ]);
   });
 
-  it('should keep the settings of an action that an edit does not change', async () => {
+  it('should send only the changed setting, also when the start has passed meanwhile', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockGroup();
+    const fetchMock = mockGroup([STEP_POLICY], { startTime: '2020-01-01T07:00:00.000Z' });
     await openTab(user);
     await user.click(await screen.findByRole('radio', { name: 'Select office-hours' }));
     await user.click(screen.getByRole('button', { name: 'Actions' }));
@@ -192,23 +195,14 @@ describe('scheduled actions', () => {
     const max = dialog.getByRole('spinbutton', { name: /Max/ });
     await user.clear(max);
     await user.type(max, '5');
-    // The start of the test data can be in the past when the test runs
-    await user.clear(dialog.getByLabelText(/^Start time - optional: date/));
-    await user.clear(dialog.getByLabelText(/^Start time - optional: time/));
     await user.click(dialog.getByRole('button', { name: 'Update' }));
 
     // Assert
     expect(
       await screen.findByText('Successfully updated scheduled action office-hours.'),
     ).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', `${SCHEDULED_ACTIONS_PATH}/office-hours`)).toEqual([
-      {
-        name: 'office-hours',
-        minSize: 1,
-        maxSize: 5,
-        recurrence: '0 9 * * 1-5',
-        timeZone: 'Europe/Athens',
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', `${SCHEDULED_ACTIONS_PATH}/office-hours`)).toEqual([
+      { maxSize: 5 },
     ]);
   });
 

@@ -418,6 +418,25 @@ describe('EC2 Auto Scaling groups routes', () => {
   describe('PATCH /:autoScalingGroupName', () => {
     const scaleIn = { minSize: 0, maxSize: 2, desiredCapacity: 1 };
 
+    it('should change only the size that is sent', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group()] });
+      autoScalingMock.on(UpdateAutoScalingGroupCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', { maxSize: 5 });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const input = autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input;
+      expect(JSON.parse(JSON.stringify(input))).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        MaxSize: 5,
+      });
+    });
+
     it('should update the size and delete the root volumes of the scaled-in instance', async () => {
       // Arrange
       const staying = {

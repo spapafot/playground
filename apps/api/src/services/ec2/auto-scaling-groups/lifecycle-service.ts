@@ -38,6 +38,9 @@ export interface LifecycleHookInput {
   notificationMetadata?: string;
 }
 
+/** Only what is present changes: PutLifecycleHook and PutWarmPool keep what a call leaves out. */
+export type LifecycleHookChanges = Partial<Omit<LifecycleHookInput, 'name'>>;
+
 export interface WarmPoolSummary {
   minSize: number;
   /** null: the maximum size of the group. */
@@ -71,6 +74,11 @@ export function toLifecycleHookSummary(hook: LifecycleHook): LifecycleHookSummar
   };
 }
 
+export interface WarmPoolChanges extends Partial<Omit<WarmPoolInput, 'maxPreparedCapacity'>> {
+  /** null: the maximum size of the group. */
+  maxPreparedCapacity?: number | null;
+}
+
 /** Lifecycle hooks and the warm pool of a group. */
 export function createLifecycleService(getClient: () => AutoScalingClient) {
   async function listLifecycleHooks(groupName: string): Promise<LifecycleHookSummary[]> {
@@ -80,7 +88,10 @@ export function createLifecycleService(getClient: () => AutoScalingClient) {
     return (response.LifecycleHooks ?? []).map(toLifecycleHookSummary);
   }
 
-  async function putLifecycleHook(groupName: string, input: LifecycleHookInput): Promise<void> {
+  async function putLifecycleHook(
+    groupName: string,
+    input: LifecycleHookChanges & { name: string },
+  ): Promise<void> {
     await getClient().send(
       new PutLifecycleHookCommand({
         AutoScalingGroupName: groupName,
@@ -108,14 +119,18 @@ export function createLifecycleService(getClient: () => AutoScalingClient) {
     await putLifecycleHook(groupName, input);
   }
 
-  async function updateLifecycleHook(groupName: string, input: LifecycleHookInput): Promise<void> {
-    if (!(await hasLifecycleHook(groupName, input.name))) {
+  async function updateLifecycleHook(
+    groupName: string,
+    name: string,
+    changes: LifecycleHookChanges,
+  ): Promise<void> {
+    if (!(await hasLifecycleHook(groupName, name))) {
       throw new AutoScalingRequestError(
         'LifecycleHookNotFound',
-        `The lifecycle hook ${input.name} does not exist.`,
+        `The lifecycle hook ${name} does not exist.`,
       );
     }
-    await putLifecycleHook(groupName, input);
+    await putLifecycleHook(groupName, { ...changes, name });
   }
 
   async function deleteLifecycleHook(groupName: string, name: string): Promise<void> {
@@ -155,16 +170,38 @@ export function createLifecycleService(getClient: () => AutoScalingClient) {
     };
   }
 
-  async function setWarmPool(groupName: string, input: WarmPoolInput): Promise<void> {
+  async function putWarmPool(groupName: string, changes: WarmPoolChanges): Promise<void> {
+    const { maxPreparedCapacity: maxPrepared } = changes;
     await getClient().send(
       new PutWarmPoolCommand({
         AutoScalingGroupName: groupName,
-        MinSize: input.minSize,
-        MaxGroupPreparedCapacity: input.maxPreparedCapacity ?? GROUP_MAX_SIZE,
-        PoolState: input.poolState,
-        InstanceReusePolicy: { ReuseOnScaleIn: input.reuseOnScaleIn },
+        MinSize: changes.minSize,
+        MaxGroupPreparedCapacity: maxPrepared === null ? GROUP_MAX_SIZE : maxPrepared,
+        PoolState: changes.poolState,
+        InstanceReusePolicy:
+          changes.reuseOnScaleIn === undefined
+            ? undefined
+            : { ReuseOnScaleIn: changes.reuseOnScaleIn },
       }),
     );
+  }
+
+  /** The call would change a pool that the group has already, so it is looked up. */
+  async function createWarmPool(groupName: string, input: WarmPoolInput): Promise<void> {
+    if (await getWarmPool(groupName)) {
+      throw new AutoScalingRequestError('AlreadyExistsFault', 'The group already has a warm pool.');
+    }
+    await putWarmPool(groupName, {
+      ...input,
+      maxPreparedCapacity: input.maxPreparedCapacity ?? null,
+    });
+  }
+
+  async function updateWarmPool(groupName: string, changes: WarmPoolChanges): Promise<void> {
+    if (!(await getWarmPool(groupName))) {
+      throw new AutoScalingRequestError('WarmPoolNotFound', 'The group no longer has a warm pool.');
+    }
+    await putWarmPool(groupName, changes);
   }
 
   /** ForceDelete also terminates the instances of the pool; without it a filled pool stays. */
@@ -180,7 +217,8 @@ export function createLifecycleService(getClient: () => AutoScalingClient) {
     updateLifecycleHook,
     deleteLifecycleHook,
     getWarmPool,
-    setWarmPool,
+    createWarmPool,
+    updateWarmPool,
     deleteWarmPool,
   };
 }

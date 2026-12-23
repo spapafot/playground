@@ -364,13 +364,74 @@ describe('Auto Scaling scaling routes', () => {
       const missing = await callRoutes(
         routes,
         `/${GROUP_NAME}/scheduled-actions/morning`,
-        'PUT',
-        body,
+        'PATCH',
+        { desiredCapacity: 1 },
       );
 
       // Assert
       expect(taken.status).toBe(409);
       expect(missing.status).toBe(404);
+      expect(autoScalingMock.commandCalls(PutScheduledUpdateGroupActionCommand)).toHaveLength(0);
+    });
+
+    it('should send the current settings along with the changed ones', async () => {
+      // Arrange
+      autoScalingMock.on(DescribeScheduledActionsCommand).resolves({
+        ScheduledUpdateGroupActions: [
+          {
+            ScheduledActionName: 'morning',
+            MinSize: 1,
+            DesiredCapacity: 2,
+            Recurrence: '0 8 * * *',
+            TimeZone: 'Europe/Athens',
+            StartTime: new Date(START),
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${GROUP_NAME}/scheduled-actions/morning`,
+        'PATCH',
+        { minSize: null, maxSize: 4 },
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        autoScalingMock.commandCalls(PutScheduledUpdateGroupActionCommand)[0]?.args[0].input,
+      ).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        ScheduledActionName: 'morning',
+        MinSize: undefined,
+        MaxSize: 4,
+        DesiredCapacity: 2,
+        Recurrence: '0 8 * * *',
+        TimeZone: 'Europe/Athens',
+        StartTime: new Date(START),
+        EndTime: undefined,
+      });
+    });
+
+    it('should refuse an edit that leaves an action without any time', async () => {
+      // Arrange
+      autoScalingMock.on(DescribeScheduledActionsCommand).resolves({
+        ScheduledUpdateGroupActions: [
+          { ScheduledActionName: 'morning', MinSize: 1, Recurrence: '0 8 * * *' },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${GROUP_NAME}/scheduled-actions/morning`,
+        'PATCH',
+        { recurrence: null },
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
       expect(autoScalingMock.commandCalls(PutScheduledUpdateGroupActionCommand)).toHaveLength(0);
     });
 

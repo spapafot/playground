@@ -9,24 +9,28 @@ import type {
   ExecutePolicyInput,
   GroupNotification,
   GroupSettingsInput,
-  GroupSizeInput,
+  GroupSizeChanges,
   InstanceRefreshSummary,
   LaunchTemplateOption,
   LaunchTemplateVersionSummary,
   LeavingInstancesInput,
+  LifecycleHookChanges,
   LifecycleHookInput,
   LifecycleHookSummary,
+  NotificationChanges,
   NotificationTopicOption,
   PolicyForecast,
   ScalingActivitySummary,
   ScalingAlarmOption,
   ScalingPolicyInput,
   ScalingPolicySummary,
+  ScheduledActionChanges,
   ScheduledActionInput,
   ScheduledActionSummary,
   StartInstanceRefreshInput,
   SuspendedProcessChanges,
   TargetGroupOption,
+  WarmPoolChanges,
   WarmPoolInput,
   WarmPoolSummary,
 } from './auto-scaling-groups-types';
@@ -67,8 +71,8 @@ export const autoScalingGroupsApi = {
       })
     ).autoScalingGroup,
 
-  updateGroupSize: (name: string, size: GroupSizeInput): Promise<void> =>
-    request<void>(groupPath(name), { method: 'PATCH', body: size }),
+  updateGroupSize: (name: string, changes: GroupSizeChanges): Promise<void> =>
+    request<void>(groupPath(name), { method: 'PATCH', body: changes }),
 
   deleteGroup: (name: string): Promise<void> =>
     request<void>(groupPath(name), { method: 'DELETE' }),
@@ -142,8 +146,12 @@ export const autoScalingGroupsApi = {
   createScheduledAction: (name: string, input: ScheduledActionInput): Promise<void> =>
     request<void>(`${groupPath(name)}/scheduled-actions`, { method: 'POST', body: input }),
 
-  updateScheduledAction: (name: string, input: ScheduledActionInput): Promise<void> =>
-    request<void>(scheduledActionPath(name, input.name), { method: 'PUT', body: input }),
+  updateScheduledAction: (
+    name: string,
+    actionName: string,
+    changes: ScheduledActionChanges,
+  ): Promise<void> =>
+    request<void>(scheduledActionPath(name, actionName), { method: 'PATCH', body: changes }),
 
   deleteScheduledAction: (name: string, actionName: string): Promise<void> =>
     request<void>(scheduledActionPath(name, actionName), { method: 'DELETE' }),
@@ -171,9 +179,11 @@ export const autoScalingGroupsApi = {
     (await request<{ notifications: GroupNotification[] }>(`${groupPath(name)}/notifications`))
       .notifications,
 
-  /** Replaces the events of the topic. */
-  setNotification: (name: string, input: GroupNotification): Promise<void> =>
-    request<void>(`${groupPath(name)}/notifications`, { method: 'PUT', body: input }),
+  createNotification: (name: string, input: GroupNotification): Promise<unknown> =>
+    request(`${groupPath(name)}/notifications`, { method: 'POST', body: input }),
+
+  updateNotification: (name: string, changes: NotificationChanges): Promise<void> =>
+    request<void>(`${groupPath(name)}/notifications`, { method: 'PATCH', body: changes }),
 
   deleteNotification: (name: string, topicArn: string): Promise<void> =>
     request<void>(
@@ -236,8 +246,12 @@ export const autoScalingGroupsApi = {
   createLifecycleHook: (name: string, input: LifecycleHookInput): Promise<void> =>
     request<void>(`${groupPath(name)}/lifecycle-hooks`, { method: 'POST', body: input }),
 
-  updateLifecycleHook: (name: string, input: LifecycleHookInput): Promise<void> =>
-    request<void>(lifecycleHookPath(name, input.name), { method: 'PUT', body: input }),
+  updateLifecycleHook: (
+    name: string,
+    hookName: string,
+    changes: LifecycleHookChanges,
+  ): Promise<void> =>
+    request<void>(lifecycleHookPath(name, hookName), { method: 'PATCH', body: changes }),
 
   deleteLifecycleHook: (name: string, hookName: string): Promise<void> =>
     request<void>(lifecycleHookPath(name, hookName), { method: 'DELETE' }),
@@ -246,8 +260,11 @@ export const autoScalingGroupsApi = {
   getWarmPool: async (name: string): Promise<WarmPoolSummary | null> =>
     (await request<{ warmPool: WarmPoolSummary | null }>(`${groupPath(name)}/warm-pool`)).warmPool,
 
-  setWarmPool: (name: string, input: WarmPoolInput): Promise<void> =>
-    request<void>(`${groupPath(name)}/warm-pool`, { method: 'PUT', body: input }),
+  createWarmPool: (name: string, input: WarmPoolInput): Promise<unknown> =>
+    request(`${groupPath(name)}/warm-pool`, { method: 'POST', body: input }),
+
+  updateWarmPool: (name: string, changes: WarmPoolChanges): Promise<void> =>
+    request<void>(`${groupPath(name)}/warm-pool`, { method: 'PATCH', body: changes }),
 
   deleteWarmPool: (name: string): Promise<void> =>
     request<void>(`${groupPath(name)}/warm-pool`, { method: 'DELETE' }),
