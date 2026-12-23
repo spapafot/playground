@@ -9,14 +9,13 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
 import { DateTimeField } from '../../../components/DateTimeField';
 import { EMPTY_DATE_TIME, isDateTimeComplete, utcToIso } from '../../../components/date-time-value';
-import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications } from '../../../shell/notifications';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
+import { LoadingModal } from '../components/LoadingModal';
 import { formatDetailDate } from '../ec2-format';
 import { useAvailabilityZones } from '../shared/network-queries';
 import { resourceTitle } from '../volumes/volume-format';
@@ -48,22 +47,6 @@ const ACTIVE_RESTORE_STATES = new Set(['enabling', 'optimizing', 'enabled']);
 interface SnapshotModalProps {
   snapshot: SnapshotSummary;
   onDismiss: () => void;
-}
-
-function ModalLoading({
-  header,
-  error,
-  onDismiss,
-}: {
-  header: string;
-  error: ApiError | null;
-  onDismiss: () => void;
-}) {
-  return (
-    <FormModal header={header} saving={!error} onSave={onDismiss} onDismiss={onDismiss}>
-      {error ? <Alert type="error">{error.message}</Alert> : <LoadingState text="Loading" />}
-    </FormModal>
-  );
 }
 
 function LockForm({
@@ -274,7 +257,14 @@ function LockForm({
 export function SnapshotLockModal({ snapshot, onDismiss }: SnapshotModalProps) {
   const lock = useSnapshotLock(snapshot.snapshotId);
   if (lock.data === undefined) {
-    return <ModalLoading header="Manage snapshot lock" error={lock.error} onDismiss={onDismiss} />;
+    return (
+      <LoadingModal
+        header="Manage snapshot lock"
+        subject="the lock"
+        error={lock.error}
+        onDismiss={onDismiss}
+      />
+    );
   }
   return <LockForm snapshot={snapshot} lock={lock.data} onDismiss={onDismiss} />;
 }
@@ -352,8 +342,9 @@ export function FastSnapshotRestoreModal({ snapshot, onDismiss }: SnapshotModalP
   const restores = useFastSnapshotRestores(snapshot.snapshotId);
   if (!zones.data || !restores.data) {
     return (
-      <ModalLoading
+      <LoadingModal
         header="Manage fast snapshot restore"
+        subject="fast snapshot restore"
         error={zones.error ?? restores.error}
         onDismiss={onDismiss}
       />

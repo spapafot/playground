@@ -6,11 +6,11 @@ import ButtonDropdown, {
 } from '@cloudscape-design/components/button-dropdown';
 import { useState, type ReactNode } from 'react';
 
-import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications } from '../../../shell/notifications';
 import { plural } from '../ec2-format';
 import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
+import { LoadingModal } from '../components/LoadingModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import { InstancePickerModal } from '../load-balancers/InstancePicker';
 import { validatePort } from '../load-balancers/listener-protocols';
@@ -152,9 +152,12 @@ export function TargetGroupTagsModal({ targetGroup, onDismiss }: TargetGroupModa
   );
   if (!tags.data) {
     return (
-      <FormModal header="Manage tags" saving onSave={() => {}} onDismiss={onDismiss}>
-        <LoadingState text="Loading tags" />
-      </FormModal>
+      <LoadingModal
+        header="Manage tags"
+        subject="the tags"
+        error={tags.error}
+        onDismiss={onDismiss}
+      />
     );
   }
   return <ElbTagsModal tags={tags.data} onSave={save.mutateAsync} onDismiss={onDismiss} />;

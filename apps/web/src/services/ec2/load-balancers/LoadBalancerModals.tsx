@@ -9,11 +9,11 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 
-import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
+import { LoadingModal } from '../components/LoadingModal';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { ElbTagsModal } from './ElbTags';
 import { LOAD_BALANCER_ATTRIBUTES, type AttributeDefinition } from './load-balancer-format';
@@ -310,9 +310,12 @@ export function EditAttributesModal({
 }) {
   if (!attributes.data) {
     return (
-      <FormModal header={header} saving onSave={() => {}} onDismiss={onDismiss}>
-        <LoadingState text="Loading attributes" />
-      </FormModal>
+      <LoadingModal
+        header={header}
+        subject="the attributes"
+        error={attributes.error}
+        onDismiss={onDismiss}
+      />
     );
   }
   return (
@@ -447,14 +450,12 @@ export function EditClassicAttributesModal({ loadBalancer, onDismiss }: LoadBala
   const attributes = useClassicAttributes(loadBalancer.name);
   if (!attributes.data) {
     return (
-      <FormModal
+      <LoadingModal
         header="Edit load balancer attributes"
-        saving
-        onSave={() => {}}
+        subject="the attributes"
+        error={attributes.error}
         onDismiss={onDismiss}
-      >
-        <LoadingState text="Loading attributes" />
-      </FormModal>
+      />
     );
   }
   return (
@@ -473,9 +474,12 @@ export function LoadBalancerTagsModal({ loadBalancer, onDismiss }: LoadBalancerM
   );
   if (!tags.data) {
     return (
-      <FormModal header="Manage tags" saving onSave={() => {}} onDismiss={onDismiss}>
-        <LoadingState text="Loading tags" />
-      </FormModal>
+      <LoadingModal
+        header="Manage tags"
+        subject="the tags"
+        error={tags.error}
+        onDismiss={onDismiss}
+      />
     );
   }
   return <ElbTagsModal tags={tags.data} onSave={save.mutateAsync} onDismiss={onDismiss} />;

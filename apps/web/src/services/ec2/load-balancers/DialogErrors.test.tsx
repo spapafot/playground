@@ -321,6 +321,38 @@ describe('A change that the API refuses', () => {
     },
   );
 
+  it.each([
+    {
+      page: 'application',
+      action: 'Edit load balancer attributes',
+      url: elbv2('web', '/attributes'),
+    },
+    { page: 'application', action: 'Manage tags', url: elbv2('web', '/tags') },
+    {
+      page: 'classic',
+      action: 'Edit load balancer attributes',
+      url: classic('old', '/attributes'),
+    },
+    { page: 'targetGroup', action: 'Manage tags', url: targetGroup('web-tg', '/tags') },
+  ] as const)(
+    'should say in "$action" ($page) that nothing was loaded',
+    async ({ page, action, url }) => {
+      // Arrange
+      const user = userEvent.setup();
+      mockLoadBalancing({ [url]: REFUSED });
+      renderApp(PAGES[page]);
+
+      // Act
+      await choose(user, 'Actions', action)();
+
+      // Assert
+      const dialog = within(screen.getByRole('dialog', { name: action }));
+      expect(await dialog.findByText(MESSAGE)).toBeInTheDocument();
+      expect(dialog.queryByText(/^Loading/)).not.toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    },
+  );
+
   it('should not show an old error when the dialog opens again', async () => {
     // Arrange
     const user = userEvent.setup();

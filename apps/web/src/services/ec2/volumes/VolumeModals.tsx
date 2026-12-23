@@ -5,11 +5,11 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
+import { LoadingModal } from '../components/LoadingModal';
 import { attachmentText, resourceTitle } from './volume-format';
 import {
   useAutoEnableIo,
@@ -189,18 +189,12 @@ export function AutoEnabledIoModal({
   const autoEnableIo = useAutoEnableIo(volume.volumeId);
   if (autoEnableIo.data === undefined) {
     return (
-      <FormModal
+      <LoadingModal
         header="Manage auto-enabled I/O"
-        saving={!autoEnableIo.error}
-        onSave={onDismiss}
+        subject="the setting"
+        error={autoEnableIo.error}
         onDismiss={onDismiss}
-      >
-        {autoEnableIo.error ? (
-          <Alert type="error">{autoEnableIo.error.message}</Alert>
-        ) : (
-          <LoadingState text="Loading" />
-        )}
-      </FormModal>
+      />
     );
   }
   return <AutoEnabledIoForm volume={volume} current={autoEnableIo.data} onDismiss={onDismiss} />;
