@@ -3,6 +3,7 @@ import { describeLive } from '../../../test/live-emulator.js';
 import type { MetricSeries } from '../../shared/metric-data.js';
 import {
   createEcsLiveFixture,
+  send,
   sendOk,
   SLOW_TEST_TIMEOUT_MS,
   waitUntil,
@@ -48,6 +49,9 @@ describeLive('ECS metrics (live)', () => {
 
   afterAll(async () => {
     await withInsights.cleanUp();
+    // Container Insights writes to a log group of its own, which outlives the cluster
+    const logGroupName = `/aws/ecs/containerinsights/${withInsights.clusterName}/performance`;
+    await send(`/api/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`, 'DELETE');
     await withoutInsights.cleanUp();
   }, SLOW_TEST_TIMEOUT_MS);
 
