@@ -15,6 +15,10 @@ import {
 } from '../clusters/clusters-test-data';
 import type { RunTaskResult } from '../clusters/clusters-types';
 import { ecsPaths } from '../ecs-paths';
+// The routes load both pages on demand. Under load that can take longer than a query waits, so
+// they are loaded before the tests.
+import '../clusters/ClusterPage';
+import './RunTaskPage';
 
 type User = ReturnType<typeof userEvent.setup>;
 

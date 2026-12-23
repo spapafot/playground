@@ -18,6 +18,10 @@ import {
 } from '../clusters/clusters-test-data';
 import type { ServiceDetail } from '../clusters/clusters-types';
 import { ecsPaths } from '../ecs-paths';
+// The routes load both pages on demand. Under load that can take longer than a query waits, so
+// they are loaded before the tests.
+import '../clusters/ClusterPage';
+import './ServicePage';
 
 const CLUSTER = 'dev';
 const SERVICE = 'web-svc';
