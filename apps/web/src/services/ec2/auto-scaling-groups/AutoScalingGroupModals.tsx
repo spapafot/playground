@@ -1,13 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
+import { FormModal } from '../components/FormModal';
 import {
   hasErrors,
   toGroupSizeChanges,
@@ -81,7 +81,6 @@ export function DeleteAutoScalingGroupModal({
 
 export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateGroupSize = useUpdateGroupSize(group.name);
   const [loaded] = useState(() => toGroupSizeDraft(group));
   const [draft, setDraft] = useState<GroupSizeDraft>(loaded);
@@ -102,28 +101,20 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
         notify({ id: content, type: 'success', content });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to update Auto Scaling group ${group.name}`),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit group size"
-      closeAriaLabel="Close dialog"
+      saveLabel="Update"
+      saving={updateGroupSize.isPending}
+      error={dialogFailure(
+        updateGroupSize.error,
+        `Failed to update Auto Scaling group ${group.name}`,
+      )}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateGroupSize.isPending} onClick={submit}>
-              Update
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="Desired capacity" errorText={errors.desiredCapacity}>
@@ -162,6 +153,6 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

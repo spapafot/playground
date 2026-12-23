@@ -1,10 +1,10 @@
 import type { ApiError } from '../../../api/client';
 import {
-  describeFailure,
   useNotifications,
   useReportError,
   type FailureMessage,
 } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { useGroupMutation } from './auto-scaling-groups-queries';
 
 interface GroupChange<Input> {
@@ -55,5 +55,5 @@ export function useGroupDialogChange<Input = void>(
   change: GroupChange<Input>,
 ): GroupChangeState<Input> & { error: FailureMessage | undefined } {
   const { isSaving, save, error } = useSaveChange(change);
-  return { isSaving, save, error: error ? describeFailure(error, change.failure) : undefined };
+  return { isSaving, save, error: dialogFailure(error, change.failure) };
 }

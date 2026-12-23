@@ -10,7 +10,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
-import { describeFailure, useNotifications } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { formatGiB, formatListDate, formatValue } from '../ec2-format';
 import {
@@ -181,11 +182,7 @@ function RecoverModal({
       header={`Recover ${singular}`}
       saveLabel="Recover"
       saving={restore.isPending}
-      error={
-        restore.error
-          ? describeFailure(restore.error, `Failed to recover the ${singular}`)
-          : undefined
-      }
+      error={dialogFailure(restore.error, `Failed to recover the ${singular}`)}
       onDismiss={onDismiss}
       onSave={() =>
         restore.mutate(resource, {

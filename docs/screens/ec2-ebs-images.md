@@ -56,7 +56,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 - Modal `Detach volume`: "Are you sure you want to detach this volume?" with `<volume id> (<name>)` and the instance; buttons `Cancel` / `Detach`.
 - Modal `Force detach volume`: the same with the warning "Force detaching a volume can lead to data loss or a corrupted file system. Use this option only as a last resort to detach a volume from a failed instance, or if you are detaching a volume with the intention of deleting it." and the button `Force detach`.
-- Flash `Successfully detached volume <id>.`
+- Flash `Successfully detached volume <id>.` When the volume is not detached, the dialog stays open and shows the error inside. `Manage auto-enabled I/O` and the dialogs of the snapshot settings and of archiving do the same.
 
 ## Create volume (`/ec2/volumes/create`, captured)
 

@@ -7,8 +7,9 @@ import ButtonDropdown, {
 import { useState, type ReactNode } from 'react';
 
 import { LoadingState } from '../../../components/LoadingState';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { plural } from '../ec2-format';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import { InstancePickerModal } from '../load-balancers/InstancePicker';
@@ -62,7 +63,6 @@ export function DeleteTargetGroupModal({
   onDeleted,
 }: TargetGroupModalProps & { onDeleted?: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const remove = useDeleteLoadBalancingResource(
     () => targetGroupsApi.deleteTargetGroup(targetGroup.name),
     targetGroupQueryKeys.detail(targetGroup.name),
@@ -72,6 +72,7 @@ export function DeleteTargetGroupModal({
       header="Delete target group"
       saveLabel="Delete"
       saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete target group')}
       onDismiss={onDismiss}
       onSave={() =>
         remove.mutate(undefined, {
@@ -83,7 +84,6 @@ export function DeleteTargetGroupModal({
             onDismiss();
             onDeleted?.();
           },
-          onError: (error) => reportError(error, 'Failed to delete target group'),
         })
       }
     >
@@ -94,7 +94,6 @@ export function DeleteTargetGroupModal({
 
 export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
   const [loaded] = useState(() => toHealthCheckDraft(targetGroup.healthCheck, targetGroup));
   const [draft, setDraft] = useState(loaded);
@@ -107,6 +106,7 @@ export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModa
     <FormModal
       header="Edit health check settings"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update the health check settings')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -116,7 +116,6 @@ export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModa
             notify({ type: 'success', content: 'Successfully updated the health check settings.' });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to update the health check settings'),
         });
       }}
     >
@@ -168,7 +167,6 @@ function RegisterSingleTargetModal({
   onDismiss,
 }: TargetGroupModalProps & { targetType: SingleTargetType }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [targetId, setTargetId] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errorText = validateSingleTarget(targetType, targetId);
@@ -182,6 +180,7 @@ function RegisterSingleTargetModal({
       header="Register target"
       saveLabel="Register target"
       saving={register.isPending}
+      error={dialogFailure(register.error, 'Failed to register the target')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -191,7 +190,6 @@ function RegisterSingleTargetModal({
             notify({ type: 'success', content: 'Successfully registered the target.' });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to register the target'),
         });
       }}
     >
@@ -227,7 +225,6 @@ function RegisterPendingTargetsModal({
   onDismiss,
 }: RegisterTargetsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [port, setPort] = useState(String(targetGroup.port ?? ''));
   const [ipAddress, setIpAddress] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -235,6 +232,7 @@ function RegisterPendingTargetsModal({
     targetGroupsApi.registerTargets(targetGroup.name, targets),
   );
   const portError = validatePort(port);
+  const failure = dialogFailure(register.error, 'Failed to register targets');
 
   function registerTargets(ids: string[]): void {
     setHasSubmitted(true);
@@ -249,7 +247,6 @@ function RegisterPendingTargetsModal({
           });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to register targets'),
       },
     );
   }
@@ -280,6 +277,7 @@ function RegisterPendingTargetsModal({
         excludeIds={registeredIds}
         confirmLabel="Register pending targets"
         loading={register.isPending}
+        error={failure}
         onDismiss={onDismiss}
         onConfirm={registerTargets}
       >
@@ -294,6 +292,7 @@ function RegisterPendingTargetsModal({
       header="Register targets"
       saveLabel="Register pending targets"
       saving={register.isPending}
+      error={failure}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);

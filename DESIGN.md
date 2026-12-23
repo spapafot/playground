@@ -241,6 +241,7 @@ EC2 has its own shared components in `apps/web/src/services/ec2/components`:
 
 - `useEc2Collection`: the property filter list hook (see "Resource list").
 - `Ec2StateIndicator`: the state of an instance, volume, load balancer or Auto Scaling resource, capitalised as captured ("Running", "In-use"), with the matching status icon.
+- `FormModal`: a dialog with "Cancel" and a primary button. Pass it why the last save failed as `error` (`dialogFailure`): a flash message would stand behind the dialog.
 - `ManageTagsModal`: "Manage tags" for any EC2 resource ID, saved through `PUT /api/ec2/tags/:resourceId`.
 - `MetricsContainer`: the graphs of a Monitoring tab, three in a row, under the time range and refresh controls, with loading, error and empty states.
 - `VpcSelect`, `SubnetSelect`, `AvailabilityZoneSelect`, `SecurityGroupMultiselect`: the network pickers of the create and launch forms, read from `/api/ec2/network/*`, with the console's "No preference" option and a zone limit (`zoneNames`) where the form needs them.

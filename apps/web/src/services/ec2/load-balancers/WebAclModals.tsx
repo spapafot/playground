@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import type { WebAclSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
@@ -25,7 +26,6 @@ export function AssociateWebAclModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [webAclArn, setWebAclArn] = useState(currentArn);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const save = useSetWebAcl(loadBalancerName);
@@ -36,6 +36,7 @@ export function AssociateWebAclModal({
       size="large"
       saveLabel={currentArn ? 'Save changes' : 'Associate web ACL'}
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to associate the web ACL')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -45,7 +46,6 @@ export function AssociateWebAclModal({
             notify({ type: 'success', content: 'Successfully associated the web ACL.' });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to associate the web ACL'),
         });
       }}
     >
@@ -68,7 +68,6 @@ export function DisassociateWebAclModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const save = useSetWebAcl(loadBalancerName);
 
   return (
@@ -76,6 +75,7 @@ export function DisassociateWebAclModal({
       header="Disassociate web ACL"
       saveLabel="Disassociate web ACL"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to disassociate the web ACL')}
       onDismiss={onDismiss}
       onSave={() =>
         save.mutate(null, {
@@ -86,7 +86,6 @@ export function DisassociateWebAclModal({
             });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to disassociate the web ACL'),
         })
       }
     >

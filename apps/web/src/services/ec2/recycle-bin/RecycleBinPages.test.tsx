@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import type { RecycledResource, RetentionRule } from './recycle-bin-api';
 
@@ -400,6 +401,45 @@ describe('Retention rule details', () => {
       ).toHaveAttribute('aria-disabled', 'true');
     }
   });
+
+  it.each([
+    {
+      action: 'Lock retention rule',
+      route: `PUT ${RULE_URL}/lock`,
+      button: 'Lock',
+      header: 'Failed to lock the retention rule',
+    },
+    {
+      action: 'Unlock retention rule',
+      lockState: 'locked' as const,
+      route: `DELETE ${RULE_URL}/lock`,
+      button: 'Unlock',
+      header: 'Failed to unlock the retention rule',
+    },
+  ])(
+    'should say in the dialog: $header',
+    async ({ action, route, button, header, lockState = 'unlocked' }) => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = 'The rule changed meanwhile.';
+      const rule: RetentionRule = { ...REGION_RULE, lockState, unlockDelayDays: 7 };
+      mockApi({
+        [RULE_URL]: { body: { rule } },
+        [route]: { status: 409, body: errorBody('ConflictException', message) },
+      });
+      renderApp(ec2Paths.retentionRule(RULE_ID));
+      await openRuleAction(user, action);
+      const dialog = within(screen.getByRole('dialog', { name: action }));
+      const acknowledgement = dialog.queryByRole('checkbox');
+      if (acknowledgement) await user.click(acknowledgement);
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: button }));
+
+      // Assert
+      await expectErrorInDialog(action, { header, message });
+    },
+  );
 
   it('should lock an unlocking rule again with the delay it has', async () => {
     // Arrange

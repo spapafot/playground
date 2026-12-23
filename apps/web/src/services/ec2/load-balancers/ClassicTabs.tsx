@@ -11,12 +11,14 @@ import Table from '@cloudscape-design/components/table';
 import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
 import { useRef, useState } from 'react';
 
+import type { ApiError } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
@@ -76,12 +78,16 @@ export function classicListenerLabel(listener: Pick<ClassicListener, 'protocol' 
   return `${listener.protocol}:${listener.port}`;
 }
 
+/** The port or the certificate: the message goes to that field. */
+function isFieldRefused(error: ApiError | null): boolean {
+  return isPortTaken(error) || isCertificateRefused(error);
+}
+
 function AddClassicListenerModal({
   loadBalancer,
   onDismiss,
 }: ClassicTabProps & { onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const fields = useRef<HTMLDivElement>(null);
   const usedPorts = new Set(loadBalancer.listeners.map((listener) => listener.port));
   const [draft, setDraft] = useState(() =>
@@ -102,9 +108,7 @@ function AddClassicListenerModal({
         onDismiss();
       },
       onError: (error) => {
-        if (!isPortTaken(error) && !isCertificateRefused(error)) {
-          reportError(error, 'Failed to add the listener');
-        } else if (fields.current) focusInvalidField(fields.current);
+        if (isFieldRefused(error) && fields.current) focusInvalidField(fields.current);
       },
     });
   }
@@ -115,6 +119,11 @@ function AddClassicListenerModal({
       saveLabel="Add"
       saving={add.isPending}
       fieldsRef={fields}
+      error={
+        isFieldRefused(add.error)
+          ? undefined
+          : dialogFailure(add.error, 'Failed to add the listener')
+      }
       onSave={submit}
       onDismiss={onDismiss}
     >
@@ -135,15 +144,45 @@ function AddClassicListenerModal({
   );
 }
 
-function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
+function DeleteClassicListenerModal({
+  loadBalancer,
+  listener,
+  onDismiss,
+  onDeleted,
+}: ClassicTabProps & { listener: ClassicListener; onDismiss: () => void; onDeleted: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const remove = useLoadBalancingMutation(() =>
+    loadBalancersApi.deleteClassicListener(loadBalancer.name, listener.port),
+  );
+  return (
+    <FormModal
+      header="Delete listener"
+      saveLabel="Delete"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete the listener')}
+      onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(undefined, {
+          onSuccess: () => {
+            notify({
+              type: 'success',
+              content: `Successfully deleted listener ${classicListenerLabel(listener)}.`,
+            });
+            onDismiss();
+            onDeleted();
+          },
+        })
+      }
+    >
+      Delete the listener {classicListenerLabel(listener)}? You can&apos;t undo this action.
+    </FormModal>
+  );
+}
+
+function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
   const [selected, setSelected] = useState<ClassicListener | undefined>();
   const [isAdding, setIsAdding] = useState(false);
   const [deletingListener, setDeletingListener] = useState<ClassicListener | undefined>();
-  const remove = useLoadBalancingMutation((port: number) =>
-    loadBalancersApi.deleteClassicListener(loadBalancer.name, port),
-  );
 
   return (
     <>
@@ -213,28 +252,12 @@ function ClassicListenersTab({ loadBalancer }: ClassicTabProps) {
         <AddClassicListenerModal loadBalancer={loadBalancer} onDismiss={() => setIsAdding(false)} />
       )}
       {deletingListener && (
-        <FormModal
-          header="Delete listener"
-          saveLabel="Delete"
-          saving={remove.isPending}
+        <DeleteClassicListenerModal
+          loadBalancer={loadBalancer}
+          listener={deletingListener}
           onDismiss={() => setDeletingListener(undefined)}
-          onSave={() =>
-            remove.mutate(deletingListener.port, {
-              onSuccess: () => {
-                notify({
-                  type: 'success',
-                  content: `Successfully deleted listener ${classicListenerLabel(deletingListener)}.`,
-                });
-                setSelected(undefined);
-                setDeletingListener(undefined);
-              },
-              onError: (error) => reportError(error, 'Failed to delete the listener'),
-            })
-          }
-        >
-          Delete the listener {classicListenerLabel(deletingListener)}? You can&apos;t undo this
-          action.
-        </FormModal>
+          onDeleted={() => setSelected(undefined)}
+        />
       )}
     </>
   );
@@ -245,7 +268,6 @@ function EditHealthCheckModal({
   onDismiss,
 }: ClassicTabProps & { onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
   const [loaded] = useState(loadBalancer.healthCheck);
   const [draft, setDraft] = useState(() =>
@@ -264,6 +286,7 @@ function EditHealthCheckModal({
     <FormModal
       header="Edit health check settings"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update the health check settings')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -273,7 +296,6 @@ function EditHealthCheckModal({
             notify({ type: 'success', content: 'Successfully updated the health check settings.' });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to update the health check settings'),
         });
       }}
     >
@@ -320,6 +342,38 @@ function ClassicHealthCheckTab({ loadBalancer }: ClassicTabProps) {
   );
 }
 
+function RegisterInstancesModal({
+  loadBalancer,
+  onDismiss,
+}: ClassicTabProps & { onDismiss: () => void }) {
+  const { notify } = useNotifications();
+  const register = useLoadBalancingMutation((ids: string[]) =>
+    loadBalancersApi.registerClassicInstances(loadBalancer.name, ids),
+  );
+  return (
+    <InstancePickerModal
+      title="Manage instances"
+      vpcId={loadBalancer.vpcId}
+      excludeIds={loadBalancer.instanceIds}
+      confirmLabel="Register"
+      loading={register.isPending}
+      error={dialogFailure(register.error, 'Failed to register instances')}
+      onDismiss={onDismiss}
+      onConfirm={(ids) =>
+        register.mutate(ids, {
+          onSuccess: () => {
+            notify({
+              type: 'success',
+              content: `Successfully registered ${ids.length} instances.`,
+            });
+            onDismiss();
+          },
+        })
+      }
+    />
+  );
+}
+
 function ClassicInstancesTab({ loadBalancer }: ClassicTabProps) {
   const health = useClassicInstanceHealth(loadBalancer.name);
   const instances = useInstanceOptions();
@@ -327,9 +381,6 @@ function ClassicInstancesTab({ loadBalancer }: ClassicTabProps) {
   const reportError = useReportError();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [registering, setRegistering] = useState(false);
-  const register = useLoadBalancingMutation((ids: string[]) =>
-    loadBalancersApi.registerClassicInstances(loadBalancer.name, ids),
-  );
   const deregister = useLoadBalancingMutation((ids: string[]) =>
     loadBalancersApi.deregisterClassicInstances(loadBalancer.name, ids),
   );
@@ -428,25 +479,9 @@ function ClassicInstancesTab({ loadBalancer }: ClassicTabProps) {
         ]}
       />
       {registering && (
-        <InstancePickerModal
-          title="Manage instances"
-          vpcId={loadBalancer.vpcId}
-          excludeIds={loadBalancer.instanceIds}
-          confirmLabel="Register"
-          loading={register.isPending}
+        <RegisterInstancesModal
+          loadBalancer={loadBalancer}
           onDismiss={() => setRegistering(false)}
-          onConfirm={(ids) =>
-            register.mutate(ids, {
-              onSuccess: () => {
-                notify({
-                  type: 'success',
-                  content: `Successfully registered ${ids.length} instances.`,
-                });
-                setRegistering(false);
-              },
-              onError: (error) => reportError(error, 'Failed to register instances'),
-            })
-          }
         />
       )}
     </>

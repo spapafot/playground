@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { SNAPSHOT_ID, dataProtection, snapshot } from '../volumes/ebs-test-data';
 import type { SnapshotLock, SnapshotSummary } from './snapshots-types';
@@ -183,6 +184,90 @@ describe('snapshot settings', () => {
         { enabledZones: ['us-east-1b'], disabledZones: [] },
       ]),
     );
+  });
+
+  it.each([
+    {
+      action: 'Manage snapshot lock',
+      route: `PUT ${settingUrl('lock')}`,
+      button: 'Save lock settings',
+      header: `Failed to lock snapshot ${SNAPSHOT_ID}`,
+    },
+    {
+      action: 'Manage snapshot lock',
+      route: `DELETE ${settingUrl('lock')}`,
+      button: 'Unlock snapshot',
+      header: `Failed to unlock snapshot ${SNAPSHOT_ID}`,
+    },
+    {
+      action: 'Manage fast snapshot restore',
+      route: `PATCH ${settingUrl('fast-restores')}`,
+      button: 'Save changes',
+      header: 'Failed to update fast snapshot restore',
+    },
+    {
+      action: 'Archive snapshot',
+      route: `POST ${settingUrl('archive')}`,
+      button: 'Archive snapshot',
+      header: `Failed to archive snapshot ${SNAPSHOT_ID}`,
+    },
+    {
+      action: 'Restore snapshot from archive',
+      storageTier: 'archive',
+      route: `POST ${settingUrl('restore')}`,
+      button: 'Restore snapshot',
+      header: `Failed to restore snapshot ${SNAPSHOT_ID}`,
+    },
+  ])(
+    'should say in the dialog: $header',
+    async ({ action, route, button, header, storageTier = 'standard' }) => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = 'The snapshot is locked by somebody else.';
+      const lock = { state: 'governance', durationDays: 30, expiresOn: null };
+      mockDetailApi(
+        { storageTier },
+        {
+          [settingUrl('lock')]: { body: { lock } },
+          [route]: { status: 409, body: errorBody('IncorrectState', message) },
+        },
+      );
+      renderApp(ec2Paths.snapshot(SNAPSHOT_ID));
+      await chooseAction(user, action);
+      const dialog = within(await screen.findByRole('dialog', { name: action }));
+
+      // Act
+      await user.click(await dialog.findByRole('button', { name: button }));
+
+      // Assert
+      await expectErrorInDialog(action, { header, message });
+    },
+  );
+
+  it('should show only the last error of the snapshot lock', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const lock = { state: 'governance', durationDays: 30, expiresOn: null };
+    mockDetailApi(
+      {},
+      {
+        [settingUrl('lock')]: { body: { lock } },
+        [`PUT ${settingUrl('lock')}`]: { status: 400, body: errorBody('Invalid', 'Too short.') },
+        [`DELETE ${settingUrl('lock')}`]: { status: 409, body: errorBody('State', 'Too late.') },
+      },
+    );
+    renderApp(ec2Paths.snapshot(SNAPSHOT_ID));
+    await chooseAction(user, 'Manage snapshot lock');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Manage snapshot lock' }));
+    await user.click(await dialog.findByRole('button', { name: 'Save lock settings' }));
+    await dialog.findByText('Too short.');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Unlock snapshot' }));
+
+    // Assert
+    expect(await dialog.findByText('Too late.')).toBeInTheDocument();
+    expect(dialog.queryByText('Too short.')).not.toBeInTheDocument();
   });
 
   describe('Archiving', () => {

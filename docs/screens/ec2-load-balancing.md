@@ -19,6 +19,8 @@ Not captured (built from console conventions):
 - Create target group steps 2 "Register targets" and 3 "Review and create".
 - The subnet select that appears under a checked Availability Zone, the "Add instances" picker of the Classic form, flash texts and not-found states.
 
+Errors in dialogs (convention): when a change is refused, the dialog stays open and shows the error inside, below its fields. An error about one field is at that field instead. "Delete load balancer", which asks for a typed word, closes and reports the error in a red flash.
+
 Capture limitations, not features: the captures show account values (account ID, VPC and security group IDs); none are copied.
 
 ## Load balancers list (`/ec2/load-balancers`, captured empty)

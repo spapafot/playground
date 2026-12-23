@@ -2,7 +2,8 @@ import Alert from '@cloudscape-design/components/alert';
 import { useState } from 'react';
 
 import { LoadingState } from '../../../components/LoadingState';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { useSubnets } from '../shared/network-queries';
 import { IpAddressTypeField } from './IpAddressTypeField';
@@ -30,7 +31,6 @@ interface NetworkSettingsModalProps {
 
 export function EditSubnetsModal({ loadBalancer, onDismiss }: NetworkSettingsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
   const [loadedZones] = useState<ZoneSubnets>(() =>
     Object.fromEntries(
@@ -56,6 +56,7 @@ export function EditSubnetsModal({ loadBalancer, onDismiss }: NetworkSettingsMod
       header="Edit subnets"
       size="large"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update subnets')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -72,7 +73,6 @@ export function EditSubnetsModal({ loadBalancer, onDismiss }: NetworkSettingsMod
               notify({ type: 'success', content: 'Successfully updated subnets.' });
               onDismiss();
             },
-            onError: (failure) => reportError(failure, 'Failed to update subnets'),
           },
         );
       }}
@@ -104,7 +104,6 @@ export function EditSubnetsModal({ loadBalancer, onDismiss }: NetworkSettingsMod
 
 export function EditIpAddressTypeModal({ loadBalancer, onDismiss }: NetworkSettingsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const subnets = useSubnets(loadBalancer.vpcId ?? undefined);
   const [value, setValue] = useState(
     (loadBalancer.ipAddressType ?? IPV4) as LoadBalancerIpAddressType,
@@ -124,6 +123,7 @@ export function EditIpAddressTypeModal({ loadBalancer, onDismiss }: NetworkSetti
     <FormModal
       header="Edit IP address type"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update IP address type')}
       onDismiss={onDismiss}
       onSave={() =>
         save.mutate(value, {
@@ -131,7 +131,6 @@ export function EditIpAddressTypeModal({ loadBalancer, onDismiss }: NetworkSetti
             notify({ type: 'success', content: 'Successfully updated IP address type.' });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to update IP address type'),
         })
       }
     >

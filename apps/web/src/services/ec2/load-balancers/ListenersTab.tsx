@@ -9,7 +9,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths, LOAD_BALANCER_SEARCH_PARAMS } from '../ec2-paths';
@@ -63,6 +64,85 @@ function mutualAuthenticationText({ mutualAuthentication }: ListenerSummary): st
   return MUTUAL_AUTHENTICATION_LABELS[mutualAuthentication.mode] ?? mutualAuthentication.mode;
 }
 
+function DeleteRuleModal({
+  loadBalancer,
+  listener,
+  rule,
+  onDismiss,
+  onDeleted,
+}: {
+  loadBalancer: LoadBalancerSummary;
+  listener: ListenerSummary;
+  rule: RuleSummary;
+  onDismiss: () => void;
+  onDeleted: () => void;
+}) {
+  const { notify } = useNotifications();
+  const remove = useLoadBalancingMutation(() =>
+    loadBalancersApi.deleteRule(loadBalancer.name, listener.listenerId, rule.ruleId),
+  );
+  return (
+    <FormModal
+      header="Delete rule"
+      saveLabel="Delete"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete the rule')}
+      onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(undefined, {
+          onSuccess: () => {
+            notify({ type: 'success', content: 'Successfully deleted the rule.' });
+            onDismiss();
+            onDeleted();
+          },
+        })
+      }
+    >
+      Delete the rule with priority {rule.priority}? You can&apos;t undo this action.
+    </FormModal>
+  );
+}
+
+function DeleteListenerModal({
+  loadBalancer,
+  listener,
+  onDismiss,
+  onDeleted,
+}: {
+  loadBalancer: LoadBalancerSummary;
+  listener: ListenerSummary;
+  onDismiss: () => void;
+  onDeleted: () => void;
+}) {
+  const { notify } = useNotifications();
+  const remove = useLoadBalancingMutation(() =>
+    loadBalancersApi.deleteListener(loadBalancer.name, listener.listenerId),
+  );
+  return (
+    <FormModal
+      header="Delete listener"
+      saveLabel="Delete"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete the listener')}
+      onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(undefined, {
+          onSuccess: () => {
+            notify({
+              type: 'success',
+              content: `Successfully deleted listener ${listenerLabel(listener)}.`,
+            });
+            onDismiss();
+            onDeleted();
+          },
+        })
+      }
+    >
+      Delete the listener {listenerLabel(listener)} and its rules? You can&apos;t undo this action.
+    </FormModal>
+  );
+}
+
 function RulesTable({
   loadBalancer,
   listener,
@@ -72,13 +152,8 @@ function RulesTable({
 }) {
   const navigate = useNavigate();
   const rules = useRules(loadBalancer.name, listener.listenerId);
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const [selected, setSelected] = useState<RuleSummary | undefined>();
   const [deletingRule, setDeletingRule] = useState<RuleSummary | undefined>();
-  const remove = useLoadBalancingMutation((rule: RuleSummary) =>
-    loadBalancersApi.deleteRule(loadBalancer.name, listener.listenerId, rule.ruleId),
-  );
 
   return (
     <>
@@ -184,24 +259,13 @@ function RulesTable({
         ]}
       />
       {deletingRule && (
-        <FormModal
-          header="Delete rule"
-          saveLabel="Delete"
-          saving={remove.isPending}
+        <DeleteRuleModal
+          loadBalancer={loadBalancer}
+          listener={listener}
+          rule={deletingRule}
           onDismiss={() => setDeletingRule(undefined)}
-          onSave={() =>
-            remove.mutate(deletingRule, {
-              onSuccess: () => {
-                notify({ type: 'success', content: 'Successfully deleted the rule.' });
-                setSelected(undefined);
-                setDeletingRule(undefined);
-              },
-              onError: (error) => reportError(error, 'Failed to delete the rule'),
-            })
-          }
-        >
-          Delete the rule with priority {deletingRule.priority}? You can&apos;t undo this action.
-        </FormModal>
+          onDeleted={() => setSelected(undefined)}
+        />
       )}
     </>
   );
@@ -210,8 +274,6 @@ function RulesTable({
 /** "Listeners and rules": the listeners, and the rules of the selected Application listener. */
 export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) {
   const listeners = useListeners(loadBalancer.name);
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // The form pages come back with the listener they changed
@@ -219,9 +281,6 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
     searchParams.get(LOAD_BALANCER_SEARCH_PARAMS.listener) ?? undefined,
   );
   const [deletingListener, setDeletingListener] = useState<ListenerSummary | undefined>();
-  const remove = useLoadBalancingMutation((listener: ListenerSummary) =>
-    loadBalancersApi.deleteListener(loadBalancer.name, listener.listenerId),
-  );
   const selected = listeners.data?.find((listener) => listener.listenerId === selectedId);
   // A Gateway Load Balancer has a single IP listener
   const canAdd = loadBalancer.type !== 'gateway' || (listeners.data?.length ?? 0) === 0;
@@ -347,28 +406,12 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
         />
       )}
       {deletingListener && (
-        <FormModal
-          header="Delete listener"
-          saveLabel="Delete"
-          saving={remove.isPending}
+        <DeleteListenerModal
+          loadBalancer={loadBalancer}
+          listener={deletingListener}
           onDismiss={() => setDeletingListener(undefined)}
-          onSave={() =>
-            remove.mutate(deletingListener, {
-              onSuccess: () => {
-                notify({
-                  type: 'success',
-                  content: `Successfully deleted listener ${listenerLabel(deletingListener)}.`,
-                });
-                setSelectedId(undefined);
-                setDeletingListener(undefined);
-              },
-              onError: (error) => reportError(error, 'Failed to delete the listener'),
-            })
-          }
-        >
-          Delete the listener {listenerLabel(deletingListener)} and its rules? You can&apos;t undo
-          this action.
-        </FormModal>
+          onDeleted={() => setSelectedId(undefined)}
+        />
       )}
     </SpaceBetween>
   );

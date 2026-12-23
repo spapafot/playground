@@ -12,6 +12,7 @@ import type { ApiError } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { ElbTagsModal } from './ElbTags';
@@ -79,7 +80,10 @@ export function DeleteLoadBalancerModal({
             onDismiss();
             onDeleted?.();
           },
-          onError: (error) => reportError(error, 'Failed to delete load balancer'),
+          onError: (error) => {
+            reportError(error, 'Failed to delete load balancer');
+            onDismiss();
+          },
         })
       }
     >
@@ -91,7 +95,6 @@ export function DeleteLoadBalancerModal({
 
 export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalancerModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
   const [loadedIds] = useState(loadBalancer.securityGroups);
   const [groupIds, setGroupIds] = useState<string[]>(loadedIds);
@@ -107,6 +110,7 @@ export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalance
     <FormModal
       header="Edit security groups"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update security groups')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -121,7 +125,6 @@ export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalance
               notify({ type: 'success', content: 'Successfully updated security groups.' });
               onDismiss();
             },
-            onError: (failure) => reportError(failure, 'Failed to update security groups'),
           },
         );
       }}
@@ -229,7 +232,6 @@ function AttributesForm({
   onDismiss,
 }: AttributesFormProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
   const [loadedValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -242,6 +244,7 @@ function AttributesForm({
   const [values, setValues] = useState(loadedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<ApiError | null>(null);
   const errors = Object.fromEntries(
     definitions.map((definition) => [
       definition.key,
@@ -260,19 +263,26 @@ function AttributesForm({
       return;
     }
     setSaving(true);
+    setSaveError(null);
     try {
       await onSave(changed);
       notify({ type: 'success', content: 'Successfully updated the attributes.' });
       onDismiss();
     } catch (error) {
-      reportError(error as ApiError, 'Failed to update the attributes');
+      setSaveError(error as ApiError);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <FormModal header={header} saving={saving} onDismiss={onDismiss} onSave={() => void submit()}>
+    <FormModal
+      header={header}
+      saving={saving}
+      error={dialogFailure(saveError, 'Failed to update the attributes')}
+      onDismiss={onDismiss}
+      onSave={() => void submit()}
+    >
       <SpaceBetween size="l">
         {definitions.map((definition) => (
           <AttributeField
@@ -341,7 +351,6 @@ function ClassicAttributesForm({
   onDismiss,
 }: LoadBalancerModalProps & { attributes: ClassicAttributes }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // Kept as loaded: an edit sends only what the user changed since then
   const [loaded] = useState(attributes);
   const loadedDraining = loaded.connectionDraining;
@@ -378,7 +387,6 @@ function ClassicAttributesForm({
           notify({ type: 'success', content: 'Successfully updated load balancer attributes.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update load balancer attributes'),
       },
     );
   }
@@ -387,6 +395,7 @@ function ClassicAttributesForm({
     <FormModal
       header="Edit load balancer attributes"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update load balancer attributes')}
       onDismiss={onDismiss}
       onSave={submit}
     >

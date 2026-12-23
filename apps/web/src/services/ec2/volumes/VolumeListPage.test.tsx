@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   ROOT_VOLUME_ID,
@@ -109,6 +110,35 @@ describe('VolumeListPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${VOLUMES_PATH}/${ROOT_VOLUME_ID}/detach`)).toEqual(
       [{ force: false }],
     );
+  });
+
+  it('should say in the dialog why a volume was not detached', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = `Volume ${ROOT_VOLUME_ID} is not attached.`;
+    mockApi({
+      [VOLUMES_PATH]: { body: { volumes: [rootVolume('terminated')] } },
+      [OWN_SNAPSHOTS_PATH]: { body: { snapshots: [] } },
+      [`POST ${VOLUMES_PATH}/${ROOT_VOLUME_ID}/detach`]: {
+        status: 409,
+        body: errorBody('IncorrectState', message),
+      },
+    });
+    renderApp(ec2Paths.volumes);
+    await user.click(await screen.findByRole('checkbox', { name: ROOT_VOLUME_ID }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Force detach volume' }));
+
+    // Act
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Force detach' }),
+    );
+
+    // Assert
+    await expectErrorInDialog('Force detach volume', {
+      header: `Failed to detach volume ${ROOT_VOLUME_ID}`,
+      message,
+    });
   });
 
   it('should delete the selected volume after the typed confirmation', async () => {

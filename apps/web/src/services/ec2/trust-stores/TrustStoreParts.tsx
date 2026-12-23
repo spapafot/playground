@@ -2,7 +2,8 @@ import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useRef, useState } from 'react';
 
 import { focusInvalidField } from '../../../components/focus-invalid-field';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
 import { useDeleteLoadBalancingResource } from '../load-balancers/load-balancers-queries';
@@ -49,7 +50,6 @@ function PemObjectModal<Result>({
   onDismiss,
 }: PemObjectModalProps<Result>) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const fields = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState(EMPTY_PEM_OBJECT);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -64,8 +64,7 @@ function PemObjectModal<Result>({
         onDismiss();
       },
       onError: (error) => {
-        if (!isFileRefused(error)) reportError(error, failure);
-        else if (fields.current) focusInvalidField(fields.current);
+        if (isFileRefused(error) && fields.current) focusInvalidField(fields.current);
       },
     });
   }
@@ -76,6 +75,7 @@ function PemObjectModal<Result>({
       saveLabel={saveLabel}
       saving={mutation.isPending}
       fieldsRef={fields}
+      error={isFileRefused(mutation.error) ? undefined : dialogFailure(mutation.error, failure)}
       onDismiss={onDismiss}
       onSave={submit}
     >
@@ -142,7 +142,6 @@ export function RemoveRevocationModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const remove = useTrustStoreMutation(() =>
     trustStoresApi.removeRevocation(trustStore.name, revocation.revocationId),
   );
@@ -151,6 +150,7 @@ export function RemoveRevocationModal({
       header="Remove certificate revocation list"
       saveLabel="Remove"
       saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to remove the certificate revocation list')}
       onDismiss={onDismiss}
       onSave={() =>
         remove.mutate(undefined, {
@@ -161,8 +161,6 @@ export function RemoveRevocationModal({
             });
             onDismiss();
           },
-          onError: (error) =>
-            reportError(error, 'Failed to remove the certificate revocation list'),
         })
       }
     >
@@ -182,7 +180,6 @@ export function DeleteTrustStoreModal({
   onDeleted?: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const remove = useDeleteLoadBalancingResource(
     () => trustStoresApi.deleteTrustStore(trustStore.name),
     trustStoreQueryKeys.detail(trustStore.name),
@@ -193,6 +190,7 @@ export function DeleteTrustStoreModal({
       header="Delete trust store"
       saveLabel="Delete"
       saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete trust store')}
       onDismiss={onDismiss}
       onSave={() =>
         remove.mutate(undefined, {
@@ -204,7 +202,6 @@ export function DeleteTrustStoreModal({
             onDismiss();
             onDeleted?.();
           },
-          onError: (error) => reportError(error, 'Failed to delete trust store'),
         })
       }
     >

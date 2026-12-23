@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
@@ -22,7 +23,6 @@ interface RuleModalProps {
 
 export function LockRuleModal({ rule, onDismiss }: RuleModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [days, setDays] = useState(String(rule.unlockDelayDays ?? MIN_UNLOCK_DELAY_DAYS));
   const [isAcknowledged, setIsAcknowledged] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -41,7 +41,6 @@ export function LockRuleModal({ rule, onDismiss }: RuleModalProps) {
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to lock the retention rule'),
     });
   }
 
@@ -50,6 +49,7 @@ export function LockRuleModal({ rule, onDismiss }: RuleModalProps) {
       header="Lock retention rule"
       saveLabel="Lock"
       saving={lock.isPending}
+      error={dialogFailure(lock.error, 'Failed to lock the retention rule')}
       onSave={submit}
       onDismiss={onDismiss}
     >
@@ -69,13 +69,13 @@ export function LockRuleModal({ rule, onDismiss }: RuleModalProps) {
 
 export function UnlockRuleModal({ rule, onDismiss }: RuleModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const unlock = useRetentionRuleMutation(() => recycleBinApi.unlockRule(rule.ruleId));
   return (
     <FormModal
       header="Unlock retention rule"
       saveLabel="Unlock"
       saving={unlock.isPending}
+      error={dialogFailure(unlock.error, 'Failed to unlock the retention rule')}
       onDismiss={onDismiss}
       onSave={() =>
         unlock.mutate(undefined, {
@@ -86,7 +86,6 @@ export function UnlockRuleModal({ rule, onDismiss }: RuleModalProps) {
             });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to unlock the retention rule'),
         })
       }
     >

@@ -2,7 +2,14 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   GROUP_NAME,
@@ -176,5 +183,33 @@ describe('AutoScalingGroupListPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', groupApiPath())).toEqual([
       { desiredCapacity: 2, minSize: 0 },
     ]);
+  });
+
+  it('should say in the dialog why the group size was refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Desired capacity must be at most the max size.';
+    mockApi({
+      [GROUPS_PATH]: { body: { autoScalingGroups: [group()] } },
+      [VERSIONS_PATH]: { body: { versions: [templateVersion()] } },
+      [`PATCH ${groupApiPath()}`]: { status: 400, body: errorBody('ValidationError', message) },
+    });
+    renderApp(ec2Paths.autoScalingGroups);
+    await selectGroup(user);
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+
+    // Act
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Edit group size' })).getByRole('button', {
+        name: 'Update',
+      }),
+    );
+
+    // Assert
+    await expectErrorInDialog('Edit group size', {
+      header: `Failed to update Auto Scaling group ${GROUP_NAME}`,
+      message,
+    });
   });
 });

@@ -3,13 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { VOLUME_ID, dataProtection, volume } from './ebs-test-data';
 
 const COPY_ID = 'vol-0000000000000000c';
 const VOLUME_URL = `/api/ec2/volumes/${VOLUME_ID}`;
 
-function mockCopyApi() {
+function mockCopyApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [VOLUME_URL]: { body: { volume: volume() } },
     [`${VOLUME_URL}/modifications`]: { body: { modifications: [] } },
@@ -22,6 +23,7 @@ function mockCopyApi() {
       status: 201,
       body: { volume: volume({ volumeId: COPY_ID }) },
     },
+    ...extraRoutes,
   });
 }
 
@@ -99,5 +101,29 @@ describe('Manage auto-enabled I/O', () => {
         { autoEnableIo: true },
       ]),
     );
+  });
+
+  it('should say in the dialog why the setting was not saved', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The volume is being deleted.';
+    mockCopyApi({
+      [`PUT ${VOLUME_URL}/auto-enable-io`]: {
+        status: 409,
+        body: errorBody('IncorrectState', message),
+      },
+    });
+    renderApp(ec2Paths.volume(VOLUME_ID));
+    await user.click(await screen.findByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Manage auto-enabled I/O' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Manage auto-enabled I/O', {
+      header: `Failed to update auto-enabled I/O of volume ${VOLUME_ID}`,
+      message,
+    });
   });
 });

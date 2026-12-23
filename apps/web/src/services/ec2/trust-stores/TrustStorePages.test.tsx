@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { loadBalancingUrls } from '../load-balancers/load-balancing-test-data';
 import type { TrustStoreRevocation, TrustStoreSummary } from './trust-stores-api';
@@ -335,6 +336,39 @@ describe('TrustStoreDetailPage', () => {
     expect(dialog.queryByText(message)).not.toBeInTheDocument();
   });
 
+  it.each([
+    {
+      action: 'Update CA bundle',
+      route: `PUT ${loadBalancingUrls.trustStore('clients', '/ca-bundle')}`,
+      button: 'Update',
+      header: 'Failed to update the CA bundle',
+    },
+    {
+      action: 'Delete trust store',
+      route: `DELETE ${loadBalancingUrls.trustStore('clients')}`,
+      button: 'Delete',
+      header: 'Failed to delete trust store',
+    },
+  ])('should say in the dialog: $header', async ({ action, route, button, header }) => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'A listener uses the trust store.';
+    mockDetailApi({ [route]: { status: 409, body: errorBody('TrustStoreInUse', message) } });
+    renderApp(ec2Paths.trustStore('clients'));
+    await screen.findByText('Number of CA certificates');
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: action }));
+    const dialog = within(screen.getByRole('dialog', { name: action }));
+    const uri = dialog.queryByRole('textbox', { name: 'S3 URI' });
+    if (uri) await user.type(uri, 's3://lc-ca/new.pem');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: button }));
+
+    // Assert
+    await expectErrorInDialog(action, { header, message });
+  });
+
   it('should save the CA bundle as a file', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -394,6 +428,33 @@ describe('TrustStoreDetailPage', () => {
       expect(getRequestBodies(fetchMock, 'POST', revocationsPath)).toEqual([
         { s3Uri: 's3://lc-ca/crl.pem' },
       ]);
+    });
+
+    it('should say in the dialog why a revocation list was not removed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = 'Revocation 1 was not found.';
+      mockDetailApi({
+        [revocationsPath]: { body: { revocations: [REVOCATION] } },
+        [`DELETE ${revocationsPath}/1`]: {
+          status: 404,
+          body: errorBody('RevocationIdNotFound', message),
+        },
+      });
+      await openRevocations(user);
+      await user.click(await screen.findByRole('radio', { name: 'Select revocation 1' }));
+      await user.click(screen.getByRole('button', { name: 'Remove CRL' }));
+      const dialogName = 'Remove certificate revocation list';
+      const dialog = within(screen.getByRole('dialog', { name: dialogName }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Remove' }));
+
+      // Assert
+      await expectErrorInDialog(dialogName, {
+        header: 'Failed to remove the certificate revocation list',
+        message,
+      });
     });
 
     it('should download and then remove the selected revocation list', async () => {

@@ -13,8 +13,9 @@ import type { ApiError } from '../../../api/client';
 import { DateTimeField } from '../../../components/DateTimeField';
 import { EMPTY_DATE_TIME, isDateTimeComplete, utcToIso } from '../../../components/date-time-value';
 import { LoadingState } from '../../../components/LoadingState';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { formatDetailDate } from '../ec2-format';
 import { useAvailabilityZones } from '../shared/network-queries';
@@ -71,7 +72,6 @@ function LockForm({
   onDismiss,
 }: SnapshotModalProps & { lock: SnapshotLock | null }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const save = useSnapshotSettingMutation((input: LockSnapshotInput) =>
     snapshotsApi.lockSnapshot(snapshot.snapshotId, input),
   );
@@ -110,6 +110,7 @@ function LockForm({
   function submit(): void {
     setIsSubmitted(true);
     if (daysError || expirationError || coolOffError || acknowledgeError) return;
+    unlock.reset();
     save.mutate(
       {
         mode,
@@ -125,18 +126,17 @@ function LockForm({
           notify({ type: 'success', content: `Successfully locked ${snapshot.snapshotId}.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to lock snapshot ${snapshot.snapshotId}`),
       },
     );
   }
 
   function removeLock(): void {
+    save.reset();
     unlock.mutate(undefined, {
       onSuccess: () => {
         notify({ type: 'success', content: `Successfully unlocked ${snapshot.snapshotId}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to unlock snapshot ${snapshot.snapshotId}`),
     });
   }
 
@@ -145,6 +145,10 @@ function LockForm({
       header="Manage snapshot lock"
       saveLabel={isLocked ? 'Save lock settings' : 'Lock snapshot'}
       saving={save.isPending}
+      error={
+        dialogFailure(save.error, `Failed to lock snapshot ${snapshot.snapshotId}`) ??
+        dialogFailure(unlock.error, `Failed to unlock snapshot ${snapshot.snapshotId}`)
+      }
       onSave={submit}
       onDismiss={onDismiss}
     >
@@ -282,7 +286,6 @@ function FastRestoreForm({
   onDismiss,
 }: SnapshotModalProps & { zoneNames: string[]; restores: FastSnapshotRestore[] }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const save = useSnapshotSettingMutation((changes: FastRestoreChanges) =>
     snapshotsApi.changeFastRestores(snapshot.snapshotId, changes),
   );
@@ -302,6 +305,7 @@ function FastRestoreForm({
     <FormModal
       header="Manage fast snapshot restore"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update fast snapshot restore')}
       onDismiss={onDismiss}
       onSave={() =>
         save.mutate(changes, {
@@ -312,7 +316,6 @@ function FastRestoreForm({
             });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to update fast snapshot restore'),
         })
       }
     >
@@ -368,7 +371,6 @@ export function FastSnapshotRestoreModal({ snapshot, onDismiss }: SnapshotModalP
 
 export function ArchiveSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const archive = useSnapshotSettingMutation(() =>
     snapshotsApi.archiveSnapshot(snapshot.snapshotId),
   );
@@ -377,6 +379,7 @@ export function ArchiveSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps
       header="Archive snapshot"
       saveLabel="Archive snapshot"
       saving={archive.isPending}
+      error={dialogFailure(archive.error, `Failed to archive snapshot ${snapshot.snapshotId}`)}
       onDismiss={onDismiss}
       onSave={() =>
         archive.mutate(undefined, {
@@ -384,8 +387,6 @@ export function ArchiveSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps
             notify({ type: 'success', content: `Archiving snapshot ${snapshot.snapshotId}.` });
             onDismiss();
           },
-          onError: (error) =>
-            reportError(error, `Failed to archive snapshot ${snapshot.snapshotId}`),
         })
       }
     >
@@ -398,7 +399,6 @@ export function ArchiveSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps
 /** Also changes the days of a temporary restore, or makes it permanent. */
 export function RestoreSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const restore = useSnapshotSettingMutation((temporaryDays: number | undefined) =>
     snapshotsApi.restoreSnapshot(snapshot.snapshotId, temporaryDays),
   );
@@ -420,7 +420,6 @@ export function RestoreSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps
         notify({ type: 'success', content: `Restoring snapshot ${snapshot.snapshotId}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to restore snapshot ${snapshot.snapshotId}`),
     });
   }
 
@@ -429,6 +428,7 @@ export function RestoreSnapshotModal({ snapshot, onDismiss }: SnapshotModalProps
       header={header}
       saveLabel={isRestored ? 'Change restore period' : 'Restore snapshot'}
       saving={restore.isPending}
+      error={dialogFailure(restore.error, `Failed to restore snapshot ${snapshot.snapshotId}`)}
       onSave={submit}
       onDismiss={onDismiss}
     >

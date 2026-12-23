@@ -14,6 +14,7 @@ interface FormModalProps {
   onDismiss: () => void;
   children: ReactNode;
   saveLabel?: string;
+  saveDisabled?: boolean;
   size?: ModalProps.Size;
   /** Why the last save failed. A flash message would stand behind the dialog. */
   error?: FailureMessage;
@@ -44,6 +45,7 @@ export function FormModal({
   onDismiss,
   children,
   saveLabel = 'Save changes',
+  saveDisabled,
   size,
   error,
   fieldsRef,
@@ -61,7 +63,7 @@ export function FormModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={saving} onClick={onSave}>
+            <Button variant="primary" disabled={saveDisabled} loading={saving} onClick={onSave}>
               {saveLabel}
             </Button>
           </SpaceBetween>

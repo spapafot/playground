@@ -7,7 +7,8 @@ import { useRef, useState } from 'react';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import {
   emptyCertificateDraft,
@@ -38,7 +39,6 @@ function AddCertificateModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const fields = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(() => emptyCertificateDraft());
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -61,8 +61,7 @@ function AddCertificateModal({
         onDismiss();
       },
       onError: (error) => {
-        if (!isCertificateRefused(error)) reportError(error, 'Failed to add the certificate');
-        else if (fields.current) focusInvalidField(fields.current);
+        if (isCertificateRefused(error) && fields.current) focusInvalidField(fields.current);
       },
     });
   }
@@ -73,6 +72,11 @@ function AddCertificateModal({
       saveLabel="Add certificate"
       saving={add.isPending}
       fieldsRef={fields}
+      error={
+        isCertificateRefused(add.error)
+          ? undefined
+          : dialogFailure(add.error, 'Failed to add the certificate')
+      }
       onSave={submit}
       onDismiss={onDismiss}
     >
@@ -91,17 +95,54 @@ function AddCertificateModal({
   );
 }
 
-/** The certificates of a secure listener: the default one, and the ones for other host names. */
-export function ListenerCertificates({ loadBalancerName, listener }: ListenerCertificatesProps) {
-  const certificates = useListenerCertificates(loadBalancerName, listener.listenerId);
+function RemoveCertificatesModal({
+  loadBalancerName,
+  listener,
+  certificates,
+  onDismiss,
+  onRemoved,
+}: ListenerCertificatesProps & {
+  certificates: readonly ListenerCertificate[];
+  onDismiss: () => void;
+  onRemoved: () => void;
+}) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [selected, setSelected] = useState<ListenerCertificate[]>([]);
-  const [isAdding, setIsAdding] = useState(false);
-  const [removing, setRemoving] = useState<ListenerCertificate[] | undefined>();
   const remove = useLoadBalancingMutation((arns: string[]) =>
     loadBalancersApi.removeCertificates(loadBalancerName, listener.listenerId, arns),
   );
+  return (
+    <FormModal
+      header="Remove certificates"
+      saveLabel="Remove"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to remove the certificates')}
+      onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(
+          certificates.map((certificate) => certificate.certificateArn),
+          {
+            onSuccess: () => {
+              notify({ type: 'success', content: 'Successfully removed the certificates.' });
+              onDismiss();
+              onRemoved();
+            },
+          },
+        )
+      }
+    >
+      Remove{' '}
+      {certificates.length === 1 ? 'this certificate' : `${certificates.length} certificates`} from
+      the listener? The certificates stay in ACM.
+    </FormModal>
+  );
+}
+
+/** The certificates of a secure listener: the default one, and the ones for other host names. */
+export function ListenerCertificates({ loadBalancerName, listener }: ListenerCertificatesProps) {
+  const certificates = useListenerCertificates(loadBalancerName, listener.listenerId);
+  const [selected, setSelected] = useState<ListenerCertificate[]>([]);
+  const [isAdding, setIsAdding] = useState(false);
+  const [removing, setRemoving] = useState<ListenerCertificate[] | undefined>();
 
   return (
     <>
@@ -170,28 +211,13 @@ export function ListenerCertificates({ loadBalancerName, listener }: ListenerCer
         />
       )}
       {removing && (
-        <FormModal
-          header="Remove certificates"
-          saveLabel="Remove"
-          saving={remove.isPending}
+        <RemoveCertificatesModal
+          loadBalancerName={loadBalancerName}
+          listener={listener}
+          certificates={removing}
           onDismiss={() => setRemoving(undefined)}
-          onSave={() =>
-            remove.mutate(
-              removing.map((certificate) => certificate.certificateArn),
-              {
-                onSuccess: () => {
-                  notify({ type: 'success', content: 'Successfully removed the certificates.' });
-                  setSelected([]);
-                  setRemoving(undefined);
-                },
-                onError: (error) => reportError(error, 'Failed to remove the certificates'),
-              },
-            )
-          }
-        >
-          Remove {removing.length === 1 ? 'this certificate' : `${removing.length} certificates`}{' '}
-          from the listener? The certificates stay in ACM.
-        </FormModal>
+          onRemoved={() => setSelected([])}
+        />
       )}
     </>
   );

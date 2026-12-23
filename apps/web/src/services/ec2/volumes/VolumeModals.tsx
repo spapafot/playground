@@ -1,7 +1,5 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
@@ -10,6 +8,7 @@ import type { ApiError } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
 import { attachmentText, resourceTitle } from './volume-format';
 import {
@@ -94,7 +93,6 @@ interface DetachVolumeModalProps {
 
 export function DetachVolumeModal({ volume, force, onDismiss }: DetachVolumeModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const detachVolume = useDetachVolume();
   const attachment = volume.attachments[0];
 
@@ -106,29 +104,18 @@ export function DetachVolumeModal({ volume, force, onDismiss }: DetachVolumeModa
           notify({ type: 'success', content: `Successfully detached volume ${volume.volumeId}.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, `Failed to detach volume ${volume.volumeId}`),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={force ? 'Force detach volume' : 'Detach volume'}
-      closeAriaLabel="Close dialog"
+      saveLabel={force ? 'Force detach' : 'Detach'}
+      saving={detachVolume.isPending}
+      error={dialogFailure(detachVolume.error, `Failed to detach volume ${volume.volumeId}`)}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={detachVolume.isPending} onClick={confirm}>
-              {force ? 'Force detach' : 'Detach'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <Box variant="p">Are you sure you want to detach this volume?</Box>
@@ -138,7 +125,7 @@ export function DetachVolumeModal({ volume, force, onDismiss }: DetachVolumeModa
         </Box>
         {force && <Alert type="warning">{FORCE_DETACH_WARNING}</Alert>}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -152,13 +139,16 @@ function AutoEnabledIoForm({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const save = useSetAutoEnableIo(volume.volumeId);
   const [isEnabled, setIsEnabled] = useState(current);
   return (
     <FormModal
       header="Manage auto-enabled I/O"
       saving={save.isPending}
+      error={dialogFailure(
+        save.error,
+        `Failed to update auto-enabled I/O of volume ${volume.volumeId}`,
+      )}
       onDismiss={onDismiss}
       onSave={() =>
         save.mutate(isEnabled, {
@@ -169,8 +159,6 @@ function AutoEnabledIoForm({
             });
             onDismiss();
           },
-          onError: (error) =>
-            reportError(error, `Failed to update auto-enabled I/O of volume ${volume.volumeId}`),
         })
       }
     >

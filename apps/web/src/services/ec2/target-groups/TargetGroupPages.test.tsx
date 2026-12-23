@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   ALB_ARN,
@@ -508,6 +509,36 @@ describe('TargetGroupDetailPage', () => {
         'aria-disabled',
         'true',
       );
+    });
+
+    it('should say in the dialog why the function was not registered', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = 'elasticloadbalancing may not invoke the function.';
+      mockApi({
+        [loadBalancingUrls.targetGroup('web-tg')]: { body: { targetGroup: lambdaGroup } },
+        [loadBalancingUrls.instances]: { body: { instances: [] } },
+        [FUNCTIONS_PATH]: FUNCTIONS,
+        [loadBalancingUrls.targetGroup('web-tg', '/targets')]: { body: { targets: [] } },
+        [`POST ${loadBalancingUrls.targetGroup('web-tg', '/targets')}`]: {
+          status: 400,
+          body: errorBody('AccessDenied', message),
+        },
+      });
+      renderApp(ec2Paths.targetGroup('web-tg'));
+      await user.click(await screen.findByRole('button', { name: 'Register targets' }));
+      const dialog = within(screen.getByRole('dialog', { name: 'Register target' }));
+      await user.click(dialog.getByRole('combobox', { name: 'Lambda function' }));
+      await user.click(await dialog.findByRole('option', { name: /hello/ }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Register target' }));
+
+      // Assert
+      await expectErrorInDialog('Register target', {
+        header: 'Failed to register the target',
+        message,
+      });
     });
 
     it('should turn the health checks on', async () => {
