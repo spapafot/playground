@@ -10,7 +10,7 @@ import {
 } from '../../../vpc/components/network-links';
 import { formatDetailDate, formatValue } from '../../ec2-format';
 import { ec2Paths } from '../../ec2-paths';
-import { formatInterfaceType, formatList, formatYesNo } from '../instance-format';
+import { formatEnabled, formatInterfaceType, formatList, formatYesNo } from '../instance-format';
 import type {
   InstanceDetail,
   InstanceElasticIp,
@@ -84,6 +84,15 @@ const INTERFACE_COLUMNS: ReadonlyArray<
     header: 'Interface type',
     cell: (item) => formatInterfaceType(item.interfaceType),
   },
+  { id: 'ipv4Prefixes', header: 'IPv4 prefixes', cell: (item) => formatList(item.ipv4Prefixes) },
+  { id: 'ipv6Prefixes', header: 'IPv6 prefixes', cell: (item) => formatList(item.ipv6Prefixes) },
+  { id: 'enaExpress', header: 'ENA Express', cell: (item) => formatEnabled(item.enaExpress) },
+  {
+    id: 'enaExpressUdp',
+    header: 'ENA Express UDP',
+    cell: (item) => formatEnabled(item.enaExpressUdp),
+  },
+  { id: 'enaQueues', header: 'ENA queues', cell: (item) => item.enaQueueCount ?? 'Default' },
 ];
 
 const ELASTIC_IP_COLUMNS: ReadonlyArray<TableProps.ColumnDefinition<InstanceElasticIp>> = [

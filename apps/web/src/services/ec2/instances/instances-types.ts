@@ -1,5 +1,6 @@
 /** Mirrors of the DTOs of /api/ec2/instances (apps/api/src/services/ec2/instances). */
 
+import type { MetricSeries } from '../../../components/MetricChart';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 
 export interface InstanceSecurityGroup {
@@ -59,6 +60,18 @@ export interface InstanceNetworkInterfaceSummary {
   sourceDestCheck: boolean | null;
   securityGroups: InstanceSecurityGroup[];
   interfaceType: string | null;
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** Null when the instance type decides. */
+  enaQueueCount: number | null;
+}
+
+/** The graphed rates of one volume, one series per graph. */
+export interface VolumeMetrics {
+  volumeId: string;
+  metrics: MetricSeries[];
 }
 
 export interface InstanceElasticIp {

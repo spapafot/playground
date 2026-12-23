@@ -4,6 +4,7 @@ import { validate } from '../../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { getInstanceMetrics } from './instance-metrics.js';
+import { listVolumeMetrics } from './volume-metrics.js';
 import { createInstanceSettingsRoutes } from './instance-settings-routes.js';
 import { createInstancesService, type InstancesServiceOptions } from './instances-service.js';
 
@@ -233,5 +234,20 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
             toMetricWindow(context.req.valid('query')),
           ),
         }),
+    )
+    .get(
+      '/:instanceId/volume-metrics',
+      validate('param', instanceParam),
+      validate('query', metricsQuerySchema),
+      async (context) => {
+        const devices = await service.listBlockDevices(context.req.valid('param').instanceId);
+        return context.json({
+          volumeMetrics: await listVolumeMetrics(
+            clients.cloudWatch(),
+            devices.flatMap((device) => device.volumeId ?? []),
+            toMetricWindow(context.req.valid('query')),
+          ),
+        });
+      },
     );
 }

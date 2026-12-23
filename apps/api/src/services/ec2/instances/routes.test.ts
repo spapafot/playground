@@ -8,6 +8,7 @@ import {
   DescribeInstanceCreditSpecificationsCommand,
   DescribeInstanceStatusCommand,
   DescribeInstancesCommand,
+  DescribeNetworkInterfacesCommand,
   DescribeSecurityGroupRulesCommand,
   DescribeVolumesCommand,
   DetachVolumeCommand,
@@ -186,6 +187,25 @@ describe('EC2 instances routes', () => {
         .on(DescribeInstancesCommand)
         .resolves(reservationsOf(instance({ IamInstanceProfile: { Arn: PROFILE_ARN } })));
       ec2Mock.on(DescribeInstanceStatusCommand).resolves({ InstanceStatuses: [] });
+      ec2Mock
+        .on(DescribeNetworkInterfacesCommand, {
+          Filters: [{ Name: 'attachment.instance-id', Values: [INSTANCE_ID] }],
+        })
+        .resolves({
+          NetworkInterfaces: [
+            {
+              NetworkInterfaceId: 'eni-00000000000000158',
+              Ipv6Prefixes: [{ Ipv6Prefix: '2001:db8:1:1::/80' }],
+              Attachment: {
+                EnaQueueCount: 4,
+                EnaSrdSpecification: {
+                  EnaSrdEnabled: true,
+                  EnaSrdUdpSpecification: { EnaSrdUdpEnabled: true },
+                },
+              },
+            },
+          ],
+        });
       ec2Mock.on(DescribeAddressesCommand).resolves({
         Addresses: [
           {
@@ -255,6 +275,11 @@ describe('EC2 instances routes', () => {
               deviceIndex: 0,
               description: null,
               secondaryPrivateIpAddresses: ['172.31.0.6'],
+              ipv4Prefixes: [],
+              ipv6Prefixes: ['2001:db8:1:1::/80'],
+              enaExpress: true,
+              enaExpressUdp: true,
+              enaQueueCount: 4,
             }),
           ],
         }),
@@ -740,6 +765,54 @@ describe('EC2 instances routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(cloudWatchMock.commandCalls(GetMetricDataCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('GET /:instanceId/volume-metrics', () => {
+    it('should answer rates per second for each volume of the instance', async () => {
+      // Arrange
+      const start = Date.parse('2026-12-08T10:00:00.000Z');
+      const end = Date.parse('2026-12-08T11:00:00.000Z');
+      const timestamp = '2026-12-08T10:05:00.000Z';
+      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(instance()));
+      ec2Mock.on(DescribeVolumesCommand).resolves({ Volumes: [{ VolumeId: ROOT_VOLUME_ID }] });
+      cloudWatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          { Id: 'readThroughput', Timestamps: [new Date(timestamp)], Values: [614_400] },
+          { Id: 'writeOperations', Timestamps: [new Date(timestamp)], Values: [600] },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${INSTANCE_ID}/volume-metrics?startTime=${start}&endTime=${end}&period=300`,
+      );
+
+      // Assert
+      expect(response.body).toEqual({
+        volumeMetrics: [
+          {
+            volumeId: ROOT_VOLUME_ID,
+            metrics: [
+              { id: 'readThroughput', label: 'VolumeReadBytes', points: [{ timestamp, value: 2 }] },
+              { id: 'writeThroughput', label: 'VolumeWriteBytes', points: [] },
+              { id: 'readOperations', label: 'VolumeReadOps', points: [] },
+              { id: 'writeOperations', label: 'VolumeWriteOps', points: [{ timestamp, value: 2 }] },
+            ],
+          },
+        ],
+      });
+      const input = cloudWatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
+      expect(input?.MetricDataQueries?.[0]?.MetricStat).toEqual({
+        Metric: {
+          Namespace: 'AWS/EBS',
+          MetricName: 'VolumeReadBytes',
+          Dimensions: [{ Name: 'VolumeId', Value: ROOT_VOLUME_ID }],
+        },
+        Period: 300,
+        Stat: 'Sum',
+      });
     });
   });
 });

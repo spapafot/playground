@@ -17,6 +17,7 @@ import type {
   MetadataOptionsInput,
   PasswordData,
   PlacementInput,
+  VolumeMetrics,
 } from './instances-types';
 
 const INSTANCES_PATH = '/ec2/instances';
@@ -27,6 +28,14 @@ function instancePath(instanceId: string, suffix = ''): string {
 
 function put(instanceId: string, suffix: string, body: unknown): Promise<void> {
   return request<void>(instancePath(instanceId, suffix), { method: 'PUT', body });
+}
+
+function windowQuery(window: MetricTimeWindow): string {
+  return new URLSearchParams({
+    startTime: String(window.startTime.getTime()),
+    endTime: String(window.endTime.getTime()),
+    period: String(window.period),
+  }).toString();
 }
 
 export const instancesApi = {
@@ -140,15 +149,21 @@ export const instancesApi = {
     instanceId: string,
     window: MetricTimeWindow,
   ): Promise<MetricSeries[]> => {
-    const query = new URLSearchParams({
-      startTime: String(window.startTime.getTime()),
-      endTime: String(window.endTime.getTime()),
-      period: String(window.period),
-    });
     return (
       await request<{ metrics: MetricSeries[] }>(
-        instancePath(instanceId, `/metrics?${query.toString()}`),
+        instancePath(instanceId, `/metrics?${windowQuery(window)}`),
       )
     ).metrics;
   },
+
+  /** The AWS/EBS metrics of the instance's volumes for the Storage tab. */
+  getVolumeMetrics: async (
+    instanceId: string,
+    window: MetricTimeWindow,
+  ): Promise<VolumeMetrics[]> =>
+    (
+      await request<{ volumeMetrics: VolumeMetrics[] }>(
+        instancePath(instanceId, `/volume-metrics?${windowQuery(window)}`),
+      )
+    ).volumeMetrics,
 };

@@ -26,6 +26,7 @@ import type {
   InstanceStateAction,
   InstanceSummary,
   PasswordData,
+  VolumeMetrics,
 } from './instances-types';
 
 const NAME_TAG_KEY = 'Name';
@@ -47,6 +48,8 @@ export const instanceQueryKeys = {
     [...instanceQueryKeys.detail(instanceId), 'password-data'] as const,
   metrics: (instanceId: string, range: MetricTimeRangeId) =>
     [...instanceQueryKeys.detail(instanceId), 'metrics', range] as const,
+  volumeMetrics: (instanceId: string, range: MetricTimeRangeId) =>
+    [...instanceQueryKeys.detail(instanceId), 'volume-metrics', range] as const,
   instanceProfiles: [...ec2QueryKeys.area('instances'), 'instance-profiles'] as const,
 };
 
@@ -153,6 +156,25 @@ export function useInstanceMetrics(
     queryFn: async () => {
       const window = metricTimeWindow(range);
       return { window, metrics: await instancesApi.getInstanceMetrics(instanceId, window) };
+    },
+  });
+}
+
+export interface InstanceVolumeMetrics {
+  window: MetricTimeWindow;
+  volumes: VolumeMetrics[];
+}
+
+/** The Storage tab's volume metrics; the window ends at the moment of each fetch. */
+export function useVolumeMetrics(
+  instanceId: string,
+  range: MetricTimeRangeId,
+): UseQueryResult<InstanceVolumeMetrics, ApiError> {
+  return useQuery<InstanceVolumeMetrics, ApiError>({
+    queryKey: instanceQueryKeys.volumeMetrics(instanceId, range),
+    queryFn: async () => {
+      const window = metricTimeWindow(range);
+      return { window, volumes: await instancesApi.getVolumeMetrics(instanceId, window) };
     },
   });
 }

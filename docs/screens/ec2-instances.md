@@ -88,7 +88,7 @@ Disabled without a selection; the instance items need exactly one instance. Filt
 - **Storage:** `Attach volume` (link), `Detach volume`.
 - **Monitor and troubleshoot:** `Manage detailed monitoring`, `Manage CloudWatch alarms` (link to its page), `Get system log`, `Get instance screenshot`.
 
-On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Elastic Disaster Recovery, CPU options, Nitro Enclaves, Connect RDS database, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), ENA express, ENA queues, Replace root volume (the emulator changes nothing, see "Emulator behaviour"), CloudWatch agent, serial port, SSM Fleet Manager.
+On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Elastic Disaster Recovery, CPU options and Nitro Enclaves (can be set at launch only), Connect RDS database, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), Replace root volume (the emulator changes nothing, see "Emulator behaviour"), CloudWatch agent, serial port, SSM Fleet Manager.
 
 Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows "Instance ID" first and ends with a green flash; errors show the emulator's message in a red flash and keep the modal open):
 
@@ -139,7 +139,7 @@ These items act on another area's resource through that area's API, and refresh 
 
 Three expandable sections, each with Info:
 
-- `Instance details`: AMI ID · Monitoring · Platform details · AMI name · Termination protection (`Enabled` / `Disabled`) · Stop protection (`Enabled` / `Disabled`) · Launch time (`<detail date> (<age>)`) · AMI location · Instance reboot migration (`Default (On)` / `Disabled`) · Instance auto-recovery (`Default` / `Disabled`) · Lifecycle (`normal`, `spot`) · Stop-hibernate behavior (`Enabled` / `Disabled`) · AMI Launch index · Key pair assigned at launch · State transition reason · Credit specification (`standard` / `unlimited`, "-" for other types) · State transition message · Usage operation · Kernel ID · RAM disk ID · Owner · Enclaves Support · Boot mode · Current instance boot mode · Allow tags in instance metadata · Use RBN as guest OS hostname · Answer RBN DNS hostname IPv4. Left out: Allowed image.
+- `Instance details`: AMI ID · Monitoring · Platform details · AMI name · Termination protection (`Enabled` / `Disabled`) · Stop protection (`Enabled` / `Disabled`) · Launch time (`<detail date> (<age>)`) · AMI location · Instance reboot migration (`Default (On)` / `Disabled`) · Instance auto-recovery (`Default` / `Disabled`) · Lifecycle (`normal`, `spot`) · Stop-hibernate behavior (`Enabled` / `Disabled`) · AMI Launch index · Key pair assigned at launch · State transition reason · Credit specification (`standard` / `unlimited`, "-" for other types) · State transition message · Usage operation · Kernel ID · RAM disk ID · Owner · Enclaves Support · Boot mode · Current instance boot mode · Allow tags in instance metadata · Use RBN as guest OS hostname · Answer RBN DNS hostname IPv4. Left out: Allowed image (see "Emulator behaviour").
 - `Host and placement group`: Host ID · Affinity · Placement group · Host resource group name · Tenancy · Placement group ID · Virtualization type · Reservation · Partition number · Number of vCPUs.
 - `Capacity reservation`: Capacity Reservation ID (link) · Capacity Reservation setting (`Open`, `None`, or a link to the reservation it names).
 
@@ -169,15 +169,16 @@ Three expandable sections, each with Info:
 - `Networking details` (convention name; the console's block has none): VPC ID · Subnet ID · Availability zone · Availability zone ID.
 - `IP addresses`: Public IPv4 address · Private IPv4 addresses · IPv6 addresses · Secondary private IPv4 addresses.
 - `Hostname and DNS`: Public DNS · Private IP DNS name (IPv4 only) · Public hostname type · Private hostname type · Answer private resource DNS name.
-- `Network Interfaces (<n>)`, filter `Filter network interfaces`. Columns: Interface ID · Device index · Card index · Description · Public IPv4 address · Private IPv4 address · Private IPv4 DNS · IPv6 addresses · Attachment time · Interface owner · Attachment status · VPC ID · Subnet ID · Delete on terminate · Source / destination check · Security groups · Interface type (`Elastic network interface` for `interface`). Interface ID links to the network interface.
+- `Network Interfaces (<n>)`, filter `Filter network interfaces`. Columns: Interface ID · Device index · Card index · Description · Public IPv4 address · Private IPv4 address · Private IPv4 DNS · IPv6 addresses · Attachment time · Interface owner · Attachment status · VPC ID · Subnet ID · Delete on terminate · Source / destination check · Security groups · Interface type (`Elastic network interface` for `interface`) · IPv4 prefixes · IPv6 prefixes · ENA Express · ENA Express UDP · ENA queues (`Default` until a number is set). Interface ID links to the network interface.
 - `Elastic IP addresses (<n>)`, filter `Filter Elastic IP addresses`. Columns: Name · Allocated IPv4 address · Type (`Public IP`) · Address pool · Allocation ID. Empty, verbatim: "No Elastic IP addresses are associated with this instance".
-- Left out: Outpost ID, Carrier IP addresses, the IP based name rows, RBN rows, Primary IPv6 address, IPv4/IPv6 Prefixes, ENA Express and ENA queues columns (no values in the emulator).
+- Left out: Outpost ID, Carrier IP addresses, the IP based name rows, RBN rows and Primary IPv6 address (no values in the emulator).
 
 ### Storage tab
 
 - `Root device details`: Root device name · Root device type (`EBS`) · EBS optimization (`Enabled` / `Disabled`).
 - `Block devices`, filter `Filter block devices`. Columns: Volume ID (link to the volume) · Device name · Volume size (GiB) · Volume State · Attachment status · Attachment time · Encrypted (`Yes` / `No`) · KMS key ID · Delete on termination (`Yes` / `No`). From the instance's mappings joined with DescribeVolumes.
-- Left out: EBS card index, Volume monitoring (no metrics), Recent root volume replacement tasks (the emulator does not replace the volume).
+- `Volume monitoring (<n>)` for an instance with volumes: the time range control (1h default), `Refresh volume metrics` and the graphs `Read throughput (KiB/s)` (captured), `Write throughput (KiB/s)`, `Read operations (Ops/s)` and `Write operations (Ops/s)` (convention), each with one line per volume. Left out of it: `Stalled I/O Check`, `Average read latency (ms/op)` and `Average write latency (ms/op)`, which the emulator has no metrics for, and `Alarm recommendations`, `Investigate with AI`, `Explore related` and the `Custom` range.
+- Left out: EBS card index, Recent root volume replacement tasks (the emulator does not replace the volume).
 
 ### Tags tab
 
@@ -227,6 +228,8 @@ Laid out like Create snapshot. The page file is `images/CreateImagePage.tsx`; it
 - **ModifyInstanceAttribute:** instance type and user data only while stopped (`IncorrectInstanceState`); termination protection, shutdown behaviour, source/destination check and security groups work in any state and show on the next read. Stop protection is enforced too: StopInstances answers `OperationNotPermitted`.
 - **Credit specification:** t3 starts `unlimited`. DescribeInstanceCreditSpecifications answers `standard` for types without CPU credits too, so the API reads it for t2, t3, t3a and t4g only and answers null for the others.
 - **Maintenance options** (auto-recovery, reboot migration) change one at a time, in any state.
+- **Network interfaces:** DescribeInstances leaves out the prefixes and the ENA settings, so the detail endpoint reads them with DescribeNetworkInterfaces.
+- **Allowed image:** DescribeInstanceImageMetadata and DescribeImages answer `ImageAllowed: true` for every AMI, also when no criterion of the Allowed AMIs setting matches.
 - **Placement** changes only while stopped (`InvalidInstanceState` or `IncorrectInstanceState`). An empty group name takes the instance out of its placement group. Tenancy goes between `default` and `dedicated`; both can change to `host`, but from `host` there is no way back. The emulator accepts a host of another type, in another zone or without room, so the dialog lists only hosts that fit.
 - **Hostname options:** the hostname type changes only while stopped; the two DNS record settings change in any state.
 - **Bandwidth weighting** changes only while stopped, and is accepted for types that AWS refuses, such as t3.
@@ -235,7 +238,7 @@ Laid out like Create snapshot. The page file is `images/CreateImagePage.tsx`; it
 - **Metadata options and monitoring** change through `pending` / `disabling` states for about 500 ms.
 - **IAM instance profiles:** associate, replace and disassociate work. The profile name is not validated; a second association answers `IncorrectState`.
 - **Console output** is generated kernel and cloud-init text (3-4 KB, base64), Windows instances included. **Screenshots** are a JPEG of about 65 KB.
-- **AWS/EC2 metrics (release 1.0.1111, probed 2026-12-08):** 13 metrics by `InstanceId` (also by `ImageId` and `InstanceType`), every value 0, units Percent, Bytes or Count. With basic monitoring there is one datapoint at launch, stamped at the start of its 5-minute period; with detailed monitoring (MonitorInstances) one per minute; the status check metrics come every minute while the instance runs. Nothing is published after stop. No CPU credit metrics. AWS/EBS has VolumeReadBytes, VolumeReadOps, VolumeWriteBytes and VolumeWriteOps.
+- **AWS/EC2 metrics (release 1.0.1111, probed 2026-12-08):** 13 metrics by `InstanceId` (also by `ImageId` and `InstanceType`), every value 0, units Percent, Bytes or Count. With basic monitoring there is one datapoint at launch, stamped at the start of its 5-minute period; with detailed monitoring (MonitorInstances) one per minute; the status check metrics come every minute while the instance runs. Nothing is published after stop. No CPU credit metrics. AWS/EBS has VolumeReadBytes, VolumeReadOps, VolumeWriteBytes and VolumeWriteOps by `VolumeId`, one datapoint per minute from 2 to 3 minutes after the launch, with basic monitoring too. An idle volume reports 0.
 - **CreateImage** works from running and stopped instances; `NoReboot: false` causes no visible reboot. Details in [ec2-ebs-images.md](ec2-ebs-images.md).
 - **Stopped instances keep their public IP** (AWS releases it).
 - **RunInstances answers before the root volume exists:** the response's block device mappings are empty; the volume shows on the next DescribeInstances.
@@ -258,3 +261,4 @@ Laid out like Create snapshot. The page file is `images/CreateImagePage.tsx`; it
 | `GET /:instanceId/password-data`                                                                                                                                                         | `{ passwordData }`: the encrypted password as EC2 answers it, empty when there is none              |
 | `GET /:instanceId/console-output`, `/screenshot`, `/security-group-rules`, `/block-devices`                                                                                              | `{ consoleOutput }`, `{ screenshot }`, `{ securityGroupRules }`, `{ blockDevices }`                 |
 | `GET /:instanceId/metrics?startTime&endTime&period`                                                                                                                                      | `{ metrics }`: the 13 AWS/EC2 series (CloudWatch GetMetricData)                                     |
+| `GET /:instanceId/volume-metrics?startTime&endTime&period`                                                                                                                               | `{ volumeMetrics }`: per volume the 4 AWS/EBS series, as KiB and operations per second              |

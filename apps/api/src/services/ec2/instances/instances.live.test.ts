@@ -276,6 +276,37 @@ describeLive('EC2 instances against the emulator', () => {
     });
   });
 
+  it('should answer the ENA settings of the network interface', async () => {
+    const networkInterfaceId = (await getDetail()).networkInterfaces[0]?.networkInterfaceId ?? '';
+    const response = await app.request(`/api/ec2/network-interfaces/${networkInterfaceId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enaExpress: { enabled: true, udpEnabled: true } }),
+    });
+
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect((await getDetail()).networkInterfaces).toEqual([
+      expect.objectContaining({ networkInterfaceId, enaExpress: true, enaExpressUdp: true }),
+    ]);
+  });
+
+  it('should answer the four metrics of the root volume', async () => {
+    const end = Date.now();
+    const start = end - 3_600_000;
+    const { volumeMetrics } = await getJson<{
+      volumeMetrics: Array<{ volumeId: string; metrics: Array<{ id: string }> }>;
+    }>(`/${instanceId}/volume-metrics?startTime=${start}&endTime=${end}&period=60`);
+
+    expect(volumeMetrics).toHaveLength(1);
+    expect(volumeMetrics[0]?.volumeId).toBe(await waitForRootVolume());
+    expect(volumeMetrics[0]?.metrics.map((metric) => metric.id)).toEqual([
+      'readThroughput',
+      'writeThroughput',
+      'readOperations',
+      'writeOperations',
+    ]);
+  });
+
   it('should associate, replace and remove an IAM instance profile', async () => {
     const { instanceProfiles } = await getJson<{
       instanceProfiles: Array<{ arn: string }>;

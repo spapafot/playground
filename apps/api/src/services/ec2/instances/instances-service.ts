@@ -6,6 +6,7 @@ import {
   DescribeIamInstanceProfileAssociationsCommand,
   DescribeImagesCommand,
   DescribeInstanceAttributeCommand,
+  DescribeNetworkInterfacesCommand,
   DetachVolumeCommand,
   DisassociateIamInstanceProfileCommand,
   type EC2Client,
@@ -16,6 +17,7 @@ import {
   type Instance,
   type InstanceNetworkInterface,
   type InstanceStatus,
+  type NetworkInterface,
   ModifyInstanceAttributeCommand,
   ModifyInstanceMetadataOptionsCommand,
   MonitorInstancesCommand,
@@ -130,6 +132,12 @@ export interface InstanceNetworkInterfaceSummary {
   sourceDestCheck: boolean | null;
   securityGroups: InstanceSecurityGroup[];
   interfaceType: string | null;
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** Null when the instance type decides. */
+  enaQueueCount: number | null;
 }
 
 export interface InstanceElasticIp {
@@ -349,9 +357,12 @@ export function toInstanceSummary(
   };
 }
 
+/** DescribeInstances leaves out the prefixes and ENA settings that `settings` has. */
 export function toInstanceNetworkInterface(
   networkInterface: InstanceNetworkInterface,
+  settings: NetworkInterface | undefined,
 ): InstanceNetworkInterfaceSummary {
+  const enaSrd = settings?.Attachment?.EnaSrdSpecification;
   return {
     networkInterfaceId: networkInterface.NetworkInterfaceId ?? '',
     deviceIndex: networkInterface.Attachment?.DeviceIndex ?? null,
@@ -373,6 +384,11 @@ export function toInstanceNetworkInterface(
     sourceDestCheck: networkInterface.SourceDestCheck ?? null,
     securityGroups: (networkInterface.Groups ?? []).map(toInstanceSecurityGroup),
     interfaceType: emptyToNull(networkInterface.InterfaceType),
+    ipv4Prefixes: (settings?.Ipv4Prefixes ?? []).flatMap((prefix) => prefix.Ipv4Prefix ?? []),
+    ipv6Prefixes: (settings?.Ipv6Prefixes ?? []).flatMap((prefix) => prefix.Ipv6Prefix ?? []),
+    enaExpress: enaSrd?.EnaSrdEnabled ?? false,
+    enaExpressUdp: enaSrd?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? false,
+    enaQueueCount: settings?.Attachment?.EnaQueueCount ?? null,
   };
 }
 
@@ -410,6 +426,8 @@ function vcpusOf(instance: Instance): number | null {
 export interface InstanceDetailExtras {
   status?: InstanceStatus;
   addresses: readonly Address[];
+  /** The attached interfaces as DescribeNetworkInterfaces answers them. */
+  interfaces: readonly NetworkInterface[];
   terminationProtection: boolean;
   stopProtection: boolean;
   shutdownBehavior: string | null;
@@ -482,7 +500,14 @@ export function toInstanceDetail(
     autoScalingGroupName:
       instance.Tags?.find((tag) => tag.Key === AUTO_SCALING_GROUP_TAG)?.Value ?? null,
     sourceDestCheck: instance.SourceDestCheck ?? null,
-    networkInterfaces: (instance.NetworkInterfaces ?? []).map(toInstanceNetworkInterface),
+    networkInterfaces: (instance.NetworkInterfaces ?? []).map((networkInterface) =>
+      toInstanceNetworkInterface(
+        networkInterface,
+        extras.interfaces.find(
+          (item) => item.NetworkInterfaceId === networkInterface.NetworkInterfaceId,
+        ),
+      ),
+    ),
     elasticIps,
     terminationProtection: extras.terminationProtection,
     stopProtection: extras.stopProtection,
@@ -677,22 +702,42 @@ export function createInstancesService(
       );
   }
 
+  async function describeInterfaces(instanceId: string): Promise<NetworkInterface[]> {
+    const { NetworkInterfaces = [] } = await getClient().send(
+      new DescribeNetworkInterfacesCommand({
+        Filters: idFilter('attachment.instance-id', [instanceId]),
+      }),
+    );
+    return NetworkInterfaces;
+  }
+
   async function getInstance(instanceId: string): Promise<InstanceDetail> {
     const { instance, reservation } = await findInstance(instanceId);
-    const [statuses, addresses, termination, stop, shutdown, cpuCredits, image, iamRoleName] =
-      await Promise.all([
-        describeStatuses([instanceId]),
-        describeAddresses(idFilter('instance-id', [instanceId])),
-        describeAttribute(instanceId, 'disableApiTermination'),
-        describeAttribute(instanceId, 'disableApiStop'),
-        describeAttribute(instanceId, 'instanceInitiatedShutdownBehavior'),
-        describeCpuCredits(getClient(), instanceId, instance.InstanceType),
-        findImage(instance.ImageId),
-        findRoleName(instance.IamInstanceProfile?.Arn),
-      ]);
+    const [
+      statuses,
+      addresses,
+      interfaces,
+      termination,
+      stop,
+      shutdown,
+      cpuCredits,
+      image,
+      iamRoleName,
+    ] = await Promise.all([
+      describeStatuses([instanceId]),
+      describeAddresses(idFilter('instance-id', [instanceId])),
+      describeInterfaces(instanceId),
+      describeAttribute(instanceId, 'disableApiTermination'),
+      describeAttribute(instanceId, 'disableApiStop'),
+      describeAttribute(instanceId, 'instanceInitiatedShutdownBehavior'),
+      describeCpuCredits(getClient(), instanceId, instance.InstanceType),
+      findImage(instance.ImageId),
+      findRoleName(instance.IamInstanceProfile?.Arn),
+    ]);
     return toInstanceDetail(instance, reservation, {
       status: statuses.find((status) => status.InstanceId === instanceId),
       addresses,
+      interfaces,
       terminationProtection: termination.DisableApiTermination?.Value ?? false,
       stopProtection: stop.DisableApiStop?.Value ?? false,
       shutdownBehavior: shutdown.InstanceInitiatedShutdownBehavior?.Value ?? null,
