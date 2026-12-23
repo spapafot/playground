@@ -186,5 +186,17 @@ export const transitGatewayRouteTablePaths = resourcePaths(
   'transit-gateway-route-tables',
   'transitGatewayRouteTableId',
 );
+export const trafficMirrorSessionPaths = resourcePaths(
+  'traffic-mirror-sessions',
+  'trafficMirrorSessionId',
+);
+export const trafficMirrorTargetPaths = resourcePaths(
+  'traffic-mirror-targets',
+  'trafficMirrorTargetId',
+);
+export const trafficMirrorFilterPaths = resourcePaths(
+  'traffic-mirror-filters',
+  'trafficMirrorFilterId',
+);
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');
 export const endpointServicePaths = resourcePaths('endpoint-services', 'serviceId');

@@ -27,6 +27,9 @@ export const VPC_QUERY_AREAS = [
   'transit-gateways',
   'transit-gateway-attachments',
   'transit-gateway-route-tables',
+  'traffic-mirror-sessions',
+  'traffic-mirror-targets',
+  'traffic-mirror-filters',
   'flow-logs',
 ] as const;
 export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];

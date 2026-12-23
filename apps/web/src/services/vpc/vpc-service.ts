@@ -18,6 +18,9 @@ import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
 import { routeServersRoutes } from './route-servers/route-servers-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
+import { trafficMirrorFiltersRoutes } from './traffic-mirror-filters/filters-routes';
+import { trafficMirrorSessionsRoutes } from './traffic-mirror-sessions/sessions-routes';
+import { trafficMirrorTargetsRoutes } from './traffic-mirror-targets/targets-routes';
 import { transitGatewayAttachmentsRoutes } from './transit-gateway-attachments/attachments-routes';
 import { transitGatewayRouteTablesRoutes } from './transit-gateway-route-tables/route-tables-routes';
 import { transitGatewaysRoutes } from './transit-gateways/transit-gateways-routes';
@@ -35,6 +38,9 @@ import {
   peeringConnectionPaths,
   prefixListPaths,
   routeServerPaths,
+  trafficMirrorFilterPaths,
+  trafficMirrorSessionPaths,
+  trafficMirrorTargetPaths,
   transitGatewayAttachmentPaths,
   transitGatewayPaths,
   transitGatewayRouteTablePaths,
@@ -119,6 +125,16 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       },
     ],
   },
+  {
+    type: 'section',
+    text: 'Traffic Mirroring',
+    defaultExpanded: true,
+    items: [
+      { type: 'link', text: 'Mirror sessions', href: trafficMirrorSessionPaths.list },
+      { type: 'link', text: 'Mirror targets', href: trafficMirrorTargetPaths.list },
+      { type: 'link', text: 'Mirror filters', href: trafficMirrorFilterPaths.list },
+    ],
+  },
 ];
 
 export const vpcService: ServiceDefinition = {
@@ -159,6 +175,9 @@ export const vpcService: ServiceDefinition = {
     ...transitGatewaysRoutes,
     ...transitGatewayAttachmentsRoutes,
     ...transitGatewayRouteTablesRoutes,
+    ...trafficMirrorSessionsRoutes,
+    ...trafficMirrorTargetsRoutes,
+    ...trafficMirrorFiltersRoutes,
     ...flowLogsRoutes,
   ],
 };

@@ -1,29 +1,28 @@
 import { RULE_TYPES } from '../../ec2/security-groups/security-group-rules';
 import { parseIpv4Cidr } from '../components/cidr';
 import { parseIpv6Cidr } from '../components/ipv6-cidr';
+import {
+  formatProtocolNumber,
+  ICMP,
+  ICMPV6,
+  isEveryPort,
+  parsePortRange,
+  parseWholeNumber,
+  PORT_RANGE_ERROR,
+  TCP,
+  UDP,
+} from '../components/rule-values';
 import type { NetworkAclRule } from './network-acls-api';
 
 /** The highest number a rule can have; the final deny rule comes after it and shows "*". */
 const MAX_RULE_NUMBER = 32_766;
 const RULE_NUMBER_STEP = 100;
-const MAX_PORT = 65_535;
 const MAX_PROTOCOL_NUMBER = 255;
 const MIN_ICMP_VALUE = -1;
 const MAX_ICMP_VALUE = 255;
 const ALL_PROTOCOLS = '-1';
-const TCP = '6';
-const UDP = '17';
-const ICMP = '1';
-const ICMPV6 = '58';
 const ALL_LABEL = 'All';
 const FINAL_RULE_LABEL = '*';
-
-const PROTOCOL_NAMES: Readonly<Record<string, string>> = {
-  [TCP]: 'TCP',
-  [UDP]: 'UDP',
-  [ICMP]: 'ICMP',
-  [ICMPV6]: 'IPv6 ICMP',
-};
 
 export interface NetworkAclRuleType {
   id: string;
@@ -128,15 +127,13 @@ export function formatRuleType(rule: NetworkAclRule): string {
 
 /** "TCP (6)", "All", or the bare number of a protocol without a name here. */
 export function formatRuleProtocol(protocol: string): string {
-  if (protocol === ALL_PROTOCOLS) return ALL_LABEL;
-  const name = PROTOCOL_NAMES[protocol];
-  return name ? `${name} (${protocol})` : protocol;
+  return protocol === ALL_PROTOCOLS ? ALL_LABEL : formatProtocolNumber(protocol);
 }
 
 /** "80", "1024 - 65535", an ICMP type and code such as "8 / 0", or "All". */
 export function formatRulePorts({ portRange, icmp }: NetworkAclRule): string {
   if (icmp) return icmp.type === MIN_ICMP_VALUE ? ALL_LABEL : `${icmp.type} / ${icmp.code}`;
-  if (!portRange || (portRange.from === 0 && portRange.to === MAX_PORT)) return ALL_LABEL;
+  if (!portRange || isEveryPort(portRange)) return ALL_LABEL;
   if (portRange.from === portRange.to) return String(portRange.from);
   return `${portRange.from} - ${portRange.to}`;
 }
@@ -208,20 +205,6 @@ export function newDraft(drafts: readonly NetworkAclRuleDraft[]): NetworkAclRule
   };
 }
 
-function parseWholeNumber(text: string, minimum: number, maximum: number): number | null {
-  if (!/^-?\d+$/.test(text.trim())) return null;
-  const value = Number(text);
-  return value >= minimum && value <= maximum ? value : null;
-}
-
-function parsePortRange(text: string): NetworkAclRule['portRange'] {
-  const [fromText = '', toText = fromText, ...rest] = text.split('-');
-  const from = parseWholeNumber(fromText, 0, MAX_PORT);
-  const to = parseWholeNumber(toText, 0, MAX_PORT);
-  if (rest.length > 0 || from === null || to === null || from > to) return null;
-  return { from, to };
-}
-
 function parseIcmp(text: string): NetworkAclRule['icmp'] {
   const [typeText = '', codeText = '', ...rest] = text.split('/');
   const type = parseWholeNumber(typeText, MIN_ICMP_VALUE, MAX_ICMP_VALUE);
@@ -231,7 +214,7 @@ function parseIcmp(text: string): NetworkAclRule['icmp'] {
 
 function portsError({ ports }: NetworkAclRuleType, text: string): string | undefined {
   if (ports === 'range' && !parsePortRange(text)) {
-    return `Enter a port from 0 to ${MAX_PORT} or a range such as 1024-${MAX_PORT}.`;
+    return PORT_RANGE_ERROR;
   }
   if (ports === 'icmp' && !parseIcmp(text)) {
     return 'Enter an ICMP type and code from -1 to 255, such as 8/0.';

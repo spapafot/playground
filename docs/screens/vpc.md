@@ -1,6 +1,6 @@
 # Amazon VPC screen specs
 
-Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints, `vpc-endpoint-services.md` endpoint services, `vpc-route-servers.md` route servers, `vpc-vpn.md` the VPN pages, `vpc-transit-gateways.md` transit gateways.
+Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints, `vpc-endpoint-services.md` endpoint services, `vpc-route-servers.md` route servers, `vpc-vpn.md` the VPN pages, `vpc-transit-gateways.md` transit gateways, `vpc-traffic-mirroring.md` Traffic Mirroring.
 
 ## Captures
 
@@ -162,6 +162,16 @@ Static segments are registered before the ID parameters.
 | `/vpc/transit-gateway-route-tables`                                   | Transit gateway route tables                                                                                                  |
 | `/vpc/transit-gateway-route-tables/create`                            | Create transit gateway route table, `?transitGatewayId=` preselects                                                           |
 | `/vpc/transit-gateway-route-tables/:transitGatewayRouteTableId`       | Transit gateway route table details                                                                                           |
+| `/vpc/traffic-mirror-sessions`                                        | Traffic mirror sessions (`vpc-traffic-mirroring.md`)                                                                          |
+| `/vpc/traffic-mirror-sessions/create`                                 | Create traffic mirror session                                                                                                 |
+| `/vpc/traffic-mirror-sessions/:trafficMirrorSessionId`                | Traffic mirror session details                                                                                                |
+| `/vpc/traffic-mirror-sessions/:trafficMirrorSessionId/modify`         | Modify session                                                                                                                |
+| `/vpc/traffic-mirror-targets`                                         | Traffic mirror targets                                                                                                        |
+| `/vpc/traffic-mirror-targets/create`                                  | Create traffic mirror target                                                                                                  |
+| `/vpc/traffic-mirror-targets/:trafficMirrorTargetId`                  | Traffic mirror target details                                                                                                 |
+| `/vpc/traffic-mirror-filters`                                         | Traffic mirror filters                                                                                                        |
+| `/vpc/traffic-mirror-filters/create`                                  | Create traffic mirror filter                                                                                                  |
+| `/vpc/traffic-mirror-filters/:trafficMirrorFilterId`                  | Traffic mirror filter details; `?tab=` `inbound-rules` (default), `outbound-rules`, `tags`                                    |
 
 ## VPC dashboard (01)
 

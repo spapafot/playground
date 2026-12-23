@@ -21,6 +21,8 @@ interface EntriesTableProps<Entry> {
   query: ResourceQuery<Entry>;
   columns: TableProps.ColumnDefinition<Entry>[];
   getKey: (entry: Entry) => string;
+  /** Names the row for screen readers when its key does not show in the table. */
+  getName?: (entry: Entry) => string;
   getTexts: (entry: Entry) => ReadonlyArray<string | null | undefined>;
   emptyDescription: string;
   actions: ReadonlyArray<ResourceAction<Entry>>;
@@ -33,6 +35,7 @@ export function EntriesTable<Entry>({
   query,
   columns,
   getKey,
+  getName = getKey,
   getTexts,
   emptyDescription,
   actions,
@@ -58,7 +61,7 @@ export function EntriesTable<Entry>({
         query={query}
         columnDefinitions={columns}
         getKey={getKey}
-        getName={getKey}
+        getName={getName}
         getSearchTexts={(entry) =>
           getTexts(entry).filter((text) => text !== null && text !== undefined)
         }
