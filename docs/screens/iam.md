@@ -183,6 +183,8 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - h2 "Step 2: Add permissions" with "Edit" (aria "Edit permissions"). With nothing selected: bold centred "No permissions added". With policies (convention): table "Permissions policy summary", columns Policy name | Type | Attached as ("Permissions policy").
 - h2 "Step 3: Add tags", then container h3 "Add tags" + Info, description "Tags are key-value pairs that you can add to AWS resources to help identify, organize, or search for resources." Tag editor with no rows: "No tags associated with the resource.", normal button "Add new tag", hint "You can add up to 50 more tags." Row fields (convention): "Key", "Value - optional", "Remove".
 - On success (convention): go to the Roles list with a green flash "Role `<role name>` created."
+- A role whose trust policy names `ec2.amazonaws.com` also gets an instance profile with the name and path of the role, as the console does for the EC2 use case. When a profile with that name exists already, the create fails with IAM's message under Role name and the new role is deleted again.
+- `?service=<use case>` opens the wizard with that service chosen (convention). EC2's "Create new IAM profile" uses `?service=ec2`.
 
 ## Role details
 
@@ -195,6 +197,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 | ARN                      | `arn:aws:iam::<account id>:role/<role name>`, copy icon before the text (aria "Copy ARN")                     |
 | Last activity            | green success icon + "3 months ago" as a popover trigger (dotted underline); "-" when never used (convention) |
 | Maximum session duration | "1 hour"                                                                                                      |
+| Instance profile ARN     | (convention) one pair per instance profile that holds the role; left out without one                          |
 
 - Edit role summary (built without a capture): a dialog "Edit role summary" with "Description" (textarea, "Add a short explanation for this role.", "Maximum 1000 characters."; empty clears it) and "Maximum session duration" (Select "1 hour", "2 hours", "4 hours", "8 hours", "12 hours", "Custom duration"; custom asks for "Duration in seconds", "From 3600 to 43200 seconds (1 to 12 hours)."). Primary "Save changes", flash "Role `<role name>` updated.".
 - Tabs in order: "Permissions", "Trust relationships", "Tags (2)" (counter), "Last Accessed", "Revoke sessions".
@@ -259,6 +262,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Opened by "Delete" on the role page (and on the Roles list with one role selected, convention). Modal, close "X" (aria "Close modal").
 - Header: "Delete `<role name>`?"
 - Body, verbatim, the role name in bold: "Delete **`<role name>`** permanently? This will also delete all its inline policies and any attached instance profiles."
+- Of the instance profiles, only the one with the role's own name is deleted, as in the console. The role is taken out of the others, which stay.
 - Bordered table: Role name | Last activity, one row: `<role name>` | "96 days ago" (relative, in days; "-" when never used, convention).
 - Small grey note: "Note: Recent activity usually appears within 4 hours. Data is stored for a maximum of 365 days, depending when your region began supporting this feature." + "Learn more" (external).
 - "This action cannot be undone."

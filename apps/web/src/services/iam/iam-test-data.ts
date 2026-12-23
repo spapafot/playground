@@ -89,6 +89,7 @@ export function createRoleDetail(
     trustPolicy: LAMBDA_TRUST_POLICY,
     tags: {},
     permissionsBoundaryArn: null,
+    instanceProfileArns: [],
     ...overrides,
   };
 }

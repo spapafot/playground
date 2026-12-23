@@ -25,6 +25,8 @@ export interface RoleDetail extends RoleSummary {
   tags: Record<string, string>;
   /** The managed policy that sets the role's maximum permissions, or null. */
   permissionsBoundaryArn: string | null;
+  /** The instance profiles that give the role to EC2 instances. */
+  instanceProfileArns: string[];
 }
 
 export interface PolicySummary {

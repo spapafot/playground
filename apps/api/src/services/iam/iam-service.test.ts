@@ -23,6 +23,9 @@ import {
   PutRolePolicyCommand,
   ListGroupPoliciesCommand,
   ListGroupsForUserCommand,
+  AddRoleToInstanceProfileCommand,
+  CreateInstanceProfileCommand,
+  DeleteInstanceProfileCommand,
   ListInstanceProfilesForRoleCommand,
   ListPoliciesCommand,
   ListPolicyVersionsCommand,
@@ -190,6 +193,115 @@ describe('createRole', () => {
     expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
       RoleName: ROLE_NAME,
     });
+  });
+});
+
+describe('createRole for EC2', () => {
+  const EC2_TRUST_POLICY = JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      { Effect: 'Allow', Principal: { Service: ['ec2.amazonaws.com'] }, Action: 'sts:AssumeRole' },
+    ],
+  });
+  const PROFILE = {
+    InstanceProfileName: ROLE_NAME,
+    InstanceProfileId: 'AIPA1',
+    Arn: `arn:aws:iam::000000000000:instance-profile/${ROLE_NAME}`,
+    Path: '/',
+    CreateDate: CREATED,
+    Roles: [],
+  };
+
+  beforeEach(() => {
+    iamMock.on(CreateRoleCommand).resolves({ Role: CREATED_ROLE });
+    iamMock.on(CreateInstanceProfileCommand).resolves({ InstanceProfile: PROFILE });
+    iamMock.on(AddRoleToInstanceProfileCommand).resolves({});
+    iamMock.on(ListAttachedRolePoliciesCommand).resolves({ AttachedPolicies: [] });
+    iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
+    iamMock.on(ListInstanceProfilesForRoleCommand).resolves({ InstanceProfiles: [] });
+    iamMock.on(DeleteInstanceProfileCommand).resolves({});
+    iamMock.on(DeleteRoleCommand).resolves({});
+  });
+
+  it('should give the role an instance profile with its name', async () => {
+    // Act
+    const role = await service.createRole({
+      roleName: ROLE_NAME,
+      trustPolicy: EC2_TRUST_POLICY,
+      path: '/apps/',
+    });
+
+    // Assert
+    expect(role.instanceProfileArns).toEqual([PROFILE.Arn]);
+    expect(iamMock.commandCalls(CreateInstanceProfileCommand)[0]?.args[0].input).toEqual({
+      InstanceProfileName: ROLE_NAME,
+      Path: '/apps/',
+    });
+    expect(iamMock.commandCalls(AddRoleToInstanceProfileCommand)[0]?.args[0].input).toEqual({
+      InstanceProfileName: ROLE_NAME,
+      RoleName: ROLE_NAME,
+    });
+  });
+
+  it('should make no instance profile for another service', async () => {
+    // Act
+    const role = await service.createRole({
+      roleName: ROLE_NAME,
+      trustPolicy: EC2_TRUST_POLICY.replace('ec2.', 'lambda.'),
+    });
+
+    // Assert
+    expect(role.instanceProfileArns).toEqual([]);
+    expect(iamMock.commandCalls(CreateInstanceProfileCommand)).toHaveLength(0);
+  });
+
+  it('should delete the role and keep the profile that has its name already', async () => {
+    // Arrange
+    iamMock
+      .on(CreateInstanceProfileCommand)
+      .rejects(new Error('Instance Profile lambda-role already exists.'));
+
+    // Act
+    const creation = service.createRole({ roleName: ROLE_NAME, trustPolicy: EC2_TRUST_POLICY });
+
+    // Assert
+    await expect(creation).rejects.toThrow('already exists');
+    expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteInstanceProfileCommand)).toHaveLength(0);
+  });
+
+  it('should delete the role and the new profile when the profile cannot take the role', async () => {
+    // Arrange
+    iamMock.on(AddRoleToInstanceProfileCommand).rejects(new Error('Limit exceeded.'));
+
+    // Act
+    const creation = service.createRole({ roleName: ROLE_NAME, trustPolicy: EC2_TRUST_POLICY });
+
+    // Assert
+    await expect(creation).rejects.toThrow('Limit exceeded.');
+    expect(iamMock.commandCalls(DeleteInstanceProfileCommand)[0]?.args[0].input).toEqual({
+      InstanceProfileName: ROLE_NAME,
+    });
+    expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
+  });
+
+  it('should delete only the profile with the name of the deleted role', async () => {
+    // Arrange
+    iamMock.on(RemoveRoleFromInstanceProfileCommand).resolves({});
+    iamMock.on(ListInstanceProfilesForRoleCommand).resolves({
+      InstanceProfiles: [PROFILE, { ...PROFILE, InstanceProfileName: 'shared' }],
+    });
+
+    // Act
+    await service.deleteRole(ROLE_NAME);
+
+    // Assert
+    expect(iamMock.commandCalls(RemoveRoleFromInstanceProfileCommand)).toHaveLength(2);
+    expect(
+      iamMock
+        .commandCalls(DeleteInstanceProfileCommand)
+        .map((call) => call.args[0].input.InstanceProfileName),
+    ).toEqual([ROLE_NAME]);
   });
 });
 

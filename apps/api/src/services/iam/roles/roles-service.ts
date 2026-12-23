@@ -1,8 +1,12 @@
 import {
+  AddRoleToInstanceProfileCommand,
+  CreateInstanceProfileCommand,
   CreateRoleCommand,
+  DeleteInstanceProfileCommand,
   DeleteRoleCommand,
   GetRoleCommand,
   type IAMClient,
+  type InstanceProfile,
   paginateListInstanceProfilesForRole,
   paginateListRoles,
   RemoveRoleFromInstanceProfileCommand,
@@ -11,7 +15,9 @@ import {
   UpdateAssumeRolePolicyCommand,
   UpdateRoleCommand,
   PutRolePolicyCommand,
+  type Role,
 } from '@aws-sdk/client-iam';
+import { readServicePrincipals } from '../../shared/service-role.js';
 import type { PermissionsService } from '../permissions/permissions-service.js';
 import { expectEntity, hasTags } from '../iam-common.js';
 import {
@@ -37,6 +43,8 @@ export interface CreateRoleInput {
   inlinePolicy?: { policyName: string; document: string };
 }
 
+const EC2_SERVICE_PRINCIPAL = 'ec2.amazonaws.com';
+
 /** The inline policy name the console uses to revoke a role's sessions. */
 export const REVOKE_SESSIONS_POLICY_NAME = 'AWSRevokeOlderSessions';
 
@@ -52,6 +60,11 @@ export function revokeSessionsPolicy(issuedBefore: Date) {
       },
     ],
   };
+}
+
+/** Reads the policy as the form sends it; IAM's own answers are URL-encoded. */
+function trustsEc2(trustPolicy: string): boolean {
+  return readServicePrincipals(encodeURIComponent(trustPolicy)).includes(EC2_SERVICE_PRINCIPAL);
 }
 
 export interface UpdateRoleInput {
@@ -76,14 +89,54 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
     return (await listRoles()).length;
   }
 
-  async function getRole(roleName: string): Promise<RoleDetail> {
+  async function describeRole(roleName: string): Promise<Role> {
     const response = await getClient().send(new GetRoleCommand({ RoleName: roleName }));
-    return toRoleDetail(expectEntity(response.Role, 'Role'));
+    return expectEntity(response.Role, 'Role');
+  }
+
+  function listInstanceProfiles(roleName: string): Promise<InstanceProfile[]> {
+    return collect(
+      paginateListInstanceProfilesForRole({ client: getClient() }, { RoleName: roleName }),
+      (page) => page.InstanceProfiles,
+    );
+  }
+
+  async function getRole(roleName: string): Promise<RoleDetail> {
+    const [role, instanceProfiles] = await Promise.all([
+      describeRole(roleName),
+      listInstanceProfiles(roleName),
+    ]);
+    return toRoleDetail(role, instanceProfiles);
   }
 
   /**
-   * Creates the role, then attaches and embeds its policies. If one of those fails the role is
-   * deleted again, so a failed create leaves nothing behind.
+   * An instance takes a role only through an instance profile, so the console makes one with the
+   * name of the role. A profile that cannot take the role is deleted again.
+   */
+  async function createInstanceProfile(
+    roleName: string,
+    path: string | undefined,
+  ): Promise<InstanceProfile> {
+    const response = await getClient().send(
+      new CreateInstanceProfileCommand({ InstanceProfileName: roleName, Path: path }),
+    );
+    try {
+      await getClient().send(
+        new AddRoleToInstanceProfileCommand({ InstanceProfileName: roleName, RoleName: roleName }),
+      );
+    } catch (error) {
+      await getClient()
+        .send(new DeleteInstanceProfileCommand({ InstanceProfileName: roleName }))
+        .catch(() => undefined);
+      throw error;
+    }
+    return expectEntity(response.InstanceProfile, 'Instance profile');
+  }
+
+  /**
+   * Creates the role, then attaches and embeds its policies and, for a role EC2 can assume, its
+   * instance profile. If one of those fails the role is deleted again, so a failed create leaves
+   * nothing behind.
    */
   async function createRole(input: CreateRoleInput): Promise<RoleDetail> {
     const response = await getClient().send(
@@ -97,6 +150,7 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
         Tags: hasTags(input.tags) ? toTagList(input.tags) : undefined,
       }),
     );
+    const instanceProfiles: InstanceProfile[] = [];
     try {
       await attachPolicies('role', input.roleName, input.policyArns ?? []);
       if (input.inlinePolicy) {
@@ -108,11 +162,14 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
           }),
         );
       }
+      if (trustsEc2(input.trustPolicy)) {
+        instanceProfiles.push(await createInstanceProfile(input.roleName, input.path || undefined));
+      }
     } catch (error) {
       await deleteRole(input.roleName).catch(() => undefined);
       throw error;
     }
-    return toRoleDetail(expectEntity(response.Role, 'Role'));
+    return toRoleDetail(expectEntity(response.Role, 'Role'), instanceProfiles);
   }
 
   async function updateRole(roleName: string, input: UpdateRoleInput): Promise<void> {
@@ -132,7 +189,10 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
   }
 
   async function setRoleTags(roleName: string, tags: Record<string, string>): Promise<void> {
-    const { removedKeys, changedTags } = diffTags((await getRole(roleName)).tags, tags);
+    const { removedKeys, changedTags } = diffTags(
+      toRoleDetail(await describeRole(roleName)).tags,
+      tags,
+    );
     if (removedKeys.length > 0) {
       await getClient().send(new UntagRoleCommand({ RoleName: roleName, TagKeys: removedKeys }));
     }
@@ -157,20 +217,22 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
     );
   }
 
-  /** Like the console: the role's policies and instance profiles go with it. */
+  /**
+   * Like the console: the role leaves its instance profiles, and the profile with the role's own
+   * name, which was made for it, is deleted. Other profiles stay.
+   */
   async function deleteRole(roleName: string): Promise<void> {
     await removeAllPolicies('role', roleName);
-    const instanceProfiles = await collect(
-      paginateListInstanceProfilesForRole({ client: getClient() }, { RoleName: roleName }),
-      (page) => page.InstanceProfiles,
-    );
-    for (const instanceProfile of instanceProfiles) {
+    for (const instanceProfile of await listInstanceProfiles(roleName)) {
       await getClient().send(
         new RemoveRoleFromInstanceProfileCommand({
           RoleName: roleName,
           InstanceProfileName: instanceProfile.InstanceProfileName,
         }),
       );
+      if (instanceProfile.InstanceProfileName === roleName) {
+        await getClient().send(new DeleteInstanceProfileCommand({ InstanceProfileName: roleName }));
+      }
     }
     await getClient().send(new DeleteRoleCommand({ RoleName: roleName }));
   }

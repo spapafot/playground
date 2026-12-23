@@ -65,3 +65,35 @@ describeLive('IAM create role with an inline policy (live emulator)', () => {
     expect((await send(`/roles/${roleName}`)).status).toBe(404);
   });
 });
+
+describeLive('IAM role for EC2 (live emulator)', () => {
+  const EC2_TRUST_POLICY = TRUST_POLICY.replace('lambda.', 'ec2.');
+
+  async function profileArnsInEc2(): Promise<string[]> {
+    const response = await app.request('/api/ec2/instances/instance-profiles');
+    const body = (await response.json()) as { instanceProfiles: { arn: string }[] };
+    return body.instanceProfiles.map((profile) => profile.arn);
+  }
+
+  it('should make an instance profile with the role and delete both together', async () => {
+    // Arrange
+    const roleName = uniqueName('lc-iam-ec2-role');
+    createdRoles.push(roleName);
+
+    // Act
+    const created = await send('/roles', 'POST', { roleName, trustPolicy: EC2_TRUST_POLICY });
+    const detail = (await (await send(`/roles/${roleName}`)).json()) as {
+      role: { instanceProfileArns: string[] };
+    };
+    const [profileArn = ''] = detail.role.instanceProfileArns;
+    const offered = await profileArnsInEc2();
+    const deleted = await send(`/roles/${roleName}`, 'DELETE');
+
+    // Assert
+    expect(created.status).toBe(201);
+    expect(profileArn).toMatch(new RegExp(`:instance-profile/${roleName}$`));
+    expect(offered).toContain(profileArn);
+    expect(deleted.status).toBe(204);
+    expect(await profileArnsInEc2()).not.toContain(profileArn);
+  });
+});

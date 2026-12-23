@@ -41,6 +41,19 @@ async function chooseLambda(user: UserEvent): Promise<void> {
 }
 
 describe('CreateRolePage', () => {
+  it('should start with the service that the link names', async () => {
+    // Arrange
+    mockWizardApi();
+
+    // Act
+    renderApp(`${CREATE_ROLE_PATH}?service=ec2`);
+
+    // Assert
+    expect(await screen.findByRole('button', { name: /Service or use case/ })).toHaveTextContent(
+      'EC2',
+    );
+  });
+
   describe('when the user creates a Lambda role with a policy', () => {
     it('should send the generated trust policy, the policy and the name', async () => {
       // Arrange
