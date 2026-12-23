@@ -103,7 +103,7 @@ async function createVpnConnection(tools) {
   await page.getByRole('textbox', { name: /Static IP prefix 1/ }).fill('192.168.10.0/24');
   await screenshot('create-vpn-connection');
   await page.getByRole('button', { name: /Tunnel 1 options/ }).click();
-  await page.getByRole('textbox', { name: 'Pre-shared key for tunnel 1' }).fill('example_key_1');
+  await page.getByLabel('Pre-shared key for tunnel 1').fill('example_key_1');
   await screenshot('create-vpn-connection-tunnel');
   await page.getByRole('button', { name: 'Create VPN connection', exact: true }).click();
   await expectText(/VPN connection vpn-\w+ was created\./);

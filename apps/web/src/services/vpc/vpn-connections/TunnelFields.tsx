@@ -5,6 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
 import { LogGroupField } from '../components/LogGroupField';
 import {
@@ -114,6 +115,7 @@ export function TunnelFields({
   errors,
   onChange,
 }: TunnelFieldsProps) {
+  const [isKeyVisible, setIsKeyVisible] = useState(false);
   const update = (changes: Partial<TunnelDraft>) => onChange({ ...draft, ...changes });
   const insideCidr = INSIDE_CIDR_TEXTS[insideIpVersion];
   const emptyText = isSaved
@@ -132,17 +134,23 @@ export function TunnelFields({
           onChange={({ detail }) => update({ insideCidr: detail.value })}
         />
       </FormField>
-      <FormField
-        label={`Pre-shared key for tunnel ${tunnelNumber}`}
-        constraintText={`${PRE_SHARED_KEY_CONSTRAINT} ${emptyText}`}
-        errorText={errors.preSharedKey}
-      >
-        <Input
-          value={draft.preSharedKey}
-          autoComplete={false}
-          onChange={({ detail }) => update({ preSharedKey: detail.value })}
-        />
-      </FormField>
+      <SpaceBetween size="xs">
+        <FormField
+          label={`Pre-shared key for tunnel ${tunnelNumber}`}
+          constraintText={`${PRE_SHARED_KEY_CONSTRAINT} ${emptyText}`}
+          errorText={errors.preSharedKey}
+        >
+          <Input
+            type={isKeyVisible ? 'text' : 'password'}
+            value={draft.preSharedKey}
+            autoComplete={false}
+            onChange={({ detail }) => update({ preSharedKey: detail.value })}
+          />
+        </FormField>
+        <Checkbox checked={isKeyVisible} onChange={({ detail }) => setIsKeyVisible(detail.checked)}>
+          Show pre-shared key
+        </Checkbox>
+      </SpaceBetween>
       <ColumnLayout columns={2}>
         {TUNNEL_LIST_FIELDS.map(({ key, label, values }) => (
           <FormField key={key} label={label} errorText={errors[key]}>

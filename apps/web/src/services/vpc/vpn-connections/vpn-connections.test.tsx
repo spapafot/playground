@@ -215,10 +215,7 @@ describe('Create VPN connection', () => {
     renderApp(`${LIST_PATH}/create`);
     const section = await screen.findByRole('button', { name: /Tunnel 1 options/ });
     await user.click(section);
-    await user.type(
-      screen.getByRole('textbox', { name: 'Pre-shared key for tunnel 1' }),
-      '0starts_with_zero',
-    );
+    await user.type(screen.getByLabelText('Pre-shared key for tunnel 1'), '0starts_with_zero');
     await user.click(section);
     expect(section).toHaveAttribute('aria-expanded', 'false');
 
@@ -266,6 +263,7 @@ describe('VPN connection details', () => {
     mockApi({ [CONNECTION_API]: { body: { vpnConnection: vpnConnection() } } });
     renderApp(DETAILS_PATH);
     expect(await screen.findByRole('cell', { name: SECOND_TUNNEL_ADDRESS })).toBeInTheDocument();
+    expect(screen.getByText(/it brings no tunnel up/)).toBeInTheDocument();
     expect(screen.queryByText(PRE_SHARED_KEY)).not.toBeInTheDocument();
 
     // Act
@@ -432,6 +430,7 @@ describe('changes of a VPN connection', () => {
     expect(await screen.findByText('Select a tunnel.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^VPN tunnel outside IP address/ }));
     await user.click(await screen.findByRole('option', { name: /\(tunnel 2\)/ }));
+    expect(screen.getByText(/it brings no tunnel up/)).toBeInTheDocument();
     const lifetime = screen.getByRole('textbox', { name: 'Phase 2 lifetime (seconds)' });
 
     // Act
@@ -450,6 +449,24 @@ describe('changes of a VPN connection', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', tunnelApi)).toEqual([
       { phase2LifetimeSeconds: 1800, startupAction: 'start' },
     ]);
+  });
+
+  it('should hide the saved pre-shared key in the form until it is asked for', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [CONNECTION_API]: { body: { vpnConnection: vpnConnection() } } });
+    renderApp(`${DETAILS_PATH}/modify-tunnel-options`);
+    await user.click(await screen.findByRole('button', { name: /^VPN tunnel outside IP address/ }));
+    await user.click(await screen.findByRole('option', { name: /\(tunnel 1\)/ }));
+    const field = screen.getByLabelText('Pre-shared key for tunnel 1');
+    expect(field).toHaveValue(PRE_SHARED_KEY);
+    expect(field).toHaveAttribute('type', 'password');
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: 'Show pre-shared key' }));
+
+    // Assert
+    expect(field).toHaveAttribute('type', 'text');
   });
 
   it('should ask for a log group and save the activity log of a tunnel', async () => {
