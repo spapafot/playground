@@ -1,16 +1,21 @@
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
-import { useAutoScalingGroups, useCreateAutoScalingGroup } from './auto-scaling-groups-queries';
+import {
+  useAutoScalingGroups,
+  useCreateAutoScalingGroup,
+  useLaunchTemplateOptions,
+} from './auto-scaling-groups-queries';
 import {
   createInitialValues,
   isStepValid,
   STEP_INDEX,
   STEP_TITLES,
+  templateFromLink,
   toCreateInput,
   validateGroupSizeStep,
   validateIntegrations,
@@ -47,14 +52,23 @@ export function CreateAutoScalingGroupPage() {
   const reportError = useReportError();
   const groups = useAutoScalingGroups();
   const createGroup = useCreateAutoScalingGroup();
-  const [values, setValues] = useState<AsgWizardValues>(createInitialValues);
+  const templates = useLaunchTemplateOptions();
+  const [searchParams] = useSearchParams();
+  const [draft, setDraft] = useState<AsgWizardValues>(() => ({
+    ...createInitialValues(),
+    ...templateFromLink(searchParams),
+  }));
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.launchTemplate);
   // A step shows its errors once the user has tried to leave it
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
   const existingNames = (groups.data ?? []).map((group) => group.name);
+  // A link can name a template that is gone: the user then chooses one, as without a link
+  const isTemplateGone =
+    templates.data?.every((item) => item.launchTemplateId !== draft.launchTemplateId) ?? false;
+  const values = isTemplateGone ? { ...draft, launchTemplateId: null } : draft;
 
   function change(changes: Partial<AsgWizardValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
+    setDraft((current) => ({ ...current, ...changes }));
   }
 
   function findInvalidStep(targetStepIndex: number): number | undefined {

@@ -119,6 +119,20 @@ export function createInitialValues(): AsgWizardValues {
   };
 }
 
+/** The version number of a link; without a valid one the wizard takes the default version. */
+const VERSION_NUMBER_PATTERN = /^[1-9]\d*$/;
+
+/** The template that "Create Auto Scaling group" of a launch template passes in its link. */
+export function templateFromLink(
+  searchParams: URLSearchParams,
+): Pick<AsgWizardValues, 'launchTemplateId' | 'launchTemplateVersion'> {
+  const version = searchParams.get('version') ?? '';
+  return {
+    launchTemplateId: searchParams.get('launchTemplateId'),
+    launchTemplateVersion: VERSION_NUMBER_PATTERN.test(version) ? version : DEFAULT_VERSION,
+  };
+}
+
 export function validateLaunchTemplate(
   values: AsgWizardValues,
   existingNames: readonly string[],

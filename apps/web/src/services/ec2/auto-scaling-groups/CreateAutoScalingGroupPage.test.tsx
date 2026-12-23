@@ -122,6 +122,48 @@ describe('CreateAutoScalingGroupPage', () => {
     expect(screen.getByText('web-key')).toBeInTheDocument();
   });
 
+  it('should choose the template and the version of the link', async () => {
+    // Arrange
+    mockWizardApi();
+
+    // Act
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=${TEMPLATE_ID}&version=2`);
+
+    // Assert
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`^Launch template.*${TEMPLATE_NAME}`) }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('t3.small')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Version 2/ })).toBeInTheDocument();
+  });
+
+  it('should choose the default version when the link names only the template', async () => {
+    // Arrange
+    mockWizardApi();
+
+    // Act
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=${TEMPLATE_ID}`);
+
+    // Assert
+    expect(await screen.findByRole('button', { name: /^Version Default \(1\)/ })).toBeVisible();
+  });
+
+  it('should ask for a template when the one of the link is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWizardApi();
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=lt-gone&version=2`);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Version/ })).not.toBeInTheDocument(),
+    );
+
+    // Act
+    await next(user);
+
+    // Assert
+    expect(await screen.findByText('Choose a launch template.')).toBeInTheDocument();
+  });
+
   it('should create the group with target groups, a policy, a notification and tags', async () => {
     // Arrange
     const user = userEvent.setup();

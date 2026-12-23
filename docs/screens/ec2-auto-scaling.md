@@ -53,6 +53,7 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
 - Container h2 `Launch template` + Info. `Switch to launch configuration` is left out (launch configurations are not built).
   - Field `Launch template`, description "Choose a launch template that contains the instance-level settings, such as the Amazon Machine Image (AMI), instance type, key pair, and security groups."; select placeholder `Select a launch template`; refresh button (aria `Refresh Launch template`); link `Create a launch template` (opens Create launch template). Error (convention): "Choose a launch template."
   - After a template is chosen (convention): field `Version` with the options `Default (<n>)`, `Latest (<n>)` and every version number (with its description); default `Default`. Then key-value pairs `Description`, `Launch template` (name and ID), `AMI ID`, `Security groups`, `Security group IDs`, `Key pair name`, `Instance type`, `Request Spot Instances` (`Yes` / `No`), `Date created`; `-` for what the version leaves out. The launch template lookups are the area's own (DescribeLaunchTemplates, DescribeLaunchTemplateVersions).
+  - A link with `?launchTemplateId=<id>&version=<n>` opens the wizard with that template and version chosen (convention). Without `version` it is `Default`; a template that does not exist leaves the select empty.
 
 ### Step 2: Choose instance launch options (convention)
 

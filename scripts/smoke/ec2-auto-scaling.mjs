@@ -292,6 +292,17 @@ async function waitForRunningInstances(count) {
   }
 }
 
+async function openWizardFromTemplate(page) {
+  log('The create wizard from the link of a launch template');
+  await openPage(
+    page,
+    `${BASE_URL}/ec2/auto-scaling-groups/create?launchTemplateId=${launchTemplateId}&version=1`,
+    page.getByRole('button', { name: new RegExp(`^Launch template.*${templateName}`) }),
+  );
+  await page.getByRole('button', { name: /^Version 1/ }).waitFor();
+  await page.getByText('smoke version').waitFor();
+}
+
 async function createGroup(page) {
   log('Auto Scaling groups list and the create wizard');
   await openPage(
@@ -568,6 +579,7 @@ async function run() {
 
   try {
     await warmUp(page);
+    await openWizardFromTemplate(page);
     await createGroup(page);
     await showDetail(page);
     await scaleOutAndIn(page);
