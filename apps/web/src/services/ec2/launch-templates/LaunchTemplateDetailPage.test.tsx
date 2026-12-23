@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst, refetchShownQueries } from '../row-loss-test-utils';
 import {
   launchTemplatesApiUrls,
   TEMPLATE_ID,
@@ -228,6 +229,78 @@ describe('LaunchTemplateDetailPage', () => {
       ).toBe(true),
     );
   });
+
+  it('should name the deleted version when the page drops it before the answer', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const template = twoVersionTemplate();
+    const fetchMock = mockTemplate({
+      [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: () => ({ body: { launchTemplate: template } }),
+      [`DELETE ${launchTemplatesApiUrls.version(TEMPLATE_ID, 2)}`]: changeSeenByListFirst(() => {
+        template.versions = template.versions.filter((item) => item.versionNumber !== 2);
+      }),
+    });
+    renderApp(ec2Paths.launchTemplate(TEMPLATE_ID));
+    await chooseVersion(user, '2');
+    await user.click(actionsMenu());
+    await user.click(screen.getByRole('menuitem', { name: 'Delete template version' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete template version' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully deleted version 2 of ${TEMPLATE_NAME}.`),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'DELETE'),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    ['Set default version', 'Set as default version', 'PUT'],
+    ['Delete template version', 'Delete', 'DELETE'],
+  ])(
+    'should keep "%s" on its version when a refresh drops that version',
+    async (action, confirmLabel, method) => {
+      // Arrange
+      const user = userEvent.setup();
+      const template = twoVersionTemplate();
+      const notFound = {
+        status: 404,
+        body: errorBody('InvalidLaunchTemplateId.VersionNotFound', 'No such version.'),
+      };
+      const fetchMock = mockTemplate({
+        [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: () => ({
+          body: { launchTemplate: template },
+        }),
+        [`PUT ${launchTemplatesApiUrls.defaultVersion(TEMPLATE_ID)}`]: notFound,
+        [`DELETE ${launchTemplatesApiUrls.version(TEMPLATE_ID, 2)}`]: notFound,
+      });
+      renderApp(ec2Paths.launchTemplate(TEMPLATE_ID));
+      await chooseVersion(user, '2');
+      await user.click(actionsMenu());
+      await user.click(screen.getByRole('menuitem', { name: action }));
+      const dialog = within(await screen.findByRole('dialog', { name: action }));
+
+      // Act: the version is deleted elsewhere while the dialog is open
+      template.versions = template.versions.filter((item) => item.versionNumber !== 2);
+      refetchShownQueries();
+      await screen.findByText('t3.micro');
+      await user.click(dialog.getByRole('button', { name: confirmLabel }));
+
+      // Assert
+      expect(await screen.findByText('No such version.')).toBeInTheDocument();
+      const [url, init] =
+        fetchMock.mock.calls.find(
+          ([, request]) => (request as RequestInit | undefined)?.method === method,
+        ) ?? [];
+      expect(method === 'PUT' ? (init as RequestInit).body : String(url)).toContain(
+        method === 'PUT' ? '"versionNumber":2' : '/versions/2',
+      );
+    },
+  );
 
   it('should return to the list after deleting the template', async () => {
     // Arrange

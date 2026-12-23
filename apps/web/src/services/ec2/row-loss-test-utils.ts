@@ -1,7 +1,7 @@
 const LATE_ANSWER_MS = 50;
 
 /** Makes the page fetch its lists again, as it does when the browser is back online. */
-function refetchShownQueries(): void {
+export function refetchShownQueries(): void {
   window.dispatchEvent(new Event('offline'));
   window.dispatchEvent(new Event('online'));
 }

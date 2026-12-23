@@ -30,7 +30,13 @@ import { LaunchTemplateVersionContent } from './LaunchTemplateVersionContent';
 import { useLaunchTemplate } from './launch-templates-queries';
 import type { LaunchTemplateDetail } from './launch-templates-types';
 
-type OpenModal = 'delete' | 'set-default' | 'delete-version' | 'tags' | null;
+type OpenModal = 'delete' | 'tags' | null;
+
+/** The version is the one shown when the dialog opened: a refresh can take it off the page. */
+interface VersionDialog {
+  action: 'set-default' | 'delete-version';
+  versionNumber: number;
+}
 
 const DEFAULT_VERSION_REASON = 'The default version cannot be deleted.';
 const ALREADY_DEFAULT_REASON = 'This version is already the default version.';
@@ -45,6 +51,7 @@ function TemplateDetailContent({ template, isRefreshing, onRefresh }: TemplateDe
   const navigate = useNavigate();
   const followLink = useFollowLink();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const [versionDialog, setVersionDialog] = useState<VersionDialog | null>(null);
   const [chosenVersion, setChosenVersion] = useState<number | null>(null);
   const defaultVersion = template.versions.find((version) => version.defaultVersion);
   // A version deleted elsewhere falls back to the default one
@@ -60,6 +67,7 @@ function TemplateDetailContent({ template, isRefreshing, onRefresh }: TemplateDe
     description: candidate.versionDescription ?? undefined,
   }));
   const close = () => setOpenModal(null);
+  const closeVersionDialog = () => setVersionDialog(null);
 
   return (
     <ContentLayout
@@ -107,7 +115,13 @@ function TemplateDetailContent({ template, isRefreshing, onRefresh }: TemplateDe
                   { id: 'tags', text: 'Manage tags' },
                 ]}
                 onItemClick={({ detail }) => {
-                  if (!detail.href) setOpenModal(detail.id as OpenModal);
+                  if (detail.id === 'tags') setOpenModal('tags');
+                  if (
+                    versionNumber !== undefined &&
+                    (detail.id === 'set-default' || detail.id === 'delete-version')
+                  ) {
+                    setVersionDialog({ action: detail.id, versionNumber });
+                  }
                 }}
                 onItemFollow={followLink}
               >
@@ -181,18 +195,18 @@ function TemplateDetailContent({ template, isRefreshing, onRefresh }: TemplateDe
           onDeleted={() => navigate(ec2Paths.launchTemplates)}
         />
       )}
-      {openModal === 'set-default' && versionNumber !== undefined && (
+      {versionDialog?.action === 'set-default' && (
         <SetDefaultVersionModal
           template={template}
-          versionNumber={versionNumber}
-          onDismiss={close}
+          versionNumber={versionDialog.versionNumber}
+          onDismiss={closeVersionDialog}
         />
       )}
-      {openModal === 'delete-version' && versionNumber !== undefined && (
+      {versionDialog?.action === 'delete-version' && (
         <DeleteTemplateVersionModal
           template={template}
-          versionNumber={versionNumber}
-          onDismiss={close}
+          versionNumber={versionDialog.versionNumber}
+          onDismiss={closeVersionDialog}
           onDeleted={() => setChosenVersion(null)}
         />
       )}
