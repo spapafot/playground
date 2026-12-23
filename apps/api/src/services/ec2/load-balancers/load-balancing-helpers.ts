@@ -69,6 +69,21 @@ export const LOAD_BALANCER_NAME = {
   errorName: 'DuplicateLoadBalancerName',
 } as const;
 
+/**
+ * Answers 409 when another listener has the port. The create operations answer a repeated call with
+ * the listener that exists, so nothing would be created, and a clean-up could delete that listener.
+ */
+export function assertPortIsFree(
+  port: number | undefined,
+  usedPorts: ReadonlyArray<number | undefined>,
+): void {
+  if (port === undefined || !usedPorts.includes(port)) return;
+  throw new LoadBalancingRequestError(
+    'DuplicateListenerException',
+    `The load balancer already has a listener on port ${port}. Enter another port.`,
+  );
+}
+
 /** The last "/" segment of an ARN: the ID of a listener or rule. */
 export function arnId(arn: string): string {
   return arn.slice(arn.lastIndexOf('/') + 1);

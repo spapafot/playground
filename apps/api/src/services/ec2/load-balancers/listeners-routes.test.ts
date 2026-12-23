@@ -1,10 +1,12 @@
 import { ACMClient, DeleteCertificateCommand, ImportCertificateCommand } from '@aws-sdk/client-acm';
 import {
+  AddListenerCertificatesCommand,
   AddTagsCommand,
   CreateListenerCommand,
   CreateLoadBalancerCommand,
   CreateRuleCommand,
   DeleteLoadBalancerCommand,
+  DescribeListenerCertificatesCommand,
   DescribeListenersCommand,
   DescribeLoadBalancersCommand,
   DescribeRulesCommand,
@@ -19,6 +21,7 @@ import {
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import {
   CreateLoadBalancerListenersCommand,
+  DescribeLoadBalancersCommand as DescribeClassicLoadBalancersCommand,
   ElasticLoadBalancingClient,
 } from '@aws-sdk/client-elastic-load-balancing';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -286,6 +289,49 @@ describe('listeners', () => {
       expect(acmMock.commandCalls(DeleteCertificateCommand)).toHaveLength(0);
     });
 
+    it('should add a certificate', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeListenerCertificatesCommand).resolves({ Certificates: [] });
+      elbv2Mock.on(AddListenerCertificatesCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `${LISTENER}/certificates`, 'POST', {
+        certificateArn: CERTIFICATE_ARN,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(elbv2Mock.commandCalls(AddListenerCertificatesCommand)[0]?.args[0].input).toEqual({
+        ListenerArn: LISTENER_ARN,
+        Certificates: [{ CertificateArn: CERTIFICATE_ARN }],
+      });
+    });
+
+    it('should answer 409 for a certificate that the listener has', async () => {
+      // Arrange: the emulator would answer a success and add nothing
+      elbv2Mock.on(DescribeListenerCertificatesCommand).resolves({
+        Certificates: [{ CertificateArn: CERTIFICATE_ARN, IsDefault: true }],
+      });
+      elbv2Mock.on(AddListenerCertificatesCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `${LISTENER}/certificates`, 'POST', {
+        certificateArn: CERTIFICATE_ARN,
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 409,
+        body: {
+          error: {
+            code: 'DuplicateListenerCertificate',
+            message: 'The listener already has this certificate.',
+          },
+        },
+      });
+      expect(elbv2Mock.commandCalls(AddListenerCertificatesCommand)).toHaveLength(0);
+    });
+
     it('should delete the imported certificate again when the listener is refused', async () => {
       // Arrange
       elbv2Mock.on(CreateListenerCommand).rejects(elbError('DuplicateListener'));
@@ -492,8 +538,102 @@ describe('listeners', () => {
     expect(response).toEqual({ status: 200, body: { url: null } });
   });
 
+  describe('on a port that is taken', () => {
+    const PORT_TAKEN = {
+      status: 409,
+      body: {
+        error: {
+          code: 'DuplicateListenerException',
+          message: 'The load balancer already has a listener on port 443. Enter another port.',
+        },
+      },
+    };
+    const other = { ListenerArn: LISTENER_ARN.replace('be79804c', '0f1e2d3c'), Port: 443 };
+
+    // The emulator answers a create with the same settings with the listener that exists
+    it('should create no listener and import no certificate', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeListenersCommand).resolves({ Listeners: [other] });
+
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', {
+        protocol: 'HTTPS',
+        port: 443,
+        action: FORWARD,
+        importedCertificate,
+      });
+
+      // Assert
+      expect(response).toEqual(PORT_TAKEN);
+      expect(elbv2Mock.commandCalls(CreateListenerCommand)).toHaveLength(0);
+      expect(acmMock.calls()).toHaveLength(0);
+    });
+
+    it('should not move another listener there', async () => {
+      // Arrange
+      elbv2Mock
+        .on(DescribeListenersCommand)
+        .resolves({ Listeners: [{ ListenerArn: LISTENER_ARN, Port: 80 }, other] });
+
+      // Act
+      const taken = await callRoutes(routes, LISTENER, 'PATCH', { port: 443 });
+      const own = await callRoutes(routes, LISTENER, 'PATCH', { port: 80 });
+
+      // Assert
+      expect(taken).toEqual(PORT_TAKEN);
+      expect(own.status).toBe(200);
+      expect(elbv2Mock.commandCalls(ModifyListenerCommand)).toHaveLength(1);
+    });
+
+    it('should add no second listener to a Gateway Load Balancer', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeLoadBalancersCommand).resolves({
+        LoadBalancers: [{ LoadBalancerArn: ALB_ARN, LoadBalancerName: 'web', Type: 'gateway' }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, LISTENERS, 'POST', { action: FORWARD });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'DuplicateGatewayListener' } },
+      });
+      expect(elbv2Mock.commandCalls(CreateListenerCommand)).toHaveLength(0);
+    });
+
+    it('should add no listener to a Classic Load Balancer', async () => {
+      // Arrange
+      classicMock.on(DescribeClassicLoadBalancersCommand).resolves({
+        LoadBalancerDescriptions: [
+          {
+            ListenerDescriptions: [
+              { Listener: { Protocol: 'TCP', LoadBalancerPort: 443, InstancePort: 80 } },
+            ],
+          },
+        ],
+      });
+      classicMock.on(CreateLoadBalancerListenersCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/classic/old/listeners', 'POST', {
+        protocol: 'TCP',
+        port: 443,
+        instanceProtocol: 'TCP',
+        instancePort: 80,
+      });
+
+      // Assert
+      expect(response).toEqual(PORT_TAKEN);
+      expect(classicMock.commandCalls(CreateLoadBalancerListenersCommand)).toHaveLength(0);
+    });
+  });
+
   it('should add an HTTPS listener to a Classic Load Balancer', async () => {
     // Arrange
+    classicMock.on(DescribeClassicLoadBalancersCommand).resolves({
+      LoadBalancerDescriptions: [{ LoadBalancerName: 'old' }],
+    });
     classicMock.on(CreateLoadBalancerListenersCommand).resolves({});
 
     // Act

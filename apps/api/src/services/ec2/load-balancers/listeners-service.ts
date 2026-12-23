@@ -38,7 +38,12 @@ import {
 } from './listener-actions.js';
 import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import { SECURE_PROTOCOLS } from './listener-schemas.js';
-import { arnId, LoadBalancingRequestError, withPlainError } from './load-balancing-helpers.js';
+import {
+  arnId,
+  assertPortIsFree,
+  LoadBalancingRequestError,
+  withPlainError,
+} from './load-balancing-helpers.js';
 
 // Without a policy the API falls back to ELBSecurityPolicy-2016-08, which still allows TLS 1.0
 const DEFAULT_SSL_POLICY = 'ELBSecurityPolicy-TLS13-1-2-2021-06';
@@ -274,6 +279,17 @@ export function createListenersService(
 
   async function addListener(name: string, input: ListenerInput): Promise<ListenerSummary> {
     const loadBalancer = await findLoadBalancer(name);
+    const existing = await describeListeners(name);
+    if (loadBalancer.Type === 'gateway' && existing.length > 0) {
+      throw new LoadBalancingRequestError(
+        'DuplicateGatewayListener',
+        'A Gateway Load Balancer can have only one listener, and this one has it already.',
+      );
+    }
+    assertPortIsFree(
+      input.port,
+      existing.map((listener) => listener.Port),
+    );
     return createListener(loadBalancer.LoadBalancerArn ?? '', loadBalancer.Type ?? '', input);
   }
 
@@ -301,6 +317,15 @@ export function createListenersService(
   ): Promise<ListenerSummary> {
     const listener = await findListener(name, listenerId);
     if (changes.action) assertOnlyRoutingAction(listener.DefaultActions);
+    if (changes.port !== undefined) {
+      const others = (await describeListeners(name)).filter(
+        (other) => other.ListenerArn !== listener.ListenerArn,
+      );
+      assertPortIsFree(
+        changes.port,
+        others.map((other) => other.Port),
+      );
+    }
     return withCertificate(clients.acm(), changes, async (certificateArn) => {
       const command = new ModifyListenerCommand({
         ListenerArn: listener.ListenerArn,
@@ -343,6 +368,14 @@ export function createListenersService(
     source: CertificateSource,
   ): Promise<void> {
     const listenerArn = await findListenerArn(name, listenerId);
+    // The emulator takes it a second time without an error, and lists the default one twice
+    const listed = await listCertificates(name, listenerId);
+    if (listed.some(({ certificateArn }) => certificateArn === source.certificateArn)) {
+      throw new LoadBalancingRequestError(
+        'DuplicateListenerCertificate',
+        'The listener already has this certificate.',
+      );
+    }
     await withCertificate(clients.acm(), source, async (certificateArn) => {
       await getClient().send(
         new AddListenerCertificatesCommand({

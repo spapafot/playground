@@ -29,6 +29,7 @@ import { type CertificateSource, withCertificate } from './listener-certificates
 import type { LoadBalancerSummary, LoadBalancerZone } from './load-balancers-service.js';
 import {
   assertNameIsFree,
+  assertPortIsFree,
   changedIds,
   LOAD_BALANCER_NAME,
   LoadBalancingRequestError,
@@ -375,6 +376,11 @@ export function createClassicLoadBalancersService(
   }
 
   async function addListener(name: string, input: ClassicListenerInput): Promise<void> {
+    const { ListenerDescriptions: existing = [] } = await describe(name);
+    assertPortIsFree(
+      input.port,
+      existing.map(({ Listener: listener }) => listener?.LoadBalancerPort),
+    );
     await withListeners([input], (listeners) =>
       getClient().send(
         new CreateLoadBalancerListenersCommand({ LoadBalancerName: name, Listeners: listeners }),
