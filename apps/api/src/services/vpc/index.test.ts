@@ -79,6 +79,7 @@ describe('vpcModule', () => {
       'managed-prefix-lists',
       'nat-gateways',
       'peering-connections',
+      'route-servers',
       'network-acls',
       'endpoints',
       'endpoint-services',

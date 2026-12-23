@@ -20,6 +20,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { toApiError } from '../../../emulator/errors.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { isActiveCidrState } from '../vpc-cidrs.js';
 import { DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
@@ -424,5 +425,6 @@ export async function deleteSubnet(client: EC2Client, subnetId: string): Promise
   if (subnet.DefaultForAz) {
     throw new VpcRequestError(DEFAULT_VPC_PROTECTED, 'Playground does not delete default subnets.');
   }
+  await assertNoRouteServerEndpoints(client, 'subnet', subnetId);
   await client.send(new DeleteSubnetCommand({ SubnetId: subnetId }));
 }

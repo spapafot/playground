@@ -20,6 +20,7 @@ import {
   DescribeNatGatewaysCommand,
   DescribeNetworkAclsCommand,
   DescribeNetworkInterfacesCommand,
+  DescribeRouteServerEndpointsCommand,
   DescribeRouteTablesCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
@@ -884,6 +885,28 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
       },
     });
     expect(ec2Mock.commandCalls(DeleteVpcCommand)).toHaveLength(0);
+  });
+
+  it('should refuse with 409 while a route server endpoint is in the VPC', async () => {
+    // Arrange
+    ec2Mock.onAnyCommand().resolves({});
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+    ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({
+      RouteServerEndpoints: [
+        { RouteServerEndpointId: 'rse-0old', State: 'deleted' },
+        { RouteServerEndpointId: 'rse-0aaa', State: 'available' },
+      ],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { message: 'Delete the route server endpoints in this VPC first.' } },
+    });
+    expect(commandNames()).not.toContain('DeleteVpcCommand');
   });
 
   it('should refuse with 409 while instances are in the VPC', async () => {

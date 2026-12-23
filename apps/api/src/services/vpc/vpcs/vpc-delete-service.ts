@@ -5,6 +5,7 @@ import {
   type EC2Client,
 } from '@aws-sdk/client-ec2';
 import { DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
+import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
 import { deleteEncryptionControls } from '../encryption-controls/encryption-controls-service.js';
 import { removeNetworkConnections } from './network-connection-removal.js';
 import {
@@ -27,7 +28,7 @@ function isDependencyViolation(error: unknown): boolean {
   return error instanceof Error && error.name === DEPENDENCY_VIOLATION;
 }
 
-/** Refuses the default VPC and VPCs with instances or interfaces Playground cannot remove. */
+/** Refuses the default VPC and VPCs with something in them that Playground does not remove. */
 async function assertDeletable(client: EC2Client, vpcId: string): Promise<void> {
   const vpc = await describeVpc(client, vpcId);
   if (vpc.IsDefault) {
@@ -43,6 +44,7 @@ async function assertDeletable(client: EC2Client, vpcId: string): Promise<void> 
   if (networkInterfaces.length > 0) {
     throw new VpcRequestError(DEPENDENCY_VIOLATION, INTERFACES_IN_VPC_MESSAGE);
   }
+  await assertNoRouteServerEndpoints(client, 'VPC', vpcId);
 }
 
 async function deleteSubnets(client: EC2Client, vpcId: string): Promise<void> {

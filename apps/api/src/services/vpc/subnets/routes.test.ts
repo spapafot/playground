@@ -2,6 +2,7 @@ import {
   AssociateRouteTableCommand,
   CreateSubnetCommand,
   DeleteSubnetCommand,
+  DescribeRouteServerEndpointsCommand,
   DescribeAvailabilityZonesCommand,
   DescribeNetworkAclsCommand,
   DescribeRouteTablesCommand,
@@ -489,6 +490,10 @@ describe('PUT /api/vpc/subnets/:subnetId/route-table', () => {
 });
 
 describe('DELETE /api/vpc/subnets/:subnetId', () => {
+  beforeEach(() => {
+    ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({});
+  });
+
   it('should delete a subnet and answer 204', async () => {
     // Arrange
     ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
@@ -519,6 +524,26 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
           code: 'DEFAULT_VPC_PROTECTED',
           message: 'Playground does not delete default subnets.',
         },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a subnet with a route server endpoint', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({
+      RouteServerEndpoints: [{ RouteServerEndpointId: 'rse-0aaa', State: 'available' }],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: { message: 'Delete the route server endpoints in this subnet first.' },
       },
     });
     expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);

@@ -12,6 +12,7 @@ import { createNatGatewaysRoutes } from './nat-gateways/routes.js';
 import { createNetworkAclsRoutes } from './network-acls/routes.js';
 import { createPeeringConnectionsRoutes } from './peering-connections/routes.js';
 import { createPrefixListsRoutes } from './prefix-lists/routes.js';
+import { createRouteServersRoutes } from './route-servers/routes.js';
 import { createRouteTablesRoutes } from './route-tables/routes.js';
 import { createSubnetsRoutes } from './subnets/routes.js';
 import { createVirtualPrivateGatewaysRoutes } from './virtual-private-gateways/routes.js';
@@ -37,6 +38,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['managed-prefix-lists', createPrefixListsRoutes],
   ['nat-gateways', createNatGatewaysRoutes],
   ['peering-connections', createPeeringConnectionsRoutes],
+  ['route-servers', createRouteServersRoutes],
   ['network-acls', createNetworkAclsRoutes],
   ['endpoints', createEndpointsRoutes],
   ['endpoint-services', createEndpointServicesRoutes],
