@@ -22,6 +22,15 @@ export interface ResourceQuery<Item> {
   refetch: () => Promise<unknown>;
 }
 
+/** Saves an edited cell, for columns that have an editConfig. */
+export interface InlineEdit<Item> {
+  submitEdit: TableProps.SubmitEditFunction<Item>;
+  ariaLabels: Pick<
+    TableProps.AriaLabels<Item>,
+    'activateEditLabel' | 'cancelEditLabel' | 'submitEditLabel'
+  >;
+}
+
 export interface ResourceTableProps<Item> {
   /** The plural name, for example "Pipes". Labels use it in lower case. */
   title: string;
@@ -47,6 +56,7 @@ export interface ResourceTableProps<Item> {
   info?: ReactNode;
   /** Extra filters, shown next to the search box. */
   filters?: ReactNode;
+  inlineEdit?: InlineEdit<Item>;
 }
 
 /** The plural of an acronym, such as "APIs". */
@@ -81,6 +91,7 @@ export function ResourceTable<Item>({
   description,
   info,
   filters,
+  inlineEdit,
 }: ResourceTableProps<Item>) {
   const resourceLabel = toResourceLabel(title);
   const isFullPage = variant === 'full-page';
@@ -141,7 +152,9 @@ export function ResourceTable<Item>({
         loading={isPending}
         loadingText={`Loading ${resourceLabel}`}
         enableKeyboardNavigation
+        submitEdit={inlineEdit?.submitEdit}
         ariaLabels={{
+          ...inlineEdit?.ariaLabels,
           selectionGroupLabel: `${title} selection`,
           itemSelectionLabel: (_selection, item) => `Select ${getName(item)}`,
           tableLabel: title,
