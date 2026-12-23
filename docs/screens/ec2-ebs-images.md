@@ -152,11 +152,11 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 ## Modify permissions (`/ec2/snapshots/:snapshotId/permissions`, built without a capture)
 
 - h1 `Modify permissions` + Info. Container `Snapshot permissions`: `Sharing options` radios `Private` / `Public`. Public is disabled for an encrypted snapshot ("An encrypted snapshot cannot be public.") and while the EC2 settings block public access. Container `Shared accounts (n)`: rows of `AWS account ID` (12 digits, no duplicates), `Add account ID`, `Remove`.
-- Buttons `Cancel` / `Modify permissions`. Flash `Successfully updated the permissions of snapshot <id>.`; the page returns to the snapshot.
+- Buttons `Cancel` / `Modify permissions`. Flash `Successfully updated the permissions of snapshot <id>.`; the page returns to the snapshot. A save sends only what the user changed since the page loaded, so it never undoes a change made elsewhere. When the removals were saved and the additions failed, the error says so.
 
 ## Snapshot settings and archiving modals (built without a capture)
 
-- `Manage fast snapshot restore`: a checkbox per Availability Zone with its state. `Cancel` / `Save changes`.
+- `Manage fast snapshot restore`: a checkbox per Availability Zone with its state. `Cancel` / `Save changes`, which sends only the zones that the user changed.
 - `Manage snapshot lock`: `Lock mode` radios `Governance mode` / `Compliance mode`; `Lock ends` radios `After a number of days` (`Lock duration (days)`, 1-36500) / `On a date` (`Expiration date`, UTC); for a new compliance lock `Cooling-off period (hours) - optional` (1-72) and a warning whose checkbox must be checked: "I understand that nobody can unlock or delete this snapshot from the end of the cooling-off period until the lock expires." A locked snapshot shows its lock and `Unlock snapshot`, unless a compliance lock is past its cooling-off period: "The cooling-off period is over, so the lock can only be made longer." Buttons `Cancel` / `Lock snapshot` (`Save lock settings`).
 - `Archive snapshot`: "Archiving turns <snapshot> into a full snapshot in the archive tier. You must restore it before you can create volumes from it."
 - `Restore snapshot from archive` / `Change restore period`: `Restore type` radios `Temporary` (`Restore period (days)`, 1-180) / `Permanent`.
@@ -242,6 +242,7 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
 - **CopyVolumes:** the copy is gp2 unless a type is sent, so Playground always sends one. The size must be at least the source's.
 - **AutoEnableIO** is stored and read back. The emulator never stops the I/O of a volume.
 - **Snapshot lock:** governance and compliance locks work, and DeleteSnapshot is refused while a lock lasts (`SnapshotLocked`). A compliance lock without a cooling-off period, or after it, cannot be removed, shortened or changed to governance mode (`OperationNotPermitted`); only a longer duration is accepted. DescribeLockedSnapshots with the ID of an unlocked snapshot answers `SnapshotLockNotFound` (Playground shows "Not locked").
+- **ModifySnapshotAttribute** adds or removes permissions, but not both in one call (`InvalidParameterCombination`), so Playground removes first and adds in a second call. Adding an account twice and removing one that has no permission succeed.
 - **Fast snapshot restore:** `enabled` after about a second. A zone that was turned off stays listed as `disabled`.
 - **Archiving:** ModifySnapshotTier and RestoreSnapshotTier finish in under a second. DescribeSnapshots has no RestoreExpiryTime; DescribeSnapshotTierStatus has it.
 - **RegisterImage** from a snapshot makes an `available` AMI, and the snapshot can't be deleted while the AMI exists. Whether instances start from it depends on what the snapshot holds.

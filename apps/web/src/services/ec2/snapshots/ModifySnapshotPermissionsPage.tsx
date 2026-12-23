@@ -19,7 +19,11 @@ import { resourceTitle } from '../volumes/volume-format';
 import { SnapshotLoader } from './SnapshotLoader';
 import { snapshotsApi } from './snapshots-api';
 import { useSnapshotPermissions, useSnapshotSettingMutation } from './snapshots-queries';
-import type { SnapshotPermissions, SnapshotSummary } from './snapshots-types';
+import type {
+  SnapshotPermissionChanges,
+  SnapshotPermissions,
+  SnapshotSummary,
+} from './snapshots-types';
 
 type Sharing = 'public' | 'private';
 
@@ -34,11 +38,13 @@ function ModifyPermissionsForm({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const dataProtection = useDataProtectionSettings();
-  const save = useSnapshotSettingMutation((next: SnapshotPermissions) =>
-    snapshotsApi.setPermissions(snapshot.snapshotId, next),
+  const save = useSnapshotSettingMutation((changes: SnapshotPermissionChanges) =>
+    snapshotsApi.changePermissions(snapshot.snapshotId, changes),
   );
-  const [sharing, setSharing] = useState<Sharing>(permissions.public ? 'public' : 'private');
-  const [accountIds, setAccountIds] = useState<string[]>(permissions.accountIds);
+  // Kept as loaded: a save sends only what the user changed since then
+  const [loaded] = useState(permissions);
+  const [sharing, setSharing] = useState<Sharing>(loaded.public ? 'public' : 'private');
+  const [accountIds, setAccountIds] = useState<string[]>(loaded.accountIds);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = sharedAccountErrors(accountIds);
   const blockState = dataProtection.data?.snapshotBlockPublicAccessState ?? 'unblocked';
@@ -53,10 +59,13 @@ function ModifyPermissionsForm({
     event.preventDefault();
     setIsSubmitted(true);
     if (errors.some((error) => error !== undefined)) return;
+    const isPublic = sharing === 'public';
+    const nextIds = accountIds.map((accountId) => accountId.trim());
     save.mutate(
       {
-        public: sharing === 'public',
-        accountIds: accountIds.map((accountId) => accountId.trim()),
+        public: isPublic === loaded.public ? undefined : isPublic,
+        addedAccountIds: nextIds.filter((accountId) => !loaded.accountIds.includes(accountId)),
+        removedAccountIds: loaded.accountIds.filter((accountId) => !nextIds.includes(accountId)),
       },
       {
         onSuccess: () => {

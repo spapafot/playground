@@ -42,10 +42,10 @@ function mockDetailApi(
       body: { availabilityZones: [zone('us-east-1a'), zone('us-east-1b')] },
     },
     '/api/ec2/settings/data-protection': { body: { dataProtection: dataProtection() } },
-    [`PUT ${settingUrl('permissions')}`]: { status: 204 },
+    [`PATCH ${settingUrl('permissions')}`]: { status: 204 },
     [`PUT ${settingUrl('lock')}`]: { status: 204 },
     [`DELETE ${settingUrl('lock')}`]: { status: 204 },
-    [`PUT ${settingUrl('fast-restores')}`]: { status: 204 },
+    [`PATCH ${settingUrl('fast-restores')}`]: { status: 204 },
     [`POST ${settingUrl('archive')}`]: { status: 204 },
     [`POST ${settingUrl('restore')}`]: { status: 204 },
     ...extraRoutes,
@@ -162,7 +162,7 @@ describe('snapshot settings', () => {
     });
   });
 
-  it('should save the zones of fast snapshot restore', async () => {
+  it('should save only the changed zones of fast snapshot restore', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockDetailApi();
@@ -179,8 +179,8 @@ describe('snapshot settings', () => {
 
     // Assert
     await waitFor(() =>
-      expect(getRequestBodies(fetchMock, 'PUT', settingUrl('fast-restores'))).toEqual([
-        { availabilityZones: ['us-east-1a', 'us-east-1b'] },
+      expect(getRequestBodies(fetchMock, 'PATCH', settingUrl('fast-restores'))).toEqual([
+        { enabledZones: ['us-east-1b'], disabledZones: [] },
       ]),
     );
   });
@@ -273,9 +273,38 @@ describe('ModifySnapshotPermissionsPage', () => {
     expect(
       await screen.findByText(`Successfully updated the permissions of snapshot ${SNAPSHOT_ID}.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', settingUrl('permissions'))).toEqual([
-      { public: false, accountIds: ['111122223333'] },
+    expect(getRequestBodies(fetchMock, 'PATCH', settingUrl('permissions'))).toEqual([
+      { addedAccountIds: ['111122223333'], removedAccountIds: [] },
     ]);
+  });
+
+  it('should send only the changes to the accounts that the page loaded', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailApi(
+      {},
+      {
+        [settingUrl('permissions')]: {
+          body: {
+            permissions: { public: false, accountIds: ['111122223333', '444455556666'] },
+          },
+        },
+      },
+    );
+    renderApp(`${ec2Paths.snapshot(SNAPSHOT_ID)}/permissions`);
+    const [first] = await screen.findAllByRole('button', { name: 'Remove' });
+
+    // Act
+    await user.click(first as HTMLElement);
+    await user.click(screen.getByRole('radio', { name: /Public/ }));
+    await user.click(screen.getByRole('button', { name: 'Modify permissions' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', settingUrl('permissions'))).toEqual([
+        { public: true, addedAccountIds: [], removedAccountIds: ['111122223333'] },
+      ]),
+    );
   });
 
   it('should not offer to make an encrypted snapshot public', async () => {

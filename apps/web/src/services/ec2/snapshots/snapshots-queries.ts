@@ -128,7 +128,8 @@ export function useSnapshotSettingMutation<Variables>(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => invalidateEc2Areas(queryClient, ['snapshots']),
+    // Also after an error: some of these saves take two calls, and only the second one failed
+    onSettled: () => invalidateEc2Areas(queryClient, ['snapshots']),
   });
 }
 

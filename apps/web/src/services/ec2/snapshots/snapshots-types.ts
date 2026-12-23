@@ -81,6 +81,18 @@ export interface SnapshotPermissions {
   accountIds: string[];
 }
 
+/** What the user changed, compared with the permissions that the form loaded. */
+export interface SnapshotPermissionChanges {
+  public?: boolean;
+  addedAccountIds: string[];
+  removedAccountIds: string[];
+}
+
+export interface FastRestoreChanges {
+  enabledZones: string[];
+  disabledZones: string[];
+}
+
 export type SnapshotLockMode = 'governance' | 'compliance';
 
 export interface SnapshotLock {

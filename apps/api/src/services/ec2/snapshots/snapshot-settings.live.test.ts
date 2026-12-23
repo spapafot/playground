@@ -2,6 +2,7 @@ import {
   CreateVolumeCommand,
   DeleteSnapshotCommand,
   DeregisterImageCommand,
+  ModifySnapshotAttributeCommand,
   UnlockSnapshotCommand,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -22,6 +23,8 @@ import type {
 import type { SnapshotSummary } from './snapshots-service.js';
 
 const SHARED_ACCOUNT = '111122223333';
+const NEW_ACCOUNT = '444455556666';
+const ELSEWHERE_ACCOUNT = '777788889999';
 
 const app = liveApp();
 const volumeIds: string[] = [];
@@ -71,17 +74,39 @@ describeLive('EC2 snapshot settings against the emulator', () => {
   });
 
   it('should share the snapshot and stop sharing it', async () => {
-    const shared = await call(settingUrl('permissions'), 'PUT', {
-      public: false,
-      accountIds: [SHARED_ACCOUNT],
+    const shared = await call(settingUrl('permissions'), 'PATCH', {
+      addedAccountIds: [SHARED_ACCOUNT],
     });
     expect(shared.status).toBe(204);
     const read = await call<{ permissions: SnapshotPermissions }>(settingUrl('permissions'));
     expect(read.body.permissions).toEqual({ public: false, accountIds: [SHARED_ACCOUNT] });
 
-    await call(settingUrl('permissions'), 'PUT', { public: false, accountIds: [] });
+    await call(settingUrl('permissions'), 'PATCH', { removedAccountIds: [SHARED_ACCOUNT] });
     const cleared = await call<{ permissions: SnapshotPermissions }>(settingUrl('permissions'));
     expect(cleared.body.permissions).toEqual({ public: false, accountIds: [] });
+  });
+
+  it('should replace an account in one save and leave a change made elsewhere', async () => {
+    await call(settingUrl('permissions'), 'PATCH', { addedAccountIds: [SHARED_ACCOUNT] });
+    await getSeedClient().send(
+      new ModifySnapshotAttributeCommand({
+        SnapshotId: snapshotId,
+        Attribute: 'createVolumePermission',
+        CreateVolumePermission: { Add: [{ UserId: ELSEWHERE_ACCOUNT }] },
+      }),
+    );
+
+    const replaced = await call(settingUrl('permissions'), 'PATCH', {
+      addedAccountIds: [NEW_ACCOUNT],
+      removedAccountIds: [SHARED_ACCOUNT],
+    });
+
+    expect(replaced.status).toBe(204);
+    const read = await call<{ permissions: SnapshotPermissions }>(settingUrl('permissions'));
+    expect(read.body.permissions.accountIds.sort()).toEqual([NEW_ACCOUNT, ELSEWHERE_ACCOUNT]);
+    await call(settingUrl('permissions'), 'PATCH', {
+      removedAccountIds: [NEW_ACCOUNT, ELSEWHERE_ACCOUNT],
+    });
   });
 
   it('should refuse to delete a locked snapshot until it is unlocked', async () => {
@@ -106,13 +131,13 @@ describeLive('EC2 snapshot settings against the emulator', () => {
     const readZones = async () =>
       (await call<{ fastRestores: FastSnapshotRestore[] }>(settingUrl('fast-restores'))).body
         .fastRestores;
-    const enabled = await call(settingUrl('fast-restores'), 'PUT', {
-      availabilityZones: [TEST_ZONE],
+    const enabled = await call(settingUrl('fast-restores'), 'PATCH', {
+      enabledZones: [TEST_ZONE],
     });
     expect(enabled.status).toBe(204);
     await waitFor(readZones, (zones) => zones.some((zone) => zone.state === 'enabled'));
 
-    await call(settingUrl('fast-restores'), 'PUT', { availabilityZones: [] });
+    await call(settingUrl('fast-restores'), 'PATCH', { disabledZones: [TEST_ZONE] });
     const zones = await waitFor(readZones, (items) =>
       items.every((zone) => zone.state === 'disabled'),
     );

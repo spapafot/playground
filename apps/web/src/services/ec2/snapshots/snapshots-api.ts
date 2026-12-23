@@ -3,9 +3,11 @@ import type {
   CopySnapshotInput,
   CreateImageFromSnapshotInput,
   CreateSnapshotInput,
+  FastRestoreChanges,
   FastSnapshotRestore,
   LockSnapshotInput,
   SnapshotLock,
+  SnapshotPermissionChanges,
   SnapshotPermissions,
   SnapshotScope,
   SnapshotSummary,
@@ -59,8 +61,8 @@ export const snapshotsApi = {
     (await request<{ permissions: SnapshotPermissions }>(`${snapshotPath(snapshotId)}/permissions`))
       .permissions,
 
-  setPermissions: (snapshotId: string, permissions: SnapshotPermissions): Promise<void> =>
-    request<void>(`${snapshotPath(snapshotId)}/permissions`, { method: 'PUT', body: permissions }),
+  changePermissions: (snapshotId: string, changes: SnapshotPermissionChanges): Promise<void> =>
+    request<void>(`${snapshotPath(snapshotId)}/permissions`, { method: 'PATCH', body: changes }),
 
   getLock: async (snapshotId: string): Promise<SnapshotLock | null> =>
     (await request<{ lock: SnapshotLock | null }>(`${snapshotPath(snapshotId)}/lock`)).lock,
@@ -78,12 +80,8 @@ export const snapshotsApi = {
       )
     ).fastRestores,
 
-  /** Turns fast restore on in exactly these zones. */
-  setFastRestores: (snapshotId: string, availabilityZones: string[]): Promise<void> =>
-    request<void>(`${snapshotPath(snapshotId)}/fast-restores`, {
-      method: 'PUT',
-      body: { availabilityZones },
-    }),
+  changeFastRestores: (snapshotId: string, changes: FastRestoreChanges): Promise<void> =>
+    request<void>(`${snapshotPath(snapshotId)}/fast-restores`, { method: 'PATCH', body: changes }),
 
   archiveSnapshot: (snapshotId: string): Promise<void> =>
     request<void>(`${snapshotPath(snapshotId)}/archive`, { method: 'POST' }),

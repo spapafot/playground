@@ -1,7 +1,6 @@
 import {
   DescribeFastSnapshotRestoresCommand,
   DescribeLockedSnapshotsCommand,
-  DescribeSnapshotAttributeCommand,
   DisableFastSnapshotRestoresCommand,
   EC2Client,
   EnableFastSnapshotRestoresCommand,
@@ -28,50 +27,83 @@ beforeEach(() => {
 });
 
 describe('EC2 snapshot settings routes', () => {
-  describe('PUT /:snapshotId/permissions', () => {
-    it('should send only the accounts and the group that changed', async () => {
+  describe('PATCH /:snapshotId/permissions', () => {
+    it('should remove first and add in a second call', async () => {
       // Arrange
-      ec2Mock.on(DescribeSnapshotAttributeCommand).resolves({
-        CreateVolumePermissions: [{ UserId: SHARED_ACCOUNT }, { Group: 'all' }],
-      });
       ec2Mock.on(ModifySnapshotAttributeCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PUT', {
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PATCH', {
         public: false,
-        accountIds: [SHARED_ACCOUNT, NEW_ACCOUNT],
+        addedAccountIds: [NEW_ACCOUNT],
+        removedAccountIds: [SHARED_ACCOUNT],
       });
 
       // Assert
       expect(response.status).toBe(204);
-      expect(ec2Mock.commandCalls(ModifySnapshotAttributeCommand)[0]?.args[0].input).toMatchObject({
-        SnapshotId: SNAPSHOT_ID,
-        CreateVolumePermission: { Add: [{ UserId: NEW_ACCOUNT }], Remove: [{ Group: 'all' }] },
-      });
+      expect(
+        ec2Mock
+          .commandCalls(ModifySnapshotAttributeCommand)
+          .map((call) => call.args[0].input.CreateVolumePermission),
+      ).toEqual([
+        { Remove: [{ UserId: SHARED_ACCOUNT }, { Group: 'all' }] },
+        { Add: [{ UserId: NEW_ACCOUNT }] },
+      ]);
     });
 
-    it('should send nothing when the permissions are the same', async () => {
+    it('should leave out what the request does not name', async () => {
       // Arrange
-      ec2Mock
-        .on(DescribeSnapshotAttributeCommand)
-        .resolves({ CreateVolumePermissions: [{ UserId: SHARED_ACCOUNT }] });
+      ec2Mock.on(ModifySnapshotAttributeCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PUT', {
-        public: false,
-        accountIds: [SHARED_ACCOUNT],
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PATCH', {
+        addedAccountIds: [NEW_ACCOUNT],
       });
 
       // Assert
       expect(response.status).toBe(204);
-      expect(ec2Mock.commandCalls(ModifySnapshotAttributeCommand)).toHaveLength(0);
+      expect(ec2Mock.calls().map((call) => call.args[0].input)).toEqual([
+        {
+          SnapshotId: SNAPSHOT_ID,
+          Attribute: 'createVolumePermission',
+          CreateVolumePermission: { Add: [{ UserId: NEW_ACCOUNT }] },
+        },
+      ]);
+    });
+
+    it('should say that the removals were saved when the additions fail', async () => {
+      // Arrange
+      ec2Mock
+        .on(ModifySnapshotAttributeCommand)
+        .resolvesOnce({})
+        .rejectsOnce(
+          Object.assign(new Error('The user ID is not valid.'), {
+            name: 'InvalidUserID.Malformed',
+            $metadata: { httpStatusCode: 400 },
+          }),
+        );
+
+      // Act
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PATCH', {
+        addedAccountIds: [NEW_ACCOUNT],
+        removedAccountIds: [SHARED_ACCOUNT],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        error: {
+          code: 'InvalidUserID.Malformed',
+          message:
+            'The permissions were removed, but the new ones were not added. The user ID is not valid.',
+        },
+      });
     });
 
     it('should refuse an account ID that is not 12 digits', async () => {
       // Act
-      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PUT', {
-        public: false,
-        accountIds: ['1234'],
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/permissions`, 'PATCH', {
+        addedAccountIds: ['1234'],
       });
 
       // Assert
@@ -169,7 +201,7 @@ describe('EC2 snapshot settings routes', () => {
     });
   });
 
-  describe('PUT /:snapshotId/fast-restores', () => {
+  describe('PATCH /:snapshotId/fast-restores', () => {
     beforeEach(() => {
       ec2Mock.on(DescribeFastSnapshotRestoresCommand).resolves({
         FastSnapshotRestores: [
@@ -179,14 +211,15 @@ describe('EC2 snapshot settings routes', () => {
       });
     });
 
-    it('should enable the new zones and disable the ones left out', async () => {
+    it('should enable and disable only the named zones', async () => {
       // Arrange
       ec2Mock.on(EnableFastSnapshotRestoresCommand).resolves({ Unsuccessful: [] });
       ec2Mock.on(DisableFastSnapshotRestoresCommand).resolves({ Unsuccessful: [] });
 
       // Act
-      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/fast-restores`, 'PUT', {
-        availabilityZones: ['us-east-1a'],
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/fast-restores`, 'PATCH', {
+        enabledZones: ['us-east-1a'],
+        disabledZones: ['us-east-1b'],
       });
 
       // Assert
@@ -198,6 +231,19 @@ describe('EC2 snapshot settings routes', () => {
         ec2Mock.commandCalls(DisableFastSnapshotRestoresCommand)[0]?.args[0].input
           .AvailabilityZones,
       ).toEqual(['us-east-1b']);
+    });
+
+    it('should change nothing in a zone that has the state already', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/fast-restores`, 'PATCH', {
+        enabledZones: ['us-east-1b'],
+        disabledZones: ['us-east-1a'],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(EnableFastSnapshotRestoresCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DisableFastSnapshotRestoresCommand)).toHaveLength(0);
     });
 
     it('should answer the error of a zone that the call reports as unsuccessful', async () => {
@@ -217,8 +263,8 @@ describe('EC2 snapshot settings routes', () => {
       });
 
       // Act
-      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/fast-restores`, 'PUT', {
-        availabilityZones: ['us-east-1a', 'us-east-1b'],
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/fast-restores`, 'PATCH', {
+        enabledZones: ['us-east-1a'],
       });
 
       // Assert

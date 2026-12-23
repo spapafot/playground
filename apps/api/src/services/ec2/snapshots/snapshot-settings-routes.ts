@@ -17,12 +17,16 @@ const HTTP_NO_CONTENT = 204;
 
 const snapshotParam = z.object({ snapshotId: snapshotIdSchema });
 
-const permissionsSchema = z.object({
-  public: z.boolean(),
-  accountIds: z
-    .array(z.string().regex(ACCOUNT_ID_PATTERN, 'Expected a 12-digit account ID'))
-    .max(MAX_SHARED_ACCOUNTS)
-    .refine((ids) => new Set(ids).size === ids.length, { message: 'Account IDs must be unique' }),
+const accountIdsSchema = z
+  .array(z.string().regex(ACCOUNT_ID_PATTERN, 'Expected a 12-digit account ID'))
+  .max(MAX_SHARED_ACCOUNTS)
+  .refine((ids) => new Set(ids).size === ids.length, { message: 'Account IDs must be unique' })
+  .default([]);
+const permissionChangesSchema = z.object({
+  /** Left out when it stays as it is. */
+  public: z.boolean().optional(),
+  addedAccountIds: accountIdsSchema,
+  removedAccountIds: accountIdsSchema,
 });
 
 const lockSchema = z
@@ -39,8 +43,10 @@ const lockSchema = z
     message: 'Only a compliance lock has a cooling-off period',
   });
 
-const fastRestoresSchema = z.object({
-  availabilityZones: z.array(z.string().min(1)).max(MAX_ZONES),
+const zonesSchema = z.array(z.string().min(1)).max(MAX_ZONES).default([]);
+const fastRestoreChangesSchema = z.object({
+  enabledZones: zonesSchema,
+  disabledZones: zonesSchema,
 });
 
 const restoreSchema = z.object({
@@ -57,12 +63,12 @@ export function createSnapshotSettingsRoutes(clients: Ec2Context) {
         permissions: await service.getPermissions(context.req.valid('param').snapshotId),
       }),
     )
-    .put(
+    .patch(
       '/:snapshotId/permissions',
       validate('param', snapshotParam),
-      validate('json', permissionsSchema),
+      validate('json', permissionChangesSchema),
       async (context) => {
-        await service.setPermissions(
+        await service.changePermissions(
           context.req.valid('param').snapshotId,
           context.req.valid('json'),
         );
@@ -93,14 +99,14 @@ export function createSnapshotSettingsRoutes(clients: Ec2Context) {
         fastRestores: await service.listFastRestores(context.req.valid('param').snapshotId),
       }),
     )
-    .put(
+    .patch(
       '/:snapshotId/fast-restores',
       validate('param', snapshotParam),
-      validate('json', fastRestoresSchema),
+      validate('json', fastRestoreChangesSchema),
       async (context) => {
-        await service.setFastRestores(
+        await service.changeFastRestores(
           context.req.valid('param').snapshotId,
-          context.req.valid('json').availabilityZones,
+          context.req.valid('json'),
         );
         return context.body(null, HTTP_NO_CONTENT);
       },

@@ -32,6 +32,18 @@ export interface SnapshotPermissions {
   accountIds: string[];
 }
 
+/** Only the differences, so that a save undoes nothing that changed elsewhere meanwhile. */
+export interface SnapshotPermissionChanges {
+  public?: boolean;
+  addedAccountIds: string[];
+  removedAccountIds: string[];
+}
+
+export interface FastRestoreChanges {
+  enabledZones: string[];
+  disabledZones: string[];
+}
+
 export interface SnapshotLock {
   /** compliance, governance, compliance-cooloff or expired. */
   state: string | null;
@@ -69,20 +81,17 @@ export function toSnapshotPermissions(
   };
 }
 
-/** The Add and Remove lists that turn the current permissions into the desired ones. */
-export function diffSnapshotPermissions(
-  current: SnapshotPermissions,
-  desired: SnapshotPermissions,
-): { add: CreateVolumePermission[]; remove: CreateVolumePermission[] } {
-  const missingIn = (from: SnapshotPermissions, target: SnapshotPermissions) => [
-    ...from.accountIds
-      .filter((accountId) => !target.accountIds.includes(accountId))
-      .map((accountId): CreateVolumePermission => ({ UserId: accountId })),
-    ...(from.public && !target.public
-      ? [{ Group: PUBLIC_GROUP } satisfies CreateVolumePermission]
-      : []),
+function toVolumePermissions(accountIds: readonly string[], withPublic: boolean) {
+  return [
+    ...accountIds.map((accountId): CreateVolumePermission => ({ UserId: accountId })),
+    ...(withPublic ? [{ Group: PUBLIC_GROUP } satisfies CreateVolumePermission] : []),
   ];
-  return { add: missingIn(desired, current), remove: missingIn(current, desired) };
+}
+
+/** For a save that takes two calls: the message of the second one says what the first one did. */
+function afterPartialSave(error: unknown, saved: string): unknown {
+  if (error instanceof Error) error.message = `${saved} ${error.message}`;
+  return error;
 }
 
 export function toSnapshotLock(lock: LockedSnapshotsInfo): SnapshotLock {
@@ -132,20 +141,38 @@ export function createSnapshotSettingsService(getClient: () => EC2Client) {
     return toSnapshotPermissions(response.CreateVolumePermissions ?? []);
   }
 
-  /** Replaces the permissions with the given ones, sending only what changed. */
-  async function setPermissions(snapshotId: string, desired: SnapshotPermissions): Promise<void> {
-    const { add, remove } = diffSnapshotPermissions(await getPermissions(snapshotId), desired);
-    if (add.length === 0 && remove.length === 0) return;
+  async function modifyPermissions(
+    snapshotId: string,
+    change: { Add: CreateVolumePermission[] } | { Remove: CreateVolumePermission[] },
+  ): Promise<void> {
     await getClient().send(
       new ModifySnapshotAttributeCommand({
         SnapshotId: snapshotId,
         Attribute: PERMISSION_ATTRIBUTE,
-        CreateVolumePermission: {
-          Add: add.length > 0 ? add : undefined,
-          Remove: remove.length > 0 ? remove : undefined,
-        },
+        CreateVolumePermission: change,
       }),
     );
+  }
+
+  /**
+   * One call adds or removes, but not both. The removals go first, so a failure never leaves the
+   * snapshot shared with more accounts than before.
+   */
+  async function changePermissions(
+    snapshotId: string,
+    changes: SnapshotPermissionChanges,
+  ): Promise<void> {
+    const removed = toVolumePermissions(changes.removedAccountIds, changes.public === false);
+    const added = toVolumePermissions(changes.addedAccountIds, changes.public === true);
+    if (removed.length > 0) await modifyPermissions(snapshotId, { Remove: removed });
+    if (added.length === 0) return;
+    try {
+      await modifyPermissions(snapshotId, { Add: added });
+    } catch (error) {
+      throw removed.length > 0
+        ? afterPartialSave(error, 'The permissions were removed, but the new ones were not added.')
+        : error;
+    }
   }
 
   /** Reads every lock: asking for one unlocked snapshot by ID answers SnapshotLockNotFound. */
@@ -189,13 +216,15 @@ export function createSnapshotSettingsService(getClient: () => EC2Client) {
       .sort((left, right) => left.availabilityZone.localeCompare(right.availabilityZone));
   }
 
-  /** Turns fast restore on in exactly the given zones. */
-  async function setFastRestores(snapshotId: string, zones: readonly string[]): Promise<void> {
+  async function changeFastRestores(
+    snapshotId: string,
+    changes: FastRestoreChanges,
+  ): Promise<void> {
     const active = (await listFastRestores(snapshotId))
       .filter((restore) => ACTIVE_RESTORE_STATES.has(restore.state ?? ''))
       .map((restore) => restore.availabilityZone);
-    const enable = zones.filter((zone) => !active.includes(zone));
-    const disable = active.filter((zone) => !zones.includes(zone));
+    const enable = changes.enabledZones.filter((zone) => !active.includes(zone));
+    const disable = changes.disabledZones.filter((zone) => active.includes(zone));
     if (enable.length > 0) {
       const response = await getClient().send(
         new EnableFastSnapshotRestoresCommand({
@@ -205,7 +234,8 @@ export function createSnapshotSettingsService(getClient: () => EC2Client) {
       );
       throwOnFailedZones(response.Unsuccessful);
     }
-    if (disable.length > 0) {
+    if (disable.length === 0) return;
+    try {
       const response = await getClient().send(
         new DisableFastSnapshotRestoresCommand({
           SourceSnapshotIds: [snapshotId],
@@ -213,6 +243,10 @@ export function createSnapshotSettingsService(getClient: () => EC2Client) {
         }),
       );
       throwOnFailedZones(response.Unsuccessful);
+    } catch (error) {
+      throw enable.length > 0
+        ? afterPartialSave(error, `Fast snapshot restore was enabled in ${enable.join(', ')}.`)
+        : error;
     }
   }
 
@@ -235,12 +269,12 @@ export function createSnapshotSettingsService(getClient: () => EC2Client) {
 
   return {
     getPermissions,
-    setPermissions,
+    changePermissions,
     getLock,
     lockSnapshot,
     unlockSnapshot,
     listFastRestores,
-    setFastRestores,
+    changeFastRestores,
     archiveSnapshot,
     restoreSnapshot,
   };

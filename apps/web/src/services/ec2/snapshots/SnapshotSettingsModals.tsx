@@ -27,6 +27,7 @@ import {
   useSnapshotSettingMutation,
 } from './snapshots-queries';
 import type {
+  FastRestoreChanges,
   FastSnapshotRestore,
   LockSnapshotInput,
   SnapshotLock,
@@ -282,14 +283,20 @@ function FastRestoreForm({
 }: SnapshotModalProps & { zoneNames: string[]; restores: FastSnapshotRestore[] }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const save = useSnapshotSettingMutation((zones: string[]) =>
-    snapshotsApi.setFastRestores(snapshot.snapshotId, zones),
+  const save = useSnapshotSettingMutation((changes: FastRestoreChanges) =>
+    snapshotsApi.changeFastRestores(snapshot.snapshotId, changes),
   );
   const stateOf = (zone: string) =>
     restores.find((restore) => restore.availabilityZone === zone)?.state ?? null;
-  const [selected, setSelected] = useState(() =>
+  // Kept as loaded: a save sends only the zones that the user changed since then
+  const [loaded] = useState(() =>
     zoneNames.filter((zone) => ACTIVE_RESTORE_STATES.has(stateOf(zone) ?? '')),
   );
+  const [selected, setSelected] = useState(loaded);
+  const changes: FastRestoreChanges = {
+    enabledZones: selected.filter((zone) => !loaded.includes(zone)),
+    disabledZones: loaded.filter((zone) => !selected.includes(zone)),
+  };
 
   return (
     <FormModal
@@ -297,7 +304,7 @@ function FastRestoreForm({
       saving={save.isPending}
       onDismiss={onDismiss}
       onSave={() =>
-        save.mutate(selected, {
+        save.mutate(changes, {
           onSuccess: () => {
             notify({
               type: 'success',
