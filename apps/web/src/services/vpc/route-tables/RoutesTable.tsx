@@ -13,7 +13,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
-import { formatRouteOrigin, RouteStatus, RouteTarget } from './route-display';
+import { formatRouteOrigin, RouteDestination, RouteStatus, RouteTarget } from './route-display';
 import type { RouteSummary, RouteTableSummary } from './route-table-types';
 
 type IpVersion = 'both' | 'ipv4' | 'ipv6';
@@ -34,7 +34,7 @@ const COLUMNS: TableProps.ColumnDefinition<RouteSummary>[] = [
   {
     id: 'destination',
     header: 'Destination',
-    cell: (route) => route.destination,
+    cell: (route) => <RouteDestination route={route} />,
     sortingField: 'destination',
     isRowHeader: true,
   },

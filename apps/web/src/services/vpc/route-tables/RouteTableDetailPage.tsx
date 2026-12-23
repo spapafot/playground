@@ -14,6 +14,7 @@ import { TagsTable } from '../../../components/TagsTable';
 import { VpcManageTagsModal } from '../components/VpcManageTagsModal';
 import { isMissingResource } from '../components/missing-resource';
 import { VPC_SEARCH_PARAMS, vpcPaths, type RouteTableDetailTab } from '../vpc-paths';
+import { EdgeAssociationsTab } from './EdgeAssociationsTab';
 import { useRouteTableActions } from './RouteTableActions';
 import { RouteTableDetailsContainer } from './RouteTableDetailsContainer';
 import type { RouteTableDetail } from './route-table-types';
@@ -21,7 +22,12 @@ import { useRouteTable } from './route-tables-queries';
 import { RoutesTable } from './RoutesTable';
 import { SubnetAssociationsTab } from './SubnetAssociationsTab';
 
-const TAB_IDS: readonly RouteTableDetailTab[] = ['routes', 'subnet-associations', 'tags'];
+const TAB_IDS: readonly RouteTableDetailTab[] = [
+  'routes',
+  'subnet-associations',
+  'edge-associations',
+  'tags',
+];
 const DEFAULT_TAB: RouteTableDetailTab = 'routes';
 
 function readTab(searchParams: URLSearchParams): RouteTableDetailTab {
@@ -50,8 +56,8 @@ function TagsTab({ routeTable }: { routeTable: RouteTableDetail }) {
 }
 
 /**
- * Route table details: Details, then the Routes, Subnet associations and Tags tabs (the
- * captured Edge associations, Route propagation and Related resources tabs are not built).
+ * Route table details: Details, then the Routes, Subnet associations, Edge associations and Tags
+ * tabs (the captured Route propagation and Related resources tabs are not built).
  */
 export function RouteTableDetailPage() {
   const { routeTableId = '' } = useParams();
@@ -120,6 +126,11 @@ export function RouteTableDetailPage() {
                 id: 'subnet-associations',
                 label: 'Subnet associations',
                 content: <SubnetAssociationsTab routeTable={data} />,
+              },
+              {
+                id: 'edge-associations',
+                label: 'Edge associations',
+                content: <EdgeAssociationsTab routeTable={data} />,
               },
               { id: 'tags', label: 'Tags', content: <TagsTab routeTable={data} /> },
             ]}

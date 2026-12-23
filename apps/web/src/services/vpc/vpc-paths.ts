@@ -9,7 +9,7 @@ const INTERNET_GATEWAYS_PATH = `${VPC_BASE_PATH}/internet-gateways`;
 export type VpcDetailTab = 'resource-map' | 'cidrs' | 'flow-logs' | 'tags';
 export type SubnetDetailTab =
   'flow-logs' | 'route-table' | 'network-acl' | 'cidr-reservations' | 'tags';
-export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'tags';
+export type RouteTableDetailTab = 'routes' | 'subnet-associations' | 'edge-associations' | 'tags';
 export type InternetGatewayDetailTab = 'tags';
 
 export const VPC_SEARCH_PARAMS = {
@@ -93,6 +93,9 @@ export const vpcPaths = {
   editSubnetAssociationsPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-subnet-associations`,
   editSubnetAssociations: (routeTableId: string) =>
     `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-subnet-associations`,
+  editEdgeAssociationsPattern: `${ROUTE_TABLES_PATH}/:routeTableId/edit-edge-associations`,
+  editEdgeAssociations: (routeTableId: string) =>
+    `${child(ROUTE_TABLES_PATH, routeTableId)}/edit-edge-associations`,
 
   createFlowLogPattern: `${VPC_BASE_PATH}/flow-logs/create`,
   createFlowLog: (resourceIds: readonly string[]) =>

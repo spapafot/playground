@@ -4,13 +4,18 @@ import {
   CreateRouteTableCommand,
   DeleteRouteCommand,
   DeleteRouteTableCommand,
+  DescribeEgressOnlyInternetGatewaysCommand,
   DescribeInstancesCommand,
   DescribeInternetGatewaysCommand,
   DescribeNatGatewaysCommand,
   DescribeNetworkInterfacesCommand,
   DescribeRouteTablesCommand,
   DescribeSubnetsCommand,
+  DescribeTransitGatewayVpcAttachmentsCommand,
+  DescribeVpcEndpointsCommand,
+  DescribeVpcPeeringConnectionsCommand,
   DescribeVpcsCommand,
+  DescribeVpnGatewaysCommand,
   DisassociateRouteTableCommand,
   EC2Client,
   ReplaceRouteCommand,
@@ -143,6 +148,7 @@ describe('GET /api/vpc/route-tables', () => {
       main: true,
       mainAssociationId: 'rtbassoc-0main',
       subnetAssociations: [],
+      edgeAssociations: [],
       routes: [
         {
           destination: '10.0.0.0/16',
@@ -364,6 +370,72 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
     expect(ec2Mock.commandCalls(DeleteRouteCommand)).toHaveLength(0);
   });
 
+  it.each([
+    ['egress-only-internet-gateway', 'eigw-0a', 'EgressOnlyInternetGatewayId'],
+    ['gateway-load-balancer-endpoint', 'vpce-0a', 'VpcEndpointId'],
+    ['peering-connection', 'pcx-0a', 'VpcPeeringConnectionId'],
+    ['transit-gateway', 'tgw-0a', 'TransitGatewayId'],
+    ['virtual-private-gateway', 'vgw-0a', 'GatewayId'],
+  ])('should create a route to a %s', async (targetType, targetId, field) => {
+    // Arrange
+    mockTables([OTHER_TABLE]);
+
+    // Act
+    const response = await callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', {
+      routes: [{ destination: '10.9.0.0/16', targetType, targetId }],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(CreateRouteCommand)[0]?.args[0].input).toEqual({
+      RouteTableId: OTHER_ID,
+      DestinationCidrBlock: '10.9.0.0/16',
+      [field]: targetId,
+    });
+  });
+
+  it('should take a prefix list as the destination, but not with an endpoint', async () => {
+    // Arrange
+    mockTables([OTHER_TABLE]);
+    const saveTo = (targetType: string, targetId: string) =>
+      callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', {
+        routes: [{ destination: 'pl-0abc', targetType, targetId }],
+      });
+
+    // Act
+    const toGateway = await saveTo('internet-gateway', 'igw-0a');
+    const toEndpoint = await saveTo('gateway-load-balancer-endpoint', 'vpce-0a');
+
+    // Assert
+    expect([toGateway.status, toEndpoint.status]).toEqual([204, 400]);
+    expect(ec2Mock.commandCalls(CreateRouteCommand).map((call) => call.args[0].input)).toEqual([
+      { RouteTableId: OTHER_ID, DestinationPrefixListId: 'pl-0abc', GatewayId: 'igw-0a' },
+    ]);
+  });
+
+  it('should leave a propagated route alone', async () => {
+    // Arrange
+    mockTables([
+      {
+        ...OTHER_TABLE,
+        Routes: [
+          {
+            DestinationCidrBlock: '192.168.0.0/16',
+            GatewayId: 'vgw-0a',
+            Origin: 'EnableVgwRoutePropagation',
+          },
+        ],
+      },
+    ]);
+
+    // Act
+    const response = await callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', { routes: [] });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(DeleteRouteCommand)).toHaveLength(0);
+  });
+
   it('should answer 400 for a repeated destination before calling the emulator', async () => {
     // Act
     const response = await save({
@@ -467,10 +539,79 @@ describe('POST /api/vpc/route-tables/:routeTableId/main', () => {
   });
 });
 
+describe('PUT /api/vpc/route-tables/:routeTableId/edge-associations', () => {
+  it('should take a gateway over from another table and release the one that left', async () => {
+    // Arrange
+    mockTables([
+      {
+        ...TABLE,
+        Associations: [{ GatewayId: 'vgw-0a', RouteTableAssociationId: 'rtbassoc-0vgw' }],
+      },
+      {
+        ...OTHER_TABLE,
+        Associations: [{ GatewayId: 'igw-0a', RouteTableAssociationId: 'rtbassoc-0igw' }],
+      },
+    ]);
+    ec2Mock.on(ReplaceRouteTableAssociationCommand).resolves({});
+    ec2Mock.on(DisassociateRouteTableCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes(), `/${TABLE_ID}/edge-associations`, 'PUT', {
+      gatewayIds: ['igw-0a'],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)[0]?.args[0].input).toEqual({
+      AssociationId: 'rtbassoc-0vgw',
+    });
+    expect(ec2Mock.commandCalls(ReplaceRouteTableAssociationCommand)[0]?.args[0].input).toEqual({
+      AssociationId: 'rtbassoc-0igw',
+      RouteTableId: TABLE_ID,
+    });
+  });
+
+  it('should associate a gateway again whose old association is still listed', async () => {
+    // Arrange
+    const oldAssociation = {
+      GatewayId: 'igw-0a',
+      RouteTableAssociationId: 'rtbassoc-0old',
+      AssociationState: { State: 'disassociated' as const },
+    };
+    mockTables([{ ...TABLE, Associations: [...(TABLE.Associations ?? []), oldAssociation] }]);
+    ec2Mock.on(AssociateRouteTableCommand).resolves({});
+
+    // Act
+    await callRoutes(routes(), `/${TABLE_ID}/edge-associations`, 'PUT', { gatewayIds: ['igw-0a'] });
+
+    // Assert
+    expect(ec2Mock.commandCalls(AssociateRouteTableCommand)[0]?.args[0].input).toEqual({
+      RouteTableId: TABLE_ID,
+      GatewayId: 'igw-0a',
+    });
+    const table = await callRoutes(routes(), '/');
+    expect(table.body).toMatchObject({ routeTables: [{ edgeAssociations: [] }] });
+    // The subnets of the table keep their associations
+    expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)).toHaveLength(0);
+  });
+});
+
 describe('GET /api/vpc/route-tables/:routeTableId/targets', () => {
-  it("should list the VPC's attached gateway, live NAT gateways, interfaces and live instances", async () => {
+  it('should list, by target type, the resources of the VPC that can carry traffic', async () => {
     // Arrange
     mockTables([TABLE]);
+    ec2Mock.on(DescribeEgressOnlyInternetGatewaysCommand).resolves({
+      EgressOnlyInternetGateways: [
+        { EgressOnlyInternetGatewayId: 'eigw-0a', Attachments: [{ VpcId: VPC_ID }] },
+        { EgressOnlyInternetGatewayId: 'eigw-0b', Attachments: [{ VpcId: 'vpc-0other' }] },
+      ],
+    });
+    ec2Mock.on(DescribeVpcEndpointsCommand).resolves({
+      VpcEndpoints: [
+        { VpcEndpointId: 'vpce-0a', State: 'Available', VpcEndpointType: 'GatewayLoadBalancer' },
+        { VpcEndpointId: 'vpce-0b', State: 'Available', VpcEndpointType: 'Interface' },
+      ],
+    });
     ec2Mock.on(DescribeInternetGatewaysCommand).resolves({
       InternetGateways: [{ InternetGatewayId: 'igw-0a', Tags: [{ Key: 'Name', Value: 'gw' }] }],
     });
@@ -484,7 +625,38 @@ describe('GET /api/vpc/route-tables/:routeTableId/targets', () => {
       NetworkInterfaces: [{ NetworkInterfaceId: 'eni-0a', Status: 'available', Description: 'db' }],
     });
     ec2Mock.on(DescribeInstancesCommand).resolves({
-      Reservations: [{ Instances: [{ InstanceId: 'i-0a', State: { Name: 'running' } }] }],
+      Reservations: [
+        {
+          Instances: [
+            { InstanceId: 'i-0a', State: { Name: 'running' } },
+            { InstanceId: 'i-0b', State: { Name: 'shutting-down' } },
+          ],
+        },
+      ],
+    });
+    ec2Mock.on(DescribeVpcPeeringConnectionsCommand).resolves({
+      VpcPeeringConnections: [
+        {
+          VpcPeeringConnectionId: 'pcx-0a',
+          Status: { Code: 'active' },
+          RequesterVpcInfo: { VpcId: 'vpc-0other' },
+          AccepterVpcInfo: { VpcId: VPC_ID },
+        },
+        {
+          VpcPeeringConnectionId: 'pcx-0b',
+          Status: { Code: 'deleted' },
+          RequesterVpcInfo: { VpcId: VPC_ID },
+        },
+      ],
+    });
+    ec2Mock.on(DescribeTransitGatewayVpcAttachmentsCommand).resolves({
+      TransitGatewayVpcAttachments: [{ TransitGatewayId: 'tgw-0a', State: 'available' }],
+    });
+    ec2Mock.on(DescribeVpnGatewaysCommand).resolves({
+      VpnGateways: [
+        { VpnGatewayId: 'vgw-0a', VpcAttachments: [{ VpcId: VPC_ID, State: 'attached' }] },
+        { VpnGatewayId: 'vgw-0b', VpcAttachments: [{ VpcId: VPC_ID, State: 'detached' }] },
+      ],
     });
 
     // Act
@@ -492,10 +664,17 @@ describe('GET /api/vpc/route-tables/:routeTableId/targets', () => {
 
     // Assert
     expect(response.body).toEqual({
-      internetGateways: [{ id: 'igw-0a', name: 'gw', state: 'attached' }],
-      natGateways: [{ id: 'nat-0a', name: null, state: 'available' }],
-      networkInterfaces: [{ id: 'eni-0a', name: 'db', state: 'available' }],
-      instances: [{ id: 'i-0a', name: null, state: 'running' }],
+      targets: {
+        'egress-only-internet-gateway': [{ id: 'eigw-0a', name: null, state: 'attached' }],
+        'gateway-load-balancer-endpoint': [{ id: 'vpce-0a', name: null, state: 'Available' }],
+        instance: [{ id: 'i-0a', name: null, state: 'running' }],
+        'internet-gateway': [{ id: 'igw-0a', name: 'gw', state: 'attached' }],
+        'nat-gateway': [{ id: 'nat-0a', name: null, state: 'available' }],
+        'network-interface': [{ id: 'eni-0a', name: 'db', state: 'available' }],
+        'peering-connection': [{ id: 'pcx-0a', name: null, state: 'active' }],
+        'transit-gateway': [{ id: 'tgw-0a', name: null, state: 'available' }],
+        'virtual-private-gateway': [{ id: 'vgw-0a', name: null, state: 'attached' }],
+      },
     });
     expect(ec2Mock.commandCalls(DescribeInternetGatewaysCommand)[0]?.args[0].input.Filters).toEqual(
       [{ Name: 'attachment.vpc-id', Values: [VPC_ID] }],
@@ -505,7 +684,6 @@ describe('GET /api/vpc/route-tables/:routeTableId/targets', () => {
     ]);
     expect(ec2Mock.commandCalls(DescribeInstancesCommand)[0]?.args[0].input.Filters).toEqual([
       { Name: 'vpc-id', Values: [VPC_ID] },
-      { Name: 'instance-state-name', Values: ['pending', 'running', 'stopping', 'stopped'] },
     ]);
   });
 });

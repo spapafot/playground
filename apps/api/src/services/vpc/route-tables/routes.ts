@@ -3,23 +3,33 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
+  egressOnlyGatewayIdSchema,
   instanceIdSchema,
   internetGatewayIdSchema,
   ipv4CidrSchema,
   natGatewayIdSchema,
   networkInterfaceIdSchema,
+  peeringConnectionIdSchema,
+  prefixListIdSchema,
   routeTableIdSchema,
   subnetIdSchema,
   tagsSchema,
+  transitGatewayIdSchema,
+  virtualPrivateGatewayIdSchema,
+  vpcEndpointIdSchema,
   vpcIdSchema,
 } from '../vpc-ids.js';
 import { listRouteTargets } from './route-targets-service.js';
 import {
+  type EditableTargetType,
   createRouteTable,
   deleteRouteTable,
   destinationKey,
+  EDITABLE_TARGET_TYPES,
   getRouteTable,
+  isPrefixListId,
   listRouteTableSummaries,
+  saveEdgeAssociations,
   saveRoutes,
   saveSubnetAssociations,
   setMainRouteTable,
@@ -29,6 +39,8 @@ const MAX_NAME_LENGTH = 256;
 // EC2's default quota: 50 routes per route table, 200 subnets per VPC
 const MAX_ROUTES = 50;
 const MAX_SUBNETS = 200;
+/** A VPC has one internet gateway and one virtual private gateway; detached ones can stay. */
+const MAX_EDGE_GATEWAYS = 50;
 
 // Loose on purpose: the emulator checks the address, this keeps out text that is not a block
 const IPV6_CIDR = /^[0-9a-fA-F:]*:[0-9a-fA-F:]*\/(\d|[1-9]\d|1[01]\d|12[0-8])$/;
@@ -43,27 +55,46 @@ const createSchema = z.object({
 });
 
 const TARGET_ID_SCHEMAS = {
+  'egress-only-internet-gateway': egressOnlyGatewayIdSchema,
+  'gateway-load-balancer-endpoint': vpcEndpointIdSchema,
+  instance: instanceIdSchema,
   'internet-gateway': internetGatewayIdSchema,
   'nat-gateway': natGatewayIdSchema,
   'network-interface': networkInterfaceIdSchema,
-  instance: instanceIdSchema,
-} as const;
+  'peering-connection': peeringConnectionIdSchema,
+  'transit-gateway': transitGatewayIdSchema,
+  'virtual-private-gateway': virtualPrivateGatewayIdSchema,
+} as const satisfies Record<EditableTargetType, z.ZodType>;
+
+function isRouteDestination(value: string): boolean {
+  return (
+    ipv4CidrSchema.safeParse(value).success ||
+    IPV6_CIDR.test(value) ||
+    prefixListIdSchema.safeParse(value).success
+  );
+}
 
 const routeSchema = z
   .object({
-    destination: z
-      .string()
-      .trim()
-      .refine((value) => ipv4CidrSchema.safeParse(value).success || IPV6_CIDR.test(value), {
-        message: 'Expected an IPv4 or IPv6 CIDR block such as 0.0.0.0/0',
-      }),
-    targetType: z.enum(['internet-gateway', 'nat-gateway', 'network-interface', 'instance']),
+    destination: z.string().trim().refine(isRouteDestination, {
+      message: 'Expected an IPv4 or IPv6 CIDR block such as 0.0.0.0/0, or a prefix list ID',
+    }),
+    targetType: z.enum(EDITABLE_TARGET_TYPES),
     targetId: z.string(),
   })
   .refine((route) => TARGET_ID_SCHEMAS[route.targetType].safeParse(route.targetId).success, {
     message: 'The target ID does not match the target type',
     path: ['targetId'],
-  });
+  })
+  // It would read back like the route of a gateway endpoint, which nobody can edit
+  .refine(
+    (route) =>
+      route.targetType !== 'gateway-load-balancer-endpoint' || !isPrefixListId(route.destination),
+    {
+      message: 'A Gateway Load Balancer endpoint takes a CIDR block as its destination',
+      path: ['destination'],
+    },
+  );
 
 const saveRoutesSchema = z.object({
   routes: z
@@ -85,6 +116,15 @@ const associationsSchema = z.object({
     }),
 });
 
+const edgeAssociationsSchema = z.object({
+  gatewayIds: z
+    .array(z.union([internetGatewayIdSchema, virtualPrivateGatewayIdSchema]))
+    .max(MAX_EDGE_GATEWAYS)
+    .refine((gatewayIds) => new Set(gatewayIds).size === gatewayIds.length, {
+      message: 'Each gateway can be listed once',
+    }),
+});
+
 /** /api/vpc/route-tables: list, details, create, delete, routes, associations, main. */
 export function createRouteTablesRoutes(context: VpcContext) {
   return new Hono()
@@ -103,7 +143,9 @@ export function createRouteTablesRoutes(context: VpcContext) {
       }),
     )
     .get('/:routeTableId/targets', validate('param', routeTableParam), async (request) =>
-      request.json(await listRouteTargets(context.ec2(), request.req.valid('param').routeTableId)),
+      request.json({
+        targets: await listRouteTargets(context.ec2(), request.req.valid('param').routeTableId),
+      }),
     )
     .put(
       '/:routeTableId/routes',
@@ -127,6 +169,20 @@ export function createRouteTablesRoutes(context: VpcContext) {
           context.ec2(),
           request.req.valid('param').routeTableId,
           request.req.valid('json').subnetIds,
+        );
+        return request.body(null, 204);
+      },
+    )
+    .put(
+      '/:routeTableId/edge-associations',
+      validate('param', routeTableParam),
+      validate('json', edgeAssociationsSchema),
+      async (request) => {
+        const { routeTableId } = request.req.valid('param');
+        await saveEdgeAssociations(
+          context.ec2(),
+          routeTableId,
+          request.req.valid('json').gatewayIds,
         );
         return request.body(null, 204);
       },

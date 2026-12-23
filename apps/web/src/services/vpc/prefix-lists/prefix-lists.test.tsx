@@ -4,29 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import { validateEntries, validateMaxEntries, validateName } from './prefix-list-form';
-import type { PrefixListSummary } from './prefix-lists-api';
+import { LIST_ID, prefixList } from './prefix-list-test-data';
 
 const LISTS_API = '/api/vpc/managed-prefix-lists';
-const LIST_ID = 'pl-0aaa';
 const LIST_API = `${LISTS_API}/${LIST_ID}`;
 const LIST_PATH = '/vpc/managed-prefix-lists';
-
-function prefixList(overrides: Partial<PrefixListSummary> = {}): PrefixListSummary {
-  return {
-    prefixListId: LIST_ID,
-    name: 'offices',
-    arn: `arn:aws:ec2:us-east-1:000000000000:prefix-list/${LIST_ID}`,
-    addressFamily: 'IPv4',
-    maxEntries: 10,
-    state: 'modify-complete',
-    stateMessage: null,
-    version: 2,
-    ownerId: '000000000000',
-    isAwsManaged: false,
-    tags: [],
-    ...overrides,
-  };
-}
 
 const ENTRIES = {
   body: { entries: [{ cidr: '10.0.0.0/16', description: 'Athens' }] },

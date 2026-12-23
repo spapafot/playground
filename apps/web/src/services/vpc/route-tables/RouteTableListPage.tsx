@@ -54,6 +54,12 @@ const COLUMNS: TableProps.ColumnDefinition<RouteTableSummary>[] = [
     header: 'Explicit subnet associations',
     cell: (table) => formatExplicitAssociations(table.subnetAssociations),
   },
+  {
+    id: 'edgeAssociations',
+    header: 'Edge associations',
+    cell: (table) =>
+      formatValue(table.edgeAssociations.map(({ gatewayId }) => gatewayId).join(', ')),
+  },
   { id: 'main', header: 'Main', cell: (table) => formatYesNo(table.main), sortingField: 'main' },
   {
     id: 'vpc',

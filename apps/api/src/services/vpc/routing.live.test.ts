@@ -19,6 +19,7 @@ import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { InternetGatewaySummary } from './internet-gateways/internet-gateways-service.js';
 import type { RouteTableDetail, RouteTableSummary } from './route-tables/route-tables-service.js';
+import type { RouteTargets } from './route-tables/route-targets-service.js';
 import type { CreateSubnetsResult, SubnetSummary } from './subnets/subnets-service.js';
 
 const NAME_PREFIX = 'lc-vpc-b-live';
@@ -305,8 +306,8 @@ describeLive('VPC subnets, route tables and internet gateways against the emulat
     expect(createResponse.status).toBe(HTTP_CREATED);
     const { routeTable } = createResponse.body as { routeTable: RouteTableSummary };
     created.routeTableIds.add(routeTable.routeTableId);
-    const targets = (await call(`/route-tables/${routeTable.routeTableId}/targets`)).body as {
-      internetGateways: Array<{ id: string }>;
+    const { targets } = (await call(`/route-tables/${routeTable.routeTableId}/targets`)).body as {
+      targets: RouteTargets;
     };
 
     // Act
@@ -325,7 +326,7 @@ describeLive('VPC subnets, route tables and internet gateways against the emulat
     const detail = await getRouteTable(routeTable.routeTableId);
 
     // Assert
-    expect(targets.internetGateways.map((target) => target.id)).toEqual([gatewayId]);
+    expect(targets['internet-gateway'].map((target) => target.id)).toEqual([gatewayId]);
     expect(first.status).toBe(HTTP_NO_CONTENT);
     expect(second.status).toBe(HTTP_NO_CONTENT);
     expect(local).toMatchObject({ status: 400, body: { error: { code: 'ROUTE_NOT_EDITABLE' } } });

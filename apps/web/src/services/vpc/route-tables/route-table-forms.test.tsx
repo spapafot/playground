@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createSubnet } from '../subnets/subnet-test-data';
 import { vpcPaths } from '../vpc-paths';
+import { prefixList } from '../prefix-lists/prefix-list-test-data';
 import {
   ENDPOINT_ROUTE,
   IGW_ROUTE,
@@ -23,7 +24,12 @@ function mockEditRoutes() {
     [TABLE_API]: {
       body: { routeTable: routeTable({ routes: [route(), IGW_ROUTE, ENDPOINT_ROUTE] }) },
     },
-    [`${TABLE_API}/targets`]: { body: TARGETS },
+    [`${TABLE_API}/targets`]: { body: { targets: TARGETS } },
+    '/api/vpc/managed-prefix-lists': {
+      body: {
+        prefixLists: [prefixList(), prefixList({ prefixListId: 'pl-0aws', isAwsManaged: true })],
+      },
+    },
     [`PUT ${TABLE_API}/routes`]: { status: 204 },
   });
 }
@@ -42,8 +48,8 @@ describe('EditRoutesPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('10.0.0.0/16')).toBeInTheDocument();
     expect(screen.getByText('pl-63a5400a')).toBeInTheDocument();
-    expect(screen.getAllByRole('textbox', { name: /destination/ })).toHaveLength(1);
-    expect(screen.getByRole('textbox', { name: 'Route 2 destination' })).toHaveValue('0.0.0.0/0');
+    expect(screen.getAllByRole('combobox', { name: /destination/ })).toHaveLength(1);
+    expect(screen.getByRole('combobox', { name: 'Route 2 destination' })).toHaveValue('0.0.0.0/0');
     expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
   });
 
@@ -52,9 +58,9 @@ describe('EditRoutesPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockEditRoutes();
     renderApp(vpcPaths.editRoutes(TABLE_ID));
-    await screen.findByRole('textbox', { name: 'Route 2 destination' });
+    await screen.findByRole('combobox', { name: 'Route 2 destination' });
     await user.click(screen.getByRole('button', { name: 'Add route' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Route 4 destination' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Route 4 destination' }), {
       target: { value: '192.168.0.0/16' },
     });
     await user.click(screen.getByRole('button', { name: /Route 4 target type/ }));
@@ -84,9 +90,9 @@ describe('EditRoutesPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockEditRoutes();
     renderApp(vpcPaths.editRoutes(TABLE_ID));
-    await screen.findByRole('textbox', { name: 'Route 2 destination' });
+    await screen.findByRole('combobox', { name: 'Route 2 destination' });
     await user.click(screen.getByRole('button', { name: 'Add route' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Route 4 destination' }), {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Route 4 destination' }), {
       target: { value: '10.0.0.0/16' },
     });
 
@@ -104,7 +110,7 @@ describe('EditRoutesPage', () => {
     const user = userEvent.setup();
     const fetchMock = mockEditRoutes();
     renderApp(vpcPaths.editRoutes(TABLE_ID));
-    await screen.findByRole('textbox', { name: 'Route 2 destination' });
+    await screen.findByRole('combobox', { name: 'Route 2 destination' });
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Remove' }));
@@ -113,6 +119,81 @@ describe('EditRoutesPage', () => {
     // Assert
     await screen.findByText(`Updated routes for ${TABLE_ID} successfully.`);
     expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/routes`)).toEqual([{ routes: [] }]);
+  });
+});
+
+describe('EditRoutesPage with other destinations and targets', () => {
+  it('should route a prefix list to a peering connection, without offering lists of AWS', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditRoutes();
+    renderApp(vpcPaths.editRoutes(TABLE_ID));
+    await user.click(await screen.findByRole('button', { name: 'Add route' }));
+
+    // Act
+    await user.click(screen.getByRole('combobox', { name: 'Route 4 destination' }));
+    const listOption = await screen.findByRole('option', { name: /pl-0aaa/ });
+    const awsListOption = screen.queryByRole('option', { name: /pl-0aws/ });
+    await user.click(listOption);
+    await user.click(screen.getByRole('button', { name: /Route 4 target type/ }));
+    await user.click(await screen.findByRole('option', { name: 'Peering Connection' }));
+    await user.click(screen.getByRole('button', { name: /Route 4 target (?!type)/ }));
+    await user.click(await screen.findByRole('option', { name: /pcx-0a/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(awsListOption).toBeNull();
+    await screen.findByText(`Updated routes for ${TABLE_ID} successfully.`);
+    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/routes`)).toEqual([
+      {
+        routes: [
+          { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
+          { destination: 'pl-0aaa', targetType: 'peering-connection', targetId: 'pcx-0a' },
+        ],
+      },
+    ]);
+  });
+});
+
+describe('EditEdgeAssociationsPage', () => {
+  it('should offer the gateways of the VPC and a detached one that is still associated', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const table = routeTable({
+      edgeAssociations: [
+        { gatewayId: 'igw-0old', associationId: 'rtbassoc-0old', state: 'associated' },
+      ],
+    });
+    const otherTable = routeTable({
+      routeTableId: 'rtb-0edge',
+      name: 'edge',
+      edgeAssociations: [
+        { gatewayId: 'vgw-0a', associationId: 'rtbassoc-0vgw', state: 'associated' },
+      ],
+    });
+    const fetchMock = mockApi({
+      [TABLE_API]: { body: { routeTable: table } },
+      [ROUTE_TABLES_API]: { body: { routeTables: [table, otherTable] } },
+      [`${TABLE_API}/targets`]: { body: { targets: TARGETS } },
+      [`PUT ${TABLE_API}/edge-associations`]: { status: 204 },
+    });
+    renderApp(vpcPaths.editEdgeAssociations(TABLE_ID));
+    const detachedGateway = await screen.findByRole('checkbox', { name: 'Select igw-0old' });
+    expect(detachedGateway).toBeChecked();
+    expect(screen.getByRole('row', { name: /vgw-0a/ })).toHaveTextContent('rtb-0edge | edge');
+
+    // Act
+    await user.click(detachedGateway);
+    await user.click(screen.getByRole('checkbox', { name: 'Select vgw-0a' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`You have successfully updated edge associations for ${TABLE_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/edge-associations`)).toEqual([
+      { gatewayIds: ['vgw-0a'] },
+    ]);
   });
 });
 

@@ -38,7 +38,14 @@ const names = {
   routeTable: `${prefix}-rtb`,
 };
 
-const created = { vpcId: '', subnetIds: [], internetGatewayId: '', routeTableId: '', mainId: '' };
+const created = {
+  vpcId: '',
+  subnetIds: [],
+  internetGatewayId: '',
+  routeTableId: '',
+  mainId: '',
+  prefixListId: '',
+};
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
@@ -168,6 +175,13 @@ async function createVpc() {
   });
   created.vpcId = response?.vpc?.vpcId ?? '';
   if (!created.vpcId) throw new Error('POST /vpc/vpcs returned no VPC ID');
+  const list = await api('POST', '/vpc/managed-prefix-lists', {
+    name: names.routeTable,
+    addressFamily: 'IPv4',
+    maxEntries: 2,
+    entries: [{ cidr: '192.168.0.0/24', description: null }],
+  });
+  created.prefixListId = list.prefixList.prefixListId;
   const { routeTables = [] } = (await api('GET', `/vpc/route-tables?vpcId=${created.vpcId}`)) ?? {};
   created.mainId = routeTables.find((table) => table.main)?.routeTableId ?? '';
 }
@@ -272,17 +286,53 @@ async function createRouteTableWithRoute(page) {
   await page.getByRole('button', { name: 'Edit routes' }).click();
   await heading(page, 'Edit routes').waitFor();
   await page.getByRole('button', { name: 'Add route' }).click();
-  await page.getByRole('textbox', { name: 'Route 2 destination' }).fill('0.0.0.0/0');
-  await chooseOption(page, /Route 2 target type/, 'Internet Gateway');
+  await page.getByRole('combobox', { name: 'Route 2 destination' }).fill('0.0.0.0/0');
+  await chooseOption(page, /Route 2 target type/, /^Internet Gateway/);
   await chooseOption(page, /Route 2 target (?!type)/, new RegExp(created.internetGatewayId));
+  await page.getByRole('button', { name: 'Add route' }).click();
+  await page.getByRole('combobox', { name: 'Route 3 destination' }).click();
+  await page.getByRole('option', { name: new RegExp(created.prefixListId) }).waitFor();
+  await screenshot(page, 'edit-routes-destinations');
+  await page.getByRole('option', { name: new RegExp(created.prefixListId) }).click();
+  await chooseOption(page, /Route 3 target type/, /^Internet Gateway/);
+  await chooseOption(page, /Route 3 target (?!type)/, new RegExp(created.internetGatewayId));
   await screenshot(page, 'edit-routes');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Updated routes for ${created.routeTableId} successfully.`);
   await page
     .getByRole('table', { name: 'Routes' })
     .getByRole('link', { name: created.internetGatewayId })
+    .first()
     .waitFor();
+  await page.getByRole('link', { name: created.prefixListId }).waitFor();
   await screenshot(page, 'route-table-routes');
+}
+
+async function saveEdgeAssociation(page, isAssociated) {
+  await page.getByRole('button', { name: 'Edit edge associations' }).click();
+  await heading(page, 'Edit edge associations').waitFor();
+  await page
+    .getByRole('checkbox', { name: `Select ${created.internetGatewayId}` })
+    .setChecked(isAssociated);
+  await screenshot(page, `edit-edge-associations-${isAssociated ? 'add' : 'remove'}`);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(
+    page,
+    `You have successfully updated edge associations for ${created.routeTableId}.`,
+  );
+}
+
+async function editEdgeAssociations(page) {
+  log('Associate the internet gateway with the route table, then release it');
+  await page.getByRole('tab', { name: 'Edge associations' }).click();
+  await saveEdgeAssociation(page, true);
+  await page
+    .getByRole('table', { name: 'Edge associations' })
+    .getByRole('link', { name: created.internetGatewayId })
+    .waitFor();
+  await screenshot(page, 'route-table-edge-associations');
+  await saveEdgeAssociation(page, false);
+  await page.getByText('No gateway uses this route table.').waitFor();
 }
 
 async function associateSubnets(page) {
@@ -404,6 +454,9 @@ async function cleanUp() {
     await api('DELETE', `/vpc/subnets/${subnetId}`).catch(() => {});
   }
   if (created.vpcId) await api('DELETE', `/vpc/vpcs/${created.vpcId}`).catch(() => {});
+  if (created.prefixListId) {
+    await api('DELETE', `/vpc/managed-prefix-lists/${created.prefixListId}`).catch(() => {});
+  }
 }
 
 async function run() {
@@ -419,6 +472,7 @@ async function run() {
     await editSubnetSettings(page);
     await createAndAttachGateway(page);
     await createRouteTableWithRoute(page);
+    await editEdgeAssociations(page);
     await associateSubnets(page);
     await setMainAndBack(page);
     await deleteRouteTable(page);

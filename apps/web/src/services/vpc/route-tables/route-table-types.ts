@@ -2,7 +2,15 @@ import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 
 /** The targets Edit routes offers, in the target type select's order. */
 export type EditableTargetType =
-  'internet-gateway' | 'nat-gateway' | 'network-interface' | 'instance';
+  | 'egress-only-internet-gateway'
+  | 'gateway-load-balancer-endpoint'
+  | 'instance'
+  | 'internet-gateway'
+  | 'nat-gateway'
+  | 'network-interface'
+  | 'peering-connection'
+  | 'transit-gateway'
+  | 'virtual-private-gateway';
 
 /** "gateway-endpoint" routes belong to a gateway VPC endpoint (pl- to vpce-). */
 export type RouteTargetType = 'local' | EditableTargetType | 'gateway-endpoint' | 'other';
@@ -27,6 +35,13 @@ export interface SubnetAssociation {
   associationId: string;
 }
 
+/** An internet or virtual private gateway that uses the table for the traffic it brings in. */
+export interface EdgeAssociation {
+  gatewayId: string;
+  associationId: string;
+  state: string | null;
+}
+
 export interface RouteTableSummary {
   routeTableId: string;
   name: string | null;
@@ -35,6 +50,7 @@ export interface RouteTableSummary {
   main: boolean;
   mainAssociationId: string | null;
   subnetAssociations: SubnetAssociation[];
+  edgeAssociations: EdgeAssociation[];
   routes: RouteSummary[];
   ownerId: string | null;
   tags: Ec2Tag[];
@@ -70,9 +86,4 @@ export interface RouteTargetOption {
   state: string | null;
 }
 
-export interface RouteTargets {
-  internetGateways: RouteTargetOption[];
-  natGateways: RouteTargetOption[];
-  networkInterfaces: RouteTargetOption[];
-  instances: RouteTargetOption[];
-}
+export type RouteTargets = Record<EditableTargetType, RouteTargetOption[]>;

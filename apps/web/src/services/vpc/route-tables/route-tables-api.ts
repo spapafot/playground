@@ -23,8 +23,8 @@ export const routeTablesApi = {
   getRouteTable: async (routeTableId: string): Promise<RouteTableDetail> =>
     (await request<{ routeTable: RouteTableDetail }>(routeTablePath(routeTableId))).routeTable,
 
-  getTargets: (routeTableId: string): Promise<RouteTargets> =>
-    request<RouteTargets>(`${routeTablePath(routeTableId)}/targets`),
+  getTargets: async (routeTableId: string): Promise<RouteTargets> =>
+    (await request<{ targets: RouteTargets }>(`${routeTablePath(routeTableId)}/targets`)).targets,
 
   createRouteTable: async (input: CreateRouteTableInput): Promise<RouteTableSummary> =>
     (
@@ -43,6 +43,13 @@ export const routeTablesApi = {
     request<void>(`${routeTablePath(routeTableId)}/subnet-associations`, {
       method: 'PUT',
       body: { subnetIds },
+    }),
+
+  /** The gateways that end up associated with the table. */
+  saveEdgeAssociations: (routeTableId: string, gatewayIds: string[]): Promise<void> =>
+    request<void>(`${routeTablePath(routeTableId)}/edge-associations`, {
+      method: 'PUT',
+      body: { gatewayIds },
     }),
 
   setMain: (routeTableId: string): Promise<void> =>

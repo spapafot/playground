@@ -1,4 +1,10 @@
-import { endpointPaths, natGatewayPaths, vpcPaths } from '../../vpc-paths';
+import {
+  egressOnlyGatewayPaths,
+  endpointPaths,
+  natGatewayPaths,
+  peeringConnectionPaths,
+  vpcPaths,
+} from '../../vpc-paths';
 import type { ResourceMapConnectionType, VpcResourceMap } from '../../vpcs/vpcs-types';
 
 /**
@@ -172,6 +178,8 @@ interface VpcNodeSource {
 /** The page of each connection type that has one. */
 const CONNECTION_PAGES: Partial<Record<ResourceMapConnectionType, (id: string) => string>> = {
   'internet-gateway': vpcPaths.internetGateway,
+  'egress-only-internet-gateway': egressOnlyGatewayPaths.details,
+  'peering-connection': peeringConnectionPaths.details,
   'nat-gateway': natGatewayPaths.details,
   'vpc-endpoint': endpointPaths.details,
 };

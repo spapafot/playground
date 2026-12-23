@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
 import {
   MAIN_ID,
@@ -41,7 +41,8 @@ describe('RouteTableListPage', () => {
     await screen.findByRole('link', { name: MAIN_ID });
     const main = within(rowOf(MAIN_ID));
     expect(main.getByText('Yes')).toBeInTheDocument();
-    expect(main.getAllByText('-')).toHaveLength(2);
+    // Name, explicit subnet associations and edge associations
+    expect(main.getAllByText('-')).toHaveLength(3);
     const custom = within(rowOf(TABLE_ID));
     expect(custom.getByText('subnet-0a')).toBeInTheDocument();
     expect(custom.getByText('No')).toBeInTheDocument();
@@ -103,6 +104,35 @@ describe('RouteTableListPage', () => {
     expect(
       getRequestBodies(fetchMock, 'POST', `${ROUTE_TABLES_API}/${TABLE_ID}/main`),
     ).toHaveLength(1);
+  });
+
+  it('should delete a table and keep the message after its row is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let routeTables = [routeTable()];
+    mockApi({
+      '/api/services': lateRoute({ body: { services: [] } }),
+      [ROUTE_TABLES_API]: () => ({ body: { routeTables } }),
+      [`DELETE ${ROUTE_TABLES_API}/${TABLE_ID}`]: () => {
+        routeTables = [];
+        return { status: 204 };
+      },
+    });
+    renderApp(vpcPaths.routeTables);
+    await user.click(await screen.findByRole('radio', { name: `Select ${TABLE_ID}` }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete route table' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully deleted route table ${TABLE_ID}`),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('should show the routes of the selected table in the split panel', async () => {

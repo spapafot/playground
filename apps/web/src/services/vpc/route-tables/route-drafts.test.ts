@@ -5,6 +5,8 @@ import {
   DESTINATION_DUPLICATE_ERROR,
   DESTINATION_INVALID_ERROR,
   DESTINATION_REQUIRED_ERROR,
+  EGRESS_ONLY_DESTINATION_ERROR,
+  ENDPOINT_DESTINATION_ERROR,
   isRouteDestination,
   newRouteDraft,
   TARGET_REQUIRED_ERROR,
@@ -28,12 +30,20 @@ function editable(destination: string, changes: Partial<RouteDraft> = {}): Route
 
 describe('route-drafts', () => {
   describe('toRouteDraft', () => {
-    it('should make the local and endpoint routes read-only and the gateway route editable', () => {
+    it('should let only the routes change that someone created', () => {
+      // Arrange
+      const propagated = route({
+        destination: '192.168.0.0/16',
+        targetId: 'vgw-0a',
+        targetType: 'virtual-private-gateway',
+        propagated: true,
+      });
+
       // Act
-      const drafts = [route(), ENDPOINT_ROUTE, IGW_ROUTE].map(toRouteDraft);
+      const drafts = [route(), ENDPOINT_ROUTE, IGW_ROUTE, propagated].map(toRouteDraft);
 
       // Assert
-      expect(drafts.map((draft) => draft.readOnly)).toEqual([true, true, false]);
+      expect(drafts.map((draft) => draft.readOnly)).toEqual([true, true, false, true]);
       expect(drafts[2]).toMatchObject({ targetType: 'internet-gateway', targetId: 'igw-0a' });
     });
   });
@@ -83,6 +93,26 @@ describe('route-drafts', () => {
         DESTINATION_DUPLICATE_ERROR,
         undefined,
         DESTINATION_DUPLICATE_ERROR,
+      ]);
+    });
+  });
+
+  describe('destinations of a target', () => {
+    it('should ask for IPv6 with an egress-only gateway and for a block with an endpoint', () => {
+      // Act
+      const errors = validateRouteDrafts([
+        editable('10.1.0.0/16', { targetType: 'egress-only-internet-gateway' }),
+        editable('::/0', { targetType: 'egress-only-internet-gateway' }),
+        editable('pl-0abc', { targetType: 'gateway-load-balancer-endpoint' }),
+        editable('pl-0def', { targetType: 'virtual-private-gateway' }),
+      ]);
+
+      // Assert
+      expect(errors.map((error) => error.destination)).toEqual([
+        EGRESS_ONLY_DESTINATION_ERROR,
+        undefined,
+        ENDPOINT_DESTINATION_ERROR,
+        undefined,
       ]);
     });
   });

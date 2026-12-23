@@ -83,6 +83,16 @@ export function useSaveSubnetAssociations(
   });
 }
 
+export function useSaveEdgeAssociations(
+  routeTableId: string,
+): UseMutationResult<void, ApiError, string[]> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string[]>({
+    mutationFn: (gatewayIds) => routeTablesApi.saveEdgeAssociations(routeTableId, gatewayIds),
+    onSettled: () => invalidateVpcAreas(queryClient, ['route-tables']),
+  });
+}
+
 export function useSetMainRouteTable(): UseMutationResult<void, ApiError, string> {
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, string>({
