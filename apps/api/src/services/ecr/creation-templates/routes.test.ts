@@ -14,6 +14,7 @@ import { createTemplatesService } from './templates-service.js';
 const TEMPLATES_PATH = '/registry/creation-templates';
 const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/1f6c51e7-9a55-403f-b9cc-9967aa281c33';
 const POLICY = '{"Version":"2012-10-17","Statement":[]}';
+const UPDATED_AT = new Date('2026-12-23T10:00:00.000Z');
 
 const ecrMock = mockClient(ECRClient);
 const routes = new Hono()
@@ -34,7 +35,40 @@ async function send(method: string, path: string, body: unknown): Promise<Respon
   });
 }
 
-beforeEach(() => ecrMock.reset());
+/** What the emulator holds, and what the edit page loaded before. */
+function storedTemplate(description = '') {
+  return {
+    sdk: {
+      prefix: 'prod',
+      description,
+      appliedFor: ['REPLICATION' as const],
+      imageTagMutability: 'MUTABLE' as const,
+      encryptionConfiguration: { encryptionType: 'AES256' as const },
+      updatedAt: UPDATED_AT,
+    },
+    loaded: {
+      prefix: 'prod',
+      description,
+      appliedFor: ['REPLICATION'],
+      tagMutability: 'MUTABLE',
+      exclusionFilters: [],
+      encryptionType: 'AES256',
+      kmsKey: null,
+      repositoryPolicy: null,
+      lifecyclePolicy: null,
+      tags: {},
+      createdAt: null,
+      updatedAt: UPDATED_AT.toISOString(),
+    },
+  };
+}
+
+beforeEach(() => {
+  ecrMock.reset();
+  ecrMock
+    .on(DescribeRepositoryCreationTemplatesCommand)
+    .resolves({ repositoryCreationTemplates: [storedTemplate().sdk] });
+});
 
 describe('ECR repository creation template routes', () => {
   it('should read a template without the filters and policies it no longer uses', async () => {
@@ -135,6 +169,7 @@ describe('ECR repository creation template routes', () => {
         tagMutability: 'MUTABLE',
         encryptionType: 'KMS_DSSE',
         kmsKey,
+        loaded: storedTemplate().loaded,
       });
 
       // Assert
@@ -151,6 +186,7 @@ describe('ECR repository creation template routes', () => {
     const response = await send('PUT', `${TEMPLATES_PATH}/${encodeURIComponent('team/web')}`, {
       appliedFor: ['REPLICATION'],
       tagMutability: 'MUTABLE',
+      loaded: storedTemplate().loaded,
     });
 
     // Assert
@@ -167,6 +203,30 @@ describe('ECR repository creation template routes', () => {
         resourceTags: [],
       },
     );
+  });
+
+  it('should answer 409 when the template changed since the page loaded it', async () => {
+    // Arrange
+    ecrMock
+      .on(DescribeRepositoryCreationTemplatesCommand)
+      .resolves({ repositoryCreationTemplates: [storedTemplate('Changed elsewhere').sdk] });
+
+    // Act
+    const response = await send('PUT', `${TEMPLATES_PATH}/prod`, {
+      appliedFor: ['REPLICATION'],
+      tagMutability: 'MUTABLE',
+      loaded: storedTemplate().loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: {
+        code: 'ChangedSinceLoadedException',
+        message: 'The creation template changed since you opened this page.',
+      },
+    });
+    expect(ecrMock.commandCalls(UpdateRepositoryCreationTemplateCommand)).toHaveLength(0);
   });
 
   it.each([

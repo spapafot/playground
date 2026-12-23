@@ -15,6 +15,7 @@ import {
   toSdkTagMutability,
   toTagMutability,
 } from '../ecr-service.js';
+import { requireLoadedState } from '../loaded-state.js';
 
 export interface CreationTemplateInput {
   description: string;
@@ -109,7 +110,13 @@ export function createTemplatesService(getClient: () => ECRClient) {
     return toCreationTemplate(repositoryCreationTemplate ?? { prefix });
   }
 
-  async function updateTemplate(prefix: string, input: CreationTemplateInput): Promise<void> {
+  /** An update replaces every setting, so it needs the template that the page loaded. */
+  async function updateTemplate(
+    prefix: string,
+    input: CreationTemplateInput,
+    loaded: Record<string, unknown>,
+  ): Promise<void> {
+    requireLoadedState('The creation template', loaded, await getTemplate(prefix));
     await getClient().send(
       new UpdateRepositoryCreationTemplateCommand(toSdkTemplate(prefix, input)),
     );

@@ -57,8 +57,10 @@ describeLive('ECR repository creation templates against the emulator', () => {
     const created = await send(TEMPLATES_PATH, 'POST', { prefix, ...settings });
     const again = await send(TEMPLATES_PATH, 'POST', { prefix, ...settings });
     const stored = await readTemplate(prefix);
-    const updated = await send(`${TEMPLATES_PATH}/${prefix}`, 'PUT', cleared);
+    const update = { ...cleared, loaded: stored };
+    const updated = await send(`${TEMPLATES_PATH}/${prefix}`, 'PUT', update);
     const afterUpdate = await readTemplate(prefix);
+    const updatedFromOldState = await send(`${TEMPLATES_PATH}/${prefix}`, 'PUT', update);
 
     // Assert
     expect(created.status).toBe(201);
@@ -66,6 +68,7 @@ describeLive('ECR repository creation templates against the emulator', () => {
     expect(stored).toMatchObject({ prefix, ...settings });
     expect(updated.status).toBe(204);
     expect(afterUpdate).toMatchObject({ prefix, ...cleared });
+    expect(updatedFromOldState.status).toBe(409);
   });
 
   it('should answer 404 for a template that was deleted', async () => {

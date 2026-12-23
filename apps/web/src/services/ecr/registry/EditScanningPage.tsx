@@ -150,12 +150,6 @@ function EditScanningForm({ scanning }: { scanning: RegistryScanning }) {
           <Alert type="info">
             The emulator has no vulnerability data, so a scan of either type never finds anything.
           </Alert>
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The scanning configuration">
-              The form now holds your changes on top of the new configuration. Check them and save
-              again.
-            </ChangedElsewhereAlert>
-          )}
           {loaded.manualScanFilters.length > 0 && (
             <ManualScanAlert filters={loaded.manualScanFilters} isKept={!isEnhanced} />
           )}
@@ -204,6 +198,12 @@ function EditScanningForm({ scanning }: { scanning: RegistryScanning }) {
             error={hasSubmitted ? errors.onPush : null}
             onChange={(onPush) => setValues((current) => ({ ...current, onPush }))}
           />
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The scanning configuration">
+              The form now holds your changes on top of the new configuration. Check them and save
+              again.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

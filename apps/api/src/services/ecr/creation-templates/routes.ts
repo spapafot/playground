@@ -43,7 +43,13 @@ function hasKeyType(input: { kmsKey?: string; encryptionType: string }): boolean
 }
 const KEY_TYPE_ISSUE = { path: ['kmsKey'], message: 'A key needs an encryption type with KMS' };
 
-const updateSchema = z.object(templateFields).refine(hasKeyType, KEY_TYPE_ISSUE);
+const updateSchema = z
+  .object({
+    ...templateFields,
+    /** The template as this API answered it to the page, only to compare it. */
+    loaded: z.record(z.string(), z.unknown()),
+  })
+  .refine(hasKeyType, KEY_TYPE_ISSUE);
 const createSchema = z
   .object({
     prefix: z
@@ -71,7 +77,8 @@ export function createTemplatesRoutes(service: TemplatesService) {
       '/registry/creation-templates/:prefix',
       validate('json', updateSchema),
       async (context) => {
-        await service.updateTemplate(context.req.param('prefix'), context.req.valid('json'));
+        const { loaded, ...input } = context.req.valid('json');
+        await service.updateTemplate(context.req.param('prefix'), input, loaded);
         return context.body(null, 204);
       },
     )

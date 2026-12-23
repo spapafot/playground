@@ -6,7 +6,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
-import { request, type ApiError } from '../../../api/client';
+import { isNotFound, request, type ApiError } from '../../../api/client';
 import { ecrQueryKeys } from '../ecr-queries';
 import type { EncryptionType, TagMutability } from '../ecr-types';
 
@@ -42,7 +42,7 @@ export interface CreationTemplateInput extends TemplateSettings {
 /** Prefix of the queries of single templates; exact for the list itself. */
 const templatesKey = [...ecrQueryKeys.registry, 'creation-templates'] as const;
 
-function templateKey(prefix: string) {
+export function templateKey(prefix: string) {
   return [...templatesKey, prefix] as const;
 }
 
@@ -68,20 +68,34 @@ export function useCreationTemplate(prefix: string): UseQueryResult<CreationTemp
   });
 }
 
+interface SaveTemplateVariables {
+  prefix: string;
+  input: CreationTemplateInput;
+  /** The template that the form was filled from, or null for a new one. */
+  loaded: CreationTemplate | null;
+}
+
 /** Creates the template of a prefix, or replaces its settings when it exists. */
-export function useSaveCreationTemplate(
-  isNew: boolean,
-): UseMutationResult<void, ApiError, { prefix: string; input: CreationTemplateInput }> {
+export function useSaveCreationTemplate(): UseMutationResult<
+  void,
+  ApiError,
+  SaveTemplateVariables
+> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, { prefix: string; input: CreationTemplateInput }>({
-    mutationFn: async ({ prefix, input }) => {
-      if (isNew) {
+  return useMutation<void, ApiError, SaveTemplateVariables>({
+    mutationFn: async ({ prefix, input, loaded }) => {
+      if (loaded === null) {
         await request<unknown>(TEMPLATES_API_PATH, { method: 'POST', body: { prefix, ...input } });
       } else {
-        await request<void>(templateApiPath(prefix), { method: 'PUT', body: input });
+        const body = { ...input, loaded };
+        await request<void>(templateApiPath(prefix), { method: 'PUT', body });
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: templatesKey }),
+    onSettled: async (_result, error) => {
+      // Reading a deleted template again would replace the form, and what was typed, with an error
+      if (isNotFound(error)) return;
+      await queryClient.invalidateQueries({ queryKey: templatesKey });
+    },
   });
 }
 

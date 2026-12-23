@@ -15,11 +15,14 @@ import { JsonEditor } from '../../../components/JsonEditor';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags } from '../../../utils/tags';
+import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
 import { ecrPaths } from '../ecr-paths';
 import { PrefixChoiceField } from '../registry/PrefixChoiceField';
 import { EncryptionSection } from '../repositories/EncryptionSection';
 import { TagMutabilitySection } from '../repositories/TagMutabilitySection';
+import { useLoadedState } from '../use-loaded-state';
 import {
+  templateKey,
   useSaveCreationTemplate,
   type CreationTemplate,
   type TemplateUse,
@@ -77,7 +80,12 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const isNew = template === null;
-  const saveTemplate = useSaveCreationTemplate(isNew);
+  const saveTemplate = useSaveCreationTemplate();
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState<CreationTemplate | null>(templateKey(template?.prefix ?? ''), template);
   const [values, setValues] = useState(() => toTemplateFormValues(template));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [takenPrefix, setTakenPrefix] = useState<string | null>(null);
@@ -103,7 +111,7 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
     setHasSubmitted(true);
     if (!isTemplateFormValid(values)) return;
     saveTemplate.mutate(
-      { prefix, input },
+      { prefix, input, loaded },
       {
         onSuccess: () => {
           notify({
@@ -113,6 +121,7 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
           navigate(ecrPaths.creationTemplates);
         },
         onError: (error) => {
+          if (reloadAfter(error)) return;
           // "Any prefix" has no field that could show it
           if (isNew && error.status === HTTP_CONFLICT && !values.prefix.isRoot) {
             setTakenPrefix(prefix);
@@ -230,6 +239,12 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
               onChange={(tags) => change({ tags })}
             />
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The creation template">
+              Saving again replaces the settings that are stored now. Reload the page to see them
+              instead.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

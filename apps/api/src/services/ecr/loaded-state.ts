@@ -3,8 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 const HTTP_CONFLICT = 409;
 
 /**
- * ECR stores the replication rules, the scanning configuration and each policy as one document,
- * which a save replaces. A page built its save from the state it loaded, so it sends that state
+ * ECR stores the replication rules, the scanning configuration, each policy and each creation
+ * template as one document, which a save replaces. A page built its save from the state it loaded, so it sends that state
  * too: when the setting is another one by now, the save would delete what was added elsewhere, and
  * it is refused.
  */

@@ -163,8 +163,74 @@ describe('repository creation templates', () => {
         repositoryPolicy: null,
         lifecyclePolicy: null,
         tags: {},
+        loaded: teamTemplate,
       },
     ]);
+  });
+
+  it('should keep what was typed when the template changed elsewhere, and replace it on the next save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const changedTemplate: CreationTemplate = { ...teamTemplate, tags: { team: 'theirs' } };
+    let hasChanged = false;
+    const fetchMock = mockTemplates({
+      [TEAM_URL]: () => ({
+        body: { creationTemplate: hasChanged ? changedTemplate : teamTemplate },
+      }),
+      [`PUT ${TEAM_URL}`]: () => {
+        if (hasChanged) return { status: 204 };
+        hasChanged = true;
+        return { status: 409, body: errorBody('ChangedSinceLoadedException', 'It changed.') };
+      },
+    });
+    renderApp(`${PAGE_PATH}/edit/team%2Fweb`);
+    const description = await screen.findByRole('textbox', { name: 'Description - optional' });
+    await user.type(description, ' 2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The creation template changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(description).toHaveValue('Web team 2');
+    expect(screen.queryByText('Failed to update creation template')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText('Successfully updated creation template team/web.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', TEAM_URL)).toMatchObject([
+      { description: 'Web team 2', loaded: teamTemplate },
+      { description: 'Web team 2', loaded: changedTemplate },
+    ]);
+  });
+
+  it('should keep what was typed when the template was deleted elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    const notFound = {
+      status: 404,
+      body: errorBody('TemplateNotFoundException', 'The creation template team/web is gone.'),
+    };
+    mockTemplates({
+      [TEAM_URL]: () => (isDeleted ? notFound : { body: { creationTemplate: teamTemplate } }),
+      [`PUT ${TEAM_URL}`]: () => {
+        isDeleted = true;
+        return notFound;
+      },
+    });
+    renderApp(`${PAGE_PATH}/edit/team%2Fweb`);
+    const description = await screen.findByRole('textbox', { name: 'Description - optional' });
+    await user.type(description, ' 2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The creation template team/web is gone.')).toBeInTheDocument();
+    expect(description).toHaveValue('Web team 2');
   });
 
   it('should edit a template with dual-layer encryption and keep its key', async () => {
