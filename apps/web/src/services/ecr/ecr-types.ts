@@ -1,7 +1,8 @@
 // Mirrors the DTOs of apps/api/src/services/ecr/ecr-service.ts
 
 export type TagMutability = 'MUTABLE' | 'IMMUTABLE';
-export type EncryptionType = 'AES256' | 'KMS';
+/** The last one encrypts twice; ECR offers it only in some Regions. */
+export type EncryptionType = 'AES256' | 'KMS' | 'KMS_DSSE';
 export type ImageType = 'Image' | 'Image Index' | 'Artifact';
 
 export interface RepositorySummary {

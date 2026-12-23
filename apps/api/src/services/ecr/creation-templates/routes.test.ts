@@ -126,6 +126,26 @@ describe('ECR repository creation template routes', () => {
     );
   });
 
+  it.each([undefined, KEY_ARN])(
+    'should update a template with dual-layer encryption and the key %s',
+    async (kmsKey) => {
+      // Act
+      const response = await send('PUT', `${TEMPLATES_PATH}/prod`, {
+        appliedFor: ['REPLICATION'],
+        tagMutability: 'MUTABLE',
+        encryptionType: 'KMS_DSSE',
+        kmsKey,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ecrMock.commandCalls(UpdateRepositoryCreationTemplateCommand)[0]?.args[0].input
+          .encryptionConfiguration,
+      ).toEqual({ encryptionType: 'KMS_DSSE', kmsKey });
+    },
+  );
+
   it('should clear what an update leaves out', async () => {
     // Act
     const response = await send('PUT', `${TEMPLATES_PATH}/${encodeURIComponent('team/web')}`, {

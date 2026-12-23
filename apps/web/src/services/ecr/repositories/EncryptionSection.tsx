@@ -2,21 +2,46 @@ import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import RadioGroup from '@cloudscape-design/components/radio-group';
+import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { KmsKeyField } from '../../../components/KmsKeyField';
 import type { EncryptionType } from '../ecr-types';
-import { AWS_MANAGED_KEY, type EncryptionValues } from './repository-form-model';
+import { AWS_MANAGED_KEY, usesKmsKey, type EncryptionValues } from './repository-form-model';
 
 interface EncryptionSectionProps {
   values: EncryptionValues;
   keyError: string | null;
   onChange: (changes: Partial<EncryptionValues>) => void;
+  /** Offers dual-layer encryption, which the captured Create repository page does not have. */
+  offersDualLayer?: boolean;
 }
 
-export function EncryptionSection({ values, keyError, onChange }: EncryptionSectionProps) {
+const ENCRYPTION_ITEMS: RadioGroupProps.RadioButtonDefinition[] = [
+  {
+    value: 'AES256',
+    label: 'AES-256',
+    description: 'Industry standard Advanced Encryption Standard (AES) encryption',
+  },
+  {
+    value: 'KMS',
+    label: 'AWS KMS',
+    description: 'AWS Key Management Service (KMS)',
+  },
+];
+const DUAL_LAYER_ITEM: RadioGroupProps.RadioButtonDefinition = {
+  value: 'KMS_DSSE',
+  label: 'AWS KMS (dual-layer)',
+  description: 'Dual-layer server-side encryption with AWS KMS keys (DSSE-KMS)',
+};
+
+export function EncryptionSection({
+  values,
+  keyError,
+  onChange,
+  offersDualLayer = false,
+}: EncryptionSectionProps) {
   return (
     <Container
       header={
@@ -37,21 +62,10 @@ export function EncryptionSection({ values, keyError, onChange }: EncryptionSect
           <RadioGroup
             value={values.encryptionType}
             onChange={({ detail }) => onChange({ encryptionType: detail.value as EncryptionType })}
-            items={[
-              {
-                value: 'AES256',
-                label: 'AES-256',
-                description: 'Industry standard Advanced Encryption Standard (AES) encryption',
-              },
-              {
-                value: 'KMS',
-                label: 'AWS KMS',
-                description: 'AWS Key Management Service (KMS)',
-              },
-            ]}
+            items={offersDualLayer ? [...ENCRYPTION_ITEMS, DUAL_LAYER_ITEM] : ENCRYPTION_ITEMS}
           />
         </FormField>
-        {values.encryptionType === 'KMS' && (
+        {usesKmsKey(values) && (
           <KmsKeyField
             value={values.kmsKey}
             awsManagedKey={AWS_MANAGED_KEY}

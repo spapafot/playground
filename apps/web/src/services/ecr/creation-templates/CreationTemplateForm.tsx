@@ -193,7 +193,12 @@ export function CreationTemplateForm({ template }: CreationTemplateFormProps) {
             submitError={errors?.exclusionDraft ?? null}
             onChange={change}
           />
-          <EncryptionSection values={values} keyError={errors?.kmsKey ?? null} onChange={change} />
+          <EncryptionSection
+            values={values}
+            keyError={errors?.kmsKey ?? null}
+            onChange={change}
+            offersDualLayer
+          />
           <PolicySection
             title="Repository policy"
             description="Who can push and pull images in the repositories. Leave it empty for no policy."

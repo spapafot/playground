@@ -22,7 +22,7 @@ const templateFields = {
     .array(z.enum(['PULL_THROUGH_CACHE', 'REPLICATION', 'CREATE_ON_PUSH']))
     .min(1, 'Choose at least one'),
   ...tagMutabilityFields,
-  encryptionType: z.enum(['AES256', 'KMS']).default('AES256'),
+  encryptionType: z.enum(['AES256', 'KMS', 'KMS_DSSE']).default('AES256'),
   kmsKey: z
     .string()
     .max(MAX_KMS_KEY_LENGTH)
@@ -39,9 +39,9 @@ const templateFields = {
 };
 
 function hasKeyType(input: { kmsKey?: string; encryptionType: string }): boolean {
-  return input.kmsKey === undefined || input.encryptionType === 'KMS';
+  return input.kmsKey === undefined || input.encryptionType !== 'AES256';
 }
-const KEY_TYPE_ISSUE = { path: ['kmsKey'], message: 'A key needs the encryption type KMS' };
+const KEY_TYPE_ISSUE = { path: ['kmsKey'], message: 'A key needs an encryption type with KMS' };
 
 const updateSchema = z.object(templateFields).refine(hasKeyType, KEY_TYPE_ISSUE);
 const createSchema = z

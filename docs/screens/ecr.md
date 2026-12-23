@@ -70,7 +70,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
   - URI: `<account>.dkr.ecr.<region>.amazonaws.com/<repository>`. Playground shows the URI the emulator's registry answers on (see "Emulator behaviour").
   - Created at: "August 08, 2026, 16:53:24 (UTC+03)": the month name, a two-digit day, 24-hour time and an hours-only UTC offset.
   - Tag immutability: "Mutable", "Immutable + Exclusions". Playground maps `MUTABLE` "Mutable", `IMMUTABLE` "Immutable", `MUTABLE_WITH_EXCLUSION` "Mutable + Exclusions", `IMMUTABLE_WITH_EXCLUSION` "Immutable + Exclusions".
-  - Encryption type: "AES-256". Playground shows "AWS KMS" for `KMS` (the create form's label).
+  - Encryption type: "AES-256". Playground shows "AWS KMS" for `KMS` (the create form's label) and "AWS KMS (dual-layer)" for `KMS_DSSE`.
 - **Empty state (convention):** "No repositories", "No repositories to display.", "Create repository".
 - **Delete (convention):** a modal "Delete `<repository>`?" with the typed confirmation "delete": "Deleting a repository also deletes all of its images. You can't undo this action." Playground deletes with `force`, so a repository with images goes too.
 
@@ -174,7 +174,7 @@ The settings of the whole private registry. "Features & Settings", "These settin
 - **"Repository creation templates"** ("View"): "Templates", the number of them.
   - The page is the table "Repository creation templates (<n>)" with "Edit", "Delete" and "Create template" (primary). Columns: "Prefix" (link to the edit page; "Any prefix (ROOT)"), "Applied for", "Tag mutability", "Encryption type", "Description", "Updated at".
   - Info alert: "Templates apply only to repositories that ECR creates itself. A repository that you create, or that you import an image into, does not use them."
-  - The form has "Template details" ("A specific prefix" or "Any prefix in your ECR registry", "Description - optional", "Applied for" with "Pull through cache", "Replication" and "Create on push", all on for a new template), the "Image tag settings" and "Encryption settings" of the repository form, "Repository policy - optional" and "Lifecycle policy - optional" as JSON, and "Repository tags - optional". The prefix can't change later. A taken prefix shows on its field.
+  - The form has "Template details" ("A specific prefix" or "Any prefix in your ECR registry", "Description - optional", "Applied for" with "Pull through cache", "Replication" and "Create on push", all on for a new template), the "Image tag settings" and "Encryption settings" of the repository form with a third choice "AWS KMS (dual-layer)" (`KMS_DSSE`, "Dual-layer server-side encryption with AWS KMS keys (DSSE-KMS)"), "Repository policy - optional" and "Lifecycle policy - optional" as JSON, and "Repository tags - optional". The prefix can't change later. A taken prefix shows on its field.
   - AWS asks for a repository creation role for templates with a KMS key or tags. The emulator applies both without one, so the form has no role.
 - **"Scanning configuration"** ("Edit"): "Scan type", "Scan on push" and, for enhanced scanning, "Continuous scan": "All repositories", the filters, or "None".
   - The form has "Basic scanning" and "Enhanced scanning". "Scan on push" and, for enhanced scanning, "Continuous scan" each have a checkbox for all repositories, or filters with `*` as a wildcard. Up to 100 filters together.

@@ -146,6 +146,35 @@ describe('repository creation templates', () => {
     ]);
   });
 
+  it('should edit a template with dual-layer encryption and keep its key', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const kmsKey = 'arn:aws:kms:us-east-1:000000000000:key/key-1';
+    const template: CreationTemplate = { ...teamTemplate, encryptionType: 'KMS_DSSE', kmsKey };
+    const fetchMock = mockTemplates({
+      [TEMPLATES_URL]: { body: { creationTemplates: [template] } },
+      [TEAM_URL]: { body: { creationTemplate: template } },
+      '/api/kms/keys': { body: { keys: [] } },
+    });
+    renderApp(PAGE_PATH);
+    expect(await screen.findByText('AWS KMS (dual-layer)')).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('link', { name: 'team/web' }));
+    expect(await screen.findByRole('radio', { name: /^AWS KMS \(dual-layer\)/ })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: 'AWS KMS key' })).toHaveValue(kmsKey);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated creation template team/web.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', TEAM_URL)[0]).toMatchObject({
+      encryptionType: 'KMS_DSSE',
+      kmsKey,
+    });
+  });
+
   it('should say when the template to edit does not exist', async () => {
     // Arrange
     mockTemplates({
