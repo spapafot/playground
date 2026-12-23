@@ -36,8 +36,10 @@ function mockPolicyApi(
   return mockApi({
     [groupApiPath()]: { body: { autoScalingGroup: group({ targetGroupArns }) } },
     [POLICIES_PATH]: { body: { policies } },
-    [`PUT ${POLICIES_PATH}/steps`]: { body: { policy: STEP_POLICY } },
-    [ALARMS_PATH]: { body: { alarms: [scalingAlarm()] } },
+    [`PATCH ${POLICIES_PATH}/steps`]: { body: { policy: STEP_POLICY } },
+    [ALARMS_PATH]: {
+      body: { alarms: [scalingAlarm(), scalingAlarm({ alarmName: 'cpu-90', threshold: 90 })] },
+    },
     [`${groupApiPath()}/scheduled-actions`]: { body: { scheduledActions: [] } },
     [`POST ${POLICIES_PATH}`]: {
       status: 201,
@@ -176,13 +178,58 @@ describe('edit', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated scaling policy steps.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', `${POLICIES_PATH}/steps`)).toEqual([
-      expect.objectContaining({
+    expect(getRequestBodies(fetchMock, 'PATCH', `${POLICIES_PATH}/steps`)).toEqual([
+      {
+        policyType: 'StepScaling',
+        adjustmentType: 'ChangeInCapacity',
+        minAdjustmentMagnitude: null,
         steps: [
           { lowerBound: 0, upperBound: 15, adjustment: 1 },
           { lowerBound: 15, adjustment: 3 },
         ],
-      }),
+      },
+    ]);
+  });
+
+  it('should change nothing when the user changes nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const unset = { ...STEP_POLICY, estimatedInstanceWarmup: null };
+    const fetchMock = mockPolicyApi([], [unset]);
+    renderApp(editScalingPolicyPath(GROUP_NAME, 'steps'));
+    expect(await screen.findByRole('spinbutton', { name: /Instance warmup/ })).toHaveValue(null);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated scaling policy steps.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', `${POLICIES_PATH}/steps`)).toEqual([
+      { policyType: 'StepScaling' },
+    ]);
+  });
+
+  it('should name the other alarms of a policy and replace only the one in the form', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPolicyApi(
+      [],
+      [{ ...STEP_POLICY, alarmNames: ['cpu-high', 'queue-long'] }],
+    );
+    renderApp(editScalingPolicyPath(GROUP_NAME, 'steps'));
+    expect(
+      await screen.findByText(/Other alarms also run this policy: queue-long\./),
+    ).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^CloudWatch alarm/ }));
+    await user.click(await screen.findByRole('option', { name: /cpu-90/ }));
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated scaling policy steps.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', `${POLICIES_PATH}/steps`)).toEqual([
+      { policyType: 'StepScaling', alarmName: 'cpu-90', replacedAlarmName: 'cpu-high' },
     ]);
   });
 

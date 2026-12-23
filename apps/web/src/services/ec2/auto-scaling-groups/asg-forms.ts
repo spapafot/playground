@@ -3,6 +3,7 @@ import type {
   GroupSizeInput,
   TargetGroupOption,
   TargetTrackingMetricType,
+  TargetTrackingPolicyChanges,
   TargetTrackingPolicyInput,
 } from './auto-scaling-groups-types';
 
@@ -133,6 +134,11 @@ export function policyNameError(
   return undefined;
 }
 
+/** An empty time is not sent, so the one of the group counts. */
+export function optionalSecondsError(text: string): string | undefined {
+  return text.trim() !== '' && parseWholeNumber(text) === null ? WHOLE_NUMBER_ERROR : undefined;
+}
+
 export function validateTargetTracking(
   draft: TargetTrackingDraft,
   existingPolicyNames: readonly string[] = [],
@@ -145,7 +151,7 @@ export function validateTargetTracking(
   if (parsePositiveNumber(draft.targetValue) === null) {
     errors.targetValue = 'Enter a number greater than 0.';
   }
-  if (parseWholeNumber(draft.instanceWarmup) === null) errors.instanceWarmup = WHOLE_NUMBER_ERROR;
+  errors.instanceWarmup = optionalSecondsError(draft.instanceWarmup);
   return errors;
 }
 
@@ -162,5 +168,25 @@ export function toTargetTrackingInput(draft: TargetTrackingDraft): TargetTrackin
       draft.metricType === ALB_REQUEST_COUNT_METRIC
         ? (draft.targetGroupArn ?? undefined)
         : undefined,
+  };
+}
+
+/** Only the settings that differ from the loaded ones. The metric goes with its target group. */
+export function toTargetTrackingChanges(
+  draft: TargetTrackingDraft,
+  loadedDraft: TargetTrackingDraft,
+): TargetTrackingPolicyChanges {
+  const next = toTargetTrackingInput(draft);
+  const loaded = toTargetTrackingInput(loadedDraft);
+  const isMetricChanged =
+    next.metricType !== loaded.metricType || next.targetGroupArn !== loaded.targetGroupArn;
+  return {
+    policyType: next.policyType,
+    metricType: isMetricChanged ? next.metricType : undefined,
+    targetGroupArn: isMetricChanged ? next.targetGroupArn : undefined,
+    targetValue: next.targetValue === loaded.targetValue ? undefined : next.targetValue,
+    disableScaleIn: next.disableScaleIn === loaded.disableScaleIn ? undefined : next.disableScaleIn,
+    instanceWarmup:
+      next.instanceWarmup === loaded.instanceWarmup ? undefined : (next.instanceWarmup ?? null),
   };
 }

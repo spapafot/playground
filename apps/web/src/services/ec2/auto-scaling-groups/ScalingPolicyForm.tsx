@@ -13,6 +13,7 @@ import { ec2Paths } from '../ec2-paths';
 import { AlarmPolicyFields } from './AlarmPolicyFields';
 import {
   hasErrors,
+  toTargetTrackingChanges,
   toTargetTrackingInput,
   usedByApplicationLoadBalancer,
   validateTargetTracking,
@@ -20,13 +21,10 @@ import {
 } from './asg-forms';
 import { policyTypeLabel } from './asg-format';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
-import type {
-  AutoScalingGroupSummary,
-  ScalingPolicyInput,
-  TargetGroupOption,
-} from './auto-scaling-groups-types';
+import type { AutoScalingGroupSummary, TargetGroupOption } from './auto-scaling-groups-types';
 import {
   hasAlarmPolicyErrors,
+  toAlarmPolicyChanges,
   toAlarmPolicyInput,
   validateAlarmPolicy,
   type AlarmPolicyDraft,
@@ -49,6 +47,8 @@ interface ScalingPolicyFormProps {
   initialType: PolicyFormType;
   initialTracking: TargetTrackingDraft;
   initialAlarmPolicy: AlarmPolicyDraft;
+  /** The alarms that run the policy, as the page loaded them. */
+  alarmNames?: readonly string[];
   /** Names that a new policy cannot take. */
   takenNames: readonly string[];
   targetGroups: readonly TargetGroupOption[];
@@ -61,22 +61,37 @@ export function ScalingPolicyForm({
   initialType,
   initialTracking,
   initialAlarmPolicy,
+  alarmNames = [],
   takenNames,
   targetGroups,
 }: ScalingPolicyFormProps) {
   const navigate = useNavigate();
   const [type, setType] = useState<PolicyFormType>(initialType);
-  const [tracking, setTracking] = useState(initialTracking);
-  const [alarmPolicy, setAlarmPolicy] = useState(initialAlarmPolicy);
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loadedTracking] = useState(initialTracking);
+  const [loadedAlarmPolicy] = useState(initialAlarmPolicy);
+  const [tracking, setTracking] = useState(loadedTracking);
+  const [alarmPolicy, setAlarmPolicy] = useState(loadedAlarmPolicy);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const groupPath = ec2Paths.autoScalingGroup(group.name);
   const isTracking = type === TARGET_TRACKING;
   const policyName = (isTracking ? tracking.policyName : alarmPolicy.policyName).trim();
   const { save, isSaving } = useGroupChange({
-    change: (input: ScalingPolicyInput) =>
-      isEdit
-        ? autoScalingGroupsApi.updatePolicy(group.name, input)
-        : autoScalingGroupsApi.createPolicy(group.name, input),
+    change: () => {
+      if (isEdit) {
+        const changes =
+          type === TARGET_TRACKING
+            ? toTargetTrackingChanges(tracking, loadedTracking)
+            : toAlarmPolicyChanges(type, alarmPolicy, loadedAlarmPolicy);
+        return autoScalingGroupsApi.updatePolicy(group.name, policyName, changes);
+      }
+      return autoScalingGroupsApi.createPolicy(
+        group.name,
+        type === TARGET_TRACKING
+          ? toTargetTrackingInput(tracking)
+          : toAlarmPolicyInput(type, alarmPolicy),
+      );
+    },
     success: `Successfully ${isEdit ? 'updated' : 'created'} scaling policy ${policyName}.`,
     failure: `Failed to ${isEdit ? 'update' : 'create'} scaling policy ${policyName}`,
     onDone: () => navigate(groupPath),
@@ -92,13 +107,11 @@ export function ScalingPolicyForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setIsSubmitted(true);
-    if (type === TARGET_TRACKING) {
-      if (!hasErrors(trackingErrors)) save(toTargetTrackingInput(tracking));
-      return;
-    }
-    if (!hasAlarmPolicyErrors(validateAlarmPolicy(type, alarmPolicy, takenNames))) {
-      save(toAlarmPolicyInput(type, alarmPolicy));
-    }
+    const isInvalid =
+      type === TARGET_TRACKING
+        ? hasErrors(trackingErrors)
+        : hasAlarmPolicyErrors(validateAlarmPolicy(type, alarmPolicy, takenNames));
+    if (!isInvalid) save();
   }
 
   return (
@@ -147,6 +160,9 @@ export function ScalingPolicyForm({
                   isSubmitted ? validateAlarmPolicy(type, alarmPolicy, takenNames) : { steps: [] }
                 }
                 isNameFixed={isEdit}
+                otherAlarmNames={alarmNames.filter(
+                  (name) => name !== loadedAlarmPolicy.alarmName && name !== alarmPolicy.alarmName,
+                )}
                 onChange={setAlarmPolicy}
               />
             )}

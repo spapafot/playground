@@ -222,13 +222,56 @@ export interface PredictivePolicyInput {
   metricType: PredictiveMetricType;
   targetValue: number;
   scalesFromForecast: boolean;
-  schedulingBufferSeconds: number;
+  schedulingBufferSeconds?: number;
   maxCapacityBuffer?: number;
   targetGroupArn?: string;
 }
 
 export type ScalingPolicyInput =
   TargetTrackingPolicyInput | SimplePolicyInput | StepPolicyInput | PredictivePolicyInput;
+
+interface AlarmPolicyChanges {
+  /** The alarm that runs the policy from now on, in place of the replaced one. */
+  alarmName?: string;
+  replacedAlarmName?: string;
+  adjustmentType?: AdjustmentType;
+  minAdjustmentMagnitude?: number | null;
+}
+
+export interface TargetTrackingPolicyChanges {
+  policyType: 'TargetTrackingScaling';
+  metricType?: TargetTrackingMetricType;
+  targetGroupArn?: string;
+  targetValue?: number;
+  disableScaleIn?: boolean;
+  instanceWarmup?: number | null;
+}
+
+export interface SimplePolicyChanges extends AlarmPolicyChanges {
+  policyType: 'SimpleScaling';
+  scalingAdjustment?: number;
+  cooldown?: number | null;
+}
+
+export interface StepPolicyChanges extends AlarmPolicyChanges {
+  policyType: 'StepScaling';
+  steps?: StepPolicyInput['steps'];
+  instanceWarmup?: number | null;
+}
+
+export interface PredictivePolicyChanges {
+  policyType: 'PredictiveScaling';
+  metricType?: PredictiveMetricType;
+  targetGroupArn?: string;
+  targetValue?: number;
+  scalesFromForecast?: boolean;
+  schedulingBufferSeconds?: number | null;
+  maxCapacityBuffer?: number | null;
+}
+
+/** What the user changed since the form loaded; null takes a value away. */
+export type ScalingPolicyChanges =
+  TargetTrackingPolicyChanges | SimplePolicyChanges | StepPolicyChanges | PredictivePolicyChanges;
 
 /** Both are needed for a step scaling policy: they pick the step. */
 export interface ExecutePolicyInput {

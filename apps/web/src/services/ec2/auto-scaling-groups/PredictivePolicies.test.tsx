@@ -60,7 +60,7 @@ function mockGroup({
     [`${groupApiPath()}/activities`]: { body: { activities: [] } },
     [POLICIES_PATH]: () => ({ body: { policies: current } }),
     [`POST ${POLICIES_PATH}`]: { status: 201, body: { policy: predictivePolicy() } },
-    [`PUT ${POLICY_PATH}`]: { body: { policy: predictivePolicy() } },
+    [`PATCH ${POLICY_PATH}`]: { body: { policy: predictivePolicy() } },
     [`DELETE ${POLICY_PATH}`]: () => {
       current = [];
       return { status: 204 };
@@ -254,12 +254,15 @@ describe('create predictive scaling policy', () => {
 });
 
 describe('edit predictive scaling policy', () => {
-  it('should save the changed settings and keep the name', async () => {
+  it('should save only the changed setting and leave an unset time unset', async () => {
     // Arrange
     const user = userEvent.setup();
-    const fetchMock = mockGroup({ policies: [predictivePolicy({ maxCapacityBuffer: 0 })] });
+    const fetchMock = mockGroup({
+      policies: [predictivePolicy({ maxCapacityBuffer: 0, schedulingBufferSeconds: null })],
+    });
     renderApp(editPredictivePolicyPath(GROUP_NAME, 'ahead'));
     expect(await screen.findByRole('textbox', { name: 'Policy name' })).toBeDisabled();
+    expect(screen.getByRole('spinbutton', { name: /Pre-launch instances/ })).toHaveValue(null);
     await user.click(screen.getByRole('checkbox', { name: 'Scale based on forecast' }));
 
     // Act
@@ -267,17 +270,21 @@ describe('edit predictive scaling policy', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated scaling policy ahead.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', POLICY_PATH)).toEqual([
-      {
-        policyType: 'PredictiveScaling',
-        policyName: 'ahead',
-        metricType: 'ASGCPUUtilization',
-        targetValue: 40,
-        scalesFromForecast: true,
-        schedulingBufferSeconds: 300,
-        maxCapacityBuffer: 0,
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', POLICY_PATH)).toEqual([
+      { policyType: 'PredictiveScaling', scalesFromForecast: true },
     ]);
+  });
+
+  it('should not offer a form for a policy with custom metrics', async () => {
+    // Arrange
+    mockGroup({ policies: [predictivePolicy({ metricType: null })] });
+
+    // Act
+    renderApp(editPredictivePolicyPath(GROUP_NAME, 'ahead'));
+
+    // Assert
+    expect(await screen.findByText("This policy can't be edited here")).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });
 
   it('should show the not-found state for a dynamic policy', async () => {

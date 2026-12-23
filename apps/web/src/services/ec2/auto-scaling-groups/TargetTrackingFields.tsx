@@ -17,6 +17,9 @@ import type { TargetGroupOption, TargetTrackingMetricType } from './auto-scaling
 export const NO_TARGET_GROUP_REASON =
   'Attach a target group that an Application Load Balancer uses to choose this metric.';
 
+export const DEFAULT_WARMUP_TEXT =
+  'Leave it empty for the default instance warmup of the group, or its default cooldown.';
+
 interface SecondsInputProps {
   value: string;
   invalid: boolean;
@@ -123,6 +126,7 @@ export function TargetTrackingFields({
       <FormField
         label="Instance warmup"
         info={<InfoLink topic="Instance warmup" />}
+        constraintText={DEFAULT_WARMUP_TEXT}
         errorText={errors.instanceWarmup}
       >
         <SecondsInput

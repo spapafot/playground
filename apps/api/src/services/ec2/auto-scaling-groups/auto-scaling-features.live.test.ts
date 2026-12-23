@@ -60,6 +60,7 @@ const getSns = factory.provider('asg-features-sns', (base) => new SNSClient(base
 
 const groupName = uniqueName(NAME_PREFIX);
 const alarmName = uniqueName(NAME_PREFIX);
+const mathAlarmName = `${alarmName}-math`;
 const seenInstanceIds = new Set<string>();
 let imageId = '';
 let launchTemplateId = '';
@@ -102,10 +103,8 @@ async function waitForInService(count: number): Promise<AutoScalingGroupSummary>
   }, WAIT);
 }
 
-async function alarmActions(): Promise<string[] | undefined> {
-  const response = await getCloudWatch().send(
-    new DescribeAlarmsCommand({ AlarmNames: [alarmName] }),
-  );
+async function alarmActions(name = alarmName): Promise<string[] | undefined> {
+  const response = await getCloudWatch().send(new DescribeAlarmsCommand({ AlarmNames: [name] }));
   return response.MetricAlarms?.[0]?.AlarmActions;
 }
 
@@ -197,6 +196,24 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
         TreatMissingData: 'ignore',
       }),
     );
+    const metric = { Namespace: NAME_PREFIX, MetricName: 'Load' };
+    await getCloudWatch().send(
+      new PutMetricAlarmCommand({
+        AlarmName: mathAlarmName,
+        Metrics: [
+          { Id: 'e1', Expression: 'm1 * 2', ReturnData: true },
+          {
+            Id: 'm1',
+            MetricStat: { Metric: metric, Period: 60, Stat: 'Average' },
+            ReturnData: false,
+          },
+        ],
+        EvaluationPeriods: 1,
+        Threshold: 80,
+        ComparisonOperator: 'GreaterThanThreshold',
+        TreatMissingData: 'ignore',
+      }),
+    );
   });
 
   afterAll(async () => {
@@ -211,7 +228,7 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     }
     await removeLeftovers();
     await getEc2().send(new DeleteLaunchTemplateCommand({ LaunchTemplateId: launchTemplateId }));
-    await getCloudWatch().send(new DeleteAlarmsCommand({ AlarmNames: [alarmName] }));
+    await getCloudWatch().send(new DeleteAlarmsCommand({ AlarmNames: [alarmName, mathAlarmName] }));
     await getSns().send(new DeleteTopicCommand({ TopicArn: topicArn }));
   }, TEST_TIMEOUT_MS);
 
@@ -366,6 +383,39 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     TEST_TIMEOUT_MS,
   );
 
+  it('should change only the sent settings of a policy and move it between alarms', async () => {
+    const policy = {
+      policyType: 'SimpleScaling',
+      policyName: 'calm',
+      alarmName: mathAlarmName,
+      adjustmentType: 'ChangeInCapacity',
+      scalingAdjustment: 1,
+    };
+    const created = await statusOf('/policies', 'POST', policy);
+    const resized = await statusOf('/policies/calm', 'PATCH', {
+      policyType: 'SimpleScaling',
+      scalingAdjustment: 2,
+    });
+    const linkedToMath = await alarmActions(mathAlarmName);
+    const moved = await statusOf('/policies/calm', 'PATCH', {
+      policyType: 'SimpleScaling',
+      alarmName,
+      replacedAlarmName: mathAlarmName,
+    });
+    const { policies } = await read<{ policies: ScalingPolicySummary[] }>('/policies');
+    const unlinked = await alarmActions(mathAlarmName);
+    const deleted = await statusOf('/policies/calm', 'DELETE');
+
+    expect([created, resized, moved, deleted]).toEqual([201, 200, 200, 204]);
+    expect(linkedToMath).toEqual([policies[0]?.policyArn]);
+    expect(unlinked).toEqual([]);
+    expect(policies[0]).toMatchObject({
+      scalingAdjustment: 2,
+      cooldown: null,
+      alarmNames: [alarmName],
+    });
+  });
+
   it('should keep the settings of a predictive policy, which has no forecast at first', async () => {
     const policy = {
       policyType: 'PredictiveScaling',
@@ -376,8 +426,8 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
       schedulingBufferSeconds: 300,
     };
     const created = await statusOf('/policies', 'POST', policy);
-    const updated = await statusOf('/policies/ahead', 'PUT', {
-      ...policy,
+    const updated = await statusOf('/policies/ahead', 'PATCH', {
+      policyType: policy.policyType,
       scalesFromForecast: true,
       maxCapacityBuffer: 10,
     });

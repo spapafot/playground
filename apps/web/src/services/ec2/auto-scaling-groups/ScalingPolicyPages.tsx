@@ -137,6 +137,7 @@ function EditPolicyLoader({ group }: { group: AutoScalingGroupSummary }) {
       initialType={policy.policyType as PolicyFormType}
       initialTracking={toTargetTrackingDraft(policy, targetGroups.data)}
       initialAlarmPolicy={toAlarmPolicyDraft(policy, alarm)}
+      alarmNames={policy.alarmNames}
       takenNames={[]}
       targetGroups={targetGroups.data}
     />

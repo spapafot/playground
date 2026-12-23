@@ -3,6 +3,7 @@ import {
   GetPredictiveScalingForecastCommand,
   type PredefinedMetricPairType,
   type PredictiveScalingConfiguration,
+  type PredictiveScalingMode,
 } from '@aws-sdk/client-auto-scaling';
 
 export const PREDICTIVE_SCALING = 'PredictiveScaling';
@@ -42,10 +43,23 @@ export interface PredictivePolicyInput {
   metricType: (typeof PREDICTIVE_METRIC_TYPES)[number];
   targetValue: number;
   scalesFromForecast: boolean;
-  schedulingBufferSeconds: number;
+  /** Without it Auto Scaling takes 300 seconds. */
+  schedulingBufferSeconds?: number;
   maxCapacityBuffer?: number;
   /** Required for ALBRequestCount: the target group its load balancer forwards to. */
   targetGroupArn?: string;
+}
+
+/** Only what is present changes; null takes a value away. */
+export interface PredictivePolicyChanges {
+  policyType: typeof PREDICTIVE_SCALING;
+  metricType?: PredictivePolicyInput['metricType'];
+  /** Goes along with the metric type. */
+  targetGroupArn?: string;
+  targetValue?: number;
+  scalesFromForecast?: boolean;
+  schedulingBufferSeconds?: number | null;
+  maxCapacityBuffer?: number | null;
 }
 
 interface ForecastPoint {
@@ -79,11 +93,58 @@ export function toPredictiveScalingSummary(
   };
 }
 
+function toMaxCapacity(
+  buffer: number | null | undefined,
+): Pick<PredictiveScalingConfiguration, 'MaxCapacityBreachBehavior' | 'MaxCapacityBuffer'> {
+  return buffer === null || buffer === undefined
+    ? { MaxCapacityBreachBehavior: 'HonorMaxCapacity', MaxCapacityBuffer: undefined }
+    : { MaxCapacityBreachBehavior: 'IncreaseMaxCapacity', MaxCapacityBuffer: buffer };
+}
+
+function toMode(scalesFromForecast: boolean): PredictiveScalingMode {
+  return scalesFromForecast ? 'ForecastAndScale' : 'ForecastOnly';
+}
+
+/** The current configuration with the changes; a policy has one metric specification. */
+export function applyPredictiveChanges(
+  current: PredictiveScalingConfiguration | undefined,
+  changes: PredictivePolicyChanges,
+  resourceLabel: string | undefined,
+): PredictiveScalingConfiguration {
+  const [specification] = current?.MetricSpecifications ?? [];
+  const { schedulingBufferSeconds } = changes;
+  return {
+    MetricSpecifications: [
+      {
+        ...specification,
+        TargetValue: changes.targetValue ?? specification?.TargetValue,
+        ...(changes.metricType && {
+          PredefinedMetricPairSpecification: {
+            PredefinedMetricType: changes.metricType,
+            ResourceLabel: resourceLabel,
+          },
+        }),
+      },
+    ],
+    Mode:
+      changes.scalesFromForecast === undefined ? current?.Mode : toMode(changes.scalesFromForecast),
+    SchedulingBufferTime:
+      schedulingBufferSeconds === undefined
+        ? current?.SchedulingBufferTime
+        : (schedulingBufferSeconds ?? undefined),
+    ...(changes.maxCapacityBuffer === undefined
+      ? {
+          MaxCapacityBreachBehavior: current?.MaxCapacityBreachBehavior,
+          MaxCapacityBuffer: current?.MaxCapacityBuffer,
+        }
+      : toMaxCapacity(changes.maxCapacityBuffer)),
+  };
+}
+
 export function toPredictiveScalingConfiguration(
   input: PredictivePolicyInput,
   resourceLabel: string | undefined,
 ): PredictiveScalingConfiguration {
-  const mayExceedMaximum = input.maxCapacityBuffer !== undefined;
   return {
     MetricSpecifications: [
       {
@@ -94,10 +155,9 @@ export function toPredictiveScalingConfiguration(
         },
       },
     ],
-    Mode: input.scalesFromForecast ? 'ForecastAndScale' : 'ForecastOnly',
+    Mode: toMode(input.scalesFromForecast),
     SchedulingBufferTime: input.schedulingBufferSeconds,
-    MaxCapacityBreachBehavior: mayExceedMaximum ? 'IncreaseMaxCapacity' : 'HonorMaxCapacity',
-    MaxCapacityBuffer: input.maxCapacityBuffer,
+    ...toMaxCapacity(input.maxCapacityBuffer),
   };
 }
 

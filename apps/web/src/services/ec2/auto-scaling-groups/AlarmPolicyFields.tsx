@@ -23,7 +23,7 @@ import {
   type ScalingAction,
   type StepDraft,
 } from './scaling-policy-forms';
-import { SecondsInput } from './TargetTrackingFields';
+import { DEFAULT_WARMUP_TEXT, SecondsInput } from './TargetTrackingFields';
 
 const ACTION_OPTIONS: Array<{ value: ScalingAction; label: string }> = [
   { value: 'add', label: 'Add' },
@@ -43,7 +43,12 @@ interface FieldsProps {
   onChange: (draft: AlarmPolicyDraft) => void;
 }
 
-function AlarmField({ draft, errors, onChange }: FieldsProps) {
+function AlarmField({
+  draft,
+  errors,
+  onChange,
+  otherAlarmNames,
+}: FieldsProps & { otherAlarmNames: readonly string[] }) {
   const alarms = useScalingAlarms();
   const findAlarm = (name: string | null | undefined) =>
     alarms.data?.find((alarm) => alarm.alarmName === name);
@@ -85,6 +90,12 @@ function AlarmField({ draft, errors, onChange }: FieldsProps) {
           {...lookupStatusProps(alarms, 'Loading CloudWatch alarms')}
         />
       </FormField>
+      {otherAlarmNames.length > 0 && (
+        <Box color="text-body-secondary">
+          Other alarms also run this policy: {otherAlarmNames.join(', ')}. An edit leaves them as
+          they are.
+        </Box>
+      )}
       <RouterLink href={cloudwatchPaths.createAlarm}>Create a CloudWatch alarm</RouterLink>
     </SpaceBetween>
   );
@@ -225,6 +236,8 @@ interface AlarmPolicyFieldsProps extends FieldsProps {
   type: AlarmPolicyType;
   /** The name identifies the policy, so an edit keeps it. */
   isNameFixed: boolean;
+  /** More alarms that run the policy than the one in the form. */
+  otherAlarmNames: readonly string[];
 }
 
 /** The settings of a simple or step scaling policy, which a CloudWatch alarm runs. */
@@ -233,6 +246,7 @@ export function AlarmPolicyFields({
   draft,
   errors,
   isNameFixed,
+  otherAlarmNames,
   onChange,
 }: AlarmPolicyFieldsProps) {
   const alarms = useScalingAlarms();
@@ -249,7 +263,12 @@ export function AlarmPolicyFields({
           onChange={({ detail }) => onChange({ ...draft, policyName: detail.value })}
         />
       </FormField>
-      <AlarmField draft={draft} errors={errors} onChange={onChange} />
+      <AlarmField
+        draft={draft}
+        errors={errors}
+        otherAlarmNames={otherAlarmNames}
+        onChange={onChange}
+      />
       <FormField label="Take the action" errorText={errors.adjustment} stretch>
         <SpaceBetween direction="horizontal" size="xs" alignItems="center">
           <ActionSelect draft={draft} onChange={onChange} />
@@ -291,6 +310,7 @@ export function AlarmPolicyFields({
         <FormField
           label="And then wait"
           description="Before another scaling activity can start."
+          constraintText="Leave it empty for the default cooldown of the group."
           errorText={errors.cooldown}
         >
           <SecondsInput
@@ -303,6 +323,7 @@ export function AlarmPolicyFields({
         <FormField
           label="Instance warmup"
           description="The time a new instance needs before its metrics count."
+          constraintText={DEFAULT_WARMUP_TEXT}
           errorText={errors.instanceWarmup}
         >
           <SecondsInput

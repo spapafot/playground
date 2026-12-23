@@ -1,7 +1,8 @@
 import { isWholeNumberIn } from '../shared/whole-number';
-import { parsePositiveNumber, policyNameError } from './asg-forms';
+import { parsePositiveNumber, parseWholeNumber, policyNameError } from './asg-forms';
 import type {
   PredictiveMetricType,
+  PredictivePolicyChanges,
   PredictivePolicyInput,
   ScalingPolicySummary,
   TargetGroupOption,
@@ -12,7 +13,7 @@ export const ALB_REQUEST_COUNT_PAIR: PredictiveMetricType = 'ALBRequestCount';
 export const MAX_PRE_LAUNCH_SECONDS = 3600;
 export const MAX_BUFFER_PERCENT = 100;
 const DEFAULT_TARGET_VALUE = '40';
-const DEFAULT_PRE_LAUNCH_SECONDS = '300';
+export const DEFAULT_PRE_LAUNCH_SECONDS = '300';
 const DEFAULT_BUFFER_PERCENT = '10';
 
 /** The number fields as typed. */
@@ -59,7 +60,7 @@ export function toPredictivePolicyDraft(
       (predictive.metricType as PredictiveMetricType | null) ?? EMPTY_PREDICTIVE_POLICY.metricType,
     targetGroupArn: targetGroupArnOf(predictive.resourceLabel, targetGroups),
     targetValue: String(predictive.targetValue ?? ''),
-    preLaunchSeconds: String(predictive.schedulingBufferSeconds ?? DEFAULT_PRE_LAUNCH_SECONDS),
+    preLaunchSeconds: String(predictive.schedulingBufferSeconds ?? ''),
     mayExceedMaximum: predictive.maxCapacityBuffer !== null,
     bufferPercent: String(predictive.maxCapacityBuffer ?? DEFAULT_BUFFER_PERCENT),
   };
@@ -77,7 +78,10 @@ export function validatePredictivePolicy(
   if (parsePositiveNumber(draft.targetValue) === null) {
     errors.targetValue = 'Enter a number greater than 0.';
   }
-  if (!isWholeNumberIn(draft.preLaunchSeconds, 0, MAX_PRE_LAUNCH_SECONDS)) {
+  if (
+    draft.preLaunchSeconds.trim() !== '' &&
+    !isWholeNumberIn(draft.preLaunchSeconds, 0, MAX_PRE_LAUNCH_SECONDS)
+  ) {
     errors.preLaunchSeconds = `Enter a whole number from 0 to ${MAX_PRE_LAUNCH_SECONDS}.`;
   }
   if (draft.mayExceedMaximum && !isWholeNumberIn(draft.bufferPercent, 0, MAX_BUFFER_PERCENT)) {
@@ -94,9 +98,36 @@ export function toPredictivePolicyInput(draft: PredictivePolicyDraft): Predictiv
     metricType: draft.metricType,
     targetValue: Number(draft.targetValue),
     scalesFromForecast: draft.scalesFromForecast,
-    schedulingBufferSeconds: Number(draft.preLaunchSeconds),
+    schedulingBufferSeconds: parseWholeNumber(draft.preLaunchSeconds) ?? undefined,
     maxCapacityBuffer: draft.mayExceedMaximum ? Number(draft.bufferPercent) : undefined,
     targetGroupArn:
       draft.metricType === ALB_REQUEST_COUNT_PAIR ? (draft.targetGroupArn ?? undefined) : undefined,
+  };
+}
+
+/** Only the settings that differ from the loaded ones. The metric goes with its target group. */
+export function toPredictivePolicyChanges(
+  draft: PredictivePolicyDraft,
+  loadedDraft: PredictivePolicyDraft,
+): PredictivePolicyChanges {
+  const next = toPredictivePolicyInput(draft);
+  const loaded = toPredictivePolicyInput(loadedDraft);
+  const isMetricChanged =
+    next.metricType !== loaded.metricType || next.targetGroupArn !== loaded.targetGroupArn;
+  return {
+    policyType: next.policyType,
+    metricType: isMetricChanged ? next.metricType : undefined,
+    targetGroupArn: isMetricChanged ? next.targetGroupArn : undefined,
+    targetValue: next.targetValue === loaded.targetValue ? undefined : next.targetValue,
+    scalesFromForecast:
+      next.scalesFromForecast === loaded.scalesFromForecast ? undefined : next.scalesFromForecast,
+    schedulingBufferSeconds:
+      next.schedulingBufferSeconds === loaded.schedulingBufferSeconds
+        ? undefined
+        : (next.schedulingBufferSeconds ?? null),
+    maxCapacityBuffer:
+      next.maxCapacityBuffer === loaded.maxCapacityBuffer
+        ? undefined
+        : (next.maxCapacityBuffer ?? null),
   };
 }

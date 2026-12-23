@@ -16,6 +16,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { NotEditablePage } from '../components/NotEditablePage';
 import { ec2Paths } from '../ec2-paths';
 import { hasErrors, usedByApplicationLoadBalancer } from './asg-forms';
 import { PREDICTIVE_METRIC_LABELS } from './asg-format';
@@ -24,16 +25,17 @@ import { useScalingPolicies, useTargetGroupOptions } from './auto-scaling-groups
 import type {
   AutoScalingGroupSummary,
   PredictiveMetricType,
-  PredictivePolicyInput,
   TargetGroupOption,
 } from './auto-scaling-groups-types';
 import {
   ALB_REQUEST_COUNT_PAIR,
+  DEFAULT_PRE_LAUNCH_SECONDS,
   EMPTY_PREDICTIVE_POLICY,
   MAX_BUFFER_PERCENT,
   MAX_PRE_LAUNCH_SECONDS,
   type PredictivePolicyDraft,
   type PredictivePolicyErrors,
+  toPredictivePolicyChanges,
   toPredictivePolicyDraft,
   toPredictivePolicyInput,
   validatePredictivePolicy,
@@ -119,7 +121,7 @@ function CapacityFields({ draft, errors, onChange }: SectionProps) {
       <FormField
         label="Pre-launch instances"
         description="How long before the hour of the forecast the instances launch, so that they are ready in time."
-        constraintText={`0-${MAX_PRE_LAUNCH_SECONDS} seconds`}
+        constraintText={`0-${MAX_PRE_LAUNCH_SECONDS} seconds. Leave it empty for ${DEFAULT_PRE_LAUNCH_SECONDS} seconds.`}
         errorText={errors.preLaunchSeconds}
       >
         <SecondsInput
@@ -173,15 +175,21 @@ function PredictivePolicyForm({
   targetGroups,
 }: PredictivePolicyFormProps) {
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(initialDraft);
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(initialDraft);
+  const [draft, setDraft] = useState(loaded);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const policyName = draft.policyName.trim();
   const groupPath = ec2Paths.autoScalingGroup(group.name);
   const { save, isSaving } = useGroupChange({
-    change: (input: PredictivePolicyInput) =>
+    change: (next: PredictivePolicyDraft) =>
       isEdit
-        ? autoScalingGroupsApi.updatePolicy(group.name, input)
-        : autoScalingGroupsApi.createPolicy(group.name, input),
+        ? autoScalingGroupsApi.updatePolicy(
+            group.name,
+            loaded.policyName,
+            toPredictivePolicyChanges(next, loaded),
+          )
+        : autoScalingGroupsApi.createPolicy(group.name, toPredictivePolicyInput(next)),
     success: `Successfully ${isEdit ? 'updated' : 'created'} scaling policy ${policyName}.`,
     failure: `Failed to ${isEdit ? 'update' : 'create'} scaling policy ${policyName}`,
     onDone: () => navigate(groupPath),
@@ -197,7 +205,7 @@ function PredictivePolicyForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setIsSubmitted(true);
-    if (!hasErrors(errors)) save(toPredictivePolicyInput(draft));
+    if (!hasErrors(errors)) save(draft);
   }
 
   return (
@@ -293,14 +301,26 @@ function PolicyFormLoader({
     );
   }
   const policy = policies.data.find((candidate) => candidate.policyName === editedName);
-  // A form for a policy with other metrics would replace them with the first option
-  if (!policy?.predictive?.metricType) {
+  const back = {
+    backHref: ec2Paths.autoScalingGroup(group.name),
+    backText: `Go to ${group.name}`,
+  };
+  if (!policy?.predictive) {
     return (
       <NotFoundState
         title="Predictive scaling policy not found"
-        message={`The Auto Scaling group ${group.name} has no predictive scaling policy ${editedName} that Playground can edit.`}
-        backHref={ec2Paths.autoScalingGroup(group.name)}
-        backText={`Go to ${group.name}`}
+        message={`The Auto Scaling group ${group.name} has no predictive scaling policy ${editedName}.`}
+        {...back}
+      />
+    );
+  }
+  if (!policy.predictive.metricType) {
+    return (
+      <NotEditablePage
+        title="Edit predictive scaling policy"
+        header="This policy can't be edited here"
+        reason="The policy uses custom metrics. The form offers predefined metrics only, so a change here would replace them."
+        {...back}
       />
     );
   }

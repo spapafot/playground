@@ -1,6 +1,7 @@
 import {
   ALB_REQUEST_COUNT_METRIC,
   createTargetTrackingDraft,
+  optionalSecondsError,
   parseWholeNumber,
   policyNameError,
   WHOLE_NUMBER_ERROR,
@@ -12,7 +13,9 @@ import type {
   MetricAggregationType,
   ScalingAlarmOption,
   ScalingPolicySummary,
+  SimplePolicyChanges,
   SimplePolicyInput,
+  StepPolicyChanges,
   StepPolicyInput,
   TargetGroupOption,
   TargetTrackingMetricType,
@@ -54,7 +57,7 @@ export interface AlarmPolicyDraft {
   lowestBound: string;
   steps: StepDraft[];
   instanceWarmup: string;
-  /** Not in the form: an edit keeps what the policy has. */
+  /** Not in the form: only a new policy sends it. */
   metricAggregationType: MetricAggregationType;
 }
 
@@ -236,10 +239,10 @@ export function validateAlarmPolicy(
     if (adjustment === null) errors.adjustment = WHOLE_NUMBER_ERROR;
     // Setting the group to 0 instances is a change, adding 0 is not
     else if (adjustment === 0 && draft.action !== 'set') errors.adjustment = POSITIVE_NUMBER_ERROR;
-    if (parseWholeNumber(draft.cooldown) === null) errors.cooldown = WHOLE_NUMBER_ERROR;
+    errors.cooldown = optionalSecondsError(draft.cooldown);
     return errors;
   }
-  if (parseWholeNumber(draft.instanceWarmup) === null) errors.instanceWarmup = WHOLE_NUMBER_ERROR;
+  errors.instanceWarmup = optionalSecondsError(draft.instanceWarmup);
   // Without an alarm there is no threshold to compare the bounds with
   if (draft.alarmName) errors.steps = draft.steps.map((_step, index) => stepError(draft, index));
   return errors;
@@ -304,6 +307,54 @@ export function toAlarmPolicyInput(
   };
 }
 
+function actionPartsOf(input: SimplePolicyInput | StepPolicyInput): unknown {
+  const amounts = input.policyType === 'SimpleScaling' ? input.scalingAdjustment : input.steps;
+  return [input.adjustmentType, input.minAdjustmentMagnitude, amounts];
+}
+
+/**
+ * Only the settings that differ from the loaded ones. The action is one statement, "add 10 percent,
+ * but at least 2 units", so its parts go together.
+ */
+export function toAlarmPolicyChanges(
+  type: AlarmPolicyType,
+  draft: AlarmPolicyDraft,
+  loadedDraft: AlarmPolicyDraft,
+): SimplePolicyChanges | StepPolicyChanges {
+  const next = toAlarmPolicyInput(type, draft);
+  const loaded = toAlarmPolicyInput(type, loadedDraft);
+  const isAlarmChanged = next.alarmName !== loaded.alarmName;
+  const isActionChanged =
+    JSON.stringify(actionPartsOf(next)) !== JSON.stringify(actionPartsOf(loaded));
+  const common = {
+    alarmName: isAlarmChanged ? next.alarmName : undefined,
+    replacedAlarmName: isAlarmChanged ? loaded.alarmName : undefined,
+    adjustmentType: isActionChanged ? next.adjustmentType : undefined,
+    minAdjustmentMagnitude: isActionChanged ? (next.minAdjustmentMagnitude ?? null) : undefined,
+  };
+  // An empty time takes the value away; the group has one of its own
+  const changedSeconds = (seconds: number | undefined, loadedSeconds: number | undefined) =>
+    seconds === loadedSeconds ? undefined : (seconds ?? null);
+  if (next.policyType === 'SimpleScaling' && loaded.policyType === 'SimpleScaling') {
+    return {
+      ...common,
+      policyType: 'SimpleScaling',
+      scalingAdjustment: isActionChanged ? next.scalingAdjustment : undefined,
+      cooldown: changedSeconds(next.cooldown, loaded.cooldown),
+    };
+  }
+  const steps = next as StepPolicyInput;
+  return {
+    ...common,
+    policyType: 'StepScaling',
+    steps: isActionChanged ? steps.steps : undefined,
+    instanceWarmup: changedSeconds(
+      steps.instanceWarmup,
+      (loaded as StepPolicyInput).instanceWarmup,
+    ),
+  };
+}
+
 /** The form has one action for all steps, so it cannot show a policy that scales both ways. */
 export function scalesBothWays(policy: ScalingPolicySummary): boolean {
   return (
@@ -341,7 +392,7 @@ export function toAlarmPolicyDraft(
     adjustment: String(Math.abs(policy.scalingAdjustment ?? Number(DEFAULT_ADJUSTMENT))),
     minAdjustmentMagnitude:
       policy.minAdjustmentMagnitude === null ? '' : String(policy.minAdjustmentMagnitude),
-    cooldown: String(policy.cooldown ?? 0),
+    cooldown: String(policy.cooldown ?? ''),
     lowestBound: toBound(steps[0]?.lowerBound ?? null),
     steps:
       steps.length === 0
@@ -351,7 +402,7 @@ export function toAlarmPolicyDraft(
             upperBound: toBound(step.upperBound),
             adjustment: String(Math.abs(step.adjustment)),
           })),
-    instanceWarmup: String(policy.estimatedInstanceWarmup ?? 0),
+    instanceWarmup: String(policy.estimatedInstanceWarmup ?? ''),
     metricAggregationType:
       (policy.metricAggregationType as MetricAggregationType | null) ?? DEFAULT_METRIC_AGGREGATION,
   };
@@ -385,7 +436,7 @@ export function toTargetTrackingDraft(
         ? targetGroupArnOf(tracking?.resourceLabel ?? null, targetGroups)
         : null,
     targetValue: String(tracking?.targetValue ?? ''),
-    instanceWarmup: String(policy.estimatedInstanceWarmup ?? 0),
+    instanceWarmup: String(policy.estimatedInstanceWarmup ?? ''),
     disableScaleIn: tracking?.disableScaleIn ?? false,
   };
 }

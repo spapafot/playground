@@ -22,6 +22,7 @@ import type {
   PolicyForecast,
   ScalingActivitySummary,
   ScalingAlarmOption,
+  ScalingPolicyChanges,
   ScalingPolicyInput,
   ScalingPolicySummary,
   ScheduledActionChanges,
@@ -112,11 +113,15 @@ export const autoScalingGroupsApi = {
     (await request<{ targetGroups: TargetGroupOption[] }>(`${OPTIONS_API_PATH}/target-groups`))
       .targetGroups,
 
-  updatePolicy: async (name: string, input: ScalingPolicyInput): Promise<ScalingPolicySummary> =>
+  updatePolicy: async (
+    name: string,
+    policyName: string,
+    changes: ScalingPolicyChanges,
+  ): Promise<ScalingPolicySummary> =>
     (
-      await request<{ policy: ScalingPolicySummary }>(policyPath(name, input.policyName), {
-        method: 'PUT',
-        body: input,
+      await request<{ policy: ScalingPolicySummary }>(policyPath(name, policyName), {
+        method: 'PATCH',
+        body: changes,
       })
     ).policy,
 

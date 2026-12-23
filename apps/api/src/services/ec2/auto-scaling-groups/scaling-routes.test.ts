@@ -232,35 +232,228 @@ describe('Auto Scaling scaling routes', () => {
     });
   });
 
-  describe('PUT /:autoScalingGroupName/policies/:policyName', () => {
+  describe('PATCH /:autoScalingGroupName/policies/:policyName', () => {
+    const POLICY_PATH = `/${GROUP_NAME}/policies/add-one`;
+    const METRIC_MATH_ALARM: MetricAlarm = {
+      AlarmName: 'math',
+      Dimensions: [],
+      Metrics: [{ Id: 'e1', Expression: 'm1 * 2', ReturnData: true }],
+      EvaluationPeriods: 1,
+      Threshold: 80,
+      ComparisonOperator: 'GreaterThanThreshold',
+      AlarmActions: [POLICY_ARN],
+    };
+
+    function alarmCalls() {
+      return cloudWatchMock.commandCalls(PutMetricAlarmCommand).map((call) => call.args[0].input);
+    }
+
+    /** What the call sends, without the settings that are not set. */
+    function sentPolicies(): unknown {
+      return JSON.parse(
+        JSON.stringify(
+          autoScalingMock.commandCalls(PutScalingPolicyCommand).map((call) => call.args[0].input),
+        ),
+      );
+    }
+
+    /** The service looks up one alarm by name, and lists all of them. */
+    function stubAlarms(...alarms: MetricAlarm[]): void {
+      cloudWatchMock.on(DescribeAlarmsCommand).callsFake((input: { AlarmNames?: string[] }) => ({
+        MetricAlarms: alarms.filter(
+          ({ AlarmName }) => !input.AlarmNames || input.AlarmNames.includes(AlarmName ?? ''),
+        ),
+      }));
+    }
+
     it('should move the policy to the other alarm and keep it disabled', async () => {
       // Arrange
       autoScalingMock
         .on(DescribePoliciesCommand)
         .resolves({ ScalingPolicies: [{ ...SIMPLE_POLICY, Enabled: false }] });
-      cloudWatchMock
-        .on(DescribeAlarmsCommand)
-        .resolves({ MetricAlarms: [alarm('old', [POLICY_ARN]), alarm('new')] });
+      stubAlarms(alarm('old', [POLICY_ARN]), alarm('new'), alarm('also', [POLICY_ARN]));
 
       // Act
-      const response = await callRoutes(routes, `/${GROUP_NAME}/policies/add-one`, 'PUT', {
-        ...SIMPLE_POLICY_BODY,
+      const response = await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'SimpleScaling',
         scalingAdjustment: 2,
+        alarmName: 'new',
+        replacedAlarmName: 'old',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(sentPolicies()).toEqual([
+        expect.objectContaining({ ScalingAdjustment: 2, Cooldown: 60, Enabled: false }),
+      ]);
+      expect(alarmCalls()).toEqual([
+        expect.objectContaining({ AlarmName: 'new', AlarmActions: [POLICY_ARN] }),
+        expect.objectContaining({ AlarmName: 'old', AlarmActions: [] }),
+      ]);
+    });
+
+    it('should link the first alarm of a policy that had none', async () => {
+      // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [SIMPLE_POLICY] });
+      stubAlarms(alarm('new'));
+
+      // Act
+      const response = await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'SimpleScaling',
         alarmName: 'new',
       });
 
       // Assert
       expect(response.status).toBe(200);
-      expect(autoScalingMock.commandCalls(PutScalingPolicyCommand)[0]?.args[0].input).toMatchObject(
-        { ScalingAdjustment: 2, Enabled: false },
-      );
-      const alarmCalls = cloudWatchMock
-        .commandCalls(PutMetricAlarmCommand)
-        .map((call) => call.args[0].input);
-      expect(alarmCalls).toEqual([
+      expect(alarmCalls()).toEqual([
         expect.objectContaining({ AlarmName: 'new', AlarmActions: [POLICY_ARN] }),
-        expect.objectContaining({ AlarmName: 'old', AlarmActions: [] }),
       ]);
+    });
+
+    it('should leave alarms and unset times alone when an edit does not name them', async () => {
+      // Arrange
+      const withoutCooldown = { ...SIMPLE_POLICY, Cooldown: undefined };
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [withoutCooldown] });
+      stubAlarms(alarm('first', [POLICY_ARN]), alarm('second', [POLICY_ARN]));
+
+      // Act
+      const response = await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'SimpleScaling',
+        scalingAdjustment: 3,
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(alarmCalls()).toEqual([]);
+      expect(sentPolicies()).toEqual([
+        {
+          AutoScalingGroupName: GROUP_NAME,
+          PolicyName: 'add-one',
+          PolicyType: 'SimpleScaling',
+          AdjustmentType: 'ChangeInCapacity',
+          ScalingAdjustment: 3,
+          Enabled: true,
+        },
+      ]);
+    });
+
+    it('should take a time away when the edit clears it', async () => {
+      // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [SIMPLE_POLICY] });
+
+      // Act
+      await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'SimpleScaling',
+        cooldown: null,
+      });
+
+      // Assert
+      expect(sentPolicies()).toEqual([expect.not.objectContaining({ Cooldown: 60 })]);
+    });
+
+    it('should leave the dimensions of a metric math alarm out', async () => {
+      // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [SIMPLE_POLICY] });
+      stubAlarms(METRIC_MATH_ALARM, alarm('new'));
+
+      // Act
+      const response = await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'SimpleScaling',
+        alarmName: 'new',
+        replacedAlarmName: 'math',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(alarmCalls()[1]).toMatchObject({
+        AlarmName: 'math',
+        AlarmActions: [],
+        Metrics: METRIC_MATH_ALARM.Metrics,
+        Dimensions: undefined,
+      });
+    });
+
+    it('should undo the edit when the old alarm cannot let go of the policy', async () => {
+      // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [SIMPLE_POLICY] });
+      stubAlarms(alarm('old', [POLICY_ARN]), alarm('new', [TOPIC_ARN]));
+      cloudWatchMock
+        .on(PutMetricAlarmCommand, { AlarmName: 'old' })
+        .rejects(new Error('alarm refused'));
+
+      // Act
+      const response = await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'SimpleScaling',
+        scalingAdjustment: 5,
+        alarmName: 'new',
+        replacedAlarmName: 'old',
+      });
+
+      // Assert
+      expect(response.status).toBe(500);
+      expect(alarmCalls().at(-1)).toMatchObject({ AlarmName: 'new', AlarmActions: [TOPIC_ARN] });
+      expect(sentPolicies()).toEqual([
+        expect.objectContaining({ ScalingAdjustment: 5 }),
+        expect.objectContaining({ ScalingAdjustment: 1 }),
+      ]);
+    });
+
+    it('should change one setting of a predictive policy and keep the others', async () => {
+      // Arrange
+      const specification = {
+        TargetValue: 40,
+        PredefinedMetricPairSpecification: { PredefinedMetricType: 'ASGCPUUtilization' as const },
+      };
+      autoScalingMock.on(DescribePoliciesCommand).resolves({
+        ScalingPolicies: [
+          {
+            PolicyName: 'add-one',
+            PolicyType: 'PredictiveScaling',
+            PredictiveScalingConfiguration: {
+              MetricSpecifications: [specification],
+              Mode: 'ForecastOnly',
+              MaxCapacityBreachBehavior: 'IncreaseMaxCapacity',
+              MaxCapacityBuffer: 10,
+            },
+          },
+        ],
+      });
+
+      // Act
+      await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'PredictiveScaling',
+        targetValue: 55,
+        maxCapacityBuffer: null,
+      });
+
+      // Assert
+      expect(sentPolicies()).toEqual([
+        {
+          AutoScalingGroupName: GROUP_NAME,
+          PolicyName: 'add-one',
+          PolicyType: 'PredictiveScaling',
+          PredictiveScalingConfiguration: {
+            MetricSpecifications: [{ ...specification, TargetValue: 55 }],
+            Mode: 'ForecastOnly',
+            MaxCapacityBreachBehavior: 'HonorMaxCapacity',
+          },
+        },
+      ]);
+    });
+
+    it('should refuse another policy type', async () => {
+      // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [SIMPLE_POLICY] });
+
+      // Act
+      const response = await callRoutes(routes, POLICY_PATH, 'PATCH', {
+        policyType: 'StepScaling',
+        instanceWarmup: 30,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(autoScalingMock.commandCalls(PutScalingPolicyCommand)).toHaveLength(0);
     });
   });
 

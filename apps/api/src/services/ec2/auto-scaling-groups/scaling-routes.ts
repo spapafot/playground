@@ -50,9 +50,10 @@ export const targetTrackingSchema = z
     message: TARGET_GROUP_MESSAGE,
   });
 
+const alarmNameSchema = z.string().min(1).max(MAX_ALARM_NAME_LENGTH);
 const alarmPolicyShape = {
   policyName: nameSchema,
-  alarmName: z.string().min(1).max(MAX_ALARM_NAME_LENGTH).optional(),
+  alarmName: alarmNameSchema.optional(),
   adjustmentType: z.enum(ADJUSTMENT_TYPES),
   minAdjustmentMagnitude: z.number().int().min(1).optional(),
 };
@@ -64,23 +65,26 @@ const simplePolicySchema = z.object({
   cooldown: wholeNumberSchema.optional(),
 });
 
+const stepsSchema = z
+  .array(
+    z.object({
+      lowerBound: z.number().optional(),
+      upperBound: z.number().optional(),
+      adjustment: z.number().int(),
+    }),
+  )
+  .min(1)
+  .max(MAX_STEP_ADJUSTMENTS);
 const stepPolicySchema = z.object({
   policyType: z.literal('StepScaling'),
   ...alarmPolicyShape,
   metricAggregationType: z.enum(METRIC_AGGREGATION_TYPES),
-  steps: z
-    .array(
-      z.object({
-        lowerBound: z.number().optional(),
-        upperBound: z.number().optional(),
-        adjustment: z.number().int(),
-      }),
-    )
-    .min(1)
-    .max(MAX_STEP_ADJUSTMENTS),
+  steps: stepsSchema,
   instanceWarmup: wholeNumberSchema.optional(),
 });
 
+const schedulingBufferSchema = wholeNumberSchema.max(MAX_SCHEDULING_BUFFER_SECONDS);
+const capacityBufferSchema = wholeNumberSchema.max(MAX_CAPACITY_BUFFER_PERCENT);
 const predictivePolicySchema = z
   .object({
     policyType: z.literal(PREDICTIVE_SCALING),
@@ -88,8 +92,8 @@ const predictivePolicySchema = z
     metricType: z.enum(PREDICTIVE_METRIC_TYPES),
     targetValue: z.number().positive(),
     scalesFromForecast: z.boolean(),
-    schedulingBufferSeconds: wholeNumberSchema.max(MAX_SCHEDULING_BUFFER_SECONDS),
-    maxCapacityBuffer: wholeNumberSchema.max(MAX_CAPACITY_BUFFER_PERCENT).optional(),
+    schedulingBufferSeconds: schedulingBufferSchema.optional(),
+    maxCapacityBuffer: capacityBufferSchema.optional(),
     targetGroupArn: arnSchema.optional(),
   })
   .refine((policy) => policy.metricType !== ALB_REQUEST_COUNT_PAIR || policy.targetGroupArn, {
@@ -103,6 +107,54 @@ const scalingPolicySchema = z.discriminatedUnion('policyType', [
   stepPolicySchema,
   predictivePolicySchema,
 ]);
+
+/** What is left out stays; null takes a value away. */
+const alarmPolicyChangesShape = {
+  alarmName: alarmNameSchema.optional(),
+  replacedAlarmName: alarmNameSchema.optional(),
+  adjustmentType: z.enum(ADJUSTMENT_TYPES).optional(),
+  minAdjustmentMagnitude: z.number().int().min(1).nullable().optional(),
+};
+const scalingPolicyChangesSchema = z
+  .discriminatedUnion('policyType', [
+    z.object({
+      policyType: z.literal('TargetTrackingScaling'),
+      metricType: z.enum(TARGET_TRACKING_METRIC_TYPES).optional(),
+      targetGroupArn: arnSchema.optional(),
+      targetValue: z.number().positive().optional(),
+      disableScaleIn: z.boolean().optional(),
+      instanceWarmup: wholeNumberSchema.nullable().optional(),
+    }),
+    z.object({
+      policyType: z.literal('SimpleScaling'),
+      ...alarmPolicyChangesShape,
+      scalingAdjustment: z.number().int().optional(),
+      cooldown: wholeNumberSchema.nullable().optional(),
+    }),
+    z.object({
+      policyType: z.literal('StepScaling'),
+      ...alarmPolicyChangesShape,
+      steps: stepsSchema.optional(),
+      instanceWarmup: wholeNumberSchema.nullable().optional(),
+    }),
+    z.object({
+      policyType: z.literal(PREDICTIVE_SCALING),
+      metricType: z.enum(PREDICTIVE_METRIC_TYPES).optional(),
+      targetGroupArn: arnSchema.optional(),
+      targetValue: z.number().positive().optional(),
+      scalesFromForecast: z.boolean().optional(),
+      schedulingBufferSeconds: schedulingBufferSchema.nullable().optional(),
+      maxCapacityBuffer: capacityBufferSchema.nullable().optional(),
+    }),
+  ])
+  .refine(
+    (changes) =>
+      !('metricType' in changes) ||
+      (changes.metricType !== ALB_REQUEST_COUNT_METRIC &&
+        changes.metricType !== ALB_REQUEST_COUNT_PAIR) ||
+      changes.targetGroupArn,
+    { path: ['targetGroupArn'], message: TARGET_GROUP_MESSAGE },
+  );
 
 const executePolicySchema = z.object({
   metricValue: z.number().optional(),
@@ -176,17 +228,18 @@ export function createScalingRoutes(clients: Ec2Context) {
           201,
         ),
     )
-    .put(
+    .patch(
       '/:autoScalingGroupName/policies/:policyName',
       validate('param', policyParam),
-      validate('json', scalingPolicySchema),
+      validate('json', scalingPolicyChangesSchema),
       async (context) => {
         const { autoScalingGroupName, policyName } = context.req.valid('param');
         return context.json({
-          policy: await policies.updateScalingPolicy(autoScalingGroupName, {
-            ...context.req.valid('json'),
+          policy: await policies.updateScalingPolicy(
+            autoScalingGroupName,
             policyName,
-          }),
+            context.req.valid('json'),
+          ),
         });
       },
     )

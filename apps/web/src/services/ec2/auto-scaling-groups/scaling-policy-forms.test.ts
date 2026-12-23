@@ -4,6 +4,7 @@ import { policyActions } from './asg-format';
 import { policy, scalingAlarm } from './asg-test-data';
 import {
   createAlarmPolicyDraft,
+  toAlarmPolicyChanges,
   toAlarmPolicyDraft,
   toAlarmPolicyInput,
   validateAlarmPolicy,
@@ -237,6 +238,40 @@ describe('toAlarmPolicyInput', () => {
         { lowerBound: 0, upperBound: 10, adjustment: 20 },
         { lowerBound: 10, upperBound: undefined, adjustment: 50 },
       ],
+    });
+  });
+});
+
+describe('toAlarmPolicyChanges', () => {
+  const loaded = toAlarmPolicyDraft(
+    policy({
+      policyName: 'more',
+      policyType: 'SimpleScaling',
+      targetTracking: null,
+      adjustmentType: 'PercentChangeInCapacity',
+      scalingAdjustment: 10,
+      minAdjustmentMagnitude: 2,
+      cooldown: 60,
+      alarmNames: [HIGH.alarmName],
+    }),
+    HIGH,
+  );
+
+  it('should send the parts of the action together', () => {
+    expect(
+      toAlarmPolicyChanges('SimpleScaling', { ...loaded, unit: 'capacity-units' }, loaded),
+    ).toEqual({
+      policyType: 'SimpleScaling',
+      adjustmentType: 'ChangeInCapacity',
+      scalingAdjustment: 10,
+      minAdjustmentMagnitude: null,
+    });
+  });
+
+  it('should take a time away when the user empties it', () => {
+    expect(toAlarmPolicyChanges('SimpleScaling', { ...loaded, cooldown: '' }, loaded)).toEqual({
+      policyType: 'SimpleScaling',
+      cooldown: null,
     });
   });
 });
