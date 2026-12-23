@@ -6,6 +6,7 @@ import {
   CreateTagsCommand,
   CreateTransitGatewayCommand,
   CreateVpcEndpointCommand,
+  CreateVpcPeeringConnectionCommand,
   CreateVpnConnectionCommand,
   CreateVpnGatewayCommand,
   DeleteCustomerGatewayCommand,
@@ -18,8 +19,11 @@ import {
   DescribeTagsCommand,
   DescribeTransitGatewaysCommand,
   DescribeVpcEndpointsCommand,
+  DescribeVpcPeeringConnectionsCommand,
   DescribeVpnConnectionsCommand,
+  ModifyVpcAttributeCommand,
   ModifyVpcEndpointCommand,
+  ModifyVpcPeeringConnectionOptionsCommand,
 } from '@aws-sdk/client-ec2';
 import { expect, it } from 'vitest';
 import { describeLive } from '../../test/live-emulator.js';
@@ -57,6 +61,48 @@ describeLive('edits of resources made elsewhere (live)', () => {
     expect(tagsWithName).toHaveLength(2);
     expect(tagsWithName).toEqual(expect.arrayContaining([Team, { Key: 'Name', Value: name }]));
     expect(await readTags()).toEqual([Team]);
+  });
+
+  it('should keep the multipath option of a peering connection when its DNS settings change', async () => {
+    // Arrange
+    const VpcId = await live.createVpc('10.62.0.0/16');
+    const PeerVpcId = await live.createVpc('10.63.0.0/16');
+    for (const id of [VpcId, PeerVpcId]) {
+      await live
+        .client()
+        .send(new ModifyVpcAttributeCommand({ VpcId: id, EnableDnsHostnames: { Value: true } }));
+    }
+    const { VpcPeeringConnection } = await live
+      .client()
+      .send(new CreateVpcPeeringConnectionCommand({ VpcId, PeerVpcId }));
+    const VpcPeeringConnectionId = VpcPeeringConnection?.VpcPeeringConnectionId ?? '';
+    const path = `vpc/peering-connections/${VpcPeeringConnectionId}`;
+    live.onCleanup(() => live.send(path, 'DELETE'));
+    await expect.poll(async () => (await live.send(`${path}/accept`, 'POST')).status).toBe(204);
+    await live.client().send(
+      new ModifyVpcPeeringConnectionOptionsCommand({
+        VpcPeeringConnectionId,
+        RequesterPeeringConnectionOptions: { AllowMultipathResilience: true },
+      }),
+    );
+
+    // Act
+    const { status } = await live.send(`${path}/dns-settings`, 'PUT', {
+      requester: true,
+      accepter: false,
+    });
+
+    // Assert
+    expect(status).toBe(204);
+    const { VpcPeeringConnections } = await live.client().send(
+      new DescribeVpcPeeringConnectionsCommand({
+        VpcPeeringConnectionIds: [VpcPeeringConnectionId],
+      }),
+    );
+    expect(VpcPeeringConnections?.[0]?.RequesterVpcInfo?.PeeringOptions).toMatchObject({
+      AllowDnsResolutionFromRemoteVpc: true,
+      AllowMultipathResilience: true,
+    });
   });
 
   it('should keep the options of a transit gateway that its form lacks', async () => {
