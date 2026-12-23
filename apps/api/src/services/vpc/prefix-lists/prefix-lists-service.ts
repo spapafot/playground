@@ -1,0 +1,261 @@
+import {
+  type AddPrefixListEntry,
+  CreateManagedPrefixListCommand,
+  DeleteManagedPrefixListCommand,
+  DescribeManagedPrefixListsCommand,
+  type EC2Client,
+  type ManagedPrefixList,
+  ModifyManagedPrefixListCommand,
+  type ModifyManagedPrefixListRequest,
+  paginateDescribeManagedPrefixLists,
+  paginateGetManagedPrefixListAssociations,
+  paginateGetManagedPrefixListEntries,
+  RestoreManagedPrefixListVersionCommand,
+} from '@aws-sdk/client-ec2';
+import { type Ec2Tag, toTags } from '../../ec2/ec2-mappers.js';
+import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
+import { collect } from '../vpc-pages.js';
+import { nameTagSpecifications } from '../vpc-tags.js';
+import { waitUntil } from '../vpcs/wait.js';
+
+const AWS_OWNER = 'AWS';
+const IN_PROGRESS_SUFFIX = '-in-progress';
+const FAILED_SUFFIX = '-failed';
+/** What one ModifyManagedPrefixList call adds or removes. */
+const MAX_CHANGES = 100;
+
+export type PrefixListAddressFamily = 'IPv4' | 'IPv6';
+
+export interface PrefixListSummary {
+  prefixListId: string;
+  name: string | null;
+  arn: string | null;
+  addressFamily: string | null;
+  /** Null for the lists of AWS, like the version. */
+  maxEntries: number | null;
+  state: string | null;
+  stateMessage: string | null;
+  version: number | null;
+  ownerId: string | null;
+  /** The lists of AWS are read-only. */
+  isAwsManaged: boolean;
+  tags: Ec2Tag[];
+}
+
+export interface PrefixListEntry {
+  cidr: string;
+  description: string | null;
+}
+
+export interface PrefixListAssociation {
+  resourceId: string;
+  ownerId: string | null;
+}
+
+export interface CreatePrefixListInput {
+  name: string;
+  addressFamily: PrefixListAddressFamily;
+  maxEntries: number;
+  entries: PrefixListEntry[];
+  tags: Ec2Tag[];
+}
+
+export interface UpdatePrefixListInput {
+  name: string;
+  /** The version the entries were edited from; an older one is refused. */
+  version: number;
+  entries: PrefixListEntry[];
+}
+
+export function toPrefixListSummary(list: ManagedPrefixList): PrefixListSummary {
+  return {
+    prefixListId: list.PrefixListId ?? '',
+    name: list.PrefixListName ?? null,
+    arn: list.PrefixListArn ?? null,
+    addressFamily: list.AddressFamily ?? null,
+    maxEntries: list.MaxEntries ?? null,
+    state: list.State ?? null,
+    stateMessage: list.StateMessage ?? null,
+    version: list.Version ?? null,
+    ownerId: list.OwnerId ?? null,
+    isAwsManaged: list.OwnerId === AWS_OWNER,
+    tags: toTags(list.Tags),
+  };
+}
+
+function toAddEntry({ cidr, description }: PrefixListEntry): AddPrefixListEntry {
+  return { Cidr: cidr, Description: description ?? undefined };
+}
+
+export async function listPrefixLists(client: EC2Client): Promise<PrefixListSummary[]> {
+  const lists = await collect(
+    paginateDescribeManagedPrefixLists({ client }, {}),
+    (page) => page.PrefixLists,
+  );
+  return lists.map(toPrefixListSummary);
+}
+
+export async function getPrefixList(
+  client: EC2Client,
+  prefixListId: string,
+): Promise<PrefixListSummary> {
+  const output = await client.send(
+    new DescribeManagedPrefixListsCommand({ PrefixListIds: [prefixListId] }),
+  );
+  const list = output.PrefixLists?.[0];
+  if (!list) throw notFoundError('InvalidPrefixListID.NotFound', 'prefix list', prefixListId);
+  return toPrefixListSummary(list);
+}
+
+/** The entries of a version, the current one by default. */
+export async function listPrefixListEntries(
+  client: EC2Client,
+  prefixListId: string,
+  version?: number,
+): Promise<PrefixListEntry[]> {
+  const entries = await collect(
+    paginateGetManagedPrefixListEntries(
+      { client },
+      { PrefixListId: prefixListId, TargetVersion: version },
+    ),
+    (page) => page.Entries,
+  );
+  return entries.map((entry) => ({
+    cidr: entry.Cidr ?? '',
+    description: entry.Description || null,
+  }));
+}
+
+/** The route tables and security groups that use the list. */
+export async function listPrefixListAssociations(
+  client: EC2Client,
+  prefixListId: string,
+): Promise<PrefixListAssociation[]> {
+  const associations = await collect(
+    paginateGetManagedPrefixListAssociations({ client }, { PrefixListId: prefixListId }),
+    (page) => page.PrefixListAssociations,
+  );
+  return associations.map((association) => ({
+    resourceId: association.ResourceId ?? '',
+    ownerId: association.ResourceOwner ?? null,
+  }));
+}
+
+/** A list takes no change while another one runs, so every change waits for its end. */
+async function waitForPrefixList(
+  client: EC2Client,
+  prefixListId: string,
+): Promise<PrefixListSummary> {
+  let list = await getPrefixList(client, prefixListId);
+  await waitUntil(async () => {
+    if (!list.state?.endsWith(IN_PROGRESS_SUFFIX)) return true;
+    list = await getPrefixList(client, prefixListId);
+    return !list.state?.endsWith(IN_PROGRESS_SUFFIX);
+  }, `the prefix list ${prefixListId}`);
+  if (list.state?.endsWith(FAILED_SUFFIX)) {
+    throw new VpcRequestError(
+      'IncorrectState',
+      list.stateMessage ?? `The change of the prefix list ${prefixListId} failed.`,
+    );
+  }
+  return list;
+}
+
+export async function createPrefixList(
+  client: EC2Client,
+  input: CreatePrefixListInput,
+): Promise<PrefixListSummary> {
+  const output = await client.send(
+    new CreateManagedPrefixListCommand({
+      PrefixListName: input.name,
+      AddressFamily: input.addressFamily,
+      MaxEntries: input.maxEntries,
+      Entries: input.entries.map(toAddEntry),
+      TagSpecifications: nameTagSpecifications('prefix-list', undefined, input.tags),
+    }),
+  );
+  const prefixListId = output.PrefixList?.PrefixListId;
+  if (!prefixListId) throw new Error('CreateManagedPrefixList returned no prefix list.');
+  return waitForPrefixList(client, prefixListId);
+}
+
+export interface EntryChanges {
+  added: PrefixListEntry[];
+  removed: string[];
+}
+
+/** A new description means removing the entry and adding it again. */
+export function planEntryChanges(
+  current: readonly PrefixListEntry[],
+  requested: readonly PrefixListEntry[],
+): EntryChanges {
+  const isKept = (entry: PrefixListEntry, others: readonly PrefixListEntry[]) =>
+    others.some((other) => other.cidr === entry.cidr && other.description === entry.description);
+  return {
+    added: requested.filter((entry) => !isKept(entry, current)),
+    removed: current.filter((entry) => !isKept(entry, requested)).map((entry) => entry.cidr),
+  };
+}
+
+async function modifyPrefixList(
+  client: EC2Client,
+  change: ModifyManagedPrefixListRequest & { PrefixListId: string },
+): Promise<PrefixListSummary> {
+  await client.send(new ModifyManagedPrefixListCommand(change));
+  return waitForPrefixList(client, change.PrefixListId);
+}
+
+/** Saves the name and the entries. Changed entries make a new version. */
+export async function updatePrefixList(
+  client: EC2Client,
+  prefixListId: string,
+  input: UpdatePrefixListInput,
+): Promise<void> {
+  const list = await getPrefixList(client, prefixListId);
+  const { added, removed } = planEntryChanges(
+    await listPrefixListEntries(client, prefixListId),
+    input.entries,
+  );
+  if (added.length > MAX_CHANGES || removed.length > MAX_CHANGES) {
+    throw invalidInputError(`Add or remove up to ${MAX_CHANGES} entries at a time.`);
+  }
+  const hasNewName = list.name !== input.name;
+  const hasNewEntries = added.length > 0 || removed.length > 0;
+  if (!hasNewName && !hasNewEntries) return;
+  await modifyPrefixList(client, {
+    PrefixListId: prefixListId,
+    PrefixListName: hasNewName ? input.name : undefined,
+    CurrentVersion: hasNewEntries ? input.version : undefined,
+    AddEntries: added.length > 0 ? added.map(toAddEntry) : undefined,
+    RemoveEntries: removed.length > 0 ? removed.map((cidr) => ({ Cidr: cidr })) : undefined,
+  });
+}
+
+export async function resizePrefixList(
+  client: EC2Client,
+  prefixListId: string,
+  maxEntries: number,
+): Promise<void> {
+  await modifyPrefixList(client, { PrefixListId: prefixListId, MaxEntries: maxEntries });
+}
+
+/** Makes a new version with the entries of an earlier one. */
+export async function restorePrefixListVersion(
+  client: EC2Client,
+  prefixListId: string,
+  previousVersion: number,
+): Promise<void> {
+  const list = await getPrefixList(client, prefixListId);
+  await client.send(
+    new RestoreManagedPrefixListVersionCommand({
+      PrefixListId: prefixListId,
+      PreviousVersion: previousVersion,
+      CurrentVersion: list.version ?? undefined,
+    }),
+  );
+  await waitForPrefixList(client, prefixListId);
+}
+
+export async function deletePrefixList(client: EC2Client, prefixListId: string): Promise<void> {
+  await client.send(new DeleteManagedPrefixListCommand({ PrefixListId: prefixListId }));
+}

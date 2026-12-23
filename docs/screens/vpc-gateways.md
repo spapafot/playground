@@ -89,3 +89,55 @@ Both VPCs are in the same account and Region. The console's "Another account" an
 - A rejected, failed or deleted connection stays in the list and cannot be deleted.
 - After a delete, the routes through the connection stay with the state Blackhole.
 - `DeleteVpc` succeeds while the VPC has a peering connection and leaves it active, so Playground's Delete VPC removes the connection first.
+
+## DHCP option sets
+
+- **List:** H1 "DHCP option sets", columns Name, DHCP option set ID, Domain name, Domain name servers, NTP servers, NetBIOS name servers, Owner ID. Actions: "Manage tags", "Delete DHCP option set".
+- **Details:** DHCP option set ID, Domain name, Domain name servers, IPv6 preferred lease time ("`<n>` seconds"), NTP servers, NetBIOS name servers, NetBIOS node type, Owner ID. Tab "Tags". An option the set does not have shows "-".
+- A set cannot be changed. "Edit VPC settings" (`vpc.md`) puts one on a VPC, or takes it off with "No DHCP option set".
+- The delete dialog says that a set that a VPC uses cannot be deleted.
+
+### Create DHCP option set
+
+- "Name - optional", then the container "DHCP options": "Domain name", "Domain name servers", "IPv6 preferred lease time", "NTP servers", "NetBIOS name servers", "NetBIOS node type" ("No node type", "1 - Broadcast", "2 - Point-to-point", "4 - Mixed", "8 - Hybrid"). Servers are separated by commas.
+- At least one option is needed: "Enter at least one DHCP option." in an error box above the fields.
+- Messages: "Enter a domain name such as example.com.", "Enter up to 4 servers.", "`"<server>"` is not an IP address." (or "an IPv4 address", or "an IP address or AmazonProvidedDNS"), "Enter a number of seconds from 140 to 2147483647."
+
+### Emulator behaviour
+
+- Any text is accepted as a domain name, so the form and the API check it.
+- A VPC without a set reads back with the set ID `default`, which the VPC pages show as "No DHCP option set".
+- A missing ID is `InvalidDhcpOptionID.NotFound`; a set in use is `DependencyViolation`.
+
+## Managed prefix lists
+
+A prefix list has a real name, not a `Name` tag.
+
+### List
+
+- H1 "Managed prefix lists", columns: Prefix list name, Prefix list ID, Max entries, Address family, State, Version, Owner ID.
+- Actions: "Modify prefix list", "Resize prefix list", "Restore prefix list" (from version 2 on), "Manage tags", "Delete prefix list". All of them are disabled for a list with the owner "AWS": "AWS manages this prefix list."
+- "Resize prefix list" is a dialog with "Max entries", not below the number of entries: "The list has `<n>` entries."
+- The delete dialog says that a list that a route table or a security group uses cannot be deleted.
+
+### Create prefix list
+
+- "Prefix list name", "Max entries" (1 to 1000, starts at 10), "Address family" (IPv4, IPv6), then the container "Prefix list entries": "CIDR block" and "Description - optional" per row, "Add new entry", "Remove". Up to 100 entries, what one call takes.
+- Messages: "Enter a name.", "The name cannot start with com.amazonaws.", "Enter a number from 1 to 1000.", "Enter an IPv4 CIDR block such as 10.0.0.0/16.", "The list already has this CIDR block." A block is saved with the address of its network.
+
+### Details
+
+- Details: Prefix list ID, Prefix list name, State, State message, Address family, Max entries, Version, Owner ID, Prefix list ARN.
+- Tab "Entries": the entries of one version; the select offers every version, the newest marked "(current)". Button "Modify prefix list".
+- Tab "Associations": the route tables and security groups that use the list, with links.
+- Tab "Tags". The lists of AWS have only the tab "Entries".
+- **Modify prefix list:** the name and the entries. A save sends the version that the page was opened with, so it cannot overwrite a newer change.
+- **Restore prefix list:** "Prefix list version", with the entries of the chosen version under it. The restore makes a new version.
+
+### Emulator behaviour
+
+- Every change of the entries, and every restore, makes a new version. The list takes no other change until the current one ends, so the API waits for it.
+- A new description means removing the entry and adding it again, which one call does.
+- Entries and size cannot change in one call. An older version is `IncorrectState`.
+- More than 1000 entries are accepted, so the form and the API check the limit.
+- The lists of AWS have no version and no size, and refuse every change with `UnsupportedOperation`.

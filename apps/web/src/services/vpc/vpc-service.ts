@@ -3,6 +3,7 @@ import { ec2Paths } from '../ec2/ec2-paths';
 import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
+import { dhcpOptionSetsRoutes } from './dhcp-option-sets/dhcp-option-sets-routes';
 import { egressOnlyGatewaysRoutes } from './egress-only-gateways/egress-only-gateways-routes';
 import { endpointsRoutes } from './endpoints/endpoints-routes';
 import { flowLogsRoutes } from './flow-logs/flow-logs-routes';
@@ -10,14 +11,17 @@ import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-ro
 import { networkAclsRoutes } from './network-acls/network-acls-routes';
 import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
 import { peeringConnectionsRoutes } from './peering-connections/peering-connections-routes';
+import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
 import {
+  dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
   endpointPaths,
   natGatewayPaths,
   networkAclPaths,
   peeringConnectionPaths,
+  prefixListPaths,
   VPC_BASE_PATH,
   vpcPaths,
 } from './vpc-paths';
@@ -43,7 +47,9 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
         text: 'Egress-only internet gateways',
         href: egressOnlyGatewayPaths.list,
       },
+      { type: 'link', text: 'DHCP option sets', href: dhcpOptionSetPaths.list },
       { type: 'link', text: 'Elastic IPs', href: ec2Paths.elasticIps },
+      { type: 'link', text: 'Managed prefix lists', href: prefixListPaths.list },
       { type: 'link', text: 'NAT gateways', href: natGatewayPaths.list },
       { type: 'link', text: 'Peering connections', href: peeringConnectionPaths.list },
     ],
@@ -87,6 +93,8 @@ export const vpcService: ServiceDefinition = {
     ...routeTablesRoutes,
     ...internetGatewaysRoutes,
     ...egressOnlyGatewaysRoutes,
+    ...dhcpOptionSetsRoutes,
+    ...prefixListsRoutes,
     ...natGatewaysRoutes,
     ...peeringConnectionsRoutes,
     ...networkAclsRoutes,

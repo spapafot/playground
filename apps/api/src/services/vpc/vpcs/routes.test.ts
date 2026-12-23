@@ -1,4 +1,5 @@
 import {
+  AssociateDhcpOptionsCommand,
   CreateVpcCommand,
   CreateVpcEncryptionControlCommand,
   DeleteEgressOnlyInternetGatewayCommand,
@@ -499,6 +500,25 @@ describe('PATCH /api/vpc/vpcs/:vpcId/settings', () => {
     expect(modifyCalls()).toEqual([
       { VpcId: VPC_ID, EnableNetworkAddressUsageMetrics: { Value: true } },
     ]);
+  });
+
+  it.each(['dopt-0def', 'default'])('should put the DHCP option set %s on the VPC', async (id) => {
+    // Arrange
+    mockDetailLookups({ support: true, hostnames: false, metrics: false });
+    ec2Mock.on(AssociateDhcpOptionsCommand).resolves({});
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}/settings`, 'PATCH', {
+      dhcpOptionsId: id,
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(AssociateDhcpOptionsCommand)[0]?.args[0].input).toEqual({
+      VpcId: VPC_ID,
+      DhcpOptionsId: id,
+    });
+    expect(modifyCalls()).toEqual([]);
   });
 
   it('should answer 400 when DNS hostnames would stay on without DNS resolution', async () => {

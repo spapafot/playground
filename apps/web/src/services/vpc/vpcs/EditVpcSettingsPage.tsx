@@ -14,6 +14,8 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isMissingResource } from '../components/missing-resource';
+import { NO_DHCP_OPTION_SET } from '../components/network-links';
+import { DhcpOptionSetField } from '../dhcp-option-sets/DhcpOptionSetField';
 import { vpcPaths } from '../vpc-paths';
 import { useUpdateVpcSettings, useVpc } from './vpcs-queries';
 import type { VpcDetail, VpcSettingsInput } from './vpcs-types';
@@ -22,6 +24,8 @@ interface VpcSettings {
   dnsResolution: boolean;
   dnsHostnames: boolean;
   networkAddressUsageMetrics: boolean;
+  /** A DHCP option set's ID, or "default" for none. */
+  dhcpOptionsId: string;
 }
 
 function currentSettings(vpc: VpcDetail): VpcSettings {
@@ -29,12 +33,18 @@ function currentSettings(vpc: VpcDetail): VpcSettings {
     dnsResolution: vpc.dnsResolution ?? false,
     dnsHostnames: vpc.dnsHostnames ?? false,
     networkAddressUsageMetrics: vpc.networkAddressUsageMetrics ?? false,
+    dhcpOptionsId: vpc.dhcpOptionsId ?? NO_DHCP_OPTION_SET,
   };
 }
 
-/** Only the settings that change; the API sends one ModifyVpcAttribute for each. */
+/** Only the settings that change; the API sends one call for each. */
 export function changedSettings(current: VpcSettings, next: VpcSettings): VpcSettingsInput {
-  const keys = ['dnsResolution', 'dnsHostnames', 'networkAddressUsageMetrics'] as const;
+  const keys = [
+    'dnsResolution',
+    'dnsHostnames',
+    'networkAddressUsageMetrics',
+    'dhcpOptionsId',
+  ] as const;
   return Object.fromEntries(
     keys.filter((key) => current[key] !== next[key]).map((key) => [key, next[key]]),
   );
@@ -99,6 +109,14 @@ function SettingsForm({ vpc }: SettingsFormProps) {
         <SpaceBetween size="l">
           <Container header={<Header variant="h2">VPC details</Header>}>
             <KeyValuePairs columns={1} items={[{ label: 'VPC ID', value: vpc.vpcId }]} />
+          </Container>
+          <Container header={<Header variant="h2">DHCP settings</Header>}>
+            <DhcpOptionSetField
+              dhcpOptionsId={settings.dhcpOptionsId}
+              onChange={(dhcpOptionsId) =>
+                setSettings((current) => ({ ...current, dhcpOptionsId }))
+              }
+            />
           </Container>
           <Container header={<Header variant="h2">DNS settings</Header>}>
             <SpaceBetween size="s">

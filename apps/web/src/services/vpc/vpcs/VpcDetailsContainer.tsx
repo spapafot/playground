@@ -11,7 +11,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
-import { NetworkAclLink } from '../components/network-links';
+import { DhcpOptionSetLink, NetworkAclLink } from '../components/network-links';
 import { vpcPaths } from '../vpc-paths';
 import { formatEnabled, formatYesNo } from '../vpc-format';
 import { formatEncryptionMode, formatIpv6Block, formatIpv6Pools } from './vpc-display';
@@ -84,7 +84,10 @@ export function VpcDetailsContainer({ vpc }: { vpc: VpcDetail }) {
           label: 'Block Public Access',
           value: <BlockPublicAccessIndicator mode={vpc.blockPublicAccess} />,
         },
-        { label: 'DHCP option set', value: formatValue(vpc.dhcpOptionsId) },
+        {
+          label: 'DHCP option set',
+          value: <DhcpOptionSetLink dhcpOptionsId={vpc.dhcpOptionsId} />,
+        },
         { label: 'IPv4 CIDR', value: lines(vpc.ipv4CidrBlocks.map((block) => block.cidrBlock)) },
       ],
     },

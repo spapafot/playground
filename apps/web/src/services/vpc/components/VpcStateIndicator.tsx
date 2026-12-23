@@ -13,7 +13,7 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   unassigning: 'in-progress',
   disassociating: 'in-progress',
   disassociated: 'stopped',
-  // Endpoints; Instance Connect endpoints name the operation in their state
+  // Endpoints; Instance Connect endpoints and prefix lists name the operation in their state
   'pending-acceptance': 'pending',
   rejected: 'error',
   expired: 'stopped',
@@ -23,6 +23,12 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   'update-in-progress': 'in-progress',
   'update-complete': 'success',
   'update-failed': 'error',
+  'modify-in-progress': 'in-progress',
+  'modify-complete': 'success',
+  'modify-failed': 'error',
+  'restore-in-progress': 'in-progress',
+  'restore-complete': 'success',
+  'restore-failed': 'error',
   'delete-in-progress': 'in-progress',
   'delete-complete': 'stopped',
   'delete-failed': 'error',

@@ -117,6 +117,8 @@ export interface VpcSettingsInput {
   dnsResolution?: boolean;
   dnsHostnames?: boolean;
   networkAddressUsageMetrics?: boolean;
+  /** A DHCP option set's ID, or "default" for none. */
+  dhcpOptionsId?: string;
 }
 
 /** GET /api/vpc/internet-gateways, which the Internet gateways area serves. */

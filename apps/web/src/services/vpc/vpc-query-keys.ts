@@ -12,6 +12,8 @@ export const VPC_QUERY_AREAS = [
   'internet-gateways',
   'availability-zones',
   'egress-only-gateways',
+  'dhcp-option-sets',
+  'prefix-lists',
   'nat-gateways',
   'peering-connections',
   'network-acls',

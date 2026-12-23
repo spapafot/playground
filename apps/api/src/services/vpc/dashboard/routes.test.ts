@@ -1,5 +1,6 @@
 import {
   DescribeAddressesCommand,
+  DescribeDhcpOptionsCommand,
   DescribeEgressOnlyInternetGatewaysCommand,
   DescribeInstanceConnectEndpointsCommand,
   DescribeInstancesCommand,
@@ -48,6 +49,7 @@ describe('GET /api/vpc/dashboard', () => {
         { VpcPeeringConnectionId: 'pcx-2', Status: { Code: 'deleted' } },
       ],
     });
+    ec2Mock.on(DescribeDhcpOptionsCommand).resolves({ DhcpOptions: [{ DhcpOptionsId: 'dopt-1' }] });
     ec2Mock.on(DescribeAddressesCommand).resolves({ Addresses: [] });
     ec2Mock.on(DescribeNatGatewaysCommand).resolves({
       NatGateways: [
@@ -85,6 +87,7 @@ describe('GET /api/vpc/dashboard', () => {
           routeTables: 1,
           internetGateways: 1,
           egressOnlyInternetGateways: 2,
+          dhcpOptionSets: 1,
           elasticIps: 0,
           natGateways: 1,
           endpoints: 2,

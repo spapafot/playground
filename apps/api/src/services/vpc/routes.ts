@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createDashboardRoutes } from './dashboard/routes.js';
+import { createDhcpOptionSetsRoutes } from './dhcp-option-sets/routes.js';
 import { createEgressOnlyGatewaysRoutes } from './egress-only-gateways/routes.js';
 import { createEndpointsRoutes } from './endpoints/routes.js';
 import { createFlowLogsRoutes, createServiceRolesRoutes } from './flow-logs/routes.js';
@@ -7,6 +8,7 @@ import { createInternetGatewaysRoutes } from './internet-gateways/routes.js';
 import { createNatGatewaysRoutes } from './nat-gateways/routes.js';
 import { createNetworkAclsRoutes } from './network-acls/routes.js';
 import { createPeeringConnectionsRoutes } from './peering-connections/routes.js';
+import { createPrefixListsRoutes } from './prefix-lists/routes.js';
 import { createRouteTablesRoutes } from './route-tables/routes.js';
 import { createSubnetsRoutes } from './subnets/routes.js';
 import type { VpcAreaRoutes, VpcContext } from './vpc-context.js';
@@ -22,6 +24,8 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['route-tables', createRouteTablesRoutes],
   ['internet-gateways', createInternetGatewaysRoutes],
   ['egress-only-internet-gateways', createEgressOnlyGatewaysRoutes],
+  ['dhcp-option-sets', createDhcpOptionSetsRoutes],
+  ['managed-prefix-lists', createPrefixListsRoutes],
   ['nat-gateways', createNatGatewaysRoutes],
   ['peering-connections', createPeeringConnectionsRoutes],
   ['network-acls', createNetworkAclsRoutes],

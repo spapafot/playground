@@ -21,6 +21,7 @@ import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
+import { DhcpOptionSetLink } from '../components/network-links';
 import { vpcPaths } from '../vpc-paths';
 import { formatBlockPublicAccess, formatYesNo } from '../vpc-format';
 import { useVpcActions } from './use-vpc-actions';
@@ -120,7 +121,11 @@ const COLUMNS: TableProps.ColumnDefinition<VpcRow>[] = [
   },
   { id: 'ipv4Cidr', header: 'IPv4 CIDR', cell: (vpc) => vpc.ipv4Cidrs, sortingField: 'cidrBlock' },
   { id: 'ipv6Cidr', header: 'IPv6 CIDR', cell: (vpc) => vpc.ipv6Cidrs },
-  { id: 'dhcpOptions', header: 'DHCP option set', cell: (vpc) => formatValue(vpc.dhcpOptionsId) },
+  {
+    id: 'dhcpOptions',
+    header: 'DHCP option set',
+    cell: (vpc) => <DhcpOptionSetLink dhcpOptionsId={vpc.dhcpOptionsId} />,
+  },
   {
     id: 'mainRouteTable',
     header: 'Main route table',

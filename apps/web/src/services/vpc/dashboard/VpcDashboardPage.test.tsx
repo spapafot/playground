@@ -14,6 +14,7 @@ const RESOURCES: VpcDashboardResources = {
   routeTables: 3,
   internetGateways: 1,
   egressOnlyInternetGateways: 11,
+  dhcpOptionSets: 13,
   elasticIps: 4,
   natGateways: 8,
   endpoints: 9,
@@ -49,6 +50,10 @@ describe('VpcDashboardPage', () => {
     expect(screen.getByRole('link', { name: '11 Egress-only Internet Gateways' })).toHaveAttribute(
       'href',
       '/vpc/egress-only-internet-gateways',
+    );
+    expect(screen.getByRole('link', { name: '13 DHCP option sets' })).toHaveAttribute(
+      'href',
+      '/vpc/dhcp-option-sets',
     );
     expect(screen.getByRole('link', { name: '12 VPC Peering Connections' })).toHaveAttribute(
       'href',

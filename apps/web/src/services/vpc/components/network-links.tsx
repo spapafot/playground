@@ -1,6 +1,6 @@
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
-import { networkAclPaths, vpcPaths } from '../vpc-paths';
+import { dhcpOptionSetPaths, networkAclPaths, vpcPaths } from '../vpc-paths';
 
 const MISSING_VALUE = '-';
 
@@ -33,6 +33,17 @@ export function SubnetLink({ subnetId }: SubnetLinkProps) {
 export function NetworkAclLink({ networkAclId }: { networkAclId: string | null | undefined }) {
   if (!networkAclId) return <>{MISSING_VALUE}</>;
   return <RouterLink href={networkAclPaths.details(networkAclId)}>{networkAclId}</RouterLink>;
+}
+
+/** EC2's word for a VPC without a DHCP option set. */
+export const NO_DHCP_OPTION_SET = 'default';
+export const NO_DHCP_OPTION_SET_LABEL = 'No DHCP option set';
+
+/** A DHCP option set ID as a link to its page. */
+export function DhcpOptionSetLink({ dhcpOptionsId }: { dhcpOptionsId: string | null }) {
+  if (!dhcpOptionsId) return <>{MISSING_VALUE}</>;
+  if (dhcpOptionsId === NO_DHCP_OPTION_SET) return <>{NO_DHCP_OPTION_SET_LABEL}</>;
+  return <RouterLink href={dhcpOptionSetPaths.details(dhcpOptionsId)}>{dhcpOptionsId}</RouterLink>;
 }
 
 /** VpcLink with a copy button, for key-value pairs that copy their value. */

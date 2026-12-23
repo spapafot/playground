@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
-import { vpcCidrAssociationIdSchema, vpcIdSchema } from '../vpc-ids.js';
+import { dhcpOptionsIdSchema, vpcCidrAssociationIdSchema, vpcIdSchema } from '../vpc-ids.js';
 import { ENCRYPTION_CONTROL_CHOICES } from './encryption-controls.js';
 import { addVpcCidrBlock, removeVpcCidrBlock } from './vpc-cidr-service.js';
 import { getVpcResourceMap } from './resource-map-service.js';
@@ -28,6 +28,8 @@ const settingsSchema = z
     dnsResolution: z.boolean().optional(),
     dnsHostnames: z.boolean().optional(),
     networkAddressUsageMetrics: z.boolean().optional(),
+    // "default" is EC2's word for no option set
+    dhcpOptionsId: z.union([dhcpOptionsIdSchema, z.literal('default')]).optional(),
   })
   .refine((settings) => Object.values(settings).some((value) => value !== undefined), {
     message: 'Send at least one setting',

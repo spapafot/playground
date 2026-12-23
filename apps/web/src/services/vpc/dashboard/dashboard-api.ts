@@ -7,6 +7,7 @@ export interface VpcDashboardResources {
   routeTables: number;
   internetGateways: number;
   egressOnlyInternetGateways: number;
+  dhcpOptionSets: number;
   elasticIps: number;
   natGateways: number;
   endpoints: number;

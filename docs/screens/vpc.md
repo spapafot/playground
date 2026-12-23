@@ -96,6 +96,14 @@ Static segments are registered before the ID parameters.
 | `/vpc/egress-only-internet-gateways`                              | Egress-only internet gateways (`vpc-gateways.md`)                                                            |
 | `/vpc/egress-only-internet-gateways/create`                       | Create egress-only internet gateway                                                                          |
 | `/vpc/egress-only-internet-gateways/:egressOnlyInternetGatewayId` | Egress-only internet gateway details                                                                         |
+| `/vpc/dhcp-option-sets`                                           | DHCP option sets (`vpc-gateways.md`)                                                                         |
+| `/vpc/dhcp-option-sets/create`                                    | Create DHCP option set                                                                                       |
+| `/vpc/dhcp-option-sets/:dhcpOptionsId`                            | DHCP option set details                                                                                      |
+| `/vpc/managed-prefix-lists`                                       | Managed prefix lists (`vpc-gateways.md`)                                                                     |
+| `/vpc/managed-prefix-lists/create`                                | Create prefix list                                                                                           |
+| `/vpc/managed-prefix-lists/:prefixListId`                         | Prefix list details; `?tab=entries` (default), `associations`, `tags`                                        |
+| `/vpc/managed-prefix-lists/:prefixListId/modify`                  | Modify prefix list                                                                                           |
+| `/vpc/managed-prefix-lists/:prefixListId/restore`                 | Restore prefix list                                                                                          |
 | `/vpc/peering-connections`                                        | Peering connections (`vpc-gateways.md`)                                                                      |
 | `/vpc/peering-connections/create`                                 | Create peering connection; `?vpcId=` preselects the requester                                                |
 | `/vpc/peering-connections/:peeringConnectionId`                   | Peering connection details; `?tab=` `dns` (default), `route-tables`, `tags`                                  |
@@ -130,7 +138,7 @@ Static segments are registered before the ID parameters.
 - Property filter, placeholder "Filter VPCs by attribute or tag"; pagination and Preferences.
 - **Columns**, captured order: Name | VPC ID | State | Encryption control ID | Encryption control mode | Block Public Access | IPv4 CIDR | IPv6 CIDR | DHCP option set | Main route table | Main network ACL | Tenancy | Default VPC | Owner ID.
   - Name is editable inline in the console (pencil); Playground shows it as text and edits it through Manage tags.
-  - VPC ID links to the details page; Main route table links to its page. Main network ACL links to its page. DHCP option set is text (no page).
+  - VPC ID links to the details page; Main route table links to its page. Main network ACL links to its page. DHCP option set links to its page; a VPC without one reads "No DHCP option set".
   - Values: State "Available" / "Pending"; Block Public Access "Off" with the stopped (circle-slash) status icon, as captured (also on Subnets and both details pages); Tenancy "default" / "dedicated" (lower case, as captured); Default VPC "Yes" / "No"; missing values "-".
   - Encryption control mode: "Monitor" / "Enforce" (convention, capitalised).
 - **Split panel:** "Select a VPC above" when nothing is selected, with the hint "Select a VPC above to see its details." (convention); with a VPC selected, header `<vpc id> / <name>` (the bare ID without a name, convention) and the details page's Details container and Resource map.
@@ -172,9 +180,9 @@ Static segments are registered before the ID parameters.
 
 ### Edit VPC settings (built without a capture)
 
-- H1 "Edit VPC settings". Container "VPC details": VPC ID (text). Container "DNS settings": checkboxes "Enable DNS resolution" + Info and "Enable DNS hostnames" + Info. Container "Network Address Usage metrics settings": checkbox "Enable Network Address Usage metrics". Footer "Cancel", "Save".
+- H1 "Edit VPC settings". Container "VPC details": VPC ID (text). Container "DHCP settings": select "DHCP option set" with "No DHCP option set" and every set, constraint text "Instances take the new settings when they renew their DHCP lease." Container "DNS settings": checkboxes "Enable DNS resolution" + Info and "Enable DNS hostnames" + Info. Container "Network Address Usage metrics settings": checkbox "Enable Network Address Usage metrics". Footer "Cancel", "Save".
 - DNS hostnames need DNS resolution: unchecking "Enable DNS resolution" also unchecks "Enable DNS hostnames", which stays disabled while resolution is off. The API refuses the combination with 400 "DNS hostnames can only be enabled while DNS resolution is enabled."
-- Saves one ModifyVpcAttribute per changed setting (the emulator refuses two attributes in one call), resolution on before hostnames, hostnames off before resolution. Saving without changes goes back with the flash. Flash (convention): "You have successfully modified the settings for `<vpc id>`."; failure "Failed to modify the settings for `<vpc id>`".
+- Saves the DHCP option set first, then one ModifyVpcAttribute per changed setting (the emulator refuses two attributes in one call), resolution on before hostnames, hostnames off before resolution. Saving without changes goes back with the flash. Flash (convention): "You have successfully modified the settings for `<vpc id>`."; failure "Failed to modify the settings for `<vpc id>`".
 
 ### Attach internet gateway (from a VPC; built without a capture)
 

@@ -1,4 +1,5 @@
 import {
+  AssociateDhcpOptionsCommand,
   CreateVpcCommand,
   DeleteVpcCommand,
   DescribeVpcAttributeCommand,
@@ -274,7 +275,12 @@ async function removeVpcQuietly(client: EC2Client, vpcId: string): Promise<void>
   }
 }
 
-export type VpcSettingsInput = Partial<Record<keyof VpcAttributes, boolean>>;
+type VpcAttributesInput = Partial<Record<keyof VpcAttributes, boolean>>;
+
+export interface VpcSettingsInput extends VpcAttributesInput {
+  /** A set's ID, or "default" for none. */
+  dhcpOptionsId?: string;
+}
 
 /**
  * The ModifyVpcAttribute calls that turn the current settings into the requested ones: one
@@ -284,7 +290,7 @@ export type VpcSettingsInput = Partial<Record<keyof VpcAttributes, boolean>>;
 export function planVpcSettingsChanges(
   vpcId: string,
   current: VpcAttributes,
-  requested: VpcSettingsInput,
+  requested: VpcAttributesInput,
 ): ModifyVpcAttributeRequest[] {
   const finalResolution = requested.dnsResolution ?? current.dnsResolution ?? true;
   const finalHostnames = requested.dnsHostnames ?? current.dnsHostnames ?? false;
@@ -318,8 +324,14 @@ export async function updateVpcSettings(
   vpcId: string,
   requested: VpcSettingsInput,
 ): Promise<void> {
+  const { dhcpOptionsId, ...attributes } = requested;
   const current = await getVpcAttributes(client, vpcId);
-  for (const change of planVpcSettingsChanges(vpcId, current, requested)) {
-    await client.send(new ModifyVpcAttributeCommand(change));
+  const changes = planVpcSettingsChanges(vpcId, current, attributes);
+  // First, because it is the change the emulator can refuse: the set may be gone by now
+  if (dhcpOptionsId !== undefined) {
+    await client.send(
+      new AssociateDhcpOptionsCommand({ VpcId: vpcId, DhcpOptionsId: dhcpOptionsId }),
+    );
   }
+  for (const change of changes) await client.send(new ModifyVpcAttributeCommand(change));
 }

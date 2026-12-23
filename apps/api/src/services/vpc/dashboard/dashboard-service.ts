@@ -1,6 +1,7 @@
 import {
   DescribeAddressesCommand,
   type EC2Client,
+  paginateDescribeDhcpOptions,
   paginateDescribeEgressOnlyInternetGateways,
   paginateDescribeInstanceConnectEndpoints,
   paginateDescribeInstances,
@@ -53,6 +54,8 @@ const COUNTERS = {
       paginateDescribeEgressOnlyInternetGateways({ client }, {}),
       (page) => page.EgressOnlyInternetGateways?.length,
     ),
+  dhcpOptionSets: (client: EC2Client) =>
+    countPages(paginateDescribeDhcpOptions({ client }, {}), (page) => page.DhcpOptions?.length),
   // DescribeAddresses is not paginated: it returns every address at once
   elasticIps: async (client: EC2Client) =>
     (await client.send(new DescribeAddressesCommand({}))).Addresses?.length ?? 0,

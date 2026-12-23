@@ -13,6 +13,7 @@ import { ec2Paths } from '../../ec2/ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../../ec2/instances/instance-columns';
 import { filteredListPath } from '../../ec2/instances/url-filter-query';
 import {
+  dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
   endpointPaths,
   natGatewayPaths,
@@ -41,6 +42,7 @@ const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; hr
     title: 'Egress-only Internet Gateways',
     href: egressOnlyGatewayPaths.list,
   },
+  { key: 'dhcpOptionSets', title: 'DHCP option sets', href: dhcpOptionSetPaths.list },
   { key: 'elasticIps', title: 'Elastic IPs', href: ec2Paths.elasticIps },
   { key: 'endpoints', title: 'Endpoints', href: endpointPaths.list },
   {

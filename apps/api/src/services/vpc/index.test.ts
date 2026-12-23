@@ -74,6 +74,8 @@ describe('vpcModule', () => {
       'route-tables',
       'internet-gateways',
       'egress-only-internet-gateways',
+      'dhcp-option-sets',
+      'managed-prefix-lists',
       'nat-gateways',
       'peering-connections',
       'network-acls',

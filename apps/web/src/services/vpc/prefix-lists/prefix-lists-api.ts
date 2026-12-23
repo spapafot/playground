@@ -1,0 +1,79 @@
+import { request } from '../../../api/client';
+import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
+import { createResourceApi } from '../resource-api';
+
+export type PrefixListAddressFamily = 'IPv4' | 'IPv6';
+
+/** Mirrors PrefixListSummary of /api/vpc/managed-prefix-lists. */
+export interface PrefixListSummary {
+  prefixListId: string;
+  name: string | null;
+  arn: string | null;
+  addressFamily: string | null;
+  /** Null for the lists of AWS, like the version. */
+  maxEntries: number | null;
+  state: string | null;
+  stateMessage: string | null;
+  version: number | null;
+  ownerId: string | null;
+  /** The lists of AWS are read-only. */
+  isAwsManaged: boolean;
+  tags: Ec2Tag[];
+}
+
+export interface PrefixListEntry {
+  cidr: string;
+  description: string | null;
+}
+
+export interface PrefixListAssociation {
+  /** A route table or a security group. */
+  resourceId: string;
+  ownerId: string | null;
+}
+
+export interface CreatePrefixListInput {
+  name: string;
+  addressFamily: PrefixListAddressFamily;
+  maxEntries: number;
+  entries: PrefixListEntry[];
+  tags: Ec2Tag[];
+}
+
+export interface UpdatePrefixListInput {
+  name: string;
+  /** The version the entries were edited from; the API refuses an older one. */
+  version: number;
+  entries: PrefixListEntry[];
+}
+
+const resourceApi = createResourceApi<PrefixListSummary, CreatePrefixListInput>({
+  segment: 'managed-prefix-lists',
+  singular: 'prefixList',
+  plural: 'prefixLists',
+});
+
+export const prefixListsApi = {
+  ...resourceApi,
+
+  /** The entries of a version, the current one by default. */
+  listEntries: async (id: string, version?: number): Promise<PrefixListEntry[]> => {
+    const query = version === undefined ? '' : `?version=${version}`;
+    const path = `${resourceApi.pathOf(id)}/entries${query}`;
+    return (await request<{ entries: PrefixListEntry[] }>(path)).entries;
+  },
+
+  listAssociations: async (id: string): Promise<PrefixListAssociation[]> => {
+    const path = `${resourceApi.pathOf(id)}/associations`;
+    return (await request<{ associations: PrefixListAssociation[] }>(path)).associations;
+  },
+
+  update: (id: string, input: UpdatePrefixListInput): Promise<void> =>
+    request<void>(resourceApi.pathOf(id), { method: 'PUT', body: input }),
+
+  resize: (id: string, maxEntries: number): Promise<void> =>
+    request<void>(`${resourceApi.pathOf(id)}/max-entries`, { method: 'PUT', body: { maxEntries } }),
+
+  restore: (id: string, version: number): Promise<void> =>
+    request<void>(`${resourceApi.pathOf(id)}/restore`, { method: 'POST', body: { version } }),
+};
