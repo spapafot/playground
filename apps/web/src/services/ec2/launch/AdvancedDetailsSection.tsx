@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { hasCapacityBlocks } from '../capacity-reservations/capacity-reservation-rules';
+import { iamPaths } from '../../iam/iam-paths';
 import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import { ec2Paths } from '../ec2-paths';
 import { BANDWIDTH_OPTIONS } from '../instances/actions/NetworkSettingModals';
@@ -32,6 +33,8 @@ import { PurchasingOptionField } from './PurchasingOptionField';
 import { TenancyFields } from './TenancyFields';
 import { UserDataField } from './UserDataField';
 
+/** A role for EC2 gets an instance profile with its name. */
+const CREATE_INSTANCE_ROLE_PATH = iamPaths.createServiceRole('ec2');
 const NOT_APPLICABLE_FOR_AUTO_SCALING = 'Not applicable for EC2 Auto Scaling';
 const NOT_APPLICABLE_FOR_HIBERNATE = 'Not applicable for Amazon EC2 Auto Scaling.';
 const HIBERNATION_ENCRYPTS = 'To enable hibernation, the root volume is encrypted.';
@@ -149,12 +152,17 @@ export function AdvancedDetailsSection({
           options={profileOptions}
           onChange={(iamInstanceProfileArn) => onChange({ iamInstanceProfileArn })}
           secondaryControl={
-            <Button
-              iconName="refresh"
-              ariaLabel="Refresh IAM instance profile"
-              formAction="none"
-              onClick={() => void instanceProfiles.refetch()}
-            />
+            <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+              <Button
+                iconName="refresh"
+                ariaLabel="Refresh IAM instance profile"
+                formAction="none"
+                onClick={() => void instanceProfiles.refetch()}
+              />
+              <Link href={CREATE_INSTANCE_ROLE_PATH} external>
+                Create new IAM profile
+              </Link>
+            </SpaceBetween>
           }
         />
         <ChoiceField

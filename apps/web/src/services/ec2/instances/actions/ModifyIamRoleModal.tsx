@@ -1,8 +1,12 @@
+import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
+import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { iamPaths } from '../../../iam/iam-paths';
 import { instancesApi } from '../instances-api';
 import { useInstanceProfiles, useUpdateInstance } from '../instances-queries';
 import type { InstanceDetail, InstanceSummary } from '../instances-types';
@@ -68,6 +72,19 @@ function ModifyIamRoleForm({
         label="IAM role"
         description="Select an instance profile to attach to the instance, or No IAM role to remove the current one."
         controlId="instance-iam-role"
+        secondaryControl={
+          <SpaceBetween direction="horizontal" size="xs" alignItems="center">
+            <Button
+              iconName="refresh"
+              ariaLabel="Refresh IAM role"
+              loading={profiles.isFetching && !profiles.isPending}
+              onClick={() => void profiles.refetch()}
+            />
+            <Link href={iamPaths.createServiceRole('ec2')} external>
+              Create new IAM role
+            </Link>
+          </SpaceBetween>
+        }
       >
         <Select
           controlId="instance-iam-role"

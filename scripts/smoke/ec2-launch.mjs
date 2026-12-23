@@ -29,6 +29,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const instanceName = `lc-ec2-launch-smoke-${suffix}`;
 const keyName = `lc-ec2-launch-smoke-key-${suffix}`;
 const templateName = `lc-ec2-launch-smoke-lt-${suffix}`;
+const roleName = `lc-ec2-launch-smoke-role-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -208,6 +209,26 @@ async function launchInstance(page) {
   await page.getByText('Customize Spot Instance options').click();
   await page.getByRole('radio', { name: 'Specify CPU options' }).check();
   await chooseAdvanced(page, 'Threads per core', '1');
+
+  log('Advanced details: create a role for EC2 and choose its instance profile');
+  const newPage = page.context().waitForEvent('page');
+  await page.getByRole('link', { name: /Create new IAM profile/ }).click();
+  const rolePage = await newPage;
+  watchForProblems(rolePage);
+  await rolePage
+    .getByRole('button', { name: /Service or use case/ })
+    .filter({ hasText: 'EC2' })
+    .waitFor();
+  await rolePage.getByRole('button', { name: 'Next' }).click();
+  await rolePage.getByRole('button', { name: 'Next' }).click();
+  await rolePage.getByRole('textbox', { name: 'Role name' }).fill(roleName);
+  await rolePage.getByRole('button', { name: 'Create role' }).click();
+  await rolePage.getByText(`:instance-profile/${roleName}`).waitFor();
+  await screenshot(rolePage, 'role-for-ec2');
+  await rolePage.close();
+  await page.getByRole('button', { name: 'Refresh IAM instance profile' }).click();
+  await page.getByRole('button', { name: /^IAM instance profile/ }).click();
+  await page.getByRole('option').filter({ hasText: roleName }).click();
   await screenshot(page, 'advanced-details');
 
   log('Preview code');
@@ -352,12 +373,14 @@ async function checkAdvancedDetails(instanceId) {
   log('The instance has the settings of Advanced details');
   const { instance } = await api('GET', `/ec2/instances/${instanceId}`);
   const { stopProtection, cpuCredits, lifecycle, vcpus } = instance;
-  const settings = JSON.stringify({ stopProtection, cpuCredits, lifecycle, vcpus });
+  const profileName = instance.iamInstanceProfileArn?.split('/').pop();
+  const settings = JSON.stringify({ stopProtection, cpuCredits, lifecycle, vcpus, profileName });
   const expected = JSON.stringify({
     stopProtection: true,
     cpuCredits: 'standard',
     lifecycle: 'spot',
     vcpus: 1,
+    profileName: roleName,
   });
   if (settings !== expected) throw new Error(`${instanceId} has ${settings}`);
 }
@@ -387,6 +410,7 @@ async function cleanUp() {
     );
   }
   if (launchTemplateId) await api('DELETE', `/ec2/launch-templates/${launchTemplateId}`);
+  await api('DELETE', `/iam/roles/${roleName}`);
   const { keyPairs } = await api('GET', '/ec2/key-pairs');
   const keyPair = keyPairs.find((item) => item.keyName === keyName);
   if (keyPair) await api('DELETE', `/ec2/key-pairs/${keyPair.keyPairId}`);
