@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
-import { ipv4AddressSchema, vpnConnectionIdSchema } from '../vpc-ids.js';
+import { ipAddressSchema, vpnConnectionIdSchema } from '../vpc-ids.js';
 import {
   connectionOptionsSchema,
   createVpnConnectionSchema,
@@ -25,7 +25,7 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 
 const connectionParam = z.object({ connectionId: vpnConnectionIdSchema });
-const tunnelParam = connectionParam.extend({ outsideIpAddress: ipv4AddressSchema });
+const tunnelParam = connectionParam.extend({ outsideIpAddress: ipAddressSchema });
 
 /** /api/vpc/vpn-connections: list, details, create, configuration, routes, options, delete. */
 export function createVpnConnectionsRoutes(context: VpcContext) {

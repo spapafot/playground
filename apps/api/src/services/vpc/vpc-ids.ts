@@ -65,6 +65,8 @@ export const nameSchema = z.string().trim().max(MAX_NAME_LENGTH);
 
 export const ipv4AddressSchema = z.ipv4({ error: 'Expected an IPv4 address such as 10.0.0.10' });
 
+export const ipAddressSchema = z.union([z.ipv4(), z.ipv6()], { error: 'Expected an IP address' });
+
 /** An IPv4 CIDR block such as 10.0.0.0/16; the emulator checks the size and range. */
 export const ipv4CidrSchema = z
   .string()

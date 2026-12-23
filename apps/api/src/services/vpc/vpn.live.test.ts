@@ -14,6 +14,12 @@ interface ConnectionBody {
   vpnConnection: VpnConnectionDetail;
 }
 
+/** The emulator takes any certificate ARN for a customer gateway. */
+function createCertificateArn(): string {
+  const certificateId = `00000000-0000-0000-0000-${String(Date.now()).padStart(12, '0')}`;
+  return `arn:aws:acm:us-east-1:000000000000:certificate/${certificateId}`;
+}
+
 describeLive('VPN (live)', () => {
   const live = createLiveVpcContext('vpn');
 
@@ -205,6 +211,7 @@ describeLive('VPN (live)', () => {
       customerGateway: {
         ipAddress: `2001:db8::${(Date.now() % 0xffff).toString(16)}`,
         bgpAsn: 65021,
+        certificateArn: createCertificateArn(),
       },
       staticRoutesOnly: false,
     };
@@ -221,8 +228,18 @@ describeLive('VPN (live)', () => {
     const changed = await live.send(`${connectionPath}/options`, 'PATCH', {
       tunnelBandwidth: 'large',
     });
+    const secondAddress = connection.tunnels[1]?.outsideIpAddress;
+    const tunnelChanged = await live.send(`${connectionPath}/tunnels/${secondAddress}`, 'PATCH', {
+      replayWindowSize: 900,
+    });
+
+    const renewed = await live.send(
+      `${connectionPath}/tunnels/${secondAddress}/certificate`,
+      'POST',
+    );
 
     expect([refused.status, created.status, changed.status]).toEqual([400, 201, 204]);
+    expect([tunnelChanged.status, renewed.status]).toEqual([204, 204]);
     expect(connection).toMatchObject({
       outsideIpAddressType: 'Ipv6',
       tunnelBandwidth: 'standard',
@@ -230,6 +247,12 @@ describeLive('VPN (live)', () => {
     expect(connection.tunnels[0]?.outsideIpAddress).toContain(':');
     const read = await live.send<ConnectionBody>(connectionPath);
     expect(read.body.vpnConnection.tunnelBandwidth).toBe('large');
+    expect(
+      read.body.vpnConnection.tunnels.map(({ settings }) => settings.replayWindowSize),
+    ).toEqual([connection.tunnels[0]?.settings.replayWindowSize, 900]);
+    expect(read.body.vpnConnection.tunnels[1]?.certificateArn).not.toBe(
+      connection.tunnels[1]?.certificateArn,
+    );
   });
 
   it('should renew the certificate of a tunnel', async () => {
@@ -240,12 +263,11 @@ describeLive('VPN (live)', () => {
     live.onCleanup(() =>
       live.send(`vpc/virtual-private-gateways/${virtualPrivateGatewayId}`, 'DELETE'),
     );
-    const certificateId = `00000000-0000-0000-0000-${String(Date.now()).padStart(12, '0')}`;
     const created = await live.send<ConnectionBody>('vpc/vpn-connections', 'POST', {
       target: { virtualPrivateGatewayId },
       customerGateway: {
         bgpAsn: 65021,
-        certificateArn: `arn:aws:acm:us-east-1:000000000000:certificate/${certificateId}`,
+        certificateArn: createCertificateArn(),
       },
       staticRoutesOnly: false,
     });

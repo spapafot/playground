@@ -2,7 +2,13 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
-import { dhcpOptionsIdSchema, ipv4AddressSchema, nameSchema, tagsSchema } from '../vpc-ids.js';
+import {
+  dhcpOptionsIdSchema,
+  ipAddressSchema,
+  ipv4AddressSchema,
+  nameSchema,
+  tagsSchema,
+} from '../vpc-ids.js';
 import {
   createDhcpOptionSet,
   deleteDhcpOptionSet,
@@ -25,7 +31,6 @@ const DOMAIN_NAME_PATTERN =
 
 const optionSetParam = z.object({ dhcpOptionsId: dhcpOptionsIdSchema });
 
-const ipAddressSchema = z.union([z.ipv4(), z.ipv6()], { error: 'Expected an IP address' });
 const nodeTypeSchema = z.union([z.literal(1), z.literal(2), z.literal(4), z.literal(8)]);
 
 const createSchema = z

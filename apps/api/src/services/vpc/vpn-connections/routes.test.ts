@@ -578,6 +578,30 @@ describe('changes of a VPN connection', () => {
     });
   });
 
+  it('should change a tunnel with an IPv6 outside address and renew its certificate', async () => {
+    // Arrange
+    const outsideIpAddress = '2001:db8:1c:8a00::';
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({
+      VpnConnections: [
+        connection({ Options: { TunnelOptions: [{ OutsideIpAddress: outsideIpAddress }] } }),
+      ],
+    });
+    ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
+    ec2Mock.on(ModifyVpnTunnelCertificateCommand).resolves({});
+    const path = `/${CONNECTION_ID}/tunnels/${encodeURIComponent(outsideIpAddress)}`;
+
+    // Act
+    const changed = await call(path, 'PATCH', { replayWindowSize: 900 });
+    const renewed = await call(`${path}/certificate`, 'POST');
+
+    // Assert
+    expect([changed.status, renewed.status]).toEqual([204, 204]);
+    expect(ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand)[0]?.args[0].input).toMatchObject({
+      VpnTunnelOutsideIpAddress: outsideIpAddress,
+      TunnelOptions: { ReplayWindowSize: 900 },
+    });
+  });
+
   it('should turn one log of a tunnel on and the other one off', async () => {
     // Arrange
     ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
