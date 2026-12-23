@@ -141,12 +141,21 @@ const COLUMNS: TableProps.ColumnDefinition<NetworkInterfaceRow>[] = [
     header: 'IPv6 addresses',
     cell: (row) => listOrMissing(row.ipv6Addresses),
   },
+  { id: 'ipv4Prefixes', header: 'IPv4 prefix', cell: (row) => listOrMissing(row.ipv4Prefixes) },
+  { id: 'ipv6Prefixes', header: 'IPv6 prefix', cell: (row) => listOrMissing(row.ipv6Prefixes) },
   { id: 'ownerId', header: 'Owner ID', cell: (row) => formatValue(row.ownerId) },
   { id: 'managed', header: 'Managed', cell: (row) => String(row.requesterManaged) },
 ];
 
 /** The console shows its first columns; the rest are in Preferences. */
-const HIDDEN_BY_DEFAULT = new Set(['secondaryPrivateIps', 'ipv6Addresses', 'ownerId', 'managed']);
+const HIDDEN_BY_DEFAULT = new Set([
+  'secondaryPrivateIps',
+  'ipv6Addresses',
+  'ipv4Prefixes',
+  'ipv6Prefixes',
+  'ownerId',
+  'managed',
+]);
 
 const DEFAULT_PREFERENCES: CollectionPreferencesProps.Preferences = {
   pageSize: DEFAULT_PAGE_SIZE,

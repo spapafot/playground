@@ -6,6 +6,7 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import { ec2Paths } from '../ec2-paths';
 import { createElasticIp } from '../elastic-ips/elastic-ips-test-data';
 import { changeSeenByListFirst } from '../row-loss-test-utils';
+import type { SubnetSummary } from '../shared/ec2-shared-types';
 import type { InstanceOption, NetworkInterfaceSummary } from './network-interface-types';
 import { createAttachment, createNetworkInterface } from './network-interfaces-test-data';
 
@@ -27,6 +28,23 @@ function networkInterface(
     privateDnsName: 'ip-172-31-0-5.ec2.internal',
     ...overrides,
   });
+}
+
+function subnet(overrides: Partial<SubnetSummary> = {}): SubnetSummary {
+  return {
+    subnetId: SUBNET_ID,
+    name: null,
+    vpcId: VPC_ID,
+    availabilityZone: 'us-east-1a',
+    availabilityZoneId: 'use1-az1',
+    cidrBlock: '172.31.0.0/20',
+    ipv6CidrBlock: null,
+    availableIpAddressCount: 4091,
+    defaultForAz: true,
+    mapPublicIpOnLaunch: true,
+    state: 'available',
+    ...overrides,
+  };
 }
 
 const primaryInterface = networkInterface({
@@ -303,20 +321,7 @@ describe('Network interfaces', () => {
       const fetchMock = mockApi({
         '/api/ec2/network/subnets': {
           body: {
-            subnets: [
-              {
-                subnetId: SUBNET_ID,
-                name: null,
-                vpcId: VPC_ID,
-                availabilityZone: 'us-east-1a',
-                availabilityZoneId: 'use1-az1',
-                cidrBlock: '172.31.0.0/20',
-                availableIpAddressCount: 4091,
-                defaultForAz: true,
-                mapPublicIpOnLaunch: true,
-                state: 'available',
-              },
-            ],
+            subnets: [subnet()],
           },
         },
         [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: {
@@ -339,7 +344,8 @@ describe('Network interfaces', () => {
       );
       await user.click(screen.getByRole('button', { name: /Subnet/ }));
       await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_ID) }));
-      await user.click(screen.getByRole('radio', { name: 'Custom' }));
+      const addressModes = screen.getByRole('radiogroup', { name: 'Private IPv4 address' });
+      await user.click(within(addressModes).getByRole('radio', { name: 'Custom' }));
       await user.type(screen.getByPlaceholderText('172.31.0.10'), '172.31.0.20');
       await user.click(await screen.findByRole('checkbox', { name: 'default' }));
 
@@ -357,6 +363,58 @@ describe('Network interfaces', () => {
           interfaceType: 'interface',
           privateIpAddress: '172.31.0.20',
           groupIds: [GROUP_ID],
+          tags: [],
+        },
+      ]);
+    });
+
+    it('should send the prefixes and only the idle timeouts that were changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        '/api/ec2/network/subnets': { body: { subnets: [subnet()] } },
+        [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: { body: { securityGroups: [] } },
+        [`POST ${API}`]: {
+          status: 201,
+          body: { networkInterface: { networkInterfaceId: ENI_ID } },
+        },
+        [`${API}/${ENI_ID}`]: { body: { networkInterface: networkInterface() } },
+      });
+      renderApp(ec2Paths.createNetworkInterface);
+      await user.click(await screen.findByRole('button', { name: /^Subnet/ }));
+      await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_ID) }));
+      await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
+      const prefixes = within(screen.getByRole('radiogroup', { name: 'IPv4 prefix delegation' }));
+      expect(
+        screen.queryByRole('radiogroup', { name: 'IPv6 prefix delegation' }),
+      ).not.toBeInTheDocument();
+
+      // Act
+      await user.click(prefixes.getByRole('radio', { name: 'Custom' }));
+      const prefix = screen.getByRole('textbox', { name: 'IPv4 prefix 1' });
+      await user.type(prefix, '172.31.0.16/24');
+      await user.click(screen.getByRole('button', { name: 'Create network interface' }));
+      expect(
+        await screen.findByText('Enter an IPv4 prefix with a /28 mask, such as 172.31.0.16/28.'),
+      ).toBeInTheDocument();
+      await user.clear(prefix);
+      await user.type(prefix, '172.31.0.16/28');
+      const udpTimeout = screen.getByRole('spinbutton', { name: 'UDP timeout' });
+      await user.clear(udpTimeout);
+      await user.type(udpTimeout, '45');
+      await user.click(screen.getByRole('button', { name: 'Create network interface' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully created network interface ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', API)).toEqual([
+        {
+          subnetId: SUBNET_ID,
+          interfaceType: 'interface',
+          ipv4Prefixes: { prefixes: ['172.31.0.16/28'] },
+          idleTimeouts: { udp: 45 },
+          groupIds: [],
           tags: [],
         },
       ]);
@@ -410,6 +468,79 @@ describe('Network interfaces', () => {
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', `${API}/${ENI_ID}/attach`)).toEqual([
         { instanceId: 'i-0000000000000000a' },
+      ]);
+    });
+
+    it('should send a changed idle timeout with the ones that are already set', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: {
+          body: {
+            networkInterface: networkInterface({
+              idleTimeouts: { tcpEstablished: 600, udpStream: null, udp: null },
+            }),
+          },
+        },
+        [`PATCH ${API}/${ENI_ID}`]: { status: 204 },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      expect(await screen.findByText('600 seconds')).toBeInTheDocument();
+      await openAction(user, 'Modify idle connection tracking timeout');
+      const dialog = within(await screen.findByRole('dialog'));
+      const udpStream = dialog.getByRole('spinbutton', { name: 'UDP stream timeout' });
+
+      // Act
+      await user.clear(udpStream);
+      await user.type(udpStream, '20');
+      expect(dialog.getByText('Enter a whole number from 60 to 180.')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await user.clear(udpStream);
+      await user.type(udpStream, '90');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          `Successfully modified the idle connection tracking timeout of ${ENI_ID}`,
+        ),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', `${API}/${ENI_ID}`)).toEqual([
+        { idleTimeouts: { tcpEstablished: 600, udpStream: 90 } },
+      ]);
+    });
+
+    it('should add IPv6 prefixes when the subnet has an IPv6 CIDR block', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        [`${API}/${ENI_ID}`]: {
+          body: { networkInterface: networkInterface({ ipv4Prefixes: ['172.31.0.16/28'] }) },
+        },
+        [`/api/ec2/network/subnets?vpcId=${VPC_ID}`]: {
+          body: { subnets: [subnet({ ipv6CidrBlock: '2001:db8::/64' })] },
+        },
+        [`POST ${API}/${ENI_ID}/ipv6-prefixes`]: { status: 204 },
+      });
+      renderApp(ec2Paths.networkInterface(ENI_ID));
+      await screen.findByText('02:00:00:00:00:01');
+      await openAction(user, 'Manage prefixes');
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+      // Act
+      await user.click(await dialog.findByRole('radio', { name: 'Auto-assign' }));
+      const count = dialog.getByRole('spinbutton', { name: 'Number of IPv6 prefixes' });
+      await user.clear(count);
+      await user.type(count, '2');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully assigned IPv6 prefixes to ${ENI_ID}`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', `${API}/${ENI_ID}/ipv6-prefixes`)).toEqual([
+        { count: 2 },
       ]);
     });
 

@@ -7,6 +7,7 @@ import { ManageTagsModal } from '../components/ManageTagsModal';
 import { DisassociateElasticIpModal } from '../elastic-ips/ElasticIpModals';
 import { AssociateAddressModal } from './AssociateAddressModal';
 import { ManageIpAddressesModal } from './ManageIpAddressesModal';
+import { ManagePrefixesModal } from './ManagePrefixesModal';
 import {
   AttachNetworkInterfaceModal,
   ChangeDescriptionModal,
@@ -15,6 +16,7 @@ import {
   ChangeTerminationBehaviorModal,
   DeleteNetworkInterfacesModal,
   DetachNetworkInterfaceModal,
+  ModifyIdleTimeoutModal,
 } from './NetworkInterfaceModals';
 import type { NetworkInterfaceSummary } from './network-interface-types';
 
@@ -23,11 +25,13 @@ type ActionId =
   | 'detach'
   | 'delete'
   | 'ip-addresses'
+  | 'prefixes'
   | 'associate-address'
   | 'disassociate-address'
   | 'security-groups'
   | 'source-dest-check'
   | 'termination'
+  | 'idle-timeout'
   | 'description'
   | 'tags';
 
@@ -79,6 +83,8 @@ function NetworkInterfaceActionModal({
       return <DetachNetworkInterfaceModal {...props} />;
     case 'ip-addresses':
       return <ManageIpAddressesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
+    case 'prefixes':
+      return <ManagePrefixesModal {...props} />;
     case 'associate-address':
       return <AssociateAddressModal {...props} />;
     case 'disassociate-address':
@@ -100,6 +106,8 @@ function NetworkInterfaceActionModal({
       return <ChangeSourceDestCheckModal {...props} />;
     case 'termination':
       return <ChangeTerminationBehaviorModal {...props} />;
+    case 'idle-timeout':
+      return <ModifyIdleTimeoutModal {...props} />;
     case 'description':
       return <ChangeDescriptionModal {...props} />;
     case 'tags':
@@ -143,6 +151,7 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       text: 'Networking',
       items: [
         { id: 'ip-addresses', text: 'Manage IP addresses', disabled: !single },
+        { id: 'prefixes', text: 'Manage prefixes', disabled: !single },
         { id: 'associate-address', text: 'Associate address', disabled: !single },
         {
           id: 'disassociate-address',
@@ -167,6 +176,11 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       items: [
         { id: 'termination', text: 'Change termination behavior', disabled: !single?.attachment },
         { id: 'description', text: 'Change description', disabled: !single },
+        {
+          id: 'idle-timeout',
+          text: 'Modify idle connection tracking timeout',
+          disabled: !single,
+        },
         { id: 'tags', text: 'Manage tags', disabled: !single },
       ],
     },

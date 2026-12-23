@@ -17,6 +17,16 @@ export interface NetworkInterfaceAttachment {
   attachTime: string | null;
 }
 
+/** Seconds until EC2 forgets an idle connection; null while the default applies. */
+export interface IdleTimeouts {
+  tcpEstablished: number | null;
+  udpStream: number | null;
+  udp: number | null;
+}
+
+/** Prefixes that EC2 picks from the subnet, or named ones. */
+export type PrefixAssignment = { count: number } | { prefixes: string[] };
+
 export interface NetworkInterfaceSummary {
   networkInterfaceId: string;
   /** The "Name" tag, or null. */
@@ -38,6 +48,9 @@ export interface NetworkInterfaceSummary {
   allocationId: string | null;
   associationId: string | null;
   ipv6Addresses: string[];
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  idleTimeouts: IdleTimeouts;
   ownerId: string | null;
   requesterManaged: boolean;
   sourceDestCheck: boolean;
@@ -61,6 +74,10 @@ export interface CreateNetworkInterfaceInput {
   description?: string;
   interfaceType: CreatableInterfaceType;
   privateIpAddress?: string;
+  ipv4Prefixes?: PrefixAssignment;
+  ipv6Prefixes?: PrefixAssignment;
+  /** The timeouts that differ from the defaults. */
+  idleTimeouts?: Partial<Record<keyof IdleTimeouts, number>>;
   groupIds: string[];
   tags: Ec2Tag[];
 }
@@ -80,4 +97,5 @@ export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
   | { groupIds: string[] }
-  | { deleteOnTermination: boolean };
+  | { deleteOnTermination: boolean }
+  | { idleTimeouts: Partial<Record<keyof IdleTimeouts, number>> };

@@ -11,6 +11,8 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { formatStateLabel } from '../ec2-format';
 import { ActionModal } from './ActionModal';
+import { idleTimeoutChange, idleTimeoutErrors, toIdleTimeoutDraft } from './idle-timeout-drafts';
+import { IdleTimeoutFields } from './IdleTimeoutFields';
 import {
   useAttachNetworkInterface,
   useChangeNetworkInterface,
@@ -149,7 +151,6 @@ export function DetachNetworkInterfaceModal({ networkInterface, onDismiss }: Int
 interface ChangeModalProps extends InterfaceModalProps {
   header: string;
   successText: string;
-  failureHeader: string;
   change: NetworkInterfaceChange | null;
   children: ReactNode;
 }
@@ -160,19 +161,19 @@ function ChangeAttributeModal({
   onDismiss,
   header,
   successText,
-  failureHeader,
   change,
   children,
 }: ChangeModalProps) {
-  const feedback = useActionFeedback(onDismiss);
+  const { notify } = useNotifications();
   const save = useChangeNetworkInterface(networkInterface.networkInterfaceId);
 
   function confirm(): void {
     if (!change) return;
     save.mutate(change, {
-      onSuccess: () => feedback.onSuccess(successText),
-      onError: feedback.onError(failureHeader),
-      onSettled: feedback.onSettled,
+      onSuccess: () => {
+        notify({ type: 'success', content: successText });
+        onDismiss();
+      },
     });
   }
 
@@ -182,6 +183,7 @@ function ChangeAttributeModal({
       confirmLabel="Save"
       loading={save.isPending}
       confirmDisabled={!change}
+      error={save.error}
       onConfirm={confirm}
       onDismiss={onDismiss}
     >
@@ -204,7 +206,6 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
       onDismiss={onDismiss}
       header="Change security groups"
       successText={`Successfully changed security groups of ${id}`}
-      failureHeader="Failed to change security groups"
       change={groupIds.length > 0 ? { groupIds } : null}
     >
       <FormField
@@ -233,7 +234,6 @@ export function ChangeSourceDestCheckModal({ networkInterface, onDismiss }: Inte
       onDismiss={onDismiss}
       header="Change source/dest. check"
       successText={`Successfully changed source/dest. check of ${id}`}
-      failureHeader="Failed to change source/dest. check"
       change={{ sourceDestCheck: enabled }}
     >
       <FormField label="Source/destination checking">
@@ -257,7 +257,6 @@ export function ChangeTerminationBehaviorModal({
       onDismiss={onDismiss}
       header="Change termination behavior"
       successText={`Successfully changed termination behavior of ${id}`}
-      failureHeader="Failed to change termination behavior"
       change={{ deleteOnTermination: enabled }}
     >
       <FormField label="Delete on termination">
@@ -279,7 +278,6 @@ export function ChangeDescriptionModal({ networkInterface, onDismiss }: Interfac
       onDismiss={onDismiss}
       header="Change description"
       successText={`Successfully changed description of ${id}`}
-      failureHeader="Failed to change description"
       change={tooLong ? null : { description }}
     >
       <FormField
@@ -293,6 +291,24 @@ export function ChangeDescriptionModal({ networkInterface, onDismiss }: Interfac
           onChange={({ detail }) => setDescription(detail.value)}
         />
       </FormField>
+    </ChangeAttributeModal>
+  );
+}
+
+export function ModifyIdleTimeoutModal({ networkInterface, onDismiss }: InterfaceModalProps) {
+  const [draft, setDraft] = useState(() => toIdleTimeoutDraft(networkInterface.idleTimeouts));
+  const errors = idleTimeoutErrors(draft);
+  const changed = idleTimeoutChange(draft, networkInterface.idleTimeouts);
+  const hasErrors = Object.keys(errors).length > 0;
+  return (
+    <ChangeAttributeModal
+      networkInterface={networkInterface}
+      onDismiss={onDismiss}
+      header="Modify idle connection tracking timeout"
+      successText={`Successfully modified the idle connection tracking timeout of ${networkInterface.networkInterfaceId}`}
+      change={changed && !hasErrors ? { idleTimeouts: changed } : null}
+    >
+      <IdleTimeoutFields draft={draft} errors={errors} onChange={setDraft} />
     </ChangeAttributeModal>
   );
 }

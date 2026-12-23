@@ -17,6 +17,7 @@ import type {
   IpAddressChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
+  PrefixAssignment,
 } from './network-interface-types';
 
 /** The emulator settles attachments in about half a second; poll until it has. */
@@ -123,6 +124,17 @@ export function useChangeIpAddresses(
     mutationFn: (change) => networkInterfacesApi.changeIpAddresses(networkInterfaceId, change),
     // An Elastic IP address of an unassigned address loses its association
     onSuccess: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
+  });
+}
+
+export function useAssignIpv6Prefixes(
+  networkInterfaceId: string,
+): UseMutationResult<void, ApiError, PrefixAssignment> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, PrefixAssignment>({
+    mutationFn: (assignment) =>
+      networkInterfacesApi.assignIpv6Prefixes(networkInterfaceId, assignment),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['network-interfaces']),
   });
 }
 

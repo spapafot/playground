@@ -3,6 +3,7 @@ import {
   AssignPrivateIpAddressesCommand,
   AttachNetworkInterfaceCommand,
   CreateNetworkInterfaceCommand,
+  DeleteNetworkInterfaceCommand,
   DescribeInstancesCommand,
   DescribeNetworkInterfacesCommand,
   DetachNetworkInterfaceCommand,
@@ -164,6 +165,58 @@ describe('EC2 network interfaces routes', () => {
         PrivateIpAddress: '172.31.0.10',
         Groups: [GROUP_ID],
       });
+    });
+
+    it('should delete the new interface when its idle timeouts are refused', async () => {
+      // Arrange
+      ec2Mock
+        .on(CreateNetworkInterfaceCommand)
+        .resolves({ NetworkInterface: { NetworkInterfaceId: NETWORK_INTERFACE_ID } });
+      ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).rejects(
+        new EC2ServiceException({
+          name: 'InvalidParameterValue',
+          message: 'Value for parameter udpTimeout is invalid',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+      ec2Mock.on(DeleteNetworkInterfaceCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        subnetId: SUBNET_ID,
+        ipv4Prefixes: { count: 2 },
+        ipv6Prefixes: { prefixes: ['2001:db8:0:0:1::/80'] },
+        idleTimeouts: { udp: 45 },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateNetworkInterfaceCommand)[0]?.args[0].input).toMatchObject({
+        Ipv4PrefixCount: 2,
+        Ipv6Prefixes: [{ Ipv6Prefix: '2001:db8:0:0:1::/80' }],
+      });
+      expect(
+        ec2Mock.commandCalls(ModifyNetworkInterfaceAttributeCommand)[0]?.args[0].input,
+      ).toMatchObject({ ConnectionTrackingSpecification: { UdpTimeout: 45 } });
+      expect(ec2Mock.commandCalls(DeleteNetworkInterfaceCommand)[0]?.args[0].input).toEqual({
+        NetworkInterfaceId: NETWORK_INTERFACE_ID,
+      });
+    });
+
+    it('should refuse an idle timeout out of range and a prefix list next to a count', async () => {
+      // Act
+      const responses = await Promise.all(
+        [
+          { idleTimeouts: { udp: 61 } },
+          { idleTimeouts: {} },
+          { ipv4Prefixes: { count: 1, prefixes: ['172.31.0.16/28'] } },
+        ].map((settings) => callRoutes(routes, '/', 'POST', { subnetId: SUBNET_ID, ...settings })),
+      );
+
+      // Assert
+      expect(responses.map((response) => response.status)).toEqual([400, 400, 400]);
+      expect(ec2Mock.calls()).toHaveLength(0);
     });
   });
 

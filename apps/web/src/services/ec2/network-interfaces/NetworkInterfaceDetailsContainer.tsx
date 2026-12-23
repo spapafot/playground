@@ -9,6 +9,7 @@ import { SubnetLink, VpcLink } from '../../vpc/components/network-links';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { IDLE_TIMEOUT_FIELDS } from './idle-timeout-drafts';
 import type { NetworkInterfaceSummary } from './network-interface-types';
 
 const DETAILS_COLUMNS = 4;
@@ -117,6 +118,12 @@ export function NetworkInterfaceDetailsContainer({
             ),
           },
           { label: 'IPv6 addresses', value: listOrMissing(networkInterface.ipv6Addresses) },
+          { label: 'IPv4 prefixes', value: listOrMissing(networkInterface.ipv4Prefixes) },
+          { label: 'IPv6 prefixes', value: listOrMissing(networkInterface.ipv6Prefixes) },
+          ...IDLE_TIMEOUT_FIELDS.map(({ key, label }) => {
+            const seconds = networkInterface.idleTimeouts[key];
+            return { label, value: seconds === null ? 'Default' : `${seconds} seconds` };
+          }),
           { label: 'Owner ID', value: formatValue(networkInterface.ownerId) },
           { label: 'Requester-managed', value: yesNo(networkInterface.requesterManaged) },
         ]}

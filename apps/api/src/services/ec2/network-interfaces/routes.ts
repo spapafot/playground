@@ -24,11 +24,42 @@ const networkInterfaceParam = z.object({
 
 const groupIds = z.array(z.string().regex(GROUP_ID_PATTERN)).max(MAX_GROUPS);
 
+const prefixCount = z.object({ count: z.number().int().min(1).max(MAX_ADDRESSES_PER_CHANGE) });
+const ipv4PrefixesSchema = z.union([
+  prefixCount.strict(),
+  z
+    .object({
+      prefixes: z.array(z.cidrv4('Expected an IPv4 prefix')).min(1).max(MAX_ADDRESSES_PER_CHANGE),
+    })
+    .strict(),
+]);
+const ipv6PrefixesSchema = z.union([
+  prefixCount.strict(),
+  z
+    .object({
+      prefixes: z.array(z.cidrv6('Expected an IPv6 prefix')).min(1).max(MAX_ADDRESSES_PER_CHANGE),
+    })
+    .strict(),
+]);
+
+/** The ranges are the ones EC2 documents for connection tracking. */
+const idleTimeoutsSchema = z
+  .object({
+    tcpEstablished: z.number().int().min(60).max(432_000).optional(),
+    udpStream: z.number().int().min(60).max(180).optional(),
+    udp: z.number().int().min(30).max(60).optional(),
+  })
+  .strict()
+  .refine((timeouts) => Object.keys(timeouts).length > 0, 'Set at least one timeout');
+
 const createSchema = z.object({
   subnetId: z.string().regex(SUBNET_ID_PATTERN, 'Expected a subnet ID such as subnet-0abc'),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   interfaceType: z.enum(['interface', 'efa', 'efa-only']).default('interface'),
   privateIpAddress: z.string().regex(IPV4_PATTERN, 'Expected an IPv4 address').optional(),
+  ipv4Prefixes: ipv4PrefixesSchema.optional(),
+  ipv6Prefixes: ipv6PrefixesSchema.optional(),
+  idleTimeouts: idleTimeoutsSchema.optional(),
   groupIds: groupIds.default([]),
   tags: tagListSchema,
 });
@@ -42,6 +73,7 @@ const changeSchema = z.union([
   z.object({ sourceDestCheck: z.boolean() }).strict(),
   z.object({ groupIds: groupIds.min(1, 'Select at least one security group') }).strict(),
   z.object({ deleteOnTermination: z.boolean() }).strict(),
+  z.object({ idleTimeouts: idleTimeoutsSchema }).strict(),
 ]);
 
 const ipv4List = z
@@ -126,6 +158,18 @@ export function createNetworkInterfacesRoutes(clients: Ec2Context) {
       validate('json', ipAddressChangeSchema),
       async (context) => {
         await service.changeIpAddresses(
+          context.req.valid('param').networkInterfaceId,
+          context.req.valid('json'),
+        );
+        return context.body(null, 204);
+      },
+    )
+    .post(
+      '/:networkInterfaceId/ipv6-prefixes',
+      validate('param', networkInterfaceParam),
+      validate('json', ipv6PrefixesSchema),
+      async (context) => {
+        await service.assignIpv6Prefixes(
           context.req.valid('param').networkInterfaceId,
           context.req.valid('json'),
         );

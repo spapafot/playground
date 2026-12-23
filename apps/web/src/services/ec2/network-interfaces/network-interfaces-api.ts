@@ -5,6 +5,7 @@ import type {
   IpAddressChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
+  PrefixAssignment,
 } from './network-interface-types';
 
 const NETWORK_INTERFACES_API_PATH = '/ec2/network-interfaces';
@@ -65,6 +66,12 @@ export const networkInterfacesApi = {
     request<void>(`${interfacePath(networkInterfaceId)}/ip-addresses`, {
       method: 'PUT',
       body: change,
+    }),
+
+  assignIpv6Prefixes: (networkInterfaceId: string, assignment: PrefixAssignment): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/ipv6-prefixes`, {
+      method: 'POST',
+      body: assignment,
     }),
 
   deleteNetworkInterface: (networkInterfaceId: string): Promise<void> =>

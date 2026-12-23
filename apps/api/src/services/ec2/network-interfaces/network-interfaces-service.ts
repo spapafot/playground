@@ -2,6 +2,7 @@ import {
   AssignIpv6AddressesCommand,
   AssignPrivateIpAddressesCommand,
   AttachNetworkInterfaceCommand,
+  type ConnectionTrackingSpecificationRequest,
   CreateNetworkInterfaceCommand,
   DeleteNetworkInterfaceCommand,
   DescribeInstancesCommand,
@@ -41,6 +42,16 @@ export interface NetworkInterfaceAttachment {
   attachTime: string | null;
 }
 
+/** Seconds until EC2 forgets an idle connection; null while the default applies. */
+export interface IdleTimeouts {
+  tcpEstablished: number | null;
+  udpStream: number | null;
+  udp: number | null;
+}
+
+/** Prefixes that EC2 picks from the subnet, or named ones. */
+export type PrefixAssignment = { count: number } | { prefixes: string[] };
+
 export interface NetworkInterfaceSummary {
   networkInterfaceId: string;
   /** The "Name" tag, or null. */
@@ -64,6 +75,9 @@ export interface NetworkInterfaceSummary {
   /** Set with the allocation: what "Disassociate" names. */
   associationId: string | null;
   ipv6Addresses: string[];
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  idleTimeouts: IdleTimeouts;
   ownerId: string | null;
   requesterManaged: boolean;
   sourceDestCheck: boolean;
@@ -87,8 +101,18 @@ export interface CreateNetworkInterfaceInput {
   description?: string;
   interfaceType: CreatableInterfaceType;
   privateIpAddress?: string;
+  ipv4Prefixes?: PrefixAssignment;
+  ipv6Prefixes?: PrefixAssignment;
+  idleTimeouts?: IdleTimeoutChange;
   groupIds: string[];
   tags: Ec2Tag[];
+}
+
+/** The emulator resets a timeout that is left out, so a change names every one that is set. */
+export interface IdleTimeoutChange {
+  tcpEstablished?: number;
+  udpStream?: number;
+  udp?: number;
 }
 
 /** One attribute per request, as ModifyNetworkInterfaceAttribute takes them. */
@@ -96,7 +120,8 @@ export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
   | { groupIds: string[] }
-  | { deleteOnTermination: boolean };
+  | { deleteOnTermination: boolean }
+  | { idleTimeouts: IdleTimeoutChange };
 
 /**
  * The secondary private IPv4 addresses to take away and to add, and the IPv6 addresses to add.
@@ -154,6 +179,14 @@ export function toNetworkInterfaceSummary(
     ipv6Addresses: (networkInterface.Ipv6Addresses ?? []).flatMap(
       (address) => address.Ipv6Address ?? [],
     ),
+    ipv4Prefixes: (networkInterface.Ipv4Prefixes ?? []).flatMap((item) => item.Ipv4Prefix ?? []),
+    ipv6Prefixes: (networkInterface.Ipv6Prefixes ?? []).flatMap((item) => item.Ipv6Prefix ?? []),
+    idleTimeouts: {
+      tcpEstablished:
+        networkInterface.ConnectionTrackingConfiguration?.TcpEstablishedTimeout ?? null,
+      udpStream: networkInterface.ConnectionTrackingConfiguration?.UdpStreamTimeout ?? null,
+      udp: networkInterface.ConnectionTrackingConfiguration?.UdpTimeout ?? null,
+    },
     ownerId: networkInterface.OwnerId ?? null,
     requesterManaged: networkInterface.RequesterManaged ?? false,
     sourceDestCheck: networkInterface.SourceDestCheck ?? true,
@@ -161,10 +194,30 @@ export function toNetworkInterfaceSummary(
   };
 }
 
+function toConnectionTracking(timeouts: IdleTimeoutChange): ConnectionTrackingSpecificationRequest {
+  return {
+    TcpEstablishedTimeout: timeouts.tcpEstablished,
+    UdpStreamTimeout: timeouts.udpStream,
+    UdpTimeout: timeouts.udp,
+  };
+}
+
 function primaryInterfaceOf(instance: Instance) {
   return instance.NetworkInterfaces?.find(
     (networkInterface) => networkInterface.Attachment?.DeviceIndex === 0,
   );
+}
+
+function toIpv4PrefixInput(assignment: PrefixAssignment | undefined) {
+  if (!assignment) return {};
+  if ('count' in assignment) return { Ipv4PrefixCount: assignment.count };
+  return { Ipv4Prefixes: assignment.prefixes.map((prefix) => ({ Ipv4Prefix: prefix })) };
+}
+
+function toIpv6PrefixInput(assignment: PrefixAssignment | undefined) {
+  if (!assignment) return {};
+  if ('count' in assignment) return { Ipv6PrefixCount: assignment.count };
+  return { Ipv6Prefixes: assignment.prefixes.map((prefix) => ({ Ipv6Prefix: prefix })) };
 }
 
 export function toInstanceOption(instance: Instance): InstanceOption {
@@ -252,11 +305,23 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
             ? undefined
             : (input.interfaceType as NetworkInterfaceCreationType),
         PrivateIpAddress: input.privateIpAddress,
+        ...toIpv4PrefixInput(input.ipv4Prefixes),
+        ...toIpv6PrefixInput(input.ipv6Prefixes),
         Groups: input.groupIds.length > 0 ? input.groupIds : undefined,
         TagSpecifications: toTagSpecifications('network-interface', input.tags),
       }),
     );
-    return { networkInterfaceId: response.NetworkInterface?.NetworkInterfaceId ?? '' };
+    const networkInterfaceId = response.NetworkInterface?.NetworkInterfaceId ?? '';
+    if (input.idleTimeouts) {
+      // The emulator refuses the timeouts in the create call, but takes them right after it
+      try {
+        await modifyNetworkInterface(networkInterfaceId, { idleTimeouts: input.idleTimeouts });
+      } catch (error) {
+        await deleteNetworkInterface(networkInterfaceId).catch(() => undefined);
+        throw error;
+      }
+    }
+    return { networkInterfaceId };
   }
 
   async function attachNetworkInterface(
@@ -321,6 +386,11 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       });
     } else if ('groupIds' in change) {
       command = new ModifyNetworkInterfaceAttributeCommand({ ...target, Groups: change.groupIds });
+    } else if ('idleTimeouts' in change) {
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        ConnectionTrackingSpecification: toConnectionTracking(change.idleTimeouts),
+      });
     } else {
       command = new ModifyNetworkInterfaceAttributeCommand({
         ...target,
@@ -411,6 +481,21 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     }
   }
 
+  /** IPv6 only: the emulator cannot change the IPv4 prefixes of an existing network interface. */
+  async function assignIpv6Prefixes(
+    networkInterfaceId: string,
+    assignment: PrefixAssignment,
+  ): Promise<void> {
+    await getClient().send(
+      new AssignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        ...('count' in assignment
+          ? { Ipv6PrefixCount: assignment.count }
+          : { Ipv6Prefixes: assignment.prefixes }),
+      }),
+    );
+  }
+
   async function deleteNetworkInterface(networkInterfaceId: string): Promise<void> {
     await getClient().send(
       new DeleteNetworkInterfaceCommand({ NetworkInterfaceId: networkInterfaceId }),
@@ -426,6 +511,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     detachNetworkInterface,
     modifyNetworkInterface,
     changeIpAddresses,
+    assignIpv6Prefixes,
     deleteNetworkInterface,
   };
 }
