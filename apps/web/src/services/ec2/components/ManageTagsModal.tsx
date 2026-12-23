@@ -44,7 +44,9 @@ export function ManageTagsModal({
 }: ManageTagsModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const saveTags = useSetEc2Tags(resourceId, invalidates);
+  // A refetch while the dialog is open must not count as what the user saw
+  const [loadedTags] = useState(tags);
+  const saveTags = useSetEc2Tags(resourceId, invalidates, loadedTags);
   const [drafts, setDrafts] = useState<TagDraft[]>(() => tags.map((tag) => ({ ...tag })));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);

@@ -35,7 +35,7 @@ export function useSaveNameTag(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, NameTagChange>({
     mutationFn: ({ resourceId, tags, name }) =>
-      tagsApi.setTags(resourceId, withNameTag(tags, name)),
+      tagsApi.setTags(resourceId, withNameTag(tags, name), tags),
     onSuccess: (_result, { resourceId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ec2QueryKeys.tags(resourceId) }),

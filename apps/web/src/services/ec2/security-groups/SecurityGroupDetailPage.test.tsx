@@ -79,7 +79,7 @@ describe('SecurityGroupDetailPage', () => {
     // Assert
     expect(await screen.findByText('Tags saved successfully.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `/api/ec2/tags/${rule.ruleId}`)).toEqual([
-      { tags: [{ key: 'Name', value: 'office' }] },
+      { loaded: [], tags: [{ key: 'Name', value: 'office' }] },
     ]);
   });
 

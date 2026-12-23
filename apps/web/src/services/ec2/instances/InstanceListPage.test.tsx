@@ -672,6 +672,10 @@ describe('InstanceListPage', () => {
       await waitFor(() =>
         expect(getRequestBodies(fetchMock, 'PUT', instancesApiUrls.tags(INSTANCE_ID))).toEqual([
           {
+            loaded: [
+              { key: 'Name', value: 'web' },
+              { key: 'team', value: 'blue' },
+            ],
             tags: [
               { key: 'team', value: 'blue' },
               { key: 'Name', value: 'api' },

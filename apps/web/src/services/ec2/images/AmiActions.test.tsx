@@ -210,7 +210,10 @@ describe('AMI actions', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `/api/ec2/tags/${OWN_IMAGE_ID}`)).toEqual([
-        { tags: [{ key: 'Name', value: 'api' }] },
+        {
+          loaded: [{ key: 'Name', value: 'web' }],
+          tags: [{ key: 'Name', value: 'api' }],
+        },
       ]),
     );
   });

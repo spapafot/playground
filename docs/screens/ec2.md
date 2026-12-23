@@ -119,7 +119,7 @@ All paths come from `apps/web/src/services/ec2/ec2-paths.ts`. Each area folder h
 API: every area is mounted at `/api/ec2/<area>` (`apps/api/src/services/ec2/routes.ts`) and receives the client getters `ec2`, `elbv2` (Application, Network and Gateway Load Balancers), `elb` (Classic Load Balancers), `autoScaling`, `iam` and `cloudWatch` (the instance Monitoring tab) (provider keys `ec2`, `ec2-elbv2`, `ec2-elb`, `ec2-autoscaling`, `ec2-iam`, `ec2-cloudwatch`). EC2 and ELB answer 400 for missing and conflicting resources; `apps/api/src/emulator/errors.ts` maps names ending in `NotFound` or `NotFoundException` and `InvalidPlacementGroup.Unknown` to 404, and `VolumeInUse`, `InvalidIPAddress.InUse`, `ResourceInUse`, `DependencyViolation`, names ending in `.Duplicate` or starting with `Duplicate`, and `InvalidLaunchTemplateName.AlreadyExistsException` to 409. The lead's shared endpoints:
 
 - `GET /api/ec2/network/vpcs`, `/subnets?vpcId=`, `/availability-zones`, `/security-groups?vpcId=` (lookup fields only).
-- `GET` and `PUT /api/ec2/tags/:resourceId` (`{ tags: [{ key, value }] }`; the PUT replaces the whole set and only sends what changed).
+- `GET` and `PUT /api/ec2/tags/:resourceId` (`{ tags: [{ key, value }], loaded? }`). The PUT makes the set the given one and only sends what changed. With `loaded`, the tags that the page showed, a tag that another client added or changed since then stays. When EC2 refuses a new tag, the deleted ones are put back.
 - `GET /api/ec2/instance-types` (see below).
 
 ## Area specs

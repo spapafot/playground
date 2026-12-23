@@ -95,7 +95,7 @@ describe('KeyPairListPage', () => {
     // Assert
     expect(await screen.findByText('Tags saved successfully.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', '/api/ec2/tags/key-0a')).toEqual([
-      { tags: [{ key: 'team', value: 'ops' }] },
+      { loaded: [{ key: 'team', value: 'web' }], tags: [{ key: 'team', value: 'ops' }] },
     ]);
   });
 

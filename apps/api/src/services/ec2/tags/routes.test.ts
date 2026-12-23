@@ -135,6 +135,65 @@ describe('EC2 tags routes', () => {
       expect(ec2Mock.commandCalls(CreateTagsCommand)).toHaveLength(0);
     });
 
+    it('should leave tags alone that were added or changed after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({
+        Tags: [
+          describedTag('Name', 'web'),
+          describedTag('team', 'green'),
+          describedTag('added-elsewhere', '1'),
+        ],
+      });
+      ec2Mock.on(CreateTagsCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        loaded: [
+          { key: 'Name', value: 'web' },
+          { key: 'team', value: 'blue' },
+          { key: 'deleted-elsewhere', value: '1' },
+        ],
+        tags: [
+          { key: 'Name', value: 'api' },
+          { key: 'team', value: 'blue' },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DeleteTagsCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(CreateTagsCommand).map((call) => call.args[0].input)).toEqual([
+        { Resources: [INSTANCE_ID], Tags: [{ Key: 'Name', Value: 'api' }] },
+      ]);
+    });
+
+    it('should put deleted tags back when EC2 refuses the new ones', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [describedTag('stage', 'dev')] });
+      ec2Mock.on(DeleteTagsCommand).resolves({});
+      ec2Mock
+        .on(CreateTagsCommand)
+        .rejectsOnce(
+          Object.assign(new Error('Tag keys starting with aws: are reserved.'), {
+            name: 'InvalidParameterValue',
+            $metadata: { httpStatusCode: 400 },
+          }),
+        )
+        .resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        tags: [{ key: 'aws:x', value: '1' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateTagsCommand)[1]?.args[0].input).toEqual({
+        Resources: [INSTANCE_ID],
+        Tags: [{ Key: 'stage', Value: 'dev' }],
+      });
+    });
+
     it('should reject repeated keys before calling the emulator', async () => {
       // Act
       const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {

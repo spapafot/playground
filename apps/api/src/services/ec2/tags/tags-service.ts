@@ -41,25 +41,43 @@ export function createTagsService(getClient: () => EC2Client) {
     return tags;
   }
 
-  /** Replaces the resource's tag set with the given one, touching only what changed. */
-  async function setTags(resourceId: string, desired: readonly Ec2Tag[]): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(await getTags(resourceId), desired);
-    if (removedKeys.length > 0) {
+  async function createTags(resourceId: string, tags: readonly Ec2Tag[]): Promise<void> {
+    if (tags.length === 0) return;
+    await getClient().send(
+      new CreateTagsCommand({
+        Resources: [resourceId],
+        Tags: tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
+      }),
+    );
+  }
+
+  /**
+   * Makes the tag set the desired one, touching only what changed. `loaded` is the set that the
+   * page showed: tags added or changed elsewhere since then stay as they are.
+   */
+  async function setTags(
+    resourceId: string,
+    desired: readonly Ec2Tag[],
+    loaded?: readonly Ec2Tag[],
+  ): Promise<void> {
+    const current = await getTags(resourceId);
+    const { removedKeys, changedTags } = diffTags(loaded ?? current, desired);
+    const removedTags = current.filter((tag) => removedKeys.includes(tag.key));
+    // Deleted first, so that a resource with the maximum number of tags can swap one
+    if (removedTags.length > 0) {
       await getClient().send(
         new DeleteTagsCommand({
           Resources: [resourceId],
           // A tag without a value deletes the key whatever its value is
-          Tags: removedKeys.map((key) => ({ Key: key })),
+          Tags: removedTags.map((tag) => ({ Key: tag.key })),
         }),
       );
     }
-    if (changedTags.length > 0) {
-      await getClient().send(
-        new CreateTagsCommand({
-          Resources: [resourceId],
-          Tags: changedTags.map((tag) => ({ Key: tag.key, Value: tag.value })),
-        }),
-      );
+    try {
+      await createTags(resourceId, changedTags);
+    } catch (error) {
+      await createTags(resourceId, removedTags);
+      throw error;
     }
   }
 

@@ -221,7 +221,7 @@ export function useRenameInstance(): UseMutationResult<void, ApiError, RenameInp
       const otherTags = instance.tags.filter((tag) => tag.key !== NAME_TAG_KEY);
       const trimmed = name.trim();
       const tags = trimmed ? [...otherTags, { key: NAME_TAG_KEY, value: trimmed }] : otherTags;
-      return tagsApi.setTags(instance.instanceId, tags);
+      return tagsApi.setTags(instance.instanceId, tags, instance.tags);
     },
     onSuccess: (_result, { instance }) =>
       Promise.all([

@@ -20,6 +20,8 @@ const resourceParam = z.object({
 });
 
 const tagsSchema = z.object({
+  /** The tags that the page showed; without them the resource keeps only `tags`. */
+  loaded: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
   tags: z
     .array(
       z.object({
@@ -44,10 +46,8 @@ export function createTagsRoutes(clients: Ec2Context) {
       validate('param', resourceParam),
       validate('json', tagsSchema),
       async (context) => {
-        await service.setTags(
-          context.req.valid('param').resourceId,
-          context.req.valid('json').tags,
-        );
+        const { tags, loaded } = context.req.valid('json');
+        await service.setTags(context.req.valid('param').resourceId, tags, loaded);
         return context.body(null, 204);
       },
     );

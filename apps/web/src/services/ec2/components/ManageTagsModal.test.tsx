@@ -40,6 +40,7 @@ describe('ManageTagsModal', () => {
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toEqual([
       {
+        loaded: [{ key: 'Name', value: 'data' }],
         tags: [
           { key: 'Name', value: 'data' },
           { key: 'stage', value: 'dev' },
