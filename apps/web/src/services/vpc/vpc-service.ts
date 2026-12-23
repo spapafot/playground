@@ -15,6 +15,7 @@ import { peeringConnectionsRoutes } from './peering-connections/peering-connecti
 import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
+import { VpcFilterSlot } from './vpc-filter/VpcFilterSlot';
 import {
   dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
@@ -30,8 +31,8 @@ import { vpcsRoutes } from './vpcs/vpcs-routes';
 
 /**
  * The console's side navigation, keeping only what Playground builds. Elastic IPs and Security
- * groups open the EC2 pages, which the console lists in both navigations. Filter by VPC, AWS
- * Global View and every other section are left out (docs/screens/vpc.md).
+ * groups open the EC2 pages, which the console lists in both navigations. AWS Global View and
+ * every other section are left out (docs/screens/vpc.md).
  */
 const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
   {
@@ -84,6 +85,7 @@ export const vpcService: ServiceDefinition = {
   basePath: VPC_BASE_PATH,
   homePath: vpcPaths.dashboard,
   navItems: VPC_NAV_ITEMS,
+  navigationItemsControl: VpcFilterSlot,
   // Each area owns its route file. Create VPC comes before the VPC routes, because
   // /vpc/vpcs/create would otherwise match /vpc/vpcs/:vpcId. So do the encryption controls.
   routes: [

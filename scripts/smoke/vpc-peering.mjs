@@ -79,6 +79,8 @@ async function walkPeeringConnection(tools) {
   await screenshot('peering-route-tables');
 
   await openPage('/vpc/peering-connections');
+  // Deleted connections stay listed for a while and can fill the first page
+  await page.getByRole('searchbox').fill(peeringConnectionId);
   await page.getByRole('radio', { name: `Select ${peeringConnectionId}` }).check();
   await page.getByRole('button', { name: 'Actions' }).click();
   await page.getByRole('menuitem', { name: 'Delete peering connection' }).click();

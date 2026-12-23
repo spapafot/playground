@@ -7,10 +7,12 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatListDate, formatValue } from '../../ec2/ec2-format';
+import { COLUMN_WIDTHS } from '../components/column-widths';
 import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { SubnetLink, VpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { natGatewayPaths } from '../vpc-paths';
 import { useNatGatewayActions } from './nat-gateway-actions';
 import { formatConnectivityType, primaryAddress } from './nat-gateway-format';
@@ -22,6 +24,7 @@ const COLUMNS: TableProps.ColumnDefinition<NatGatewaySummary>[] = [
   {
     id: 'natGatewayId',
     header: 'NAT gateway ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (gateway) => (
       <RouterLink href={natGatewayPaths.details(gateway.natGatewayId)}>
         {gateway.natGatewayId}
@@ -39,6 +42,7 @@ const COLUMNS: TableProps.ColumnDefinition<NatGatewaySummary>[] = [
   {
     id: 'state',
     header: 'State',
+    minWidth: COLUMN_WIDTHS.state,
     cell: (gateway) => <VpcStateIndicator state={gateway.state} />,
     sortingField: 'state',
   },
@@ -50,39 +54,46 @@ const COLUMNS: TableProps.ColumnDefinition<NatGatewaySummary>[] = [
   {
     id: 'publicIp',
     header: 'Primary public IPv4 address',
+    minWidth: COLUMN_WIDTHS.address,
     cell: (gateway) => formatValue(primaryAddress(gateway)?.publicIp),
   },
   {
     id: 'privateIp',
     header: 'Primary private IPv4 address',
+    minWidth: COLUMN_WIDTHS.address,
     cell: (gateway) => formatValue(primaryAddress(gateway)?.privateIp),
   },
   {
     id: 'networkInterface',
     header: 'Primary network interface ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (gateway) => formatValue(primaryAddress(gateway)?.networkInterfaceId),
   },
   {
     id: 'vpcId',
     header: 'VPC',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (gateway) => <VpcLink vpcId={gateway.vpcId} />,
     sortingField: 'vpcId',
   },
   {
     id: 'subnetId',
     header: 'Subnet',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (gateway) => <SubnetLink subnetId={gateway.subnetId} />,
     sortingField: 'subnetId',
   },
   {
     id: 'createdAt',
     header: 'Created',
+    minWidth: COLUMN_WIDTHS.date,
     cell: (gateway) => formatListDate(gateway.createdAt),
     sortingField: 'createdAt',
   },
   {
     id: 'deletedAt',
     header: 'Deleted',
+    minWidth: COLUMN_WIDTHS.date,
     cell: (gateway) => formatListDate(gateway.deletedAt),
     sortingField: 'deletedAt',
   },
@@ -101,9 +112,11 @@ function searchTexts(gateway: NatGatewaySummary): string[] {
   ].filter((text) => text !== null);
 }
 
+const vpcIdsOf = (gateway: NatGatewaySummary) => [gateway.vpcId];
+
 export function NatGatewayListPage() {
   const navigate = useNavigate();
-  const natGateways = useNatGateways();
+  const { query, notice } = useVpcFilteredQuery(useNatGateways(), vpcIdsOf);
   const inlineEdit = useInlineNameEdit<NatGatewaySummary>(
     'nat-gateways',
     (gateway) => gateway.natGatewayId,
@@ -114,7 +127,8 @@ export function NatGatewayListPage() {
     <ResourceTable
       title="NAT gateways"
       info={<InfoLink topic="NAT gateways" />}
-      query={natGateways}
+      query={query}
+      description={notice}
       columnDefinitions={COLUMNS}
       inlineEdit={inlineEdit}
       getKey={(gateway) => gateway.natGatewayId}

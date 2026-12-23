@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { formatValue } from '../../ec2/ec2-format';
+import { COLUMN_WIDTHS } from '../components/column-widths';
 import { VpcLink } from '../components/network-links';
 import { VpcResourceList } from '../components/VpcResourceList';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { encryptionControlPaths } from '../vpc-paths';
 import { VpcListTabs } from '../vpcs/VpcListTabs';
 import { encryptionControlActions } from './encryption-control-actions';
@@ -23,21 +25,21 @@ const COLUMNS: TableProps.ColumnDefinition<EncryptionControlDetail>[] = [
   {
     id: 'id',
     header: 'Encryption control ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (control) => (
       <RouterLink href={encryptionControlPaths.details(control.encryptionControlId)}>
         {control.encryptionControlId}
       </RouterLink>
     ),
     sortingField: 'encryptionControlId',
-    minWidth: 220,
     isRowHeader: true,
   },
   {
     id: 'vpcId',
     header: 'VPC ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (control) => <VpcLink vpcId={control.vpcId} />,
     sortingField: 'vpcId',
-    minWidth: 220,
   },
   {
     id: 'mode',
@@ -48,13 +50,17 @@ const COLUMNS: TableProps.ColumnDefinition<EncryptionControlDetail>[] = [
   {
     id: 'state',
     header: 'State',
+    minWidth: COLUMN_WIDTHS.state,
     cell: (control) => <VpcStateIndicator state={control.state} />,
     sortingField: 'state',
   },
 ];
 
+const vpcIdsOf = (control: EncryptionControlDetail) => [control.vpcId];
+
 /** The second tab of Your VPCs. */
 export function EncryptionControlListPage() {
+  const { query, notice } = useVpcFilteredQuery(useEncryptionControls(), vpcIdsOf);
   const navigate = useNavigate();
   return (
     <VpcListTabs activeTab="encryption-controls">
@@ -63,7 +69,8 @@ export function EncryptionControlListPage() {
         resourceType="encryption control"
         variant="container"
         paths={encryptionControlPaths}
-        query={useEncryptionControls()}
+        query={query}
+        description={notice}
         columnDefinitions={COLUMNS}
         getId={(control) => control.encryptionControlId}
         getTexts={(control) => [control.name, control.vpcId, control.mode, control.state]}

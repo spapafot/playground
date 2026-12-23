@@ -2,6 +2,7 @@ import type { TableProps } from '@cloudscape-design/components/table';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { formatValue } from '../../ec2/ec2-format';
+import { COLUMN_WIDTHS } from '../components/column-widths';
 import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcResourceList } from '../components/VpcResourceList';
 import { dhcpOptionSetPaths } from '../vpc-paths';
@@ -14,6 +15,7 @@ const COLUMNS: TableProps.ColumnDefinition<DhcpOptionSetSummary>[] = [
   {
     id: 'id',
     header: 'DHCP option set ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: ({ dhcpOptionsId }) => (
       <RouterLink href={dhcpOptionSetPaths.details(dhcpOptionsId)}>{dhcpOptionsId}</RouterLink>
     ),
@@ -44,6 +46,7 @@ const COLUMNS: TableProps.ColumnDefinition<DhcpOptionSetSummary>[] = [
   {
     id: 'ownerId',
     header: 'Owner ID',
+    minWidth: COLUMN_WIDTHS.accountId,
     cell: (optionSet) => formatValue(optionSet.ownerId),
   },
 ];

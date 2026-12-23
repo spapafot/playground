@@ -7,10 +7,12 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatValue } from '../../ec2/ec2-format';
+import { COLUMN_WIDTHS } from '../components/column-widths';
 import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { formatYesNo } from '../vpc-format';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { networkAclPaths } from '../vpc-paths';
 import { useNetworkAclActions } from './network-acl-actions';
 import { formatSubnetCount } from './network-acl-format';
@@ -22,6 +24,7 @@ const COLUMNS: TableProps.ColumnDefinition<NetworkAclSummary>[] = [
   {
     id: 'networkAclId',
     header: 'Network ACL ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (acl) => (
       <RouterLink href={networkAclPaths.details(acl.networkAclId)}>{acl.networkAclId}</RouterLink>
     ),
@@ -43,6 +46,7 @@ const COLUMNS: TableProps.ColumnDefinition<NetworkAclSummary>[] = [
   {
     id: 'vpcId',
     header: 'VPC ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (acl) => <VpcLink vpcId={acl.vpcId} />,
     sortingField: 'vpcId',
   },
@@ -56,7 +60,12 @@ const COLUMNS: TableProps.ColumnDefinition<NetworkAclSummary>[] = [
     header: 'Outbound rules count',
     cell: (acl) => acl.outboundRules.length,
   },
-  { id: 'ownerId', header: 'Owner', cell: (acl) => formatValue(acl.ownerId) },
+  {
+    id: 'ownerId',
+    header: 'Owner',
+    minWidth: COLUMN_WIDTHS.accountId,
+    cell: (acl) => formatValue(acl.ownerId),
+  },
 ];
 
 function searchTexts(acl: NetworkAclSummary): string[] {
@@ -69,9 +78,11 @@ function searchTexts(acl: NetworkAclSummary): string[] {
   ].filter((text) => text !== null);
 }
 
+const vpcIdsOf = (acl: NetworkAclSummary) => [acl.vpcId];
+
 export function NetworkAclListPage() {
   const navigate = useNavigate();
-  const networkAcls = useNetworkAcls();
+  const { query, notice } = useVpcFilteredQuery(useNetworkAcls(), vpcIdsOf);
   const inlineEdit = useInlineNameEdit<NetworkAclSummary>(
     'network-acls',
     (acl) => acl.networkAclId,
@@ -82,7 +93,8 @@ export function NetworkAclListPage() {
     <ResourceTable
       title="Network ACLs"
       info={<InfoLink topic="Network ACLs" />}
-      query={networkAcls}
+      query={query}
+      description={notice}
       columnDefinitions={COLUMNS}
       inlineEdit={inlineEdit}
       getKey={(acl) => acl.networkAclId}

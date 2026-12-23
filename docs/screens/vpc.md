@@ -44,7 +44,7 @@ All 11 are saved console pages of 2026-11-14:
 - The captured VPC, route table and internet gateway lists allow several rows; Playground selects one row there (every action works on one), and several on Subnets for Delete subnet. List split panels start collapsed, as on the EC2 lists. Preferences offer the page size only.
 - Enter in a field submits the pages built as native forms (Create route table, Edit routes, Edit VPC settings, the typed confirmations) but not Create VPC and Create subnet, whose stepper buttons would otherwise be pressed.
 - The dashboard cards show one region row ("N. Virginia"), without the "Regions" expandable: the emulator runs one Region.
-- "Filter by VPC" and "AWS Global View" are left out of the side nav.
+- "AWS Global View" is left out of the side nav.
 
 ## Shared chrome
 
@@ -55,7 +55,8 @@ All 11 are saved console pages of 2026-11-14:
 - **Lists** (all four): every property offers ":" so the filter's free text searches it, and a "Tag" property matches "key: value" (the placeholders promise "by attribute or tag"). A list that fails to load shows the error with Retry inside the table, without the empty state and the "(0)" count; a failed refetch with data shows the alert above the table.
 - **Side nav** open on lists and details, closed on the form pages (captured closed on 04, 05, 08).
   - Captured: header "VPC dashboard" (link), "Filter by VPC" select ("Choose a VPC"), "AWS Global View" (external), then expandable sections: "Virtual private cloud" (Your VPCs, Subnets, Route tables, Internet gateways, Egress-only internet gateways, Carrier gateways, DHCP option sets, Elastic IPs, Managed prefix lists, NAT gateways, Peering connections, Route servers), "Security" (Network ACLs, Security groups), "PrivateLink and Lattice", "DNS firewall", "Network Firewall", "Virtual private network (VPN)", "AWS Verified Access", "Transit gateways", "Traffic Mirroring", then the external links and "Settings".
-  - Playground: header "VPC dashboard", then the captured sections and items that have a page, in the captured order. "Elastic IPs" and "Security groups" open the EC2 pages. What is left out is in `docs/service-coverage/vpc.md`.
+  - **Filter by VPC**, as built: options `<vpc id>` ("(default)" for the default VPC) with the name and the CIDR block, and "All VPCs" while a VPC is chosen. The lists of VPCs, encryption controls, subnets, route tables, internet gateways, egress-only internet gateways, NAT gateways, peering connections (either side), network ACLs and endpoints then show that VPC only, with the line "Filtered by the VPC `<vpc id>`. Show all VPCs" under the title. The browser keeps the choice (`playground.vpc.filter-vpc`); a VPC that no longer exists is ignored.
+  - Playground: header "VPC dashboard", "Filter by VPC", then the captured sections and items that have a page, in the captured order. "Elastic IPs" and "Security groups" open the EC2 pages. What is left out is in `docs/service-coverage/vpc.md`.
 
 ## Playground routes
 

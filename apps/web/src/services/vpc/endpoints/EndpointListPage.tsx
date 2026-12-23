@@ -7,10 +7,12 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { formatListDate, formatValue } from '../../ec2/ec2-format';
+import { COLUMN_WIDTHS } from '../components/column-widths';
 import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
 import { ResourceActions } from '../components/ResourceActions';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { endpointPaths } from '../vpc-paths';
 import { useEndpointActions } from './endpoint-actions';
 import { formatEndpointType } from './endpoint-format';
@@ -22,6 +24,7 @@ const COLUMNS: TableProps.ColumnDefinition<EndpointSummary>[] = [
   {
     id: 'endpointId',
     header: 'VPC endpoint ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (endpoint) => (
       <RouterLink href={endpointPaths.details(endpoint.endpointId)}>
         {endpoint.endpointId}
@@ -39,6 +42,7 @@ const COLUMNS: TableProps.ColumnDefinition<EndpointSummary>[] = [
   {
     id: 'state',
     header: 'Status',
+    minWidth: COLUMN_WIDTHS.state,
     cell: (endpoint) => <VpcStateIndicator state={endpoint.state} />,
     sortingField: 'state',
   },
@@ -51,6 +55,7 @@ const COLUMNS: TableProps.ColumnDefinition<EndpointSummary>[] = [
   {
     id: 'vpcId',
     header: 'VPC ID',
+    minWidth: COLUMN_WIDTHS.id,
     cell: (endpoint) => <VpcLink vpcId={endpoint.vpcId} />,
     sortingField: 'vpcId',
   },
@@ -62,6 +67,7 @@ const COLUMNS: TableProps.ColumnDefinition<EndpointSummary>[] = [
   {
     id: 'createdAt',
     header: 'Creation time',
+    minWidth: COLUMN_WIDTHS.date,
     cell: (endpoint) => formatListDate(endpoint.createdAt),
     sortingField: 'createdAt',
   },
@@ -80,9 +86,11 @@ function searchTexts(endpoint: EndpointSummary): string[] {
   ].filter((text) => text !== null);
 }
 
+const vpcIdsOf = (endpoint: EndpointSummary) => [endpoint.vpcId];
+
 export function EndpointListPage() {
   const navigate = useNavigate();
-  const endpoints = useEndpoints();
+  const { query, notice } = useVpcFilteredQuery(useEndpoints(), vpcIdsOf);
   const inlineEdit = useInlineNameEdit<EndpointSummary>(
     'endpoints',
     (endpoint) => endpoint.endpointId,
@@ -93,7 +101,8 @@ export function EndpointListPage() {
     <ResourceTable
       title="Endpoints"
       info={<InfoLink topic="Endpoints" />}
-      query={endpoints}
+      query={query}
+      description={notice}
       columnDefinitions={COLUMNS}
       inlineEdit={inlineEdit}
       getKey={(endpoint) => endpoint.endpointId}

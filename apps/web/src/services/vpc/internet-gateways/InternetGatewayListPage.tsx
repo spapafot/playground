@@ -25,6 +25,7 @@ import {
   useTagFilterRows,
   type WithTagValues,
 } from '../components/tag-filter';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
 import { useInternetGatewayActions } from './InternetGatewayActions';
@@ -60,9 +61,11 @@ const COLUMNS: TableProps.ColumnDefinition<WithTagValues<InternetGatewaySummary>
   { id: 'owner', header: 'Owner', cell: (gateway) => formatValue(gateway.ownerId) },
 ];
 
+const vpcIdsOf = (gateway: InternetGatewaySummary) => [gateway.vpcId];
+
 export function InternetGatewayListPage() {
   const navigate = useNavigate();
-  const gateways = useInternetGateways();
+  const { query: gateways, notice } = useVpcFilteredQuery(useInternetGateways(), vpcIdsOf);
   const rows = useTagFilterRows(gateways.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const inlineEdit = useInlineNameEdit<WithTagValues<InternetGatewaySummary>>(
@@ -195,6 +198,7 @@ export function InternetGatewayListPage() {
           <Header
             variant="awsui-h1-sticky"
             counter={gateways.data ? `(${gateways.data?.length ?? 0})` : undefined}
+            description={notice}
             info={<InfoLink topic="Internet gateways" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">

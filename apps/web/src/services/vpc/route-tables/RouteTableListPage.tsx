@@ -24,6 +24,7 @@ import {
   type WithTagValues,
 } from '../components/tag-filter';
 import { formatIdWithName, formatYesNo } from '../vpc-format';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
 import { useRouteTableActions } from './RouteTableActions';
@@ -82,9 +83,11 @@ const COLUMNS: TableProps.ColumnDefinition<WithTagValues<RouteTableSummary>>[] =
   { id: 'owner', header: 'Owner ID', cell: (table) => formatValue(table.ownerId) },
 ];
 
+const vpcIdsOf = (table: RouteTableSummary) => [table.vpcId];
+
 export function RouteTableListPage() {
   const navigate = useNavigate();
-  const routeTables = useRouteTables();
+  const { query: routeTables, notice } = useVpcFilteredQuery(useRouteTables(), vpcIdsOf);
   const rows = useTagFilterRows(routeTables.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const inlineEdit = useInlineNameEdit<WithTagValues<RouteTableSummary>>(
@@ -185,6 +188,7 @@ export function RouteTableListPage() {
           <Header
             variant="awsui-h1-sticky"
             counter={routeTables.data ? `(${routeTables.data?.length ?? 0})` : undefined}
+            description={notice}
             info={<InfoLink topic="Route tables" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">

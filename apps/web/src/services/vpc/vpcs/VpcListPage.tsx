@@ -23,6 +23,7 @@ import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
 import { DhcpOptionSetLink, EncryptionControlLink } from '../components/network-links';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { formatBlockPublicAccess, formatYesNo } from '../vpc-format';
 import { useVpcActions } from './use-vpc-actions';
@@ -170,9 +171,11 @@ function VpcPanel({ vpcId }: { vpcId: string }) {
   );
 }
 
+const vpcIdsOf = (vpc: VpcSummary) => [vpc.vpcId];
+
 export function VpcListPage() {
   const navigate = useNavigate();
-  const vpcs = useVpcList();
+  const { query: vpcs, notice } = useVpcFilteredQuery(useVpcList(), vpcIdsOf);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const inlineEdit = useInlineNameEdit<VpcRow>('vpcs', (vpc) => vpc.vpcId);
   const rows = useMemo(() => vpcs.data?.map(toRow), [vpcs.data]);
@@ -252,6 +255,7 @@ export function VpcListPage() {
             <Header
               variant="h2"
               counter={vpcs.data ? `(${total})` : undefined}
+              description={notice}
               info={<InfoLink topic="Your VPCs" />}
               actions={
                 <SpaceBetween direction="horizontal" size="xs">

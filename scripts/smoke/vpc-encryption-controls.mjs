@@ -3,8 +3,8 @@
 // Usage: node scripts/smoke/vpc-encryption-controls.mjs [screenshot directory]
 //
 // It creates a VPC in 10.180.0.0/16-10.189.0.0/16 through the API. From the pages it creates an
-// encryption control for it, enforces it with an exclusion, renames the VPC in the list and
-// deletes the control. Clean-up deletes the
+// encryption control for it, enforces it with an exclusion, renames the VPC in the list,
+// filters the lists by the VPC and deletes the control. Clean-up deletes the
 // VPC, which takes a control that is left with it.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
@@ -60,6 +60,16 @@ async function walk(tools) {
   await screenshot('your-vpcs-edit-name');
   await page.getByRole('button', { name: 'Save Name' }).click();
   await expectText(`${prefix}-renamed`);
+
+  await page.getByRole('button', { name: /^Filter by VPC/ }).click();
+  await page.getByRole('option', { name: new RegExp(created.vpcId) }).click();
+  await expectText(`Filtered by the VPC ${created.vpcId}.`);
+  await screenshot('your-vpcs-filtered');
+  await page.getByRole('link', { name: 'Subnets', exact: true }).click();
+  await expectText('No subnets');
+  await page.getByRole('button', { name: 'Show all VPCs' }).click();
+  await page.getByText('No subnets').waitFor({ state: 'detached' });
+  await openPage('/vpc/vpcs');
   await page.getByRole('tab', { name: 'VPC encryption controls' }).click();
   await page.waitForURL(`**${LIST_PATH}`);
   await page.getByRole('radio', { name: `Select ${controlId}` }).check();

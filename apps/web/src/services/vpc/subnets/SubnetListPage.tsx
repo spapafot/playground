@@ -28,6 +28,7 @@ import {
   type WithTagValues,
 } from '../components/tag-filter';
 import { formatAvailabilityZone, formatIdWithName, formatYesNo } from '../vpc-format';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
 import { SubnetDetailsContainer } from './SubnetDetailsContainer';
@@ -175,10 +176,12 @@ function filterFromSearchParams(searchParams: URLSearchParams): PropertyFilterQu
   return { tokens: [], operation: 'and' };
 }
 
+const vpcIdsOf = (subnet: SubnetSummary) => [subnet.vpcId];
+
 export function SubnetListPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const subnets = useVpcSubnets();
+  const { query: subnets, notice } = useVpcFilteredQuery(useVpcSubnets(), vpcIdsOf);
   const rows = useTagFilterRows(subnets.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const inlineEdit = useInlineNameEdit<WithTagValues<SubnetSummary>>(
@@ -291,6 +294,7 @@ export function SubnetListPage() {
                   : `(${total})`
                 : undefined
             }
+            description={notice}
             info={<InfoLink topic="Subnets" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
