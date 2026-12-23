@@ -43,6 +43,8 @@ export interface ResourceTableProps<Item> {
   isSelectable?: boolean;
   /** "container" for a table inside a page with its own heading, such as a tab. */
   variant?: 'full-page' | 'container';
+  /** Sorts the first column from high to low at first, for a table that starts with the newest. */
+  isDescending?: boolean;
   description?: ReactNode;
   info?: ReactNode;
   /** Extra filters, shown next to the search box. */
@@ -78,6 +80,7 @@ export function ResourceTable<Item>({
   renderActions,
   isSelectable = false,
   variant = 'full-page',
+  isDescending = false,
   description,
   info,
   filters,
@@ -107,7 +110,7 @@ export function ResourceTable<Item>({
         ),
       },
       pagination: { pageSize },
-      sorting: firstColumn ? { defaultState: { sortingColumn: firstColumn } } : {},
+      sorting: firstColumn ? { defaultState: { sortingColumn: firstColumn, isDescending } } : {},
       selection: { trackBy: getKey },
     });
   // The collection keeps the object selected before a refetch, so the actions get the row's

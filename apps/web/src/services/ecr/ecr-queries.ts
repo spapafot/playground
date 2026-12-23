@@ -22,7 +22,8 @@ import type {
   ImageSummary,
   RegistryInfo,
   RepositorySummary,
-  TagMutabilityInput,
+  SavePolicyInput,
+  UpdateRepositoryInput,
 } from './ecr-types';
 
 export const ecrQueryKeys = {
@@ -35,6 +36,7 @@ export const ecrQueryKeys = {
   image: (name: string, digest: string) => ['ecr', 'repositories', name, 'images', digest] as const,
   policy: (name: string) => ['ecr', 'repositories', name, 'policy'] as const,
   tags: (name: string) => ['ecr', 'repositories', name, 'tags'] as const,
+  scanSettings: (name: string) => ['ecr', 'repositories', name, 'scan-settings'] as const,
   pullCounts: (name: string, range: MetricTimeRangeId) =>
     ['ecr', 'repositories', name, 'pull-counts', range] as const,
 };
@@ -124,16 +126,17 @@ export function useCreateRepository(): UseMutationResult<
   });
 }
 
-export function useUpdateTagMutability(
+export function useUpdateRepository(
   name: string,
-): UseMutationResult<void, ApiError, TagMutabilityInput> {
+): UseMutationResult<void, ApiError, UpdateRepositoryInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, TagMutabilityInput>({
-    mutationFn: (input) => ecrApi.updateTagMutability(name, input),
+  return useMutation<void, ApiError, UpdateRepositoryInput>({
+    mutationFn: (input) => ecrApi.updateRepository(name, input),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ecrQueryKeys.repositories, exact: true }),
         queryClient.invalidateQueries({ queryKey: ecrQueryKeys.repository(name), exact: true }),
+        queryClient.invalidateQueries({ queryKey: ecrQueryKeys.scanSettings(name) }),
       ]);
     },
   });
@@ -166,23 +169,12 @@ export function useDeleteImages(
   });
 }
 
-export function useSetPolicy(name: string): UseMutationResult<void, ApiError, string> {
+export function useSavePolicy(name: string): UseMutationResult<void, ApiError, SavePolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string>({
-    mutationFn: (policy) => ecrApi.setPolicy(name, policy),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ecrQueryKeys.policy(name) });
-    },
-  });
-}
-
-export function useDeletePolicy(name: string): UseMutationResult<void, ApiError, void> {
-  const queryClient = useQueryClient();
-  return useMutation<void, ApiError, void>({
-    mutationFn: () => ecrApi.deletePolicy(name),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ecrQueryKeys.policy(name) });
-    },
+  return useMutation<void, ApiError, SavePolicyInput>({
+    mutationFn: (input) => ecrApi.savePolicy(name, input),
+    // Also after a refusal: the page then shows the new policy
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ecrQueryKeys.policy(name) }),
   });
 }
 

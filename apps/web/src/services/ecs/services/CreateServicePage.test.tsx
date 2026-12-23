@@ -278,14 +278,14 @@ describe('CreateServicePage', () => {
     expect(getRequestBodies(fetchMock, 'POST', CREATE_API_PATH)[0]).not.toHaveProperty('network');
   });
 
-  it('should show the API error in a flash and stay on the form', async () => {
+  it('should show at the service name that it is taken', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(
       baseRoutes({
         [`POST ${CREATE_API_PATH}`]: {
-          status: 400,
-          body: errorBody('VALIDATION_ERROR', 'Creation of service was not idempotent.'),
+          status: 409,
+          body: errorBody('ServiceAlreadyExistsException', 'The cluster already has it.'),
         },
       }),
     );
@@ -297,8 +297,41 @@ describe('CreateServicePage', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
+    const nameInput = screen.getByRole('textbox', { name: 'Service name' });
+    await waitFor(() =>
+      expect(nameInput).toHaveAccessibleDescription(/A service with this name already exists/),
+    );
+    await waitFor(() => expect(nameInput).toHaveFocus());
+    expect(screen.queryByText('Failed to create service')).not.toBeInTheDocument();
+    await user.type(nameInput, '-2');
+    expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
+  });
+
+  it.each([
+    ['InvalidParameterException', 'The service is still draining.'],
+    // What the API makes of "this emulator holds at most 64 services; delete one before creating another"
+    [
+      'LimitExceededException',
+      'The emulator holds at most 64 services, and deleted ones count too. Only a new emulator, which starts empty, clears them.',
+    ],
+  ])('should show an API error (%s) in a flash and stay on the form', async (code, message) => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      baseRoutes({
+        [`POST ${CREATE_API_PATH}`]: { status: 400, body: errorBody(code, message) },
+      }),
+    );
+    renderApp(createPath('web:2'));
+    await waitForNetworking();
+    await typeServiceName(user, SERVICE);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
     expect(await screen.findByText('Failed to create service')).toBeInTheDocument();
-    expect(screen.getByText('Creation of service was not idempotent.')).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Create service' })).toBeVisible();
   });
 });

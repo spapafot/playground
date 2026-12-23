@@ -2,9 +2,11 @@ import { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { TASK_DEFINITION_SEARCH_PARAM } from '../ecs-paths';
-import { useCluster, useTaskDefinition } from './clusters-queries';
+import { useCluster, useTaskDefinition, useTaskDefinitionRevisions } from './clusters-queries';
 import type { ComputeInput, NetworkSettings, TaskDefinitionDetail } from './clusters-types';
 import {
+  activeRevisions,
+  ALWAYS_LATEST,
   DEFAULT_NETWORK,
   defaultCompute,
   hasComputeErrors,
@@ -34,6 +36,8 @@ export interface WorkloadForm {
   cluster: string;
   setCluster: (cluster: string) => void;
   capacityProviders: string[];
+  /** The chosen cluster's default namespace for Service Connect. */
+  defaultNamespace: string | null;
   compute: ComputeValues;
   changeCompute: (changes: Partial<ComputeValues>) => void;
   choice: TaskDefinitionChoice;
@@ -50,20 +54,31 @@ export interface WorkloadForm {
 }
 
 /**
- * The state Create service and Run task share: the cluster (the route's by default), its
- * capacity provider strategy, the task definition from ?taskDefinition= and the networking.
+ * The state Create service, Run task and the scheduled task form share: the cluster (the route's
+ * by default), its capacity provider strategy, the task definition from ?taskDefinition= and the
+ * networking. `initial` holds what an edit form starts with.
  */
-export function useWorkloadForm(routeCluster: string): WorkloadForm {
+export function useWorkloadForm(
+  routeCluster: string,
+  initial: { choice?: TaskDefinitionChoice; network?: NetworkValues } = {},
+): WorkloadForm {
   const [searchParams] = useSearchParams();
   const [cluster, setClusterState] = useState(routeCluster);
   // null follows the chosen cluster's default strategy until the user edits it
   const [editedCompute, setEditedCompute] = useState<ComputeValues | null>(null);
-  const [choice, setChoice] = useState<TaskDefinitionChoice>(() =>
-    parseTaskDefinitionParam(searchParams.get(TASK_DEFINITION_SEARCH_PARAM)),
+  const [choice, setChoice] = useState<TaskDefinitionChoice>(
+    () =>
+      initial.choice ?? parseTaskDefinitionParam(searchParams.get(TASK_DEFINITION_SEARCH_PARAM)),
   );
-  const [network, setNetwork] = useState<NetworkValues>(DEFAULT_NETWORK);
+  const [network, setNetwork] = useState<NetworkValues>(initial.network ?? DEFAULT_NETWORK);
   const clusterDetail = useCluster(cluster);
-  const taskDefinition = useTaskDefinition(choice.family, choice.revision);
+  const followsLatest = choice.revision === ALWAYS_LATEST;
+  const revisions = useTaskDefinitionRevisions(followsLatest ? choice.family : null);
+  const latestRevision = activeRevisions(revisions.data ?? [])[0] ?? null;
+  const taskDefinition = useTaskDefinition(
+    choice.family,
+    choice.revision === ALWAYS_LATEST ? latestRevision : choice.revision,
+  );
 
   const compute =
     editedCompute ?? defaultCompute(clusterDetail.data?.defaultCapacityProviderStrategy ?? []);
@@ -99,6 +114,7 @@ export function useWorkloadForm(routeCluster: string): WorkloadForm {
     cluster,
     setCluster,
     capacityProviders,
+    defaultNamespace: clusterDetail.data?.defaultNamespace ?? null,
     compute,
     changeCompute,
     choice,

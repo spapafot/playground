@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import {
   clusterApiUrl,
   clusterDetail,
@@ -11,10 +12,16 @@ import {
   serviceSummary,
   SUBNET_IDS,
   taskSummary,
+  NO_AUTO_SCALING_ROUTE,
   VPC_ID,
+  workloadPickerRoutes,
 } from '../clusters/clusters-test-data';
 import type { ServiceDetail } from '../clusters/clusters-types';
 import { ecsPaths } from '../ecs-paths';
+// The routes load both pages on demand. Under load that can take longer than a query waits, so
+// they are loaded before the tests.
+import '../clusters/ClusterPage';
+import './ServicePage';
 
 const CLUSTER = 'dev';
 const SERVICE = 'web-svc';
@@ -90,6 +97,47 @@ describe('ServicePage', () => {
     );
     // A service's tasks come without "Run new task"
     expect(screen.queryByRole('button', { name: 'Run new task' })).toBeNull();
+  });
+
+  it("should show the logs of the service's tasks", async () => {
+    // Arrange
+    mockApi(
+      serviceRoutes(undefined, {
+        '/api/ecs/task-definitions/web/2': workloadPickerRoutes()[
+          '/api/ecs/task-definitions/web/2'
+        ] ?? { status: 404 },
+        [`${SERVICE_API_PATH}/logs?limit=100`]: {
+          body: {
+            events: [
+              {
+                id: '1',
+                timestamp: '2026-11-20T09:15:00.123Z',
+                message: 'hello from web',
+                containerName: 'web',
+                taskId: TASK_ID,
+                logGroupName: '/ecs/web',
+                logStreamName: `ecs/web/${TASK_ID}`,
+              },
+            ],
+            nextToken: null,
+          },
+        },
+      }),
+    );
+
+    // Act
+    renderApp(servicePath('logs'));
+
+    // Assert
+    expect(await screen.findByText('hello from web')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: TASK_ID })).toHaveAttribute(
+      'href',
+      ecsPaths.task(CLUSTER, TASK_ID),
+    );
+    expect(screen.getByRole('link', { name: 'View in CloudWatch' })).toHaveAttribute(
+      'href',
+      cloudwatchPaths.logGroup('/ecs/web'),
+    );
   });
 
   it('should list the deployments, newest first, with why a rollout failed', async () => {
@@ -271,6 +319,7 @@ describe('ServicePage', () => {
     mockApi(
       serviceRoutes(undefined, {
         '/api/ecs/task-definitions/web': { body: { revisions: [] } },
+        [`${SERVICE_API_PATH}/auto-scaling`]: NO_AUTO_SCALING_ROUTE,
       }),
     );
     renderApp(servicePath());

@@ -12,24 +12,28 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { indentJson } from '../ecr-format';
-import { useDeletePolicy, usePolicy } from '../ecr-queries';
+import { usePolicy, useSavePolicy } from '../ecr-queries';
 import { EditPolicyModal } from './EditPolicyModal';
 
-type OpenModal = 'edit' | 'delete' | null;
+// A delete holds the policy it was opened with, so that it is refused when another one is stored
+type OpenModal = { kind: 'edit' } | { kind: 'delete'; policy: string } | null;
 
 function DeletePolicyModal({
   repositoryName,
+  policy,
   onDismiss,
 }: {
   repositoryName: string;
+  policy: string;
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const deletePolicy = useDeletePolicy(repositoryName);
+  const savePolicy = useSavePolicy(repositoryName);
 
   function confirm(): void {
-    deletePolicy.mutate(undefined, {
+    const input = { policy: null, loaded: policy };
+    savePolicy.mutate(input, {
       onSuccess: () =>
         notify({ type: 'success', content: `Deleted the policy of ${repositoryName}.` }),
       onError: (error) => reportError(error, 'Failed to delete policy'),
@@ -49,7 +53,7 @@ function DeletePolicyModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deletePolicy.isPending} onClick={confirm}>
+            <Button variant="primary" loading={savePolicy.isPending} onClick={confirm}>
               Delete
             </Button>
           </SpaceBetween>
@@ -78,7 +82,7 @@ export function PermissionsTab({ repositoryName }: { repositoryName: string }) {
         <EmptyState
           title="No policy"
           description="This repository has no repository policy."
-          action={<Button onClick={() => setOpenModal('edit')}>Edit policy JSON</Button>}
+          action={<Button onClick={() => setOpenModal({ kind: 'edit' })}>Edit policy JSON</Button>}
         />
       );
     }
@@ -94,10 +98,13 @@ export function PermissionsTab({ repositoryName }: { repositoryName: string }) {
             description="A repository policy controls who can push and pull images in this repository."
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Button disabled={!policy} onClick={() => setOpenModal('delete')}>
+                <Button
+                  disabled={!policy}
+                  onClick={() => policy && setOpenModal({ kind: 'delete', policy })}
+                >
                   Delete policy
                 </Button>
-                <Button disabled={isPending} onClick={() => setOpenModal('edit')}>
+                <Button disabled={isPending} onClick={() => setOpenModal({ kind: 'edit' })}>
                   Edit policy JSON
                 </Button>
               </SpaceBetween>
@@ -109,15 +116,19 @@ export function PermissionsTab({ repositoryName }: { repositoryName: string }) {
       >
         {renderContent()}
       </Container>
-      {openModal === 'edit' && (
+      {openModal?.kind === 'edit' && (
         <EditPolicyModal
           repositoryName={repositoryName}
           policy={policy ?? null}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'delete' && (
-        <DeletePolicyModal repositoryName={repositoryName} onDismiss={() => setOpenModal(null)} />
+      {openModal?.kind === 'delete' && (
+        <DeletePolicyModal
+          repositoryName={repositoryName}
+          policy={openModal.policy}
+          onDismiss={() => setOpenModal(null)}
+        />
       )}
     </>
   );

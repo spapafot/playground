@@ -68,6 +68,7 @@ describe('UpdateClusterPage', () => {
           s3KeyPrefix: null,
         },
         managedStorage: null,
+        defaultNamespace: null,
       },
     ]);
     expect(getRequestBodies(fetchMock, 'PUT', clusterApiUrl('dev', '/tags'))).toHaveLength(0);

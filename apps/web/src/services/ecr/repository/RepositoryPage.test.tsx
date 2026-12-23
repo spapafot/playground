@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createImage, createRepository, digestOf, repositoryApiUrl } from '../ecr-test-data';
 
 const NAME = 'team/app';
@@ -31,6 +31,10 @@ function pageRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
     [repositoryApiUrl(NAME)]: { body: { repository } },
     [repositoryApiUrl(NAME, '/images')]: { body: { images: [tagged, untagged] } },
     [repositoryApiUrl(NAME, '/policy')]: { body: { policy: POLICY } },
+    [repositoryApiUrl(NAME, '/scan-settings')]: {
+      body: { scanSettings: { scanFrequency: 'SCAN_ON_PUSH', appliedFilters: [] } },
+    },
+    [repositoryApiUrl(NAME, '/lifecycle-policy')]: { body: { policy: '{"rules":[{},{}]}' } },
     [repositoryApiUrl(NAME, '/tags')]: { body: { tags: { env: 'dev', team: 'web' } } },
     [pullCountsUrl(3, 60)]: {
       body: {
@@ -98,10 +102,15 @@ describe('RepositoryPage', () => {
     it('should delete the selected images in one batch', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi(
         pageRoutes({
-          [`POST ${repositoryApiUrl(NAME, '/images/batch-delete')}`]: {
-            body: { deleted: [tagged.digest, untagged.digest], failures: [] },
+          [repositoryApiUrl(NAME, '/images')]: () => ({
+            body: { images: isDeleted ? [] : [tagged, untagged] },
+          }),
+          [`POST ${repositoryApiUrl(NAME, '/images/batch-delete')}`]: () => {
+            isDeleted = true;
+            return { body: { deleted: [tagged.digest, untagged.digest], failures: [] } };
           },
         }),
       );
@@ -140,6 +149,22 @@ describe('RepositoryPage', () => {
     });
   });
 
+  it('should start a scan of the selected image from the Images tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const scanUrl = repositoryApiUrl(NAME, `/images/${encodeURIComponent(tagged.digest)}/scan`);
+    const fetchMock = mockApi(pageRoutes({ [`POST ${scanUrl}`]: { status: 204 } }));
+    renderApp(PAGE_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select v1' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Scan' }));
+
+    // Assert
+    expect(await screen.findByText(/^The scan of v1 was started/)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', scanUrl)).toHaveLength(1);
+  });
+
   describe('Summary tab', () => {
     it('should show the repository details, configuration counts and pull counts', async () => {
       // Arrange
@@ -162,8 +187,11 @@ describe('RepositoryPage', () => {
         `${PAGE_PATH}?tab=tags`,
       );
       expect(screen.getByRole('region', { name: `${NAME} pull counts` })).toBeInTheDocument();
-      expect(screen.queryByText('Lifecycle policy')).not.toBeInTheDocument();
-      expect(screen.queryByText('Scan frequency')).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: '2 rules' })).toHaveAttribute(
+        'href',
+        `${PAGE_PATH}?tab=lifecycle`,
+      );
+      expect(await screen.findByText('Scan on push')).toBeInTheDocument();
     });
   });
 
@@ -188,8 +216,88 @@ describe('RepositoryPage', () => {
       ).toBeInTheDocument();
       const [body] = getRequestBodies(fetchMock, 'PUT', repositoryApiUrl(NAME, '/policy')) as {
         policy: string;
+        loaded: string;
       }[];
       expect(JSON.parse(body?.policy ?? '{}')).toEqual(JSON.parse(POLICY));
+      expect(body?.loaded).toBe(POLICY);
+    });
+
+    describe('when the policy changed since the page loaded it', () => {
+      const POLICY_URL = repositoryApiUrl(NAME, '/policy');
+      const OTHER_POLICY = JSON.stringify({ Statement: [{ Sid: 'Theirs', Effect: 'Deny' }] });
+
+      async function openChangedPolicy() {
+        let hasChanged = false;
+        const answerChange = () => {
+          if (hasChanged) return { status: 204 };
+          hasChanged = true;
+          return {
+            status: 409,
+            body: errorBody(
+              'ChangedSinceLoadedException',
+              'The repository policy changed since you opened this page.',
+            ),
+          };
+        };
+        const fetchMock = mockApi(
+          pageRoutes({
+            [POLICY_URL]: () => ({ body: { policy: hasChanged ? OTHER_POLICY : POLICY } }),
+            [`PUT ${POLICY_URL}`]: answerChange,
+            [`DELETE ${POLICY_URL}`]: answerChange,
+          }),
+        );
+        renderApp(`${PAGE_PATH}?tab=permissions`);
+        await screen.findByLabelText('Repository policy');
+        return fetchMock;
+      }
+
+      it('should keep the typed policy, show the stored one and save over it', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = await openChangedPolicy();
+        await user.click(screen.getByRole('button', { name: 'Edit policy JSON' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit policy JSON' });
+        const typed = JSON.stringify({ Statement: [{ Sid: 'Typed' }] });
+        fireEvent.change(within(dialog).getByLabelText('Repository policy'), {
+          target: { value: typed },
+        });
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await within(dialog).findByText('The repository policy changed since you opened this page');
+        expect(within(dialog).getByLabelText('Repository policy')).toHaveValue(typed);
+        expect(within(dialog).getByLabelText('Stored repository policy')).toHaveTextContent(
+          'Theirs',
+        );
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await screen.findByText(`Successfully updated the policy of ${NAME}.`);
+        expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([
+          { policy: typed, loaded: POLICY },
+          { policy: typed, loaded: OTHER_POLICY },
+        ]);
+      });
+
+      it('should delete nothing and show the new policy', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = await openChangedPolicy();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Delete policy' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Delete policy?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+        // Assert
+        expect(await screen.findByText('Failed to delete policy')).toBeInTheDocument();
+        expect(await screen.findByText(/Theirs/)).toBeInTheDocument();
+        expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toEqual([{ loaded: POLICY }]);
+      });
     });
 
     it('should offer to write a policy when the repository has none', async () => {

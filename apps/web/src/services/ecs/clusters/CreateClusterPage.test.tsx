@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -96,6 +96,7 @@ describe('CreateClusterPage', () => {
           s3KeyPrefix: null,
         },
         managedStorage: null,
+        defaultNamespace: null,
         tags: { team: 'a' },
       },
     ]);
@@ -120,14 +121,35 @@ describe('CreateClusterPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', '/api/ecs/clusters')).toHaveLength(0);
   });
 
-  it('should show the emulator message when the cluster already exists', async () => {
+  it('should show in a flash that the emulator is full, and stay on the form', async () => {
+    // Arrange: what the API makes of "this emulator holds at most 64 clusters; delete one before creating another"
+    const message =
+      'The emulator holds at most 64 clusters, and deleted ones count too. Only a new emulator, which starts empty, clears them.';
+    const user = userEvent.setup();
+    mockApi(
+      baseRoutes({
+        [CREATE_API]: { status: 400, body: errorBody('LimitExceededException', message) },
+      }),
+    );
+    renderApp(CREATE_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to create cluster')).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Create cluster' })).toBeInTheDocument();
+  });
+
+  it('should show at the name that a cluster with it already exists', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(
       baseRoutes({
         [CREATE_API]: {
           status: 409,
-          body: errorBody('CONFLICT', 'A cluster named dev already exists.'),
+          body: errorBody('ClusterAlreadyExistsException', 'A cluster named dev already exists.'),
         },
       }),
     );
@@ -140,7 +162,13 @@ describe('CreateClusterPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     // Assert
-    expect(await screen.findByText(/A cluster named dev already exists\./)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(nameInput).toHaveAccessibleDescription(/A cluster named dev already exists\./),
+    );
+    await waitFor(() => expect(nameInput).toHaveFocus());
+    expect(screen.queryByText('Failed to create cluster')).not.toBeInTheDocument();
+    await user.type(nameInput, '2');
+    expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
     expect(screen.getByRole('heading', { level: 1, name: 'Create cluster' })).toBeInTheDocument();
   });
 });

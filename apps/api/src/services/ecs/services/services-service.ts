@@ -4,14 +4,20 @@ import {
   DescribeServicesCommand,
   ListServicesCommand,
   UpdateServiceCommand,
+  type CreateServiceCommandInput,
   type DeploymentConfiguration,
   type Deployment as SdkDeployment,
+  type LoadBalancer,
   type Service,
+  type ServiceConnectConfiguration,
   type ServiceEvent as SdkServiceEvent,
+  type ServiceRegistry,
 } from '@aws-sdk/client-ecs';
+import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
 import {
   arnName,
   chunk,
+  conflict,
   fromSdkNetwork,
   fromSdkStrategy,
   fromSdkTags,
@@ -28,7 +34,29 @@ import {
   type NetworkSettings,
   type TagMap,
 } from '../ecs-common.js';
+import type { AutoScalingInput } from '../auto-scaling/auto-scaling-schema.js';
+import { removeAutoScaling, setAutoScaling } from '../auto-scaling/auto-scaling-service.js';
 import type { EcsContext } from '../ecs-context.js';
+import { explainEmulatorLimit } from '../emulator-limit.js';
+import type { LoadBalancingInput } from '../load-balancing/load-balancing-schema.js';
+import {
+  prepareLoadBalancing,
+  toServiceLoadBalancers,
+  type ServiceLoadBalancer,
+} from '../load-balancing/load-balancing-service.js';
+import type { ServiceConnectInput } from '../service-connect/service-connect-schema.js';
+import {
+  currentServiceConnect,
+  prepareServiceConnect,
+  toServiceConnectSettings,
+  type ServiceConnectSettings,
+} from '../service-connect/service-connect-service.js';
+import type { ServiceDiscoveryInput } from '../service-discovery/service-discovery-schema.js';
+import {
+  prepareServiceDiscovery,
+  toServiceDiscoverySettings,
+  type ServiceDiscoverySettings,
+} from '../service-discovery/service-discovery-service.js';
 
 const DESCRIBE_SERVICES_LIMIT = 10;
 const INACTIVE_STATUS = 'INACTIVE';
@@ -84,6 +112,12 @@ export interface ServiceDetail extends ServiceSummary {
   platformFamily: string | null;
   deploymentConfiguration: DeploymentSettings;
   networkConfiguration: NetworkSettings | null;
+  loadBalancers: ServiceLoadBalancer[];
+  healthCheckGracePeriodSeconds: number | null;
+  /** null while Service Connect is turned off. */
+  serviceConnect: ServiceConnectSettings | null;
+  /** null while the tasks register nowhere. */
+  serviceDiscovery: ServiceDiscoverySettings | null;
   deployments: ServiceDeployment[];
   /** Newest first, as DescribeServices answers them. */
   events: ServiceEvent[];
@@ -105,6 +139,10 @@ export interface CreateServiceInput extends ComputeInput {
   desiredCount: number;
   deployment: DeploymentInput;
   network?: NetworkInput;
+  loadBalancing?: LoadBalancingInput;
+  serviceConnect?: ServiceConnectInput;
+  serviceDiscovery?: ServiceDiscoveryInput;
+  autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
 
@@ -114,6 +152,14 @@ export interface UpdateServiceInput {
   forceNewDeployment?: boolean;
   deployment?: DeploymentInput;
   network?: NetworkInput;
+  /** null takes the service out of its load balancers; left out, they stay as they are. */
+  loadBalancing?: LoadBalancingInput | null;
+  /** null turns Service Connect off; left out, it stays as it is. */
+  serviceConnect?: ServiceConnectInput | null;
+  /** null takes the service out of its registry; left out, it stays as it is. */
+  serviceDiscovery?: ServiceDiscoveryInput | null;
+  /** Changes the grace period of a service that keeps its load balancers. */
+  healthCheckGracePeriodSeconds?: number;
 }
 
 function primaryDeployment(service: Service): SdkDeployment | undefined {
@@ -184,6 +230,10 @@ export function toServiceDetail(service: Service): ServiceDetail {
     platformFamily: service.platformFamily ?? null,
     deploymentConfiguration: toDeploymentSettings(service.deploymentConfiguration),
     networkConfiguration: fromSdkNetwork(service.networkConfiguration),
+    loadBalancers: toServiceLoadBalancers(service.loadBalancers),
+    healthCheckGracePeriodSeconds: service.healthCheckGracePeriodSeconds ?? null,
+    serviceConnect: toServiceConnectSettings(service),
+    serviceDiscovery: toServiceDiscoverySettings(service),
     deployments: (service.deployments ?? []).map(toDeployment).sort(byNewest),
     events: (service.events ?? []).map(toEvent).sort(byNewest),
     createdBy: service.createdBy ?? null,
@@ -226,11 +276,11 @@ export async function listServices(
  * DescribeServices answers a MISSING failure for an unknown name, and a deleted service stays
  * described as INACTIVE for a while; both read as not found.
  */
-export async function getService(
+async function findService(
   context: EcsContext,
   clusterName: string,
   serviceName: string,
-): Promise<ServiceDetail> {
+): Promise<Service | undefined> {
   const response = await context.ecs().send(
     new DescribeServicesCommand({
       cluster: clusterName,
@@ -238,14 +288,30 @@ export async function getService(
       include: ['TAGS'],
     }),
   );
-  const service = response.services?.find((candidate) => candidate.status !== INACTIVE_STATUS);
+  return response.services?.find((candidate) => candidate.status !== INACTIVE_STATUS);
+}
+
+async function describeService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+): Promise<Service> {
+  const service = await findService(context, clusterName, serviceName);
   if (!service) {
     throw notFound(
       'ServiceNotFoundException',
       `The service ${serviceName} does not exist in the cluster ${clusterName}.`,
     );
   }
-  return toServiceDetail(service);
+  return service;
+}
+
+export async function getService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+): Promise<ServiceDetail> {
+  return toServiceDetail(await describeService(context, clusterName, serviceName));
 }
 
 function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentConfiguration {
@@ -259,13 +325,49 @@ function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentCo
   };
 }
 
+const NAME_TAKEN_MESSAGE = 'Creation of service was not idempotent.';
+
+function nameTaken(serviceName: string | undefined): Error {
+  return conflict(
+    'ServiceAlreadyExistsException',
+    `The cluster already has a service named ${serviceName}.`,
+  );
+}
+
+async function sendCreateService(
+  context: EcsContext,
+  input: CreateServiceCommandInput,
+): Promise<void> {
+  try {
+    await context.ecs().send(new CreateServiceCommand(input));
+  } catch (error) {
+    if (error instanceof Error && error.message === NAME_TAKEN_MESSAGE) {
+      throw nameTaken(input.serviceName);
+    }
+    throw explainEmulatorLimit(error);
+  }
+}
+
 export async function createService(
   context: EcsContext,
   clusterName: string,
   input: CreateServiceInput,
 ): Promise<ServiceDetail> {
-  await context.ecs().send(
-    new CreateServiceCommand({
+  // ECS can answer a repeated create with the service that exists, which an undo would then delete
+  if (await findService(context, clusterName, input.serviceName)) {
+    throw nameTaken(input.serviceName);
+  }
+  await withRollback(async (onFailure) => {
+    const loadBalancers = input.loadBalancing
+      ? await prepareLoadBalancing(context, input.loadBalancing, onFailure)
+      : undefined;
+    const serviceConnectConfiguration = input.serviceConnect
+      ? await prepareServiceConnect(context, input.serviceConnect, onFailure)
+      : undefined;
+    const serviceRegistries = input.serviceDiscovery
+      ? await prepareServiceDiscovery(context, input.serviceDiscovery, onFailure)
+      : undefined;
+    await sendCreateService(context, {
       cluster: clusterName,
       serviceName: input.serviceName,
       taskDefinition: input.taskDefinition,
@@ -273,10 +375,51 @@ export async function createService(
       ...toSdkCompute(input),
       deploymentConfiguration: toSdkDeploymentConfiguration(input.deployment),
       networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+      loadBalancers,
+      healthCheckGracePeriodSeconds: input.loadBalancing?.healthCheckGracePeriodSeconds,
+      serviceConnectConfiguration,
+      serviceRegistries,
       tags: toOptionalSdkTags(input.tags),
-    }),
-  );
+    });
+    if (input.autoScaling) {
+      onFailure(() => deleteService(context, clusterName, input.serviceName, true));
+      await setAutoScaling(context, clusterName, input.serviceName, input.autoScaling);
+    }
+  });
   return getService(context, clusterName, input.serviceName);
+}
+
+/** UpdateService replaces the whole list, and an empty one takes the service out of them all. */
+async function loadBalancersUpdate(
+  context: EcsContext,
+  loadBalancing: UpdateServiceInput['loadBalancing'],
+  onFailure: OnFailure,
+): Promise<LoadBalancer[] | undefined> {
+  if (loadBalancing === undefined) return undefined;
+  return loadBalancing ? prepareLoadBalancing(context, loadBalancing, onFailure) : [];
+}
+
+async function serviceConnectUpdate(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+  serviceConnect: UpdateServiceInput['serviceConnect'],
+  onFailure: OnFailure,
+): Promise<ServiceConnectConfiguration | undefined> {
+  if (serviceConnect === undefined) return undefined;
+  if (!serviceConnect) return { enabled: false };
+  const current = currentServiceConnect(await describeService(context, clusterName, serviceName));
+  return prepareServiceConnect(context, serviceConnect, onFailure, current);
+}
+
+/** An empty list takes the service out of its registry. */
+async function serviceRegistriesUpdate(
+  context: EcsContext,
+  serviceDiscovery: UpdateServiceInput['serviceDiscovery'],
+  onFailure: OnFailure,
+): Promise<ServiceRegistry[] | undefined> {
+  if (serviceDiscovery === undefined) return undefined;
+  return serviceDiscovery ? prepareServiceDiscovery(context, serviceDiscovery, onFailure) : [];
 }
 
 export async function updateService(
@@ -285,26 +428,47 @@ export async function updateService(
   serviceName: string,
   input: UpdateServiceInput,
 ): Promise<ServiceDetail> {
-  await context.ecs().send(
-    new UpdateServiceCommand({
-      cluster: clusterName,
-      service: serviceName,
-      desiredCount: input.desiredCount,
-      taskDefinition: input.taskDefinition,
-      forceNewDeployment: input.forceNewDeployment,
-      deploymentConfiguration: input.deployment
-        ? toSdkDeploymentConfiguration(input.deployment)
-        : undefined,
-      networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
-    }),
-  );
+  await withRollback(async (onFailure) => {
+    const loadBalancers = await loadBalancersUpdate(context, input.loadBalancing, onFailure);
+    const serviceConnectConfiguration = await serviceConnectUpdate(
+      context,
+      clusterName,
+      serviceName,
+      input.serviceConnect,
+      onFailure,
+    );
+    const serviceRegistries = await serviceRegistriesUpdate(
+      context,
+      input.serviceDiscovery,
+      onFailure,
+    );
+    await context.ecs().send(
+      new UpdateServiceCommand({
+        cluster: clusterName,
+        service: serviceName,
+        desiredCount: input.desiredCount,
+        taskDefinition: input.taskDefinition,
+        forceNewDeployment: input.forceNewDeployment,
+        deploymentConfiguration: input.deployment
+          ? toSdkDeploymentConfiguration(input.deployment)
+          : undefined,
+        networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
+        loadBalancers,
+        serviceConnectConfiguration,
+        serviceRegistries,
+        healthCheckGracePeriodSeconds:
+          input.loadBalancing?.healthCheckGracePeriodSeconds ?? input.healthCheckGracePeriodSeconds,
+      }),
+    );
+  });
   return getService(context, clusterName, serviceName);
 }
 
 /**
  * Without force the service is scaled to 0 first, as the console does: DeleteService refuses a
  * service whose desired count is above 0. With force ECS deletes it at once. Either way the
- * service drains its tasks and turns INACTIVE a few seconds later.
+ * service drains its tasks and turns INACTIVE a few seconds later. Auto scaling goes first: it
+ * would raise the desired count again, and it outlives the service.
  */
 export async function deleteService(
   context: EcsContext,
@@ -312,6 +476,7 @@ export async function deleteService(
   serviceName: string,
   force: boolean,
 ): Promise<void> {
+  await removeAutoScaling(context, clusterName, serviceName);
   if (!force) {
     await context
       .ecs()

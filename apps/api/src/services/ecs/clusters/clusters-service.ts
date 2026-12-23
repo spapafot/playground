@@ -9,9 +9,13 @@ import {
   type ClusterConfiguration,
   type ClusterField,
   type ClusterSetting,
+  type ExecuteCommandLogConfiguration,
   type ExecuteCommandLogging,
 } from '@aws-sdk/client-ecs';
+import { withRollback } from '../../shared/with-rollback.js';
+import { ensureNamespace } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
+import { explainEmulatorLimit } from '../emulator-limit.js';
 import {
   arnName,
   chunk,
@@ -80,6 +84,8 @@ export interface ClusterDetail extends ClusterSummary {
   drainingServicesCount: number | null;
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** The Cloud Map namespace that services use for Service Connect unless they name another. */
+  defaultNamespace: string | null;
   capacityProviderDetails: CapacityProviderSummary[];
   tags: TagMap;
 }
@@ -89,6 +95,8 @@ export interface ClusterSettingsInput {
   /** null leaves ECS Exec out of the configuration. */
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** null takes the default namespace away; left out, it stays as it is. */
+  defaultNamespace?: string | null;
 }
 
 export interface CreateClusterInput extends ClusterSettingsInput {
@@ -155,6 +163,7 @@ export function toClusterDetail(
     drainingServicesCount: drainingServices(cluster),
     executeCommand: toExecuteCommandSettings(cluster.configuration),
     managedStorage: toManagedStorageSettings(cluster.configuration),
+    defaultNamespace: cluster.serviceConnectDefaults?.namespace ?? null,
     capacityProviderDetails,
     tags: fromSdkTags(cluster.tags),
   };
@@ -210,9 +219,9 @@ async function describeCluster(
   return cluster;
 }
 
-/** Throws the 404 the cluster's pages show when the cluster does not exist. */
-async function assertClusterExists(context: EcsContext, clusterName: string): Promise<void> {
-  await describeCluster(context, clusterName, []);
+/** Events and rules name a cluster by its ARN. Throws the same 404. */
+export async function getClusterArn(context: EcsContext, clusterName: string): Promise<string> {
+  return (await describeCluster(context, clusterName, [])).clusterArn ?? '';
 }
 
 async function describeCapacityProviders(
@@ -244,22 +253,40 @@ function toSdkSettings(input: ClusterSettingsInput): ClusterSetting[] {
   return [{ name: CONTAINER_INSIGHTS_SETTING, value: input.containerInsights }];
 }
 
-function toSdkConfiguration(input: ClusterSettingsInput): ClusterConfiguration | undefined {
+/** The two encryption settings have no field, so an update keeps them with their destination. */
+function toSdkLogConfiguration(
+  { cloudWatchLogGroupName, s3BucketName, s3KeyPrefix }: ExecuteCommandSettings,
+  current: ExecuteCommandLogConfiguration | undefined,
+): ExecuteCommandLogConfiguration {
+  return {
+    cloudWatchLogGroupName: cloudWatchLogGroupName ?? undefined,
+    cloudWatchEncryptionEnabled: cloudWatchLogGroupName
+      ? current?.cloudWatchEncryptionEnabled
+      : undefined,
+    s3BucketName: s3BucketName ?? undefined,
+    s3EncryptionEnabled: s3BucketName ? current?.s3EncryptionEnabled : undefined,
+    s3KeyPrefix: s3KeyPrefix ?? undefined,
+  };
+}
+
+function toSdkConfiguration(
+  input: ClusterSettingsInput,
+  current?: ClusterConfiguration,
+): ClusterConfiguration | undefined {
   const { executeCommand, managedStorage } = input;
   if (!executeCommand && !managedStorage) return undefined;
-  const isOverride = executeCommand?.logging === 'OVERRIDE';
   return {
     executeCommandConfiguration: executeCommand
       ? {
           kmsKeyId: executeCommand.kmsKeyId ?? undefined,
           logging: executeCommand.logging as ExecuteCommandLogging,
-          logConfiguration: isOverride
-            ? {
-                cloudWatchLogGroupName: executeCommand.cloudWatchLogGroupName ?? undefined,
-                s3BucketName: executeCommand.s3BucketName ?? undefined,
-                s3KeyPrefix: executeCommand.s3KeyPrefix ?? undefined,
-              }
-            : undefined,
+          logConfiguration:
+            executeCommand.logging === 'OVERRIDE'
+              ? toSdkLogConfiguration(
+                  executeCommand,
+                  current?.executeCommandConfiguration?.logConfiguration,
+                )
+              : undefined,
         }
       : undefined,
     managedStorageConfiguration: managedStorage
@@ -294,33 +321,48 @@ export async function createCluster(
       `A cluster named ${input.clusterName} already exists.`,
     );
   }
-  await context.ecs().send(
-    new CreateClusterCommand({
+  const { defaultNamespace } = input;
+  await withRollback(async (onFailure) => {
+    if (defaultNamespace) await ensureNamespace(context, defaultNamespace, onFailure);
+    const command = new CreateClusterCommand({
       clusterName: input.clusterName,
       settings: toSdkSettings(input),
       configuration: toSdkConfiguration(input),
       capacityProviders: FARGATE_CAPACITY_PROVIDERS,
       defaultCapacityProviderStrategy: FARGATE_DEFAULT_STRATEGY,
+      serviceConnectDefaults: defaultNamespace ? { namespace: defaultNamespace } : undefined,
       tags: toOptionalSdkTags(input.tags),
-    }),
-  );
+    });
+    try {
+      await context.ecs().send(command);
+    } catch (error) {
+      throw explainEmulatorLimit(error);
+    }
+  });
   return getCluster(context, input.clusterName);
 }
 
-/** Monitoring and encryption; tags have their own route. */
+/** Monitoring, encryption and the default namespace; tags have their own route. */
 export async function updateCluster(
   context: EcsContext,
   clusterName: string,
   input: ClusterSettingsInput,
 ): Promise<ClusterDetail> {
-  await assertClusterExists(context, clusterName);
-  await context.ecs().send(
-    new UpdateClusterCommand({
-      cluster: clusterName,
-      settings: toSdkSettings(input),
-      configuration: toSdkConfiguration(input),
-    }),
-  );
+  const { configuration } = await describeCluster(context, clusterName, ['CONFIGURATIONS']);
+  const { defaultNamespace } = input;
+  await withRollback(async (onFailure) => {
+    if (defaultNamespace) await ensureNamespace(context, defaultNamespace, onFailure);
+    await context.ecs().send(
+      new UpdateClusterCommand({
+        cluster: clusterName,
+        settings: toSdkSettings(input),
+        configuration: toSdkConfiguration(input, configuration),
+        // An empty name takes the default namespace away
+        serviceConnectDefaults:
+          defaultNamespace === undefined ? undefined : { namespace: defaultNamespace ?? '' },
+      }),
+    );
+  });
   return getCluster(context, clusterName);
 }
 

@@ -1,3 +1,8 @@
+import type { AutoScalingInput } from '../auto-scaling/auto-scaling-model';
+import type { LoadBalancingInput } from '../load-balancing/load-balancing-model';
+import type { ServiceConnectInput } from '../service-connect/service-connect-model';
+import type { ServiceDiscoveryInput } from '../service-discovery/service-discovery-model';
+
 /** The API's shapes for clusters, services and tasks (apps/api/src/services/ecs). */
 
 export type TagMap = Record<string, string>;
@@ -46,6 +51,8 @@ export interface ClusterDetail extends ClusterSummary {
   drainingServicesCount: number | null;
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** The Cloud Map namespace that services use for Service Connect unless they name another. */
+  defaultNamespace: string | null;
   capacityProviderDetails: CapacityProviderSummary[];
   tags: TagMap;
 }
@@ -54,6 +61,8 @@ export interface ClusterSettingsInput {
   containerInsights: ContainerInsights;
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** null takes the default namespace away. */
+  defaultNamespace: string | null;
 }
 
 export interface CreateClusterInput extends ClusterSettingsInput {
@@ -118,11 +127,50 @@ export interface DeploymentSettings {
   strategy: string | null;
 }
 
+/** A target group the service registers its tasks in. */
+export interface ServiceLoadBalancer {
+  targetGroupArn: string;
+  targetGroupName: string;
+  containerName: string;
+  containerPort: number | null;
+}
+
+export interface ServiceConnectEndpoint {
+  portName: string;
+  discoveryName: string | null;
+  dnsName: string | null;
+  /** null for an endpoint without a client alias. */
+  port: number | null;
+  /** The endpoint has settings that the form has no field for, such as timeouts. */
+  hasOtherSettings: boolean;
+}
+
+export interface ServiceConnectSettings {
+  /** A name or an ARN, as it was set; null when the service uses the cluster's default. */
+  namespace: string | null;
+  /** Empty for a client-only service. */
+  endpoints: ServiceConnectEndpoint[];
+}
+
+/** The Cloud Map service that the tasks register in. */
+export interface ServiceDiscoverySettings {
+  serviceId: string;
+  /** Set for SRV records, which name a port. */
+  containerName: string | null;
+  containerPort: number | null;
+}
+
 export interface ServiceDetail extends ServiceSummary {
   platformVersion: string | null;
   platformFamily: string | null;
   deploymentConfiguration: DeploymentSettings;
   networkConfiguration: NetworkSettings | null;
+  loadBalancers: ServiceLoadBalancer[];
+  healthCheckGracePeriodSeconds: number | null;
+  /** null while Service Connect is turned off. */
+  serviceConnect: ServiceConnectSettings | null;
+  /** null while the tasks register nowhere. */
+  serviceDiscovery: ServiceDiscoverySettings | null;
   deployments: ServiceDeployment[];
   events: ServiceEvent[];
   createdBy: string | null;
@@ -142,6 +190,10 @@ export interface CreateServiceInput extends ComputeInput {
   desiredCount: number;
   deployment: DeploymentInput;
   network?: NetworkSettings;
+  loadBalancing?: LoadBalancingInput;
+  serviceConnect?: ServiceConnectInput;
+  serviceDiscovery?: ServiceDiscoveryInput;
+  autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
 
@@ -151,6 +203,14 @@ export interface UpdateServiceInput {
   forceNewDeployment?: boolean;
   deployment?: DeploymentInput;
   network?: NetworkSettings;
+  /** null turns load balancing off; left out, the load balancers stay. */
+  loadBalancing?: LoadBalancingInput | null;
+  /** null turns Service Connect off; left out, it stays as it is. */
+  serviceConnect?: ServiceConnectInput | null;
+  /** null takes the service out of its registry; left out, it stays as it is. */
+  serviceDiscovery?: ServiceDiscoveryInput | null;
+  /** For a service that keeps its load balancers. */
+  healthCheckGracePeriodSeconds?: number;
 }
 
 export type DesiredStatusFilter = 'RUNNING' | 'STOPPED' | 'ANY';
@@ -174,6 +234,33 @@ export interface TaskSummary {
   memory: string | null;
 }
 
+/** Where a container's awslogs driver writes: the stream is the prefix and the task ID. */
+export interface ContainerLogConfiguration {
+  logGroupName: string;
+  streamPrefix: string;
+}
+
+export interface ContainerPortMapping {
+  containerPort: number | null;
+  protocol: string;
+  name: string | null;
+  appProtocol: string | null;
+}
+
+export interface ContainerMountPoint {
+  volumeName: string;
+  containerPath: string;
+  readOnly: boolean;
+}
+
+export interface TaskVolume {
+  name: string;
+  type: 'bind' | 'efs' | 'ebs';
+  /** The EBS volume or the EFS file system; null for a bind mount. */
+  resourceId: string | null;
+  status: string | null;
+}
+
 export interface TaskContainer {
   name: string;
   image: string | null;
@@ -183,6 +270,9 @@ export interface TaskContainer {
   exitCode: number | null;
   reason: string | null;
   essential: boolean | null;
+  logConfiguration: ContainerLogConfiguration | null;
+  portMappings: ContainerPortMapping[];
+  mountPoints: ContainerMountPoint[];
 }
 
 export interface TaskNetwork {
@@ -203,6 +293,7 @@ export interface TaskDetail extends TaskSummary {
   stoppedReason: string | null;
   network: TaskNetwork | null;
   containers: TaskContainer[];
+  volumes: TaskVolume[];
   tags: TagMap;
 }
 
@@ -212,12 +303,23 @@ export interface ContainerOverrideInput {
   environment?: { name: string; value: string }[];
 }
 
+/** The EBS volume each task gets for the volume its task definition configures at deployment. */
+export interface LaunchVolumeInput {
+  name: string;
+  sizeInGiB: number;
+  fileSystemType: 'xfs' | 'ext4' | 'ext3';
+  deleteOnTermination: boolean;
+  /** Left out for ecsInfrastructureRole. */
+  infrastructureRoleArn?: string;
+}
+
 export interface RunTaskInput extends ComputeInput {
   taskDefinition: string;
   count: number;
   group?: string;
   network?: NetworkSettings;
   containerOverrides?: ContainerOverrideInput[];
+  volume?: LaunchVolumeInput;
   tags: TagMap;
 }
 
@@ -253,7 +355,21 @@ export interface TaskDefinitionDetail {
   requiresCompatibilities?: string[];
   cpu?: string;
   memory?: string;
-  containerDefinitions?: { name?: string; image?: string; command?: string[] }[];
+  containerDefinitions?: TaskDefinitionContainer[];
+  volumes?: { name?: string; configuredAtLaunch?: boolean }[];
+}
+
+export interface TaskDefinitionContainer {
+  name?: string;
+  image?: string;
+  command?: string[];
+  portMappings?: {
+    containerPort?: number;
+    protocol?: string;
+    name?: string;
+    appProtocol?: string;
+  }[];
+  logConfiguration?: { logDriver?: string; options?: Record<string, string> };
 }
 
 /** A customer managed KMS key, as the KMS area lists it. */

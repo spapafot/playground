@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { clusterApiUrl, clusterDetail, clusterSummary, serviceSummary } from './clusters-test-data';
 
 const CLUSTER_PATH = '/ecs/clusters/dev';
@@ -62,6 +68,40 @@ describe('ClusterPage', () => {
     expect(screen.getByText('web')).toBeInTheDocument();
   });
 
+  it('should show the saved settings on the Configuration tab', async () => {
+    // Arrange
+    mockApi({
+      [clusterApiUrl('dev')]: {
+        body: {
+          cluster: clusterDetail('dev', {
+            executeCommand: {
+              kmsKeyId: 'alias/exec',
+              logging: 'OVERRIDE',
+              cloudWatchLogGroupName: '/ecs/exec',
+              s3BucketName: null,
+              s3KeyPrefix: null,
+            },
+            managedStorage: { kmsKeyId: 'alias/storage', fargateEphemeralStorageKmsKeyId: null },
+            defaultNamespace: 'internal',
+          }),
+        },
+      },
+    });
+
+    // Act
+    renderApp(`${CLUSTER_PATH}?tab=configuration`);
+
+    // Assert
+    expect(await screen.findByText('Cluster configuration')).toBeInTheDocument();
+    const valueOf = (label: string) =>
+      screen.getByText(label).closest('dt')?.nextElementSibling?.textContent;
+    expect(valueOf('Default Service Connect namespace')).toBe('internal');
+    expect(valueOf('Managed storage')).toBe('alias/storage');
+    expect(valueOf('Fargate ephemeral storage')).toBe('AWS owned key');
+    expect(valueOf('Logging')).toBe('Override');
+    expect(screen.getByRole('link', { name: '/ecs/exec' })).toBeInTheDocument();
+  });
+
   it('should save the user tags and keep the aws: tags out of the editor', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -83,6 +123,38 @@ describe('ClusterPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', clusterApiUrl('dev', '/tags'))).toEqual([
       { tags: { team: 'web', env: '' } },
     ]);
+  });
+
+  it('should say a service was deleted from the list, once the list has lost its row', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi(
+      clusterRoutes({
+        [clusterApiUrl('dev', '/services')]: () => ({
+          body: { services: isDeleted ? [] : [serviceSummary('dev', 'api')] },
+        }),
+        [`DELETE ${clusterApiUrl('dev', '/services/api?force=false')}`]: () => {
+          isDeleted = true;
+          return { status: 204 };
+        },
+        // The list drops the row while this query is still on its way
+        '/api/ecs/clusters': lateRoute({ body: { clusters: [clusterSummary('dev')] } }),
+        [clusterApiUrl('dev')]: lateRoute({ body: { cluster: clusterDetail('dev') } }),
+      }),
+    );
+    renderApp(CLUSTER_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select api' }));
+    await user.click(screen.getByRole('button', { name: 'Delete service' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete api?' });
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('Service api has been deleted.')).toBeInTheDocument();
+    expect(screen.getByText('No services')).toBeInTheDocument();
   });
 
   it('should delete the cluster after typing delete and go back to the list', async () => {

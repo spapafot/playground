@@ -8,7 +8,11 @@ import {
   tagMapSchema,
   tagsBodySchema,
 } from '../ecs-common.js';
+import { autoScalingSchema } from '../auto-scaling/auto-scaling-schema.js';
 import type { EcsContext } from '../ecs-context.js';
+import { gracePeriodSchema, loadBalancingSchema } from '../load-balancing/load-balancing-schema.js';
+import { serviceConnectSchema } from '../service-connect/service-connect-schema.js';
+import { serviceDiscoverySchema } from '../service-discovery/service-discovery-schema.js';
 import {
   createService,
   deleteService,
@@ -41,6 +45,10 @@ const createServiceSchema = computeSchema.extend({
   desiredCount: desiredCountSchema,
   deployment: deploymentSchema,
   network: networkInputSchema.optional(),
+  loadBalancing: loadBalancingSchema.optional(),
+  serviceConnect: serviceConnectSchema.optional(),
+  serviceDiscovery: serviceDiscoverySchema.optional(),
+  autoScaling: autoScalingSchema.optional(),
   tags: tagMapSchema.default({}),
 });
 
@@ -50,6 +58,10 @@ const updateServiceSchema = z.object({
   forceNewDeployment: z.boolean().optional(),
   deployment: deploymentSchema.optional(),
   network: networkInputSchema.optional(),
+  loadBalancing: loadBalancingSchema.nullable().optional(),
+  serviceConnect: serviceConnectSchema.nullable().optional(),
+  serviceDiscovery: serviceDiscoverySchema.nullable().optional(),
+  healthCheckGracePeriodSeconds: gracePeriodSchema.optional(),
 });
 
 const deleteQuerySchema = z.object({

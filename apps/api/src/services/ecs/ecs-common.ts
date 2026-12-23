@@ -44,6 +44,10 @@ export const capacityProviderStrategySchema = z
   .min(1);
 
 const MAX_PLATFORM_VERSION_LENGTH = 32;
+const MAX_ROLE_ARN_LENGTH = 2048;
+const MAX_COMMAND_LENGTH = 8192;
+const MAX_ENVIRONMENT_NAME_LENGTH = 255;
+const MAX_ENVIRONMENT_VALUE_LENGTH = 8192;
 
 /** Either a launch type or a capacity provider strategy; neither uses the cluster default. */
 export const computeSchema = z.object({
@@ -62,6 +66,27 @@ export const networkInputSchema = z.object({
 });
 
 export type NetworkInput = z.infer<typeof networkInputSchema>;
+
+export const roleArnSchema = z
+  .string()
+  .max(MAX_ROLE_ARN_LENGTH)
+  .startsWith('arn:', 'Role ARNs start with "arn:"');
+
+/** What a run changes in a container of the task definition. */
+export const containerOverrideSchema = z.object({
+  name: z.string().min(1),
+  command: z.array(z.string().max(MAX_COMMAND_LENGTH)).optional(),
+  environment: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(MAX_ENVIRONMENT_NAME_LENGTH),
+        value: z.string().max(MAX_ENVIRONMENT_VALUE_LENGTH),
+      }),
+    )
+    .optional(),
+});
+
+export type ContainerOverrideInput = z.infer<typeof containerOverrideSchema>;
 export type TagMap = Record<string, string>;
 
 export interface CapacityProviderStrategyItem {
@@ -84,6 +109,14 @@ export function notFound(name: string, message: string): Error {
 /** An error the global handler maps to 409. */
 export function conflict(name: string, message: string): Error {
   return Object.assign(new Error(message), { name, $metadata: { httpStatusCode: 409 } });
+}
+
+/** An error the global handler maps to 400, for a value ECS itself would refuse only later. */
+export function invalidParameter(message: string): Error {
+  return Object.assign(new Error(message), {
+    name: 'InvalidParameterException',
+    $metadata: { httpStatusCode: 400 },
+  });
 }
 
 export function chunk<Item>(items: readonly Item[], size: number): Item[][] {

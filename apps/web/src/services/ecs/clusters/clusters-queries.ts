@@ -9,6 +9,8 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { queryKeys } from '../../../api/queries';
+import { invalidateEc2Areas } from '../../ec2/ec2-query-keys';
+import { LOAD_BALANCING_AREAS } from '../../ec2/load-balancers/load-balancers-queries';
 import { clustersApi, type TaskListFilter } from './clusters-api';
 import { isServiceMoving, isTaskMoving } from './clusters-format';
 import type {
@@ -63,6 +65,8 @@ export const clustersQueryKeys = {
   revisions: (family: string) => ['ecs', 'clusters', 'pickers', 'revisions', family] as const,
   taskDefinition: (family: string, revision: number) =>
     ['ecs', 'clusters', 'pickers', 'task-definition', family, revision] as const,
+  /** Creating a cluster or a service can make a Cloud Map namespace. */
+  namespaces: ['ecs', 'clusters', 'namespaces'] as const,
   kmsKeys: ['ecs', 'clusters', 'pickers', 'kms-keys'] as const,
 };
 
@@ -172,7 +176,13 @@ async function refreshCluster(queryClient: QueryClient, cluster: string): Promis
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: clustersQueryKeys.list, exact: true }),
     queryClient.invalidateQueries({ queryKey: clustersQueryKeys.cluster(cluster) }),
+    queryClient.invalidateQueries({ queryKey: clustersQueryKeys.namespaces }),
   ]);
+}
+
+/** A service can create a load balancer, listener and target group, and changes their targets. */
+async function refreshLoadBalancers(queryClient: QueryClient): Promise<void> {
+  await invalidateEc2Areas(queryClient, LOAD_BALANCING_AREAS);
 }
 
 export function useCreateCluster(): UseMutationResult<ClusterDetail, ApiError, CreateClusterInput> {
@@ -182,6 +192,7 @@ export function useCreateCluster(): UseMutationResult<ClusterDetail, ApiError, C
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: clustersQueryKeys.list, exact: true }),
+        queryClient.invalidateQueries({ queryKey: clustersQueryKeys.namespaces }),
         queryClient.invalidateQueries({ queryKey: queryKeys.services }),
       ]);
     },
@@ -234,7 +245,11 @@ export function useCreateService(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation<ServiceDetail, ApiError, CreateServiceVariables>({
     mutationFn: ({ cluster, input }) => clustersApi.createService(cluster, input),
-    onSuccess: (_service, { cluster }) => refreshCluster(queryClient, cluster),
+    onSuccess: (_service, { cluster, input }) =>
+      Promise.all([
+        refreshCluster(queryClient, cluster),
+        input.loadBalancing ? refreshLoadBalancers(queryClient) : undefined,
+      ]),
   });
 }
 
@@ -245,7 +260,11 @@ export function useUpdateService(
   const queryClient = useQueryClient();
   return useMutation<ServiceDetail, ApiError, UpdateServiceInput>({
     mutationFn: (input) => clustersApi.updateService(cluster, service, input),
-    onSuccess: () => refreshCluster(queryClient, cluster),
+    onSuccess: (_service, input) =>
+      Promise.all([
+        refreshCluster(queryClient, cluster),
+        input.loadBalancing === undefined ? undefined : refreshLoadBalancers(queryClient),
+      ]),
   });
 }
 

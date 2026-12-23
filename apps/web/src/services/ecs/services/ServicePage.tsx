@@ -25,10 +25,14 @@ import {
   formatTaskCounts,
   statusIndicatorType,
 } from '../clusters/clusters-format';
-import { useService, useSetServiceTags } from '../clusters/clusters-queries';
-import type { ServiceDetail } from '../clusters/clusters-types';
+import { useService, useSetServiceTags, useTaskDefinition } from '../clusters/clusters-queries';
+import type { ServiceDetail, TaskDefinitionContainer } from '../clusters/clusters-types';
 import { ResourceTagsTab } from '../clusters/ResourceTagsTab';
 import { ecsPaths, readTab, SERVICE_TAB_IDS, type ServiceTabId } from '../ecs-paths';
+import { WorkloadLogsTab, type LoggingContainer } from '../logs/WorkloadLogsTab';
+import { AutoScalingTab } from '../auto-scaling/AutoScalingTab';
+import { HealthAndMetricsTab } from '../metrics/HealthAndMetricsTab';
+import { ServiceConnectTab } from '../service-connect/ServiceConnectTab';
 import { TasksTable } from '../tasks/TasksTable';
 import { DeleteServiceModal } from './DeleteServiceModal';
 import { ConfigurationTab, DeploymentsTab, EventsTab } from './ServiceTabs';
@@ -96,6 +100,41 @@ function ServiceTagsTab({ cluster, service }: { cluster: string; service: Servic
   );
 }
 
+function toLoggingContainer(container: TaskDefinitionContainer): LoggingContainer {
+  const name = container.name ?? '';
+  const { logDriver, options } = container.logConfiguration ?? {};
+  const logGroupName = options?.['awslogs-group'];
+  const prefix = options?.['awslogs-stream-prefix'];
+  return {
+    name,
+    logConfiguration:
+      logDriver === 'awslogs' && logGroupName && prefix
+        ? { logGroupName, streamPrefix: `${prefix}/${name}/` }
+        : null,
+  };
+}
+
+function ServiceLogsTab({ cluster, service }: { cluster: string; service: ServiceDetail }) {
+  const [family = null, revision = null] = service.taskDefinition?.split(':') ?? [];
+  const taskDefinition = useTaskDefinition(family, revision === null ? null : Number(revision));
+  if (taskDefinition.error) {
+    return (
+      <ResourceErrorAlert
+        error={taskDefinition.error}
+        resourceLabel="task definition"
+        onRetry={() => void taskDefinition.refetch()}
+      />
+    );
+  }
+  if (taskDefinition.isPending) return <LoadingState text="Loading log configuration" />;
+  return (
+    <WorkloadLogsTab
+      workload={{ cluster, serviceName: service.serviceName }}
+      containers={(taskDefinition.data.containerDefinitions ?? []).map(toLoggingContainer)}
+    />
+  );
+}
+
 /** The service page, built without a capture. It polls while the service is deploying. */
 export function ServicePage() {
   const { cluster = '', service: serviceName = '' } = useParams();
@@ -140,6 +179,16 @@ export function ServicePage() {
               content: <TasksTable cluster={cluster} serviceName={serviceName} />,
             },
             {
+              id: 'metrics',
+              label: 'Health and metrics',
+              content: <HealthAndMetricsTab cluster={cluster} service={service} />,
+            },
+            {
+              id: 'logs',
+              label: 'Logs',
+              content: <ServiceLogsTab cluster={cluster} service={service} />,
+            },
+            {
               id: 'deployments',
               label: 'Deployments',
               content: <DeploymentsTab service={service} />,
@@ -148,7 +197,17 @@ export function ServicePage() {
             {
               id: 'configuration',
               label: 'Configuration and networking',
-              content: <ConfigurationTab service={service} />,
+              content: <ConfigurationTab cluster={cluster} service={service} />,
+            },
+            {
+              id: 'autoscaling',
+              label: 'Service auto scaling',
+              content: <AutoScalingTab cluster={cluster} service={service} />,
+            },
+            {
+              id: 'service-connect',
+              label: 'Service Connect',
+              content: <ServiceConnectTab cluster={cluster} service={service} />,
             },
             {
               id: 'tags',

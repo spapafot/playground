@@ -128,7 +128,7 @@ After the container: a normal button "Add container" with a plus icon, and the s
 
 - "Ephemeral storage" with "Info": "The amount of ephemeral storage, in GiB, to allocate for the task. By default, your tasks hosted on AWS Fargate receive a minimum of 20 GiB of ephemeral storage."
   - "Amount": number, placeholder "21", constraint "To specify a custom amount of ephemeral storage, specify a value between 21 GiB up to a maximum of 200 GiB." API `ephemeralStorage.sizeInGiB`.
-- "Volumes" with "Info": "Add one or more data volumes for your task to provide additional storage for the containers in the task. For each data volume, you must add a mount point to specify where to mount the data volume in the container."; button "Add volume" (fields not captured; convention: "Volume name", "Volume type" "Bind mount", and per container "Add mount point" with "Container", "Source volume", "Container path", "Read only").
+- "Volumes" with "Info": "Add one or more data volumes for your task to provide additional storage for the containers in the task. For each data volume, you must add a mount point to specify where to mount the data volume in the container."; button "Add volume" (fields not captured; convention: "Volume name", "Volume type" with "Bind mount" and "Configure at deployment" ("Run task creates an EBS volume for each task."; one per task definition: "Only one volume can be configured at deployment."), and per container "Add mount point" with "Container", "Source volume", "Container path", "Read only").
 - "Volumes from" with "Info": "Mount data volumes from another container."; button "Add volume from".
 
 ### "Monitoring - optional" (expandable container, collapsed)
@@ -181,7 +181,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - Route `/ecs/task-definitions/:family/:revision/create-revision`, title and h1 "Create new revision" with "Info"; breadcrumbs end in "Create new revision".
 - The Create new task definition form, prefilled from that revision; the family field is read-only. "Create" registers the next revision and opens it with the flash "Task definition <family>:<revision> has been successfully created."
-- The new revision keeps the revision's tags and the registrable members the form does not show (for example `pidMode`, or a volume's host path). The side navigation stays open, as on Create new task definition.
+- The new revision keeps the revision's tags and the registrable members the form does not show (for example `pidMode`, or a volume's host path). A volume of another type, such as EFS, shows its type in a disabled select and is kept. The side navigation stays open, as on Create new task definition.
 - `?mode=json`: h1 "Create new revision with JSON", the JSON editor prefilled with the revision's registrable fields.
 - The family page and the list (selected family's newest active revision) link here.
 

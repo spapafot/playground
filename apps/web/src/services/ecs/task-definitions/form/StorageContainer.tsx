@@ -3,19 +3,34 @@ import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Grid, { type GridProps } from '@cloudscape-design/components/grid';
 import Input from '@cloudscape-design/components/input';
-import Select from '@cloudscape-design/components/select';
+import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import {
+  BIND_MOUNT_LABEL,
+  formatVolumeType,
+  LAUNCH_VOLUME_LABEL,
+} from '../task-definitions-format';
 import { errorAt, FormSection, hasErrorUnder, qualified } from './form-section';
 import type {
   FormErrors,
   MountPointDraft,
   TaskDefinitionFormValues,
+  VolumeDraft,
   VolumeFromDraft,
 } from './task-definition-form-model';
 
 const AMOUNT_GRID: GridProps.ElementDefinition[] = [{ colspan: { default: 12, s: 4 } }];
+
+const VOLUME_TYPE_OPTIONS: SelectProps.Option[] = [
+  { value: BIND_MOUNT_LABEL, label: BIND_MOUNT_LABEL },
+  {
+    value: LAUNCH_VOLUME_LABEL,
+    label: LAUNCH_VOLUME_LABEL,
+    description: 'Run task creates an EBS volume for each task.',
+  },
+];
 
 interface StorageContainerProps {
   values: TaskDefinitionFormValues;
@@ -31,10 +46,18 @@ function selected(name: string) {
   return name ? { value: name, label: name } : null;
 }
 
-/** "Storage - optional": ephemeral storage, bind mount volumes and volumes from other containers. */
+/** "Storage - optional": ephemeral storage, volumes and volumes from other containers. */
 export function StorageContainer({ values, errors, onChange }: StorageContainerProps) {
   const containerNames = values.containers.map((container) => container.name.trim());
   const volumeNames = values.volumes.map((volume) => volume.name.trim());
+
+  function changeVolume(index: number, changes: Partial<VolumeDraft>): void {
+    onChange({
+      volumes: values.volumes.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, ...changes } : row,
+      ),
+    });
+  }
 
   function changeMountPoint(index: number, changes: Partial<MountPointDraft>): void {
     onChange({
@@ -103,28 +126,33 @@ export function StorageContainer({ values, errors, onChange }: StorageContainerP
                     <Input
                       value={volume.name}
                       ariaLabel="Volume name"
-                      onChange={({ detail }) =>
-                        onChange({
-                          volumes: values.volumes.map((row, rowIndex) =>
-                            rowIndex === index ? { ...row, name: detail.value } : row,
-                          ),
-                        })
-                      }
+                      onChange={({ detail }) => changeVolume(index, { name: detail.value })}
                     />
                   ),
                   errorText: (_volume, index) => errorAt(errors, `volumes.${index}`),
                 },
                 {
                   label: 'Volume type',
-                  control: () => (
-                    <Select
-                      onChange={() => undefined}
-                      disabled
-                      selectedOption={{ value: 'bind', label: 'Bind mount' }}
-                      options={[{ value: 'bind', label: 'Bind mount' }]}
-                      ariaLabel="Volume type"
-                    />
-                  ),
+                  control: (volume, index) => {
+                    const type = formatVolumeType(volume.base);
+                    return (
+                      <Select
+                        // The other types of a revision (EFS, for example) are kept as they are
+                        disabled={!VOLUME_TYPE_OPTIONS.some(({ value }) => value === type)}
+                        selectedOption={{ value: type, label: type }}
+                        options={VOLUME_TYPE_OPTIONS}
+                        ariaLabel="Volume type"
+                        onChange={({ detail }) =>
+                          changeVolume(index, {
+                            base:
+                              detail.selectedOption.value === LAUNCH_VOLUME_LABEL
+                                ? { configuredAtLaunch: true }
+                                : {},
+                          })
+                        }
+                      />
+                    );
+                  },
                 },
               ]}
               onAddButtonClick={() =>

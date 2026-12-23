@@ -1,3 +1,4 @@
+import { validateNamespace } from '../service-connect/service-connect-model';
 import type {
   ClusterDetail,
   ClusterSettingsInput,
@@ -10,7 +11,7 @@ const CLUSTER_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,255}$/;
 export const CLUSTER_NAME_CONSTRAINT =
   'Cluster name must be 1 to 255 characters. Valid characters are a-z, A-Z, 0-9, hyphens (-), and underscores (_).';
 
-/** The Monitoring and Encryption sections, shared by Create cluster and Update cluster. */
+/** The Service Connect defaults, Monitoring and Encryption sections, shared by Create cluster and Update cluster. */
 export interface ClusterSettingsValues {
   containerInsights: ContainerInsights;
   executeCommandKmsKeyId: string;
@@ -20,6 +21,7 @@ export interface ClusterSettingsValues {
   s3KeyPrefix: string;
   managedStorageKmsKeyId: string;
   fargateEphemeralStorageKmsKeyId: string;
+  defaultNamespace: string;
 }
 
 export const DEFAULT_CLUSTER_SETTINGS: ClusterSettingsValues = {
@@ -32,6 +34,7 @@ export const DEFAULT_CLUSTER_SETTINGS: ClusterSettingsValues = {
   s3KeyPrefix: '',
   managedStorageKmsKeyId: '',
   fargateEphemeralStorageKmsKeyId: '',
+  defaultNamespace: '',
 };
 
 export function validateClusterName(name: string): string | null {
@@ -44,6 +47,13 @@ export function validateExecuteCommandLogging(values: ClusterSettingsValues): st
   if (values.executeCommandLogging !== 'OVERRIDE') return null;
   const hasTarget = values.cloudWatchLogGroupName.trim() || values.s3BucketName.trim();
   return hasTarget ? null : 'Enter a CloudWatch log group, an Amazon S3 bucket, or both.';
+}
+
+/** A default namespace is optional, but a name with a space in it is refused by Cloud Map. */
+export function validateDefaultNamespace(values: ClusterSettingsValues): string | null {
+  return values.defaultNamespace.trim()
+    ? (validateNamespace(values.defaultNamespace) ?? null)
+    : null;
 }
 
 function optional(value: string): string | null {
@@ -71,6 +81,7 @@ export function toClusterSettingsInput(values: ClusterSettingsValues): ClusterSe
       managedStorageKmsKeyId || ephemeralKmsKeyId
         ? { kmsKeyId: managedStorageKmsKeyId, fargateEphemeralStorageKmsKeyId: ephemeralKmsKeyId }
         : null,
+    defaultNamespace: optional(values.defaultNamespace),
   };
 }
 
@@ -87,5 +98,6 @@ export function fromClusterDetail(cluster: ClusterDetail): ClusterSettingsValues
     s3KeyPrefix: executeCommand?.s3KeyPrefix ?? '',
     managedStorageKmsKeyId: cluster.managedStorage?.kmsKeyId ?? '',
     fargateEphemeralStorageKmsKeyId: cluster.managedStorage?.fargateEphemeralStorageKmsKeyId ?? '',
+    defaultNamespace: cluster.defaultNamespace ?? '',
   };
 }

@@ -120,6 +120,7 @@ export interface ContainerDefinition {
 export interface Volume {
   name?: string;
   host?: { sourcePath?: string };
+  configuredAtLaunch?: boolean;
   [member: string]: unknown;
 }
 

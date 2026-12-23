@@ -7,25 +7,56 @@ export const TAB_SEARCH_PARAM = 'tab';
 /** Create service and Run task preselect "<family>:<revision>", or a family's latest revision. */
 export const TASK_DEFINITION_SEARCH_PARAM = 'taskDefinition';
 
-export type ClusterTabId = 'services' | 'tasks' | 'infrastructure' | 'tags';
+export type ClusterTabId =
+  | 'services'
+  | 'tasks'
+  | 'infrastructure'
+  | 'metrics'
+  | 'scheduled-tasks'
+  | 'configuration'
+  | 'event-history'
+  | 'tags';
 export const CLUSTER_TAB_IDS: readonly ClusterTabId[] = [
   'services',
   'tasks',
   'infrastructure',
+  'metrics',
+  'scheduled-tasks',
+  'configuration',
+  'event-history',
   'tags',
 ];
 
-export type ServiceTabId = 'tasks' | 'deployments' | 'events' | 'configuration' | 'tags';
+export type ServiceTabId =
+  | 'tasks'
+  | 'metrics'
+  | 'logs'
+  | 'deployments'
+  | 'events'
+  | 'configuration'
+  | 'autoscaling'
+  | 'service-connect'
+  | 'tags';
 export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'tasks',
+  'metrics',
+  'logs',
   'deployments',
   'events',
   'configuration',
+  'autoscaling',
+  'service-connect',
   'tags',
 ];
 
-export type TaskTabId = 'configuration' | 'tags';
-export const TASK_TAB_IDS: readonly TaskTabId[] = ['configuration', 'tags'];
+export type TaskTabId = 'configuration' | 'logs' | 'networking' | 'volumes' | 'tags';
+export const TASK_TAB_IDS: readonly TaskTabId[] = [
+  'configuration',
+  'logs',
+  'networking',
+  'volumes',
+  'tags',
+];
 
 export type RevisionTabId = 'containers' | 'json' | 'storage' | 'tags';
 export const REVISION_TAB_IDS: readonly RevisionTabId[] = ['containers', 'json', 'storage', 'tags'];
@@ -90,6 +121,11 @@ export const ecsPaths = {
   updateService: (cluster: string, service: string) => `${servicePath(cluster, service)}/update`,
   runTaskPattern: `${CLUSTERS_PATH}/:cluster/run-task`,
   runTask: (cluster: string) => `${clusterPath(cluster)}/run-task`,
+  createScheduledTaskPattern: `${CLUSTERS_PATH}/:cluster/scheduled-tasks/create`,
+  createScheduledTask: (cluster: string) => `${clusterPath(cluster)}/scheduled-tasks/create`,
+  editScheduledTaskPattern: `${CLUSTERS_PATH}/:cluster/scheduled-tasks/:rule/edit`,
+  editScheduledTask: (cluster: string, ruleName: string) =>
+    `${clusterPath(cluster)}/scheduled-tasks/${segment(ruleName)}/edit`,
   taskPattern: `${CLUSTERS_PATH}/:cluster/tasks/:task`,
   /** The task ID, the last segment of the task ARN. */
   task: (cluster: string, taskId: string, tab?: TaskTabId) =>

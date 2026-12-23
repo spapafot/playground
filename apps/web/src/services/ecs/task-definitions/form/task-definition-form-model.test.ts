@@ -160,6 +160,28 @@ describe('task definition form model', () => {
     });
   });
 
+  describe('volumes configured at deployment', () => {
+    it('should accept one of them and refuse a second', () => {
+      // Arrange
+      const launchVolume = { base: { configuredAtLaunch: true } };
+      const values = { ...formWithImage(), volumes: [{ ...launchVolume, name: 'data' }] };
+      const twoVolumes = {
+        ...values,
+        volumes: [...values.volumes, { ...launchVolume, name: 'b' }],
+      };
+
+      // Act
+      const input = toRegisterInput(values, undefined);
+
+      // Assert
+      expect(input).toMatchObject({ volumes: [{ name: 'data', configuredAtLaunch: true }] });
+      expect(validateForm(values, CREATE_DEFAULT_ROLE)).toEqual({});
+      expect(validateForm(twoVolumes, CREATE_DEFAULT_ROLE)).toEqual({
+        'volumes.1': 'Only one volume can be configured at deployment.',
+      });
+    });
+  });
+
   describe('renameFamily', () => {
     it('should move the log groups that still follow the family name', () => {
       const values = formWithImage();

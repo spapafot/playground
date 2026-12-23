@@ -1,5 +1,5 @@
 import { EMPTY_VALUE } from '../../../config';
-import type { RuntimePlatform } from './task-definitions-types';
+import type { RuntimePlatform, Volume } from './task-definitions-types';
 
 const CPU_UNITS_PER_VCPU = 1024;
 const MIB_PER_GB = 1024;
@@ -53,6 +53,20 @@ const COMPATIBILITY_NAMES: Record<string, string> = {
 export function formatCompatibilities(compatibilities: string[] | undefined): string {
   if (!compatibilities || compatibilities.length === 0) return EMPTY_VALUE;
   return compatibilities.map((name) => COMPATIBILITY_NAMES[name] ?? name).join(', ');
+}
+
+export const BIND_MOUNT_LABEL = 'Bind mount';
+export const LAUNCH_VOLUME_LABEL = 'Configure at deployment';
+const OTHER_VOLUME_TYPES: Record<string, string> = {
+  efsVolumeConfiguration: 'EFS',
+  fsxWindowsFileServerVolumeConfiguration: 'FSx for Windows File Server',
+  dockerVolumeConfiguration: 'Docker volume',
+};
+
+export function formatVolumeType(volume: Volume): string {
+  if (volume.configuredAtLaunch) return LAUNCH_VOLUME_LABEL;
+  const member = Object.keys(OTHER_VOLUME_TYPES).find((key) => volume[key] !== undefined);
+  return (member && OTHER_VOLUME_TYPES[member]) ?? BIND_MOUNT_LABEL;
 }
 
 /** The role name at the end of an IAM role ARN; roles can sit under a path. */

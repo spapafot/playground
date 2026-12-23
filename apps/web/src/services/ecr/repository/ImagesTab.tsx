@@ -23,9 +23,8 @@ import { ecrPaths } from '../ecr-paths';
 import { useImages } from '../ecr-queries';
 import type { ImageSummary, RepositorySummary } from '../ecr-types';
 import { PushCommandsModal } from '../PushCommandsModal';
+import { useStartScan } from '../scanning/scanning-queries';
 import { DeleteImagesModal } from './DeleteImagesModal';
-
-type OpenModal = 'push-commands' | 'delete' | null;
 
 function imageName(image: ImageSummary): string {
   return image.tags[0] ?? shortDigest(image.digest);
@@ -108,7 +107,10 @@ function matchesImage(image: ImageSummary, filteringText: string): boolean {
 export function ImagesTab({ repository }: { repository: RepositorySummary }) {
   const { data: images, error, isPending, isFetching, refetch } = useImages(repository.name);
   const navigate = useNavigate();
-  const [openModal, setOpenModal] = useState<OpenModal>(null);
+  const startScan = useStartScan(repository.name);
+  const [isShowingPushCommands, setIsShowingPushCommands] = useState(false);
+  // Held here, not read from the selection: the refreshed list drops the deleted rows
+  const [deletingImages, setDeletingImages] = useState<readonly ImageSummary[]>([]);
 
   const { items, actions, collectionProps, filterProps, filteredItemsCount } = useCollection(
     images ?? [],
@@ -120,7 +122,7 @@ export function ImagesTab({ repository }: { repository: RepositorySummary }) {
             title="No images"
             description="No images to display."
             action={
-              <Button onClick={() => setOpenModal('push-commands')}>View push commands</Button>
+              <Button onClick={() => setIsShowingPushCommands(true)}>View push commands</Button>
             }
           />
         ),
@@ -179,7 +181,7 @@ export function ImagesTab({ repository }: { repository: RepositorySummary }) {
                 />
                 <Button
                   disabled={selectedImages.length === 0}
-                  onClick={() => setOpenModal('delete')}
+                  onClick={() => setDeletingImages(selectedImages)}
                 >
                   Delete
                 </Button>
@@ -199,7 +201,17 @@ export function ImagesTab({ repository }: { repository: RepositorySummary }) {
                 >
                   Details
                 </Button>
-                <Button variant="primary" onClick={() => setOpenModal('push-commands')}>
+                <Button
+                  disabled={!singleImage}
+                  loading={startScan.isPending}
+                  onClick={() =>
+                    singleImage &&
+                    startScan.mutate({ digest: singleImage.digest, label: imageName(singleImage) })
+                  }
+                >
+                  Scan
+                </Button>
+                <Button variant="primary" onClick={() => setIsShowingPushCommands(true)}>
                   View push commands
                 </Button>
               </SpaceBetween>
@@ -217,14 +229,17 @@ export function ImagesTab({ repository }: { repository: RepositorySummary }) {
           />
         }
       />
-      {openModal === 'push-commands' && (
-        <PushCommandsModal repositoryName={repository.name} onDismiss={() => setOpenModal(null)} />
+      {isShowingPushCommands && (
+        <PushCommandsModal
+          repositoryName={repository.name}
+          onDismiss={() => setIsShowingPushCommands(false)}
+        />
       )}
-      {openModal === 'delete' && selectedImages.length > 0 && (
+      {deletingImages.length > 0 && (
         <DeleteImagesModal
           repositoryName={repository.name}
-          images={selectedImages}
-          onDismiss={() => setOpenModal(null)}
+          images={deletingImages}
+          onDismiss={() => setDeletingImages([])}
           onDeleted={() => actions.setSelectedItems([])}
         />
       )}

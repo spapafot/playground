@@ -9,7 +9,11 @@ import {
   PutTargetsCommand,
   RemoveTargetsCommand,
 } from '@aws-sdk/client-eventbridge';
-import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import {
+  AddPermissionCommand,
+  LambdaClient,
+  RemovePermissionCommand,
+} from '@aws-sdk/client-lambda';
 import { SNSClient } from '@aws-sdk/client-sns';
 import {
   GetQueueAttributesCommand,
@@ -336,6 +340,65 @@ describe('EventBridge rule service', () => {
         }),
       ],
     );
+  });
+
+  it('should put the rule and its targets back when a target of an update is refused', async () => {
+    // Arrange
+    const kept = { Id: 'Target1', Arn: FUNCTION_ARN };
+    const changed = { Id: 'Target2', Arn: `${FUNCTION_ARN}-changed`, Input: '{"a":1}' };
+    const dropped = { Id: 'Target3', Arn: `${FUNCTION_ARN}-dropped` };
+    eventBridgeMock.on(DescribeRuleCommand).resolves({
+      Name: 'order-created',
+      Arn: RULE_ARN,
+      Description: 'Before',
+      State: 'ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS',
+      EventPattern: '{"source":["orders"]}',
+      RoleArn: 'arn:aws:iam::000000000000:role/rule',
+    });
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    eventBridgeMock.on(ListTargetsByRuleCommand).resolves({ Targets: [kept, changed, dropped] });
+    eventBridgeMock.on(RemoveTargetsCommand).resolves({ FailedEntryCount: 0 });
+    eventBridgeMock
+      .on(PutTargetsCommand)
+      .resolvesOnce({
+        FailedEntryCount: 1,
+        FailedEntries: [{ TargetId: 'Target4', ErrorMessage: 'refused' }],
+      })
+      .resolves({ FailedEntryCount: 0 });
+
+    // Act
+    const update = updateRule(context, 'orders-bus', 'order-created', {
+      description: 'After',
+      state: 'DISABLED',
+      eventPattern: '{"source":["stock"]}',
+      targets: [
+        { id: 'Target1', arn: FUNCTION_ARN },
+        { id: 'Target2', arn: changed.Arn, input: { type: 'constant', text: '{"a":2}' } },
+        { arn: `${FUNCTION_ARN}-new` },
+      ],
+    });
+
+    // Assert
+    await expect(update).rejects.toMatchObject({ message: 'Target4: refused' });
+    expect(eventBridgeMock.commandCalls(PutRuleCommand).at(-1)?.args[0].input).toMatchObject({
+      Description: 'Before',
+      State: 'ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS',
+      EventPattern: '{"source":["orders"]}',
+      RoleArn: 'arn:aws:iam::000000000000:role/rule',
+    });
+    // The new target can have been stored before another one was refused
+    expect(eventBridgeMock.commandCalls(RemoveTargetsCommand).at(-1)?.args[0].input.Ids).toEqual([
+      'Target4',
+    ]);
+    expect(eventBridgeMock.commandCalls(PutTargetsCommand).at(-1)?.args[0].input.Targets).toEqual([
+      changed,
+      dropped,
+    ]);
+    expect(
+      lambdaMock
+        .commandCalls(RemovePermissionCommand)
+        .map(({ args }) => args[0].input.FunctionName),
+    ).toContain(`${FUNCTION_ARN}-new`);
   });
 
   it('should remove every target before it deletes a rule', async () => {

@@ -11,6 +11,7 @@ import { useId } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { kmsPaths } from '../../kms/kms-paths';
+import { NamespaceField } from '../cloud-map/NamespaceField';
 import type { ClusterSettingsValues } from './cluster-form-model';
 import { useKmsKeyOptions } from './clusters-queries';
 import type { ContainerInsights, ExecuteCommandLogging, KmsKeyOption } from './clusters-types';
@@ -177,6 +178,40 @@ function OverrideLoggingFields({ values, onChange }: SettingsSectionProps) {
         />
       </FormField>
     </SpaceBetween>
+  );
+}
+
+interface ServiceConnectDefaultsSectionProps extends SettingsSectionProps {
+  /** Shown under the namespace after a submit. */
+  namespaceError: string | null;
+}
+
+/** "Service Connect defaults - optional": the namespace a service uses unless it names another. */
+export function ServiceConnectDefaultsSection({
+  values,
+  onChange,
+  namespaceError,
+  defaultExpanded = false,
+}: ServiceConnectDefaultsSectionProps) {
+  return (
+    <ExpandableSection
+      variant="container"
+      defaultExpanded={defaultExpanded}
+      headerText={
+        <>
+          Service Connect defaults - <i>optional</i>
+        </>
+      }
+    >
+      <NamespaceField
+        label="Default namespace"
+        ariaLabel="Default namespace"
+        description="Select or type the namespace name to specify a group of services that make up your application. You can overwrite this value at the service level."
+        value={values.defaultNamespace}
+        errorText={namespaceError ?? undefined}
+        onChange={(defaultNamespace) => onChange({ defaultNamespace })}
+      />
+    </ExpandableSection>
   );
 }
 

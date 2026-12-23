@@ -1,6 +1,6 @@
 # Amazon ECS screen specs
 
-Amazon Elastic Container Service, the core console: clusters, services, tasks, task definitions and account settings. Labels are verbatim from the real console unless marked "(convention)". The area specs hold the screens: `ecs-clusters.md` (clusters, services, tasks) and `ecs-task-definitions.md` (task definitions). Account settings are below. Express Mode, gateways, namespaces and daemon task definitions are out of scope (see "Left out"). `docs/service-coverage/ecs.md` records what is built.
+Amazon Elastic Container Service, the core console: clusters, services, tasks, task definitions and account settings. Labels are verbatim from the real console unless marked "(convention)". The area specs hold the screens: `ecs-clusters.md` (clusters, services, tasks), `ecs-integrations.md` (logs, metrics, load balancing and the other services they use) and `ecs-task-definitions.md` (task definitions). Account settings are below. Express Mode, gateways, namespaces and daemon task definitions are out of scope (see "Left out"). `docs/service-coverage/ecs.md` records what is built.
 
 ## Captures
 
@@ -103,8 +103,15 @@ The console's own paths for reference: `/ecs/v2/create-cluster` and `/ecs/v2/cre
 
 ## Emulator behaviour
 
-Probed on release 1.0.1111 (2026-12-08). The emulator implements 84 of the 88 ECS operations; the 4 stubs are gateway operations (`AssociateGatewayWithCluster`, `DescribeGatewayResources`, `DescribeGatewayRoute`, `ListGatewayRoutes`), all outside the core console.
+Probed on release 1.0.1111 (2026-12-08). Release 1.0.1341 (2026-12-23) has no stubs left: it implements all 88 ECS operations, the gateway operations too.
 
+- **Gateways:**
+  - `CreateGateway` takes HTTPS on port 443 only and turns deletion protection on unless told otherwise.
+  - The first service with a gateway connector in an associated cluster gets a route. ECS then makes a load balancer, an HTTPS listener, a host rule, a target group, a security group and a certificate, and deletes the load balancer and the target group with the route.
+  - The target group stays empty while the task runs, so the gateway never reaches it: the `serviceUrl` answers 404, and the host name of the rule answers 503.
+- **Express Mode:** `CreateExpressGatewayService` stores a record that is `ACTIVE` at once and starts nothing: no task, load balancer, target group, log group or URL. `ListServices` and `DescribeServices` don't know the service, and an empty image is accepted.
+- **Daemons:** daemon task definitions register. `CreateDaemon` refuses Fargate: the capacity provider "must be of MANAGED_INSTANCES type". Without a container instance no daemon task starts.
+- **Monitoring of a task definition:** the AWS Distro for OpenTelemetry sidecar stays `RUNNING`, but its program never starts, so it collects nothing.
 - **Capacity providers:** `FARGATE` and `FARGATE_SPOT` exist and are ACTIVE from the start. A new cluster can take both, with a default strategy.
 - **Clusters:**
   - A second CreateCluster with the same arguments returns the stored cluster; with different arguments it fails with `InvalidParameterException`.
@@ -151,7 +158,7 @@ Probed on release 1.0.1111 (2026-12-08). The emulator implements 84 of the 88 EC
 - **Side nav:**
   - "Search ECS resources" (Ctrl+K) and "Favorites and recents": console-wide search and favourites; Playground has its own top bar search.
   - "Express Mode": the console's guided flow that deploys a container image as a service with defaults (not captured).
-  - "Gateways" ("New"): the gateways list (captured empty: "Gateways (0)", "Last updated", "Delete" and "Create", filter "Find gateways" with an "Any status" select, columns "Gateway name", "Status", "Type", "Created at", empty state "No gateways" with "Create gateway"). Out of scope for now.
+  - "Gateways" ("New"): the gateways list (captured empty: "Gateways (0)", "Last updated", "Delete" and "Create", filter "Find gateways" with an "Any status" select, columns "Gateway name", "Status", "Type", "Created at", empty state "No gateways" with "Create gateway"). The page is out of scope; the forms that need a namespace pick or make one.
   - "Namespaces": AWS Cloud Map namespaces used by Service Connect (captured empty: "Namespaces (0)", "Search namespaces", columns "Namespace", "Namespace ID", "Resource owner", "Created at", "No namespaces" / "No namespaces to display."). Out of scope for now.
   - "Daemon task definitions": task definitions for daemon tasks that run on every container instance (captured empty: "Daemon task definitions (0)", "Deploy", the split buttons "Create new revision" and "Create new daemon task definition" (primary), filter "Filter daemon task definitions" with an "All" status select, columns "Family", "Last revision", "Last revision status", "Registered at", "Delete requested at", "No daemon task definitions"). Out of scope for now.
   - "AWS Resource Explorer", "AWS Batch", "Amazon ECR", "Repositories", "Online learning workshop", "Documentation", "Discover products", "Subscriptions": external links (see the optional ECR link above). "Tell us what you think": feedback.

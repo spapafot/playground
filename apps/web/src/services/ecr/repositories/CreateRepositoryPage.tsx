@@ -1,32 +1,36 @@
-import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
-import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ecrPaths } from '../ecr-paths';
 import { useCreateRepository, useRegistry } from '../ecr-queries';
-import type { EncryptionType } from '../ecr-types';
+import { EncryptionSection } from './EncryptionSection';
 import {
   createDefaultValues,
   filtersToSend,
+  kmsKeyToSend,
   nameConstraintText,
   validateExclusionDraft,
+  validateKmsKey,
   validateRepositoryName,
   type RepositoryFormValues,
 } from './repository-form-model';
+import { ScanOnPushSection } from './ScanOnPushSection';
 import { TagMutabilitySection } from './TagMutabilitySection';
 
 import '../ecr-inline-row.css';
+
+const NAME_TAKEN_CODE = 'RepositoryAlreadyExistsException';
+const KEY_REFUSED_CODE = 'KmsException';
 
 export function CreateRepositoryPage() {
   const navigate = useNavigate();
@@ -37,24 +41,42 @@ export function CreateRepositoryPage() {
   const [values, setValues] = useState<RepositoryFormValues>(createDefaultValues);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const nameError = hasSubmitted ? validateRepositoryName(values.name) : null;
+  const refused = createRepository.error && createRepository.variables;
+  const isNameTaken =
+    createRepository.error?.code === NAME_TAKEN_CODE && refused?.name === values.name;
+  const nameError = isNameTaken
+    ? 'A repository with this name already exists.'
+    : hasSubmitted
+      ? validateRepositoryName(values.name)
+      : null;
   const filterError = hasSubmitted ? validateExclusionDraft(values) : null;
+  const refusedKeyError =
+    createRepository.error?.code === KEY_REFUSED_CODE && refused?.kmsKey === kmsKeyToSend(values)
+      ? createRepository.error.message
+      : null;
+  const keyError = hasSubmitted ? (validateKmsKey(values) ?? refusedKeyError) : null;
 
   function change(changes: Partial<RepositoryFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
-    if (validateRepositoryName(values.name) !== null || validateExclusionDraft(values) !== null) {
-      return;
-    }
+    const errors = [
+      validateRepositoryName(values.name),
+      validateExclusionDraft(values),
+      validateKmsKey(values),
+    ];
+    if (errors.some((error) => error !== null)) return;
     const input = {
       name: values.name,
       tagMutability: values.tagMutability,
       exclusionFilters: filtersToSend(values),
       encryptionType: values.encryptionType,
+      kmsKey: kmsKeyToSend(values),
+      scanOnPush: values.scanOnPush,
     };
     createRepository.mutate(input, {
       onSuccess: (repository) => {
@@ -64,7 +86,11 @@ export function CreateRepositoryPage() {
         });
         navigate(ecrPaths.repository(repository.name));
       },
-      onError: (error) => reportError(error, 'Failed to create repository'),
+      onError: (error) => {
+        if (error.code === NAME_TAKEN_CODE || error.code === KEY_REFUSED_CODE) {
+          focusInvalidField(form);
+        } else reportError(error, 'Failed to create repository');
+      },
     });
   }
 
@@ -104,50 +130,11 @@ export function CreateRepositoryPage() {
             </FormField>
           </Container>
           <TagMutabilitySection values={values} submitError={filterError} onChange={change} />
-          <Container
-            header={
-              <Header variant="h2" info={<InfoLink topic="Encryption" />}>
-                Encryption settings
-              </Header>
-            }
-          >
-            <SpaceBetween size="l">
-              <Alert type="warning">
-                The encryption settings for a repository can&apos;t be changed once the repository
-                is created.
-              </Alert>
-              <FormField
-                label="Encryption configuration"
-                description="By default, repositories use the industry standard Advanced Encryption Standard (AES) encryption. You can optionally choose to use a key stored in the AWS Key Management Service (KMS) to encrypt the images in your repository."
-              >
-                <RadioGroup
-                  value={values.encryptionType}
-                  onChange={({ detail }) =>
-                    change({ encryptionType: detail.value as EncryptionType })
-                  }
-                  items={[
-                    {
-                      value: 'AES256',
-                      label: 'AES-256',
-                      description:
-                        'Industry standard Advanced Encryption Standard (AES) encryption',
-                    },
-                    {
-                      value: 'KMS',
-                      label: 'AWS KMS',
-                      description: 'AWS Key Management Service (KMS)',
-                    },
-                  ]}
-                />
-              </FormField>
-              {values.encryptionType === 'KMS' && (
-                <Box variant="small" color="text-body-secondary">
-                  Playground encrypts with the AWS managed key. Choosing a customer managed key is
-                  not available.
-                </Box>
-              )}
-            </SpaceBetween>
-          </Container>
+          <EncryptionSection values={values} keyError={keyError} onChange={change} />
+          <ScanOnPushSection
+            scanOnPush={values.scanOnPush}
+            onChange={(scanOnPush) => change({ scanOnPush })}
+          />
         </SpaceBetween>
       </Form>
     </form>

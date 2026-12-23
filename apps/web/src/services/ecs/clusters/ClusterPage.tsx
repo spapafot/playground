@@ -18,8 +18,12 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { CLUSTER_TAB_IDS, ecsPaths, readTab, type ClusterTabId } from '../ecs-paths';
+import { EventHistoryTab } from '../event-history/EventHistoryTab';
+import { ClusterMetricsTab } from '../metrics/ClusterMetricsTab';
+import { ScheduledTasksTab } from '../scheduled-tasks/ScheduledTasksTab';
 import { ServicesTable } from '../services/ServicesTable';
 import { TasksTable } from '../tasks/TasksTable';
+import { ClusterConfigurationTab } from './ClusterConfigurationTab';
 import { formatContainerInsights, formatEcsStatus, statusIndicatorType } from './clusters-format';
 import { useCluster, useSetClusterTags } from './clusters-queries';
 import type { ClusterDetail } from './clusters-types';
@@ -154,6 +158,22 @@ export function ClusterPage() {
               id: 'infrastructure',
               label: 'Infrastructure',
               content: <InfrastructureTab cluster={cluster} />,
+            },
+            { id: 'metrics', label: 'Metrics', content: <ClusterMetricsTab cluster={cluster} /> },
+            {
+              id: 'scheduled-tasks',
+              label: 'Scheduled tasks',
+              content: <ScheduledTasksTab cluster={clusterName} />,
+            },
+            {
+              id: 'configuration',
+              label: 'Configuration',
+              content: <ClusterConfigurationTab cluster={cluster} />,
+            },
+            {
+              id: 'event-history',
+              label: 'Event history',
+              content: <EventHistoryTab cluster={clusterName} />,
             },
             { id: 'tags', label: 'Tags', content: <ClusterTagsTab cluster={cluster} /> },
           ]}

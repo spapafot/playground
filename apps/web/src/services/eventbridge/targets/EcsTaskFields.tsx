@@ -4,12 +4,25 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import type { EcsTask, EcsTaskDraft, EcsTaskErrors } from './ecs-task-model';
+import {
+  LAUNCH_TYPE_LABELS,
+  type EcsTask,
+  type EcsTaskDraft,
+  type EcsTaskErrors,
+} from './ecs-task-model';
 
-const LAUNCH_TYPE_OPTIONS: Array<{ value: EcsTask['launchType']; label: string }> = [
-  { value: 'FARGATE', label: 'Fargate' },
-  { value: 'EC2', label: 'EC2' },
+/** A Select value is a string, so a missing launch type is the empty one. */
+const NO_LAUNCH_TYPE = '';
+const LAUNCH_TYPE_OPTIONS = [
+  { value: 'FARGATE', label: LAUNCH_TYPE_LABELS.FARGATE },
+  { value: 'EC2', label: LAUNCH_TYPE_LABELS.EC2 },
+  {
+    value: NO_LAUNCH_TYPE,
+    label: 'Not set',
+    description: 'The capacity provider strategy of the target or of its cluster applies.',
+  },
 ];
+const EXTERNAL_OPTION = { value: 'EXTERNAL', label: LAUNCH_TYPE_LABELS.EXTERNAL };
 const TASK_DEFINITION_PLACEHOLDER = 'arn:aws:ecs:us-east-1:000000000000:task-definition/my-task:1';
 
 interface EcsTaskFieldsProps {
@@ -20,6 +33,11 @@ interface EcsTaskFieldsProps {
 
 /** What to run on the cluster that is the target of a rule or a schedule. */
 export function EcsTaskFields({ value, errors, onChange }: EcsTaskFieldsProps) {
+  // Only a target that has it already shows the launch type of on-premises instances
+  const launchTypeOptions =
+    value.launchType === 'EXTERNAL'
+      ? [...LAUNCH_TYPE_OPTIONS, EXTERNAL_OPTION]
+      : LAUNCH_TYPE_OPTIONS;
   return (
     <SpaceBetween size="l">
       <FormField
@@ -44,13 +62,15 @@ export function EcsTaskFields({ value, errors, onChange }: EcsTaskFieldsProps) {
       <FormField label="Launch type">
         <Select
           selectedOption={
-            LAUNCH_TYPE_OPTIONS.find((option) => option.value === value.launchType) ?? null
+            launchTypeOptions.find(
+              (option) => option.value === (value.launchType ?? NO_LAUNCH_TYPE),
+            ) ?? null
           }
-          options={LAUNCH_TYPE_OPTIONS}
+          options={launchTypeOptions}
           onChange={({ detail }) =>
             onChange({
               ...value,
-              launchType: detail.selectedOption.value as EcsTask['launchType'],
+              launchType: (detail.selectedOption.value || null) as EcsTask['launchType'],
             })
           }
         />

@@ -25,7 +25,9 @@ import { formatRevisionName } from './task-definitions-format';
 import { useRevisions, type RevisionReference } from './task-definitions-queries';
 import type { FamilyStatusFilter, TaskDefinitionRevision } from './task-definitions-types';
 
-type OpenModal = 'deregister' | 'delete' | null;
+type ModalKind = 'deregister' | 'delete';
+// The dialogs hold the chosen revisions: the refreshed list changes or drops their rows
+type OpenModal = { kind: ModalKind; revisions: RevisionReference[] } | null;
 
 const STATUS_OPTIONS: { value: FamilyStatusFilter; label: string }[] = [
   { value: 'ACTIVE', label: 'Active' },
@@ -164,7 +166,9 @@ export function FamilyPage() {
                         disabledReason: 'Deregister the revision before you delete it.',
                       },
                     ]}
-                    onItemClick={({ detail }) => setOpenModal(detail.id as OpenModal)}
+                    onItemClick={({ detail }) =>
+                      setOpenModal({ kind: detail.id as ModalKind, revisions: references })
+                    }
                   >
                     Actions
                   </ButtonDropdown>
@@ -198,16 +202,16 @@ export function FamilyPage() {
             />
           }
         />
-        {openModal === 'deregister' && (
+        {openModal?.kind === 'deregister' && (
           <DeregisterModal
-            revisions={references}
+            revisions={openModal.revisions}
             onDismiss={() => setOpenModal(null)}
             onDone={() => actions.setSelectedItems([])}
           />
         )}
-        {openModal === 'delete' && (
+        {openModal?.kind === 'delete' && (
           <DeleteRevisionsModal
-            revisions={references}
+            revisions={openModal.revisions}
             onDismiss={() => setOpenModal(null)}
             onDone={() => actions.setSelectedItems([])}
           />

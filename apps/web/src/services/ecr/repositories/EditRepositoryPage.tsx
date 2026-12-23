@@ -13,7 +13,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatEncryptionType } from '../ecr-format';
 import { ecrPaths } from '../ecr-paths';
-import { useRepository, useUpdateTagMutability } from '../ecr-queries';
+import { useRepository, useUpdateRepository } from '../ecr-queries';
 import type { RepositorySummary } from '../ecr-types';
 import { RepositoryNotFound } from '../repository/RepositoryNotFound';
 import {
@@ -21,18 +21,20 @@ import {
   validateExclusionDraft,
   type TagMutabilityValues,
 } from './repository-form-model';
+import { ScanOnPushSection } from './ScanOnPushSection';
 import { TagMutabilitySection } from './TagMutabilitySection';
 
 function EditRepositoryForm({ repository }: { repository: RepositorySummary }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const updateTagMutability = useUpdateTagMutability(repository.name);
+  const updateRepository = useUpdateRepository(repository.name);
   const [values, setValues] = useState<TagMutabilityValues>(() => ({
     tagMutability: repository.tagMutability,
     exclusionFilters: repository.tagMutabilityExclusions,
     exclusionDraft: '',
   }));
+  const [scanOnPush, setScanOnPush] = useState(repository.scanOnPush);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const filterError = hasSubmitted ? validateExclusionDraft(values) : null;
   const repositoryPage = ecrPaths.repository(repository.name, 'summary');
@@ -41,10 +43,11 @@ function EditRepositoryForm({ repository }: { repository: RepositorySummary }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (validateExclusionDraft(values) !== null) return;
-    updateTagMutability.mutate(
+    updateRepository.mutate(
       {
         tagMutability: values.tagMutability,
         exclusionFilters: filtersToSend(values),
+        scanOnPush,
       },
       {
         onSuccess: () => {
@@ -66,7 +69,7 @@ function EditRepositoryForm({ repository }: { repository: RepositorySummary }) {
         actions={
           <FormActions
             submitLabel="Save"
-            isSubmitting={updateTagMutability.isPending}
+            isSubmitting={updateRepository.isPending}
             onCancel={() => navigate(repositoryPage)}
           />
         }
@@ -105,6 +108,7 @@ function EditRepositoryForm({ repository }: { repository: RepositorySummary }) {
               ]}
             />
           </Container>
+          <ScanOnPushSection scanOnPush={scanOnPush} onChange={setScanOnPush} />
         </SpaceBetween>
       </Form>
     </form>

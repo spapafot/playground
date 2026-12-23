@@ -17,12 +17,38 @@ export interface EnvironmentDraft {
 export interface ContainerOverrideDraft {
   name: string;
   command: string;
+  /**
+   * The saved command. It is sent again while the text is unchanged, because a part that holds a
+   * comma would be split when the text is read back.
+   */
+  savedCommand?: string[];
   environment: EnvironmentDraft[];
 }
 
-/** One draft per container of the task definition, empty until the user overrides something. */
-export function toOverrideDrafts(containerNames: readonly string[]): ContainerOverrideDraft[] {
-  return containerNames.map((name) => ({ name, command: '', environment: [] }));
+function formatCommand(command: readonly string[]): string {
+  return command.join(',');
+}
+
+/** One draft per container of the task definition, with what is overridden already. */
+export function toOverrideDrafts(
+  containerNames: readonly string[],
+  saved: readonly ContainerOverrideInput[] = [],
+): ContainerOverrideDraft[] {
+  return containerNames.map((name) => {
+    const override = saved.find((candidate) => candidate.name === name);
+    return {
+      name,
+      command: formatCommand(override?.command ?? []),
+      savedCommand: override?.command,
+      environment: override?.environment ?? [],
+    };
+  });
+}
+
+function toCommand({ command, savedCommand }: ContainerOverrideDraft): string[] {
+  return savedCommand && command === formatCommand(savedCommand)
+    ? savedCommand
+    : parseCommand(command);
 }
 
 /** The console takes the command as comma-separated strings: "sh,-c,echo hello". */
@@ -49,7 +75,7 @@ export function toContainerOverrides(
   return drafts
     .map((draft) => ({
       name: draft.name,
-      command: parseCommand(draft.command),
+      command: toCommand(draft),
       environment: draft.environment.map((variable) => ({
         name: variable.name.trim(),
         value: variable.value,

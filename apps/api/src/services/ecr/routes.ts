@@ -4,50 +4,47 @@ import { validate } from '../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import { spoolToTemporaryFile } from '../shared/temporary-file.js';
 import type { EcrService } from './ecr-service.js';
+import { loadedPolicySchema, policyTextSchema } from './policy-text.js';
+import {
+  MAX_KMS_KEY_LENGTH,
+  MAX_REPOSITORY_POLICY_LENGTH,
+  tagMutabilityFields,
+} from './repository-schema.js';
 
 const MIN_REPOSITORY_NAME_LENGTH = 2;
 const MAX_REPOSITORY_NAME_LENGTH = 256;
 // AWS's pattern: lowercase path components separated by "/", each joined by ".", "_", "__" or "-"
 const REPOSITORY_NAME_PATTERN =
   /^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$/;
-const MAX_EXCLUSION_FILTERS = 5;
-const MAX_EXCLUSION_FILTER_LENGTH = 128;
-const MAX_FILTER_WILDCARDS = 2;
-const EXCLUSION_FILTER_PATTERN = /^[A-Za-z0-9._*-]+$/;
 const IMAGE_TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const MAX_IMAGES_PER_DELETE = 100;
-const MAX_POLICY_LENGTH = 10240;
 const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
 // Not a CORS-safelisted type, so a web page on another origin cannot send it without a preflight,
 // which the API never answers: only curl and Playground's own pages can import
 const ARCHIVE_CONTENT_TYPES = new Set(['application/x-tar', 'application/octet-stream']);
 
-const exclusionFilter = z
-  .string()
-  .min(1)
-  .max(MAX_EXCLUSION_FILTER_LENGTH)
-  .regex(EXCLUSION_FILTER_PATTERN, 'Filters use letters, numbers and ._*-')
-  .refine((filter) => (filter.match(/\*/g) ?? []).length <= MAX_FILTER_WILDCARDS, {
-    message: `A filter has at most ${MAX_FILTER_WILDCARDS} wildcards`,
+const createRepositorySchema = z
+  .object({
+    name: z
+      .string()
+      .min(MIN_REPOSITORY_NAME_LENGTH)
+      .max(MAX_REPOSITORY_NAME_LENGTH)
+      .regex(REPOSITORY_NAME_PATTERN, 'Use lowercase letters, numbers, and ._-/ between them'),
+    ...tagMutabilityFields,
+    encryptionType: z.enum(['AES256', 'KMS']).default('AES256'),
+    kmsKey: z.string().min(1).max(MAX_KMS_KEY_LENGTH).optional(),
+    scanOnPush: z.boolean().default(false),
+  })
+  .refine((input) => input.kmsKey === undefined || input.encryptionType === 'KMS', {
+    path: ['kmsKey'],
+    message: 'A key needs the encryption type KMS',
   });
 
-const tagMutabilityFields = {
-  tagMutability: z.enum(['MUTABLE', 'IMMUTABLE']),
-  exclusionFilters: z.array(exclusionFilter).max(MAX_EXCLUSION_FILTERS).default([]),
-};
-
-const createRepositorySchema = z.object({
-  name: z
-    .string()
-    .min(MIN_REPOSITORY_NAME_LENGTH)
-    .max(MAX_REPOSITORY_NAME_LENGTH)
-    .regex(REPOSITORY_NAME_PATTERN, 'Use lowercase letters, numbers, and ._-/ between them'),
+const updateRepositorySchema = z.object({
   ...tagMutabilityFields,
-  encryptionType: z.enum(['AES256', 'KMS']).default('AES256'),
+  scanOnPush: z.boolean().optional(),
 });
-
-const updateRepositorySchema = z.object(tagMutabilityFields);
 
 const deleteImagesSchema = z.object({
   digests: z
@@ -61,23 +58,12 @@ const importQuerySchema = z.object({
 });
 
 const policySchema = z.object({
-  policy: z
-    .string()
-    .min(1)
-    .max(MAX_POLICY_LENGTH)
-    .refine(isJsonObject, { message: 'The policy must be a JSON object' }),
+  policy: policyTextSchema(MAX_REPOSITORY_POLICY_LENGTH),
+  loaded: loadedPolicySchema,
 });
+const policyDeletionSchema = z.object({ loaded: loadedPolicySchema });
 
 const tagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
-
-function isJsonObject(text: string): boolean {
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-  } catch {
-    return false;
-  }
-}
 
 function mediaTypeOf(contentType: string | undefined): string {
   return (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
@@ -97,7 +83,7 @@ export function createEcrRoutes(service: EcrService) {
       context.json({ repository: await service.getRepository(context.req.param('name')) }),
     )
     .patch('/repositories/:name', validate('json', updateRepositorySchema), async (context) => {
-      await service.updateTagMutability(context.req.param('name'), context.req.valid('json'));
+      await service.updateRepository(context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .delete('/repositories/:name', async (context) => {
@@ -166,13 +152,18 @@ export function createEcrRoutes(service: EcrService) {
       context.json({ policy: await service.getPolicy(context.req.param('name')) }),
     )
     .put('/repositories/:name/policy', validate('json', policySchema), async (context) => {
-      await service.setPolicy(context.req.param('name'), context.req.valid('json').policy);
+      const { policy, loaded } = context.req.valid('json');
+      await service.setPolicy(context.req.param('name'), policy, loaded);
       return context.body(null, 204);
     })
-    .delete('/repositories/:name/policy', async (context) => {
-      await service.deletePolicy(context.req.param('name'));
-      return context.body(null, 204);
-    })
+    .delete(
+      '/repositories/:name/policy',
+      validate('json', policyDeletionSchema),
+      async (context) => {
+        await service.deletePolicy(context.req.param('name'), context.req.valid('json').loaded);
+        return context.body(null, 204);
+      },
+    )
     .get('/repositories/:name/tags', async (context) =>
       context.json({ tags: await service.getTags(context.req.param('name')) }),
     )

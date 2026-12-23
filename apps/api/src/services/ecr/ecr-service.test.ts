@@ -4,13 +4,18 @@ import {
   BatchGetImageCommand,
   CreateRepositoryCommand,
   DeleteRepositoryCommand,
+  DeleteRepositoryPolicyCommand,
   DescribeImagesCommand,
   DescribeRepositoriesCommand,
   ECRClient,
   GetRepositoryPolicyCommand,
+  InvalidParameterException,
+  KmsException,
   ListTagsForResourceCommand,
+  PutImageScanningConfigurationCommand,
   PutImageTagMutabilityCommand,
   RepositoryPolicyNotFoundException,
+  SetRepositoryPolicyCommand,
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-ecr';
@@ -50,6 +55,53 @@ beforeEach(() => {
   cloudWatchMock.reset();
 });
 
+describe('the message of a refused request', () => {
+  it('should name only the cause when ECR can not use the KMS key', async () => {
+    // Arrange
+    ecrMock.on(CreateRepositoryCommand).rejects(
+      new KmsException({
+        message:
+          "The Amazon ECR action failed due to a KMS exception: Key 'arn:key' does not exist (Service: AWSKMS; Status Code: 400; Error Code: NotFoundException; Request ID: 1; Proxy: null)",
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const creation = service.createRepository({
+      name: 'team/app',
+      tagMutability: 'MUTABLE',
+      exclusionFilters: [],
+      encryptionType: 'KMS',
+      kmsKey: 'arn:key',
+      scanOnPush: false,
+    });
+
+    // Assert
+    await expect(creation).rejects.toMatchObject({
+      name: 'KmsException',
+      message: "Key 'arn:key' does not exist",
+      $metadata: { httpStatusCode: 400 },
+    });
+  });
+
+  it('should name only the cause when ECR refuses a repository policy', async () => {
+    // Arrange
+    ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{}' });
+    ecrMock.on(SetRepositoryPolicyCommand).rejects(
+      new InvalidParameterException({
+        message:
+          "Invalid parameter at 'PolicyText' failed to satisfy constraint: 'Invalid repository policy provided'",
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act and assert
+    await expect(service.setPolicy('team/app', '{}', '{}')).rejects.toThrow(
+      /^Invalid repository policy provided$/,
+    );
+  });
+});
+
 describe('toRepositorySummary', () => {
   it('should give the URI on the emulator registry host and keep the reported one', () => {
     // Act
@@ -66,6 +118,7 @@ describe('toRepositorySummary', () => {
       tagMutabilityExclusions: ['latest'],
       encryptionType: 'AES256',
       kmsKey: null,
+      scanOnPush: false,
     });
   });
 
@@ -146,6 +199,8 @@ describe('createEcrService', () => {
       tagMutability: 'IMMUTABLE',
       exclusionFilters: ['latest'],
       encryptionType: 'KMS',
+      kmsKey: 'alias/images',
+      scanOnPush: true,
     });
 
     // Assert
@@ -153,7 +208,8 @@ describe('createEcrService', () => {
       repositoryName: 'team/app',
       imageTagMutability: 'IMMUTABLE_WITH_EXCLUSION',
       imageTagMutabilityExclusionFilters: [{ filterType: 'WILDCARD', filter: 'latest' }],
-      encryptionConfiguration: { encryptionType: 'KMS' },
+      encryptionConfiguration: { encryptionType: 'KMS', kmsKey: 'alias/images' },
+      imageScanningConfiguration: { scanOnPush: true },
     });
     expect(repository.uri).toBe('127.0.0.1:9297/team/app');
   });
@@ -163,13 +219,30 @@ describe('createEcrService', () => {
     ecrMock.on(PutImageTagMutabilityCommand).resolves({});
 
     // Act
-    await service.updateTagMutability('web', { tagMutability: 'IMMUTABLE', exclusionFilters: [] });
+    await service.updateRepository('web', { tagMutability: 'IMMUTABLE', exclusionFilters: [] });
 
     // Assert
     expect(ecrMock.commandCalls(PutImageTagMutabilityCommand)[0]?.args[0].input).toEqual({
       repositoryName: 'web',
       imageTagMutability: 'IMMUTABLE',
     });
+  });
+
+  it('should change scan on push only when it is given', async () => {
+    // Arrange
+    ecrMock.on(PutImageTagMutabilityCommand).resolves({});
+    ecrMock.on(PutImageScanningConfigurationCommand).resolves({});
+    const input = { tagMutability: 'MUTABLE' as const, exclusionFilters: [] };
+
+    // Act
+    await service.updateRepository('web', input);
+    await service.updateRepository('web', { ...input, scanOnPush: false });
+
+    // Assert
+    const calls = ecrMock.commandCalls(PutImageScanningConfigurationCommand);
+    expect(calls.map((call) => call.args[0].input)).toEqual([
+      { repositoryName: 'web', imageScanningConfiguration: { scanOnPush: false } },
+    ]);
   });
 
   it('should delete a repository together with its images', async () => {
@@ -276,6 +349,39 @@ describe('createEcrService', () => {
 
     // Assert
     expect(policy).toBeNull();
+  });
+
+  it('should write and delete nothing when the policy changed since the page loaded it', async () => {
+    // Arrange
+    ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{"Statement":[]}' });
+    const refusal = {
+      name: 'ChangedSinceLoadedException',
+      message: 'The repository policy changed since you opened this page.',
+      $metadata: { httpStatusCode: 409 },
+    };
+
+    // Act and assert
+    await expect(service.setPolicy('web', '{}', '{}')).rejects.toMatchObject(refusal);
+    await expect(service.setPolicy('web', '{}', null)).rejects.toMatchObject(refusal);
+    await expect(service.deletePolicy('web', '{}')).rejects.toMatchObject(refusal);
+    expect(ecrMock.commandCalls(SetRepositoryPolicyCommand)).toHaveLength(0);
+    expect(ecrMock.commandCalls(DeleteRepositoryPolicyCommand)).toHaveLength(0);
+  });
+
+  it('should save and delete a policy that only has another formatting', async () => {
+    // Arrange
+    ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{ "Statement" : [ ] }' });
+
+    // Act
+    await service.setPolicy('web', '{}', '{"Statement":[]}');
+    await service.deletePolicy('web', '{"Statement":[]}');
+
+    // Assert
+    expect(ecrMock.commandCalls(SetRepositoryPolicyCommand)[0]?.args[0].input).toEqual({
+      repositoryName: 'web',
+      policyText: '{}',
+    });
+    expect(ecrMock.commandCalls(DeleteRepositoryPolicyCommand)).toHaveLength(1);
   });
 
   it('should remove dropped tags and write changed ones', async () => {

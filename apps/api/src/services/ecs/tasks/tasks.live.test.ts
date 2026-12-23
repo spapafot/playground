@@ -306,6 +306,61 @@ describeLive('ECS tasks against the emulator', () => {
     });
   });
 
+  it(
+    'should give a task the EBS volume its definition configures at deployment',
+    async () => {
+      // Arrange
+      const { taskDefinition } = await getEcs().send(
+        new RegisterTaskDefinitionCommand({
+          family,
+          requiresCompatibilities: ['FARGATE'],
+          networkMode: 'awsvpc',
+          cpu: '256',
+          memory: '512',
+          volumes: [{ name: 'data', configuredAtLaunch: true }],
+          containerDefinitions: [
+            {
+              name: 'web',
+              image: NGINX_IMAGE,
+              mountPoints: [{ sourceVolume: 'data', containerPath: '/data' }],
+            },
+          ],
+        }),
+      );
+      const revision = taskDefinition?.revision ?? 0;
+      registeredRevisions.push(revision);
+
+      // Act
+      const result = await runTasks({
+        taskDefinition: `${family}:${revision}`,
+        volume: {
+          name: 'data',
+          sizeInGiB: 12,
+          fileSystemType: 'xfs',
+          deleteOnTermination: true,
+        },
+      });
+      const taskId = result.tasks[0]?.taskId ?? '';
+      const running = await waitForStatus(taskId, 'RUNNING');
+      const volume = running.volumes[0];
+      const volumePath = `/api/ec2/volumes/${volume?.resourceId}`;
+      const created = await readJson<{ volume: { sizeGiB: number; volumeType: string } }>(
+        volumePath,
+      );
+      await send(`${tasksPath}/stop`, 'POST', { taskIds: [taskId] });
+      const statusAfterStop = await waitFor(
+        async () => (await send(volumePath)).status,
+        (status) => status === HTTP_NOT_FOUND,
+      );
+
+      // Assert
+      expect(volume).toMatchObject({ name: 'data', type: 'ebs', status: 'ATTACHED' });
+      expect(created.volume).toMatchObject({ sizeGiB: 12, volumeType: 'gp3' });
+      expect(statusAfterStop).toBe(HTTP_NOT_FOUND);
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  );
+
   it('should replace the task tags', async () => {
     // Arrange
     const result = await runTasks({

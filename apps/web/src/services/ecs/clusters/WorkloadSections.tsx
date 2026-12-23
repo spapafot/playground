@@ -24,6 +24,7 @@ import {
 } from './clusters-queries';
 import {
   activeRevisions,
+  ALWAYS_LATEST,
   PLATFORM_VERSIONS,
   type ComputeMode,
   type ComputeValues,
@@ -219,10 +220,18 @@ export function ComputeConfiguration({
   );
 }
 
+const ALWAYS_LATEST_OPTION: SelectProps.Option = {
+  value: ALWAYS_LATEST,
+  label: 'Always the latest',
+  description: 'Each run uses the newest active revision at that time.',
+};
+
 interface TaskDefinitionFieldsProps {
   choice: TaskDefinitionChoice;
   onChange: (choice: TaskDefinitionChoice) => void;
   familyError?: string | null;
+  /** Offers "Always the latest": for tasks that start later, as a schedule's do. */
+  canFollowLatest?: boolean;
 }
 
 /**
@@ -230,7 +239,12 @@ interface TaskDefinitionFieldsProps {
  * the revisions load, a family without a revision, or with one that is not active (a link's
  * ?taskDefinition= can name a deregistered one), gets its newest active revision.
  */
-export function TaskDefinitionFields({ choice, onChange, familyError }: TaskDefinitionFieldsProps) {
+export function TaskDefinitionFields({
+  choice,
+  onChange,
+  familyError,
+  canFollowLatest = false,
+}: TaskDefinitionFieldsProps) {
   const familyControlId = useId();
   const revisionControlId = useId();
   const families = useTaskDefinitionFamilies();
@@ -240,13 +254,18 @@ export function TaskDefinitionFields({ choice, onChange, familyError }: TaskDefi
   const familyOptions: SelectProps.Option[] = (families.data ?? [])
     .filter((family) => family.status === 'ACTIVE')
     .map((family) => ({ value: family.family, label: family.family }));
-  const revisionOptions: SelectProps.Option[] = revisionNumbers.map((revision) => ({
+  const numberOptions: SelectProps.Option[] = revisionNumbers.map((revision) => ({
     value: String(revision),
     label: revision === newestRevision ? `${revision} (LATEST)` : String(revision),
   }));
+  const revisionOptions = canFollowLatest
+    ? [ALWAYS_LATEST_OPTION, ...numberOptions]
+    : numberOptions;
 
   const revisionsLoaded = revisions.data !== undefined;
-  const isActiveChoice = choice.revision !== null && revisionNumbers.includes(choice.revision);
+  const isActiveChoice =
+    choice.revision === ALWAYS_LATEST ||
+    (choice.revision !== null && revisionNumbers.includes(choice.revision));
 
   useEffect(() => {
     if (!choice.family || !revisionsLoaded || isActiveChoice) return;
@@ -289,7 +308,13 @@ export function TaskDefinitionFields({ choice, onChange, familyError }: TaskDefi
           placeholder="Choose a revision"
           empty="No active revisions"
           onChange={({ detail }) =>
-            onChange({ family: choice.family, revision: Number(detail.selectedOption.value) })
+            onChange({
+              family: choice.family,
+              revision:
+                detail.selectedOption.value === ALWAYS_LATEST
+                  ? ALWAYS_LATEST
+                  : Number(detail.selectedOption.value),
+            })
           }
           {...(choice.family
             ? lookupStatusProps(revisions, 'Loading revisions')

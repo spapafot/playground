@@ -60,6 +60,7 @@ export function formatTagMutability(
 export function formatEncryptionType(encryptionType: string): string {
   if (encryptionType === 'AES256') return 'AES-256';
   if (encryptionType === 'KMS') return 'AWS KMS';
+  if (encryptionType === 'KMS_DSSE') return 'AWS KMS (dual-layer)';
   return encryptionType;
 }
 

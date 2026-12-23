@@ -22,15 +22,15 @@ import type {
 } from './clusters-types';
 
 // Names are single URL segments: cluster and service names and task IDs never hold "/"
-function clusterApiPath(cluster: string): string {
+export function clusterApiPath(cluster: string): string {
   return `/ecs/clusters/${encodeURIComponent(cluster)}`;
 }
 
-function serviceApiPath(cluster: string, service: string): string {
+export function serviceApiPath(cluster: string, service: string): string {
   return `${clusterApiPath(cluster)}/services/${encodeURIComponent(service)}`;
 }
 
-function taskApiPath(cluster: string, taskId: string): string {
+export function taskApiPath(cluster: string, taskId: string): string {
   return `${clusterApiPath(cluster)}/tasks/${encodeURIComponent(taskId)}`;
 }
 

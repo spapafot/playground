@@ -2,7 +2,7 @@
 
 The clusters area of the ECS console: the Clusters list, Create cluster, the cluster page with its services and tasks, Update cluster, Create service, Update service, Run task, and the service and task pages. `ecs.md` holds the shared chrome, the routes and the emulator probe. Labels are verbatim from the saved console pages (2026-11-20) unless marked "(convention)"; sections marked "built without a capture" use console conventions and keep their labels to a minimum.
 
-**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, Service Connect, service discovery, load balancing, VPC Lattice, service auto scaling, volumes and container instances are left out. ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
+**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, VPC Lattice and container instances are left out, and so are the volumes of services (`ecs-integrations.md`). ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
 
 ## Clusters (captured empty)
 
@@ -34,7 +34,7 @@ The clusters area of the ECS console: the Clusters list, Create cluster, the clu
 - **Expandable section "Service Connect defaults - optional"** (collapsed):
   - "Default namespace" with "Info": "Select or type the namespace name to specify a group of services that make up your application. You can overwrite this value at the service level."
   - Autosuggest placeholder "Select a namespace", refresh icon button ("Refresh namespaces"), normal button "Create a new namespace" (opens the Cloud Map console in a new tab, aria label "Create a new namespace (opens in new tab)").
-  - Left out (lead decision): it needs Cloud Map namespaces, which Playground does not have.
+  - Playground leaves the "Create a new namespace" button out, because it has no Cloud Map pages. A typed name that does not exist yet shows "This namespace does not exist yet. It will be created.", and the create makes it as an HTTP namespace, as ECS does. Update cluster has the same field, open; emptying it takes the default away.
 
 ### "Infrastructure - advanced" (expandable container, expanded)
 
@@ -78,13 +78,13 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 ### After Create (convention)
 
 - Playground creates the cluster with `CreateCluster` (name, Container Insights setting, configuration, tags), the capacity providers `FARGATE` and `FARGATE_SPOT`, and the default strategy `FARGATE` with base 0 and weight 1. It opens the cluster page with the green flash "Cluster <cluster name> has been created successfully."
-- A taken name answers 409 "A cluster named <cluster name> already exists." (the API checks for an active cluster of that name first). API errors show in a red flash, as other Playground forms do.
+- A taken name answers 409 "A cluster named <cluster name> already exists." (the API checks for an active cluster of that name first), shown at the "Cluster name" field, which gets the focus, as in every ECS and ECR form where the answer of the API belongs at a field. Other API errors show in a red flash, as other Playground forms do.
 
 ## Cluster page (built without a capture)
 
 - **Header:** h1 `<cluster name>` with "Info"; actions "Delete cluster" and "Update cluster".
 - **"Cluster overview"** container, four columns: "ARN" (copyable), "Status" ("Active", "Inactive"), "CloudWatch monitoring" (as the list column), "Registered container instances" ("-" when none); "Services" with "Draining" and "Active" counts; "Tasks" with "Pending" and "Running" counts. A missing count is "-".
-- **Tabs:** "Services", "Tasks", "Infrastructure", "Tags" (lead decision), kept in the URL as `?tab=`. The console also has "Metrics", "Scheduled tasks", "Configuration" and "Event history"; left out.
+- **Tabs:** "Services", "Tasks", "Infrastructure", "Metrics", "Scheduled tasks", "Configuration" and "Event history" (these four in `ecs-integrations.md`), "Tags", kept in the URL as `?tab=`.
 - **Not found:** "Cluster not found", "The cluster <cluster name> does not exist in this Region.", "View clusters". An `INACTIVE` cluster counts as not found.
 - **Delete cluster:** modal "Delete <cluster name>?" with "Deleting a cluster is permanent. A cluster that still has active services or running tasks can't be deleted." and the typed confirmation "To confirm deletion, type delete in the field." (`TypedConfirmationModal`); buttons "Cancel", "Delete". Flash "Cluster <cluster name> has been deleted." on the Clusters list. A 409 (services, tasks, or the cluster still settling after create) shows the emulator's message in the modal.
 
@@ -92,7 +92,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - Route `/ecs/clusters/:cluster/update`, title and h1 "Update cluster"; breadcrumbs "Clusters", `<cluster name>`, "Update cluster" (convention).
 - The "Monitoring - optional" and "Encryption - optional" sections of Create cluster, expanded and prefilled from the cluster, then "Tags - optional" with the cluster's own tags (`aws:` tags are kept out of the editor and left alone).
-- Footer "Cancel", "Update". Saves with `UpdateCluster` (settings and configuration), then the tags only if they changed. Flash "Cluster <cluster name> has been updated." on the cluster page.
+- Footer "Cancel", "Update". Saves with `UpdateCluster` (settings and configuration), then the tags. The encryption of the ECS Exec logs (`cloudWatchEncryptionEnabled`, `s3EncryptionEnabled`) has no field and is kept as long as its log group or bucket stays. The tags are saved only if they changed. Flash "Cluster <cluster name> has been updated." on the cluster page.
 
 ### Services tab
 
@@ -128,13 +128,15 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - **"Deployment configuration":** "Desired tasks" (whole number, default 1); expandable "Deployment options" with "Min running tasks %" (100) and "Max running tasks %" (200, at least the minimum); expandable "Deployment failure detection" with the checkboxes "Use the Amazon ECS deployment circuit breaker" and "Rollback on failures" (both on). The "Service type" radio is left out: the emulator refuses Daemon services on Fargate, so every service is a replica.
 - **"Networking"** (shown unless the chosen revision is loaded and does not use `awsvpc`): "VPC" (the default VPC chosen), "Subnets" (multiselect, every subnet of the VPC chosen by default), "Security group" (multiselect, the VPC's `default` group chosen), "Public IP" toggle "Turned on" / "Turned off". Uses the EC2 `VpcSelect` and `SecurityGroupMultiselect`. At least one subnet: "Choose at least one subnet."
 - **"Tags - optional"**: "Tags help you to identify and organize your services."
-- Left out (lead decision): Service Connect, service discovery, load balancing, VPC Lattice, service auto scaling, volumes and alarms.
+- **"Service Connect - optional"**, **"Service discovery - optional"**, **"Load balancing - optional"** and **"Service auto scaling - optional"**, after "Networking": see `ecs-integrations.md`.
+- A task definition with a volume "Configure at deployment" shows a warning under the revision, here and on Update service: "The task definition leaves the volume <name> to the deployment. The emulator creates such volumes only for Run task: the tasks of a service start without it and write to their ephemeral storage."
+- Left out: VPC Lattice, volumes and alarms.
 - Footer "Cancel", "Create". On success: the service page with "Service <service name> has been created successfully."
 
 ## Update service (built without a capture)
 
 - Route `/ecs/clusters/:cluster/services/:service/update`, title "Update service", h1 "Update <service name>"; breadcrumbs "Clusters", `<cluster name>`, "Services", `<service name>`, "Update service".
-- "Service details": "Task definition family", "Service name" and "Service type" read-only; "Task definition revision" (the family's active revisions and the current one, "(LATEST)" after the newest); checkbox "Force new deployment". Then the "Deployment configuration" container of Create service, prefilled.
+- "Service details": "Task definition family", "Service name" and "Service type" read-only; "Task definition revision" (the family's active revisions and the current one, "(LATEST)" after the newest); checkbox "Force new deployment". Then the "Deployment configuration" container of Create service, prefilled, "Service Connect", "Service discovery", "Load balancing" and "Service auto scaling" (`ecs-integrations.md`).
 - `UpdateService` gets the desired count and deployment settings, the revision only when it changed, and `forceNewDeployment` only when ticked. Networking and the compute options stay as created (lead decision: desired count, revision and force new deployment).
 - Footer "Cancel", "Update". Flash "Service <service name> has been updated." on the service page.
 
@@ -142,11 +144,11 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - **Header:** h1 `<service name>` with "Info"; actions "Delete service", "Update service" (primary, disabled unless the service is Active).
 - **"Service overview"** container: "Status", "ARN" (copyable), "Cluster" (link), "Service type", "Task definition: revision" (link), "Tasks" ("<pending> Pending | <running> Running", with "Desired tasks: <n>"), "Launch type", "Created".
-- **Tabs:** "Tasks", "Deployments", "Events", "Configuration and networking", "Tags" (`?tab=`). The console also has "Health and metrics", "Logs" and "Service Connect"; left out.
+- **Tabs:** "Tasks", "Health and metrics", "Logs" (both in `ecs-integrations.md`), "Deployments", "Events", "Configuration and networking", "Service auto scaling" and "Service Connect" (both in `ecs-integrations.md`), "Tags" (`?tab=`).
 - **Tasks tab:** the cluster's Tasks table filtered to this service (same columns, "Stop" but no "Run new task").
 - **Deployments tab:** table "Deployments (<n>)": "Deployment ID", "Status" ("Primary", "Active", "Inactive"), "Rollout state" ("In progress", "Completed", "Failed"), "Task definition", "Desired", "Pending", "Running", "Failed", "Created at", "Updated at". The newest deployment first.
 - **Events tab:** table "Events (<n>)": "Event ID", "Event time", "Message"; text filter "Filter events"; newest first (`DescribeServices` `events`). Empty "No events", "No events to display."
-- **Configuration and networking tab:** "Service configuration" ("Service type", "Desired tasks", "Min running tasks %", "Max running tasks %", "Deployment circuit breaker" ("Turned on, with rollback", "Turned on", "Turned off"), "Deployment strategy", "Platform version", "Created by") and "Network configuration" ("VPC" (from the first subnet), "Subnets", "Security groups", "Public IP"), as key-value pairs.
+- **Configuration and networking tab:** "Service configuration" ("Service type", "Desired tasks", "Min running tasks %", "Max running tasks %", "Deployment circuit breaker" ("Turned on, with rollback", "Turned on", "Turned off"), "Deployment strategy", "Platform version", "Created by") and "Network configuration" ("VPC" (from the first subnet), "Subnets", "Security groups", "Public IP") and "Load balancing" ("Target groups" (links to EC2), "Containers", "Health check grace period"), as key-value pairs.
 - **Tags tab:** as on the cluster page.
 - **Delete service:** modal "Delete <service name>?" with "Deleting a service stops its tasks. Without force delete, the service is first scaled down to 0 tasks. Either way it drains its tasks and is removed once they have stopped.", a checkbox "Force delete" ("Delete the service even if it has not been scaled down to zero tasks.") and the typed confirmation "delete"; "Cancel", "Delete". Without force, Playground sets the desired count to 0 first (convention: the console does the same). Flash "Service <service name> has been deleted." on the cluster page's Services tab.
 - **Not found:** "Service not found", "The service <service name> does not exist in the cluster <cluster name>.", "View services". An `INACTIVE` service counts as not found.
@@ -157,6 +159,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - **"Environment":** "Existing cluster" and "Compute configuration - advanced" as on Create service.
 - **"Deployment configuration":** "Task definition family", "Task definition revision", "Desired tasks" ("Specify the number of tasks to launch.", 1 to 10, constraint "From 1 to 10 tasks."), "Task group - optional" ("The name of the task group to associate with the task. Without one, the group is the family of the task definition.").
 - **"Networking":** as on Create service (awsvpc only).
+- **"Volume"**, only for a task definition with a volume "Configure at deployment": see `ecs-integrations.md`.
 - **"Task overrides - optional"** (collapsed, "Override the command and the environment variables of the containers for these tasks only."): per container of the revision, an h3 with its name, "Command override" (constraint "Comma-separated, for example: sh,-c,echo hello") and "Environment variable overrides" (attribute editor "Key" / "Value", "Add environment variable", unique keys). Only containers with an override are sent.
 - **"Tags - optional"**: "Tags help you to identify and organize your tasks."
 - Footer "Cancel", "Create". On success: the cluster page's Tasks tab with "Created <n> task." or "Created <n> tasks." Failures that `RunTask` returns in `failures` show in a red flash "Failed to run task" with their reason.
@@ -165,7 +168,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - **Header:** h1 the task ID with "Info"; action "Stop" (the "Stop task" modal; disabled once the desired status is Stopped). Polls while the task is in a transitional state.
 - **"Task overview"** container: "ARN" (copyable), "Last status", "Desired status", "Health status", "Created at", "Started at", "Stopped at", "Stopped reason" and "Stop code" (stopped tasks only).
-- **Tabs:** "Configuration", "Tags" (`?tab=`). The console's "Logs", "Networking" and "Volumes" tabs are left out; the ENI details join Configuration.
+- **Tabs:** "Configuration", "Logs", "Networking", "Volumes", "Tags" (`?tab=`). The middle three are in `ecs-integrations.md`.
 - **Configuration tab:**
   - "Configuration": "Operating system/Architecture" (`Linux/X86_64`), "CPU | Memory", "Platform version", "Launch type" (the capacity provider, else the launch type), "Task definition: revision" (link), "Cluster" (link), "Started by", "Task group", "Availability Zone", and "Private IP", "Subnet ID" and "ENI ID" when the task has an ENI attachment.
   - "Containers (<n>)": "Container name", "Image URI", "Status", "Health status", "Essential" ("Yes", "No", from the task definition), "Exit code" ("-" until the container exits), "Reason".
@@ -182,11 +185,13 @@ Probed against the running emulator on 2026-12-08 (`lc-ecs-e-*` resources, all d
   - A cluster with running tasks refuses `DeleteCluster` with `ClusterContainsTasksException` (409) until every task has stopped; active services give `ClusterContainsServicesException`.
   - A bad name answers `InvalidParameterException` "Cluster name must match ^[a-zA-Z0-9\-_]{1,255}$, but was <name>".
   - Deleted clusters stay listed as `INACTIVE` for a while; Playground filters them out and answers 404 for them.
+  - The emulator holds at most 64 clusters and 64 services, deleted ones included. Its `ClientException` says to delete one, which does not help, so Playground answers "The emulator holds at most 64 clusters, and deleted ones count too. Only a new emulator, which starts empty, clears them." (400, in the flash).
 - **Services:**
   - `DAEMON` services are refused on Fargate: "The daemon scheduling strategy does not support the FARGATE launch type. Change the launch type and try again".
   - The rolling deployment settings and the circuit breaker are stored and returned.
   - `UpdateService` with a new revision and `forceNewDeployment` answers at least two deployments, the new `PRIMARY` one first.
   - A deleted service turns `DRAINING`, then `INACTIVE` within a few seconds, and leaves the list. `ListServices` on a missing cluster answers 404; `CreateService` or `RunTask` with a missing task definition answers 404.
+  - `CreateService` with a taken name answers `InvalidParameterException` "Creation of service was not idempotent.", also with the same settings, but the same client token answers the existing service. Playground sends no token and looks the name up before it creates anything; a draining service still has its name, a deleted one does not. Playground answers 409 `ServiceAlreadyExistsException`, and Create service shows "A service with this name already exists in the cluster." at "Service name".
   - Service tasks carry the `aws:ecs:*` tags of their service; Playground's tag editors keep `aws:` keys out.
 - **Tasks:**
   - Task IDs are 32-digit counters (`000...045`), not random hex.

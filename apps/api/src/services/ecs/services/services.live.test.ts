@@ -282,7 +282,7 @@ describeLive('ECS services against the emulator', () => {
     expect((await getService(serviceName)).tags).toEqual({ team: 'ecs' });
   });
 
-  it('should answer 400 with the emulator message for a taken service name', async () => {
+  it('should answer 409 with the name for a taken service name', async () => {
     // Arrange
     const serviceName = uniqueName('lc-ecs-svc');
     await createService({ serviceName, taskDefinition: `${family}:1` });
@@ -302,11 +302,11 @@ describeLive('ECS services against the emulator', () => {
     });
 
     // Assert
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(HTTP_CONFLICT);
     expect(await response.json()).toEqual({
       error: {
-        code: 'InvalidParameterException',
-        message: 'Creation of service was not idempotent.',
+        code: 'ServiceAlreadyExistsException',
+        message: `The cluster already has a service named ${serviceName}.`,
       },
     });
   });

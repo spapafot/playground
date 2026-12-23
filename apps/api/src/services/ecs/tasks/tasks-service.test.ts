@@ -11,6 +11,7 @@ import {
 } from '@aws-sdk/client-ecs';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toTaskSetup } from '../container-setup.js';
 import { createTestEcsContext, ecsError } from '../ecs-test-context.js';
 import {
   getTask,
@@ -106,13 +107,24 @@ describe('tasks-service', () => {
         ],
         tags: [{ key: 'team', value: 'ecs' }],
       });
-      const essentials = new Map([
-        ['web', true],
-        ['sidecar', false],
-      ]);
+      const setup = toTaskSetup({
+        containerDefinitions: [
+          {
+            name: 'web',
+            image: 'nginx',
+            portMappings: [{ name: 'http', containerPort: 80, protocol: 'tcp' }],
+            mountPoints: [{ sourceVolume: 'data', containerPath: '/data' }],
+            logConfiguration: {
+              logDriver: 'awslogs',
+              options: { 'awslogs-group': '/ecs/web', 'awslogs-stream-prefix': 'ecs' },
+            },
+          },
+          { name: 'sidecar', image: 'busybox', essential: false },
+        ],
+      });
 
       // Act
-      const detail = toTaskDetail(source, essentials);
+      const detail = toTaskDetail(source, setup);
 
       // Assert
       expect(detail).toMatchObject({
@@ -139,6 +151,9 @@ describe('tasks-service', () => {
           exitCode: null,
           reason: null,
           essential: true,
+          logConfiguration: { logGroupName: '/ecs/web', streamPrefix: 'ecs/web/' },
+          portMappings: [{ name: 'http', containerPort: 80, protocol: 'tcp', appProtocol: null }],
+          mountPoints: [{ volumeName: 'data', containerPath: '/data', readOnly: false }],
         },
         {
           name: 'sidecar',
@@ -149,15 +164,52 @@ describe('tasks-service', () => {
           exitCode: 3,
           reason: 'x',
           essential: false,
+          logConfiguration: null,
+          portMappings: [],
+          mountPoints: [],
         },
       ]);
     });
 
     it('should answer a null network without an ENI attachment', () => {
-      const detail = toTaskDetail(task(), new Map());
+      const detail = toTaskDetail(task(), null);
 
       expect(detail.network).toBeNull();
       expect(detail.cpuArchitecture).toBeNull();
+      expect(detail.volumes).toEqual([]);
+    });
+
+    it('should show what is behind each volume of the task definition', () => {
+      // Arrange
+      const source = task({
+        attachments: [
+          {
+            type: 'AmazonElasticBlockStorage',
+            status: 'ATTACHED',
+            details: [
+              { name: 'volumeName', value: 'data' },
+              { name: 'volumeId', value: 'vol-1' },
+            ],
+          },
+        ],
+      });
+      const setup = toTaskSetup({
+        volumes: [
+          { name: 'scratch', host: {} },
+          { name: 'data', configuredAtLaunch: true },
+          { name: 'shared', efsVolumeConfiguration: { fileSystemId: 'fs-1' } },
+        ],
+      });
+
+      // Act
+      const { volumes } = toTaskDetail(source, setup);
+
+      // Assert
+      expect(volumes).toEqual([
+        { name: 'scratch', type: 'bind', resourceId: null, status: null },
+        { name: 'data', type: 'ebs', resourceId: 'vol-1', status: 'ATTACHED' },
+        { name: 'shared', type: 'efs', resourceId: 'fs-1', status: null },
+      ]);
     });
   });
 

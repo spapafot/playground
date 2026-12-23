@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { containerInsightsLogGroup } from './lib/ecs-smoke.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -365,6 +366,13 @@ async function cleanUp() {
     }
   } catch (error) {
     problems.push(`cleanup of ${clusterName} failed: ${error.message}`);
+  }
+  try {
+    // Update cluster turned Container Insights on
+    const logGroupName = containerInsightsLogGroup(clusterName);
+    await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`);
+  } catch (error) {
+    problems.push(`cleanup of the log group of ${clusterName} failed: ${error.message}`);
   }
   if (revision === null) return;
   try {

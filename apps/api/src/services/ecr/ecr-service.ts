@@ -13,6 +13,7 @@ import {
   type ImageDetail as SdkImageDetail,
   type ImageTagMutability,
   ListTagsForResourceCommand,
+  PutImageScanningConfigurationCommand,
   PutImageTagMutabilityCommand,
   type Repository,
   SetRepositoryPolicyCommand,
@@ -25,6 +26,8 @@ import { getResourceMetrics, type MetricSeries, type MetricWindow } from '../sha
 import { diffTags } from '../shared/tags.js';
 
 export type { MetricWindow } from '../shared/metric-data.js';
+import { withPlainErrors } from './error-cause.js';
+import { requireLoadedPolicy } from './loaded-state.js';
 import { importImageArchive, type ImportedImage } from './image-import.js';
 
 const ECR_NAMESPACE = 'AWS/ECR';
@@ -33,6 +36,7 @@ const PULL_COUNT_SERIES_ID = 'pullCount';
 const PULL_COUNT_SERIES_LABEL = 'Repository pull count';
 const POLICY_NOT_FOUND = 'RepositoryPolicyNotFoundException';
 const WILDCARD_FILTER = 'WILDCARD' as const;
+const EXCLUSION_SUFFIX = '_WITH_EXCLUSION';
 // BatchGetImage answers a manifest only in a media type the caller accepts
 const ACCEPTED_MANIFEST_MEDIA_TYPES = [
   'application/vnd.docker.distribution.manifest.v1+json',
@@ -52,7 +56,7 @@ const IMAGE_CONFIG_MEDIA_TYPES = new Set([
 
 /** The console's two choices; the exclusion filters turn either into its *_WITH_EXCLUSION form. */
 export type TagMutability = 'MUTABLE' | 'IMMUTABLE';
-export type EncryptionType = 'AES256' | 'KMS';
+export type EncryptionType = 'AES256' | 'KMS' | 'KMS_DSSE';
 export type ImageType = 'Image' | 'Image Index' | 'Artifact';
 
 export interface RepositorySummary {
@@ -67,6 +71,8 @@ export interface RepositorySummary {
   tagMutabilityExclusions: string[];
   encryptionType: string;
   kmsKey: string | null;
+  /** The repository's own setting; the registry's scan rules can turn scan on push on as well. */
+  scanOnPush: boolean;
 }
 
 export interface ImageSummary {
@@ -89,11 +95,19 @@ export interface CreateRepositoryInput {
   tagMutability: TagMutability;
   exclusionFilters: string[];
   encryptionType: EncryptionType;
+  /** Key ARN, ID or alias; the AWS managed key when left out. */
+  kmsKey?: string;
+  scanOnPush: boolean;
 }
 
 export interface TagMutabilityInput {
   tagMutability: TagMutability;
   exclusionFilters: string[];
+}
+
+export interface UpdateRepositoryInput extends TagMutabilityInput {
+  /** Kept as it is when left out. */
+  scanOnPush?: boolean;
 }
 
 export interface DeleteImagesResult {
@@ -128,24 +142,36 @@ export function registryHostOf(endpoint: string): string {
   return new URL(endpoint).host;
 }
 
+export function toTagMutability(mutability: ImageTagMutability | undefined): TagMutability {
+  return mutability?.startsWith('IMMUTABLE') ? 'IMMUTABLE' : 'MUTABLE';
+}
+
+/** The emulator keeps the filters of a template whose tag setting no longer uses them. */
+export function toExclusionFilters(
+  settings: Pick<Repository, 'imageTagMutability' | 'imageTagMutabilityExclusionFilters'>,
+): string[] {
+  if (!settings.imageTagMutability?.endsWith(EXCLUSION_SUFFIX)) return [];
+  return (settings.imageTagMutabilityExclusionFilters ?? [])
+    .map(({ filter }) => filter ?? '')
+    .filter(Boolean);
+}
+
 export function toRepositorySummary(
   repository: Repository,
   registryHost: string,
 ): RepositorySummary {
   const name = repository.repositoryName ?? '';
-  const mutability: ImageTagMutability | undefined = repository.imageTagMutability;
   return {
     name,
     arn: repository.repositoryArn ?? '',
     uri: `${registryHost}/${name}`,
     emulatorUri: repository.repositoryUri ?? null,
     createdAt: toIso(repository.createdAt),
-    tagMutability: mutability?.startsWith('IMMUTABLE') ? 'IMMUTABLE' : 'MUTABLE',
-    tagMutabilityExclusions: (repository.imageTagMutabilityExclusionFilters ?? [])
-      .map((filter) => filter.filter ?? '')
-      .filter(Boolean),
+    tagMutability: toTagMutability(repository.imageTagMutability),
+    tagMutabilityExclusions: toExclusionFilters(repository),
     encryptionType: repository.encryptionConfiguration?.encryptionType ?? 'AES256',
     kmsKey: repository.encryptionConfiguration?.kmsKey ?? null,
+    scanOnPush: repository.imageScanningConfiguration?.scanOnPush ?? false,
   };
 }
 
@@ -229,19 +255,26 @@ export function createEcrService(options: EcrServiceOptions) {
   }
 
   async function createRepository(input: CreateRepositoryInput): Promise<RepositorySummary> {
-    const response = await getClient().send(
-      new CreateRepositoryCommand({
-        repositoryName: input.name,
-        ...toSdkTagMutability(input),
-        encryptionConfiguration: { encryptionType: input.encryptionType },
-      }),
-    );
+    const command = new CreateRepositoryCommand({
+      repositoryName: input.name,
+      ...toSdkTagMutability(input),
+      encryptionConfiguration: { encryptionType: input.encryptionType, kmsKey: input.kmsKey },
+      imageScanningConfiguration: { scanOnPush: input.scanOnPush },
+    });
+    const response = await withPlainErrors(getClient().send(command));
     return toRepositorySummary(response.repository ?? { repositoryName: input.name }, registryHost);
   }
 
-  async function updateTagMutability(name: string, input: TagMutabilityInput): Promise<void> {
+  async function updateRepository(name: string, input: UpdateRepositoryInput): Promise<void> {
     await getClient().send(
       new PutImageTagMutabilityCommand({ repositoryName: name, ...toSdkTagMutability(input) }),
+    );
+    if (input.scanOnPush === undefined) return;
+    await getClient().send(
+      new PutImageScanningConfigurationCommand({
+        repositoryName: name,
+        imageScanningConfiguration: { scanOnPush: input.scanOnPush },
+      }),
     );
   }
 
@@ -332,11 +365,26 @@ export function createEcrService(options: EcrServiceOptions) {
     }
   }
 
-  async function setPolicy(repositoryName: string, policyText: string): Promise<void> {
-    await getClient().send(new SetRepositoryPolicyCommand({ repositoryName, policyText }));
+  async function requireUnchangedPolicy(
+    repositoryName: string,
+    loadedPolicy: string | null,
+  ): Promise<void> {
+    requireLoadedPolicy('The repository policy', loadedPolicy, await getPolicy(repositoryName));
   }
 
-  async function deletePolicy(repositoryName: string): Promise<void> {
+  async function setPolicy(
+    repositoryName: string,
+    policyText: string,
+    loadedPolicy: string | null,
+  ): Promise<void> {
+    await requireUnchangedPolicy(repositoryName, loadedPolicy);
+    await withPlainErrors(
+      getClient().send(new SetRepositoryPolicyCommand({ repositoryName, policyText })),
+    );
+  }
+
+  async function deletePolicy(repositoryName: string, loadedPolicy: string | null): Promise<void> {
+    await requireUnchangedPolicy(repositoryName, loadedPolicy);
     await getClient().send(new DeleteRepositoryPolicyCommand({ repositoryName }));
   }
 
@@ -402,7 +450,7 @@ export function createEcrService(options: EcrServiceOptions) {
     countRepositories,
     getRepository,
     createRepository,
-    updateTagMutability,
+    updateRepository,
     deleteRepository,
     listImages,
     getImage,

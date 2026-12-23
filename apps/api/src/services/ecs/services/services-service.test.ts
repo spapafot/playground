@@ -1,3 +1,4 @@
+import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import {
   CreateServiceCommand,
   DeleteServiceCommand,
@@ -11,7 +12,7 @@ import {
 } from '@aws-sdk/client-ecs';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createTestEcsContext } from '../ecs-test-context.js';
+import { answerServiceAfterCreate, createTestEcsContext } from '../ecs-test-context.js';
 import {
   createService,
   deleteService,
@@ -24,6 +25,8 @@ import {
 } from './services-service.js';
 
 const ecsMock = mockClient(ECSClient);
+// Deleting a service deregisters its auto scaling first
+mockClient(ApplicationAutoScalingClient);
 const CLUSTER = 'lc-ecs-cl';
 const SERVICE = 'lc-ecs-svc';
 const ARN_PREFIX = 'arn:aws:ecs:us-east-1:000000000000';
@@ -273,7 +276,7 @@ describe('services-service', () => {
     it('should send the launch type, deployment, network and tags', async () => {
       // Arrange
       ecsMock.on(CreateServiceCommand).resolves({});
-      ecsMock.on(DescribeServicesCommand).resolves({ services: [service()] });
+      answerServiceAfterCreate(ecsMock, service());
 
       // Act
       const detail = await createService(createTestEcsContext(), CLUSTER, {
@@ -315,7 +318,7 @@ describe('services-service', () => {
     it('should send the strategy instead of the launch type and no rollback without the breaker', async () => {
       // Arrange
       ecsMock.on(CreateServiceCommand).resolves({});
-      ecsMock.on(DescribeServicesCommand).resolves({ services: [service()] });
+      answerServiceAfterCreate(ecsMock, service());
       const strategy = [
         { capacityProvider: 'FARGATE', weight: 1, base: 1 },
         { capacityProvider: 'FARGATE_SPOT', weight: 2, base: 0 },

@@ -12,7 +12,7 @@ function createStubService() {
     listRepositories: vi.fn(async () => [REPOSITORY]),
     getRepository: vi.fn(async () => REPOSITORY),
     createRepository: vi.fn(async () => REPOSITORY),
-    updateTagMutability: vi.fn(async () => undefined),
+    updateRepository: vi.fn(async () => undefined),
     deleteRepository: vi.fn(async () => undefined),
     listImages: vi.fn(async () => [IMAGE]),
     getImage: vi.fn(async () => ({ ...IMAGE, manifest: '{}' })),
@@ -56,7 +56,25 @@ describe('ECR routes', () => {
         tagMutability: 'MUTABLE',
         exclusionFilters: [],
         encryptionType: 'AES256',
+        scanOnPush: false,
       });
+    });
+
+    it('should take a KMS key only with KMS encryption', async () => {
+      // Arrange
+      const body = { name: 'team/app', tagMutability: 'MUTABLE', kmsKey: 'alias/images' };
+
+      // Act
+      const withKms = await routes.request(
+        '/repositories',
+        json('POST', { ...body, encryptionType: 'KMS' }),
+      );
+      const withoutKms = await routes.request('/repositories', json('POST', body));
+
+      // Assert
+      expect(withKms.status).toBe(201);
+      expect(withoutKms.status).toBe(400);
+      expect(service.createRepository).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -112,7 +130,7 @@ describe('ECR routes', () => {
 
     // Assert
     expect(response.status).toBe(204);
-    expect(service.updateTagMutability).toHaveBeenCalledWith('app', {
+    expect(service.updateRepository).toHaveBeenCalledWith('app', {
       tagMutability: 'IMMUTABLE',
       exclusionFilters: ['latest'],
     });
@@ -134,11 +152,29 @@ describe('ECR routes', () => {
     // Act
     const response = await routes.request(
       '/repositories/app/policy',
-      json('PUT', { policy: '["not", "an object"]' }),
+      json('PUT', { policy: '["not", "an object"]', loaded: null }),
     );
 
     // Assert
     expect(response.status).toBe(400);
+  });
+
+  it('should pass on what the page loaded for a policy that is saved or deleted', async () => {
+    // Arrange
+    const path = '/repositories/app/policy';
+    // ECR stores a policy with more spaces than it was sent with
+    const loaded = JSON.stringify({ Sid: 'x'.repeat(10240) });
+
+    // Act
+    const saved = await routes.request(path, json('PUT', { policy: '{}', loaded }));
+    const deleted = await routes.request(path, json('DELETE', { loaded }));
+    const unknown = await routes.request(path, json('DELETE', {}));
+
+    // Assert
+    expect([saved.status, deleted.status, unknown.status]).toEqual([204, 204, 400]);
+    expect(service.setPolicy).toHaveBeenCalledWith('app', '{}', loaded);
+    expect(service.deletePolicy).toHaveBeenCalledTimes(1);
+    expect(service.deletePolicy).toHaveBeenCalledWith('app', loaded);
   });
 
   describe('POST /repositories/:name/images/import', () => {

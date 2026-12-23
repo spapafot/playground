@@ -1,7 +1,8 @@
 // Mirrors the DTOs of apps/api/src/services/ecr/ecr-service.ts
 
 export type TagMutability = 'MUTABLE' | 'IMMUTABLE';
-export type EncryptionType = 'AES256' | 'KMS';
+/** The last one encrypts twice; ECR offers it only in some Regions. */
+export type EncryptionType = 'AES256' | 'KMS' | 'KMS_DSSE';
 export type ImageType = 'Image' | 'Image Index' | 'Artifact';
 
 export interface RepositorySummary {
@@ -15,6 +16,8 @@ export interface RepositorySummary {
   tagMutabilityExclusions: string[];
   encryptionType: string;
   kmsKey: string | null;
+  /** The repository's own setting; the registry's scan rules can turn scan on push on as well. */
+  scanOnPush: boolean;
 }
 
 export interface ImageSummary {
@@ -40,6 +43,13 @@ export interface TagMutabilityInput {
 export interface CreateRepositoryInput extends TagMutabilityInput {
   name: string;
   encryptionType: EncryptionType;
+  /** Only with KMS encryption. */
+  kmsKey?: string;
+  scanOnPush: boolean;
+}
+
+export interface UpdateRepositoryInput extends TagMutabilityInput {
+  scanOnPush: boolean;
 }
 
 export interface DeleteImagesResult {
@@ -54,4 +64,11 @@ export interface RegistryInfo {
   configFile: string;
   credentialsFile: string;
   caFile: string;
+}
+
+/** A save says what it was built from: the API refuses it when that is no longer the policy. */
+export interface SavePolicyInput {
+  /** null deletes the policy. */
+  policy: string | null;
+  loaded: string | null;
 }

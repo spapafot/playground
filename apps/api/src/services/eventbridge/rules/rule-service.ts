@@ -11,6 +11,7 @@ import {
   type Rule,
   type Target,
 } from '@aws-sdk/client-eventbridge';
+import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
 import { DEFAULT_EVENT_BUS_NAME, listEventBuses } from '../buses/bus-service.js';
 import {
   emptyToNull,
@@ -23,7 +24,7 @@ import {
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { type RuleTarget, type RuleTargetInput, toRuleTarget, toSdkTarget } from './rule-target.js';
 import { grantTargetAccess, revokeTargetAccess } from './target-access.js';
-import { assignTargetIds, diffTargets } from './target-changes.js';
+import { assignTargetIds, diffTargets, type TargetChanges } from './target-changes.js';
 
 export type RuleState = 'ENABLED' | 'DISABLED';
 export type RuleType = 'Standard' | 'Scheduled';
@@ -202,7 +203,7 @@ async function putTargets(
   }
 }
 
-async function removeTargets(
+export async function removeTargets(
   context: EventBridgeContext,
   eventBusName: string,
   ruleName: string,
@@ -269,6 +270,54 @@ export async function createRule(
   }
 }
 
+function restoreRule(
+  context: EventBridgeContext,
+  eventBusName: string,
+  { Name, Description = '', State, EventPattern, ScheduleExpression, RoleArn }: Rule,
+): Promise<unknown> {
+  return context.eventbridge().send(
+    new PutRuleCommand({
+      Name,
+      EventBusName: eventBusName,
+      Description,
+      State,
+      EventPattern,
+      ScheduleExpression,
+      RoleArn,
+    }),
+  );
+}
+
+/**
+ * Undoes a change of targets that stopped halfway. The steps run newest first: the new targets
+ * go before the old ones return, as a rule has room for five.
+ */
+function restoreTargetsOnFailure(
+  context: EventBridgeContext,
+  eventBusName: string,
+  rule: Rule,
+  currentTargets: Target[],
+  changes: TargetChanges,
+  onFailure: OnFailure,
+): void {
+  const ruleName = rule.Name ?? '';
+  const currentIds = new Set(currentTargets.map(({ Id }) => Id));
+  const putIds = changes.toPut.map(({ Id = '' }) => Id);
+  const touchedIds = new Set([...changes.toRemove, ...putIds]);
+  const touchedTargets = currentTargets.filter(({ Id = '' }) => touchedIds.has(Id));
+  onFailure(() => putTargets(context, eventBusName, ruleName, rule.Arn ?? '', touchedTargets));
+  onFailure(() => revokeTargetAccess(context, eventBusName, ruleName, changes.toPut));
+  onFailure(() =>
+    removeTargets(
+      context,
+      eventBusName,
+      ruleName,
+      putIds.filter((id) => !currentIds.has(id)),
+    ),
+  );
+}
+
+/** Replaces the rule and its targets. When a step fails, the rule is as it was before. */
 export async function updateRule(
   context: EventBridgeContext,
   eventBusName: string,
@@ -276,14 +325,42 @@ export async function updateRule(
   input: RuleInput,
 ): Promise<string> {
   // Without this check PutRule would create the rule instead of failing
-  const current = await describeRule(context, eventBusName, ruleName);
-  const arn = await putRule(context, eventBusName, ruleName, input, { roleArn: current.RoleArn });
+  const current: Rule = {
+    ...(await describeRule(context, eventBusName, ruleName)),
+    Name: ruleName,
+  };
+  const currentTargets = await listTargets(context, eventBusName, ruleName);
+  const changes = diffTargets(currentTargets, input.targets);
 
-  const changes = diffTargets(await listTargets(context, eventBusName, ruleName), input.targets);
-  await removeTargets(context, eventBusName, ruleName, changes.toRemove);
-  await putTargets(context, eventBusName, ruleName, arn, changes.toPut);
-  if (input.tags) await setTags(context, arn, input.tags);
-  return arn;
+  return withRollback(async (onFailure) => {
+    const arn = await putRule(context, eventBusName, ruleName, input, { roleArn: current.RoleArn });
+    onFailure(() => restoreRule(context, eventBusName, current));
+
+    // Registered first: a call that fails can have changed some of the targets
+    restoreTargetsOnFailure(context, eventBusName, current, currentTargets, changes, onFailure);
+    await removeTargets(context, eventBusName, ruleName, changes.toRemove);
+    await putTargets(context, eventBusName, ruleName, arn, changes.toPut);
+    if (input.tags) {
+      const currentTags = await getTags(context, arn);
+      onFailure(() => setTags(context, arn, currentTags));
+      await setTags(context, arn, input.tags);
+    }
+    return arn;
+  });
+}
+
+/** Adds a target to a rule and leaves its others as they are. Answers the target's ID. */
+export async function addRuleTarget(
+  context: EventBridgeContext,
+  eventBusName: string,
+  ruleName: string,
+  target: RuleTargetInput,
+): Promise<string> {
+  const { Arn: ruleArn = '' } = await describeRule(context, eventBusName, ruleName);
+  const currentIds = (await listTargets(context, eventBusName, ruleName)).map(({ Id = '' }) => Id);
+  const newTargets = assignTargetIds([target], currentIds);
+  await putTargets(context, eventBusName, ruleName, ruleArn, newTargets.map(toSdkTarget));
+  return newTargets[0]?.id ?? '';
 }
 
 export async function deleteRule(

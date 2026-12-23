@@ -8,7 +8,8 @@ import type {
   ImageSummary,
   RegistryInfo,
   RepositorySummary,
-  TagMutabilityInput,
+  SavePolicyInput,
+  UpdateRepositoryInput,
 } from './ecr-types';
 
 /** API paths address a repository by its URL-encoded name, which can hold "/". */
@@ -40,7 +41,7 @@ export const ecrApi = {
     return body.repository;
   },
 
-  updateTagMutability: (name: string, input: TagMutabilityInput): Promise<void> =>
+  updateRepository: (name: string, input: UpdateRepositoryInput): Promise<void> =>
     request<void>(repositoryApiPath(name), { method: 'PATCH', body: input }),
 
   deleteRepository: (name: string): Promise<void> =>
@@ -69,11 +70,13 @@ export const ecrApi = {
     return body.policy;
   },
 
-  setPolicy: (name: string, policy: string): Promise<void> =>
-    request<void>(`${repositoryApiPath(name)}/policy`, { method: 'PUT', body: { policy } }),
-
-  deletePolicy: (name: string): Promise<void> =>
-    request<void>(`${repositoryApiPath(name)}/policy`, { method: 'DELETE' }),
+  /** Stores the policy text, or deletes the policy for null. */
+  savePolicy: (name: string, { policy, loaded }: SavePolicyInput): Promise<void> => {
+    const path = `${repositoryApiPath(name)}/policy`;
+    return policy === null
+      ? request<void>(path, { method: 'DELETE', body: { loaded } })
+      : request<void>(path, { method: 'PUT', body: { policy, loaded } });
+  },
 
   getTags: async (name: string): Promise<Record<string, string>> => {
     const body = await request<{ tags: Record<string, string> }>(`${repositoryApiPath(name)}/tags`);

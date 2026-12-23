@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import { clusterApiUrl, serviceDetail, workloadPickerRoutes } from '../clusters/clusters-test-data';
+import {
+  clusterApiUrl,
+  NO_AUTO_SCALING_ROUTE,
+  serviceDetail,
+  workloadPickerRoutes,
+} from '../clusters/clusters-test-data';
 import { ecsPaths } from '../ecs-paths';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -27,6 +32,7 @@ function updateRoutes(extra: Parameters<typeof mockApi>[0] = {}): Parameters<typ
   return {
     ...workloadPickerRoutes(),
     [SERVICE_API_PATH]: { body: { service } },
+    [`${SERVICE_API_PATH}/auto-scaling`]: NO_AUTO_SCALING_ROUTE,
     [`PATCH ${SERVICE_API_PATH}`]: { body: { service } },
     [clusterApiUrl(CLUSTER, `/tasks?desiredStatus=RUNNING&serviceName=${SERVICE}`)]: {
       body: { tasks: [] },

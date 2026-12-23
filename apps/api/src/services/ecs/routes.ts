@@ -1,7 +1,14 @@
 import { Hono } from 'hono';
 import { createAccountSettingsRoutes } from './account-settings/routes.js';
+import { createAutoScalingRoutes } from './auto-scaling/routes.js';
+import { createCloudMapRoutes } from './cloud-map/routes.js';
 import { createClustersRoutes } from './clusters/routes.js';
 import type { EcsAreaRoutes, EcsContext } from './ecs-context.js';
+import { createEventHistoryRoutes } from './event-history/routes.js';
+import { createWorkloadLogsRoutes } from './logs/routes.js';
+import { createEcsMetricsRoutes } from './metrics/routes.js';
+import { createScheduledTasksRoutes } from './scheduled-tasks/routes.js';
+import { createServiceDiscoveryRoutes } from './service-discovery/routes.js';
 import { createServicesRoutes } from './services/routes.js';
 import { createTaskDefinitionsRoutes } from './task-definitions/routes.js';
 import { createTasksRoutes } from './tasks/routes.js';
@@ -14,6 +21,13 @@ import { createTasksRoutes } from './tasks/routes.js';
 const AREA_ROUTES: readonly EcsAreaRoutes[] = [
   createServicesRoutes,
   createTasksRoutes,
+  createWorkloadLogsRoutes,
+  createEcsMetricsRoutes,
+  createAutoScalingRoutes,
+  createScheduledTasksRoutes,
+  createEventHistoryRoutes,
+  createCloudMapRoutes,
+  createServiceDiscoveryRoutes,
   createClustersRoutes,
   createTaskDefinitionsRoutes,
   createAccountSettingsRoutes,
