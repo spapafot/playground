@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { vpnConnectionPaths } from '../vpc-paths';
 import { StaticPrefixesEditor } from './StaticPrefixesEditor';
 import { toStaticRoutes } from './static-prefixes';
+import { getNoStaticRoutesReason } from './vpn-connection-actions';
 import { STATIC_ROUTES_TITLE } from './vpn-connection-pages';
 import type { VpnConnectionDetail } from './vpn-connections-api';
 import { useSaveStaticRoutes, useVpnConnection } from './vpn-connections-queries';
@@ -63,7 +65,16 @@ export function EditStaticRoutesPage() {
       listHref={vpnConnectionPaths.list}
       listTitle="Site-to-Site VPN connections"
     >
-      {(connection) => <StaticRoutesForm connection={connection} />}
+      {(connection) => {
+        const reason = getNoStaticRoutesReason(connection);
+        return reason ? (
+          <Alert type="info" header="This connection has no static routes of its own">
+            {reason}
+          </Alert>
+        ) : (
+          <StaticRoutesForm connection={connection} />
+        );
+      }}
     </ResourceDetailLayout>
   );
 }

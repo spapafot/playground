@@ -1,4 +1,5 @@
 import { formatValue } from '../../ec2/ec2-format';
+import { isGoneResource } from '../components/gone-resource';
 import type { EndpointIpAddressType, EndpointSummary, EndpointType } from './endpoints-api';
 
 const TYPE_LABELS: Readonly<Record<EndpointType, string>> = {
@@ -21,7 +22,6 @@ const CHANGING_STATES = new Set([
   'update-in-progress',
   'delete-in-progress',
 ]);
-const GONE_STATES = new Set(['deleting', 'deleted', 'delete-in-progress', 'delete-complete']);
 
 export function formatEndpointType(type: string | null): string {
   return formatValue(TYPE_LABELS[type as EndpointType] ?? type);
@@ -44,7 +44,7 @@ export function isEndpointChanging(endpoint: EndpointSummary): boolean {
 
 /** Deleted Instance Connect endpoints stay listed for a while and take no more changes. */
 export function isEndpointGone(endpoint: EndpointSummary): boolean {
-  return GONE_STATES.has(endpoint.state?.toLowerCase() ?? '');
+  return isGoneResource(endpoint);
 }
 
 interface PolicyStatement {

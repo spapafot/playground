@@ -402,6 +402,37 @@ describe('VPN connection details', () => {
 });
 
 describe('changes of a VPN connection', () => {
+  it.each(['edit-static-routes', 'modify-options', 'modify-tunnel-options'])(
+    'should show the not-found state on %s of a deleted connection',
+    async (segment) => {
+      // Arrange
+      mockApi({
+        [CONNECTION_API]: { body: { vpnConnection: vpnConnection({ state: 'deleted' }) } },
+      });
+
+      // Act
+      renderApp(`${DETAILS_PATH}/${segment}`);
+
+      // Assert
+      expect(await screen.findByText('VPN connection not found')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('should say why a dynamic connection has no static routes to edit', async () => {
+    // Arrange
+    mockApi({
+      [CONNECTION_API]: { body: { vpnConnection: vpnConnection({ staticRoutesOnly: false }) } },
+    });
+
+    // Act
+    renderApp(`${DETAILS_PATH}/edit-static-routes`);
+
+    // Assert
+    expect(await screen.findByText('The connection uses dynamic routing.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
   it('should save the static routes', async () => {
     // Arrange
     const user = userEvent.setup();

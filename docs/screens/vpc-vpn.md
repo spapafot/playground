@@ -46,7 +46,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - **Modify VPN tunnel options:** "VPN tunnel outside IP address" selects the tunnel, then its options show with the saved values. Only the changed ones are saved: EC2 keeps the others. An empty inside block or pre-shared key keeps the current one.
 - **Modify VPN tunnel certificate:** a dialog with the same tunnel picker and the button "Modify certificate". It gives the AWS side of the tunnel a new certificate, and is disabled while the tunnels use pre-shared keys.
 - **Modify VPN connection options:** both network CIDRs, and "Tunnel bandwidth" for a connection to a transit gateway.
-- **Edit static routes:** the prefixes of the connection, saved together.
+- **Edit static routes:** the prefixes of the connection, saved together. A connection with dynamic routing or with a transit gateway shows "This connection has no static routes of its own" and the reason instead.
 - **Details:** VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type, Local IPv4 network CIDR, Remote IPv4 network CIDR, Tunnel inside IP version, Outside IP address type, Tunnel bandwidth, Acceleration enabled, Category.
   - "Tunnel details": the table "Tunnel state" with Tunnel number, Outside IP address, Inside CIDR, Status, Last status change, Certificate ARN, Details. Below it one closed section per tunnel, "Tunnel `<n>` options", with every option. The pre-shared key is hidden until "Show".
   - "Static routes" (static routing only): IP prefixes, Source, State, with "Edit static routes".
