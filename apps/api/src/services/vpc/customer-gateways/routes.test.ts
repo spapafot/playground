@@ -102,6 +102,29 @@ describe('/api/vpc/customer-gateways', () => {
     });
   });
 
+  it('should store an IPv6 address in one spelling', async () => {
+    // Arrange
+    ec2Mock.on(CreateCustomerGatewayCommand).resolves({ CustomerGateway: GATEWAY });
+
+    // Act
+    await call('/', 'POST', { bgpAsn: 65010, ipAddress: '2001:0DB8:0071:0:0:0:0:1' });
+
+    // Assert
+    expect(createdInput()).toMatchObject({ IpAddress: '2001:db8:71::1' });
+  });
+
+  it.each(['127.0.0.1', '169.254.10.1', '::1', '0:0:0:0:0:0:0:1', 'fe80::1', 'febf::1'])(
+    'should refuse the loopback or link-local address %s',
+    async (ipAddress) => {
+      // Act
+      const response = await call('/', 'POST', { bgpAsn: 65010, ipAddress });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateCustomerGatewayCommand)).toHaveLength(0);
+    },
+  );
+
   it('should send a 32-bit ASN in the extended field', async () => {
     // Arrange
     ec2Mock.on(CreateCustomerGatewayCommand).resolves({ CustomerGateway: GATEWAY });

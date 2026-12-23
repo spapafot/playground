@@ -105,6 +105,15 @@ describe('Customer gateways', () => {
     expect(
       screen.getByText('Enter an IP address such as 203.0.113.10, or a certificate ARN below.'),
     ).toBeInTheDocument();
+    for (const local of ['127.0.0.1', 'fe80::1']) {
+      await user.type(address, local);
+      expect(
+        screen.getByText(
+          'Enter an address that AWS can reach, not a loopback or link-local address.',
+        ),
+      ).toBeInTheDocument();
+      await user.clear(address);
+    }
     await user.type(address, '203.0.113.10');
     await user.type(screen.getByRole('textbox', { name: /^Device/ }), 'office-router');
     await user.click(createButton);
