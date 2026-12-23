@@ -61,6 +61,8 @@ export interface NetworkInterfaceSummary {
   publicDnsName: string | null;
   /** The Elastic IP address allocation when the public address is one. */
   allocationId: string | null;
+  /** Set with the allocation: what "Disassociate" names. */
+  associationId: string | null;
   ipv6Addresses: string[];
   ownerId: string | null;
   requesterManaged: boolean;
@@ -148,6 +150,7 @@ export function toNetworkInterfaceSummary(
     publicIp: networkInterface.Association?.PublicIp ?? null,
     publicDnsName: networkInterface.Association?.PublicDnsName ?? null,
     allocationId: networkInterface.Association?.AllocationId ?? null,
+    associationId: networkInterface.Association?.AssociationId ?? null,
     ipv6Addresses: (networkInterface.Ipv6Addresses ?? []).flatMap(
       (address) => address.Ipv6Address ?? [],
     ),

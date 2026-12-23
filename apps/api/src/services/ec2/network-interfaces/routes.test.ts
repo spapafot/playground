@@ -56,7 +56,11 @@ describe('EC2 network interfaces routes', () => {
               { PrivateIpAddress: '172.31.0.5', Primary: true },
               { PrivateIpAddress: '172.31.0.6', Primary: false },
             ],
-            Association: { PublicIp: '54.0.0.10', AllocationId: 'eipalloc-0a' },
+            Association: {
+              PublicIp: '54.0.0.10',
+              AllocationId: 'eipalloc-0a',
+              AssociationId: 'eipassoc-0a',
+            },
             SourceDestCheck: false,
             TagSet: [{ Key: 'Name', Value: 'web eni' }],
           },
@@ -75,6 +79,7 @@ describe('EC2 network interfaces routes', () => {
           secondaryPrivateIpAddresses: ['172.31.0.6'],
           publicIp: '54.0.0.10',
           allocationId: 'eipalloc-0a',
+          associationId: 'eipassoc-0a',
           sourceDestCheck: false,
         },
       });

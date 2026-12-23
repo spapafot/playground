@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { createElasticIp } from '../elastic-ips/elastic-ips-test-data';
 import { changeSeenByListFirst } from '../row-loss-test-utils';
 import type { InstanceOption, NetworkInterfaceSummary } from './network-interface-types';
+import { createAttachment, createNetworkInterface } from './network-interfaces-test-data';
 
 const API = '/api/ec2/network-interfaces';
 const ENI_ID = 'eni-0000000000000000a';
@@ -17,45 +19,21 @@ const GROUP_ID = 'sg-0000000000000000a';
 function networkInterface(
   overrides: Partial<NetworkInterfaceSummary> = {},
 ): NetworkInterfaceSummary {
-  return {
+  return createNetworkInterface({
     networkInterfaceId: ENI_ID,
-    name: null,
     description: 'web',
-    interfaceType: 'interface',
-    status: 'available',
     subnetId: SUBNET_ID,
-    vpcId: VPC_ID,
-    availabilityZone: 'us-east-1a',
     groups: [{ groupId: GROUP_ID, groupName: 'default' }],
-    attachment: null,
-    macAddress: '02:00:00:00:00:01',
-    privateIpAddress: '172.31.0.5',
     privateDnsName: 'ip-172-31-0-5.ec2.internal',
-    secondaryPrivateIpAddresses: [],
-    publicIp: null,
-    publicDnsName: null,
-    allocationId: null,
-    ipv6Addresses: [],
-    ownerId: '000000000000',
-    requesterManaged: false,
-    sourceDestCheck: true,
-    tags: [],
     ...overrides,
-  };
+  });
 }
 
 const primaryInterface = networkInterface({
   networkInterfaceId: PRIMARY_ENI_ID,
   description: 'Primary network interface',
   status: 'in-use',
-  attachment: {
-    attachmentId: 'eni-attach-0b',
-    instanceId: 'i-0000000000000000a',
-    deviceIndex: 0,
-    status: 'attached',
-    deleteOnTermination: true,
-    attachTime: '2026-11-15T10:00:00.000Z',
-  },
+  attachment: createAttachment(),
 });
 
 function option(instanceId: string, availabilityZone: string): InstanceOption {
@@ -182,6 +160,82 @@ describe('Network interfaces', () => {
       expect(
         dialog.queryByRole('button', { name: 'Unassign 2001:db8::4' }),
       ).not.toBeInTheDocument();
+    });
+
+    it('should associate a free Elastic IP address with a chosen private address', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const free = createElasticIp({ allocationId: 'eipalloc-0a', publicIp: '3.0.0.7' });
+      const taken = createElasticIp({
+        allocationId: 'eipalloc-0b',
+        publicIp: '3.0.0.8',
+        associationId: 'eipassoc-0b',
+      });
+      const fetchMock = mockApi({
+        [API]: {
+          body: {
+            networkInterfaces: [networkInterface({ secondaryPrivateIpAddresses: ['172.31.0.6'] })],
+          },
+        },
+        '/api/ec2/elastic-ips': { body: { addresses: [free, taken] } },
+        'POST /api/ec2/elastic-ips/eipalloc-0a/associate': {
+          body: { associationId: 'eipassoc-0a' },
+        },
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+      await openAction(user, 'Associate address');
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Associate Elastic IP address' }),
+      );
+
+      // Act
+      await dialog.findByRole('button', { name: /3\.0\.0\.7/ });
+      await user.click(dialog.getByRole('button', { name: /Private IPv4 address/ }));
+      await user.click(await screen.findByRole('option', { name: '172.31.0.6' }));
+      await user.click(dialog.getByRole('button', { name: 'Associate' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          `Successfully associated the Elastic IP address with network interface ${ENI_ID}`,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        getRequestBodies(fetchMock, 'POST', '/api/ec2/elastic-ips/eipalloc-0a/associate'),
+      ).toEqual([
+        { networkInterfaceId: ENI_ID, privateIpAddress: '172.31.0.6', allowReassociation: false },
+      ]);
+    });
+
+    it('should disassociate the address of the interface', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const associated = networkInterface({
+        publicIp: '3.0.0.7',
+        allocationId: 'eipalloc-0a',
+        associationId: 'eipassoc-0a',
+      });
+      const fetchMock = mockApi({
+        [API]: { body: { networkInterfaces: [associated, primaryInterface] } },
+        'POST /api/ec2/elastic-ips/eipalloc-0a/disassociate': { status: 204 },
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+
+      // Act
+      await openAction(user, 'Disassociate address');
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disassociate' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText('Elastic IP address disassociated successfully.'),
+      ).toBeInTheDocument();
+      expect(
+        getRequestBodies(fetchMock, 'POST', '/api/ec2/elastic-ips/eipalloc-0a/disassociate'),
+      ).toEqual([{ associationId: 'eipassoc-0a' }]);
     });
 
     it('should delete the selected interface', async () => {

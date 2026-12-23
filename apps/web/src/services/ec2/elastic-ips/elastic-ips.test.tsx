@@ -8,27 +8,19 @@ import type { InstanceOption } from '../network-interfaces/network-interface-typ
 import { changeSeenByListFirst } from '../row-loss-test-utils';
 import { elasticIpPaths } from './elastic-ip-paths';
 import type { ElasticIpSummary } from './elastic-ip-types';
+import { createElasticIp } from './elastic-ips-test-data';
 
 const ELASTIC_IPS_API = '/api/ec2/elastic-ips';
 const ALLOCATION_ID = 'eipalloc-0000000000000000a';
 const INSTANCE_ID = 'i-0000000000000000a';
 
 function address(overrides: Partial<ElasticIpSummary> = {}): ElasticIpSummary {
-  return {
+  return createElasticIp({
     allocationId: ALLOCATION_ID,
-    publicIp: '54.0.0.10',
     name: 'web',
-    domain: 'vpc',
-    associationId: null,
-    instanceId: null,
-    networkInterfaceId: null,
-    networkInterfaceOwnerId: null,
-    privateIpAddress: null,
-    networkBorderGroup: 'us-east-1',
-    publicIpv4Pool: 'amazon',
     tags: [{ key: 'Name', value: 'web' }],
     ...overrides,
-  };
+  });
 }
 
 const instance: InstanceOption = {

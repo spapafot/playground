@@ -4,6 +4,8 @@ import ButtonDropdown, {
 import { useState } from 'react';
 
 import { ManageTagsModal } from '../components/ManageTagsModal';
+import { DisassociateElasticIpModal } from '../elastic-ips/ElasticIpModals';
+import { AssociateAddressModal } from './AssociateAddressModal';
 import { ManageIpAddressesModal } from './ManageIpAddressesModal';
 import {
   AttachNetworkInterfaceModal,
@@ -21,6 +23,8 @@ type ActionId =
   | 'detach'
   | 'delete'
   | 'ip-addresses'
+  | 'associate-address'
+  | 'disassociate-address'
   | 'security-groups'
   | 'source-dest-check'
   | 'termination'
@@ -75,6 +79,21 @@ function NetworkInterfaceActionModal({
       return <DetachNetworkInterfaceModal {...props} />;
     case 'ip-addresses':
       return <ManageIpAddressesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
+    case 'associate-address':
+      return <AssociateAddressModal {...props} />;
+    case 'disassociate-address':
+      return (
+        <DisassociateElasticIpModal
+          address={{
+            allocationId: networkInterface.allocationId ?? '',
+            associationId: networkInterface.associationId,
+            publicIp: networkInterface.publicIp ?? '',
+            instanceId: networkInterface.attachment?.instanceId ?? null,
+            networkInterfaceId: networkInterface.networkInterfaceId,
+          }}
+          onDismiss={onDismiss}
+        />
+      );
     case 'security-groups':
       return <ChangeSecurityGroupsModal {...props} />;
     case 'source-dest-check':
@@ -122,7 +141,19 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
     { id: 'delete', text: 'Delete', disabled: selected.length === 0 },
     {
       text: 'Networking',
-      items: [{ id: 'ip-addresses', text: 'Manage IP addresses', disabled: !single }],
+      items: [
+        { id: 'ip-addresses', text: 'Manage IP addresses', disabled: !single },
+        { id: 'associate-address', text: 'Associate address', disabled: !single },
+        {
+          id: 'disassociate-address',
+          text: 'Disassociate address',
+          disabled: !single?.allocationId,
+          disabledReason:
+            single && !single.allocationId
+              ? 'The network interface has no Elastic IP address.'
+              : undefined,
+        },
+      ],
     },
     {
       text: 'Security',

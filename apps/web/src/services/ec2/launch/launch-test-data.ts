@@ -5,6 +5,7 @@ import type {
   LaunchTemplateDetail,
 } from '../launch-templates/launch-templates-types';
 import type { NetworkInterfaceSummary } from '../network-interfaces/network-interface-types';
+import { createNetworkInterface } from '../network-interfaces/network-interfaces-test-data';
 import type { SubnetSummary } from '../shared/ec2-shared-types';
 import { armImage, image, windowsImage } from '../volumes/ebs-test-data';
 
@@ -105,30 +106,13 @@ export function launchTemplate(data: LaunchTemplateData): LaunchTemplateDetail {
 }
 
 /** A network interface that is not attached, so a launch can use it. */
-export const AVAILABLE_INTERFACE: NetworkInterfaceSummary = {
-  networkInterfaceId: 'eni-0000000000000000a',
+export const AVAILABLE_INTERFACE: NetworkInterfaceSummary = createNetworkInterface({
   name: 'spare',
   description: 'Spare interface',
-  interfaceType: 'interface',
-  status: 'available',
   subnetId: null,
   vpcId: VPC_ID,
-  availabilityZone: 'us-east-1a',
-  groups: [],
-  attachment: null,
-  macAddress: null,
   privateIpAddress: '172.31.0.9',
-  privateDnsName: null,
-  secondaryPrivateIpAddresses: [],
-  publicIp: null,
-  publicDnsName: null,
-  allocationId: null,
-  ipv6Addresses: [],
-  ownerId: null,
-  requesterManaged: false,
-  sourceDestCheck: true,
-  tags: [],
-};
+});
 
 type Route = MockApiResponse | ((request: MockApiRequest) => MockApiResponse);
 

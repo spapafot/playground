@@ -11,7 +11,12 @@ import {
 import { createHost, HOST_ID } from '../../dedicated-hosts/dedicated-hosts-test-data';
 import { ec2Paths } from '../../ec2-paths';
 import type { ElasticIpSummary } from '../../elastic-ips/elastic-ip-types';
+import { createElasticIp } from '../../elastic-ips/elastic-ips-test-data';
 import type { NetworkInterfaceSummary } from '../../network-interfaces/network-interface-types';
+import {
+  createAttachment,
+  createNetworkInterface,
+} from '../../network-interfaces/network-interfaces-test-data';
 import type { SubnetSummary } from '../../shared/ec2-shared-types';
 import {
   createInstanceDetail,
@@ -34,38 +39,12 @@ type User = ReturnType<typeof userEvent.setup>;
 function networkInterface(
   overrides: Partial<NetworkInterfaceSummary> = {},
 ): NetworkInterfaceSummary {
-  return {
+  return createNetworkInterface({
     networkInterfaceId: ENI_ID,
-    name: null,
-    description: '',
-    interfaceType: 'interface',
     status: 'in-use',
-    subnetId: 'subnet-00000000000000007',
-    vpcId: 'vpc-00000000000000001',
-    availabilityZone: 'us-east-1a',
-    groups: [],
-    attachment: {
-      attachmentId: 'eni-attach-0a',
-      instanceId: INSTANCE_ID,
-      deviceIndex: 0,
-      status: 'attached',
-      deleteOnTermination: true,
-      attachTime: null,
-    },
-    macAddress: null,
-    privateIpAddress: '172.31.0.5',
-    privateDnsName: null,
-    secondaryPrivateIpAddresses: [],
-    publicIp: null,
-    publicDnsName: null,
-    allocationId: null,
-    ipv6Addresses: [],
-    ownerId: null,
-    requesterManaged: false,
-    sourceDestCheck: true,
-    tags: [],
+    attachment: createAttachment({ instanceId: INSTANCE_ID }),
     ...overrides,
-  };
+  });
 }
 
 const subnet: SubnetSummary = {
@@ -83,21 +62,7 @@ const subnet: SubnetSummary = {
 };
 
 function elasticIp(overrides: Partial<ElasticIpSummary> = {}): ElasticIpSummary {
-  return {
-    allocationId: ALLOCATION_ID,
-    publicIp: '54.0.0.40',
-    name: null,
-    domain: 'vpc',
-    associationId: null,
-    instanceId: null,
-    networkInterfaceId: null,
-    networkInterfaceOwnerId: null,
-    privateIpAddress: null,
-    networkBorderGroup: 'us-east-1',
-    publicIpv4Pool: 'amazon',
-    tags: [],
-    ...overrides,
-  };
+  return createElasticIp({ allocationId: ALLOCATION_ID, publicIp: '54.0.0.40', ...overrides });
 }
 
 /** Opens the item of the details page's Actions menu and returns its dialog. */

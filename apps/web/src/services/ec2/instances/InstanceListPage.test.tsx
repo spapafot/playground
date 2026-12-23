@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import type { ElasticIpSummary } from '../elastic-ips/elastic-ip-types';
+import { createElasticIp } from '../elastic-ips/elastic-ips-test-data';
 import type { NetworkInterfaceSummary } from '../network-interfaces/network-interface-types';
+import {
+  createAttachment,
+  createNetworkInterface,
+} from '../network-interfaces/network-interfaces-test-data';
 import {
   attachment,
   rootVolume,
@@ -30,31 +35,11 @@ function networkInterface(
   networkInterfaceId: string,
   overrides: Partial<NetworkInterfaceSummary> = {},
 ): NetworkInterfaceSummary {
-  return {
+  return createNetworkInterface({
     networkInterfaceId,
-    name: null,
-    description: '',
-    interfaceType: 'interface',
-    status: 'available',
-    subnetId: 'subnet-00000000000000007',
-    vpcId: 'vpc-00000000000000001',
-    availabilityZone: 'us-east-1a',
-    groups: [],
-    attachment: null,
-    macAddress: '02:00:00:00:00:01',
     privateIpAddress: '172.31.0.20',
-    privateDnsName: null,
-    secondaryPrivateIpAddresses: [],
-    publicIp: null,
-    publicDnsName: null,
-    allocationId: null,
-    ipv6Addresses: [],
-    ownerId: '000000000000',
-    requesterManaged: false,
-    sourceDestCheck: true,
-    tags: [],
     ...overrides,
-  };
+  });
 }
 
 function attachedInterface(
@@ -64,33 +49,25 @@ function attachedInterface(
 ): NetworkInterfaceSummary {
   return networkInterface(networkInterfaceId, {
     status: 'in-use',
-    attachment: {
+    attachment: createAttachment({
       attachmentId: `eni-attach-${deviceIndex}`,
       instanceId,
       deviceIndex,
-      status: 'attached',
       deleteOnTermination: deviceIndex === 0,
-      attachTime: '2026-11-15T10:02:43.000Z',
-    },
+    }),
   });
 }
 
 function elasticIp(overrides: Partial<ElasticIpSummary> = {}): ElasticIpSummary {
-  return {
-    allocationId: 'eipalloc-0000000000000000a',
+  return createElasticIp({
     publicIp: '54.0.0.40',
-    name: null,
-    domain: 'vpc',
     associationId: 'eipassoc-0000000000000000a',
     instanceId: INSTANCE_ID,
     networkInterfaceId: 'eni-0000000000000000a',
     networkInterfaceOwnerId: '000000000000',
     privateIpAddress: '172.31.0.5',
-    networkBorderGroup: 'us-east-1',
-    publicIpv4Pool: 'amazon',
-    tags: [],
     ...overrides,
-  };
+  });
 }
 
 /** The data volume and the root volume of INSTANCE_ID, as the volumes list reports them. */

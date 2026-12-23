@@ -36,6 +36,7 @@ export interface NetworkInterfaceSummary {
   publicIp: string | null;
   publicDnsName: string | null;
   allocationId: string | null;
+  associationId: string | null;
   ipv6Addresses: string[];
   ownerId: string | null;
   requesterManaged: boolean;
