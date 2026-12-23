@@ -87,6 +87,7 @@ export function ManualLaunchFields({
         <SecurityGroupMultiselect
           controlId="fleet-security-groups"
           vpcId={draft.vpcId ?? undefined}
+          includeAssociated
           selectedGroupIds={draft.securityGroupIds}
           invalid={Boolean(errors.securityGroups)}
           onChange={(securityGroupIds) => onChange({ securityGroupIds })}

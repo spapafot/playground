@@ -13,6 +13,7 @@ import { ManageTagsModal } from '../components/ManageTagsModal';
 import { RulesTable } from './RulesTable';
 import { permissionEntriesLabel } from './security-group-rules';
 import type { SecurityGroupDetail, SecurityGroupSummary } from './security-group-types';
+import { VpcAssociationsTab } from './VpcAssociationsTab';
 
 const DETAILS_COLUMNS = 4;
 
@@ -47,7 +48,7 @@ interface SecurityGroupTabsProps {
   onRefresh: () => void;
 }
 
-/** Inbound rules, Outbound rules and Tags, on the detail page and in the list's split panel. */
+/** The tabs of a security group, on the detail page and in the list's split panel. */
 export function SecurityGroupTabs({ group, onRefresh }: SecurityGroupTabsProps) {
   const [activeTabId, setActiveTabId] = useState('inbound');
   const [isManagingTags, setIsManagingTags] = useState(false);
@@ -66,6 +67,11 @@ export function SecurityGroupTabs({ group, onRefresh }: SecurityGroupTabsProps) 
             id: 'outbound',
             label: 'Outbound rules',
             content: <RulesTable group={group} direction="outbound" onRefresh={onRefresh} />,
+          },
+          {
+            id: 'vpc-associations',
+            label: 'VPC associations',
+            content: <VpcAssociationsTab group={group} />,
           },
           {
             id: 'tags',

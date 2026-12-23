@@ -4,11 +4,13 @@ import {
   type EC2Client,
   type Filter,
   type SecurityGroup,
+  type SecurityGroupForVpc,
   type Subnet,
   type Vpc,
   paginateDescribeSecurityGroups,
   paginateDescribeSubnets,
   paginateDescribeVpcs,
+  paginateGetSecurityGroupsForVpc,
 } from '@aws-sdk/client-ec2';
 import { nameFromTags } from '../ec2-mappers.js';
 
@@ -101,6 +103,16 @@ export function toSecurityGroupOption(group: SecurityGroup): SecurityGroupOption
   };
 }
 
+/** The group's own VPC differs from the asked one when it is only associated with that VPC. */
+export function toSecurityGroupForVpcOption(group: SecurityGroupForVpc): SecurityGroupOption {
+  return {
+    groupId: group.GroupId ?? '',
+    groupName: group.GroupName ?? '',
+    description: group.Description ?? '',
+    vpcId: group.PrimaryVpcId ?? null,
+  };
+}
+
 function vpcFilters(vpcId: string | undefined): Filter[] | undefined {
   return vpcId ? [{ Name: 'vpc-id', Values: [vpcId] }] : undefined;
 }
@@ -131,16 +143,26 @@ export function createNetworkService(getClient: () => EC2Client) {
     return (response.AvailabilityZones ?? []).map(toAvailabilityZoneSummary);
   }
 
-  async function listSecurityGroups(vpcId?: string): Promise<SecurityGroupOption[]> {
+  async function listAllSecurityGroups(): Promise<SecurityGroupOption[]> {
     const groups: SecurityGroupOption[] = [];
-    const pages = paginateDescribeSecurityGroups(
-      { client: getClient() },
-      { Filters: vpcFilters(vpcId) },
-    );
-    for await (const page of pages) {
+    for await (const page of paginateDescribeSecurityGroups({ client: getClient() }, {})) {
       groups.push(...(page.SecurityGroups ?? []).map(toSecurityGroupOption));
     }
     return groups;
+  }
+
+  /** The groups a VPC's network interfaces can use: its own and those associated with it. */
+  async function listSecurityGroupsForVpc(vpcId: string): Promise<SecurityGroupOption[]> {
+    const groups: SecurityGroupOption[] = [];
+    const pages = paginateGetSecurityGroupsForVpc({ client: getClient() }, { VpcId: vpcId });
+    for await (const page of pages) {
+      groups.push(...(page.SecurityGroupForVpcs ?? []).map(toSecurityGroupForVpcOption));
+    }
+    return groups;
+  }
+
+  function listSecurityGroups(vpcId?: string): Promise<SecurityGroupOption[]> {
+    return vpcId ? listSecurityGroupsForVpc(vpcId) : listAllSecurityGroups();
   }
 
   return { listVpcs, listSubnets, listAvailabilityZones, listSecurityGroups };

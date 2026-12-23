@@ -215,6 +215,7 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
         <SecurityGroupMultiselect
           controlId="change-security-groups"
           vpcId={networkInterface.vpcId ?? undefined}
+          includeAssociated
           selectedGroupIds={groupIds}
           onChange={setGroupIds}
         />

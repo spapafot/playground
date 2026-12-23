@@ -70,7 +70,7 @@ export function useLaunchForm(
   // The template forms have no VPC field: groups go to the subnet's VPC or the default one
   const groupVpcId =
     (mode === 'launch' ? draft.vpcId : (subnet?.vpcId ?? defaultVpcId)) ?? undefined;
-  const groupOptions = useSecurityGroupOptions(groupVpcId);
+  const groupOptions = useSecurityGroupOptions(groupVpcId, { includeAssociated: true });
   const wizardGroupName = nextLaunchWizardName(
     (groupOptions.data ?? []).map((group) => group.groupName),
   );

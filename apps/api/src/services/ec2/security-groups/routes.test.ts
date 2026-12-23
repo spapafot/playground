@@ -1,10 +1,13 @@
 import {
+  AssociateSecurityGroupVpcCommand,
   AuthorizeSecurityGroupEgressCommand,
   AuthorizeSecurityGroupIngressCommand,
   CreateSecurityGroupCommand,
   DeleteSecurityGroupCommand,
   DescribeSecurityGroupRulesCommand,
   DescribeSecurityGroupsCommand,
+  DescribeSecurityGroupVpcAssociationsCommand,
+  DisassociateSecurityGroupVpcCommand,
   EC2Client,
   ModifySecurityGroupRulesCommand,
   RevokeSecurityGroupEgressCommand,
@@ -261,6 +264,71 @@ describe('EC2 security groups routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('/:groupId/vpc-associations', () => {
+    it('should list the VPCs that the group is associated with', async () => {
+      // Arrange
+      ec2Mock.on(DescribeSecurityGroupVpcAssociationsCommand).resolves({
+        SecurityGroupVpcAssociations: [
+          { GroupId: GROUP_ID, VpcId: VPC_ID, VpcOwnerId: '000000000000', State: 'associated' },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/vpc-associations`);
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          vpcAssociations: [
+            {
+              vpcId: VPC_ID,
+              vpcOwnerId: '000000000000',
+              state: 'associated',
+              stateReason: null,
+            },
+          ],
+        },
+      });
+    });
+
+    it('should associate a VPC and answer its first state', async () => {
+      // Arrange
+      ec2Mock.on(AssociateSecurityGroupVpcCommand).resolves({ State: 'associating' });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/vpc-associations`, 'POST', {
+        vpcId: VPC_ID,
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 201,
+        body: { vpcAssociation: { vpcId: VPC_ID, state: 'associating' } },
+      });
+      expect(ec2Mock.commandCalls(AssociateSecurityGroupVpcCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+        VpcId: VPC_ID,
+      });
+    });
+
+    it('should disassociate the VPC of the path', async () => {
+      // Arrange
+      ec2Mock.on(DisassociateSecurityGroupVpcCommand).resolves({ State: 'disassociating' });
+
+      // Act
+      const path = `/${GROUP_ID}/vpc-associations/${VPC_ID}`;
+      const response = await callRoutes(routes, path, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DisassociateSecurityGroupVpcCommand)[0]?.args[0].input).toEqual({
+        GroupId: GROUP_ID,
+        VpcId: VPC_ID,
+      });
     });
   });
 

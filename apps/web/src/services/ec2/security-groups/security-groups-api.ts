@@ -8,6 +8,7 @@ import type {
   SecurityGroupDetail,
   SecurityGroupSummary,
   StaleRule,
+  VpcAssociation,
 } from './security-group-types';
 
 const SECURITY_GROUPS_API_PATH = '/ec2/security-groups';
@@ -67,6 +68,19 @@ export const securityGroupsApi = {
     request<void>(`${groupPath(groupId)}/revoke-rules`, {
       method: 'POST',
       body: { direction, ruleIds },
+    }),
+
+  listVpcAssociations: async (groupId: string): Promise<VpcAssociation[]> =>
+    (await request<{ vpcAssociations: VpcAssociation[] }>(`${groupPath(groupId)}/vpc-associations`))
+      .vpcAssociations,
+
+  associateVpc: async (groupId: string, vpcId: string): Promise<void> => {
+    await request(`${groupPath(groupId)}/vpc-associations`, { method: 'POST', body: { vpcId } });
+  },
+
+  disassociateVpc: (groupId: string, vpcId: string): Promise<void> =>
+    request<void>(`${groupPath(groupId)}/vpc-associations/${encodeURIComponent(vpcId)}`, {
+      method: 'DELETE',
     }),
 
   deleteSecurityGroup: (groupId: string): Promise<void> =>

@@ -37,6 +37,12 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   failed: 'error',
   impaired: 'warning',
 
+  // VPC associations of a security group
+  associating: 'in-progress',
+  disassociating: 'in-progress',
+  'association-failed': 'error',
+  'disassociation-failed': 'error',
+
   // Capacity Reservations
   assessing: 'in-progress',
   'payment-pending': 'pending',

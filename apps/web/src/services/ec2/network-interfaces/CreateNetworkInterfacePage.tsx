@@ -56,7 +56,7 @@ interface SecurityGroupsTableProps {
 
 /** "Security groups (selected/total)": the chosen subnet's VPC groups. */
 function SecurityGroupsTable({ vpcId, selectedGroupIds, onChange }: SecurityGroupsTableProps) {
-  const groups = useSecurityGroupOptions(vpcId);
+  const groups = useSecurityGroupOptions(vpcId, { includeAssociated: true });
   const items = groups.data ?? [];
   const collection = useCollection(items, {
     filtering: {

@@ -170,6 +170,7 @@ function InterfaceFields({
           <SecurityGroupMultiselect
             controlId={`${idPrefix}-groups`}
             vpcId={vpcId}
+            includeAssociated
             selectedGroupIds={networkInterface.securityGroupIds}
             invalid={Boolean(errors.securityGroupIds)}
             onChange={(securityGroupIds) => change({ securityGroupIds })}

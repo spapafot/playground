@@ -5,6 +5,7 @@ import type { Ec2Context } from '../ec2-context.js';
 import { tagListSchema } from './network-security-helpers.js';
 import { createSecurityGroupsService } from './security-groups-service.js';
 import { createStaleRulesService } from './stale-rules-service.js';
+import { createVpcAssociationsService } from './vpc-associations-service.js';
 
 const GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
 const RULE_ID_PATTERN = /^sgr-[0-9a-f]+$/;
@@ -21,6 +22,10 @@ const RESERVED_NAME_PREFIX = 'sg-';
 const groupParam = z.object({
   groupId: z.string().regex(GROUP_ID_PATTERN, 'Expected a security group ID such as sg-0abc'),
 });
+
+const vpcIdSchema = z.string().regex(VPC_ID_PATTERN, 'Expected a VPC ID such as vpc-0abc');
+
+const associationParam = groupParam.extend({ vpcId: vpcIdSchema });
 
 const port = z.number().int().min(MIN_PORT).max(MAX_PORT).nullable();
 
@@ -56,9 +61,7 @@ const revokeRulesSchema = z.object({
   ruleIds: z.array(z.string().regex(RULE_ID_PATTERN)).min(1),
 });
 
-const staleRulesQuery = z.object({
-  vpcId: z.string().regex(VPC_ID_PATTERN, 'Expected a VPC ID such as vpc-0abc'),
-});
+const vpcSchema = z.object({ vpcId: vpcIdSchema });
 
 const createSchema = z.object({
   groupName: z
@@ -79,6 +82,7 @@ const createSchema = z.object({
 export function createSecurityGroupsRoutes(clients: Ec2Context) {
   const service = createSecurityGroupsService(clients.ec2);
   const staleRules = createStaleRulesService(clients.ec2);
+  const vpcAssociations = createVpcAssociationsService(clients.ec2);
   return new Hono()
     .get('/', async (context) =>
       context.json({ securityGroups: await service.listSecurityGroups() }),
@@ -86,7 +90,7 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
     .get('/prefix-lists', async (context) =>
       context.json({ prefixLists: await service.listPrefixLists() }),
     )
-    .get('/stale-rules', validate('query', staleRulesQuery), async (context) =>
+    .get('/stale-rules', validate('query', vpcSchema), async (context) =>
       context.json({
         staleRules: await staleRules.listStaleRules(context.req.valid('query').vpcId),
       }),
@@ -139,6 +143,34 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
       async (context) => {
         const { direction, ruleIds } = context.req.valid('json');
         await staleRules.revokeRules(context.req.valid('param').groupId, direction, ruleIds);
+        return context.body(null, 204);
+      },
+    )
+    .get('/:groupId/vpc-associations', validate('param', groupParam), async (context) =>
+      context.json({
+        vpcAssociations: await vpcAssociations.listVpcAssociations(
+          context.req.valid('param').groupId,
+        ),
+      }),
+    )
+    .post(
+      '/:groupId/vpc-associations',
+      validate('param', groupParam),
+      validate('json', vpcSchema),
+      async (context) => {
+        const vpcAssociation = await vpcAssociations.associateVpc(
+          context.req.valid('param').groupId,
+          context.req.valid('json').vpcId,
+        );
+        return context.json({ vpcAssociation }, 201);
+      },
+    )
+    .delete(
+      '/:groupId/vpc-associations/:vpcId',
+      validate('param', associationParam),
+      async (context) => {
+        const { groupId, vpcId } = context.req.valid('param');
+        await vpcAssociations.disassociateVpc(groupId, vpcId);
         return context.body(null, 204);
       },
     )

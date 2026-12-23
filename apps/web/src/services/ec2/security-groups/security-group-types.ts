@@ -61,6 +61,14 @@ export interface StaleRule extends SecurityGroupRule {
   peeringConnectionId: string | null;
 }
 
+/** A VPC, other than the group's own, whose resources can use the security group. */
+export interface VpcAssociation {
+  vpcId: string;
+  vpcOwnerId: string | null;
+  state: string | null;
+  stateReason: string | null;
+}
+
 /** What saving the rules would do; new rules have an empty ruleId. */
 export interface RuleChanges {
   added: SecurityGroupRule[];

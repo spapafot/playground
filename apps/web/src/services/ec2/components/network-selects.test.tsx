@@ -171,4 +171,46 @@ describe('SecurityGroupMultiselect', () => {
     // Assert
     expect(onChange).toHaveBeenCalledWith(['sg-0001', 'sg-0002']);
   });
+
+  it('should offer the associated groups of other VPCs only when asked to', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: {
+        body: {
+          securityGroups: [
+            ...GROUPS,
+            { groupId: 'sg-0003', groupName: 'shared', description: '', vpcId: 'vpc-0other' },
+          ],
+        },
+      },
+    });
+    renderWithProviders(
+      <>
+        <SecurityGroupMultiselect
+          vpcId={VPC_ID}
+          selectedGroupIds={[]}
+          onChange={vi.fn()}
+          ariaLabel="Rule groups"
+        />
+        <SecurityGroupMultiselect
+          vpcId={VPC_ID}
+          includeAssociated
+          selectedGroupIds={[]}
+          onChange={vi.fn()}
+          ariaLabel="Interface groups"
+        />
+      </>,
+    );
+
+    // Act
+    const interfaceGroups = await openSelect(user, 'Interface groups');
+    const hasShared = interfaceGroups.queryByText('shared') !== null;
+    await user.keyboard('{Escape}');
+    const ruleGroups = await openSelect(user, 'Rule groups');
+
+    // Assert
+    expect(hasShared).toBe(true);
+    expect(ruleGroups.getAllByRole('option')).toHaveLength(GROUPS.length);
+  });
 });

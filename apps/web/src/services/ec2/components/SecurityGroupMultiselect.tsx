@@ -10,6 +10,8 @@ const TOKEN_LIMIT = 5;
 interface SecurityGroupMultiselectProps {
   /** Lists only this VPC's groups; all groups when left out. */
   vpcId?: string;
+  /** Also offers the groups of other VPCs that are associated with this VPC. */
+  includeAssociated?: boolean;
   selectedGroupIds: readonly string[];
   onChange: (groupIds: string[]) => void;
   disabled?: boolean;
@@ -31,6 +33,7 @@ export function toSecurityGroupOption(group: SecurityGroupOption): MultiselectPr
 /** "Select security groups" of the launch form and the network interface forms. */
 export function SecurityGroupMultiselect({
   vpcId,
+  includeAssociated,
   selectedGroupIds,
   onChange,
   disabled,
@@ -38,7 +41,7 @@ export function SecurityGroupMultiselect({
   controlId,
   ariaLabel,
 }: SecurityGroupMultiselectProps) {
-  const groups = useSecurityGroupOptions(vpcId);
+  const groups = useSecurityGroupOptions(vpcId, { includeAssociated });
   const options = (groups.data ?? []).map(toSecurityGroupOption);
 
   return (

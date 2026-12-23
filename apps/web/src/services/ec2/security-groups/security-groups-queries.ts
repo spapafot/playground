@@ -20,7 +20,12 @@ import type {
   SecurityGroupDetail,
   SecurityGroupSummary,
   StaleRule,
+  VpcAssociation,
 } from './security-group-types';
+
+/** An association takes about a second to change its state. */
+const ASSOCIATION_POLL_MS = 1500;
+const CHANGING_STATES: ReadonlySet<string | null> = new Set(['associating', 'disassociating']);
 
 const AREA_KEY = ec2QueryKeys.area('security-groups');
 
@@ -28,6 +33,8 @@ export const securityGroupQueryKeys = {
   list: [...AREA_KEY, 'list'] as const,
   detail: (groupId: string) => ec2QueryKeys.resource('security-groups', groupId),
   prefixLists: [...AREA_KEY, 'prefix-lists'] as const,
+  vpcAssociations: (groupId: string) =>
+    [...ec2QueryKeys.resource('security-groups', groupId), 'vpc-associations'] as const,
   staleRules: (vpcId: string) => [...AREA_KEY, 'stale-rules', vpcId] as const,
 };
 
@@ -88,6 +95,32 @@ export function usePreviewRules(
 ): UseMutationResult<RuleChanges, ApiError, RuleInput[]> {
   return useMutation<RuleChanges, ApiError, RuleInput[]>({
     mutationFn: (rules) => securityGroupsApi.previewRules(groupId, direction, rules),
+  });
+}
+
+/** The other VPCs that can use the group, read again while one of them is still changing. */
+export function useVpcAssociations(groupId: string): UseQueryResult<VpcAssociation[], ApiError> {
+  return useQuery<VpcAssociation[], ApiError>({
+    queryKey: securityGroupQueryKeys.vpcAssociations(groupId),
+    queryFn: () => securityGroupsApi.listVpcAssociations(groupId),
+    refetchInterval: ({ state }) =>
+      state.data?.some((association) => CHANGING_STATES.has(association.state))
+        ? ASSOCIATION_POLL_MS
+        : false,
+  });
+}
+
+export function useChangeVpcAssociation(
+  groupId: string,
+  change: 'associate' | 'disassociate',
+): UseMutationResult<void, ApiError, string> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: (vpcId) =>
+      change === 'associate'
+        ? securityGroupsApi.associateVpc(groupId, vpcId)
+        : securityGroupsApi.disassociateVpc(groupId, vpcId),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['security-groups']),
   });
 }
 

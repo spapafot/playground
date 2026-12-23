@@ -153,6 +153,7 @@ function FirewallFields({
           <SecurityGroupMultiselect
             controlId="launch-security-groups"
             vpcId={vpcId}
+            includeAssociated
             selectedGroupIds={draft.securityGroupIds}
             invalid={Boolean(errors.securityGroupIds)}
             onChange={(securityGroupIds) => onChange({ securityGroupIds })}

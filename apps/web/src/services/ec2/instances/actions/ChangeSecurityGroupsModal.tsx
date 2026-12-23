@@ -66,6 +66,7 @@ export function ChangeSecurityGroupsModal({ instance, onDismiss }: ChangeSecurit
         <SecurityGroupMultiselect
           controlId="instance-security-groups"
           vpcId={instance.vpcId ?? undefined}
+          includeAssociated
           selectedGroupIds={groupIds}
           invalid={hasSubmitted && isEmpty}
           onChange={setGroupIds}
