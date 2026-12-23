@@ -1,15 +1,22 @@
 import {
   CreateClientVpnEndpointCommand,
   CreateCustomerGatewayCommand,
+  CreateNetworkInterfaceCommand,
   CreateRouteServerCommand,
   CreateSecurityGroupCommand,
   CreateTagsCommand,
+  CreateTrafficMirrorFilterCommand,
+  CreateTrafficMirrorFilterRuleCommand,
+  CreateTrafficMirrorSessionCommand,
+  CreateTrafficMirrorTargetCommand,
   CreateTransitGatewayCommand,
+  CreateTransitGatewayVpcAttachmentCommand,
   CreateVpcEndpointCommand,
   CreateVpcPeeringConnectionCommand,
   CreateVpnConnectionCommand,
   CreateVpnGatewayCommand,
   DeleteCustomerGatewayCommand,
+  DeleteNetworkInterfaceCommand,
   DeleteRouteServerCommand,
   DeleteSecurityGroupCommand,
   DeleteVpnConnectionCommand,
@@ -17,7 +24,10 @@ import {
   DescribeClientVpnEndpointsCommand,
   DescribeRouteServersCommand,
   DescribeTagsCommand,
+  DescribeTrafficMirrorFiltersCommand,
+  DescribeTrafficMirrorSessionsCommand,
   DescribeTransitGatewaysCommand,
+  DescribeTransitGatewayVpcAttachmentsCommand,
   DescribeVpcEndpointsCommand,
   DescribeVpcPeeringConnectionsCommand,
   DescribeVpnConnectionsCommand,
@@ -28,11 +38,8 @@ import {
 import { expect, it } from 'vitest';
 import { describeLive } from '../../test/live-emulator.js';
 import { importTestCertificate } from '../apigateway/apigateway-live-helpers.js';
-import type { ClientVpnEndpointSummary } from './client-vpn/endpoints-service.js';
 import type { TransitGatewaySummary } from './transit-gateways/transit-gateways-service.js';
 import { createLiveVpcContext } from './vpc-live-context.js';
-
-const NO_CHANGE = { add: [], remove: [] };
 
 /** Resources made with the SDK have options that the forms do not show; an edit keeps them. */
 describeLive('edits of resources made elsewhere (live)', () => {
@@ -87,9 +94,8 @@ describeLive('edits of resources made elsewhere (live)', () => {
     );
 
     // Act
-    const { status } = await live.send(`${path}/dns-settings`, 'PUT', {
+    const { status } = await live.send(`${path}/dns-settings`, 'PATCH', {
       requester: true,
-      accepter: false,
     });
 
     // Assert
@@ -105,12 +111,17 @@ describeLive('edits of resources made elsewhere (live)', () => {
     });
   });
 
-  it('should keep the options of a transit gateway that its form lacks', async () => {
+  it('should change one option of a transit gateway in use and keep every other one', async () => {
     // Arrange
     const { TransitGateway } = await live.client().send(
       new CreateTransitGatewayCommand({
         Description: live.name(),
-        Options: { AutoAcceptSharedAttachments: 'enable', MulticastSupport: 'enable' },
+        Options: {
+          AmazonSideAsn: 64999,
+          AutoAcceptSharedAttachments: 'enable',
+          MulticastSupport: 'enable',
+          TransitGatewayCidrBlocks: ['10.97.0.0/24'],
+        },
       }),
     );
     const id = TransitGateway?.TransitGatewayId ?? '';
@@ -119,34 +130,140 @@ describeLive('edits of resources made elsewhere (live)', () => {
     const read = async () =>
       (await live.send<{ transitGateway: TransitGatewaySummary }>(path)).body.transitGateway;
     await expect.poll(async () => (await read()).state).toBe('available');
-    const gateway = await read();
+    const VpcId = await live.createVpc('10.64.0.0/16');
+    const subnetId = await live.createSubnet(VpcId, '10.64.1.0/24', 'us-east-1a');
+    const otherSubnetId = await live.createSubnet(VpcId, '10.64.2.0/24', 'us-east-1b');
+    const { TransitGatewayVpcAttachment } = await live.client().send(
+      new CreateTransitGatewayVpcAttachmentCommand({
+        TransitGatewayId: id,
+        VpcId,
+        SubnetIds: [subnetId],
+        Options: { ApplianceModeSupport: 'enable', SecurityGroupReferencingSupport: 'enable' },
+      }),
+    );
+    const attachmentId = TransitGatewayVpcAttachment?.TransitGatewayAttachmentId ?? '';
+    const attachmentPath = `vpc/transit-gateway-attachments/${attachmentId}`;
+    const describeAttachment = async () =>
+      (
+        await live.client().send(
+          new DescribeTransitGatewayVpcAttachmentsCommand({
+            TransitGatewayAttachmentIds: [attachmentId],
+          }),
+        )
+      ).TransitGatewayVpcAttachments?.[0];
+    live.onCleanup(async () => {
+      await live.send(attachmentPath, 'DELETE');
+      await expect.poll(async () => (await describeAttachment())?.State).toBe('deleted');
+    });
+    // EC2 refuses a change while the last one is still in progress
+    const waitForAttachment = () =>
+      expect.poll(async () => (await describeAttachment())?.State).toBe('available');
+    await waitForAttachment();
+    const describe = async () =>
+      (await live.client().send(new DescribeTransitGatewaysCommand({ TransitGatewayIds: [id] })))
+        .TransitGateways?.[0];
+    const gatewayBefore = await describe();
+    const attachmentBefore = await describeAttachment();
 
     // Act
-    const { status } = await live.send(path, 'PUT', {
-      description: 'Changed',
-      amazonSideAsn: gateway.amazonSideAsn,
-      dnsSupport: gateway.dnsSupport,
-      vpnEcmpSupport: false,
-      securityGroupReferencing: gateway.securityGroupReferencing,
-      defaultRouteTableAssociation: false,
-      defaultRouteTablePropagation: false,
-      cidrBlocks: NO_CHANGE,
-      encryptionSupport: false,
+    const changedGateway = await live.send(path, 'PATCH', { vpnEcmpSupport: false });
+    const changedOption = await live.send(attachmentPath, 'PATCH', { dnsSupport: false });
+    await waitForAttachment();
+    const addedSubnet = await live.send(attachmentPath, 'PATCH', {
+      subnetIds: { add: [otherSubnetId], remove: [] },
+    });
+    const addedAgain = await live.send(attachmentPath, 'PATCH', {
+      subnetIds: { add: [otherSubnetId], remove: [] },
     });
 
     // Assert
-    expect(status).toBe(204);
-    const { TransitGateways } = await live
-      .client()
-      .send(new DescribeTransitGatewaysCommand({ TransitGatewayIds: [id] }));
-    expect(TransitGateways?.[0]).toMatchObject({
-      Description: 'Changed',
-      Options: {
-        AutoAcceptSharedAttachments: 'enable',
-        MulticastSupport: 'enable',
-        VpnEcmpSupport: 'disable',
-      },
+    expect(
+      [changedGateway, changedOption, addedSubnet, addedAgain].map(({ status }) => status),
+    ).toEqual([204, 204, 204, 204]);
+    expect(await describe()).toMatchObject({
+      Description: gatewayBefore?.Description,
+      Options: { ...gatewayBefore?.Options, VpnEcmpSupport: 'disable' },
     });
+    const attachment = await describeAttachment();
+    expect(attachment?.Options).toEqual({ ...attachmentBefore?.Options, DnsSupport: 'disable' });
+    expect(attachment?.SubnetIds?.toSorted()).toEqual([subnetId, otherSubnetId].toSorted());
+  });
+
+  it('should change one setting of a mirror session and of a rule and keep the others', async () => {
+    // Arrange
+    const client = live.client();
+    const vpcId = await live.createVpc('10.65.0.0/16');
+    const SubnetId = await live.createSubnet(vpcId, '10.65.1.0/24');
+    const interfaceIds: string[] = [];
+    for (let count = 0; count < 2; count += 1) {
+      const { NetworkInterface } = await client.send(
+        new CreateNetworkInterfaceCommand({ SubnetId }),
+      );
+      const NetworkInterfaceId = NetworkInterface?.NetworkInterfaceId ?? '';
+      live.onCleanup(() => client.send(new DeleteNetworkInterfaceCommand({ NetworkInterfaceId })));
+      interfaceIds.push(NetworkInterfaceId);
+    }
+    const [NetworkInterfaceId, targetInterfaceId] = interfaceIds;
+    const target = await client.send(
+      new CreateTrafficMirrorTargetCommand({ NetworkInterfaceId: targetInterfaceId }),
+    );
+    const TrafficMirrorTargetId = target.TrafficMirrorTarget?.TrafficMirrorTargetId ?? '';
+    live.onCleanup(() =>
+      live.send(`vpc/traffic-mirror-targets/${TrafficMirrorTargetId}`, 'DELETE'),
+    );
+    const filter = await client.send(new CreateTrafficMirrorFilterCommand({}));
+    const TrafficMirrorFilterId = filter.TrafficMirrorFilter?.TrafficMirrorFilterId ?? '';
+    const filterPath = `vpc/traffic-mirror-filters/${TrafficMirrorFilterId}`;
+    live.onCleanup(() => live.send(filterPath, 'DELETE'));
+    const rule = await client.send(
+      new CreateTrafficMirrorFilterRuleCommand({
+        TrafficMirrorFilterId,
+        TrafficDirection: 'ingress',
+        RuleNumber: 100,
+        RuleAction: 'accept',
+        Protocol: 6,
+        SourceCidrBlock: '10.0.0.0/8',
+        SourcePortRange: { FromPort: 1024, ToPort: 2048 },
+        DestinationCidrBlock: '0.0.0.0/0',
+        DestinationPortRange: { FromPort: 443, ToPort: 443 },
+        Description: 'web',
+      }),
+    );
+    const ruleId = rule.TrafficMirrorFilterRule?.TrafficMirrorFilterRuleId ?? '';
+    const session = await client.send(
+      new CreateTrafficMirrorSessionCommand({
+        NetworkInterfaceId,
+        TrafficMirrorTargetId,
+        TrafficMirrorFilterId,
+        SessionNumber: 1,
+        VirtualNetworkId: 7,
+        PacketLength: 100,
+        Description: 'all set',
+      }),
+    );
+    const sessionBefore = session.TrafficMirrorSession;
+    const sessionId = sessionBefore?.TrafficMirrorSessionId ?? '';
+    const sessionPath = `vpc/traffic-mirror-sessions/${sessionId}`;
+    live.onCleanup(() => live.send(sessionPath, 'DELETE'));
+
+    // Act
+    const changedSession = await live.send(sessionPath, 'PATCH', { sessionNumber: 2 });
+    const changedRule = await live.send(`${filterPath}/rules/${ruleId}`, 'PATCH', {
+      ruleAction: 'reject',
+    });
+
+    // Assert
+    expect([changedSession.status, changedRule.status]).toEqual([204, 204]);
+    const sessions = await client.send(
+      new DescribeTrafficMirrorSessionsCommand({ TrafficMirrorSessionIds: [sessionId] }),
+    );
+    expect(sessions.TrafficMirrorSessions?.[0]).toEqual({ ...sessionBefore, SessionNumber: 2 });
+    const filters = await client.send(
+      new DescribeTrafficMirrorFiltersCommand({ TrafficMirrorFilterIds: [TrafficMirrorFilterId] }),
+    );
+    expect(filters.TrafficMirrorFilters?.[0]?.IngressFilterRules).toEqual([
+      { ...rule.TrafficMirrorFilterRule, RuleAction: 'reject' },
+    ]);
   });
 
   it('should keep the notifications of a route server', async () => {
@@ -206,17 +323,9 @@ describeLive('edits of resources made elsewhere (live)', () => {
           .send(new DescribeClientVpnEndpointsCommand({ ClientVpnEndpointIds: [id] }))
       ).ClientVpnEndpoints?.[0];
     const before = await describe();
-    const { clientVpnEndpoint } = (
-      await live.send<{ clientVpnEndpoint: ClientVpnEndpointSummary }>(path)
-    ).body;
 
     // Act
-    const { status } = await live.send(path, 'PUT', {
-      ...clientVpnEndpoint,
-      description: 'Changed',
-      securityGroupIds: NO_CHANGE,
-      previousDnsServers: clientVpnEndpoint.dnsServers,
-    });
+    const { status } = await live.send(path, 'PATCH', { description: 'Changed' });
 
     // Assert
     expect(status).toBe(204);
@@ -329,7 +438,7 @@ describeLive('edits of resources made elsewhere (live)', () => {
     // Act
     const { status } = await live.send(
       `vpc/vpn-connections/${VpnConnectionId}/tunnels/${tunnel?.OutsideIpAddress}`,
-      'PUT',
+      'PATCH',
       { dpdTimeoutSeconds: 60 },
     );
 
