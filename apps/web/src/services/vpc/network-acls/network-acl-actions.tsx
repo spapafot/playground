@@ -25,7 +25,7 @@ function DeleteNetworkAclModal({ networkAclId, onDismiss, onDeleted }: DeleteNet
   const deletion = useDeleteNetworkAcl();
   return (
     <DeleteResourceModal
-      resourceType="Network ACL"
+      resourceType="network ACL"
       name={networkAclId}
       deletion={deletion}
       variables={networkAclId}

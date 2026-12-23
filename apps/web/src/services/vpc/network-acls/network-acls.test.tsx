@@ -96,6 +96,7 @@ describe('Network ACLs list', () => {
     await user.click(await screen.findByRole('radio', { name: `Select ${ACL_ID}` }));
     await user.click(screen.getByRole('button', { name: 'Actions' }));
     await user.click(screen.getByRole('menuitem', { name: 'Delete network ACL' }));
+    expect(await screen.findByRole('dialog', { name: 'Delete network ACL' })).toBeInTheDocument();
     const dialog = await screen.findByRole('dialog');
 
     // Act
