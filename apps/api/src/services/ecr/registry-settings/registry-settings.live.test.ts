@@ -74,7 +74,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (scanningBefore) await saveScanning(scanningBefore);
+  if (scanningBefore) {
+    // A save keeps the filters for manual scans, except for enhanced scanning, which has none
+    await saveScanning({ scanType: 'ENHANCED' });
+    await saveScanning(scanningBefore);
+  }
   if (replicationBefore) await saveReplication(replicationBefore.rules);
   for (const name of createdRepositories) await send(`/repositories/${name}`, 'DELETE');
 });

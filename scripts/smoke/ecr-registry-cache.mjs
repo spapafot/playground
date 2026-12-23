@@ -73,7 +73,7 @@ async function walk(smoke) {
   await page.getByRole('textbox', { name: 'Description - optional' }).fill('Cached images');
   await page.getByRole('radio', { name: /^Immutable/ }).click();
   await page.getByRole('textbox', { name: 'Immutable tag exclusions' }).fill('latest*');
-  await page.getByRole('radio', { name: /^AWS KMS/ }).click();
+  await page.getByRole('radio', { name: 'AWS KMS', exact: true }).click();
   await setEditorText('{"Version":"2012-10-17","Statement":[]}');
   await page.getByRole('button', { name: 'Add new tag' }).click();
   await page.getByPlaceholder('Enter key').fill('team');
