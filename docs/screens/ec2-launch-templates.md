@@ -65,7 +65,7 @@ The captured grid, columns of 12:
 - Left, 8 columns: **Resources** across the whole width, then a 6 + 6 grid: Launch instance, Instance alarms, Scheduled events and Migrate a server on the left; Service health and Zones on the right.
 - Right, 4 columns: EC2 cost, Account attributes, Explore AWS, Additional information.
 
-Playground keeps that grid with the widgets it can fill: left 8 columns with Resources, then Launch instance (6) and Zones (6); right 4 columns with Account attributes. On narrow windows the columns stack (Cloudscape Grid `xs`/`default` breakpoints).
+Playground keeps that grid with the widgets it can fill: left 8 columns with Resources, then Launch instance and Instance alarms (6) and Zones (6); right 4 columns with Account attributes. On narrow windows the columns stack (Cloudscape Grid `xs`/`default` breakpoints).
 
 ### Resources
 
@@ -98,6 +98,12 @@ Playground keeps that grid with the widgets it can fill: left 8 columns with Res
 - Left out: the `Migrate a server` button (AWS Application Migration Service).
 - Footer: `Note: Your instances will launch in the US East (N. Virginia) Region` (captured with another Region).
 
+### Instance alarms (contents built without a capture)
+
+- Container, header h2 `Instance alarms`, button `View in CloudWatch` to the CloudWatch alarm list.
+- The number of alarms that watch an instance, by state: `In alarm` · `OK` · `Insufficient data`. Refreshed every 10 seconds, like the CloudWatch pages.
+- h4 `Instances in alarm`: a link to each instance with an alarm in the In alarm state, or "-".
+
 ### Zones
 
 - Table (`variant` container in Playground; the console stacks it under Service health), header h2 `Zones`, columns `Zone name` · `Zone ID`, from the shared `GET /api/ec2/network/availability-zones`.
@@ -112,7 +118,7 @@ Playground keeps that grid with the widgets it can fill: left 8 columns with Res
 
 ### Left out
 
-`Instance alarms`, `Scheduled events`, `Migrate a server`, `Service health`, `EC2 cost`, `Explore AWS` and `Additional information`: the emulator has no instance alarms of its own, no scheduled events, no AWS Health, no billing, and the last two are links to AWS marketing and documentation pages.
+`Scheduled events`, `Migrate a server`, `Service health`, `EC2 cost`, `Explore AWS` and `Additional information`: the emulator has no scheduled events, no AWS Health, no billing, and the last two are links to AWS marketing and documentation pages.
 
 ## API (`/api/ec2/dashboard`)
 

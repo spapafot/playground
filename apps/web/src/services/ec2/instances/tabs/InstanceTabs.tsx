@@ -1,14 +1,17 @@
 import Button from '@cloudscape-design/components/button';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 
 import { TagsTable } from '../../../../components/TagsTable';
 import { ManageTagsModal } from '../../components/ManageTagsModal';
+import { InstanceAlarmsTable } from '../alarms/InstanceAlarmsTable';
 import type { InstanceDetail } from '../instances-types';
 import { DetailsTab } from './DetailsTab';
 import { MonitoringTab } from './MonitoringTab';
 import { NetworkingTab } from './NetworkingTab';
 import { SecurityTab } from './SecurityTab';
+import { StatusMetrics } from './StatusMetrics';
 import { StatusTab } from './StatusTab';
 import { StorageTab } from './StorageTab';
 
@@ -49,7 +52,17 @@ export function InstanceTabs({ instance, inSplitPanel = false }: InstanceTabsPro
           label: 'Details',
           content: <DetailsTab instance={instance} includeSummary={inSplitPanel} />,
         },
-        { id: 'status', label: 'Status and alarms', content: <StatusTab instance={instance} /> },
+        {
+          id: 'status',
+          label: 'Status and alarms',
+          content: (
+            <SpaceBetween size="l">
+              <StatusTab instance={instance} />
+              <StatusMetrics instance={instance} />
+              <InstanceAlarmsTable instance={instance} />
+            </SpaceBetween>
+          ),
+        },
         { id: 'monitoring', label: 'Monitoring', content: <MonitoringTab instance={instance} /> },
         { id: 'security', label: 'Security', content: <SecurityTab instance={instance} /> },
         { id: 'networking', label: 'Networking', content: <NetworkingTab instance={instance} /> },

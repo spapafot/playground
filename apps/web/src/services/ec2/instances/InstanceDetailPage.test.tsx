@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { cloudwatchApiUrls, createAlarm } from '../../cloudwatch/cloudwatch-test-data';
 import { ec2Paths } from '../ec2-paths';
 import {
   createInstanceDetail,
@@ -112,6 +113,38 @@ describe('InstanceDetailPage', () => {
     // Assert
     expect(screen.getByText('System reachability check passed')).toBeInTheDocument();
     expect(screen.getByText('Initializing')).toBeInTheDocument();
+  });
+
+  it('should list the alarms on metrics of the instance in the Status and alarms tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail() } },
+      [cloudwatchApiUrls.alarms]: {
+        body: {
+          alarms: [
+            createAlarm('cpu-high', {
+              state: 'ALARM',
+              dimensions: [{ name: 'InstanceId', value: INSTANCE_ID }],
+            }),
+            createAlarm('cpu-elsewhere', { dimensions: [{ name: 'InstanceId', value: 'i-2' }] }),
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.instance(INSTANCE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Status and alarms' }));
+
+    // Assert
+    const row = (await screen.findByRole('link', { name: 'cpu-high' })).closest('tr');
+    expect(row).toHaveTextContent('In alarm');
+    expect(screen.queryByText('cpu-elsewhere')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage CloudWatch alarms' })).toHaveAttribute(
+      'href',
+      ec2Paths.manageInstanceAlarms(INSTANCE_ID),
+    );
   });
 
   it('should list the inbound and outbound rules of the instance groups', async () => {

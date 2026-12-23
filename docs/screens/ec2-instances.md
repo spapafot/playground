@@ -86,9 +86,9 @@ Disabled without a selection; the instance items need exactly one instance. Filt
 - **Security:** `Change security groups`, `Modify IAM role`, `Get Windows password` (disabled for other platforms: "This action is available for Windows instances.", convention).
 - **Image and templates:** `Create image` (link to the Create image page; enabled for a running or stopped instance, otherwise "This action is available when the instance is running or stopped."), `Create template from instance` (link to Create launch template with `fromInstanceId`), `Launch more like this` (link to the launch page with `fromInstanceId`).
 - **Storage:** `Attach volume` (link), `Detach volume`.
-- **Monitor and troubleshoot:** `Manage detailed monitoring`, `Get system log`, `Get instance screenshot`.
+- **Monitor and troubleshoot:** `Manage detailed monitoring`, `Manage CloudWatch alarms` (link to its page), `Get system log`, `Get instance screenshot`.
 
-On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Attach to Auto Scaling Group, Elastic Disaster Recovery, CPU options, Nitro Enclaves, Connect RDS database, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), ENA express, ENA queues, Replace root volume (the emulator changes nothing, see "Emulator behaviour"), CloudWatch alarms and agent, serial port, SSM Fleet Manager.
+On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Attach to Auto Scaling Group, Elastic Disaster Recovery, CPU options, Nitro Enclaves, Connect RDS database, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), ENA express, ENA queues, Replace root volume (the emulator changes nothing, see "Emulator behaviour"), CloudWatch agent, serial port, SSM Fleet Manager.
 
 Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows "Instance ID" first and ends with a green flash; errors show the emulator's message in a red flash and keep the modal open):
 
@@ -145,13 +145,17 @@ Three expandable sections, each with Info:
 
 - Container `Status checks` with Info. "Status checks detect problems that may impair <instance id> from running your applications."
 - `System status` and `Instance status` (captured labels), each with its status icon: "System reachability check passed" / "Instance reachability check passed" (success), "Initializing" (pending, captured), "System reachability check failed" (error), "Insufficient data" (info), "-" when the instance is not running (convention except Initializing). From DescribeInstanceStatus only.
-- Left out: the Actions button (status check alarms), Application status (new in the console, no data), the Metrics and Alarms sections (the status check graphs are on the Monitoring tab; instance alarms and "Manage CloudWatch alarms" are not built).
+- `Actions` (captured button; its item from the EC2 User Guide): `Create status check alarm`, a link to Manage CloudWatch alarms with `?metric=StatusCheckFailed`. Disabled on a terminated instance. `Report instance status` is left out: it only sends feedback to AWS.
+- Container `Metrics` with the time range control (1h default) and refresh: `Status check failed for system` · `Status check failed for instance` (captured titles).
+- Table `Alarms`, description, verbatim: "Recently launched instances can take up to 5 minutes to display associated alarms." Search box, columns as captured: Name (link to the alarm in CloudWatch) · State · Description · Metric name · State reason. Empty, verbatim: "Instance has no associated alarms". Button `Manage CloudWatch alarms` (convention). An alarm belongs to the instance when its metric, or a metric of its math expression, has the instance's `InstanceId` dimension.
+- Left out: Application status and its table (new in the console; the emulator never reports a result for an application status check), `Status check failed for application`, `Investigate with AI`, `Custom` range and the CloudWatch menus of the graphs.
 
 ### Monitoring tab (convention)
 
 - Container `Monitoring`, description by the monitoring state: "Basic monitoring: Amazon EC2 sends the instance metrics to Amazon CloudWatch every 5 minutes." or "Detailed monitoring: Amazon EC2 sends the instance metrics to Amazon CloudWatch every minute." Actions: the shared time range control (1h default, 3h, 12h, 1d, 3d, 1w), refresh ("Refresh metrics") and `Manage detailed monitoring` (the Actions modal; disabled on a terminated instance).
 - Graphs in 3 columns from the AWS/EC2 namespace by `InstanceId` (`GET /:instanceId/metrics`), each title with its unit as the console's widgets do: `CPU utilization (%)` (CPUUtilization, Average), `Status check failed (any) (count)`, `Status check failed (instance) (count)`, `Status check failed (system) (count)` (StatusCheckFailed, StatusCheckFailed_Instance and StatusCheckFailed_System, Maximum), `Network in (bytes)`, `Network out (bytes)`, `Network packets in (count)`, `Network packets out (count)`, `Disk reads (bytes)`, `Disk read operations (operations)`, `Disk writes (bytes)`, `Disk write operations (operations)`, `Metadata no token (count)` (Sum). The period follows the shared `metricTimeWindow` for the range.
-- Left out: CPU credit graphs (the emulator publishes none), EBS volume graphs, `Add to dashboard`, `View in CloudWatch` and alarms.
+- `Add to dashboard` (convention; the console's button adds the graphs to a CloudWatch dashboard): dialog `Add to dashboard` with `Dashboard` (`Create a new dashboard`, or an existing one) and `Dashboard name` for a new one. The 13 graphs go below the widgets the dashboard has, two in a row. Flash `Successfully added 13 graphs to dashboard <name>` with a link.
+- Left out: CPU credit graphs (the emulator publishes none), EBS volume graphs and `View in CloudWatch`.
 
 ### Security tab
 
@@ -176,6 +180,18 @@ Three expandable sections, each with Info:
 ### Tags tab
 
 - Table `Tags (<n>)` with Key / Value and the button `Manage tags` (the shared modal). Empty: "No tags" / "There are no tags associated with this resource." (convention).
+
+## Manage CloudWatch alarms (`/ec2/instances/:instanceId/alarms`, `?metric=`, `?alarm=`)
+
+Built without a capture, from the EC2 User Guide pages "Create a CloudWatch alarm for an instance", "Create alarms that stop, terminate, reboot, or recover an instance" and "Create CloudWatch alarms for Amazon EC2 instances that fail status checks". Field names are the guide's; descriptions are conventions. Breadcrumbs `EC2 > Instances > <instance id> > Manage CloudWatch alarms`; "Cancel" and `Create` or `Update`.
+
+- `Add or edit alarm`: tiles `Create an alarm` and `Edit an alarm`. Edit shows `Search for alarm`, a list of the instance's alarms. An alarm with metric math, an anomaly detection band, a percentile, another metric or "M out of N" datapoints shows the note "Edit this alarm in CloudWatch" with a button instead of the form.
+- `Alarm notification`: a toggle, then `SNS topic` (`Create a new topic`, or an existing one) and `Topic name` for a new one. A new topic is created first and deleted again when the alarm is refused.
+- `Alarm action`: a toggle, then `Action` (Recover, Stop, Terminate, Reboot) with a note on what the emulator does with it.
+- `Alarm thresholds`: `Group samples by` (Average, Minimum, Maximum, Sum, Sample count) · `Type of data to sample` (the 13 metrics; `CPU utilization` at first) · `Alarm when` (>=, >, <=, <) · the threshold, labelled with the metric's unit (`Percent`, `Bytes`, `Count`) · `Consecutive period` · `Period` (1 and 5 minutes, 15 minutes, 1 and 6 hours, 1 day) · `Alarm name`, which starts as `awsec2-<instance id>-<comparison>-<metric>` and cannot change later. The periods can cover one day together, or seven days with periods of an hour or more (CloudWatch's limit).
+- `Sample metric data`: the graph of the metric with the threshold as a line, a time range control (3h default) and `Add to dashboard`.
+- Saving an edited alarm keeps what the page does not show: its description, its treatment of missing data, its other actions, and the actions of the OK and Insufficient data states.
+- Flash `Successfully created alarm <name> for <id>` (or updated), then the instance's page.
 
 ## Create image (`/ec2/instances/:instanceId/create-image`, convention)
 
@@ -222,6 +238,8 @@ Laid out like Create snapshot. The page file is `images/CreateImagePage.tsx`; it
 - **RunInstances answers before the root volume exists:** the response's block device mappings are empty; the volume shows on the next DescribeInstances.
 - **User data round trip:** ModifyInstanceAttribute UserData with the SDK's blob (raw bytes, base64-encoded by the SDK) reads back as the same text from DescribeInstanceAttribute userData.
 - **Terminated instances accumulate:** the emulator keeps every terminated instance, so the list grows with test runs (AWS drops them after about an hour). The list sorts by Launch time, newest first, so live instances stay on the first page.
+
+- **Alarm actions on an instance:** `arn:aws:automate:<region>:ec2:<action>` on an alarm with an `InstanceId` dimension really runs: Stop stops the instance and Terminate terminates it on the next whole minute after the alarm goes into ALARM. Recover and Reboot leave it running. The alarm's history has an Action item for each. Recover is accepted on any metric, where AWS takes it only on `StatusCheckFailed_System`. An SNS topic needs no extra policy for the notification.
 
 ## API (`/api/ec2/instances`)
 

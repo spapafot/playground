@@ -44,6 +44,9 @@ export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = {
   fromInstanceId: 'fromInstanceId',
 } as const;
 
+/** "Manage CloudWatch alarms": the metric of a new alarm, or the alarm to edit. */
+export const MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS = { metric: 'metric', alarm: 'alarm' } as const;
+
 function withQuery(path: string, query: Record<string, string | undefined>): string {
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query)) {
@@ -75,6 +78,12 @@ export const ec2Paths = {
     }),
   instancePattern: `${INSTANCES_PATH}/:instanceId`,
   instance: (instanceId: string) => child(INSTANCES_PATH, instanceId),
+  manageInstanceAlarmsPattern: `${INSTANCES_PATH}/:instanceId/alarms`,
+  manageInstanceAlarms: (instanceId: string, options: { metric?: string; alarm?: string } = {}) =>
+    withQuery(`${child(INSTANCES_PATH, instanceId)}/alarms`, {
+      [MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS.metric]: options.metric,
+      [MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS.alarm]: options.alarm,
+    }),
   createImagePattern: `${INSTANCES_PATH}/:instanceId/create-image`,
   createImage: (instanceId: string) => `${child(INSTANCES_PATH, instanceId)}/create-image`,
 

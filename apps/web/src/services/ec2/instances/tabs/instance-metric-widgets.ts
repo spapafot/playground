@@ -1,4 +1,7 @@
 import type { MetricSeries } from '../../../../components/MetricChart';
+import { DEFAULT_PERIOD_SECONDS } from '../../../cloudwatch/metrics/metrics-format';
+import type { DashboardGraph } from '../alarms/AddToDashboardModal';
+import { EC2_NAMESPACE, INSTANCE_ID_DIMENSION } from '../alarms/instance-alarm-model';
 
 /** One graph of the instance Monitoring tab. */
 export interface InstanceMetricWidget {
@@ -41,4 +44,36 @@ export function buildInstanceMetricWidgets(
     const series = metrics.find((metric) => metric.id === widget.id);
     return { ...widget, series: series ? [series] : [] };
   });
+}
+
+/** The metric each graph shows and how its samples are grouped, as the API reads them. */
+const WIDGET_METRICS: Readonly<
+  Record<(typeof INSTANCE_WIDGETS)[number]['id'], { metricName: string; stat: string }>
+> = {
+  cpuUtilization: { metricName: 'CPUUtilization', stat: 'Average' },
+  statusCheckFailed: { metricName: 'StatusCheckFailed', stat: 'Maximum' },
+  statusCheckFailedInstance: { metricName: 'StatusCheckFailed_Instance', stat: 'Maximum' },
+  statusCheckFailedSystem: { metricName: 'StatusCheckFailed_System', stat: 'Maximum' },
+  networkIn: { metricName: 'NetworkIn', stat: 'Sum' },
+  networkOut: { metricName: 'NetworkOut', stat: 'Sum' },
+  networkPacketsIn: { metricName: 'NetworkPacketsIn', stat: 'Sum' },
+  networkPacketsOut: { metricName: 'NetworkPacketsOut', stat: 'Sum' },
+  diskReadBytes: { metricName: 'DiskReadBytes', stat: 'Sum' },
+  diskReadOps: { metricName: 'DiskReadOps', stat: 'Sum' },
+  diskWriteBytes: { metricName: 'DiskWriteBytes', stat: 'Sum' },
+  diskWriteOps: { metricName: 'DiskWriteOps', stat: 'Sum' },
+  metadataNoToken: { metricName: 'MetadataNoToken', stat: 'Sum' },
+};
+
+/** The Monitoring tab's graphs as widgets of a CloudWatch dashboard. */
+export function instanceDashboardGraphs(instanceId: string): DashboardGraph[] {
+  return INSTANCE_WIDGETS.map((widget) => ({
+    title: `${widget.title} - ${instanceId}`,
+    metric: {
+      ...WIDGET_METRICS[widget.id],
+      namespace: EC2_NAMESPACE,
+      dimensions: [{ name: INSTANCE_ID_DIMENSION, value: instanceId }],
+      period: DEFAULT_PERIOD_SECONDS,
+    },
+  }));
 }

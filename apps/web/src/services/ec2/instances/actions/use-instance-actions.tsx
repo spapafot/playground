@@ -93,6 +93,7 @@ const WINDOWS_PLATFORM_PREFIX = 'Windows';
 const CREATE_TEMPLATE_ID = 'create-template';
 const LAUNCH_MORE_LIKE_THIS_ID = 'launch-more-like-this';
 const CREATE_IMAGE_ID = 'create-image';
+const MANAGE_ALARMS_ID = 'manage-alarms';
 const ATTACH_VOLUME_ID = 'attach-volume';
 // CreateImage takes snapshots of a settled instance, as CreateSnapshots does
 const IMAGE_SOURCE_STATES = new Set(['running', 'stopped']);
@@ -226,6 +227,12 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
       text: 'Monitor and troubleshoot',
       items: [
         item('detailed-monitoring', 'Manage detailed monitoring'),
+        {
+          id: MANAGE_ALARMS_ID,
+          text: 'Manage CloudWatch alarms',
+          disabled: !isUsable,
+          href: isUsable ? ec2Paths.manageInstanceAlarms(instance.instanceId) : undefined,
+        },
         item('system-log', 'Get system log'),
         item('screenshot', 'Get instance screenshot'),
       ],

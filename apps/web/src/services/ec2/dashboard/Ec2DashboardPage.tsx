@@ -23,6 +23,7 @@ import { settingsPath, type SettingsTab } from '../settings/settings-paths';
 import { useAvailabilityZones } from '../shared/network-queries';
 import { useAccountAttributes, useResourceCounts } from './dashboard-queries';
 import type { ResourceCounts } from './dashboard-types';
+import { InstanceAlarmsContainer } from './InstanceAlarmsContainer';
 
 const RUNNING_INSTANCES_PATH = filteredListPath(ec2Paths.instances, {
   [INSTANCE_STATE_FILTER_KEY]: 'running',
@@ -231,7 +232,10 @@ export function Ec2DashboardPage() {
             { colspan: { default: 12, xs: 6 } },
           ]}
         >
-          <LaunchInstanceContainer />
+          <SpaceBetween size="l">
+            <LaunchInstanceContainer />
+            <InstanceAlarmsContainer />
+          </SpaceBetween>
           <ZonesTable />
         </Grid>
       </SpaceBetween>

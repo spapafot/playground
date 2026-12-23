@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { cloudwatchApiUrls, createAlarm } from '../../cloudwatch/cloudwatch-test-data';
 import { ec2Paths } from '../ec2-paths';
 import type { ResourceCounts } from './dashboard-types';
 
@@ -40,6 +41,7 @@ function mockDashboardApi(overrides: Parameters<typeof mockApi>[0] = {}) {
         availabilityZones: [zone('us-east-1a', 'use1-az1'), zone('us-east-1b', 'use1-az2')],
       },
     },
+    [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
     ...overrides,
   });
 }
@@ -119,6 +121,54 @@ describe('Ec2DashboardPage', () => {
       expect(await screen.findByText('Failed to load resources')).toBeInTheDocument();
       expect(screen.getByText('No emulator')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+  });
+
+  describe('Instance alarms', () => {
+    const watching = (instanceId: string) => ({
+      namespace: 'AWS/EC2',
+      metricName: 'CPUUtilization',
+      dimensions: [{ name: 'InstanceId', value: instanceId }],
+    });
+
+    it('should count the alarms on instances and link the instances in alarm', async () => {
+      // Arrange
+      mockDashboardApi({
+        [cloudwatchApiUrls.alarms]: {
+          body: {
+            alarms: [
+              createAlarm('cpu-high', { ...watching('i-1'), state: 'ALARM' }),
+              createAlarm('cpu-low', { ...watching('i-1'), state: 'ALARM' }),
+              createAlarm('cpu-ok', { ...watching('i-2'), state: 'OK' }),
+              createAlarm('latency', { state: 'ALARM' }),
+            ],
+          },
+        },
+      });
+
+      // Act
+      renderApp(ec2Paths.dashboard);
+
+      // Assert
+      expect(await screen.findByRole('link', { name: 'i-1' })).toHaveAttribute(
+        'href',
+        ec2Paths.instance('i-1'),
+      );
+      expect(screen.getByText('In alarm').closest('div')?.parentElement).toHaveTextContent('2');
+      expect(screen.queryByRole('link', { name: 'i-2' })).not.toBeInTheDocument();
+    });
+
+    it('should show why the alarms could not be loaded', async () => {
+      // Arrange
+      mockDashboardApi({
+        [cloudwatchApiUrls.alarms]: { status: 501, body: errorBody('UNSUPPORTED', 'No alarms') },
+      });
+
+      // Act
+      renderApp(ec2Paths.dashboard);
+
+      // Assert
+      expect(await screen.findByText('No alarms')).toBeInTheDocument();
     });
   });
 
