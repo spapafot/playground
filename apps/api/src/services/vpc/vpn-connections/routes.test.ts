@@ -376,6 +376,39 @@ describe('POST /api/vpc/vpn-connections', () => {
     expect(ec2Mock.commandCalls(DeleteCustomerGatewayCommand)).toHaveLength(0);
   });
 
+  it('should name the inside block that another tunnel has', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({ VpnConnections: [] });
+    ec2Mock
+      .on(CreateVpnConnectionCommand)
+      .rejects(
+        Object.assign(
+          new Error(
+            'Value (169.254.71.0/30) for parameter tunnelInsideCidr is invalid. Expected: a CIDR block no other VPN tunnel of this account uses.',
+          ),
+          { name: 'InvalidParameterValue', $metadata: { httpStatusCode: 400 } },
+        ),
+      );
+
+    // Act
+    const response = await call('/', 'POST', {
+      ...CREATE_INPUT,
+      tunnels: [{ insideCidr: '169.254.71.0/30' }],
+    });
+
+    // Assert
+    expect(response).toEqual({
+      status: 409,
+      body: {
+        error: {
+          code: 'TUNNEL_INSIDE_CIDR_IN_USE',
+          message:
+            'Another VPN tunnel has the inside CIDR block 169.254.71.0/30. The tunnels of deleted connections keep their blocks.',
+        },
+      },
+    });
+  });
+
   it('should delete the connection when a static route fails', async () => {
     // Arrange
     ec2Mock

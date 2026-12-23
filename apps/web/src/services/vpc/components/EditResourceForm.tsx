@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { UNCHANGED, type Unchanged } from './changed-values';
 import { useFormFlash } from './use-form-flash';
@@ -41,8 +42,9 @@ export function EditResourceForm<Input>({
   const flash = useFormFlash(flashId);
   const [hasSubmitted, setHasSubmitted] = useState(false);
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     const input = toInput();
     if (input === null || update.isPending) return;
@@ -55,7 +57,11 @@ export function EditResourceForm<Input>({
         flash.reportSuccess(successText);
         navigate(returnPath);
       },
-      onError: (error) => flash.reportFailure(error, failureHeader),
+      onError: (error) => {
+        flash.reportFailure(error, failureHeader);
+        // The answer can be about one field
+        focusInvalidField(form);
+      },
     });
   }
 

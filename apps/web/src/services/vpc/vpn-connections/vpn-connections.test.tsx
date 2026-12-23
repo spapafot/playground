@@ -252,6 +252,43 @@ describe('Create VPN connection', () => {
     expect(getRequestBodies(fetchMock, 'POST', CONNECTIONS_API)).toEqual([]);
   });
 
+  it('should show a block that another tunnel has at its field, until it is changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...GATEWAY_MOCKS,
+      [`POST ${CONNECTIONS_API}`]: {
+        status: 409,
+        body: errorBody(
+          'TUNNEL_INSIDE_CIDR_IN_USE',
+          'Another VPN tunnel has the inside CIDR block 169.254.71.0/30. The tunnels of deleted connections keep their blocks.',
+        ),
+      },
+    });
+    renderApp(`${LIST_PATH}/create`);
+    await user.click(await screen.findByRole('button', { name: /^Virtual private gateway/ }));
+    await user.click(await screen.findByRole('option', { name: /vgw-0aaa/ }));
+    await user.click(screen.getByRole('button', { name: /^Customer gateway ID/ }));
+    await user.click(await screen.findByRole('option', { name: /cgw-0aaa/ }));
+    const section = screen.getByRole('button', { name: /Tunnel 2 options/ });
+    await user.click(section);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Inside IPv4 CIDR for tunnel 2' }),
+      '169.254.71.0/30',
+    );
+    await user.click(section);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create VPN connection' }));
+
+    // Assert
+    expect(await screen.findByText(/^Another VPN tunnel has this block\./)).toBeInTheDocument();
+    const field = screen.getByRole('textbox', { name: 'Inside IPv4 CIDR for tunnel 2' });
+    await waitFor(() => expect(field).toHaveFocus());
+    await user.type(field, '{Backspace}{Backspace}{Backspace}{Backspace}4/30');
+    expect(screen.queryByText(/^Another VPN tunnel has this block\./)).not.toBeInTheDocument();
+  });
+
   it('should send the settings of a new customer gateway', async () => {
     // Arrange
     const user = userEvent.setup();

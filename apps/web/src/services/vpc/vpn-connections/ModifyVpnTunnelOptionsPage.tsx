@@ -11,6 +11,7 @@ import { vpnConnectionPaths } from '../vpc-paths';
 import {
   changedTunnelSettings,
   hasTunnelErrors,
+  insideCidrInUseErrors,
   toTunnelDraft,
   type TunnelDraft,
   validateTunnel,
@@ -32,6 +33,7 @@ interface EditedTunnel {
 function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) {
   const { vpnConnectionId: connectionId, insideIpVersion, tunnels } = connection;
   const [edited, setEdited] = useState<EditedTunnel | null>(null);
+  const update = useUpdateVpnTunnel(connectionId, edited?.outsideIpAddress ?? '');
   const errors = edited ? validateTunnel(edited.draft, insideIpVersion) : {};
 
   function selectTunnel(address: string): void {
@@ -50,7 +52,7 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
   return (
     <EditResourceForm
       flashId={`vpc-vpn-tunnel-${connectionId}`}
-      update={useUpdateVpnTunnel(connectionId, edited?.outsideIpAddress ?? '')}
+      update={update}
       toInput={() =>
         edited && !hasTunnelErrors(errors)
           ? orUnchanged(changedTunnelSettings(edited.saved, edited.draft))
@@ -83,7 +85,11 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
               draft={edited.draft}
               insideIpVersion={insideIpVersion}
               isSaved
-              errors={showErrors ? errors : {}}
+              errors={
+                showErrors
+                  ? { ...insideCidrInUseErrors(edited.draft, update.error), ...errors }
+                  : {}
+              }
               onChange={(draft) => setEdited({ ...edited, draft })}
             />
           </Container>

@@ -7,6 +7,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
@@ -66,8 +67,9 @@ export function CreateResourceForm<Settings, Created>({
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const title = `Create ${resourceType}`;
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     const settings = toSettings();
     if (settings === null || !nameAndTags.isValid || creation.isPending) return;
@@ -79,7 +81,11 @@ export function CreateResourceForm<Settings, Created>({
           flash.reportSuccess(`${capitalize(resourceType)} ${id} was created.`);
           navigate(paths.details(id));
         },
-        onError: (error) => flash.reportFailure(error, `Failed to create ${resourceType}`),
+        onError: (error) => {
+          flash.reportFailure(error, `Failed to create ${resourceType}`);
+          // The answer can be about one field
+          focusInvalidField(form);
+        },
       },
     );
   }

@@ -266,40 +266,59 @@ async function cleanUpQuietly(cleanUp: () => Promise<unknown>): Promise<void> {
   }
 }
 
+const INSIDE_CIDR_IN_USE =
+  /Value \(([^)]+)\) for parameter tunnelInside(?:Ipv6)?Cidr is invalid.*no other VPN tunnel/s;
+
+/** Tells the block that another tunnel has, which the emulator reports like a wrong value. */
+async function withInsideCidrCheck<Output>(request: Promise<Output>): Promise<Output> {
+  try {
+    return await request;
+  } catch (error) {
+    const block = error instanceof Error && INSIDE_CIDR_IN_USE.exec(error.message)?.[1];
+    if (!block) throw error;
+    throw new VpcRequestError(
+      'TUNNEL_INSIDE_CIDR_IN_USE',
+      `Another VPN tunnel has the inside CIDR block ${block}. The tunnels of deleted connections keep their blocks.`,
+    );
+  }
+}
+
 async function startConnection(
   client: EC2Client,
   input: CreateVpnConnectionInput,
   customerGatewayId: string,
 ): Promise<string> {
   const isIpv6 = input.insideIpVersion === 'ipv6';
-  const output = await client.send(
-    new CreateVpnConnectionCommand({
-      Type: GatewayType.ipsec_1,
-      CustomerGatewayId: customerGatewayId,
-      ...('transitGatewayId' in input.target
-        ? { TransitGatewayId: input.target.transitGatewayId }
-        : { VpnGatewayId: input.target.virtualPrivateGatewayId }),
-      Options: {
-        StaticRoutesOnly: input.staticRoutesOnly,
-        EnableAcceleration: input.enableAcceleration || undefined,
-        TunnelInsideIpVersion: input.insideIpVersion,
-        OutsideIpAddressType: input.outsideIpAddressType,
-        TunnelBandwidth: input.tunnelBandwidth,
-        ...(isIpv6
-          ? {
-              LocalIpv6NetworkCidr: input.localNetworkCidr,
-              RemoteIpv6NetworkCidr: input.remoteNetworkCidr,
-            }
-          : {
-              LocalIpv4NetworkCidr: input.localNetworkCidr,
-              RemoteIpv4NetworkCidr: input.remoteNetworkCidr,
-            }),
-        TunnelOptions: input.tunnels.map((tunnel) =>
-          toTunnelSpecification(tunnel, input.insideIpVersion),
-        ),
-      },
-      TagSpecifications: nameTagSpecifications('vpn-connection', input.name, input.tags),
-    }),
+  const output = await withInsideCidrCheck(
+    client.send(
+      new CreateVpnConnectionCommand({
+        Type: GatewayType.ipsec_1,
+        CustomerGatewayId: customerGatewayId,
+        ...('transitGatewayId' in input.target
+          ? { TransitGatewayId: input.target.transitGatewayId }
+          : { VpnGatewayId: input.target.virtualPrivateGatewayId }),
+        Options: {
+          StaticRoutesOnly: input.staticRoutesOnly,
+          EnableAcceleration: input.enableAcceleration || undefined,
+          TunnelInsideIpVersion: input.insideIpVersion,
+          OutsideIpAddressType: input.outsideIpAddressType,
+          TunnelBandwidth: input.tunnelBandwidth,
+          ...(isIpv6
+            ? {
+                LocalIpv6NetworkCidr: input.localNetworkCidr,
+                RemoteIpv6NetworkCidr: input.remoteNetworkCidr,
+              }
+            : {
+                LocalIpv4NetworkCidr: input.localNetworkCidr,
+                RemoteIpv4NetworkCidr: input.remoteNetworkCidr,
+              }),
+          TunnelOptions: input.tunnels.map((tunnel) =>
+            toTunnelSpecification(tunnel, input.insideIpVersion),
+          ),
+        },
+        TagSpecifications: nameTagSpecifications('vpn-connection', input.name, input.tags),
+      }),
+    ),
   );
   const connectionId = output.VpnConnection?.VpnConnectionId;
   if (!connectionId) throw new Error('CreateVpnConnection returned no connection.');
@@ -436,12 +455,14 @@ export async function updateTunnel(
 ): Promise<void> {
   const connection = await describeConnectionOfTunnel(client, connectionId, outsideIpAddress);
   if (Object.values(settings).every((value) => value === undefined)) return;
-  await client.send(
-    new ModifyVpnTunnelOptionsCommand({
-      VpnConnectionId: connectionId,
-      VpnTunnelOutsideIpAddress: outsideIpAddress,
-      TunnelOptions: toTunnelSpecification(settings, insideIpVersionOf(connection)),
-    }),
+  await withInsideCidrCheck(
+    client.send(
+      new ModifyVpnTunnelOptionsCommand({
+        VpnConnectionId: connectionId,
+        VpnTunnelOutsideIpAddress: outsideIpAddress,
+        TunnelOptions: toTunnelSpecification(settings, insideIpVersionOf(connection)),
+      }),
+    ),
   );
 }
 

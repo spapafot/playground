@@ -6,8 +6,8 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 
 - **List:** H1 "Customer gateways", columns Name, Customer gateway ID, State, BGP ASN, IP address, Type, Device, Certificate ARN. Actions: "Manage tags", "Delete customer gateway". A deleted gateway stays in the list with the state "Deleted" and takes no action.
 - **Create:** "Name - optional", "BGP ASN" (65000 at first), "IP address", "Certificate ARN - optional", "Device - optional".
-  - The ASN is a whole number from 1 to 4294967294. The IP address is an IPv4 or IPv6 address and may stay empty with a certificate.
-  - Messages: "Enter a whole number from 1 to 4294967294.", "Enter an IP address such as 203.0.113.10, or a certificate ARN below.", "Enter the ARN of an ACM certificate.", "Enter up to 255 characters."
+  - The ASN is a whole number from 1 to 4294967294. The IP address is an IPv4 or IPv6 address and may stay empty with a certificate. An IPv6 address is saved in its short spelling, because EC2 compares the text to find a gateway with the same settings.
+  - Messages: "Enter a whole number from 1 to 4294967294.", "Enter an IP address such as 203.0.113.10, or a certificate ARN below.", "Enter an address that AWS can reach, not a loopback or link-local address.", "Enter the ARN of an ACM certificate.", "Enter up to 255 characters."
 - **Details:** Customer gateway ID, State, Type, IP address, BGP ASN, Device, Certificate ARN. Tabs "Site-to-Site VPN connections" (with the column "Target gateway", a virtual private gateway or a transit gateway) and "Tags".
 - The delete is refused while a VPN connection uses the gateway; the message names the connection.
 
@@ -40,6 +40,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - **Tunnel options:** "Inside IPv4 CIDR for tunnel `<n>`" and "Pre-shared key for tunnel `<n>`" (AWS chooses an empty one), the lists "Phase 1 / Phase 2 encryption algorithms", "Phase 1 / Phase 2 integrity algorithms", "Phase 1 / Phase 2 DH group numbers" and "IKE versions", the numbers "Phase 1 lifetime (seconds)", "Phase 2 lifetime (seconds)", "Rekey margin time (seconds)", "Rekey fuzz (percentage)", "Replay window size (packets)" and "DPD timeout (seconds)", then "DPD timeout action", "Startup action" and "Tunnel endpoint lifecycle" ("Turn on").
   - "Tunnel activity log" and "Tunnel BGP log", each with "Enable". An enabled log asks for an "Amazon CloudWatch log group" and an "Output format" (json, text).
   - The inside block is a /30 of `169.254.0.0/16` without the seven blocks AWS keeps, and different for both tunnels. A connection with IPv6 inside its tunnels has a /126 of `fd00::/8`.
+  - An inside block that another tunnel has is refused after the submit, with the message at its field: "Another VPN tunnel has this block. The tunnels of deleted connections keep their blocks. Enter another one."
   - A pre-shared key has 8 to 64 letters, digits, periods and underscores and does not start with 0. The field hides it until "Show pre-shared key" is chosen.
   - Each list needs a value. The phase 2 lifetime is less than the phase 1 lifetime, and the rekey margin is up to half of the phase 2 lifetime.
 - **Modify VPN tunnel options:** "VPN tunnel outside IP address" selects the tunnel, then its options show with the saved values. Only the changed ones are saved: EC2 keeps the others. An empty inside block or pre-shared key keeps the current one.

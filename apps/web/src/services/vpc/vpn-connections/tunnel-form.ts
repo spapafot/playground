@@ -1,3 +1,4 @@
+import type { ApiError } from '../../../api/client';
 import { changedValues } from '../components/changed-values';
 import {
   containsCidr,
@@ -288,6 +289,24 @@ export function validateTunnels(
       ? { ...errors, insideCidr: 'The other tunnel has this block. Enter another one.' }
       : errors;
   });
+}
+
+/**
+ * The error of a block that the API refused because another tunnel has it. It goes away when the
+ * user changes the block.
+ */
+export function insideCidrInUseErrors(
+  { insideCidr }: TunnelDraft,
+  error: ApiError | null,
+): TunnelErrors {
+  if (error?.code !== 'TUNNEL_INSIDE_CIDR_IN_USE') return {};
+  const blocks = [insideCidr.trim(), normalizeIpv6Cidr(insideCidr)];
+  return blocks.some((block) => block && error.message.includes(` ${block}.`))
+    ? {
+        insideCidr:
+          'Another VPN tunnel has this block. The tunnels of deleted connections keep their blocks. Enter another one.',
+      }
+    : {};
 }
 
 export function hasTunnelErrors(errors: TunnelErrors): boolean {

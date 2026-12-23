@@ -172,6 +172,13 @@ describeLive('VPN (live)', () => {
       activityLog,
       bgpLog: null,
     });
+    const usedBlock = await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PATCH', {
+      insideCidr,
+    });
+    expect(usedBlock).toMatchObject({
+      status: 409,
+      body: { error: { code: 'TUNNEL_INSIDE_CIDR_IN_USE' } },
+    });
     await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PATCH', {
       activityLog: null,
     });

@@ -20,6 +20,7 @@ import {
   hasTunnelErrors,
   type TunnelDraft,
   type TunnelErrors,
+  insideCidrInUseErrors,
   validateTunnels,
 } from './tunnel-form';
 import { TunnelBandwidthField } from './TunnelBandwidthField';
@@ -222,6 +223,7 @@ export function CreateVpnConnectionPage() {
   const [draft, setDraft] = useState(EMPTY_VPN_CONNECTION);
   const update = (changes: Partial<VpnConnectionDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
+  const creation = useCreateVpnConnection();
   const insideIpVersion = insideIpVersionOf(draft);
   const tunnelErrors = validateTunnels(draft.tunnels, insideIpVersion);
   return (
@@ -231,7 +233,7 @@ export function CreateVpnConnectionPage() {
       paths={vpnConnectionPaths}
       emulatorLimit="vpn-connections"
       namePlaceholder="my-vpn-connection-01"
-      creation={useCreateVpnConnection()}
+      creation={creation}
       toSettings={() => toVpnConnectionSettings(draft)}
       getId={(connection) => connection.vpnConnectionId}
       renderSections={(showErrors) =>
@@ -241,7 +243,11 @@ export function CreateVpnConnectionPage() {
             tunnelNumber={index + 1}
             draft={tunnel}
             insideIpVersion={insideIpVersion}
-            errors={(showErrors && tunnelErrors[index]) || {}}
+            errors={
+              showErrors
+                ? { ...insideCidrInUseErrors(tunnel, creation.error), ...tunnelErrors[index] }
+                : {}
+            }
             onChange={(changed) =>
               update({
                 tunnels: draft.tunnels.map((current, item) => (item === index ? changed : current)),
