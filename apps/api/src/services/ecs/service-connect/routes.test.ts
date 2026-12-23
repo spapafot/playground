@@ -171,6 +171,78 @@ describe('ECS Service Connect', () => {
       expect(response.status).toBe(400);
     });
 
+    it('should keep the settings that the form does not show, by port name', async () => {
+      // Arrange
+      const logConfiguration = {
+        logDriver: 'awslogs' as const,
+        options: { 'awslogs-group': 'sc' },
+      };
+      const kept = {
+        ingressPortOverride: 15000,
+        timeout: { idleTimeoutSeconds: 120 },
+        tls: { issuerCertificateAuthority: { awsPcaAuthorityArn: 'arn:aws:acm-pca:::ca/1' } },
+      };
+      const otherAlias = { port: 9090, dnsName: 'old-web.shop' };
+      ecsMock.on(DescribeServicesCommand).resolves({
+        services: [
+          {
+            serviceName: 'web',
+            status: 'ACTIVE',
+            deployments: [
+              {
+                status: 'PRIMARY',
+                serviceConnectConfiguration: {
+                  enabled: true,
+                  namespace: 'shop',
+                  logConfiguration,
+                  services: [
+                    {
+                      portName: 'admin',
+                      ingressPortOverride: 15001,
+                      clientAliases: [{ port: 81 }],
+                    },
+                    {
+                      portName: 'http',
+                      discoveryName: 'web',
+                      clientAliases: [{ port: 8080, dnsName: 'web.shop' }, otherAlias],
+                      ...kept,
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      // Act: the user removes "admin", renames "http" and adds "grpc"
+      await callRoute(services, SERVICE_PATH, 'PATCH', {
+        serviceConnect: {
+          namespace: 'shop',
+          endpoints: [
+            { portName: 'http', discoveryName: 'web', dnsName: 'store.shop', port: 8080 },
+            { portName: 'grpc', port: 50051 },
+          ],
+        },
+      });
+
+      // Assert
+      expect(updateServiceInput()?.serviceConnectConfiguration).toEqual({
+        enabled: true,
+        namespace: 'shop',
+        logConfiguration,
+        services: [
+          {
+            portName: 'http',
+            discoveryName: 'web',
+            clientAliases: [{ port: 8080, dnsName: 'store.shop' }, otherAlias],
+            ...kept,
+          },
+          { portName: 'grpc', clientAliases: [{ port: 50051 }] },
+        ],
+      });
+    });
+
     it.each([
       ['turn Service Connect off for null', null, { enabled: false }],
       ['leave Service Connect alone when it is not sent', undefined, undefined],

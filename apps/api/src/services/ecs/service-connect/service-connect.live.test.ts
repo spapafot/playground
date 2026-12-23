@@ -1,3 +1,9 @@
+import {
+  DescribeServicesCommand,
+  ECSClient,
+  UpdateServiceCommand,
+  type ServiceConnectConfiguration,
+} from '@aws-sdk/client-ecs';
 import { DeleteNamespaceCommand, ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
@@ -25,8 +31,11 @@ describeLive('ECS Service Connect (live)', () => {
   const namespace = uniqueName('lc-ecs-ns');
   const logGroupName = `/lc-ecs/${fixture.clusterName}`;
   const config = loadConfig();
+  const clients = new ClientFactory(config, new EmulatorConnection(config));
+  // Sets the Service Connect settings that Playground has no field for
+  const getEcs = clients.provider('ecs-live-connect', (baseConfig) => new ECSClient(baseConfig));
   // Playground lists namespaces but does not delete them
-  const getCloudMap = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  const getCloudMap = clients.provider(
     'ecs-live-cloud-map',
     (baseConfig) => new ServiceDiscoveryClient(baseConfig),
   );
@@ -137,6 +146,57 @@ describeLive('ECS Service Connect (live)', () => {
     },
     SLOW_TEST_TIMEOUT_MS,
   );
+
+  it('should keep the settings that the form does not show', async () => {
+    // Arrange
+    const readConfiguration = async (): Promise<ServiceConnectConfiguration | undefined> => {
+      const { services } = await getEcs().send(
+        new DescribeServicesCommand({ cluster: fixture.clusterName, services: ['web'] }),
+      );
+      return services?.[0]?.deployments?.find(({ status }) => status === 'PRIMARY')
+        ?.serviceConnectConfiguration;
+    };
+    await getEcs().send(
+      new UpdateServiceCommand({
+        cluster: fixture.clusterName,
+        service: 'web',
+        serviceConnectConfiguration: {
+          enabled: true,
+          namespace,
+          logConfiguration: { logDriver: 'awslogs', options: { 'awslogs-group': logGroupName } },
+          services: [
+            {
+              portName: 'http',
+              discoveryName: 'web',
+              clientAliases: [{ port: 8080, dnsName: 'web.internal' }],
+              ingressPortOverride: 15000,
+              timeout: { idleTimeoutSeconds: 120, perRequestTimeoutSeconds: 30 },
+            },
+          ],
+        },
+      }),
+    );
+    const before = await readConfiguration();
+
+    // Act
+    await sendOk(`${fixture.clusterPath}/services/web`, 'PATCH', {
+      serviceConnect: {
+        namespace,
+        endpoints: [
+          { portName: 'http', discoveryName: 'web', dnsName: 'store.internal', port: 8080 },
+        ],
+      },
+    });
+
+    // Assert
+    expect(before?.services?.[0]?.timeout?.idleTimeoutSeconds).toBe(120);
+    expect(await readConfiguration()).toEqual({
+      ...before,
+      services: [
+        { ...before?.services?.[0], clientAliases: [{ port: 8080, dnsName: 'store.internal' }] },
+      ],
+    });
+  });
 
   it('should turn Service Connect off again', async () => {
     // Act

@@ -43,6 +43,7 @@ import {
 } from '../load-balancing/load-balancing-service.js';
 import type { ServiceConnectInput } from '../service-connect/service-connect-schema.js';
 import {
+  currentServiceConnect,
   prepareServiceConnect,
   toServiceConnectSettings,
   type ServiceConnectSettings,
@@ -272,11 +273,11 @@ export async function listServices(
  * DescribeServices answers a MISSING failure for an unknown name, and a deleted service stays
  * described as INACTIVE for a while; both read as not found.
  */
-export async function getService(
+async function describeService(
   context: EcsContext,
   clusterName: string,
   serviceName: string,
-): Promise<ServiceDetail> {
+): Promise<Service> {
   const response = await context.ecs().send(
     new DescribeServicesCommand({
       cluster: clusterName,
@@ -291,7 +292,15 @@ export async function getService(
       `The service ${serviceName} does not exist in the cluster ${clusterName}.`,
     );
   }
-  return toServiceDetail(service);
+  return service;
+}
+
+export async function getService(
+  context: EcsContext,
+  clusterName: string,
+  serviceName: string,
+): Promise<ServiceDetail> {
+  return toServiceDetail(await describeService(context, clusterName, serviceName));
 }
 
 function toSdkDeploymentConfiguration(deployment: DeploymentInput): DeploymentConfiguration {
@@ -356,13 +365,15 @@ async function loadBalancersUpdate(
 
 async function serviceConnectUpdate(
   context: EcsContext,
+  clusterName: string,
+  serviceName: string,
   serviceConnect: UpdateServiceInput['serviceConnect'],
   onFailure: OnFailure,
 ): Promise<ServiceConnectConfiguration | undefined> {
   if (serviceConnect === undefined) return undefined;
-  return serviceConnect
-    ? prepareServiceConnect(context, serviceConnect, onFailure)
-    : { enabled: false };
+  if (!serviceConnect) return { enabled: false };
+  const current = currentServiceConnect(await describeService(context, clusterName, serviceName));
+  return prepareServiceConnect(context, serviceConnect, onFailure, current);
 }
 
 /** An empty list takes the service out of its registry. */
@@ -385,6 +396,8 @@ export async function updateService(
     const loadBalancers = await loadBalancersUpdate(context, input.loadBalancing, onFailure);
     const serviceConnectConfiguration = await serviceConnectUpdate(
       context,
+      clusterName,
+      serviceName,
       input.serviceConnect,
       onFailure,
     );

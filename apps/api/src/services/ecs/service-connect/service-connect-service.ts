@@ -24,16 +24,20 @@ export interface ServiceConnectSettings {
   endpoints: ServiceConnectEndpoint[];
 }
 
-/** ECS keeps the configuration on the deployment, not on the service. null means turned off. */
+/** ECS keeps the configuration on the deployment, not on the service. */
+export function currentServiceConnect(service: Service): ServiceConnectConfiguration | undefined {
+  return service.deployments?.find(({ status }) => status === PRIMARY_DEPLOYMENT)
+    ?.serviceConnectConfiguration;
+}
+
+/** null means turned off. */
 export function toServiceConnectSettings(service: Service): ServiceConnectSettings | null {
-  const configuration = service.deployments?.find(
-    ({ status }) => status === PRIMARY_DEPLOYMENT,
-  )?.serviceConnectConfiguration;
+  const configuration = currentServiceConnect(service);
   if (!configuration?.enabled) return null;
   return {
     namespace: configuration.namespace ?? null,
     endpoints: (configuration.services ?? []).map((endpoint) => {
-      // ECS takes one client alias per endpoint
+      // The form has fields for one alias; an update keeps the others
       const alias = endpoint.clientAliases?.[0];
       return {
         portName: endpoint.portName ?? '',
@@ -45,20 +49,43 @@ export function toServiceConnectSettings(service: Service): ServiceConnectSettin
   };
 }
 
-/** Makes the namespace when it does not exist yet, and answers what ECS is told. */
+type EndpointInput = ServiceConnectInput['endpoints'][number];
+
+/** Changes only what the form shows: a timeout, TLS or a second alias has no field there. */
+function mergeEndpoint(
+  { portName, discoveryName, dnsName, port }: EndpointInput,
+  current: ServiceConnectService | undefined,
+): ServiceConnectService {
+  const [firstAlias, ...otherAliases] = current?.clientAliases ?? [];
+  return {
+    ...current,
+    portName,
+    discoveryName,
+    clientAliases: [{ ...firstAlias, port, dnsName }, ...otherAliases],
+  };
+}
+
+/**
+ * Makes the namespace when it does not exist yet, and answers what ECS is told. UpdateService
+ * replaces the whole configuration, so an update passes the current one. Endpoints are matched by
+ * their port name, and one that was removed takes its settings with it.
+ */
 export async function prepareServiceConnect(
   context: EcsContext,
   input: ServiceConnectInput,
   onFailure: OnFailure,
+  current?: ServiceConnectConfiguration,
 ): Promise<ServiceConnectConfiguration> {
   await ensureNamespace(context, input.namespace, onFailure);
   return {
+    ...current,
     enabled: true,
     namespace: input.namespace,
-    services: input.endpoints.map(({ portName, discoveryName, dnsName, port }) => ({
-      portName,
-      discoveryName,
-      clientAliases: [{ port, dnsName }],
-    })),
+    services: input.endpoints.map((endpoint) =>
+      mergeEndpoint(
+        endpoint,
+        current?.services?.find(({ portName }) => portName === endpoint.portName),
+      ),
+    ),
   };
 }

@@ -54,7 +54,7 @@ What the cluster, service and task pages show or set up in other services: logs,
 - "Namespace": the picker of Create cluster, with the cluster's default namespace filled in. Required: "Choose or enter a namespace." A name that does not exist yet is made as an HTTP namespace, and deleted again when the service is refused.
 - "Client and server" shows "Port mappings", an attribute editor with "Port alias" (select of the task definition's named ports), "Discovery name - optional", "DNS name - optional" and "Port", and "Add port mapping". The first named port is chosen at first, with its container port. The placeholders show what ECS uses for an empty field: the port alias, and `<discovery name>.<namespace>`. A task definition without a named port shows a warning.
 - Checks: every port alias belongs to the task definition and is used once; discovery names have up to 64 and DNS names up to 127 lowercase letters, numbers, underscores, hyphens (and periods in DNS names); two rows can't share a DNS name and port.
-- Update service shows the current settings and sends them only when they changed, because sending them starts a deployment. Turning the toggle off turns Service Connect off.
+- Update service shows the current settings and sends them only when they changed, because sending them starts a deployment. What has no field here (proxy logs, timeouts, TLS, the ingress port override and further client aliases) stays with the port alias it belongs to, and goes when its row is removed. Turning the toggle off turns Service Connect off.
 
 ## Service discovery (Create service, Update service)
 
