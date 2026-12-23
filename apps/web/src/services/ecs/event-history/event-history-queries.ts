@@ -17,10 +17,17 @@ import { clustersQueryKeys } from '../clusters/clusters-queries';
 /** Events arrive while tasks start and stop, so an open tab reads them again. */
 const EVENTS_POLL_INTERVAL_MS = 10_000;
 
+export interface EventCaptureRule {
+  name: string;
+  /** False for a rule with another use: turning off then only takes the log group from it. */
+  isDeletedWhenOff: boolean;
+}
+
 export interface EventCapture {
   isOn: boolean;
   logGroupName: string;
-  ruleName: string | null;
+  /** The rules that write the events; none while event capture is off. */
+  rules: EventCaptureRule[];
 }
 
 export interface ClusterEvent {

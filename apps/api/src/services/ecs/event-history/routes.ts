@@ -24,9 +24,10 @@ export function createEventHistoryRoutes(context: EcsContext): Hono {
     c.json({ eventCapture: await getEventCapture(context, c.req.param('cluster')) }),
   );
 
-  routes.put(EVENT_CAPTURE_PATH, async (c) =>
-    c.json({ eventCapture: await turnOnEventCapture(context, c.req.param('cluster')) }),
-  );
+  routes.put(EVENT_CAPTURE_PATH, async (c) => {
+    await turnOnEventCapture(context, c.req.param('cluster'));
+    return c.body(null, 204);
+  });
 
   routes.delete(EVENT_CAPTURE_PATH, async (c) => {
     await turnOffEventCapture(context, c.req.param('cluster'));

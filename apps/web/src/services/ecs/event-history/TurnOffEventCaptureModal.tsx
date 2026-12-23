@@ -4,18 +4,18 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { useSetEventCapture } from './event-history-queries';
+import { useSetEventCapture, type EventCapture } from './event-history-queries';
 
 interface TurnOffEventCaptureModalProps {
   cluster: string;
-  logGroupName: string;
+  eventCapture: EventCapture;
   onDismiss: () => void;
 }
 
 /** Built without a capture. Mount it only while it is open. */
 export function TurnOffEventCaptureModal({
   cluster,
-  logGroupName,
+  eventCapture: { logGroupName, rules },
   onDismiss,
 }: TurnOffEventCaptureModalProps) {
   const { notify } = useNotifications();
@@ -50,9 +50,21 @@ export function TurnOffEventCaptureModal({
         </Box>
       }
     >
-      The EventBridge rule is deleted and new events are no longer saved. The events so far stay in
-      the log group <Box variant="code">{logGroupName}</Box>, and show here again when you turn on
-      event capture.
+      <SpaceBetween size="s">
+        {rules.map(({ name, isDeletedWhenOff }) => (
+          <div key={name}>
+            The EventBridge rule <b>{name}</b>{' '}
+            {isDeletedWhenOff
+              ? 'is deleted.'
+              : 'stays. Only this log group is removed from its targets.'}
+          </div>
+        ))}
+        <div>
+          New events are no longer saved. The events so far stay in the log group{' '}
+          <Box variant="code">{logGroupName}</Box>, and show here again when you turn on event
+          capture.
+        </div>
+      </SpaceBetween>
     </Modal>
   );
 }

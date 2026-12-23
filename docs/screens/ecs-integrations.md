@@ -90,9 +90,9 @@ What the cluster, service and task pages show or set up in other services: logs,
 ## Event history tab (cluster page)
 
 - After "Configuration", `?tab=event-history`. While event capture is off: "Event capture is turned off", "Turn it on to save the task, service and deployment events of this cluster. An Amazon EventBridge rule sends them to a log group in Amazon CloudWatch Logs.", button "Turn on event capture".
-- Turning it on makes the log group `/aws/events/ecs/containerinsights/<cluster>/performance`, lets EventBridge write to it (resource policy `TrustEventsToStoreLogEvents`, the one the EventBridge rules use) and makes the rule `ecs-event-capture-<cluster>`. A failure leaves none of it. A rule that is only disabled is enabled again.
+- Turning it on makes the log group `/aws/events/ecs/containerinsights/<cluster>/performance`, lets EventBridge write to it (resource policy `TrustEventsToStoreLogEvents`, the one the EventBridge rules use) and makes the rule `ecs-event-capture-<cluster>`. A failure leaves none of it. When that rule is still there, disabled or without the log group, it is used again. A disabled rule with another name stays as it is.
 - On: table "Events (<n>)", newest first, at most the newest 1000 of the time range. Columns "Time", "Event type" ("Task state change", "Service action", "Deployment state change"), "Resource" (link to the task or the service), "Status" (the task's last status, or what happened, such as "Service steady state"), "Reason". "Find events", an event type filter and the range buttons "1h" to "1w" (3h at first). It reads again every 10 seconds.
-- Actions "View in CloudWatch" (the log group) and "Turn off event capture", whose dialog says that the rule is deleted and that the log group with the events so far stays.
+- Actions "View in CloudWatch" (the log group) and "Turn off event capture", whose dialog names the rule and says what happens to it. The rule `ecs-event-capture-<cluster>` is deleted when the log group is its only target: "The EventBridge rule `<rule>` is deleted." A rule with another name or with other targets only loses this target: "The EventBridge rule `<rule>` stays. Only this log group is removed from its targets." The log group with the events so far always stays.
 
 ## Logs tab (service and task pages)
 

@@ -11,7 +11,7 @@ import {
 interface EventCapture {
   isOn: boolean;
   logGroupName: string;
-  ruleName: string | null;
+  rules: { name: string; isDeletedWhenOff: boolean }[];
 }
 
 interface ClusterEvent {
@@ -83,12 +83,52 @@ describeLive('ECS event history (live)', () => {
     SLOW_TEST_TIMEOUT_MS,
   );
 
+  it('should keep a rule that got another target when it is turned off, and use it again', async () => {
+    // Arrange
+    const [captureRule] = (await readCapture()).rules;
+    const rulePath = `/api/eventbridge/buses/default/rules/${captureRule?.name}`;
+    const readTargets = async () =>
+      (await sendOk<{ rule: { eventPattern: string; targets: { arn: string }[] } }>(rulePath)).rule;
+    const saved = await readTargets();
+    const otherArn = `${saved.targets[0]?.arn}-other`;
+    await sendOk(rulePath, 'PUT', {
+      state: 'ENABLED',
+      eventPattern: saved.eventPattern,
+      targets: [{ id: 'Target1', arn: saved.targets[0]?.arn }, { arn: otherArn }],
+    });
+
+    // Act
+    await sendOk(capturePath, 'DELETE');
+    const whileOff = await readTargets();
+    await sendOk(capturePath, 'PUT');
+    const whileOn = await readTargets();
+
+    // Assert
+    expect(whileOff.targets).toMatchObject([{ arn: otherArn }]);
+    expect(whileOn.targets).toHaveLength(2);
+    expect(await readCapture()).toMatchObject({
+      isOn: true,
+      rules: [{ name: captureRule?.name, isDeletedWhenOff: false }],
+    });
+
+    // Back to a rule of its own for the next test
+    await sendOk(rulePath, 'PUT', {
+      state: 'ENABLED',
+      eventPattern: saved.eventPattern,
+      targets: [{ arn: saved.targets[0]?.arn }],
+    });
+    await send(
+      `/api/cloudwatch/log-groups/${encodeURIComponent(`${logGroupName}-other`)}`,
+      'DELETE',
+    );
+  });
+
   it('should keep the saved events when it is turned off', async () => {
     // Act
     await sendOk(capturePath, 'DELETE');
 
     // Assert
-    expect(await readCapture()).toEqual({ isOn: false, logGroupName, ruleName: null });
+    expect(await readCapture()).toEqual({ isOn: false, logGroupName, rules: [] });
     expect((await listEvents()).length).toBeGreaterThan(0);
   });
 });

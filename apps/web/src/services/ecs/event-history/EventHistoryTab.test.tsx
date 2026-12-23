@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { clusterApiUrl, clusterDetail } from '../clusters/clusters-test-data';
 import { ecsPaths } from '../ecs-paths';
-import type { ClusterEvent } from './event-history-queries';
+import type { ClusterEvent, EventCaptureRule } from './event-history-queries';
 
 type Routes = Parameters<typeof mockApi>[0];
 
@@ -41,11 +41,13 @@ function eventsApiPath(rangeMs: number): string {
   return clusterApiUrl(CLUSTER, `/events?startTime=${NOW.getTime() - rangeMs}`);
 }
 
-function routes(isOn: boolean, extra: Routes = {}): Routes {
+const OWN_RULE: EventCaptureRule = { name: 'ecs-event-capture-dev', isDeletedWhenOff: true };
+
+function routes(isOn: boolean, extra: Routes = {}, rules = [OWN_RULE]): Routes {
   return {
     [clusterApiUrl(CLUSTER)]: { body: { cluster: clusterDetail(CLUSTER) } },
     [CAPTURE_API_PATH]: {
-      body: { eventCapture: { isOn, logGroupName: LOG_GROUP, ruleName: isOn ? 'rule' : null } },
+      body: { eventCapture: { isOn, logGroupName: LOG_GROUP, rules: isOn ? rules : [] } },
     },
     [eventsApiPath(THREE_HOURS_MS)]: { body: { events: EVENTS, isTruncated: false } },
     ...extra,
@@ -67,7 +69,7 @@ describe('EventHistoryTab', () => {
     const user = userEvent.setup();
     let isOn = false;
     const eventCapture = () => ({
-      body: { eventCapture: { isOn, logGroupName: LOG_GROUP, ruleName: null } },
+      body: { eventCapture: { isOn, logGroupName: LOG_GROUP, rules: isOn ? [OWN_RULE] : [] } },
     });
     const fetchMock = mockApi(
       routes(false, {
@@ -143,11 +145,27 @@ describe('EventHistoryTab', () => {
     await user.click(await screen.findByRole('button', { name: 'Turn off event capture' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(LOG_GROUP)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('The EventBridge rule ecs-event-capture-dev is deleted.');
     await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
 
     // Assert
     expect(await screen.findByText('Event capture was turned off for dev.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', CAPTURE_API_PATH)).toHaveLength(1);
+  });
+
+  it('should say that a rule with another use stays without this log group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes(true, {}, [{ name: 'audit-ecs', isDeletedWhenOff: false }]));
+    renderApp(TAB_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Turn off event capture' }));
+
+    // Assert
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'The EventBridge rule audit-ecs stays. Only this log group is removed from its targets.',
+    );
   });
 
   it('should show why event capture could not be turned on', async () => {

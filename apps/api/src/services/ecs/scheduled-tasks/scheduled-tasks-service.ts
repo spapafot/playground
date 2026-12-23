@@ -4,7 +4,6 @@ import { DEFAULT_EVENT_BUS_NAME } from '../../eventbridge/buses/bus-service.js';
 import {
   createRule,
   deleteRule,
-  getRule,
   updateRule,
   type RuleDetail,
   type RuleState,
@@ -22,7 +21,7 @@ import {
 } from '../ecs-common.js';
 import { ensureConsoleRole, EVENTS_ROLE } from '../console-role.js';
 import type { EcsContext } from '../ecs-context.js';
-import { listRuleNamesByTarget } from '../rules-by-target.js';
+import { findRule, listRuleNamesByTarget } from '../rules-by-target.js';
 import { readContainerOverrides, toOverrideInput } from './override-input.js';
 
 const FARGATE = 'FARGATE';
@@ -91,16 +90,6 @@ function toScheduledTask(rule: RuleDetail, clusterArn: string): ScheduledTask | 
     containerOverrides: readContainerOverrides(target.input),
     otherTargetCount: rule.targets.length - 1,
   };
-}
-
-/** Null when the rule was deleted since it was listed, or never existed. */
-async function findRule(context: EcsContext, ruleName: string): Promise<RuleDetail | null> {
-  try {
-    return await getRule(context.eventBridge, DEFAULT_EVENT_BUS_NAME, ruleName);
-  } catch (error) {
-    if (error instanceof Error && error.name === 'ResourceNotFoundException') return null;
-    throw error;
-  }
 }
 
 export async function listScheduledTasks(

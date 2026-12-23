@@ -26,6 +26,7 @@ import {
   useEventCapture,
   useSetEventCapture,
   type ClusterEvent,
+  type EventCapture,
 } from './event-history-queries';
 import { TurnOffEventCaptureModal } from './TurnOffEventCaptureModal';
 
@@ -121,7 +122,13 @@ function EventCaptureOff({ cluster }: { cluster: string }) {
   );
 }
 
-function EventsTable({ cluster, logGroupName }: { cluster: string; logGroupName: string }) {
+interface EventsTableProps {
+  cluster: string;
+  eventCapture: EventCapture;
+}
+
+function EventsTable({ cluster, eventCapture }: EventsTableProps) {
+  const { logGroupName } = eventCapture;
   const followLink = useFollowLink();
   const [rangeId, setRangeId] = useState<MetricTimeRangeId>('3h');
   const [eventType, setEventType] = useState('');
@@ -180,7 +187,7 @@ function EventsTable({ cluster, logGroupName }: { cluster: string; logGroupName:
       {isTurningOff && (
         <TurnOffEventCaptureModal
           cluster={cluster}
-          logGroupName={logGroupName}
+          eventCapture={eventCapture}
           onDismiss={() => setIsTurningOff(false)}
         />
       )}
@@ -202,7 +209,7 @@ export function EventHistoryTab({ cluster }: { cluster: string }) {
   }
   if (!eventCapture) return <LoadingState text="Loading event history" />;
   return eventCapture.isOn ? (
-    <EventsTable cluster={cluster} logGroupName={eventCapture.logGroupName} />
+    <EventsTable cluster={cluster} eventCapture={eventCapture} />
   ) : (
     <EventCaptureOff cluster={cluster} />
   );

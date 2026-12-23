@@ -19,6 +19,8 @@ import {
   ListTargetsByRuleCommand,
   PutRuleCommand,
   PutTargetsCommand,
+  RemoveTargetsCommand,
+  type Target,
 } from '@aws-sdk/client-eventbridge';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -37,11 +39,19 @@ const LOG_GROUP = '/aws/events/ecs/containerinsights/prod/performance';
 const LOG_GROUP_ARN = `arn:aws:logs:us-east-1:000000000000:log-group:${LOG_GROUP}`;
 const RULE_NAME = 'ecs-event-capture-prod';
 
-function mockCaptureRule(state: 'ENABLED' | 'DISABLED'): void {
+const LOG_GROUP_TARGET: Target = { Id: 'Target1', Arn: LOG_GROUP_ARN };
+const QUEUE_TARGET: Target = { Id: 'Queue', Arn: 'arn:aws:sqs:us-east-1:000000000000:audit' };
+
+/** A rule that sends to the log group, by default Playground's own. */
+function mockCaptureRule(
+  state: 'ENABLED' | 'DISABLED',
+  { name = RULE_NAME, targets = [LOG_GROUP_TARGET] } = {},
+): void {
   eventsMock
     .on(ListRuleNamesByTargetCommand, { TargetArn: LOG_GROUP_ARN })
-    .resolves({ RuleNames: [RULE_NAME] });
-  eventsMock.on(DescribeRuleCommand).resolves({ Name: RULE_NAME, State: state });
+    .resolves({ RuleNames: [name] });
+  eventsMock.on(DescribeRuleCommand, { Name: name }).resolves({ Name: name, State: state });
+  eventsMock.on(ListTargetsByRuleCommand, { Rule: name }).resolves({ Targets: targets });
 }
 
 function logEvent(id: string, timestamp: number, event: Record<string, unknown>) {
@@ -64,15 +74,16 @@ describe('ECS event history routes', () => {
     eventsMock.on(ListTagsForResourceCommand).resolves({ Tags: [] });
     eventsMock.on(PutRuleCommand).resolves({ RuleArn: 'arn:rule' });
     eventsMock.on(PutTargetsCommand).resolves({ FailedEntryCount: 0 });
+    eventsMock.on(RemoveTargetsCommand).resolves({ FailedEntryCount: 0 });
     logsMock.on(DescribeLogGroupsCommand).resolves({ logGroups: [] });
     logsMock.on(DescribeResourcePoliciesCommand).resolves({ resourcePolicies: [] });
   });
 
   describe('event capture', () => {
     it.each([
-      ['ENABLED', true],
-      ['DISABLED', false],
-    ] as const)('should read a rule that is %s as on: %s', async (state, isOn) => {
+      ['ENABLED', true, [{ name: RULE_NAME, isDeletedWhenOff: true }]],
+      ['DISABLED', false, []],
+    ] as const)('should read a rule that is %s as on: %s', async (state, isOn, rules) => {
       // Arrange
       mockCaptureRule(state);
 
@@ -82,7 +93,7 @@ describe('ECS event history routes', () => {
       // Assert
       expect(response).toEqual({
         status: 200,
-        body: { eventCapture: { isOn, logGroupName: LOG_GROUP, ruleName: RULE_NAME } },
+        body: { eventCapture: { isOn, logGroupName: LOG_GROUP, rules } },
       });
     });
 
@@ -91,7 +102,7 @@ describe('ECS event history routes', () => {
       const response = await callRoute(routes, CAPTURE_PATH, 'PUT');
 
       // Assert
-      expect(response).toMatchObject({ status: 200, body: { eventCapture: { isOn: true } } });
+      expect(response.status).toBe(204);
       expect(logsMock.commandCalls(CreateLogGroupCommand)[0]?.args[0].input).toEqual({
         logGroupName: LOG_GROUP,
       });
@@ -141,6 +152,62 @@ describe('ECS event history routes', () => {
         expect(logsMock.commandCalls(DeleteLogGroupCommand)).toHaveLength(deletedGroups);
       },
     );
+
+    describe('when the rule is not only for this', () => {
+      it.each([
+        ['has another name', { name: 'audit-ecs', targets: [LOG_GROUP_TARGET] }],
+        ['has other targets', { name: RULE_NAME, targets: [QUEUE_TARGET, LOG_GROUP_TARGET] }],
+      ])('should remove only the log group from a rule that %s', async (_case, rule) => {
+        // Arrange
+        mockCaptureRule('ENABLED', rule);
+
+        // Act
+        const read = await callRoute(routes, CAPTURE_PATH);
+        const turnedOff = await callRoute(routes, CAPTURE_PATH, 'DELETE');
+
+        // Assert
+        expect(read.body).toMatchObject({
+          eventCapture: { rules: [{ name: rule.name, isDeletedWhenOff: false }] },
+        });
+        expect(turnedOff.status).toBe(204);
+        expect(eventsMock.commandCalls(DeleteRuleCommand)).toHaveLength(0);
+        expect(eventsMock.commandCalls(RemoveTargetsCommand)[0]?.args[0].input).toMatchObject({
+          Rule: rule.name,
+          Ids: ['Target1'],
+        });
+      });
+
+      it('should add the log group again to its own rule that kept another target', async () => {
+        // Arrange
+        eventsMock
+          .on(DescribeRuleCommand, { Name: RULE_NAME })
+          .resolves({ Name: RULE_NAME, State: 'DISABLED' });
+        eventsMock.on(ListTargetsByRuleCommand).resolves({ Targets: [QUEUE_TARGET] });
+
+        // Act
+        const response = await callRoute(routes, CAPTURE_PATH, 'PUT');
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(eventsMock.commandCalls(PutRuleCommand)).toHaveLength(0);
+        expect(eventsMock.commandCalls(EnableRuleCommand)).toHaveLength(1);
+        expect(eventsMock.commandCalls(PutTargetsCommand)[0]?.args[0].input.Targets).toMatchObject([
+          { Id: 'Target1', Arn: LOG_GROUP_ARN },
+        ]);
+      });
+
+      it('should make its own rule and leave a disabled one with another name alone', async () => {
+        // Arrange
+        mockCaptureRule('DISABLED', { name: 'audit-ecs' });
+
+        // Act
+        await callRoute(routes, CAPTURE_PATH, 'PUT');
+
+        // Assert
+        expect(eventsMock.commandCalls(EnableRuleCommand)).toHaveLength(0);
+        expect(eventsMock.commandCalls(PutRuleCommand)[0]?.args[0].input.Name).toBe(RULE_NAME);
+      });
+    });
 
     it('should delete the rule and keep the log group when it is turned off', async () => {
       // Arrange
