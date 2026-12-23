@@ -81,7 +81,12 @@ async function checkTabs({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('heading', { name: 'Log events' }).first().waitFor();
 }
 
-await setUp();
+try {
+  await setUp();
+} catch (error) {
+  await ecs.cleanUp();
+  throw error;
+}
 await runSmoke({
   name: 'ecs-services',
   warmUpPaths: [servicePath, ecs.clusterPath],

@@ -3,7 +3,7 @@
 // creates and updates the service in the browser, and deletes everything again. Needs the
 // emulator, the API and the web dev server.
 // Usage: node scripts/smoke/ecs-service-settings.mjs [screenshot directory]
-import { createEcsSmoke, readApi, waitForValue } from './lib/ecs-smoke.mjs';
+import { createEcsSmoke, expectWideColumn, readApi, waitForValue } from './lib/ecs-smoke.mjs';
 import { api, runSmoke } from './lib/smoke-run.mjs';
 
 const HEALTHY_TIMEOUT_MS = 90_000;
@@ -61,6 +61,7 @@ async function walk({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('tab', { name: 'Service auto scaling' }).click();
   await page.getByRole('cell', { name: 'Average CPU utilization' }).waitFor();
   await page.getByRole('link', { name: /AlarmHigh/ }).waitFor();
+  await expectWideColumn(page, 'CloudWatch alarms');
   await screenshot('auto-scaling');
   await openPage(`${servicePath}/update`);
   await page.getByRole('spinbutton', { name: 'Desired tasks' }).fill('2');

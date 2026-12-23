@@ -8,6 +8,7 @@ const NGINX_IMAGE = 'public.ecr.aws/docker/library/nginx:latest';
 const EXECUTION_POLICY_ARN =
   'arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy';
 const HTTP_CONFLICT = 409;
+const WIDE_COLUMN_PX = 280;
 
 const segment = encodeURIComponent;
 
@@ -25,6 +26,19 @@ export async function waitForValue(read, description, timeoutMs = CLEAN_UP_TIMEO
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
   throw new Error(`Timed out waiting for ${description}`);
+}
+
+/** Where Container Insights writes; the log group outlives its cluster. */
+export function containerInsightsLogGroup(clusterName) {
+  return `/aws/ecs/containerinsights/${clusterName}/performance`;
+}
+
+/** For the last column of a table, which takes the width that the others leave. */
+export async function expectWideColumn(page, name, minWidth = WIDE_COLUMN_PX) {
+  const box = await page.getByRole('columnheader', { name }).boundingBox();
+  if (!box || box.width < minWidth) {
+    throw new Error(`The column ${name} is ${box?.width} px wide, not ${minWidth} px or more`);
+  }
 }
 
 /** The default VPC and its subnets, as the forms preselect them. */
@@ -103,7 +117,7 @@ export function createEcsSmoke(area) {
     return body?.tasks ?? [];
   }
 
-  async function cleanUp() {
+  async function deleteCluster() {
     const services = (await readApi(`${clusterApi}/services`))?.services ?? [];
     for (const { serviceName } of services) {
       await api('DELETE', `${clusterApi}/services/${segment(serviceName)}?force=true`);
@@ -119,13 +133,30 @@ export function createEcsSmoke(area) {
         }),
       'the cluster to be deletable',
     );
+  }
+
+  async function deleteTaskDefinition() {
     for (const revision of revisions) {
       const revisionApi = `/ecs/task-definitions/${segment(family)}/${revision}`;
       await api('POST', `${revisionApi}/deregister`);
       await api('DELETE', revisionApi);
     }
-    await api('DELETE', `/iam/roles/${segment(roleName)}`);
-    await api('DELETE', `/cloudwatch/log-groups/${segment(logGroupName)}`);
+  }
+
+  /** One part that can't be deleted does not keep the others. */
+  async function cleanUp() {
+    const errors = [];
+    for (const deletePart of [
+      deleteCluster,
+      deleteTaskDefinition,
+      () => api('DELETE', `/iam/roles/${segment(roleName)}`),
+      () => api('DELETE', `/cloudwatch/log-groups/${segment(logGroupName)}`),
+      () =>
+        api('DELETE', `/cloudwatch/log-groups/${segment(containerInsightsLogGroup(clusterName))}`),
+    ]) {
+      await deletePart().catch((error) => errors.push(error.message));
+    }
+    if (errors.length > 0) throw new Error(`The clean-up failed: ${errors.join('; ')}`);
   }
 
   return {

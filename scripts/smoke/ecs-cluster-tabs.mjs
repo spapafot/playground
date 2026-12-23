@@ -4,7 +4,7 @@
 // reads the events of its task, and deletes everything again. Needs the emulator, the API and the
 // web dev server.
 // Usage: node scripts/smoke/ecs-cluster-tabs.mjs [screenshot directory]
-import { createEcsSmoke, readApi, waitForValue } from './lib/ecs-smoke.mjs';
+import { createEcsSmoke, expectWideColumn, readApi, waitForValue } from './lib/ecs-smoke.mjs';
 import { api, runSmoke } from './lib/smoke-run.mjs';
 
 // A rate of one minute can take that long to run first
@@ -88,10 +88,13 @@ async function walk({
   log('The events of the task, and event capture turned off');
   await page.getByRole('tab', { name: 'Event history' }).click();
   await page.getByRole('gridcell', { name: 'Task state change' }).first().waitFor();
+  await expectWideColumn(page, 'Reason');
   await screenshot('event-history');
   await chooseOption(/^Filter by event type/, 'Service action');
   await expectText('No events to display for this time range.');
   await page.getByRole('button', { name: 'Turn off event capture' }).click();
+  await expectText(`The EventBridge rule ecs-event-capture-${ecs.clusterName} is deleted.`);
+  await screenshot('turn-off-event-capture');
   await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
   await expectText('Event capture is turned off');
 }
