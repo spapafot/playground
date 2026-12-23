@@ -215,16 +215,19 @@ export async function rejectPeeringConnection(
   );
 }
 
+/** EC2 keeps the options of a side that the request leaves out. */
 export async function updatePeeringDnsSettings(
   client: EC2Client,
   peeringConnectionId: string,
-  settings: PeeringDnsSettings,
+  settings: Partial<PeeringDnsSettings>,
 ): Promise<void> {
+  const toOptions = (isAllowed: boolean | undefined) =>
+    isAllowed === undefined ? undefined : { AllowDnsResolutionFromRemoteVpc: isAllowed };
   await client.send(
     new ModifyVpcPeeringConnectionOptionsCommand({
       VpcPeeringConnectionId: peeringConnectionId,
-      RequesterPeeringConnectionOptions: { AllowDnsResolutionFromRemoteVpc: settings.requester },
-      AccepterPeeringConnectionOptions: { AllowDnsResolutionFromRemoteVpc: settings.accepter },
+      RequesterPeeringConnectionOptions: toOptions(settings.requester),
+      AccepterPeeringConnectionOptions: toOptions(settings.accepter),
     }),
   );
 }

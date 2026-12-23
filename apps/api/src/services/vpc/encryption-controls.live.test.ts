@@ -24,17 +24,16 @@ describeLive('VPC encryption controls', () => {
     const created = await live.send<ControlAnswer>(CONTROLS, 'POST', { vpcId, name });
     const path = `${CONTROLS}/${created.body.encryptionControl.encryptionControlId}`;
     const second = await live.send(CONTROLS, 'POST', { vpcId });
-    const enforced = await live.send(path, 'PUT', {
+    const enforced = await live.send(path, 'PATCH', {
       mode: 'enforce',
-      exclusions: ['nat-gateway'],
-      previousExclusions: [],
+      exclusions: { add: ['nat-gateway'], remove: [] },
     });
     await expect
       .poll(async () => (await readControl(path)).state, { timeout: SETTLE_TIMEOUT_MS })
       .toBe('available');
     const control = await readControl(path);
     const blocking = await live.send(`${path}/blocking-resources`);
-    const monitored = await live.send(path, 'PUT', { mode: 'monitor' });
+    const monitored = await live.send(path, 'PATCH', { mode: 'monitor' });
     const deleted = await live.send(path, 'DELETE');
     const readAgain = await live.send(path);
 

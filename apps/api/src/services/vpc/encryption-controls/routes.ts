@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
+import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import { encryptionControlIdSchema, nameSchema, tagsSchema, vpcIdSchema } from '../vpc-ids.js';
 import {
@@ -25,16 +27,10 @@ const createSchema = z.object({
   tags: tagsSchema.default([]),
 });
 
-const exclusionsSchema = z.array(z.enum(ENCRYPTION_EXCLUSION_TYPES));
-
-const modifySchema = z.discriminatedUnion('mode', [
-  z.object({ mode: z.literal('monitor') }),
-  z.object({
-    mode: z.literal('enforce'),
-    exclusions: exclusionsSchema.default([]),
-    previousExclusions: exclusionsSchema,
-  }),
-]);
+const modifySchema = changesSchema({
+  mode: z.enum(['monitor', 'enforce']),
+  exclusions: listEditSchema(z.enum(ENCRYPTION_EXCLUSION_TYPES)),
+});
 
 /** /api/vpc/encryption-controls: the VPC encryption controls and what blocks Enforce mode. */
 export function createEncryptionControlsRoutes(context: VpcContext) {
@@ -66,7 +62,7 @@ export function createEncryptionControlsRoutes(context: VpcContext) {
         ),
       }),
     )
-    .put(
+    .patch(
       '/:controlId',
       validate('param', controlParam),
       validate('json', modifySchema),

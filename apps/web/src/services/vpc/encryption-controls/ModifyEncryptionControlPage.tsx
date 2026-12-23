@@ -8,7 +8,9 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changedValues, orUnchanged } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { toListEdit } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { encryptionControlPaths } from '../vpc-paths';
 import {
@@ -32,6 +34,10 @@ import {
 
 const EXCLUDED_STATES: ReadonlySet<string | null> = new Set(['enabled', 'enabling']);
 
+function toEncryptionMode(value: string | null): EncryptionMode {
+  return value === 'enforce' ? 'enforce' : 'monitor';
+}
+
 interface ModifyEncryptionControlFormProps {
   control: EncryptionControlDetail;
   blockingResources: readonly EncryptionBlockingResource[];
@@ -42,14 +48,16 @@ function ModifyEncryptionControlForm({
   blockingResources,
 }: ModifyEncryptionControlFormProps) {
   const { encryptionControlId } = control;
-  const [mode, setMode] = useState<EncryptionMode>(
-    control.mode === 'enforce' ? 'enforce' : 'monitor',
+  const [opened] = useState(() => ({
+    mode: toEncryptionMode(control.mode),
+    exclusions: control.exclusions
+      .filter(({ state }) => EXCLUDED_STATES.has(state))
+      .map(({ type }) => type),
+  }));
+  const [mode, setMode] = useState(opened.mode);
+  const [exclusions, setExclusions] = useState<readonly EncryptionExclusionType[]>(
+    opened.exclusions,
   );
-  const [previousExclusions] = useState(() =>
-    control.exclusions.filter(({ state }) => EXCLUDED_STATES.has(state)).map(({ type }) => type),
-  );
-  const [exclusions, setExclusions] =
-    useState<readonly EncryptionExclusionType[]>(previousExclusions);
 
   function toggleExclusion(type: EncryptionExclusionType, isExcluded: boolean): void {
     setExclusions(
@@ -57,13 +65,21 @@ function ModifyEncryptionControlForm({
     );
   }
 
+  function toInput() {
+    // Monitor mode hides the exclusions and keeps them
+    const next = { mode, exclusions: mode === 'enforce' ? [...exclusions] : opened.exclusions };
+    const { exclusions: changed, ...changes } = changedValues(opened, next);
+    return orUnchanged({
+      ...changes,
+      ...(changed && { exclusions: toListEdit(opened.exclusions, changed) }),
+    });
+  }
+
   return (
     <EditResourceForm
       flashId={`vpc-modify-${encryptionControlId}`}
       update={useModifyEncryptionControl(encryptionControlId)}
-      toInput={() =>
-        mode === 'enforce' ? { mode, exclusions: [...exclusions], previousExclusions } : { mode }
-      }
+      toInput={toInput}
       successText={`Encryption control ${encryptionControlId} was updated.`}
       failureHeader="Failed to update encryption control"
       returnPath={encryptionControlPaths.details(encryptionControlId)}
@@ -76,9 +92,7 @@ function ModifyEncryptionControlForm({
                 ariaLabel="Mode"
                 value={mode}
                 items={ENCRYPTION_MODE_TILES}
-                onChange={({ detail }) =>
-                  setMode(detail.value === 'enforce' ? 'enforce' : 'monitor')
-                }
+                onChange={({ detail }) => setMode(toEncryptionMode(detail.value))}
               />
             </FormField>
             {mode === 'enforce' && blockingResources.length > 0 && (

@@ -191,7 +191,7 @@ describe('a peering connection', () => {
     ec2Mock.on(ModifyVpcPeeringConnectionOptionsCommand).resolves({});
 
     // Act
-    await call(`/${PEERING_ID}/dns-settings`, 'PUT', { requester: true, accepter: false });
+    await call(`/${PEERING_ID}/dns-settings`, 'PATCH', { requester: true, accepter: false });
 
     // Assert
     expect(
@@ -200,6 +200,22 @@ describe('a peering connection', () => {
       VpcPeeringConnectionId: PEERING_ID,
       RequesterPeeringConnectionOptions: { AllowDnsResolutionFromRemoteVpc: true },
       AccepterPeeringConnectionOptions: { AllowDnsResolutionFromRemoteVpc: false },
+    });
+  });
+
+  it('should leave out the side that did not change', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpcPeeringConnectionOptionsCommand).resolves({});
+
+    // Act
+    await call(`/${PEERING_ID}/dns-settings`, 'PATCH', { accepter: true });
+
+    // Assert
+    expect(
+      ec2Mock.commandCalls(ModifyVpcPeeringConnectionOptionsCommand)[0]?.args[0].input,
+    ).toEqual({
+      VpcPeeringConnectionId: PEERING_ID,
+      AccepterPeeringConnectionOptions: { AllowDnsResolutionFromRemoteVpc: true },
     });
   });
 

@@ -210,10 +210,10 @@ describe('Peering connection details', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert
-    expect(getRequestBodies(fetchMock, 'PUT', `${PEERING_API}/dns-settings`)).toEqual([]);
+    expect(getRequestBodies(fetchMock, 'PATCH', `${PEERING_API}/dns-settings`)).toEqual([]);
   });
 
-  it('should save the DNS setting of each side', async () => {
+  it('should save the DNS setting of the side that changed', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -222,7 +222,7 @@ describe('Peering connection details', () => {
       [`/api/vpc/vpcs/${DATA_VPC_ID}`]: {
         body: { vpc: createVpcDetail({ vpcId: DATA_VPC_ID, dnsHostnames: true }) },
       },
-      [`PUT ${PEERING_API}/dns-settings`]: { status: 204 },
+      [`PATCH ${PEERING_API}/dns-settings`]: { status: 204 },
     });
     renderApp(`${LIST_PATH}/${PEERING_ID}/edit-dns-settings`);
 
@@ -234,8 +234,8 @@ describe('Peering connection details', () => {
     expect(
       await screen.findByText(`The DNS settings of peering connection ${PEERING_ID} were updated.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${PEERING_API}/dns-settings`)).toEqual([
-      { requester: false, accepter: true },
+    expect(getRequestBodies(fetchMock, 'PATCH', `${PEERING_API}/dns-settings`)).toEqual([
+      { accepter: true },
     ]);
   });
 });

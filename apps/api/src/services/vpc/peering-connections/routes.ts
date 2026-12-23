@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import type { VpcContext } from '../vpc-context.js';
 import { nameSchema, peeringConnectionIdSchema, tagsSchema, vpcIdSchema } from '../vpc-ids.js';
 import {
@@ -26,7 +27,7 @@ const createSchema = z.object({
   tags: tagsSchema.default([]),
 });
 
-const dnsSettingsSchema = z.object({ requester: z.boolean(), accepter: z.boolean() });
+const dnsSettingsSchema = changesSchema({ requester: z.boolean(), accepter: z.boolean() });
 
 const deleteQuery = z.object({ deleteRoutes: z.enum(['true', 'false']).default('false') });
 
@@ -67,7 +68,7 @@ export function createPeeringConnectionsRoutes(context: VpcContext) {
       await rejectPeeringConnection(context.ec2(), request.req.valid('param').peeringConnectionId);
       return request.body(null, HTTP_NO_CONTENT);
     })
-    .put(
+    .patch(
       '/:peeringConnectionId/dns-settings',
       validate('param', connectionParam),
       validate('json', dnsSettingsSchema),

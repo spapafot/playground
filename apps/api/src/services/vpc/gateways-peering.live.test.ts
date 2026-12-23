@@ -63,7 +63,10 @@ describeLive('egress-only internet gateways and peering connections', () => {
 
     // Act
     const accepted = await live.send(`${path}/accept`, 'POST');
-    const dns = await live.send(`${path}/dns-settings`, 'PUT', { requester: true, accepter: true });
+    const dns = await live.send(`${path}/dns-settings`, 'PATCH', {
+      requester: true,
+      accepter: true,
+    });
     await live.client().send(
       new CreateRouteCommand({
         RouteTableId: routeTableId,

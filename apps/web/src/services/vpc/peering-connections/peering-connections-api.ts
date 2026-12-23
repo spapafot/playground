@@ -63,8 +63,9 @@ export const peeringConnectionsApi = {
   reject: (id: string): Promise<void> =>
     request<void>(`${resourceApi.pathOf(id)}/reject`, { method: 'POST' }),
 
-  updateDnsSettings: (id: string, settings: PeeringDnsSettings): Promise<void> =>
-    request<void>(`${resourceApi.pathOf(id)}/dns-settings`, { method: 'PUT', body: settings }),
+  /** The API keeps the setting of a side that is left out. */
+  updateDnsSettings: (id: string, changes: Partial<PeeringDnsSettings>): Promise<void> =>
+    request<void>(`${resourceApi.pathOf(id)}/dns-settings`, { method: 'PATCH', body: changes }),
 
   deleteWithRoutes: (id: string): Promise<void> =>
     request<void>(`${resourceApi.pathOf(id)}?deleteRoutes=true`, { method: 'DELETE' }),

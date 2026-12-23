@@ -116,18 +116,14 @@ describe('/api/vpc/encryption-controls', () => {
     });
   });
 
-  it('should enforce with the chosen exclusions on and the others off', async () => {
+  it('should send only the exclusions that change', async () => {
     // Arrange
-    ec2Mock
-      .on(DescribeVpcEncryptionControlsCommand)
-      .resolves({ VpcEncryptionControls: [{ ...CONTROL, ResourceExclusions: {} }] });
     ec2Mock.on(ModifyVpcEncryptionControlCommand).resolves({ VpcEncryptionControl: CONTROL });
 
     // Act
-    const response = await call(`/${CONTROL_ID}`, 'PUT', {
+    const response = await call(`/${CONTROL_ID}`, 'PATCH', {
       mode: 'enforce',
-      exclusions: ['internet-gateway', 'api-gateway'],
-      previousExclusions: [],
+      exclusions: { add: ['internet-gateway', 'api-gateway'], remove: ['lambda'] },
     });
 
     // Assert
@@ -136,37 +132,9 @@ describe('/api/vpc/encryption-controls', () => {
       VpcEncryptionControlId: CONTROL_ID,
       Mode: 'enforce',
       InternetGatewayExclusion: 'enable',
-      EgressOnlyInternetGatewayExclusion: 'disable',
-      NatGatewayExclusion: 'disable',
-      VirtualPrivateGatewayExclusion: 'disable',
-      VpcPeeringExclusion: 'disable',
       LambdaExclusion: 'disable',
-      VpcLatticeExclusion: 'disable',
-      ElasticFileSystemExclusion: 'disable',
-      GlobalAcceleratorExclusion: 'disable',
       ApiGatewayV2Exclusion: 'enable',
     });
-  });
-
-  it('should answer 409 when an exclusion was turned on after the page opened', async () => {
-    // Arrange
-    ec2Mock.on(DescribeVpcEncryptionControlsCommand).resolves({
-      VpcEncryptionControls: [{ ...CONTROL, ResourceExclusions: { Lambda: { State: 'enabled' } } }],
-    });
-
-    // Act
-    const response = await call(`/${CONTROL_ID}`, 'PUT', {
-      mode: 'enforce',
-      exclusions: ['internet-gateway'],
-      previousExclusions: [],
-    });
-
-    // Assert
-    expect(response).toMatchObject({
-      status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
-    });
-    expect(ec2Mock.commandCalls(ModifyVpcEncryptionControlCommand)).toHaveLength(0);
   });
 
   it('should keep the exclusions when the mode changes to monitor', async () => {
@@ -174,7 +142,7 @@ describe('/api/vpc/encryption-controls', () => {
     ec2Mock.on(ModifyVpcEncryptionControlCommand).resolves({ VpcEncryptionControl: CONTROL });
 
     // Act
-    await call(`/${CONTROL_ID}`, 'PUT', { mode: 'monitor' });
+    await call(`/${CONTROL_ID}`, 'PATCH', { mode: 'monitor' });
 
     // Assert
     expect(ec2Mock.commandCalls(ModifyVpcEncryptionControlCommand)[0]?.args[0].input).toEqual({
@@ -185,10 +153,9 @@ describe('/api/vpc/encryption-controls', () => {
 
   it('should refuse an exclusion it does not know', async () => {
     // Act
-    const response = await call(`/${CONTROL_ID}`, 'PUT', {
+    const response = await call(`/${CONTROL_ID}`, 'PATCH', {
       mode: 'enforce',
-      exclusions: ['instance'],
-      previousExclusions: [],
+      exclusions: { add: ['instance'], remove: [] },
     });
 
     // Assert

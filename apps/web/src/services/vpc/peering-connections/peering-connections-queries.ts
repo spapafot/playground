@@ -42,7 +42,7 @@ export function useRejectPeeringConnection() {
 }
 
 export function useUpdatePeeringDnsSettings(id: string) {
-  return useVpcMutation<void, PeeringDnsSettings>(
+  return useVpcMutation<void, Partial<PeeringDnsSettings>>(
     (settings) => peeringConnectionsApi.updateDnsSettings(id, settings),
     { vpc: [AREA] },
   );

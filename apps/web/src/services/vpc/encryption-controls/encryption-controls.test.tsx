@@ -183,7 +183,7 @@ describe('Modify encryption control', () => {
       [BLOCKING_API]: {
         body: { blockingResources: [{ id: 'i-0abc', type: 'instance', description: null }] },
       },
-      [`PUT ${DETAILS_API}`]: { status: 204 },
+      [`PATCH ${DETAILS_API}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify`);
 
@@ -201,12 +201,8 @@ describe('Modify encryption control', () => {
     expect(
       await screen.findByText(`Encryption control ${CONTROL_ID} was updated.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', DETAILS_API)).toEqual([
-      {
-        mode: 'enforce',
-        exclusions: ['internet-gateway', 'nat-gateway'],
-        previousExclusions: ['internet-gateway'],
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', DETAILS_API)).toEqual([
+      { mode: 'enforce', exclusions: { add: ['nat-gateway'], remove: [] } },
     ]);
   });
 
@@ -218,7 +214,7 @@ describe('Modify encryption control', () => {
         body: { encryptionControl: createEncryptionControl({ mode: 'enforce' }) },
       },
       [BLOCKING_API]: { body: { blockingResources: [] } },
-      [`PUT ${DETAILS_API}`]: { status: 204 },
+      [`PATCH ${DETAILS_API}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify`);
 
@@ -228,6 +224,6 @@ describe('Modify encryption control', () => {
 
     // Assert
     await screen.findByText(`Encryption control ${CONTROL_ID} was updated.`);
-    expect(getRequestBodies(fetchMock, 'PUT', DETAILS_API)).toEqual([{ mode: 'monitor' }]);
+    expect(getRequestBodies(fetchMock, 'PATCH', DETAILS_API)).toEqual([{ mode: 'monitor' }]);
   });
 });

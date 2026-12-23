@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
+import type { ListEdit } from '../components/list-edit';
 import { createResourceApi } from '../resource-api';
 
 /** What Enforce mode can leave out, in the console's order. */
@@ -52,13 +53,11 @@ export interface CreateEncryptionControlInput {
  * Monitor mode keeps the exclusions the control has. The API refuses Enforce mode when the
  * exclusions are no longer the ones that the page showed.
  */
-export type ModifyEncryptionControlInput =
-  | { mode: 'monitor' }
-  | {
-      mode: 'enforce';
-      exclusions: EncryptionExclusionType[];
-      previousExclusions: EncryptionExclusionType[];
-    };
+/** What to change. The API keeps the mode and every exclusion that is left out. */
+export interface ModifyEncryptionControlInput {
+  mode?: EncryptionMode;
+  exclusions?: ListEdit;
+}
 
 const resourceApi = createResourceApi<EncryptionControlDetail, CreateEncryptionControlInput>({
   segment: 'encryption-controls',
@@ -70,7 +69,7 @@ export const encryptionControlsApi = {
   ...resourceApi,
 
   modify: (id: string, input: ModifyEncryptionControlInput): Promise<void> =>
-    request<void>(resourceApi.pathOf(id), { method: 'PUT', body: input }),
+    request<void>(resourceApi.pathOf(id), { method: 'PATCH', body: input }),
 
   listBlockingResources: async (id: string): Promise<EncryptionBlockingResource[]> => {
     const path = `${resourceApi.pathOf(id)}/blocking-resources`;

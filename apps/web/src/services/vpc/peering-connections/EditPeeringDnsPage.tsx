@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changedValues, orUnchanged } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { peeringConnectionPaths } from '../vpc-paths';
@@ -18,10 +19,11 @@ function PeeringDnsForm({ connection }: { connection: PeeringConnectionSummary }
   const { peeringConnectionId, requester, accepter } = connection;
   const requesterVpc = useVpc(requester.vpcId ?? '');
   const accepterVpc = useVpc(accepter.vpcId ?? '');
-  const [settings, setSettings] = useState<PeeringDnsSettings>({
+  const [opened] = useState<PeeringDnsSettings>({
     requester: requester.allowsRemoteDnsResolution,
     accepter: accepter.allowsRemoteDnsResolution,
   });
+  const [settings, setSettings] = useState(opened);
   // The setting is refused while a VPC gives its instances no DNS hostnames
   const vpcsWithoutHostnames = [requesterVpc.data, accepterVpc.data]
     .filter((vpc) => vpc?.dnsHostnames === false)
@@ -31,7 +33,7 @@ function PeeringDnsForm({ connection }: { connection: PeeringConnectionSummary }
     <EditResourceForm
       flashId={`vpc-peering-dns-${peeringConnectionId}`}
       update={useUpdatePeeringDnsSettings(peeringConnectionId)}
-      toInput={() => (isBlocked ? null : settings)}
+      toInput={() => (isBlocked ? null : orUnchanged(changedValues(opened, settings)))}
       successText={`The DNS settings of peering connection ${peeringConnectionId} were updated.`}
       failureHeader="Failed to update the DNS settings"
       returnPath={peeringConnectionPaths.details(peeringConnectionId)}
