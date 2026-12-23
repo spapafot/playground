@@ -65,6 +65,10 @@ Static segments are registered before the ID parameters.
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `/vpc/home`                                                       | VPC dashboard (the service's home)                                                                           |
 | `/vpc/vpcs`                                                       | Your VPCs                                                                                                    |
+| `/vpc/vpcs/encryption-controls`                                   | VPC encryption controls                                                                                      |
+| `/vpc/vpcs/encryption-controls/create`                            | Create encryption control                                                                                    |
+| `/vpc/vpcs/encryption-controls/:encryptionControlId`              | Encryption control details, `?tab=exclusions` (default), `blocking-resources`, `tags`                        |
+| `/vpc/vpcs/encryption-controls/:encryptionControlId/modify`       | Modify encryption control                                                                                    |
 | `/vpc/vpcs/create`                                                | Create VPC; `?mode=more` opens "VPC and more"                                                                |
 | `/vpc/vpcs/create/workflow`                                       | Create VPC workflow (result of VPC and more)                                                                 |
 | `/vpc/vpcs/:vpcId`                                                | VPC details; `?tab=resource-map` (default), `cidrs`, `flow-logs`, `tags`                                     |
@@ -133,19 +137,31 @@ Static segments are registered before the ID parameters.
 
 ## Your VPCs (02)
 
-- H1 "Your VPCs". Captured tabs "VPCs" | "VPC encryption controls": Playground shows the list without tabs (the encryption controls tab is not built).
+- H1 "Your VPCs". Tabs "VPCs" | "VPC encryption controls" (captured). Each tab has its own path.
 - Table header "Your VPCs (`<n>`)" + Info. Actions, in order: refresh icon button ("Refresh VPCs"), "Actions", "Create VPC" (primary).
-- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Create flow log", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway", "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
+- **Actions menu**, captured order: Create VPC; Create default VPC; Create flow log; Edit VPC settings; Edit CIDRs; Attach > Internet gateway, Transit gateway, Virtual private gateway; Manage middlebox routes; Create encryption control; Manage tags; Delete VPC. Playground lists: "Create VPC", "Create flow log", "Edit VPC settings", "Edit CIDRs", "Attach" > "Internet gateway", "Create encryption control" (disabled when the VPC has one: "This VPC already has an encryption control."), "Manage tags", "Delete VPC". Single selection; the selection-dependent items stay disabled until a row is selected.
 - Property filter, placeholder "Filter VPCs by attribute or tag"; pagination and Preferences.
 - **Columns**, captured order: Name | VPC ID | State | Encryption control ID | Encryption control mode | Block Public Access | IPv4 CIDR | IPv6 CIDR | DHCP option set | Main route table | Main network ACL | Tenancy | Default VPC | Owner ID.
   - Name is editable inline in the console (pencil); Playground shows it as text and edits it through Manage tags.
   - VPC ID links to the details page; Main route table links to its page. Main network ACL links to its page. DHCP option set links to its page; a VPC without one reads "No DHCP option set".
   - Values: State "Available" / "Pending"; Block Public Access "Off" with the stopped (circle-slash) status icon, as captured (also on Subnets and both details pages); Tenancy "default" / "dedicated" (lower case, as captured); Default VPC "Yes" / "No"; missing values "-".
-  - Encryption control mode: "Monitor" / "Enforce" (convention, capitalised).
+  - Encryption control mode: "Monitor" / "Enforce" (convention, capitalised). Encryption control ID links to its page, here and on the details page.
 - **Split panel:** "Select a VPC above" when nothing is selected, with the hint "Select a VPC above to see its details." (convention); with a VPC selected, header `<vpc id> / <name>` (the bare ID without a name, convention) and the details page's Details container and Resource map.
 - Filter properties (convention): Name, VPC ID, State, Encryption control ID, Encryption control mode, IPv4 CIDR, IPv6 CIDR, DHCP option set, Main route table, Main network ACL, Tenancy, Default VPC, Owner ID, Tag (values "key: value").
 - "Delete VPC" for the default VPC is disabled with the deviation's reason (Cloudscape `disabledReason`), on the details page too.
 - Empty state (convention): "No VPCs" / "You don't have any VPCs in this Region." + "Create VPC".
+
+### VPC encryption controls (built without a capture)
+
+- Second tab of "Your VPCs". Table "VPC encryption controls (`<n>`)", one row at a time, search over ID, name, VPC, mode, state and tags. Columns Name | Encryption control ID | VPC ID | Mode | State. Actions: "Modify encryption control", "Delete encryption control"; "Create encryption control" (primary). Empty: "No encryption controls".
+- **Details page:** H1 the ID. Details: Encryption control ID (copy), Mode, State, VPC ID (copy, link), State message. Tabs:
+  - "Exclusions": columns Traffic | Exclusion ("Enabled" / "Disabled"), one row for each of Internet gateway, Egress-only internet gateway, NAT gateway, Virtual private gateway, VPC peering, Lambda, VPC Lattice, Elastic File System, Global Accelerator, API Gateway.
+  - "Blocking resources": Resource ID | Resource type | Description, the resources that cannot encrypt their traffic. Empty: "No blocking resources" / "Every resource in the VPC can encrypt its traffic."
+  - "Tags", read-only.
+- **Create encryption control:** "Name - optional", "VPC", tags. The VPC's Actions menu preselects the VPC. Errors: "Select a VPC.", "This VPC already has an encryption control." A new control is in Monitor mode.
+- **Modify encryption control:** "Mode" tiles "Monitor mode" and "Enforce mode" (the texts of Create VPC). With Enforce mode, "Exclusions - optional" with one checkbox per kind of traffic, and a warning that names the blocking resources. Monitor mode keeps the exclusions.
+- **Delete encryption control:** typed confirmation, "The VPC `<vpc id>` is no longer monitored, and unencrypted traffic is allowed."
+- Emulator: Enforce mode is accepted while resources block it. It reports instances whose type cannot encrypt traffic and attachments to transit gateways without encryption support. It does not block traffic or new resources. CreateTags refuses a `vec-` ID, so the tags can only be set at creation. The last page of the blocking resources has a token too; the page after it is empty.
 
 ## VPC details (03)
 

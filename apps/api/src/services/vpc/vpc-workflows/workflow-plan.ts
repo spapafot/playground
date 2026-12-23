@@ -1,5 +1,5 @@
 import type { Ec2Tag } from '../../ec2/ec2-mappers.js';
-import type { EncryptionControlChoice } from '../vpcs/encryption-controls.js';
+import type { EncryptionControlChoice } from '../encryption-controls/encryption-controls-service.js';
 
 /** The "VPC and more" form as POST /api/vpc/vpc-workflows receives it. */
 export interface VpcWorkflowInput {

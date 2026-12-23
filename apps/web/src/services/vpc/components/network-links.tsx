@@ -1,6 +1,11 @@
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
-import { dhcpOptionSetPaths, networkAclPaths, vpcPaths } from '../vpc-paths';
+import {
+  dhcpOptionSetPaths,
+  encryptionControlPaths,
+  networkAclPaths,
+  vpcPaths,
+} from '../vpc-paths';
 
 const MISSING_VALUE = '-';
 
@@ -33,6 +38,12 @@ export function SubnetLink({ subnetId }: SubnetLinkProps) {
 export function NetworkAclLink({ networkAclId }: { networkAclId: string | null | undefined }) {
   if (!networkAclId) return <>{MISSING_VALUE}</>;
   return <RouterLink href={networkAclPaths.details(networkAclId)}>{networkAclId}</RouterLink>;
+}
+
+/** A VPC encryption control ID as a link to its page, or "-". */
+export function EncryptionControlLink({ controlId }: { controlId: string | null | undefined }) {
+  if (!controlId) return <>{MISSING_VALUE}</>;
+  return <RouterLink href={encryptionControlPaths.details(controlId)}>{controlId}</RouterLink>;
 }
 
 /** EC2's word for a VPC without a DHCP option set. */

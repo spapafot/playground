@@ -19,7 +19,7 @@ import {
 import { toApiError } from '../../../emulator/errors.js';
 import type { Ec2Tag } from '../../ec2/ec2-mappers.js';
 import { VpcRequestError } from '../vpc-errors.js';
-import { createEncryptionControl } from '../vpcs/encryption-controls.js';
+import { createEncryptionControl } from '../encryption-controls/encryption-controls-service.js';
 import { toTagSpecifications } from '../vpcs/vpcs-service.js';
 import { waitUntil, type WaitOptions } from '../vpcs/wait.js';
 import { nthIpv6Subnet } from './workflow-cidr.js';

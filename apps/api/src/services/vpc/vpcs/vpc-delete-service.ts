@@ -5,7 +5,7 @@ import {
   type EC2Client,
 } from '@aws-sdk/client-ec2';
 import { DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
-import { deleteEncryptionControls } from './encryption-controls.js';
+import { deleteEncryptionControls } from '../encryption-controls/encryption-controls-service.js';
 import { removeNetworkConnections } from './network-connection-removal.js';
 import {
   listActiveInstances,

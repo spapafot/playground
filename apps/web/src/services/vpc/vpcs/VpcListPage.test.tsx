@@ -64,7 +64,7 @@ describe('VpcListPage', () => {
     );
     expect(row.getByText('No')).toBeInTheDocument();
     expect(within(rowOf(DEFAULT_VPC_ID)).getByText('Yes')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Your VPCs/ })).toHaveTextContent('(2)');
+    expect(screen.getByRole('heading', { level: 2, name: /Your VPCs/ })).toHaveTextContent('(2)');
     expect(screen.getByPlaceholderText('Filter VPCs by attribute or tag')).toBeVisible();
   });
 
@@ -93,7 +93,7 @@ describe('VpcListPage', () => {
     expect(await screen.findByText(/emulator down/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(screen.queryByText('No VPCs')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Your VPCs/ })).not.toHaveTextContent(
+    expect(screen.getByRole('heading', { level: 2, name: /Your VPCs/ })).not.toHaveTextContent(
       '(0)',
     );
   });

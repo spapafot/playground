@@ -6,17 +6,6 @@ import type { VpcIpv6CidrBlock, VpcSummary } from './vpcs-types';
 export const DEFAULT_VPC_DELETE_REASON =
   'Playground does not delete the default VPC: the EC2 launch form and other pages use it.';
 
-const ENCRYPTION_MODE_LABELS: Readonly<Record<string, string>> = {
-  monitor: 'Monitor',
-  enforce: 'Enforce',
-};
-
-/** "Monitor" / "Enforce" (convention, capitalised). */
-export function formatEncryptionMode(mode: string | null | undefined): string {
-  if (!mode) return MISSING_VALUE;
-  return ENCRYPTION_MODE_LABELS[mode] ?? mode;
-}
-
 /** "<cidr> (<network border group>)", as the details page shows an IPv6 block. */
 export function formatIpv6Block(block: VpcIpv6CidrBlock): string {
   return block.networkBorderGroup

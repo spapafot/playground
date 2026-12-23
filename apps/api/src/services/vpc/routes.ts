@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createDashboardRoutes } from './dashboard/routes.js';
 import { createDhcpOptionSetsRoutes } from './dhcp-option-sets/routes.js';
 import { createEgressOnlyGatewaysRoutes } from './egress-only-gateways/routes.js';
+import { createEncryptionControlsRoutes } from './encryption-controls/routes.js';
 import { createEndpointsRoutes } from './endpoints/routes.js';
 import { createFlowLogsRoutes, createServiceRolesRoutes } from './flow-logs/routes.js';
 import { createInternetGatewaysRoutes } from './internet-gateways/routes.js';
@@ -19,6 +20,7 @@ import { createVpcsRoutes } from './vpcs/routes.js';
 const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRoutes]> = [
   ['dashboard', createDashboardRoutes],
   ['vpcs', createVpcsRoutes],
+  ['encryption-controls', createEncryptionControlsRoutes],
   ['vpc-workflows', createVpcWorkflowsRoutes],
   ['subnets', createSubnetsRoutes],
   ['route-tables', createRouteTablesRoutes],

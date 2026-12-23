@@ -152,6 +152,11 @@ export const egressOnlyGatewayPaths = resourcePaths(
 export const peeringConnectionPaths = resourcePaths('peering-connections', 'peeringConnectionId');
 export const dhcpOptionSetPaths = resourcePaths('dhcp-option-sets', 'dhcpOptionsId');
 export const prefixListPaths = resourcePaths('managed-prefix-lists', 'prefixListId');
+/** Under Your VPCs, whose second tab lists them. */
+export const encryptionControlPaths = resourcePaths(
+  'vpcs/encryption-controls',
+  'encryptionControlId',
+);
 export const natGatewayPaths = resourcePaths('nat-gateways', 'natGatewayId');
 export const networkAclPaths = resourcePaths('network-acls', 'networkAclId');
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');

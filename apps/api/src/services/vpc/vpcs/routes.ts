@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
 import { dhcpOptionsIdSchema, vpcCidrAssociationIdSchema, vpcIdSchema } from '../vpc-ids.js';
-import { ENCRYPTION_CONTROL_CHOICES } from './encryption-controls.js';
+import { ENCRYPTION_CONTROL_CHOICES } from '../encryption-controls/encryption-controls-service.js';
 import { addVpcCidrBlock, removeVpcCidrBlock } from './vpc-cidr-service.js';
 import { getVpcResourceMap } from './resource-map-service.js';
 import { deleteVpc } from './vpc-delete-service.js';

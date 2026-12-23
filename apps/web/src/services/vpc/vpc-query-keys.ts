@@ -7,6 +7,7 @@ import { removeQueriesOnceUnused } from '../../api/remove-queries-once-unused';
 export const VPC_QUERY_AREAS = [
   'dashboard',
   'vpcs',
+  'encryption-controls',
   'subnets',
   'route-tables',
   'internet-gateways',

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { VpcContext } from '../vpc-context.js';
 import { ipv4CidrSchema } from '../vpc-ids.js';
-import { ENCRYPTION_CONTROL_CHOICES } from '../vpcs/encryption-controls.js';
+import { ENCRYPTION_CONTROL_CHOICES } from '../encryption-controls/encryption-controls-service.js';
 import { otherTagsSchema, tenancySchema, vpcCidrSchema } from '../vpcs/vpc-schemas.js';
 import { DNS_HOSTNAMES_NEED_RESOLUTION } from '../vpcs/vpcs-service.js';
 import { cidrContains, cidrsOverlap } from './workflow-cidr.js';

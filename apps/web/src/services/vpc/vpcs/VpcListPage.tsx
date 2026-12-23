@@ -21,11 +21,13 @@ import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
-import { DhcpOptionSetLink } from '../components/network-links';
+import { DhcpOptionSetLink, EncryptionControlLink } from '../components/network-links';
 import { vpcPaths } from '../vpc-paths';
 import { formatBlockPublicAccess, formatYesNo } from '../vpc-format';
 import { useVpcActions } from './use-vpc-actions';
-import { formatEncryptionMode, formatList, vpcTitle } from './vpc-display';
+import { formatEncryptionMode } from '../encryption-controls/encryption-control-display';
+import { formatList, vpcTitle } from './vpc-display';
+import { VpcListTabs } from './VpcListTabs';
 import { VpcDetailsContainer } from './VpcDetailsContainer';
 import { VpcResourceMapContainer } from './VpcResourceMapContainer';
 import { useVpc, useVpcList } from './vpcs-queries';
@@ -107,7 +109,7 @@ const COLUMNS: TableProps.ColumnDefinition<VpcRow>[] = [
   {
     id: 'encryptionControlId',
     header: 'Encryption control ID',
-    cell: (vpc) => vpc.encryptionControlId,
+    cell: (vpc) => <EncryptionControlLink controlId={vpc.encryptionControl?.id} />,
   },
   {
     id: 'encryptionControlMode',
@@ -206,81 +208,83 @@ export function VpcListPage() {
   const total = vpcs.data?.length ?? 0;
 
   return (
-    <>
-      {vpcs.error && vpcs.data && (
-        <ResourceErrorAlert
-          error={vpcs.error}
-          resourceLabel="VPCs"
-          onRetry={() => void vpcs.refetch()}
-        />
-      )}
-      <Table
-        {...collection.collectionProps}
-        empty={
-          vpcs.error && !vpcs.data ? (
-            <ResourceErrorAlert
-              error={vpcs.error}
-              resourceLabel="VPCs"
-              onRetry={() => void vpcs.refetch()}
-            />
-          ) : (
-            collection.collectionProps.empty
-          )
-        }
-        onSelectionChange={(event) => {
-          collection.collectionProps.onSelectionChange?.(event);
-          splitPanel.setOpen(true);
-        }}
-        items={collection.items}
-        selectionType="single"
-        variant="full-page"
-        loading={vpcs.isPending}
-        loadingText="Loading VPCs"
-        columnDefinitions={COLUMNS}
-        ariaLabels={{
-          selectionGroupLabel: 'VPC selection',
-          itemSelectionLabel: (_selection, vpc) => `Select ${vpc.vpcId}`,
-        }}
-        header={
-          <Header
-            variant="awsui-h1-sticky"
-            counter={vpcs.data ? `(${total})` : undefined}
-            info={<InfoLink topic="Your VPCs" />}
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  iconName="refresh"
-                  ariaLabel="Refresh VPCs"
-                  loading={vpcs.isFetching && !vpcs.isPending}
-                  onClick={() => void vpcs.refetch()}
-                />
-                <ButtonDropdown
-                  items={actions.items}
-                  expandableGroups
-                  onItemClick={({ detail }) => actions.onItemClick(detail.id)}
-                >
-                  Actions
-                </ButtonDropdown>
-                <Button variant="primary" onClick={() => navigate(vpcPaths.createVpc())}>
-                  Create VPC
-                </Button>
-              </SpaceBetween>
-            }
-          >
-            Your VPCs
-          </Header>
-        }
-        filter={<PropertyFilter {...collection.propertyFilterProps} />}
-        pagination={<Pagination {...collection.paginationProps} />}
-        preferences={
-          <TablePreferences
-            pageSize={pageSize}
+    <VpcListTabs activeTab="vpcs">
+      <SpaceBetween size="m">
+        {vpcs.error && vpcs.data && (
+          <ResourceErrorAlert
+            error={vpcs.error}
             resourceLabel="VPCs"
-            onPageSizeChange={setPageSize}
+            onRetry={() => void vpcs.refetch()}
           />
-        }
-      />
+        )}
+        <Table
+          {...collection.collectionProps}
+          empty={
+            vpcs.error && !vpcs.data ? (
+              <ResourceErrorAlert
+                error={vpcs.error}
+                resourceLabel="VPCs"
+                onRetry={() => void vpcs.refetch()}
+              />
+            ) : (
+              collection.collectionProps.empty
+            )
+          }
+          onSelectionChange={(event) => {
+            collection.collectionProps.onSelectionChange?.(event);
+            splitPanel.setOpen(true);
+          }}
+          items={collection.items}
+          selectionType="single"
+          variant="container"
+          loading={vpcs.isPending}
+          loadingText="Loading VPCs"
+          columnDefinitions={COLUMNS}
+          ariaLabels={{
+            selectionGroupLabel: 'VPC selection',
+            itemSelectionLabel: (_selection, vpc) => `Select ${vpc.vpcId}`,
+          }}
+          header={
+            <Header
+              variant="h2"
+              counter={vpcs.data ? `(${total})` : undefined}
+              info={<InfoLink topic="Your VPCs" />}
+              actions={
+                <SpaceBetween direction="horizontal" size="xs">
+                  <Button
+                    iconName="refresh"
+                    ariaLabel="Refresh VPCs"
+                    loading={vpcs.isFetching && !vpcs.isPending}
+                    onClick={() => void vpcs.refetch()}
+                  />
+                  <ButtonDropdown
+                    items={actions.items}
+                    expandableGroups
+                    onItemClick={({ detail }) => actions.onItemClick(detail.id)}
+                  >
+                    Actions
+                  </ButtonDropdown>
+                  <Button variant="primary" onClick={() => navigate(vpcPaths.createVpc())}>
+                    Create VPC
+                  </Button>
+                </SpaceBetween>
+              }
+            >
+              Your VPCs
+            </Header>
+          }
+          filter={<PropertyFilter {...collection.propertyFilterProps} />}
+          pagination={<Pagination {...collection.paginationProps} />}
+          preferences={
+            <TablePreferences
+              pageSize={pageSize}
+              resourceLabel="VPCs"
+              onPageSizeChange={setPageSize}
+            />
+          }
+        />
+      </SpaceBetween>
       {actions.modal}
-    </>
+    </VpcListTabs>
   );
 }

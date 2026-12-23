@@ -69,6 +69,7 @@ describe('vpcModule', () => {
     expect(VPC_AREAS).toEqual([
       'dashboard',
       'vpcs',
+      'encryption-controls',
       'vpc-workflows',
       'subnets',
       'route-tables',

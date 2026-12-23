@@ -8,6 +8,10 @@ import { formatStateLabel, MISSING_VALUE } from '../../ec2/ec2-format';
 /** States only VPC resources have; the rest are EC2's. */
 const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   succeeded: 'success',
+  enabled: 'success',
+  enabling: 'in-progress',
+  disabling: 'in-progress',
+  disabled: 'stopped',
   assigning: 'in-progress',
   associating: 'in-progress',
   unassigning: 'in-progress',

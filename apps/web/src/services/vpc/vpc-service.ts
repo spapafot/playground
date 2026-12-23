@@ -5,6 +5,7 @@ import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { dhcpOptionSetsRoutes } from './dhcp-option-sets/dhcp-option-sets-routes';
 import { egressOnlyGatewaysRoutes } from './egress-only-gateways/egress-only-gateways-routes';
+import { encryptionControlsRoutes } from './encryption-controls/encryption-controls-routes';
 import { endpointsRoutes } from './endpoints/endpoints-routes';
 import { flowLogsRoutes } from './flow-logs/flow-logs-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
@@ -84,10 +85,11 @@ export const vpcService: ServiceDefinition = {
   homePath: vpcPaths.dashboard,
   navItems: VPC_NAV_ITEMS,
   // Each area owns its route file. Create VPC comes before the VPC routes, because
-  // /vpc/vpcs/create would otherwise match /vpc/vpcs/:vpcId.
+  // /vpc/vpcs/create would otherwise match /vpc/vpcs/:vpcId. So do the encryption controls.
   routes: [
     ...dashboardRoutes,
     ...createVpcRoutes,
+    ...encryptionControlsRoutes,
     ...vpcsRoutes,
     ...subnetsRoutes,
     ...routeTablesRoutes,

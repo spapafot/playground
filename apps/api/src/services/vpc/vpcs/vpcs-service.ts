@@ -25,7 +25,7 @@ import {
   deleteEncryptionControls,
   type EncryptionControlChoice,
   listEncryptionControls,
-} from './encryption-controls.js';
+} from '../encryption-controls/encryption-controls-service.js';
 
 const NAME_TAG_KEY = 'Name';
 const HTTP_BAD_REQUEST = 400;

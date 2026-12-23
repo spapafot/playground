@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { VpcManageTagsModal } from '../components/VpcManageTagsModal';
-import { vpcPaths } from '../vpc-paths';
+import { encryptionControlPaths, VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 import { DeleteVpcModal } from './DeleteVpcModal';
 import { DEFAULT_VPC_DELETE_REASON } from './vpc-display';
 import type { VpcSummary } from './vpcs-types';
@@ -21,6 +21,7 @@ const ACTION_IDS = {
   createFlowLog: 'create-flow-log',
   attach: 'attach',
   attachInternetGateway: 'attach-internet-gateway',
+  createEncryptionControl: 'create-encryption-control',
   manageTags: 'manage-tags',
   delete: 'delete',
 } as const;
@@ -42,8 +43,8 @@ interface VpcActions {
 
 /**
  * The VPC Actions menu, in the console's order with the items Playground builds: Create VPC,
- * Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet gateway, Manage tags,
- * Delete VPC.
+ * Create flow log, Edit VPC settings, Edit CIDRs, Attach > Internet gateway, Create encryption
+ * control, Manage tags, Delete VPC.
  */
 export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptions): VpcActions {
   const navigate = useNavigate();
@@ -60,6 +61,14 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
       text: 'Attach',
       disabled: noVpc,
       items: [{ id: ACTION_IDS.attachInternetGateway, text: 'Internet gateway', disabled: noVpc }],
+    },
+    {
+      id: ACTION_IDS.createEncryptionControl,
+      text: 'Create encryption control',
+      disabled: noVpc || vpc.encryptionControl !== null,
+      disabledReason: vpc?.encryptionControl
+        ? 'This VPC already has an encryption control.'
+        : undefined,
     },
     { id: ACTION_IDS.manageTags, text: 'Manage tags', disabled: noVpc },
     {
@@ -81,6 +90,9 @@ export function useVpcActions({ vpc, includeCreate, onDeleted }: VpcActionsOptio
     if (id === ACTION_IDS.editCidrs) navigate(vpcPaths.editVpcCidrs(vpc.vpcId));
     if (id === ACTION_IDS.attachInternetGateway) {
       navigate(vpcPaths.attachVpcInternetGateway(vpc.vpcId));
+    }
+    if (id === ACTION_IDS.createEncryptionControl) {
+      navigate(encryptionControlPaths.create({ [VPC_SEARCH_PARAMS.vpcId]: vpc.vpcId }));
     }
     if (id === ACTION_IDS.manageTags) setOpenModal({ kind: 'tags', vpc });
     if (id === ACTION_IDS.delete && !vpc.isDefault) setOpenModal({ kind: 'delete', vpc });
