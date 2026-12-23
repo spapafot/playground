@@ -145,7 +145,7 @@ const EDITABLE_ACTIONS: readonly string[] = [
   'fixed-response',
 ] satisfies RoutingActionType[];
 
-/** Playground edits one routing action; a sign-in action before it would be lost. */
+/** The forms have one routing action, and none that authenticates or validates before it. */
 export function canEditActions(actions: readonly ListenerAction[]): boolean {
   return actions.length === 1 && EDITABLE_ACTIONS.includes(actions[0]?.type ?? '');
 }

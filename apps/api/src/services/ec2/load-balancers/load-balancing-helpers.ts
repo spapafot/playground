@@ -143,19 +143,23 @@ export async function setElbv2Tags(
   }
 }
 
-/** The current IDs with the changes of an edit. A load balancer cannot do without any of them. */
+/**
+ * The current IDs with the changes of an edit. The dialogs do not send a choice of too few, so when
+ * too few are left, the load balancer changed after the dialog had loaded it.
+ */
 export function changedIds(
   current: readonly string[],
   added: readonly string[],
   removed: readonly string[],
   label: string,
+  minimum = 1,
 ): string[] {
   const kept = current.filter((id) => !removed.includes(id));
   const next = [...new Set([...kept, ...added])];
-  if (next.length === 0) {
+  if (next.length < minimum) {
     throw new LoadBalancingRequestError(
       'ValidationError',
-      `The load balancer needs at least one ${label}.`,
+      `The load balancer has changed since you opened this dialog, so your change would leave it with too few ${label}s. Close the dialog and open it again.`,
     );
   }
   return next;

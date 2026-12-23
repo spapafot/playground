@@ -39,6 +39,11 @@ export function listenerLabel(listener: Pick<ListenerSummary, 'protocol' | 'port
   return listener.protocol ? `${listener.protocol}:${listener.port ?? ''}` : 'IP listener';
 }
 
+/** "listener HTTP:80" in a sentence, or only "listener" for the one of a Gateway Load Balancer. */
+export function namedListener(listener: Pick<ListenerSummary, 'protocol' | 'port'>): string {
+  return listener.protocol ? `listener ${listenerLabel(listener)}` : 'listener';
+}
+
 /** The part of the traffic a target group gets, for example "25%". */
 export function weightPercent(weights: readonly number[], index: number): string {
   const total = weights.reduce((sum, weight) => sum + weight, 0);

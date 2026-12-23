@@ -201,7 +201,7 @@ export function EditRulePage() {
             <NotEditablePage
               title="Edit rule"
               header="This rule can't be edited here"
-              reason="The rule authenticates users or validates tokens before it routes the request. Playground cannot edit that action, and a change here would remove it."
+              reason="The rule authenticates users or validates tokens before it routes the request. Playground cannot edit that action, so it has no form for this rule."
               backHref={backPath}
               backText={`Go to ${context.loadBalancer.name}`}
             />

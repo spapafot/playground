@@ -113,10 +113,41 @@ describe('load balancer settings routes', () => {
       });
 
       // Assert
-      expect([changed.status, emptied.status]).toEqual([204, 400]);
+      expect(changed.status).toBe(204);
+      expect(emptied).toMatchObject({
+        status: 400,
+        body: { error: { message: expect.stringMatching(/has changed since.*security groups/) } },
+      });
       const calls = elbv2Mock.commandCalls(SetSecurityGroupsCommand);
       expect(calls.map((call) => call.args[0].input.SecurityGroups)).toEqual([['sg-0b', 'sg-0c']]);
     });
+
+    it.each([
+      { type: 'application', path: '/elbv2/web', left: 1 },
+      { type: 'network', path: '/elbv2/front', left: 0 },
+    ] as const)(
+      'should say that the $type load balancer changed when $left subnets are left',
+      async ({ type, path, left }) => {
+        // Arrange
+        mockLoadBalancer(type, {
+          AvailabilityZones: SUBNETS.slice(0, left + 1).map((SubnetId) => ({ SubnetId })),
+        });
+
+        // Act
+        const response = await callRoutes(routes, `${path}/subnets`, 'PATCH', {
+          removedSubnetIds: SUBNETS.slice(0, 1),
+        });
+
+        // Assert
+        expect(response).toEqual({
+          status: 400,
+          body: {
+            error: { code: 'ValidationError', message: expect.stringMatching(/has changed since/) },
+          },
+        });
+        expect(elbv2Mock.commandCalls(SetSubnetsCommand)).toHaveLength(0);
+      },
+    );
 
     it('should pass on why the emulator refuses an IP address type', async () => {
       // Arrange

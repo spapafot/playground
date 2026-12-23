@@ -81,8 +81,17 @@ export const loadBalancersApi = {
   addListener: (name: string, listener: ListenerInput): Promise<unknown> =>
     request<unknown>(elbv2Path(name, '/listeners'), { method: 'POST', body: listener }),
 
-  updateListener: (name: string, listenerId: string, changes: ListenerChanges): Promise<unknown> =>
-    request<unknown>(listenerPath(name, listenerId), { method: 'PATCH', body: changes }),
+  updateListener: async (
+    name: string,
+    listenerId: string,
+    changes: ListenerChanges,
+  ): Promise<ListenerSummary> =>
+    (
+      await request<{ listener: ListenerSummary }>(listenerPath(name, listenerId), {
+        method: 'PATCH',
+        body: changes,
+      })
+    ).listener,
 
   listCertificates: async (name: string, listenerId: string): Promise<ListenerCertificate[]> =>
     (

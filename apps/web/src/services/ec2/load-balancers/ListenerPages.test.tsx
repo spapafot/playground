@@ -268,6 +268,7 @@ describe('Edit listener', () => {
     const user = userEvent.setup();
     const fetchMock = mockListenerApi({
       [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+      [`PATCH ${LISTENER_URL}`]: { body: { listener: HTTPS_LISTENER } },
     });
     renderApp(listenerPaths.editListener('web', LISTENER_ID));
     await screen.findByRole('heading', { level: 1, name: 'Edit listener HTTPS:443' });
@@ -299,6 +300,7 @@ describe('Edit listener', () => {
     const user = userEvent.setup();
     const fetchMock = mockListenerApi({
       [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+      [`PATCH ${LISTENER_URL}`]: { body: { listener: { ...HTTPS_LISTENER, port: 444 } } },
     });
     renderApp(listenerPaths.editListener('web', LISTENER_ID));
     changeTo(await screen.findByLabelText('Port'), '444');
@@ -309,6 +311,45 @@ describe('Edit listener', () => {
     // Assert
     expect(await screen.findByText('Successfully saved listener HTTPS:444.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', LISTENER_URL)).toEqual([{ port: 444 }]);
+  });
+
+  it('should name the port that the listener got elsewhere before the save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const movedElsewhere = { ...HTTPS_LISTENER, port: 446 };
+    mockListenerApi({
+      [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+      [`PATCH ${LISTENER_URL}`]: { body: { listener: movedElsewhere } },
+    });
+    renderApp(listenerPaths.editListener('web', LISTENER_ID));
+    await screen.findByLabelText('Port');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved listener HTTPS:446.')).toBeInTheDocument();
+  });
+
+  it('should not name the listener of a Gateway Load Balancer, which has no port', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const ipListener = createListener({ protocol: null, port: null });
+    mockListenerApi({
+      [loadBalancingUrls.elbv2('web')]: {
+        body: { loadBalancer: createLoadBalancer({ type: 'gateway' }) },
+      },
+      [LISTENERS_URL]: { body: { listeners: [ipListener] } },
+      [`PATCH ${LISTENER_URL}`]: { body: { listener: ipListener } },
+    });
+    renderApp(listenerPaths.editListener('web', LISTENER_ID));
+    expect(await screen.findByRole('heading', { name: 'Edit listener' })).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved listener.')).toBeInTheDocument();
   });
 
   it('should say at the port field that another listener has got the port meanwhile', async () => {

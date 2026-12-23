@@ -20,7 +20,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { dialogFailure } from '../components/dialog-failure';
 import { FormModal } from '../components/FormModal';
-import { formatValue, MISSING_VALUE } from '../ec2-format';
+import { formatValue, MISSING_VALUE, plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
   isCertificateRefused,
@@ -364,7 +364,7 @@ function RegisterInstancesModal({
           onSuccess: () => {
             notify({
               type: 'success',
-              content: `Successfully registered ${ids.length} instances.`,
+              content: `Successfully registered ${plural(ids.length, 'instance')}.`,
             });
             onDismiss();
           },
@@ -425,7 +425,7 @@ function ClassicInstancesTab({ loadBalancer }: ClassicTabProps) {
                       onSuccess: () => {
                         notify({
                           type: 'success',
-                          content: `Successfully deregistered ${selectedIds.length} instances.`,
+                          content: `Successfully deregistered ${plural(selectedIds.length, 'instance')}.`,
                         });
                         setSelectedIds([]);
                       },

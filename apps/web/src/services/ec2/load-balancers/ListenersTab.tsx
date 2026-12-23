@@ -22,6 +22,7 @@ import {
   describeCondition,
   describeTransform,
   listenerLabel,
+  namedListener,
   weightSuffix,
   TextLines,
 } from './load-balancer-format';
@@ -130,7 +131,7 @@ function DeleteListenerModal({
           onSuccess: () => {
             notify({
               type: 'success',
-              content: `Successfully deleted listener ${listenerLabel(listener)}.`,
+              content: `Successfully deleted ${namedListener(listener)}.`,
             });
             onDismiss();
             onDeleted();
@@ -138,7 +139,7 @@ function DeleteListenerModal({
         })
       }
     >
-      Delete the listener {listenerLabel(listener)} and its rules? You can&apos;t undo this action.
+      Delete the {namedListener(listener)} and its rules? You can&apos;t undo this action.
     </FormModal>
   );
 }

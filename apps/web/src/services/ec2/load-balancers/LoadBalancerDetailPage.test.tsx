@@ -290,6 +290,7 @@ describe('LoadBalancerDetailPage', () => {
           ),
         ).toEqual([{ instanceIds: [INSTANCE_ID] }]),
       );
+      expect(await screen.findByText('Successfully deregistered 1 instance.')).toBeInTheDocument();
     });
   });
 });

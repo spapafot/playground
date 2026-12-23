@@ -47,6 +47,7 @@ export type LoadBalancerType = 'application' | 'network' | 'gateway' | 'classic'
 export type Elbv2LoadBalancerType = Exclude<LoadBalancerType, 'classic'>;
 
 /** Instances that can still be registered: not terminated or shutting down. */
+const MIN_APPLICATION_SUBNETS = 2;
 const REGISTRABLE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
 
 export interface LoadBalancerZone {
@@ -237,7 +238,13 @@ export function createLoadBalancersService(clients: Ec2Context) {
     await getClient().send(
       new SetSubnetsCommand({
         LoadBalancerArn: loadBalancer.LoadBalancerArn,
-        Subnets: changedIds(current, added, removed, 'subnet'),
+        Subnets: changedIds(
+          current,
+          added,
+          removed,
+          'subnet',
+          loadBalancer.Type === 'application' ? MIN_APPLICATION_SUBNETS : undefined,
+        ),
       }),
     );
   }

@@ -27,7 +27,7 @@ import {
 import { ListenerFields } from './ListenerFields';
 import { ListenerLoader, LoadBalancerListenersLoader } from './ListenerLoader';
 import { DEFAULT_LISTENER_PORT } from './listener-protocols';
-import { listenerLabel } from './load-balancer-format';
+import { namedListener } from './load-balancer-format';
 import type {
   Elbv2LoadBalancerType,
   ListenerChanges,
@@ -77,12 +77,7 @@ function ListenerForm({
   );
   const save = listener ? update : add;
   const errors = validateListener(draft, usedPorts);
-  const title = listener ? `Edit listener ${listenerLabel(listener)}` : 'Add listener';
-  // A Gateway Load Balancer has one listener without a protocol or port
-  const savedLabel = listenerLabel({
-    protocol: listener?.protocol ? draft.protocol : null,
-    port: Number(draft.port),
-  });
+  const title = listener ? `Edit ${namedListener(listener)}` : 'Add listener';
   const backPath = ec2Paths.loadBalancer(loadBalancer.name, { listenerId: listener?.listenerId });
 
   function submit(event: FormEvent<HTMLFormElement>): void {
@@ -90,26 +85,29 @@ function ListenerForm({
     const form = event.currentTarget;
     setHasSubmitted(true);
     if (hasMessages(errors)) return;
-    const callbacks = {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: listener
-            ? `Successfully saved listener ${savedLabel}.`
-            : 'Successfully added the listener.',
-        });
-        navigate(backPath);
-      },
-      onError: (error: ApiError) => {
-        if (isPortTaken(error) || isCertificateRefused(error)) {
-          focusInvalidField(form);
-          return;
-        }
-        reportError(error, listener ? 'Failed to save the listener' : 'Failed to add the listener');
-      },
+    const finish = (content: string) => {
+      notify({ type: 'success', content });
+      navigate(backPath);
     };
-    if (listener) update.mutate(toListenerChanges(draft, loaded), callbacks);
-    else add.mutate(toListenerInput(draft), callbacks);
+    const onError = (error: ApiError) => {
+      if (isPortTaken(error) || isCertificateRefused(error)) {
+        focusInvalidField(form);
+        return;
+      }
+      reportError(error, listener ? 'Failed to save the listener' : 'Failed to add the listener');
+    };
+    if (listener) {
+      update.mutate(toListenerChanges(draft, loaded), {
+        // The saved listener: its port can have changed elsewhere while the form was open
+        onSuccess: (saved) => finish(`Successfully saved ${namedListener(saved)}.`),
+        onError,
+      });
+    } else {
+      add.mutate(toListenerInput(draft), {
+        onSuccess: () => finish('Successfully added the listener.'),
+        onError,
+      });
+    }
   }
 
   return (
@@ -171,9 +169,9 @@ export function EditListenerPage() {
           <ListenerForm {...context} />
         ) : (
           <NotEditablePage
-            title={`Edit listener ${listenerLabel(context.listener)}`}
+            title={`Edit ${namedListener(context.listener)}`}
             header="This listener can't be edited here"
-            reason="The listener authenticates users or validates tokens before it routes the request. Playground cannot edit that action, and a change here would remove it."
+            reason="The listener authenticates users or validates tokens before it routes the request. Playground cannot edit that action, so it has no form for this listener."
             backHref={ec2Paths.loadBalancer(context.loadBalancer.name, {
               listenerId: context.listener.listenerId,
             })}
