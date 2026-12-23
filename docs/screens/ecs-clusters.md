@@ -2,7 +2,7 @@
 
 The clusters area of the ECS console: the Clusters list, Create cluster, the cluster page with its services and tasks, Update cluster, Create service, Update service, Run task, and the service and task pages. `ecs.md` holds the shared chrome, the routes and the emulator probe. Labels are verbatim from the saved console pages (2026-11-20) unless marked "(convention)"; sections marked "built without a capture" use console conventions and keep their labels to a minimum.
 
-**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, service discovery, VPC Lattice and container instances are left out, and so are the volumes of services (`ecs-integrations.md`). ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
+**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, VPC Lattice and container instances are left out, and so are the volumes of services (`ecs-integrations.md`). ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
 
 ## Clusters (captured empty)
 
@@ -128,15 +128,15 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - **"Deployment configuration":** "Desired tasks" (whole number, default 1); expandable "Deployment options" with "Min running tasks %" (100) and "Max running tasks %" (200, at least the minimum); expandable "Deployment failure detection" with the checkboxes "Use the Amazon ECS deployment circuit breaker" and "Rollback on failures" (both on). The "Service type" radio is left out: the emulator refuses Daemon services on Fargate, so every service is a replica.
 - **"Networking"** (shown unless the chosen revision is loaded and does not use `awsvpc`): "VPC" (the default VPC chosen), "Subnets" (multiselect, every subnet of the VPC chosen by default), "Security group" (multiselect, the VPC's `default` group chosen), "Public IP" toggle "Turned on" / "Turned off". Uses the EC2 `VpcSelect` and `SecurityGroupMultiselect`. At least one subnet: "Choose at least one subnet."
 - **"Tags - optional"**: "Tags help you to identify and organize your services."
-- **"Service Connect - optional"**, **"Load balancing - optional"** and **"Service auto scaling - optional"**, after "Networking": see `ecs-integrations.md`.
+- **"Service Connect - optional"**, **"Service discovery - optional"**, **"Load balancing - optional"** and **"Service auto scaling - optional"**, after "Networking": see `ecs-integrations.md`.
 - A task definition with a volume "Configure at deployment" shows a warning under the revision, here and on Update service: "The task definition leaves the volume <name> to the deployment. The emulator creates such volumes only for Run task: the tasks of a service start without it and write to their ephemeral storage."
-- Left out: service discovery, VPC Lattice, volumes and alarms.
+- Left out: VPC Lattice, volumes and alarms.
 - Footer "Cancel", "Create". On success: the service page with "Service <service name> has been created successfully."
 
 ## Update service (built without a capture)
 
 - Route `/ecs/clusters/:cluster/services/:service/update`, title "Update service", h1 "Update <service name>"; breadcrumbs "Clusters", `<cluster name>`, "Services", `<service name>`, "Update service".
-- "Service details": "Task definition family", "Service name" and "Service type" read-only; "Task definition revision" (the family's active revisions and the current one, "(LATEST)" after the newest); checkbox "Force new deployment". Then the "Deployment configuration" container of Create service, prefilled, "Load balancing" and "Service auto scaling" (`ecs-integrations.md`).
+- "Service details": "Task definition family", "Service name" and "Service type" read-only; "Task definition revision" (the family's active revisions and the current one, "(LATEST)" after the newest); checkbox "Force new deployment". Then the "Deployment configuration" container of Create service, prefilled, "Service Connect", "Service discovery", "Load balancing" and "Service auto scaling" (`ecs-integrations.md`).
 - `UpdateService` gets the desired count and deployment settings, the revision only when it changed, and `forceNewDeployment` only when ticked. Networking and the compute options stay as created (lead decision: desired count, revision and force new deployment).
 - Footer "Cancel", "Update". Flash "Service <service name> has been updated." on the service page.
 

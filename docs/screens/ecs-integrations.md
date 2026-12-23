@@ -1,6 +1,6 @@
 # Amazon ECS integrations (area spec)
 
-What the cluster, service and task pages show or set up in other services: logs, metrics, load balancing, auto scaling, Service Connect, scheduled tasks and event capture. Every screen here is built without a capture, from console conventions. The pages they belong to are in `ecs-clusters.md`.
+What the cluster, service and task pages show or set up in other services: logs, metrics, load balancing, auto scaling, Service Connect, service discovery, scheduled tasks and event capture. Every screen here is built without a capture, from console conventions. The pages they belong to are in `ecs-clusters.md`.
 
 ## Metrics tab (cluster page) and Health and metrics tab (service page)
 
@@ -55,6 +55,27 @@ What the cluster, service and task pages show or set up in other services: logs,
 - "Client and server" shows "Port mappings", an attribute editor with "Port alias" (select of the task definition's named ports), "Discovery name - optional", "DNS name - optional" and "Port", and "Add port mapping". The first named port is chosen at first, with its container port. The placeholders show what ECS uses for an empty field: the port alias, and `<discovery name>.<namespace>`. A task definition without a named port shows a warning.
 - Checks: every port alias belongs to the task definition and is used once; discovery names have up to 64 and DNS names up to 127 lowercase letters, numbers, underscores, hyphens (and periods in DNS names); two rows can't share a DNS name and port.
 - Update service shows the current settings and sends them only when they changed, because sending them starts a deployment. Turning the toggle off turns Service Connect off.
+
+## Service discovery (Create service, Update service)
+
+- Container "Service discovery - optional" with "Info", after "Service Connect": "Register the tasks of this service under a DNS name in AWS Cloud Map." Toggle "Use service discovery", off at first. Turned on, an info box says that the DNS name does not resolve inside a task on the emulator, and points to Service Connect.
+- "Service discovery service" radio: "Create new service discovery service" (default) / "Select existing service discovery service".
+- New:
+  - "DNS namespace": the namespace picker without the namespaces that answer API calls only. A name that does not exist yet is made as a private DNS namespace in the VPC of the service.
+  - "Service discovery name": the service's name until another is typed. Below it "DNS name: <name>.<namespace>".
+  - "DNS record type": "A" (default) or "SRV". "TTL": 15 seconds at first.
+- Existing: "Existing service discovery service", a select of the Cloud Map services of every namespace ("<name>.<namespace>", record type and ID), with "Refresh service discovery services".
+- "Container port to register" (`<container>:<port>`) only for SRV records, which name a port. The first port of the task definition is chosen at first.
+- Checks: a namespace with DNS names, a domain name for a new one, a name of up to 127 letters, numbers, underscores and hyphens, a whole number for the TTL, and a port of the task definition. A name the namespace already has is refused.
+- A create or update that ECS refuses deletes the Cloud Map service and the namespace it made.
+- Update service starts with the current registry as the existing service and sends it only when it changed, so a Cloud Map service that is gone does not stop other changes. Turning the toggle off takes the service out of its registry; the Cloud Map service stays.
+- Left out: descriptions of the namespace and the service, and pages that delete them.
+
+## Service discovery (Configuration and networking tab)
+
+- Container "Service discovery", after "Load balancing": "Service discovery name", "Service discovery ID", "Namespace", "DNS name", "DNS record type", "TTL" and "Registered container port", then the table "Registered tasks (<n>)" with "Task" (link), "Service", "Cluster", "Private IP", "Port" and "Health status". Several services can register in one Cloud Map service, also from different clusters.
+- The page reads again every 5 seconds until each running task is registered.
+- Without a registry: "The service does not use service discovery." With a Cloud Map service that was deleted: a warning that the tasks can't register.
 
 ## Service Connect tab (service page)
 
@@ -136,6 +157,12 @@ What the cluster, service and task pages show or set up in other services: logs,
   - `CreateCluster` stores the default namespace but does not make it in Cloud Map. Playground makes it first.
   - The configuration is on the deployment, `serviceConnectResources` stays empty, and Cloud Map lists no service for the endpoints.
   - Cloud Map answers the create of a namespace as "SUBMITTED"; the namespace is there within a second.
+- **Service discovery:**
+  - Each task registers under its task ID when it runs, with its private IP, its cluster and service, and the port for SRV records. `DiscoverInstances` answers it. It leaves when it stops or when the service leaves the registry.
+  - The DNS name does not resolve inside a task: a task reaches only private IP addresses, EC2 private host names and Service Connect names.
+  - ECS takes one registry per service. For SRV records it needs a container name and port of the task definition. It refuses a Cloud Map service that does not exist.
+  - Cloud Map refuses DNS records in an HTTP namespace, a second namespace or service with the same name, and the delete of a namespace that still has services.
+  - A deleted namespace is still listed for a moment, so Playground waits until it is gone before it reports a failed create.
 - **Events:**
   - EventBridge gets "ECS Task State Change", "ECS Service Action" (`SERVICE_STEADY_STATE`), "ECS Deployment State Change" (`SERVICE_DEPLOYMENT_IN_PROGRESS`, `SERVICE_DEPLOYMENT_COMPLETED`) and "ECS Container Instance State Change". A stopped task carries its `stoppedReason`.
   - Deployment events have no `clusterArn`, only the service's ARN in `resources`, so the rule matches either of the two (`$or`).

@@ -8,6 +8,7 @@ import { createEventHistoryRoutes } from './event-history/routes.js';
 import { createWorkloadLogsRoutes } from './logs/routes.js';
 import { createEcsMetricsRoutes } from './metrics/routes.js';
 import { createScheduledTasksRoutes } from './scheduled-tasks/routes.js';
+import { createServiceDiscoveryRoutes } from './service-discovery/routes.js';
 import { createServicesRoutes } from './services/routes.js';
 import { createTaskDefinitionsRoutes } from './task-definitions/routes.js';
 import { createTasksRoutes } from './tasks/routes.js';
@@ -26,6 +27,7 @@ const AREA_ROUTES: readonly EcsAreaRoutes[] = [
   createScheduledTasksRoutes,
   createEventHistoryRoutes,
   createCloudMapRoutes,
+  createServiceDiscoveryRoutes,
   createClustersRoutes,
   createTaskDefinitionsRoutes,
   createAccountSettingsRoutes,

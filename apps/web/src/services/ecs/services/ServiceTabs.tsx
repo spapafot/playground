@@ -21,6 +21,7 @@ import { useSubnets } from '../../ec2/shared/network-queries';
 import { ecsPaths } from '../ecs-paths';
 import { formatEcsStatus, statusIndicatorType } from '../clusters/clusters-format';
 import type { ServiceDeployment, ServiceDetail, ServiceEvent } from '../clusters/clusters-types';
+import { ServiceDiscoveryPanel } from '../service-discovery/ServiceDiscoveryPanel';
 
 function StatusValue({ status }: { status: string | null }) {
   if (!status) return <>{EMPTY_VALUE}</>;
@@ -167,7 +168,13 @@ function ListValue({ values }: { values: readonly string[] }) {
 }
 
 /** "Configuration and networking": the deployment settings and the awsvpc configuration. */
-export function ConfigurationTab({ service }: { service: ServiceDetail }) {
+export function ConfigurationTab({
+  cluster,
+  service,
+}: {
+  cluster: string;
+  service: ServiceDetail;
+}) {
   const network = service.networkConfiguration;
   // The service keeps its subnets only; their VPC comes from the EC2 subnets
   const subnets = useSubnets();
@@ -258,6 +265,7 @@ export function ConfigurationTab({ service }: { service: ServiceDetail }) {
           <Box color="text-body-secondary">The service does not use load balancing.</Box>
         )}
       </Container>
+      <ServiceDiscoveryPanel cluster={cluster} service={service} />
     </SpaceBetween>
   );
 }

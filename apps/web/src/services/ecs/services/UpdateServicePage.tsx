@@ -52,6 +52,8 @@ import {
 import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
 import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
 import { useServiceConnectForm } from '../service-connect/use-service-connect-form';
+import { ServiceDiscoverySection } from '../service-discovery/ServiceDiscoverySection';
+import { useServiceDiscoveryForm } from '../service-discovery/use-service-discovery-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
   fromDeploymentSettings,
@@ -87,10 +89,11 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
   const volumeName = launchVolumeName(taskDefinition.data);
   const network = service.networkConfiguration;
   const subnets = useSubnets();
+  const vpcId =
+    subnets.data?.find((subnet) => network?.subnets.includes(subnet.subnetId))?.vpcId ?? null;
   const loadBalancing = useLoadBalancingForm({
     containers: taskDefinition.data?.containerDefinitions ?? [],
-    vpcId:
-      subnets.data?.find((subnet) => network?.subnets.includes(subnet.subnetId))?.vpcId ?? null,
+    vpcId,
     subnetIds: network?.subnets ?? [],
     securityGroupIds: network?.securityGroups ?? [],
   });
@@ -99,6 +102,12 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     containers: taskDefinition.data?.containerDefinitions ?? [],
     defaultNamespace: clusterDetail.data?.defaultNamespace ?? null,
     current: service.serviceConnect,
+  });
+  const serviceDiscovery = useServiceDiscoveryForm({
+    containers: taskDefinition.data?.containerDefinitions ?? [],
+    serviceName: service.serviceName,
+    vpcId,
+    current: service.serviceDiscovery,
   });
   const hasLoadBalancer = service.loadBalancers.length > 0;
   const [loadBalancingChange, setLoadBalancingChange] = useState<LoadBalancingChange>('keep');
@@ -160,7 +169,8 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
       gracePeriodError !== undefined ||
       hasAutoScalingErrors(autoScalingErrors) ||
       !loadBalancing.isValid() ||
-      !serviceConnect.isValid()
+      !serviceConnect.isValid() ||
+      !serviceDiscovery.isValid()
     ) {
       return;
     }
@@ -173,6 +183,7 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
       loadBalancing:
         hasLoadBalancer && loadBalancingChange === 'remove' ? null : loadBalancing.toInput(),
       serviceConnect: serviceConnect.toChange(),
+      serviceDiscovery: serviceDiscovery.toChange(),
       healthCheckGracePeriodSeconds: keepsLoadBalancer ? Number(gracePeriod) : undefined,
     };
     updateService.mutate(input, {
@@ -242,6 +253,10 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
             form={serviceConnect}
             errors={serviceConnect.errors(hasSubmitted)}
           />
+          <ServiceDiscoverySection
+            form={serviceDiscovery}
+            errors={serviceDiscovery.errors(hasSubmitted)}
+          />
           {network && (
             <UpdateLoadBalancingSection
               current={service.loadBalancers}
@@ -268,8 +283,8 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
 
 /**
  * Update service, built without a capture: the revision, a forced deployment, the desired tasks,
- * the deployment settings, Service Connect, load balancing and auto scaling. Networking and the compute options
- * stay as created.
+ * the deployment settings, Service Connect, service discovery, load balancing and auto scaling.
+ * Networking and the compute options stay as created.
  */
 export function UpdateServicePage() {
   const { cluster = '', service: serviceName = '' } = useParams();

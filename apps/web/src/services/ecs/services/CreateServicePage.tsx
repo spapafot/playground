@@ -37,6 +37,8 @@ import { LoadBalancingSection } from '../load-balancing/LoadBalancingSection';
 import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
 import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
 import { useServiceConnectForm } from '../service-connect/use-service-connect-form';
+import { ServiceDiscoverySection } from '../service-discovery/ServiceDiscoverySection';
+import { useServiceDiscoveryForm } from '../service-discovery/use-service-discovery-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
   DEFAULT_DEPLOYMENT,
@@ -68,6 +70,7 @@ function CreateServiceForm() {
   const reportError = useReportError();
   const createService = useCreateService();
   const workload = useWorkloadForm(routeCluster);
+  const [serviceName, setServiceName] = useState('');
   const loadBalancing = useLoadBalancingForm({
     containers: workload.taskDefinition?.containerDefinitions ?? [],
     vpcId: workload.network.vpcId,
@@ -78,7 +81,11 @@ function CreateServiceForm() {
     containers: workload.taskDefinition?.containerDefinitions ?? [],
     defaultNamespace: workload.defaultNamespace,
   });
-  const [serviceName, setServiceName] = useState('');
+  const serviceDiscovery = useServiceDiscoveryForm({
+    containers: workload.taskDefinition?.containerDefinitions ?? [],
+    serviceName,
+    vpcId: workload.network.vpcId,
+  });
   const [deployment, setDeployment] = useState<DeploymentValues>(DEFAULT_DEPLOYMENT);
   const [autoScaling, setAutoScaling] = useState<AutoScalingValues>(DEFAULT_AUTO_SCALING);
   const [tags, setTags] = useState<TagDraft[]>([]);
@@ -101,6 +108,7 @@ function CreateServiceForm() {
       hasDeploymentErrors(validateDeployment(deployment)) ||
       !loadBalancing.isValid() ||
       !serviceConnect.isValid() ||
+      !serviceDiscovery.isValid() ||
       hasAutoScalingErrors(validateAutoScaling(autoScaling, deployment.desiredCount)) ||
       validateTags(tags).some((message) => message !== null)
     ) {
@@ -114,6 +122,7 @@ function CreateServiceForm() {
       deployment: toDeploymentInput(deployment),
       loadBalancing: loadBalancing.toInput(),
       serviceConnect: serviceConnect.toInput(),
+      serviceDiscovery: serviceDiscovery.toInput(),
       autoScaling: toAutoScalingInput(autoScaling),
       tags: toTagMap(tags),
     };
@@ -212,6 +221,10 @@ function CreateServiceForm() {
           <ServiceConnectSection
             form={serviceConnect}
             errors={serviceConnect.errors(hasSubmitted)}
+          />
+          <ServiceDiscoverySection
+            form={serviceDiscovery}
+            errors={serviceDiscovery.errors(hasSubmitted)}
           />
           {workload.showsNetwork && (
             <LoadBalancingSection

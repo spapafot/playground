@@ -1,6 +1,7 @@
 import type { AutoScalingInput } from '../auto-scaling/auto-scaling-model';
 import type { LoadBalancingInput } from '../load-balancing/load-balancing-model';
 import type { ServiceConnectInput } from '../service-connect/service-connect-model';
+import type { ServiceDiscoveryInput } from '../service-discovery/service-discovery-model';
 
 /** The API's shapes for clusters, services and tasks (apps/api/src/services/ecs). */
 
@@ -148,6 +149,14 @@ export interface ServiceConnectSettings {
   endpoints: ServiceConnectEndpoint[];
 }
 
+/** The Cloud Map service that the tasks register in. */
+export interface ServiceDiscoverySettings {
+  serviceId: string;
+  /** Set for SRV records, which name a port. */
+  containerName: string | null;
+  containerPort: number | null;
+}
+
 export interface ServiceDetail extends ServiceSummary {
   platformVersion: string | null;
   platformFamily: string | null;
@@ -157,6 +166,8 @@ export interface ServiceDetail extends ServiceSummary {
   healthCheckGracePeriodSeconds: number | null;
   /** null while Service Connect is turned off. */
   serviceConnect: ServiceConnectSettings | null;
+  /** null while the tasks register nowhere. */
+  serviceDiscovery: ServiceDiscoverySettings | null;
   deployments: ServiceDeployment[];
   events: ServiceEvent[];
   createdBy: string | null;
@@ -178,6 +189,7 @@ export interface CreateServiceInput extends ComputeInput {
   network?: NetworkSettings;
   loadBalancing?: LoadBalancingInput;
   serviceConnect?: ServiceConnectInput;
+  serviceDiscovery?: ServiceDiscoveryInput;
   autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
@@ -192,6 +204,8 @@ export interface UpdateServiceInput {
   loadBalancing?: LoadBalancingInput | null;
   /** null turns Service Connect off; left out, it stays as it is. */
   serviceConnect?: ServiceConnectInput | null;
+  /** null takes the service out of its registry; left out, it stays as it is. */
+  serviceDiscovery?: ServiceDiscoveryInput | null;
   /** For a service that keeps its load balancers. */
   healthCheckGracePeriodSeconds?: number;
 }

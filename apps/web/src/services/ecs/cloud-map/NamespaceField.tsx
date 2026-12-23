@@ -20,6 +20,8 @@ interface NamespaceFieldProps {
   description: string;
   value: string;
   errorText?: string;
+  /** Leaves the namespaces of this type out of the list. */
+  excludedType?: string;
   onChange: (namespace: string) => void;
 }
 
@@ -33,6 +35,7 @@ export function NamespaceField({
   description,
   value,
   errorText,
+  excludedType,
   onChange,
 }: NamespaceFieldProps) {
   const controlId = useId();
@@ -56,10 +59,12 @@ export function NamespaceField({
           <Autosuggest
             controlId={controlId}
             value={value}
-            options={(namespaces.data ?? []).map(({ name, type }) => ({
-              value: name,
-              description: TYPE_LABELS[type] ?? type,
-            }))}
+            options={(namespaces.data ?? [])
+              .filter(({ type }) => type !== excludedType)
+              .map(({ name, type }) => ({
+                value: name,
+                description: TYPE_LABELS[type] ?? type,
+              }))}
             placeholder="Select a namespace"
             clearAriaLabel="Clear namespace"
             enteredTextLabel={(text) => `Use: "${text}"`}

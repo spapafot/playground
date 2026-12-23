@@ -1,6 +1,7 @@
 import { ListServicesByNamespaceCommand } from '@aws-sdk/client-ecs';
 import {
   CreateHttpNamespaceCommand,
+  CreatePrivateDnsNamespaceCommand,
   DeleteNamespaceCommand,
   GetOperationCommand,
   ListNamespacesCommand,
@@ -11,10 +12,11 @@ import { arnName, invalidParameter } from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
 import type { OnFailure } from '../with-rollback.js';
 
-/** Cloud Map makes a namespace in the background, on the emulator within a second. */
+/** Cloud Map makes and deletes a namespace in the background, on the emulator within a second. */
 const OPERATION_POLL_INTERVAL_MS = 200;
 const OPERATION_MAX_POLLS = 50;
 const ARN_PREFIX = 'arn:';
+const HTTP_NAMESPACE = 'HTTP';
 
 export interface NamespaceSummary {
   id: string;
@@ -51,7 +53,7 @@ export async function listNamespaces(context: EcsContext): Promise<NamespaceSumm
   return namespaces.map(toNamespaceSummary);
 }
 
-/** Waits for a create of Cloud Map and answers the ID of the namespace it made. */
+/** Waits for an operation of Cloud Map and answers the ID of the namespace it was about. */
 export async function waitForNamespace(
   context: EcsContext,
   operationId: string | undefined,
@@ -62,15 +64,26 @@ export async function waitForNamespace(
       .send(new GetOperationCommand({ OperationId: operationId }));
     if (operation?.Status === 'SUCCESS') return operation.Targets?.NAMESPACE ?? '';
     if (operation?.Status === 'FAIL') {
-      throw invalidParameter(operation.ErrorMessage ?? 'The namespace could not be created.');
+      throw invalidParameter(
+        operation.ErrorMessage ?? 'Cloud Map could not finish the change of the namespace.',
+      );
     }
     await delay(OPERATION_POLL_INTERVAL_MS);
   }
-  throw new Error('Cloud Map did not create the namespace in time.');
+  throw new Error('Cloud Map did not finish the change of the namespace in time.');
 }
 
+/** Waits until it is gone, because a create tried again at once would still find it by its name. */
 export async function deleteNamespace(context: EcsContext, id: string): Promise<void> {
-  await context.cloudMap().send(new DeleteNamespaceCommand({ Id: id }));
+  const { OperationId } = await context.cloudMap().send(new DeleteNamespaceCommand({ Id: id }));
+  await waitForNamespace(context, OperationId);
+}
+
+/** A namespace that is named by its ARN can't be made. */
+function assertName(reference: string): void {
+  if (reference.startsWith(ARN_PREFIX)) {
+    throw invalidParameter(`The namespace ${reference} does not exist.`);
+  }
 }
 
 /**
@@ -84,14 +97,41 @@ export async function ensureNamespace(
 ): Promise<void> {
   const namespaces = await listNamespaces(context);
   if (namespaces.some(({ name, arn }) => name === reference || arn === reference)) return;
-  if (reference.startsWith(ARN_PREFIX)) {
-    throw invalidParameter(`The namespace ${reference} does not exist.`);
-  }
+  assertName(reference);
   const { OperationId } = await context
     .cloudMap()
     .send(new CreateHttpNamespaceCommand({ Name: reference }));
   const id = await waitForNamespace(context, OperationId);
   onFailure(() => deleteNamespace(context, id));
+}
+
+/**
+ * The ID of the DNS namespace that a service registers its tasks in. A name nobody has yet becomes
+ * a private DNS namespace of the VPC, as the console makes it.
+ */
+export async function ensureDnsNamespace(
+  context: EcsContext,
+  reference: string,
+  vpcId: string,
+  onFailure: OnFailure,
+): Promise<string> {
+  const matches = (await listNamespaces(context)).filter(
+    ({ name, arn }) => name === reference || arn === reference,
+  );
+  const dnsNamespace = matches.find(({ type }) => type !== HTTP_NAMESPACE);
+  if (dnsNamespace) return dnsNamespace.id;
+  if (matches.length > 0) {
+    throw invalidParameter(
+      `The namespace ${reference} answers API calls only. Service discovery needs a DNS namespace.`,
+    );
+  }
+  assertName(reference);
+  const { OperationId } = await context
+    .cloudMap()
+    .send(new CreatePrivateDnsNamespaceCommand({ Name: reference, Vpc: vpcId }));
+  const id = await waitForNamespace(context, OperationId);
+  onFailure(() => deleteNamespace(context, id));
+  return id;
 }
 
 /** The services of every cluster that use the namespace for Service Connect. */

@@ -100,6 +100,7 @@ export function serviceDetail(
     loadBalancers: [],
     healthCheckGracePeriodSeconds: null,
     serviceConnect: null,
+    serviceDiscovery: null,
     deployments: [
       {
         id: 'ecs-svc/1111',

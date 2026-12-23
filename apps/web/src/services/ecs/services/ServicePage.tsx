@@ -197,7 +197,7 @@ export function ServicePage() {
             {
               id: 'configuration',
               label: 'Configuration and networking',
-              content: <ConfigurationTab service={service} />,
+              content: <ConfigurationTab cluster={cluster} service={service} />,
             },
             {
               id: 'autoscaling',

@@ -10,6 +10,7 @@ import {
   type Service,
   type ServiceConnectConfiguration,
   type ServiceEvent as SdkServiceEvent,
+  type ServiceRegistry,
 } from '@aws-sdk/client-ecs';
 import {
   arnName,
@@ -45,6 +46,12 @@ import {
   toServiceConnectSettings,
   type ServiceConnectSettings,
 } from '../service-connect/service-connect-service.js';
+import type { ServiceDiscoveryInput } from '../service-discovery/service-discovery-schema.js';
+import {
+  prepareServiceDiscovery,
+  toServiceDiscoverySettings,
+  type ServiceDiscoverySettings,
+} from '../service-discovery/service-discovery-service.js';
 import { withRollback, type OnFailure } from '../with-rollback.js';
 
 const DESCRIBE_SERVICES_LIMIT = 10;
@@ -105,6 +112,8 @@ export interface ServiceDetail extends ServiceSummary {
   healthCheckGracePeriodSeconds: number | null;
   /** null while Service Connect is turned off. */
   serviceConnect: ServiceConnectSettings | null;
+  /** null while the tasks register nowhere. */
+  serviceDiscovery: ServiceDiscoverySettings | null;
   deployments: ServiceDeployment[];
   /** Newest first, as DescribeServices answers them. */
   events: ServiceEvent[];
@@ -128,6 +137,7 @@ export interface CreateServiceInput extends ComputeInput {
   network?: NetworkInput;
   loadBalancing?: LoadBalancingInput;
   serviceConnect?: ServiceConnectInput;
+  serviceDiscovery?: ServiceDiscoveryInput;
   autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
@@ -142,6 +152,8 @@ export interface UpdateServiceInput {
   loadBalancing?: LoadBalancingInput | null;
   /** null turns Service Connect off; left out, it stays as it is. */
   serviceConnect?: ServiceConnectInput | null;
+  /** null takes the service out of its registry; left out, it stays as it is. */
+  serviceDiscovery?: ServiceDiscoveryInput | null;
   /** Changes the grace period of a service that keeps its load balancers. */
   healthCheckGracePeriodSeconds?: number;
 }
@@ -217,6 +229,7 @@ export function toServiceDetail(service: Service): ServiceDetail {
     loadBalancers: toServiceLoadBalancers(service.loadBalancers),
     healthCheckGracePeriodSeconds: service.healthCheckGracePeriodSeconds ?? null,
     serviceConnect: toServiceConnectSettings(service),
+    serviceDiscovery: toServiceDiscoverySettings(service),
     deployments: (service.deployments ?? []).map(toDeployment).sort(byNewest),
     events: (service.events ?? []).map(toEvent).sort(byNewest),
     createdBy: service.createdBy ?? null,
@@ -304,6 +317,9 @@ export async function createService(
     const serviceConnectConfiguration = input.serviceConnect
       ? await prepareServiceConnect(context, input.serviceConnect, onFailure)
       : undefined;
+    const serviceRegistries = input.serviceDiscovery
+      ? await prepareServiceDiscovery(context, input.serviceDiscovery, onFailure)
+      : undefined;
     await context.ecs().send(
       new CreateServiceCommand({
         cluster: clusterName,
@@ -316,6 +332,7 @@ export async function createService(
         loadBalancers,
         healthCheckGracePeriodSeconds: input.loadBalancing?.healthCheckGracePeriodSeconds,
         serviceConnectConfiguration,
+        serviceRegistries,
         tags: toOptionalSdkTags(input.tags),
       }),
     );
@@ -348,6 +365,16 @@ async function serviceConnectUpdate(
     : { enabled: false };
 }
 
+/** An empty list takes the service out of its registry. */
+async function serviceRegistriesUpdate(
+  context: EcsContext,
+  serviceDiscovery: UpdateServiceInput['serviceDiscovery'],
+  onFailure: OnFailure,
+): Promise<ServiceRegistry[] | undefined> {
+  if (serviceDiscovery === undefined) return undefined;
+  return serviceDiscovery ? prepareServiceDiscovery(context, serviceDiscovery, onFailure) : [];
+}
+
 export async function updateService(
   context: EcsContext,
   clusterName: string,
@@ -359,6 +386,11 @@ export async function updateService(
     const serviceConnectConfiguration = await serviceConnectUpdate(
       context,
       input.serviceConnect,
+      onFailure,
+    );
+    const serviceRegistries = await serviceRegistriesUpdate(
+      context,
+      input.serviceDiscovery,
       onFailure,
     );
     await context.ecs().send(
@@ -374,6 +406,7 @@ export async function updateService(
         networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
         loadBalancers,
         serviceConnectConfiguration,
+        serviceRegistries,
         healthCheckGracePeriodSeconds:
           input.loadBalancing?.healthCheckGracePeriodSeconds ?? input.healthCheckGracePeriodSeconds,
       }),
