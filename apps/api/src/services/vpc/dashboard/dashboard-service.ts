@@ -15,6 +15,7 @@ import {
   paginateDescribeSecurityGroups,
   paginateDescribeSubnets,
   paginateDescribeVpcEndpoints,
+  paginateDescribeVpcEndpointServiceConfigurations,
   paginateDescribeVpcPeeringConnections,
   paginateDescribeVpcs,
 } from '@aws-sdk/client-ec2';
@@ -69,6 +70,11 @@ const COUNTERS = {
   instanceConnectEndpoints: (client: EC2Client) =>
     countPages(paginateDescribeInstanceConnectEndpoints({ client }, {}), (page) =>
       countLive(page.InstanceConnectEndpoints),
+    ),
+  endpointServices: (client: EC2Client) =>
+    countPages(
+      paginateDescribeVpcEndpointServiceConfigurations({ client }, {}),
+      (page) => page.ServiceConfigurations?.length,
     ),
   peeringConnections: (client: EC2Client) =>
     countPages(

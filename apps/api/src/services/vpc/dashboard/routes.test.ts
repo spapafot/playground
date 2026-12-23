@@ -14,6 +14,7 @@ import {
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
   DescribeVpcEndpointsCommand,
+  DescribeVpcEndpointServiceConfigurationsCommand,
   DescribeVpcPeeringConnectionsCommand,
   DescribeVpcsCommand,
   EC2Client,
@@ -69,6 +70,9 @@ describe('GET /api/vpc/dashboard', () => {
         { InstanceConnectEndpointId: 'eice-2', State: 'delete-complete' },
       ],
     });
+    ec2Mock
+      .on(DescribeVpcEndpointServiceConfigurationsCommand)
+      .resolves({ ServiceConfigurations: [{ ServiceId: 'vpce-svc-1' }] });
     ec2Mock.on(DescribeNetworkAclsCommand).resolves({ NetworkAcls: [{ NetworkAclId: 'acl-1' }] });
     ec2Mock
       .on(DescribeSecurityGroupsCommand)
@@ -110,6 +114,7 @@ describe('GET /api/vpc/dashboard', () => {
           natGateways: 1,
           endpoints: 2,
           instanceConnectEndpoints: 1,
+          endpointServices: 1,
           peeringConnections: 1,
           networkAcls: 1,
           securityGroups: 2,

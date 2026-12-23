@@ -38,7 +38,7 @@ describe('vpcModule', () => {
     vpcModule.create(context);
 
     // Assert
-    expect(providerKeys).toEqual(['vpc', 'vpc-iam']);
+    expect(providerKeys).toEqual(['vpc', 'vpc-iam', 'vpc-elbv2']);
   });
 
   it('should count the VPCs across every page', async () => {
@@ -81,6 +81,7 @@ describe('vpcModule', () => {
       'peering-connections',
       'network-acls',
       'endpoints',
+      'endpoint-services',
       'customer-gateways',
       'virtual-private-gateways',
       'vpn-connections',
