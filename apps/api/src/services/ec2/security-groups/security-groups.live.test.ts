@@ -1,5 +1,7 @@
 import {
+  AuthorizeSecurityGroupIngressCommand,
   CreateLaunchTemplateCommand,
+  CreateTagsCommand,
   DeleteLaunchTemplateCommand,
   DeleteSecurityGroupCommand,
   DescribeSecurityGroupsCommand,
@@ -26,12 +28,15 @@ import type {
   PrefixListSummary,
   RuleInput,
   SecurityGroupDetail,
+  SecurityGroupRuleSummary,
   SecurityGroupSummary,
 } from './security-groups-service.js';
 
 const NAME_PREFIX = 'lc-ec2-net-sg';
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_CONFLICT = 409;
 
 const app = liveApp();
 const config = loadConfig();
@@ -56,6 +61,21 @@ function send(path: string, method: string, body?: unknown) {
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+function putTags(resourceId: string, body: object) {
+  return app.request(`/api/ec2/tags/${resourceId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/** An existing rule with a CIDR source, as the editor sends it. */
+function ruleInputOf(rule: SecurityGroupRuleSummary | undefined): RuleInput {
+  if (!rule) throw new Error('The group has no such rule');
+  const { ruleId, ipProtocol, fromPort, toPort, cidrIpv4 } = rule;
+  return { ruleId, ipProtocol, fromPort, toPort, cidrIpv4: cidrIpv4 ?? undefined };
 }
 
 async function getGroup(groupId: string): Promise<SecurityGroupDetail> {
@@ -202,6 +222,105 @@ describeLive('EC2 security groups against the emulator', () => {
         tags: [{ key: 'Name', value: 'office' }],
       }),
     ]);
+  });
+
+  it('should keep rules and tags that another client added after the page loaded', async () => {
+    // Arrange
+    const groupId = await createGroup({
+      groupName: uniqueName(NAME_PREFIX),
+      description: 'Playground live test',
+      inboundRules: [
+        { ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8' },
+        { ipProtocol: 'tcp', fromPort: 80, toPort: 80, cidrIpv4: '10.0.0.0/8' },
+      ],
+      tags: [{ key: 'team', value: 'web' }],
+    });
+    const loaded = await getGroup(groupId);
+    const client = getSeedClient();
+    await client.send(
+      new AuthorizeSecurityGroupIngressCommand({
+        GroupId: groupId,
+        IpPermissions: [
+          { IpProtocol: 'icmp', FromPort: 3, ToPort: 4, IpRanges: [{ CidrIp: '10.0.0.0/8' }] },
+        ],
+      }),
+    );
+    await client.send(
+      new CreateTagsCommand({ Resources: [groupId], Tags: [{ Key: 'cost', Value: '7' }] }),
+    );
+    const [ssh, http] = loaded.inboundRules;
+
+    // Act
+    const saved = await send(`/${groupId}/inbound-rules`, 'PUT', {
+      loaded: loaded.inboundRules,
+      rules: [
+        { ...ruleInputOf(ssh), cidrIpv4: '10.1.0.0/16' },
+        { ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv4: '10.0.0.0/8' },
+      ],
+    });
+    const tagged = await putTags(groupId, {
+      loaded: loaded.tags,
+      tags: [{ key: 'Name', value: 'office' }],
+    });
+    const stale = await send(`/${groupId}/inbound-rules`, 'PUT', {
+      loaded: loaded.inboundRules,
+      rules: [ruleInputOf(ssh)],
+    });
+
+    // Assert
+    expect([saved.status, tagged.status, stale.status]).toEqual([
+      HTTP_NO_CONTENT,
+      HTTP_NO_CONTENT,
+      HTTP_CONFLICT,
+    ]);
+    const after = await getGroup(groupId);
+    expect(after.inboundRules.map((rule) => [rule.fromPort, rule.toPort]).sort()).toEqual([
+      [22, 22],
+      [3, 4],
+      [443, 443],
+    ]);
+    expect(after.inboundRules.map((rule) => rule.ruleId)).not.toContain(http?.ruleId);
+    expect(after.tags).toEqual(
+      expect.arrayContaining([
+        { key: 'Name', value: 'office' },
+        { key: 'cost', value: '7' },
+      ]),
+    );
+    expect(after.tags).toHaveLength(2);
+  });
+
+  it('should leave the rules and tags as they were when EC2 refuses a part of the save', async () => {
+    // Arrange
+    const groupId = await createGroup({
+      groupName: uniqueName(NAME_PREFIX),
+      description: 'Playground live test',
+      inboundRules: [
+        { ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8' },
+        { ipProtocol: 'tcp', fromPort: 80, toPort: 80, cidrIpv4: '10.0.0.0/8' },
+      ],
+      tags: [{ key: 'team', value: 'web' }],
+    });
+    const before = await getGroup(groupId);
+    const [ssh] = before.inboundRules;
+
+    // Act
+    const saved = await send(`/${groupId}/inbound-rules`, 'PUT', {
+      loaded: before.inboundRules,
+      rules: [
+        { ...ruleInputOf(ssh), fromPort: 2222, toPort: 2222 },
+        { ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv4: '10.0.0.300/8' },
+      ],
+    });
+    const tagged = await putTags(groupId, {
+      loaded: before.tags,
+      tags: [{ key: 'aws:team', value: 'web' }],
+    });
+
+    // Assert
+    expect([saved.status, tagged.status]).toEqual([HTTP_BAD_REQUEST, HTTP_BAD_REQUEST]);
+    const after = await getGroup(groupId);
+    expect(after.inboundRules).toEqual(before.inboundRules);
+    expect(after.tags).toEqual(before.tags);
   });
 
   it('should list a launch template and a referencing group as related resources', async () => {

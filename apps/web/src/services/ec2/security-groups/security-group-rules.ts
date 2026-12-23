@@ -141,10 +141,18 @@ export function formatProtocol(rule: RulePorts): string {
   return type.protocol.toUpperCase();
 }
 
-/** The Port range column: "22", "8000 - 8100", "0 - 65535", "All" or "N/A" (ICMP types). */
+/** An ICMP rule has the code of its message type in place of the last port. */
+function icmpCodeText(rule: RulePorts): string {
+  return rule.toPort === null || rule.toPort === ALL_PORTS ? NOT_APPLICABLE : `Code ${rule.toPort}`;
+}
+
+/**
+ * The Port range column: "22", "8000 - 8100", "0 - 65535", "All", and for an ICMP message type
+ * "N/A" or "Code 4".
+ */
 export function formatPortRange(rule: RulePorts): string {
   const type = ruleTypeOf(rule);
-  if (type.ports === 'icmp') return NOT_APPLICABLE;
+  if (type.ports === 'icmp') return icmpCodeText(rule);
   if (type.ports === 'all' || rule.fromPort === null) return ALL_LABEL;
   if (rule.fromPort === rule.toPort) return String(rule.fromPort);
   return `${rule.fromPort} - ${rule.toPort}`;
@@ -210,7 +218,14 @@ export interface RuleDraft {
   /** A CIDR block, a security group ID or a prefix list ID; empty when none is chosen. */
   source: string;
   description: string;
+  /**
+   * An existing rule only: what its protocol and port fields started from. The row shows an ICMP
+   * rule without its code, for example, so an untouched row must send back what EC2 has.
+   */
+  loaded?: { fields: PortFields; ports: RulePorts };
 }
+
+type PortFields = Pick<RuleDraft, 'typeId' | 'portRange' | 'protocolNumber' | 'icmpType'>;
 
 let draftCounter = 0;
 
@@ -249,13 +264,20 @@ function portRangeText(rule: RulePorts): string {
 /** An existing rule as an editor row; keepRuleId is false when the rule is copied. */
 export function toRuleDraft(rule: SecurityGroupRule, keepRuleId = true): RuleDraft {
   const type = ruleTypeOf(rule);
-  return {
-    key: nextDraftKey(),
-    ruleId: keepRuleId ? rule.ruleId : undefined,
+  const fields: PortFields = {
     typeId: type.id,
     portRange: type.ports === 'editable' ? portRangeText(rule) : '',
     protocolNumber: type.protocol === 'custom' ? rule.ipProtocol : '',
     icmpType: type.ports === 'icmp' && rule.fromPort !== null ? rule.fromPort : DEFAULT_ICMP_TYPE,
+  };
+  return {
+    key: nextDraftKey(),
+    ruleId: keepRuleId ? rule.ruleId : undefined,
+    ...fields,
+    loaded: {
+      fields,
+      ports: { ipProtocol: rule.ipProtocol, fromPort: rule.fromPort, toPort: rule.toPort },
+    },
     source: sourceOf(rule),
     description: rule.description ?? '',
   };
@@ -369,15 +391,33 @@ function portsOf(draft: RuleDraft, type: RuleType): [number | null, number | nul
   return [type.ports[0], type.ports[1]];
 }
 
-/** A valid row as the API takes it. */
-export function toRuleInput(draft: RuleDraft): RuleInput {
+/** The protocol and ports that EC2 has, while the user has not touched the fields for them. */
+function untouchedPorts(draft: RuleDraft): RulePorts | null {
+  if (!draft.loaded) return null;
+  const { fields, ports } = draft.loaded;
+  const isUntouched =
+    fields.typeId === draft.typeId &&
+    fields.portRange === draft.portRange &&
+    fields.protocolNumber === draft.protocolNumber &&
+    fields.icmpType === draft.icmpType;
+  return isUntouched ? ports : null;
+}
+
+function enteredPorts(draft: RuleDraft): RulePorts {
   const type = ruleTypeOfDraft(draft);
   const [fromPort, toPort] = portsOf(draft, type);
   return {
-    ruleId: draft.ruleId,
     ipProtocol: type.protocol === 'custom' ? draft.protocolNumber.trim() : type.protocol,
     fromPort,
     toPort,
+  };
+}
+
+/** A valid row as the API takes it. */
+export function toRuleInput(draft: RuleDraft): RuleInput {
+  return {
+    ruleId: draft.ruleId,
+    ...(untouchedPorts(draft) ?? enteredPorts(draft)),
     ...sourceFields(draft.source.trim()),
     description: draft.description.trim() || undefined,
   };
@@ -396,7 +436,7 @@ export function draftPortRangeText(draft: RuleDraft): string {
   const type = ruleTypeOfDraft(draft);
   if (type.ports === 'editable') return draft.portRange;
   if (type.ports === 'all') return ALL_LABEL;
-  if (type.ports === 'icmp') return NOT_APPLICABLE;
+  if (type.ports === 'icmp') return icmpCodeText(untouchedPorts(draft) ?? enteredPorts(draft));
   return type.ports[0] === type.ports[1]
     ? String(type.ports[0])
     : `${type.ports[0]} - ${type.ports[1]}`;

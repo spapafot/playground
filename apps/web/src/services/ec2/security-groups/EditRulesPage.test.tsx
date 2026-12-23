@@ -12,6 +12,7 @@ import {
   networkLookups,
   SECURITY_GROUPS_API,
 } from './security-group-test-data';
+import type { RulesEdit } from './security-group-types';
 
 const INBOUND_RULES_API = `${SECURITY_GROUPS_API}/${GROUP_ID}/inbound-rules`;
 
@@ -53,6 +54,8 @@ describe('EditRulesPage', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual([
       {
+        // The API leaves rules alone that were added since
+        loaded: createGroup().inboundRules,
         rules: [
           {
             ruleId: 'sgr-00000000000000001',
@@ -106,9 +109,10 @@ describe('EditRulesPage', () => {
       await screen.findByText(/Inbound security group rules successfully modified/),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual(
-      getRequestBodies(fetchMock, 'POST', previewApi).map((body) => ({
-        rules: (body as { rules: unknown }).rules,
-      })),
+      getRequestBodies(fetchMock, 'POST', previewApi).map((body) => {
+        const { loaded, rules } = body as RulesEdit;
+        return { loaded, rules };
+      }),
     );
   });
 

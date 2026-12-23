@@ -17,10 +17,12 @@ import {
   paginateDescribeSecurityGroupRules,
   paginateDescribeSecurityGroups,
 } from '@aws-sdk/client-ec2';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
 import { ec2Error, toTagSpecifications } from './network-security-helpers.js';
 
 const ALL_PROTOCOLS = '-1';
+const RULE_LIMIT_ERROR = 'RulesPerSecurityGroupLimitExceeded';
 /** EC2 answers 400 for a missing group: InvalidGroup.NotFound, which the mapper makes a 404. */
 const HTTP_BAD_REQUEST = 400;
 
@@ -80,6 +82,19 @@ export interface RuleInput {
   prefixListId?: string;
   referencedGroupId?: string;
   description?: string;
+}
+
+/** A rule as a page showed it: the fields that an edit can change. */
+export interface LoadedRule {
+  ruleId: string;
+  ipProtocol: string;
+  fromPort: number | null;
+  toPort: number | null;
+  cidrIpv4?: string | null;
+  cidrIpv6?: string | null;
+  prefixListId?: string | null;
+  referencedGroupId?: string | null;
+  description?: string | null;
 }
 
 export interface CreateSecurityGroupInput {
@@ -229,6 +244,27 @@ function toRuleRequest(rule: RuleInput): SecurityGroupRuleRequest {
   };
 }
 
+function toRuleInput(rule: LoadedRule): RuleInput {
+  return {
+    ruleId: rule.ruleId,
+    ipProtocol: rule.ipProtocol,
+    fromPort: rule.fromPort,
+    toPort: rule.toPort,
+    cidrIpv4: rule.cidrIpv4 ?? undefined,
+    cidrIpv6: rule.cidrIpv6 ?? undefined,
+    prefixListId: rule.prefixListId ?? undefined,
+    referencedGroupId: rule.referencedGroupId ?? undefined,
+    description: rule.description ?? undefined,
+  };
+}
+
+/** A full group cannot take the new rules while the ones to delete are still in it. */
+function withLimitAdvice(error: unknown): unknown {
+  if (!(error instanceof Error) || error.name !== RULE_LIMIT_ERROR) return error;
+  error.message += ' Save the deleted rules first, then add the new ones.';
+  return error;
+}
+
 export interface RuleChanges {
   revokeRuleIds: string[];
   modify: Array<{ ruleId: string; rule: RuleInput }>;
@@ -238,44 +274,67 @@ export interface RuleChanges {
 /**
  * What saving the editor's rules takes. Kept rules that changed are modified, so their IDs stay;
  * a changed source kind (IPv4 to IPv6, CIDR to group, ...) cannot be modified in the emulator,
- * so that rule is revoked and authorized again. A new rule that matches a removed one reuses it.
+ * so that rule is revoked and authorized again. A new or changed rule that matches a removed one
+ * takes its place, because EC2 refuses a second rule with the same target.
  */
 export function planRuleChanges(
-  current: readonly SecurityGroupRuleSummary[],
+  before: readonly LoadedRule[],
   desired: readonly RuleInput[],
 ): RuleChanges {
-  const currentById = new Map(current.map((rule) => [rule.ruleId, rule]));
-  const claimedIds = new Set(
-    desired.flatMap((rule) => (rule.ruleId && currentById.has(rule.ruleId) ? [rule.ruleId] : [])),
-  );
+  const beforeById = new Map(before.map((rule) => [rule.ruleId, rule]));
   const changes: RuleChanges = { revokeRuleIds: [], modify: [], authorize: [] };
 
+  function modifiableRule(rule: RuleInput): LoadedRule | undefined {
+    const existing = rule.ruleId ? beforeById.get(rule.ruleId) : undefined;
+    return existing && sourceKindOf(existing) === sourceKindOf(rule) ? existing : undefined;
+  }
+
+  const keptIds = new Set(desired.flatMap((rule) => modifiableRule(rule)?.ruleId ?? []));
+
   for (const rule of desired) {
-    const existing = rule.ruleId ? currentById.get(rule.ruleId) : undefined;
-    if (existing) {
-      if (sameTarget(existing, rule) && sameDescription(existing, rule)) continue;
-      if (sourceKindOf(existing) === sourceKindOf(rule)) {
-        changes.modify.push({ ruleId: existing.ruleId, rule });
-      } else {
-        changes.revokeRuleIds.push(existing.ruleId);
-        changes.authorize.push(rule);
-      }
+    const existing = modifiableRule(rule);
+    if (existing && sameTarget(existing, rule)) {
+      if (!sameDescription(existing, rule)) changes.modify.push({ ruleId: existing.ruleId, rule });
       continue;
     }
-    const match = current.find(
-      (candidate) => !claimedIds.has(candidate.ruleId) && sameTarget(candidate, rule),
+    const match = before.find(
+      (candidate) => !keptIds.has(candidate.ruleId) && sameTarget(candidate, rule),
     );
     if (match) {
-      claimedIds.add(match.ruleId);
+      keptIds.add(match.ruleId);
+      if (existing) keptIds.delete(existing.ruleId);
       if (!sameDescription(match, rule)) changes.modify.push({ ruleId: match.ruleId, rule });
       continue;
     }
-    changes.authorize.push(rule);
+    if (existing) changes.modify.push({ ruleId: existing.ruleId, rule });
+    else changes.authorize.push(rule);
   }
 
-  const removed = current.filter((rule) => !claimedIds.has(rule.ruleId));
-  changes.revokeRuleIds.unshift(...removed.map((rule) => rule.ruleId));
+  changes.revokeRuleIds = before
+    .filter((rule) => !keptIds.has(rule.ruleId))
+    .map((rule) => rule.ruleId);
   return changes;
+}
+
+/** Refuses changes to a rule that is not the one the page showed any more. */
+function assertRulesUnchanged(
+  groupId: string,
+  direction: RuleDirection,
+  loaded: readonly LoadedRule[],
+  current: readonly LoadedRule[],
+  changes: RuleChanges,
+): void {
+  const loadedById = new Map(loaded.map((rule) => [rule.ruleId, rule]));
+  const currentById = new Map(current.map((rule) => [rule.ruleId, rule]));
+  for (const ruleId of [
+    ...changes.modify.map((change) => change.ruleId),
+    ...changes.revokeRuleIds,
+  ]) {
+    const before = loadedById.get(ruleId);
+    const now = currentById.get(ruleId);
+    if (before && now && sameTarget(before, now) && sameDescription(before, now)) continue;
+    throw changedSinceOpened(`The ${direction} rules of ${groupId}`);
+  }
 }
 
 /** What "Save rules" would do, as the console's "Preview changes" lists it. */
@@ -408,44 +467,90 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     return prefixLists;
   }
 
-  async function applyRuleChanges(
+  async function revokeRules(
     groupId: string,
     direction: RuleDirection,
-    changes: RuleChanges,
+    ruleIds: string[],
   ): Promise<void> {
-    const client = getClient();
-    const isInbound = direction === 'inbound';
-    if (changes.revokeRuleIds.length > 0) {
-      const revoke = { GroupId: groupId, SecurityGroupRuleIds: changes.revokeRuleIds };
-      if (isInbound) await client.send(new RevokeSecurityGroupIngressCommand(revoke));
-      else await client.send(new RevokeSecurityGroupEgressCommand(revoke));
-    }
-    if (changes.modify.length > 0) {
-      await client.send(
-        new ModifySecurityGroupRulesCommand({
-          GroupId: groupId,
-          SecurityGroupRules: changes.modify.map(({ ruleId, rule }) => ({
-            SecurityGroupRuleId: ruleId,
-            SecurityGroupRule: toRuleRequest(rule),
-          })),
-        }),
-      );
-    }
-    if (changes.authorize.length > 0) {
-      const authorize = { GroupId: groupId, IpPermissions: changes.authorize.map(toIpPermission) };
-      if (isInbound) await client.send(new AuthorizeSecurityGroupIngressCommand(authorize));
-      else await client.send(new AuthorizeSecurityGroupEgressCommand(authorize));
+    if (ruleIds.length === 0) return;
+    const revoke = { GroupId: groupId, SecurityGroupRuleIds: ruleIds };
+    if (direction === 'inbound') {
+      await getClient().send(new RevokeSecurityGroupIngressCommand(revoke));
+    } else {
+      await getClient().send(new RevokeSecurityGroupEgressCommand(revoke));
     }
   }
 
-  /** Makes the group's rules of one direction match the editor's list. */
+  async function modifyRules(groupId: string, changes: RuleChanges['modify']): Promise<void> {
+    if (changes.length === 0) return;
+    await getClient().send(
+      new ModifySecurityGroupRulesCommand({
+        GroupId: groupId,
+        SecurityGroupRules: changes.map(({ ruleId, rule }) => ({
+          SecurityGroupRuleId: ruleId,
+          SecurityGroupRule: toRuleRequest(rule),
+        })),
+      }),
+    );
+  }
+
+  /** Answers the IDs of the new rules. */
+  async function authorizeRules(
+    groupId: string,
+    direction: RuleDirection,
+    rules: readonly RuleInput[],
+  ): Promise<string[]> {
+    if (rules.length === 0) return [];
+    const authorize = { GroupId: groupId, IpPermissions: rules.map(toIpPermission) };
+    const response =
+      direction === 'inbound'
+        ? await getClient().send(new AuthorizeSecurityGroupIngressCommand(authorize))
+        : await getClient().send(new AuthorizeSecurityGroupEgressCommand(authorize));
+    return (response.SecurityGroupRules ?? []).flatMap((rule) => rule.SecurityGroupRuleId ?? []);
+  }
+
+  /**
+   * Each EC2 call changes all of its rules or none. The rules to delete go last, since a deleted
+   * rule cannot come back with its ID and tags, and a refused call undoes the ones before it.
+   */
+  async function applyRuleChanges(
+    groupId: string,
+    direction: RuleDirection,
+    before: readonly LoadedRule[],
+    changes: RuleChanges,
+  ): Promise<void> {
+    const undoModify = changes.modify.flatMap(({ ruleId }) => {
+      const rule = before.find((candidate) => candidate.ruleId === ruleId);
+      return rule ? [{ ruleId, rule: toRuleInput(rule) }] : [];
+    });
+    await modifyRules(groupId, changes.modify);
+    let addedRuleIds: string[] = [];
+    try {
+      addedRuleIds = await authorizeRules(groupId, direction, changes.authorize);
+      await revokeRules(groupId, direction, changes.revokeRuleIds);
+    } catch (error) {
+      await revokeRules(groupId, direction, addedRuleIds);
+      await modifyRules(groupId, undoModify);
+      throw changes.revokeRuleIds.length > 0 ? withLimitAdvice(error) : error;
+    }
+  }
+
+  /**
+   * Makes the group's rules of one direction match the editor's list. `loaded` are the rules that
+   * the editor started from: rules added elsewhere since then stay. Without them the list replaces
+   * every rule.
+   */
   async function saveRules(
     groupId: string,
     direction: RuleDirection,
     desired: readonly RuleInput[],
+    loaded?: readonly LoadedRule[],
   ): Promise<void> {
     const current = await listRules(groupId, direction);
-    await applyRuleChanges(groupId, direction, planRuleChanges(current, desired));
+    const before = loaded ?? current;
+    const changes = planRuleChanges(before, desired);
+    assertRulesUnchanged(groupId, direction, before, current, changes);
+    await applyRuleChanges(groupId, direction, before, changes);
   }
 
   /** The changes that saveRules would make, without making them. */
@@ -453,11 +558,14 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     groupId: string,
     direction: RuleDirection,
     desired: readonly RuleInput[],
+    loaded?: readonly LoadedRule[],
   ): Promise<RuleChangesPreview> {
     const group = await getSecurityGroup(groupId);
     const current = direction === 'inbound' ? group.inboundRules : group.outboundRules;
     const currentById = new Map(current.map((rule) => [rule.ruleId, rule]));
-    const changes = planRuleChanges(current, desired);
+    const before = loaded ?? current;
+    const changes = planRuleChanges(before, desired);
+    assertRulesUnchanged(groupId, direction, before, current, changes);
     const names = await describeGroupNames(
       getClient(),
       desired.flatMap((rule) => rule.referencedGroupId ?? []),

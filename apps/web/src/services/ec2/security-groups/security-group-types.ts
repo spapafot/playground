@@ -59,6 +59,12 @@ export interface RuleInput {
   description?: string;
 }
 
+/** The rules of one direction as the editor has them, and as they were when it opened. */
+export interface RulesEdit {
+  rules: RuleInput[];
+  loaded: SecurityGroupRule[];
+}
+
 /** A rule whose referenced group is deleted, or no longer reachable over VPC peering. */
 export interface StaleRule extends SecurityGroupRule {
   direction: RuleDirection;

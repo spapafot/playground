@@ -18,7 +18,7 @@ import type {
   RelatedResource,
   RuleChanges,
   RuleDirection,
-  RuleInput,
+  RulesEdit,
   SecurityGroupDetail,
   SecurityGroupSummary,
   StaleRule,
@@ -88,10 +88,10 @@ export function useCreateSecurityGroup(): UseMutationResult<
 export function useSaveRules(
   groupId: string,
   direction: RuleDirection,
-): UseMutationResult<void, ApiError, RuleInput[]> {
+): UseMutationResult<void, ApiError, RulesEdit> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, RuleInput[]>({
-    mutationFn: (rules) => securityGroupsApi.saveRules(groupId, direction, rules),
+  return useMutation<void, ApiError, RulesEdit>({
+    mutationFn: (edit) => securityGroupsApi.saveRules(groupId, direction, edit),
     // A failed save may have applied part of the changes, so refresh either way
     onSettled: () => invalidateEc2Areas(queryClient, ['security-groups']),
   });
@@ -101,9 +101,9 @@ export function useSaveRules(
 export function usePreviewRules(
   groupId: string,
   direction: RuleDirection,
-): UseMutationResult<RuleChanges, ApiError, RuleInput[]> {
-  return useMutation<RuleChanges, ApiError, RuleInput[]>({
-    mutationFn: (rules) => securityGroupsApi.previewRules(groupId, direction, rules),
+): UseMutationResult<RuleChanges, ApiError, RulesEdit> {
+  return useMutation<RuleChanges, ApiError, RulesEdit>({
+    mutationFn: (edit) => securityGroupsApi.previewRules(groupId, direction, edit),
   });
 }
 

@@ -23,7 +23,12 @@ import {
   type RuleDraft,
 } from './security-group-rules';
 import { usePreviewRules, useSaveRules, useSecurityGroup } from './security-groups-queries';
-import type { RuleChanges, RuleDirection, RuleInput } from './security-group-types';
+import type {
+  RuleChanges,
+  RuleDirection,
+  RulesEdit,
+  SecurityGroupRule,
+} from './security-group-types';
 
 const PAGE_TEXT: Record<RuleDirection, { title: string; description: string; section: string }> = {
   inbound: {
@@ -50,6 +55,7 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
   const previewRules = usePreviewRules(groupId, direction);
   const [preview, setPreview] = useState<RuleChanges | null>(null);
   const [drafts, setDrafts] = useState<RuleDraft[] | null>(null);
+  const [startedFrom, setStartedFrom] = useState<SecurityGroupRule[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const text = PAGE_TEXT[direction];
   const loadedRules =
@@ -57,35 +63,37 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
 
   // The rows start from the rules once they load, and later refetches leave the edits alone
   useEffect(() => {
-    if (loadedRules && drafts === null) setDrafts(loadedRules.map((rule) => toRuleDraft(rule)));
+    if (!loadedRules || drafts !== null) return;
+    setDrafts(loadedRules.map((rule) => toRuleDraft(rule)));
+    setStartedFrom(loadedRules);
   }, [loadedRules, drafts]);
 
   function cancel(): void {
     navigate(ec2Paths.securityGroup(groupId));
   }
 
-  /** The rules to send, or null while one of them has an error. */
-  function validRules(): RuleInput[] | null {
+  /** The edit to send, or null while a rule has an error. */
+  function validEdit(): RulesEdit | null {
     if (!drafts) return null;
     setHasSubmitted(true);
     if (drafts.some((draft) => hasRuleErrors(validateRuleDraft(draft, direction)))) return null;
-    return drafts.map(toRuleInput);
+    return { rules: drafts.map(toRuleInput), loaded: startedFrom };
   }
 
   function showPreview(): void {
-    const rules = validRules();
-    if (!rules) return;
-    previewRules.mutate(rules, {
+    const edit = validEdit();
+    if (!edit) return;
+    previewRules.mutate(edit, {
       onSuccess: setPreview,
       onError: (error) => reportError(error, 'Failed to preview the changes'),
     });
   }
 
   function save(): void {
-    const rules = validRules();
-    if (!rules || !group.data) return;
+    const edit = validEdit();
+    if (!edit || !group.data) return;
     const { groupName } = group.data;
-    saveRules.mutate(rules, {
+    saveRules.mutate(edit, {
       onSuccess: () => {
         notify({
           type: 'success',

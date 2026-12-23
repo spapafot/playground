@@ -6,7 +6,7 @@ import type {
   RelatedResource,
   RuleChanges,
   RuleDirection,
-  RuleInput,
+  RulesEdit,
   SecurityGroupDetail,
   SecurityGroupSummary,
   StaleRule,
@@ -55,19 +55,19 @@ export const securityGroupsApi = {
     ).securityGroup,
 
   /** Replaces the rules of one direction; the API works out what to revoke, modify and add. */
-  saveRules: (groupId: string, direction: RuleDirection, rules: RuleInput[]): Promise<void> =>
-    request<void>(`${groupPath(groupId)}/${direction}-rules`, { method: 'PUT', body: { rules } }),
+  saveRules: (groupId: string, direction: RuleDirection, edit: RulesEdit): Promise<void> =>
+    request<void>(`${groupPath(groupId)}/${direction}-rules`, { method: 'PUT', body: edit }),
 
   /** The changes that saveRules would make. */
   previewRules: async (
     groupId: string,
     direction: RuleDirection,
-    rules: RuleInput[],
+    edit: RulesEdit,
   ): Promise<RuleChanges> =>
     (
       await request<{ ruleChanges: RuleChanges }>(`${groupPath(groupId)}/rule-changes`, {
         method: 'POST',
-        body: { direction, rules },
+        body: { direction, ...edit },
       })
     ).ruleChanges,
 

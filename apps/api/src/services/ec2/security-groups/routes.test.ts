@@ -57,6 +57,8 @@ const defaultEgressRule: SecurityGroupRule = {
 
 beforeEach(() => {
   ec2Mock.reset();
+  ec2Mock.on(AuthorizeSecurityGroupIngressCommand).resolves({});
+  ec2Mock.on(AuthorizeSecurityGroupEgressCommand).resolves({});
 });
 
 describe('EC2 security groups routes', () => {
@@ -528,6 +530,135 @@ describe('EC2 security groups routes', () => {
       });
     });
 
+    describe('with the rules that the page started from', () => {
+      const ssh = {
+        ruleId: 'sgr-00000000000000022',
+        ipProtocol: 'tcp',
+        fromPort: 22,
+        toPort: 22,
+        cidrIpv4: '10.0.0.0/8',
+      };
+      const http = { ...ssh, ruleId: 'sgr-00000000000000080', fromPort: 80, toPort: 80 };
+      const newRule = { ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv4: '10.0.0.0/8' };
+
+      function described(rule: typeof ssh) {
+        return {
+          SecurityGroupRuleId: rule.ruleId,
+          IsEgress: false,
+          IpProtocol: rule.ipProtocol,
+          FromPort: rule.fromPort,
+          ToPort: rule.toPort,
+          CidrIpv4: rule.cidrIpv4,
+        };
+      }
+
+      function save(loaded: object[], rules: object[]) {
+        return callRoutes(routes, `/${GROUP_ID}/inbound-rules`, 'PUT', { loaded, rules });
+      }
+
+      it('should leave a rule alone that was added after the page loaded', async () => {
+        // Arrange
+        ec2Mock
+          .on(DescribeSecurityGroupRulesCommand)
+          .resolves({ SecurityGroupRules: [described(ssh), described(http)] });
+
+        // Act
+        const response = await save([ssh], [ssh, newRule]);
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand)).toHaveLength(0);
+        expect(ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)).toHaveLength(1);
+      });
+
+      it('should answer 409 and change nothing when an edited rule changed elsewhere', async () => {
+        // Arrange
+        ec2Mock
+          .on(DescribeSecurityGroupRulesCommand)
+          .resolves({ SecurityGroupRules: [described({ ...ssh, cidrIpv4: '10.9.0.0/16' })] });
+
+        // Act
+        const responses = [
+          await save([ssh], [{ ...ssh, fromPort: 2222, toPort: 2222 }, newRule]),
+          await save([ssh], []),
+        ];
+
+        // Assert
+        for (const response of responses) {
+          expect(response).toEqual({
+            status: 409,
+            body: {
+              error: {
+                code: 'ChangedSinceOpened',
+                message: `The inbound rules of ${GROUP_ID} changed since you opened this page. Nothing was saved. Open the page again to see the current state.`,
+              },
+            },
+          });
+        }
+        expect(ec2Mock.commandCalls(ModifySecurityGroupRulesCommand)).toHaveLength(0);
+        expect(ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand)).toHaveLength(0);
+        expect(ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)).toHaveLength(0);
+      });
+
+      it('should undo the changed rules and delete none when a new rule is refused', async () => {
+        // Arrange
+        ec2Mock
+          .on(DescribeSecurityGroupRulesCommand)
+          .resolves({ SecurityGroupRules: [described(ssh), described(http)] });
+        ec2Mock.on(AuthorizeSecurityGroupIngressCommand).rejects(
+          Object.assign(new Error('The maximum number of rules has been reached.'), {
+            name: 'RulesPerSecurityGroupLimitExceeded',
+            $metadata: { httpStatusCode: 400 },
+          }),
+        );
+
+        // Act
+        const response = await save(
+          [ssh, http],
+          [{ ...ssh, fromPort: 2222, toPort: 2222 }, newRule],
+        );
+
+        // Assert
+        expect(response.body).toMatchObject({
+          error: {
+            message:
+              'The maximum number of rules has been reached. Save the deleted rules first, then add the new ones.',
+          },
+        });
+        expect(ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand)).toHaveLength(0);
+        expect(
+          ec2Mock
+            .commandCalls(ModifySecurityGroupRulesCommand)
+            .map((call) => call.args[0].input.SecurityGroupRules?.[0]?.SecurityGroupRule?.FromPort),
+        ).toEqual([2222, 22]);
+      });
+
+      it('should take the new rules back when the deletion is refused', async () => {
+        // Arrange
+        ec2Mock
+          .on(DescribeSecurityGroupRulesCommand)
+          .resolves({ SecurityGroupRules: [described(ssh)] });
+        ec2Mock
+          .on(AuthorizeSecurityGroupIngressCommand)
+          .resolves({ SecurityGroupRules: [{ SecurityGroupRuleId: 'sgr-0a' }] });
+        ec2Mock
+          .on(RevokeSecurityGroupIngressCommand)
+          .rejectsOnce(new Error('refused'))
+          .resolves({});
+
+        // Act
+        const response = await save([ssh], [newRule]);
+
+        // Assert
+        expect(response.status).toBe(500);
+        expect(
+          ec2Mock
+            .commandCalls(RevokeSecurityGroupIngressCommand)
+            .map((call) => call.args[0].input.SecurityGroupRuleIds),
+        ).toEqual([[ssh.ruleId], ['sgr-0a']]);
+      });
+    });
+
     it('should change nothing when the rules are unchanged', async () => {
       // Arrange
       ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
@@ -615,6 +746,22 @@ describe('planRuleChanges', () => {
     expect(changes.revokeRuleIds).toEqual([]);
     expect(changes.authorize).toEqual([]);
     expect(changes.modify.map((change) => change.ruleId)).toEqual(['sgr-1']);
+  });
+
+  it('should keep a removed rule that a changed rule now matches, and revoke the other', () => {
+    // Arrange
+    const current = [
+      ruleSummary({ ruleId: 'sgr-1' }),
+      ruleSummary({ ruleId: 'sgr-2', fromPort: 80, toPort: 80 }),
+    ];
+
+    // Act
+    const changes = planRuleChanges(current, [
+      { ruleId: 'sgr-2', ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8' },
+    ]);
+
+    // Assert
+    expect(changes).toEqual({ revokeRuleIds: ['sgr-2'], modify: [], authorize: [] });
   });
 
   it('should treat the ports of an all-traffic rule as irrelevant', () => {

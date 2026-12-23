@@ -51,11 +51,26 @@ const ruleSchema = z
 
 const rulesSchema = z.array(ruleSchema).max(MAX_RULES);
 
-const saveRulesSchema = z.object({ rules: rulesSchema });
+/** The rules that the editor started from, as the API answered them. */
+const loadedRulesSchema = z.array(
+  z.object({
+    ruleId: z.string().regex(RULE_ID_PATTERN),
+    ipProtocol: z.string(),
+    fromPort: z.number().nullable(),
+    toPort: z.number().nullable(),
+    cidrIpv4: z.string().nullish(),
+    cidrIpv6: z.string().nullish(),
+    prefixListId: z.string().nullish(),
+    referencedGroupId: z.string().nullish(),
+    description: z.string().nullish(),
+  }),
+);
+
+const saveRulesSchema = z.object({ rules: rulesSchema, loaded: loadedRulesSchema.optional() });
 
 const direction = z.enum(['inbound', 'outbound']);
 
-const previewRulesSchema = z.object({ direction, rules: rulesSchema });
+const previewRulesSchema = saveRulesSchema.extend({ direction });
 
 const revokeRulesSchema = z.object({
   direction,
@@ -115,7 +130,8 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
       validate('json', saveRulesSchema),
       async (context) => {
         const { groupId } = context.req.valid('param');
-        await service.saveRules(groupId, 'inbound', context.req.valid('json').rules);
+        const { rules, loaded } = context.req.valid('json');
+        await service.saveRules(groupId, 'inbound', rules, loaded);
         return context.body(null, 204);
       },
     )
@@ -125,7 +141,8 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
       validate('json', saveRulesSchema),
       async (context) => {
         const { groupId } = context.req.valid('param');
-        await service.saveRules(groupId, 'outbound', context.req.valid('json').rules);
+        const { rules, loaded } = context.req.valid('json');
+        await service.saveRules(groupId, 'outbound', rules, loaded);
         return context.body(null, 204);
       },
     )
@@ -134,10 +151,10 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
       validate('param', groupParam),
       validate('json', previewRulesSchema),
       async (context) => {
-        const { direction, rules } = context.req.valid('json');
+        const { direction, rules, loaded } = context.req.valid('json');
         const { groupId } = context.req.valid('param');
         return context.json({
-          ruleChanges: await service.previewRules(groupId, direction, rules),
+          ruleChanges: await service.previewRules(groupId, direction, rules, loaded),
         });
       },
     )

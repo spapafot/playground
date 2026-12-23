@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  draftPortRangeText,
   formatPortRange,
   formatProtocol,
   formatRuleSource,
@@ -105,6 +106,32 @@ describe('security group rule model', () => {
         cidrIpv6: '::/0',
         description: 'app',
       });
+    });
+
+    it('should keep what the row of an existing rule does not show until it is changed', () => {
+      // Arrange
+      const icmp = createRule({ ipProtocol: 'icmp', fromPort: 3, toPort: 4 });
+      const esp = createRule({ ipProtocol: '50', fromPort: -1, toPort: -1 });
+      const draft = toRuleDraft(icmp);
+
+      // Act and assert
+      expect(toRuleInput({ ...draft, description: 'PMTU' })).toMatchObject({
+        ipProtocol: 'icmp',
+        fromPort: 3,
+        toPort: 4,
+      });
+      expect(toRuleInput({ ...draft, icmpType: 0 })).toMatchObject({ fromPort: 0, toPort: -1 });
+      expect(toRuleInput(toRuleDraft(esp))).toMatchObject({ fromPort: -1, toPort: -1 });
+    });
+
+    it('should show the code of an ICMP rule that has one', () => {
+      // Arrange
+      const rule = createRule({ ipProtocol: 'icmp', fromPort: 3, toPort: 4 });
+
+      // Act and assert
+      expect(formatPortRange(rule)).toBe('Code 4');
+      expect(draftPortRangeText(toRuleDraft(rule))).toBe('Code 4');
+      expect(draftPortRangeText({ ...toRuleDraft(rule), icmpType: 8 })).toBe('N/A');
     });
 
     it('should send the ICMP type with all codes and fixed ports for named types', () => {
