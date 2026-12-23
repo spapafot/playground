@@ -15,6 +15,11 @@ import { createPrefixListsRoutes } from './prefix-lists/routes.js';
 import { createRouteServersRoutes } from './route-servers/routes.js';
 import { createRouteTablesRoutes } from './route-tables/routes.js';
 import { createSubnetsRoutes } from './subnets/routes.js';
+import {
+  createTrafficMirrorFiltersRoutes,
+  createTrafficMirrorSessionsRoutes,
+  createTrafficMirrorTargetsRoutes,
+} from './traffic-mirroring/routes.js';
 import { createVirtualPrivateGatewaysRoutes } from './virtual-private-gateways/routes.js';
 import { createTransitGatewayAttachmentsRoutes } from './transit-gateway-attachments/routes.js';
 import { createTransitGatewayRouteTablesRoutes } from './transit-gateway-route-tables/routes.js';
@@ -48,6 +53,9 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['transit-gateways', createTransitGatewaysRoutes],
   ['transit-gateway-attachments', createTransitGatewayAttachmentsRoutes],
   ['transit-gateway-route-tables', createTransitGatewayRouteTablesRoutes],
+  ['traffic-mirror-sessions', createTrafficMirrorSessionsRoutes],
+  ['traffic-mirror-targets', createTrafficMirrorTargetsRoutes],
+  ['traffic-mirror-filters', createTrafficMirrorFiltersRoutes],
   ['flow-logs', createFlowLogsRoutes],
   ['service-roles', createServiceRolesRoutes],
 ];

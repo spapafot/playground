@@ -89,6 +89,9 @@ describe('vpcModule', () => {
       'transit-gateways',
       'transit-gateway-attachments',
       'transit-gateway-route-tables',
+      'traffic-mirror-sessions',
+      'traffic-mirror-targets',
+      'traffic-mirror-filters',
       'flow-logs',
       'service-roles',
     ]);
