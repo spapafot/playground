@@ -11,9 +11,8 @@ import {
   DetachInternetGatewayCommand,
   DetachVpnGatewayCommand,
   type EC2Client,
-  type UnsuccessfulItem,
 } from '@aws-sdk/client-ec2';
-import { VpcRequestError } from '../vpc-errors.js';
+import { assertAllDeleted } from '../vpc-errors.js';
 import {
   listAttachedInternetGateways,
   listAttachedVpnGateways,
@@ -30,20 +29,9 @@ import { waitUntil, type WaitOptions } from './wait.js';
 
 /** What Delete VPC takes away before the subnets: endpoints, gateways, peering, flow logs. */
 
-const DEPENDENCY_VIOLATION = 'DependencyViolation';
 const DELETING_STATE = 'deleting';
 const DETACHING_STATE = 'detaching';
 const INSTANCE_CONNECT_DELETING_STATE = 'delete-in-progress';
-
-/** These calls answer 200 with the failures in the body. */
-function assertAllDeleted(unsuccessful: UnsuccessfulItem[] | undefined, resource: string): void {
-  const failure = unsuccessful?.[0];
-  if (!failure) return;
-  throw new VpcRequestError(
-    failure.Error?.Code ?? DEPENDENCY_VIOLATION,
-    failure.Error?.Message ?? `Could not delete the ${resource} ${failure.ResourceId ?? ''}.`,
-  );
-}
 
 async function deleteFlowLogs(client: EC2Client, vpcId: string): Promise<void> {
   const flowLogs = await listVpcFlowLogs(client, vpcId);

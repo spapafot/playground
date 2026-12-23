@@ -1,4 +1,4 @@
-import { natGatewayPaths, vpcPaths } from '../../vpc-paths';
+import { endpointPaths, natGatewayPaths, vpcPaths } from '../../vpc-paths';
 import type { ResourceMapConnectionType, VpcResourceMap } from '../../vpcs/vpcs-types';
 
 /**
@@ -173,6 +173,7 @@ interface VpcNodeSource {
 const CONNECTION_PAGES: Partial<Record<ResourceMapConnectionType, (id: string) => string>> = {
   'internet-gateway': vpcPaths.internetGateway,
   'nat-gateway': natGatewayPaths.details,
+  'vpc-endpoint': endpointPaths.details,
 };
 
 /**

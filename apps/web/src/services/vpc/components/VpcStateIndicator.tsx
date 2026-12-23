@@ -13,6 +13,19 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   unassigning: 'in-progress',
   disassociating: 'in-progress',
   disassociated: 'stopped',
+  // Endpoints; Instance Connect endpoints name the operation in their state
+  'pending-acceptance': 'pending',
+  rejected: 'error',
+  expired: 'stopped',
+  'create-in-progress': 'in-progress',
+  'create-complete': 'success',
+  'create-failed': 'error',
+  'update-in-progress': 'in-progress',
+  'update-complete': 'success',
+  'update-failed': 'error',
+  'delete-in-progress': 'in-progress',
+  'delete-complete': 'stopped',
+  'delete-failed': 'error',
 };
 
 interface VpcStateIndicatorProps {
@@ -20,10 +33,15 @@ interface VpcStateIndicatorProps {
   state: string | null | undefined;
 }
 
+/** "pendingAcceptance" becomes "pending-acceptance", the form of the other states. */
+function toKebabCase(state: string): string {
+  return state.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
 /** A state with the console's icon and words: "Pending acceptance" for "pending-acceptance". */
 export function VpcStateIndicator({ state }: VpcStateIndicatorProps) {
   if (!state) return <>{MISSING_VALUE}</>;
-  const normalized = state.toLowerCase();
+  const normalized = toKebabCase(state);
   return (
     <StatusIndicator type={INDICATOR_TYPES[normalized] ?? stateIndicatorType(normalized)}>
       {formatStateLabel(normalized.replaceAll('-', ' '))}

@@ -13,6 +13,7 @@ export const VPC_QUERY_AREAS = [
   'availability-zones',
   'nat-gateways',
   'network-acls',
+  'endpoints',
 ] as const;
 export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];
 

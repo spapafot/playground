@@ -19,6 +19,9 @@ export const subnetCidrAssociationIdSchema = idSchema(
   'subnet-cidr-assoc-0123abcd',
 );
 export const cidrReservationIdSchema = idSchema('scr', 'scr-0123abcd');
+export const vpcEndpointIdSchema = idSchema('vpce', 'vpce-0123abcd');
+export const instanceConnectEndpointIdSchema = idSchema('eice', 'eice-0123abcd');
+export const securityGroupIdSchema = idSchema('sg', 'sg-0123abcd');
 export const networkInterfaceIdSchema = idSchema('eni', 'eni-0123abcd');
 export const instanceIdSchema = idSchema('i', 'i-0123abcd');
 

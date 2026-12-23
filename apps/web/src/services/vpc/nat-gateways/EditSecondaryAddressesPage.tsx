@@ -20,7 +20,7 @@ import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { useFormFlash } from '../components/use-form-flash';
 import { natGatewayPaths } from '../vpc-paths';
 import { ElasticIpField } from './ElasticIpField';
-import { validatePrivateAddress } from './nat-gateway-form';
+import { validatePrivateAddress } from '../components/cidr';
 import { secondaryAddresses } from './nat-gateway-format';
 import { EDIT_SECONDARY_TITLE } from './nat-gateway-pages';
 import type { NatGatewayAddress, NatGatewaySummary } from './nat-gateways-api';

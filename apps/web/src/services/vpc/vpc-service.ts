@@ -3,12 +3,19 @@ import { ec2Paths } from '../ec2/ec2-paths';
 import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
+import { endpointsRoutes } from './endpoints/endpoints-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
 import { networkAclsRoutes } from './network-acls/network-acls-routes';
 import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
-import { natGatewayPaths, networkAclPaths, VPC_BASE_PATH, vpcPaths } from './vpc-paths';
+import {
+  endpointPaths,
+  natGatewayPaths,
+  networkAclPaths,
+  VPC_BASE_PATH,
+  vpcPaths,
+} from './vpc-paths';
 import { vpcsRoutes } from './vpcs/vpcs-routes';
 
 /**
@@ -39,6 +46,12 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Security groups', href: ec2Paths.securityGroups },
     ],
   },
+  {
+    type: 'section',
+    text: 'PrivateLink and Lattice',
+    defaultExpanded: true,
+    items: [{ type: 'link', text: 'Endpoints', href: endpointPaths.list }],
+  },
 ];
 
 export const vpcService: ServiceDefinition = {
@@ -64,5 +77,6 @@ export const vpcService: ServiceDefinition = {
     ...internetGatewaysRoutes,
     ...natGatewaysRoutes,
     ...networkAclsRoutes,
+    ...endpointsRoutes,
   ],
 };

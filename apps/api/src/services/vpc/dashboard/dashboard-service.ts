@@ -1,6 +1,7 @@
 import {
   DescribeAddressesCommand,
   type EC2Client,
+  paginateDescribeInstanceConnectEndpoints,
   paginateDescribeInstances,
   paginateDescribeInternetGateways,
   paginateDescribeNatGateways,
@@ -8,10 +9,12 @@ import {
   paginateDescribeRouteTables,
   paginateDescribeSecurityGroups,
   paginateDescribeSubnets,
+  paginateDescribeVpcEndpoints,
   paginateDescribeVpcs,
 } from '@aws-sdk/client-ec2';
 
-const DELETED_STATE = 'deleted';
+/** Instance Connect endpoints have states of their own. */
+const DELETED_STATES: ReadonlySet<string | undefined> = new Set(['deleted', 'delete-complete']);
 
 async function countPages<Page>(
   pages: AsyncIterable<Page>,
@@ -24,7 +27,7 @@ async function countPages<Page>(
 
 /** Some deleted resources stay listed for a while; the dashboard does not count them. */
 function countLive(resources: ReadonlyArray<{ State?: string }> | undefined): number {
-  return (resources ?? []).filter((resource) => resource.State !== DELETED_STATE).length;
+  return (resources ?? []).filter((resource) => !DELETED_STATES.has(resource.State)).length;
 }
 
 export async function countVpcs(client: EC2Client): Promise<number> {
@@ -48,6 +51,12 @@ const COUNTERS = {
     (await client.send(new DescribeAddressesCommand({}))).Addresses?.length ?? 0,
   natGateways: (client: EC2Client) =>
     countPages(paginateDescribeNatGateways({ client }, {}), (page) => countLive(page.NatGateways)),
+  endpoints: (client: EC2Client) =>
+    countPages(paginateDescribeVpcEndpoints({ client }, {}), (page) => page.VpcEndpoints?.length),
+  instanceConnectEndpoints: (client: EC2Client) =>
+    countPages(paginateDescribeInstanceConnectEndpoints({ client }, {}), (page) =>
+      countLive(page.InstanceConnectEndpoints),
+    ),
   networkAcls: (client: EC2Client) =>
     countPages(paginateDescribeNetworkAcls({ client }, {}), (page) => page.NetworkAcls?.length),
   securityGroups: (client: EC2Client) =>

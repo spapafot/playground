@@ -5,7 +5,7 @@ import StatusIndicator, {
 import { RouterLink } from '../../../components/RouterLink';
 import { formatStateLabel, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ec2Paths } from '../../ec2/ec2-paths';
-import { vpcPaths } from '../vpc-paths';
+import { endpointPaths, natGatewayPaths, vpcPaths } from '../vpc-paths';
 import type { RouteSummary } from './route-table-types';
 
 const ROUTE_STATE_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
@@ -13,20 +13,21 @@ const ROUTE_STATE_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   blackhole: 'error',
 };
 
+const TARGET_PATHS: Readonly<Record<string, (id: string) => string>> = {
+  'internet-gateway': vpcPaths.internetGateway,
+  'nat-gateway': natGatewayPaths.details,
+  'gateway-endpoint': endpointPaths.details,
+  'network-interface': ec2Paths.networkInterface,
+  instance: ec2Paths.instance,
+};
+
 /** The route's target, linked where Playground has a page for it ("local" stays text). */
 export function RouteTarget({ route }: { route: Pick<RouteSummary, 'targetId' | 'targetType'> }) {
   const { targetId, targetType } = route;
   if (!targetId) return <>{MISSING_VALUE}</>;
-  if (targetType === 'internet-gateway') {
-    return <RouterLink href={vpcPaths.internetGateway(targetId)}>{targetId}</RouterLink>;
-  }
-  if (targetType === 'network-interface') {
-    return <RouterLink href={ec2Paths.networkInterface(targetId)}>{targetId}</RouterLink>;
-  }
-  if (targetType === 'instance') {
-    return <RouterLink href={ec2Paths.instance(targetId)}>{targetId}</RouterLink>;
-  }
-  return <>{targetId}</>;
+  const toPath = TARGET_PATHS[targetType ?? ''];
+  if (!toPath) return <>{targetId}</>;
+  return <RouterLink href={toPath(targetId)}>{targetId}</RouterLink>;
 }
 
 /** "Active" or "Blackhole", as captured. */

@@ -15,6 +15,8 @@ const RESOURCES: VpcDashboardResources = {
   internetGateways: 1,
   elasticIps: 4,
   natGateways: 8,
+  endpoints: 9,
+  instanceConnectEndpoints: 10,
   networkAcls: 5,
   securityGroups: 6,
   runningInstances: 7,
@@ -50,6 +52,11 @@ describe('VpcDashboardPage', () => {
       'href',
       '/vpc/nat-gateways',
     );
+    expect(screen.getByRole('link', { name: '9 Endpoints' })).toHaveAttribute(
+      'href',
+      '/vpc/endpoints',
+    );
+    expect(screen.getByRole('link', { name: '10 Instance Connect Endpoints' })).toBeVisible();
     expect(screen.getByRole('link', { name: '5 Network ACLs' })).toHaveAttribute(
       'href',
       '/vpc/network-acls',

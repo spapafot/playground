@@ -45,6 +45,10 @@ describe('RouteTableDetailPage', () => {
       '/ec2/network-interfaces/eni-0a',
     );
     expect(within(routes).getByText('pl-63a5400a')).toBeInTheDocument();
+    expect(within(routes).getByRole('link', { name: 'vpce-0s3' })).toHaveAttribute(
+      'href',
+      '/vpc/endpoints/vpce-0s3',
+    );
     expect(screen.getByRole('heading', { name: /Routes/ })).toHaveTextContent('(4)');
   });
 

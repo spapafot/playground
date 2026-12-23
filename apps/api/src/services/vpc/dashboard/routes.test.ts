@@ -1,5 +1,6 @@
 import {
   DescribeAddressesCommand,
+  DescribeInstanceConnectEndpointsCommand,
   DescribeInstancesCommand,
   DescribeInternetGatewaysCommand,
   DescribeNatGatewaysCommand,
@@ -7,6 +8,7 @@ import {
   DescribeRouteTablesCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
+  DescribeVpcEndpointsCommand,
   DescribeVpcsCommand,
   EC2Client,
 } from '@aws-sdk/client-ec2';
@@ -39,6 +41,15 @@ describe('GET /api/vpc/dashboard', () => {
         { NatGatewayId: 'nat-2', State: 'deleted' },
       ],
     });
+    ec2Mock.on(DescribeVpcEndpointsCommand).resolves({
+      VpcEndpoints: [{ VpcEndpointId: 'vpce-1' }, { VpcEndpointId: 'vpce-2' }],
+    });
+    ec2Mock.on(DescribeInstanceConnectEndpointsCommand).resolves({
+      InstanceConnectEndpoints: [
+        { InstanceConnectEndpointId: 'eice-1', State: 'create-complete' },
+        { InstanceConnectEndpointId: 'eice-2', State: 'delete-complete' },
+      ],
+    });
     ec2Mock.on(DescribeNetworkAclsCommand).resolves({ NetworkAcls: [{ NetworkAclId: 'acl-1' }] });
     ec2Mock
       .on(DescribeSecurityGroupsCommand)
@@ -61,6 +72,8 @@ describe('GET /api/vpc/dashboard', () => {
           internetGateways: 1,
           elasticIps: 0,
           natGateways: 1,
+          endpoints: 2,
+          instanceConnectEndpoints: 1,
           networkAcls: 1,
           securityGroups: 2,
           runningInstances: 2,

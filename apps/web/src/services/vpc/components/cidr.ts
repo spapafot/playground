@@ -184,3 +184,15 @@ export function isAssignableAddress(addressText: string, subnetCidr: string): bo
   const offset = address - alignCidr(subnet).address;
   return offset >= RESERVED_AT_START && offset < blockSize(subnet.prefix) - RESERVED_AT_END;
 }
+
+/** The message for an address that a resource cannot take in its subnet. */
+export function validatePrivateAddress(
+  address: string,
+  subnetCidr: string | null,
+): string | undefined {
+  if (parseIpv4Address(address) === null) return 'Enter an IPv4 address such as 10.0.0.10.';
+  if (subnetCidr && !isAssignableAddress(address, subnetCidr)) {
+    return `Enter a free IPv4 address in the subnet's range ${subnetCidr}. AWS reserves the first four addresses and the last one.`;
+  }
+  return undefined;
+}

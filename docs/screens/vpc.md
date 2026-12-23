@@ -1,6 +1,6 @@
 # Amazon VPC screen specs
 
-Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs.
+Amazon Virtual Private Cloud (Wave 4). Labels are verbatim from the real console unless marked "(convention)". VPC calls are EC2 API calls: the API module `vpc` builds its own EC2 client, and the web service `vpc` sits next to EC2. Security groups, Elastic IPs and network interfaces stay in the EC2 service; the VPC side nav links to the EC2 pages. `docs/service-coverage/vpc.md` records what is built. `vpc-gateways.md` specifies NAT gateways and the other gateways, `vpc-security.md` network ACLs, `vpc-endpoints.md` endpoints.
 
 ## Captures
 
@@ -61,43 +61,50 @@ All 11 are saved console pages of 2026-11-14:
 
 Static segments are registered before the ID parameters.
 
-| Route                                                      | Page                                                                                                 |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `/vpc/home`                                                | VPC dashboard (the service's home)                                                                   |
-| `/vpc/vpcs`                                                | Your VPCs                                                                                            |
-| `/vpc/vpcs/create`                                         | Create VPC; `?mode=more` opens "VPC and more"                                                        |
-| `/vpc/vpcs/create/workflow`                                | Create VPC workflow (result of VPC and more)                                                         |
-| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `cidrs`, `tags`                                          |
-| `/vpc/vpcs/:vpcId/edit-settings`                           | Edit VPC settings                                                                                    |
-| `/vpc/vpcs/:vpcId/edit-cidrs`                              | Edit CIDRs                                                                                           |
-| `/vpc/vpcs/:vpcId/attach-internet-gateway`                 | Attach internet gateway                                                                              |
-| `/vpc/subnets`                                             | Subnets                                                                                              |
-| `/vpc/subnets/create`                                      | Create subnet; `?vpcId=` preselects the VPC                                                          |
-| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=route-table` (default), `network-acl`, `cidr-reservations`, `tags`             |
-| `/vpc/subnets/:subnetId/edit-settings`                     | Edit subnet settings                                                                                 |
-| `/vpc/subnets/:subnetId/edit-ipv6-cidrs`                   | Edit IPv6 CIDRs                                                                                      |
-| `/vpc/subnets/:subnetId/edit-cidr-reservations`            | Edit CIDR reservations                                                                               |
-| `/vpc/subnets/:subnetId/edit-route-table-association`      | Edit route table association                                                                         |
-| `/vpc/subnets/:subnetId/edit-network-acl-association`      | Edit network ACL association                                                                         |
-| `/vpc/route-tables`                                        | Route tables                                                                                         |
-| `/vpc/route-tables/create`                                 | Create route table; `?vpcId=`                                                                        |
-| `/vpc/route-tables/:routeTableId`                          | Route table details; `?tab=routes` (default), `subnet-associations`, `tags`                          |
-| `/vpc/route-tables/:routeTableId/edit-routes`              | Edit routes                                                                                          |
-| `/vpc/route-tables/:routeTableId/edit-subnet-associations` | Edit subnet associations                                                                             |
-| `/vpc/internet-gateways`                                   | Internet gateways                                                                                    |
-| `/vpc/internet-gateways/create`                            | Create internet gateway                                                                              |
-| `/vpc/internet-gateways/:internetGatewayId`                | Internet gateway details; `?tab=tags`                                                                |
-| `/vpc/internet-gateways/:internetGatewayId/attach`         | Attach to VPC                                                                                        |
-| `/vpc/nat-gateways`                                        | NAT gateways (`vpc-gateways.md`)                                                                     |
-| `/vpc/nat-gateways/create`                                 | Create NAT gateway                                                                                   |
-| `/vpc/nat-gateways/:natGatewayId`                          | NAT gateway details; `?tab=secondary-addresses` (default), `monitoring`, `tags`                      |
-| `/vpc/nat-gateways/:natGatewayId/edit-secondary-addresses` | Edit secondary IP address associations                                                               |
-| `/vpc/network-acls`                                        | Network ACLs (`vpc-security.md`)                                                                     |
-| `/vpc/network-acls/create`                                 | Create network ACL; `?vpcId=`                                                                        |
-| `/vpc/network-acls/:networkAclId`                          | Network ACL details; `?tab=inbound-rules` (default), `outbound-rules`, `subnet-associations`, `tags` |
-| `/vpc/network-acls/:networkAclId/edit-inbound-rules`       | Edit inbound rules                                                                                   |
-| `/vpc/network-acls/:networkAclId/edit-outbound-rules`      | Edit outbound rules                                                                                  |
-| `/vpc/network-acls/:networkAclId/edit-subnet-associations` | Edit subnet associations                                                                             |
+| Route                                                      | Page                                                                                                         |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `/vpc/home`                                                | VPC dashboard (the service's home)                                                                           |
+| `/vpc/vpcs`                                                | Your VPCs                                                                                                    |
+| `/vpc/vpcs/create`                                         | Create VPC; `?mode=more` opens "VPC and more"                                                                |
+| `/vpc/vpcs/create/workflow`                                | Create VPC workflow (result of VPC and more)                                                                 |
+| `/vpc/vpcs/:vpcId`                                         | VPC details; `?tab=resource-map` (default), `cidrs`, `tags`                                                  |
+| `/vpc/vpcs/:vpcId/edit-settings`                           | Edit VPC settings                                                                                            |
+| `/vpc/vpcs/:vpcId/edit-cidrs`                              | Edit CIDRs                                                                                                   |
+| `/vpc/vpcs/:vpcId/attach-internet-gateway`                 | Attach internet gateway                                                                                      |
+| `/vpc/subnets`                                             | Subnets                                                                                                      |
+| `/vpc/subnets/create`                                      | Create subnet; `?vpcId=` preselects the VPC                                                                  |
+| `/vpc/subnets/:subnetId`                                   | Subnet details; `?tab=route-table` (default), `network-acl`, `cidr-reservations`, `tags`                     |
+| `/vpc/subnets/:subnetId/edit-settings`                     | Edit subnet settings                                                                                         |
+| `/vpc/subnets/:subnetId/edit-ipv6-cidrs`                   | Edit IPv6 CIDRs                                                                                              |
+| `/vpc/subnets/:subnetId/edit-cidr-reservations`            | Edit CIDR reservations                                                                                       |
+| `/vpc/subnets/:subnetId/edit-route-table-association`      | Edit route table association                                                                                 |
+| `/vpc/subnets/:subnetId/edit-network-acl-association`      | Edit network ACL association                                                                                 |
+| `/vpc/route-tables`                                        | Route tables                                                                                                 |
+| `/vpc/route-tables/create`                                 | Create route table; `?vpcId=`                                                                                |
+| `/vpc/route-tables/:routeTableId`                          | Route table details; `?tab=routes` (default), `subnet-associations`, `tags`                                  |
+| `/vpc/route-tables/:routeTableId/edit-routes`              | Edit routes                                                                                                  |
+| `/vpc/route-tables/:routeTableId/edit-subnet-associations` | Edit subnet associations                                                                                     |
+| `/vpc/internet-gateways`                                   | Internet gateways                                                                                            |
+| `/vpc/internet-gateways/create`                            | Create internet gateway                                                                                      |
+| `/vpc/internet-gateways/:internetGatewayId`                | Internet gateway details; `?tab=tags`                                                                        |
+| `/vpc/internet-gateways/:internetGatewayId/attach`         | Attach to VPC                                                                                                |
+| `/vpc/nat-gateways`                                        | NAT gateways (`vpc-gateways.md`)                                                                             |
+| `/vpc/nat-gateways/create`                                 | Create NAT gateway                                                                                           |
+| `/vpc/nat-gateways/:natGatewayId`                          | NAT gateway details; `?tab=secondary-addresses` (default), `monitoring`, `tags`                              |
+| `/vpc/nat-gateways/:natGatewayId/edit-secondary-addresses` | Edit secondary IP address associations                                                                       |
+| `/vpc/network-acls`                                        | Network ACLs (`vpc-security.md`)                                                                             |
+| `/vpc/network-acls/create`                                 | Create network ACL; `?vpcId=`                                                                                |
+| `/vpc/network-acls/:networkAclId`                          | Network ACL details; `?tab=inbound-rules` (default), `outbound-rules`, `subnet-associations`, `tags`         |
+| `/vpc/network-acls/:networkAclId/edit-inbound-rules`       | Edit inbound rules                                                                                           |
+| `/vpc/network-acls/:networkAclId/edit-outbound-rules`      | Edit outbound rules                                                                                          |
+| `/vpc/network-acls/:networkAclId/edit-subnet-associations` | Edit subnet associations                                                                                     |
+| `/vpc/endpoints`                                           | Endpoints (`vpc-endpoints.md`)                                                                               |
+| `/vpc/endpoints/create`                                    | Create endpoint                                                                                              |
+| `/vpc/endpoints/:endpointId`                               | Endpoint details; `?tab=` `route-tables` or `subnets` (default by type), `security-groups`, `policy`, `tags` |
+| `/vpc/endpoints/:endpointId/manage-route-tables`           | Manage route tables                                                                                          |
+| `/vpc/endpoints/:endpointId/manage-subnets`                | Manage subnets                                                                                               |
+| `/vpc/endpoints/:endpointId/manage-security-groups`        | Manage security groups                                                                                       |
+| `/vpc/endpoints/:endpointId/manage-policy`                 | Manage policy                                                                                                |
 
 ## VPC dashboard (01)
 
@@ -327,7 +334,7 @@ Fields in captured order:
 - **Container "Details"** + Info, captured: Route table ID (copy), VPC | Main (copy), Owner ID (copy) | Explicit subnet associations | Edge associations. Playground leaves out Edge associations.
 - **Tabs:** captured "Routes" | "Subnet associations" | "Edge associations" | "Route propagation" | "Tags" | "Related resources". Playground: "Routes", "Subnet associations", "Tags".
 - **Routes tab** (captured): H2 "Routes (`<n>`)" with the select "IP version" ("Both" | "IPv4" | "IPv6", options by convention) and the button "Edit routes" in the header actions, the text filter "Filter routes" below (with "`<n>` matches" while filtering; the count in the title follows the IP version), pagination and Preferences, no selection column. Columns: Destination | Target | Status | Propagated | Route Origin. Values: Status "Active" / "Blackhole"; Propagated "No"; Route Origin "Create Route Table" / "Create Route". The target is the gateway, NAT gateway, interface or instance ID ("local" for the local route), linked where Playground has the page; a prefix list destination shows its ID.
-  - As built: Details has 3 columns, explicit associations as subnet links; Main has a copy button, as captured. Status "Active" with a success icon, "Blackhole" with an error icon; prefix list routes show under every IP version. Internet gateway targets link to their VPC page, interfaces and instances to the EC2 pages; NAT gateway and endpoint targets are text.
+  - As built: Details has 3 columns, explicit associations as subnet links; Main has a copy button, as captured. Status "Active" with a success icon, "Blackhole" with an error icon; prefix list routes show under every IP version. Internet gateway, NAT gateway and gateway endpoint targets link to their VPC pages, interfaces and instances to the EC2 pages; other targets are text.
 - **Subnet associations tab** (built without a capture): table "Explicit subnet associations (`<n>`)" with "Edit subnet associations", columns Name | Subnet ID | IPv4 CIDR, empty "No subnet associations" / "You do not have any subnet associations."; then "Subnets without explicit associations (`<n>`)", "The following subnets have not been explicitly associated with any route tables and are therefore associated with the main route table:", same columns, empty "No subnets" / "Every subnet of this VPC has an explicit association.", shown on the main route table only.
 - **Tags tab** (built without a capture): `TagsTable` with "Manage tags".
 

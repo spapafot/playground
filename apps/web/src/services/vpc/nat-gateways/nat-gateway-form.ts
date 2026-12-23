@@ -1,4 +1,4 @@
-import { isAssignableAddress, parseIpv4Address } from '../components/cidr';
+import { validatePrivateAddress } from '../components/cidr';
 import type { NatConnectivityType } from './nat-gateways-api';
 
 export interface NatGatewayDraft {
@@ -23,18 +23,6 @@ export const EMPTY_NAT_GATEWAY_DRAFT: NatGatewayDraft = {
   secondaryAllocationId: null,
   privateIpAddress: '',
 };
-
-/** The message for an address a private gateway cannot take in its subnet. */
-export function validatePrivateAddress(
-  address: string,
-  subnetCidr: string | null,
-): string | undefined {
-  if (parseIpv4Address(address) === null) return 'Enter an IPv4 address such as 10.0.0.10.';
-  if (subnetCidr && !isAssignableAddress(address, subnetCidr)) {
-    return `Enter a free IPv4 address in the subnet's range ${subnetCidr}. AWS reserves the first four addresses and the last one.`;
-  }
-  return undefined;
-}
 
 export function validateNatGateway(
   draft: NatGatewayDraft,
