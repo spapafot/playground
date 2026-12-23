@@ -140,6 +140,33 @@ describe('Flow logs tab', () => {
 });
 
 describe('Create flow log', () => {
+  it('should drop a flow log that was deleted elsewhere after its delete failed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isGone = false;
+    mockApi({
+      ...MOCKS,
+      [VPC_FLOW_LOGS_API]: () => ({ body: { flowLogs: isGone ? [] : [flowLog()] } }),
+      [`DELETE ${FLOW_LOGS_API}/${FLOW_LOG_ID}`]: () => {
+        isGone = true;
+        return { status: 404, body: errorBody('InvalidFlowLogId.NotFound', 'It is not there.') };
+      },
+    });
+    renderApp(`/vpc/vpcs/${VPC_ID}?tab=flow-logs`);
+    await user.click(await screen.findByRole('radio', { name: `Select ${FLOW_LOG_ID}` }));
+    await user.click(screen.getByRole('button', { name: 'Flow log actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete flow log' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText('No flow logs')).toBeInTheDocument();
+    expect(screen.getByText('It is not there.')).toBeInTheDocument();
+  });
+
   it('should ask for a log group before it sends anything', async () => {
     // Arrange
     const user = userEvent.setup();

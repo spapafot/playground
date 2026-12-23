@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   FILTER_ID,
   FILTERS_API,
@@ -145,6 +151,41 @@ describe('Traffic mirror filter rules', () => {
         rule: { ...ALL_TRAFFIC, protocol: 17, sourcePortRange: { from: 1024, to: 2048 } },
       },
     ]);
+  });
+
+  it('should keep the dialog and its input open with the error when the rule is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isRefused = true;
+    const fetchMock = mockApi({
+      [FILTER_API]: { body: { trafficMirrorFilter: withRule } },
+      [`POST ${FILTER_API}/rules`]: () =>
+        isRefused
+          ? { status: 409, body: errorBody('RuleAlreadyExists', 'Another rule has this number.') }
+          : { status: 201, body: { rule: HTTPS } },
+    });
+    renderApp(`${DETAILS_PATH}?tab=outbound-rules`);
+    const [addButton] = await screen.findAllByRole('button', { name: 'Add outbound rule' });
+    if (addButton) await user.click(addButton);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add outbound rule' }));
+    await user.type(dialog.getByRole('textbox', { name: /^Description/ }), 'Web traffic');
+    const loads = () => getRequestBodies(fetchMock, 'GET', FILTER_API).length;
+    const loadsBefore = loads();
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Add outbound rule' }));
+
+    // Assert
+    expect(await dialog.findByText('Another rule has this number.')).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: /^Description/ })).toHaveValue('Web traffic');
+    await waitFor(() => expect(loads()).toBeGreaterThan(loadsBefore));
+
+    // The next try sends the same input and closes the dialog
+    isRefused = false;
+    await user.click(dialog.getByRole('button', { name: 'Add outbound rule' }));
+    expect(await screen.findByText('Rule 100 was added.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Another rule has this number.')).not.toBeInTheDocument();
   });
 
   it('should show a rule and change it to all protocols', async () => {

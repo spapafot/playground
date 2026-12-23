@@ -1,11 +1,12 @@
 import type { UseMutationResult } from '@tanstack/react-query';
+import Alert, { type AlertProps } from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { type ApiError, isUnsupported } from '../../../api/client';
 import { UNCHANGED, type Unchanged } from './changed-values';
 import { useFormFlash } from './use-form-flash';
 
@@ -27,7 +28,33 @@ interface ActionDialogProps<Input> {
   children: ReactNode | ((showErrors: boolean) => ReactNode);
 }
 
-/** A dialog that runs one action on a resource, without a typed confirmation. */
+interface FailureAlertProps {
+  header: string;
+  error: ApiError;
+}
+
+/** What went wrong, focused so that it is seen and read out. */
+function FailureAlert({ header, error }: FailureAlertProps) {
+  const alertRef = useRef<AlertProps.Ref>(null);
+  useEffect(() => alertRef.current?.focus(), [error]);
+  const unsupported = isUnsupported(error);
+  return (
+    <Box margin={{ top: 'l' }}>
+      <Alert
+        ref={alertRef}
+        type={unsupported ? 'info' : 'error'}
+        header={unsupported ? 'Not supported by the emulator' : header}
+      >
+        {error.message}
+      </Alert>
+    </Box>
+  );
+}
+
+/**
+ * A dialog that runs one action on a resource, without a typed confirmation. It closes after a
+ * success. After a failure it stays open with its input and shows the error.
+ */
 export function ActionDialog<Input>({
   title,
   confirmLabel,
@@ -41,6 +68,7 @@ export function ActionDialog<Input>({
 }: ActionDialogProps<Input>) {
   const flash = useFormFlash(`vpc-dialog-${title}`);
   const [hasConfirmed, setHasConfirmed] = useState(false);
+  const [failure, setFailure] = useState<ApiError | null>(null);
 
   function confirm(): void {
     setHasConfirmed(true);
@@ -50,13 +78,14 @@ export function ActionDialog<Input>({
       onDismiss();
       return;
     }
+    setFailure(null);
     action.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(successText);
         onDone?.();
+        onDismiss();
       },
-      onError: (error) => flash.reportFailure(error, failureHeader),
-      onSettled: onDismiss,
+      onError: setFailure,
     });
   }
 
@@ -80,6 +109,7 @@ export function ActionDialog<Input>({
       }
     >
       {typeof children === 'function' ? children(hasConfirmed) : children}
+      {failure && <FailureAlert header={failureHeader} error={failure} />}
     </Modal>
   );
 }

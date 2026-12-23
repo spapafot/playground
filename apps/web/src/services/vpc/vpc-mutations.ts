@@ -43,5 +43,7 @@ export function useVpcDeletion(
         ...(ec2.length > 0 ? [invalidateEc2Areas(queryClient, ec2)] : []),
       ]);
     },
+    // The resource can be gone or in use since the list was loaded
+    onError: () => invalidateVpcAreas(queryClient, [area, ...vpc]),
   });
 }
