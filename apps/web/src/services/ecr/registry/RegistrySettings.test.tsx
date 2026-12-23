@@ -23,6 +23,10 @@ const policy = JSON.stringify({
     },
   ],
 });
+const otherPolicy = JSON.stringify({
+  Version: '2012-10-17',
+  Statement: [{ Sid: 'Theirs', Effect: 'Deny', Principal: '*', Action: 'ecr:*', Resource: '*' }],
+});
 const irelandRule: ReplicationRule = {
   destinations: [{ region: 'eu-west-1', registryId: REGISTRY_ID }],
   prefixFilters: ['prod'],
@@ -71,19 +75,21 @@ function mockSettings(settings: Settings = {}, extra: Routes = {}) {
   });
 }
 
-/** A setting that is changed elsewhere after the page loaded it, so the first save is refused. */
+/** A setting that is changed elsewhere after the page loaded it, so the first save or delete is refused. */
 function changedElsewhere(url: string, before: object, after: object): Routes {
   let hasChanged = false;
+  const answerChange = () => {
+    if (hasChanged) return { status: 204 };
+    hasChanged = true;
+    return {
+      status: 409,
+      body: errorBody('ChangedSinceLoadedException', 'It changed since you opened this page.'),
+    };
+  };
   return {
     [url]: () => ({ body: hasChanged ? after : before }),
-    [`PUT ${url}`]: () => {
-      if (hasChanged) return { status: 204 };
-      hasChanged = true;
-      return {
-        status: 409,
-        body: errorBody('ChangedSinceLoadedException', 'It changed since you opened this page.'),
-      };
-    },
+    [`PUT ${url}`]: answerChange,
+    [`DELETE ${url}`]: answerChange,
   };
 }
 
@@ -132,7 +138,7 @@ describe('Features & Settings', () => {
 
       // Assert
       expect(await screen.findByText('Policy of this registry was deleted.')).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toHaveLength(1);
+      expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toEqual([{ loaded: policy }]);
     });
 
     it('should refuse text that is no JSON and save a policy', async () => {
@@ -156,7 +162,70 @@ describe('Features & Settings', () => {
       expect(
         await screen.findByText('Successfully updated the registry policy.'),
       ).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([{ policy }]);
+      expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([{ policy, loaded: null }]);
+    });
+
+    it.each([
+      ['edited', otherPolicy, /Saving again replaces the policy that is stored now/, 1],
+      ['deleted', null, /The policy was deleted. Saving again stores yours/, 0],
+    ])(
+      'should keep the typed policy when it was %s elsewhere, and save it over the new state',
+      async (_change, newPolicy, nextSave, shownPolicies) => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = mockSettings(
+          {},
+          changedElsewhere(POLICY_URL, { policy }, { policy: newPolicy }),
+        );
+        renderApp(`${FEATURES_PATH}/permissions`);
+        await screen.findByRole('table', { name: 'Policy statements' });
+        await user.click(screen.getByRole('button', { name: 'Edit policy JSON' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit policy JSON' });
+        const typed = JSON.stringify({ Statement: [{ Sid: 'Typed' }] });
+        fireEvent.change(within(dialog).getByLabelText('Registry policy'), {
+          target: { value: typed },
+        });
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await within(dialog).findByText('The registry policy changed since you opened this page');
+        expect(within(dialog).getByText(nextSave)).toBeInTheDocument();
+        expect(within(dialog).getByLabelText('Registry policy')).toHaveValue(typed);
+        expect(within(dialog).queryAllByText(/Theirs/)).toHaveLength(shownPolicies);
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await screen.findByText('Successfully updated the registry policy.');
+        expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([
+          { policy: typed, loaded: policy },
+          { policy: typed, loaded: newPolicy },
+        ]);
+      },
+    );
+
+    it('should delete nothing when the policy changed elsewhere, and show the new one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockSettings(
+        {},
+        changedElsewhere(POLICY_URL, { policy }, { policy: otherPolicy }),
+      );
+      renderApp(`${FEATURES_PATH}/permissions`);
+      await screen.findByRole('table', { name: 'Policy statements' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete policy' }));
+      await user.type(screen.getByPlaceholderText('delete'), 'delete');
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Failed to delete policy')).toBeInTheDocument();
+      expect(await screen.findByText('Theirs')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toEqual([{ loaded: policy }]);
     });
   });
 

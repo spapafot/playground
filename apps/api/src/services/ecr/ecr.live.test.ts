@@ -221,11 +221,21 @@ describeLive('ECR against the emulator', () => {
     const before = await (await app.request(repositoryPath(name, '/policy'))).json();
     const put = await sendJson(repositoryPath(name, '/policy'), 'PUT', {
       policy: JSON.stringify(policy),
+      loaded: null,
     });
     const after = (await (await app.request(repositoryPath(name, '/policy'))).json()) as {
       policy: string;
     };
-    const removed = await app.request(repositoryPath(name, '/policy'), { method: 'DELETE' });
+    const refusedSave = await sendJson(repositoryPath(name, '/policy'), 'PUT', {
+      policy: '{}',
+      loaded: null,
+    });
+    const refusedDelete = await sendJson(repositoryPath(name, '/policy'), 'DELETE', {
+      loaded: null,
+    });
+    const removed = await sendJson(repositoryPath(name, '/policy'), 'DELETE', {
+      loaded: after.policy,
+    });
 
     // Assert
     expect(before).toEqual({ policy: null });
@@ -234,6 +244,7 @@ describeLive('ECR against the emulator', () => {
     expect(JSON.parse(after.policy)).toMatchObject({
       Statement: [{ Sid: 'AllowPull', Effect: 'Allow', Action: 'ecr:BatchGetImage' }],
     });
+    expect([refusedSave.status, refusedDelete.status]).toEqual([409, 409]);
     expect(removed.status).toBe(204);
   });
 

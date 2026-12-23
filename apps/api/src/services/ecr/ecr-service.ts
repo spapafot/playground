@@ -27,6 +27,7 @@ import { diffTags } from '../shared/tags.js';
 
 export type { MetricWindow } from '../shared/metric-data.js';
 import { withPlainErrors } from './error-cause.js';
+import { requireLoadedPolicy } from './loaded-state.js';
 import { importImageArchive, type ImportedImage } from './image-import.js';
 
 const ECR_NAMESPACE = 'AWS/ECR';
@@ -364,13 +365,26 @@ export function createEcrService(options: EcrServiceOptions) {
     }
   }
 
-  async function setPolicy(repositoryName: string, policyText: string): Promise<void> {
+  async function requireUnchangedPolicy(
+    repositoryName: string,
+    loadedPolicy: string | null,
+  ): Promise<void> {
+    requireLoadedPolicy('The repository policy', loadedPolicy, await getPolicy(repositoryName));
+  }
+
+  async function setPolicy(
+    repositoryName: string,
+    policyText: string,
+    loadedPolicy: string | null,
+  ): Promise<void> {
+    await requireUnchangedPolicy(repositoryName, loadedPolicy);
     await withPlainErrors(
       getClient().send(new SetRepositoryPolicyCommand({ repositoryName, policyText })),
     );
   }
 
-  async function deletePolicy(repositoryName: string): Promise<void> {
+  async function deletePolicy(repositoryName: string, loadedPolicy: string | null): Promise<void> {
+    await requireUnchangedPolicy(repositoryName, loadedPolicy);
     await getClient().send(new DeleteRepositoryPolicyCommand({ repositoryName }));
   }
 

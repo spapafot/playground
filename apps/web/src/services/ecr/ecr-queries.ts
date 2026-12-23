@@ -22,6 +22,7 @@ import type {
   ImageSummary,
   RegistryInfo,
   RepositorySummary,
+  SavePolicyInput,
   UpdateRepositoryInput,
 } from './ecr-types';
 
@@ -168,23 +169,12 @@ export function useDeleteImages(
   });
 }
 
-export function useSetPolicy(name: string): UseMutationResult<void, ApiError, string> {
+export function useSavePolicy(name: string): UseMutationResult<void, ApiError, SavePolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string>({
-    mutationFn: (policy) => ecrApi.setPolicy(name, policy),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ecrQueryKeys.policy(name) });
-    },
-  });
-}
-
-export function useDeletePolicy(name: string): UseMutationResult<void, ApiError, void> {
-  const queryClient = useQueryClient();
-  return useMutation<void, ApiError, void>({
-    mutationFn: () => ecrApi.deletePolicy(name),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ecrQueryKeys.policy(name) });
-    },
+  return useMutation<void, ApiError, SavePolicyInput>({
+    mutationFn: (input) => ecrApi.savePolicy(name, input),
+    // Also after a refusal: the page then shows the new policy
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ecrQueryKeys.policy(name) }),
   });
 }
 

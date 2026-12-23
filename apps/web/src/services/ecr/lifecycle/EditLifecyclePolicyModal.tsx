@@ -1,8 +1,5 @@
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
-
-import { JsonBlock } from '../../../components/JsonBlock';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
+import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
 import { indentJson } from '../ecr-format';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
@@ -72,16 +69,7 @@ export function EditLifecyclePolicyModal({
       onSave={save}
       onDismiss={onDismiss}
       notice={
-        hasChanged && (
-          <ChangedElsewhereAlert setting="The lifecycle policy">
-            Saving again replaces the policy that is stored now.
-            {loaded && (
-              <ExpandableSection headerText="Stored policy">
-                <JsonBlock text={indentJson(loaded)} label="Stored lifecycle policy" />
-              </ExpandableSection>
-            )}
-          </ChangedElsewhereAlert>
-        )
+        hasChanged && <ChangedPolicyAlert policyName="lifecycle policy" storedPolicy={loaded} />
       }
     />
   );

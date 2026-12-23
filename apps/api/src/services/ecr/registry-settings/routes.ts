@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { policyTextSchema } from '../policy-text.js';
+import { loadedPolicySchema, policyTextSchema } from '../policy-text.js';
 import type { RegistrySettingsService } from './registry-settings-service.js';
 
 const MAX_REGISTRY_POLICY_LENGTH = 10240;
@@ -13,7 +13,11 @@ const MAX_PREFIX_FILTERS = 100;
 const SCAN_FILTER_PATTERN = /^(?:[a-z0-9*]+(?:[._-][a-z0-9*]+)*\/)*[a-z0-9*]+(?:[._-][a-z0-9*]+)*$/;
 const PREFIX_PATTERN = /^(?:[a-z0-9]+(?:[._-][a-z0-9]*)*\/)*[a-z0-9]*(?:[._-][a-z0-9]*)*$/;
 
-const policySchema = z.object({ policy: policyTextSchema(MAX_REGISTRY_POLICY_LENGTH) });
+const policySchema = z.object({
+  policy: policyTextSchema(MAX_REGISTRY_POLICY_LENGTH),
+  loaded: loadedPolicySchema,
+});
+const policyDeletionSchema = z.object({ loaded: loadedPolicySchema });
 
 const scanFiltersSchema = z
   .array(
@@ -92,11 +96,12 @@ export function createRegistrySettingsRoutes(service: RegistrySettingsService) {
       context.json({ policy: await service.getRegistryPolicy() }),
     )
     .put('/registry/policy', validate('json', policySchema), async (context) => {
-      await service.setRegistryPolicy(context.req.valid('json').policy);
+      const { policy, loaded } = context.req.valid('json');
+      await service.setRegistryPolicy(policy, loaded);
       return context.body(null, 204);
     })
-    .delete('/registry/policy', async (context) => {
-      await service.deleteRegistryPolicy();
+    .delete('/registry/policy', validate('json', policyDeletionSchema), async (context) => {
+      await service.deleteRegistryPolicy(context.req.valid('json').loaded);
       return context.body(null, 204);
     })
     .get('/registry/scanning', async (context) =>

@@ -13,13 +13,16 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
 import { indentJson } from '../ecr-format';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
+import { useLoadedState } from '../use-loaded-state';
 import { policyStatementsOf, type PolicyStatement } from './policy-statements';
-import { useRegistryPolicy, useSaveRegistryPolicy } from './registry-queries';
+import { registryKeys, useRegistryPolicy, useSaveRegistryPolicy } from './registry-queries';
 
-type OpenModal = 'edit' | 'delete' | null;
+// A delete holds the policy it was opened with, so that it is refused when another one is stored
+type OpenModal = { kind: 'edit' } | { kind: 'delete'; policy: string } | null;
 
 /** A policy to start from when the registry has none: another account may replicate to it. */
 const STARTER_POLICY = JSON.stringify(
@@ -95,14 +98,18 @@ function EditRegistryPolicyModal({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const savePolicy = useSaveRegistryPolicy();
+  const { state: loaded, hasChanged, reloadAfter } = useLoadedState(registryKeys.policy, policy);
 
   function save(text: string): void {
-    savePolicy.mutate(text, {
+    const input = { policy: text, loaded };
+    savePolicy.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Successfully updated the registry policy.' });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save registry policy'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save registry policy');
+      },
     });
   }
 
@@ -115,6 +122,9 @@ function EditRegistryPolicyModal({
       validate={policyTextError}
       onSave={save}
       onDismiss={onDismiss}
+      notice={
+        hasChanged && <ChangedPolicyAlert policyName="registry policy" storedPolicy={loaded} />
+      }
     />
   );
 }
@@ -143,7 +153,9 @@ export function RegistryPermissionsPage() {
           <EmptyState
             title="No registry policy"
             description="Only this account can use the registry."
-            action={<Button onClick={() => setOpenModal('edit')}>Edit policy JSON</Button>}
+            action={
+              <Button onClick={() => setOpenModal({ kind: 'edit' })}>Edit policy JSON</Button>
+            }
           />
         </Container>
       );
@@ -166,10 +178,16 @@ export function RegistryPermissionsPage() {
           description="A registry policy lets other accounts replicate images to this registry or use its pull through cache."
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!policy} onClick={() => setOpenModal('delete')}>
+              <Button
+                disabled={!policy}
+                onClick={() => policy && setOpenModal({ kind: 'delete', policy })}
+              >
                 Delete policy
               </Button>
-              <Button disabled={policy === undefined} onClick={() => setOpenModal('edit')}>
+              <Button
+                disabled={policy === undefined}
+                onClick={() => setOpenModal({ kind: 'edit' })}
+              >
                 Edit policy JSON
               </Button>
             </SpaceBetween>
@@ -180,15 +198,15 @@ export function RegistryPermissionsPage() {
       }
     >
       {renderPolicy()}
-      {openModal === 'edit' && (
+      {openModal?.kind === 'edit' && (
         <EditRegistryPolicyModal policy={policy ?? null} onDismiss={closeModal} />
       )}
-      {openModal === 'delete' && (
+      {openModal?.kind === 'delete' && (
         <DeleteResourceModal
           resourceType="policy"
           name="of this registry"
           deletion={deletePolicy}
-          variables={null}
+          variables={{ policy: null, loaded: openModal.policy }}
           onDismiss={closeModal}
         >
           Other accounts lose the access it gives them.

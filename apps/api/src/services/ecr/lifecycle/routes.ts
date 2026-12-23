@@ -1,14 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { policyTextSchema } from '../policy-text.js';
+import { loadedPolicySchema, policyTextSchema } from '../policy-text.js';
 import type { LifecycleService } from './lifecycle-service.js';
 
 const MAX_LIFECYCLE_POLICY_LENGTH = 30720;
 
 const policySchema = policyTextSchema(MAX_LIFECYCLE_POLICY_LENGTH);
-/** What the page loaded, null for no policy: a change needs it to be the current policy. */
-const loadedPolicySchema = policySchema.nullable();
 const saveSchema = z.object({ policy: policySchema, loaded: loadedPolicySchema });
 const deletionSchema = z.object({ loaded: loadedPolicySchema });
 

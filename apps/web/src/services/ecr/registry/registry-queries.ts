@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { repositoryApiPath } from '../ecr-api';
 import { ecrQueryKeys } from '../ecr-queries';
+import type { SavePolicyInput } from '../ecr-types';
 
 const POLICY_API_PATH = '/ecr/registry/policy';
 const SCANNING_API_PATH = '/ecr/registry/scanning';
@@ -73,14 +74,15 @@ export function useRegistryPolicy(): UseQueryResult<string | null, ApiError> {
 }
 
 /** Stores the policy text, or deletes the policy for null. */
-export function useSaveRegistryPolicy(): UseMutationResult<void, ApiError, string | null> {
+export function useSaveRegistryPolicy(): UseMutationResult<void, ApiError, SavePolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string | null>({
-    mutationFn: (policy) =>
+  return useMutation<void, ApiError, SavePolicyInput>({
+    mutationFn: ({ policy, loaded }) =>
       policy === null
-        ? request<void>(POLICY_API_PATH, { method: 'DELETE' })
-        : request<void>(POLICY_API_PATH, { method: 'PUT', body: { policy } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: registryKeys.policy }),
+        ? request<void>(POLICY_API_PATH, { method: 'DELETE', body: { loaded } })
+        : request<void>(POLICY_API_PATH, { method: 'PUT', body: { policy, loaded } }),
+    // Also after a refusal: the page then shows the new policy
+    onSettled: () => queryClient.invalidateQueries({ queryKey: registryKeys.policy }),
   });
 }
 

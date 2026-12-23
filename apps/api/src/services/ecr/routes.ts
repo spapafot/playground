@@ -4,7 +4,7 @@ import { validate } from '../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import { spoolToTemporaryFile } from '../shared/temporary-file.js';
 import type { EcrService } from './ecr-service.js';
-import { policyTextSchema } from './policy-text.js';
+import { loadedPolicySchema, policyTextSchema } from './policy-text.js';
 import {
   MAX_KMS_KEY_LENGTH,
   MAX_REPOSITORY_POLICY_LENGTH,
@@ -57,7 +57,11 @@ const importQuerySchema = z.object({
   tag: z.string().regex(IMAGE_TAG_PATTERN, 'Not a valid image tag').optional(),
 });
 
-const policySchema = z.object({ policy: policyTextSchema(MAX_REPOSITORY_POLICY_LENGTH) });
+const policySchema = z.object({
+  policy: policyTextSchema(MAX_REPOSITORY_POLICY_LENGTH),
+  loaded: loadedPolicySchema,
+});
+const policyDeletionSchema = z.object({ loaded: loadedPolicySchema });
 
 const tagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
 
@@ -148,13 +152,18 @@ export function createEcrRoutes(service: EcrService) {
       context.json({ policy: await service.getPolicy(context.req.param('name')) }),
     )
     .put('/repositories/:name/policy', validate('json', policySchema), async (context) => {
-      await service.setPolicy(context.req.param('name'), context.req.valid('json').policy);
+      const { policy, loaded } = context.req.valid('json');
+      await service.setPolicy(context.req.param('name'), policy, loaded);
       return context.body(null, 204);
     })
-    .delete('/repositories/:name/policy', async (context) => {
-      await service.deletePolicy(context.req.param('name'));
-      return context.body(null, 204);
-    })
+    .delete(
+      '/repositories/:name/policy',
+      validate('json', policyDeletionSchema),
+      async (context) => {
+        await service.deletePolicy(context.req.param('name'), context.req.valid('json').loaded);
+        return context.body(null, 204);
+      },
+    )
     .get('/repositories/:name/tags', async (context) =>
       context.json({ tags: await service.getTags(context.req.param('name')) }),
     )

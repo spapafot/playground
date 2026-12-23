@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createImage, createRepository, digestOf, repositoryApiUrl } from '../ecr-test-data';
 
 const NAME = 'team/app';
@@ -216,8 +216,88 @@ describe('RepositoryPage', () => {
       ).toBeInTheDocument();
       const [body] = getRequestBodies(fetchMock, 'PUT', repositoryApiUrl(NAME, '/policy')) as {
         policy: string;
+        loaded: string;
       }[];
       expect(JSON.parse(body?.policy ?? '{}')).toEqual(JSON.parse(POLICY));
+      expect(body?.loaded).toBe(POLICY);
+    });
+
+    describe('when the policy changed since the page loaded it', () => {
+      const POLICY_URL = repositoryApiUrl(NAME, '/policy');
+      const OTHER_POLICY = JSON.stringify({ Statement: [{ Sid: 'Theirs', Effect: 'Deny' }] });
+
+      async function openChangedPolicy() {
+        let hasChanged = false;
+        const answerChange = () => {
+          if (hasChanged) return { status: 204 };
+          hasChanged = true;
+          return {
+            status: 409,
+            body: errorBody(
+              'ChangedSinceLoadedException',
+              'The repository policy changed since you opened this page.',
+            ),
+          };
+        };
+        const fetchMock = mockApi(
+          pageRoutes({
+            [POLICY_URL]: () => ({ body: { policy: hasChanged ? OTHER_POLICY : POLICY } }),
+            [`PUT ${POLICY_URL}`]: answerChange,
+            [`DELETE ${POLICY_URL}`]: answerChange,
+          }),
+        );
+        renderApp(`${PAGE_PATH}?tab=permissions`);
+        await screen.findByLabelText('Repository policy');
+        return fetchMock;
+      }
+
+      it('should keep the typed policy, show the stored one and save over it', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = await openChangedPolicy();
+        await user.click(screen.getByRole('button', { name: 'Edit policy JSON' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit policy JSON' });
+        const typed = JSON.stringify({ Statement: [{ Sid: 'Typed' }] });
+        fireEvent.change(within(dialog).getByLabelText('Repository policy'), {
+          target: { value: typed },
+        });
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await within(dialog).findByText('The repository policy changed since you opened this page');
+        expect(within(dialog).getByLabelText('Repository policy')).toHaveValue(typed);
+        expect(within(dialog).getByLabelText('Stored repository policy')).toHaveTextContent(
+          'Theirs',
+        );
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await screen.findByText(`Successfully updated the policy of ${NAME}.`);
+        expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toEqual([
+          { policy: typed, loaded: POLICY },
+          { policy: typed, loaded: OTHER_POLICY },
+        ]);
+      });
+
+      it('should delete nothing and show the new policy', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = await openChangedPolicy();
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Delete policy' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Delete policy?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+        // Assert
+        expect(await screen.findByText('Failed to delete policy')).toBeInTheDocument();
+        expect(await screen.findByText(/Theirs/)).toBeInTheDocument();
+        expect(getRequestBodies(fetchMock, 'DELETE', POLICY_URL)).toEqual([{ loaded: POLICY }]);
+      });
     });
 
     it('should offer to write a policy when the repository has none', async () => {

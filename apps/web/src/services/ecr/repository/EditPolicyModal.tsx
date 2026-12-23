@@ -1,8 +1,10 @@
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
 import { indentJson } from '../ecr-format';
-import { useSetPolicy } from '../ecr-queries';
+import { ecrQueryKeys, useSavePolicy } from '../ecr-queries';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
+import { useLoadedState } from '../use-loaded-state';
 
 interface EditPolicyModalProps {
   repositoryName: string;
@@ -31,10 +33,16 @@ const STARTER_POLICY = JSON.stringify(
 export function EditPolicyModal({ repositoryName, policy, onDismiss }: EditPolicyModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const setPolicy = useSetPolicy(repositoryName);
+  const savePolicy = useSavePolicy(repositoryName);
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(ecrQueryKeys.policy(repositoryName), policy);
 
   function save(text: string): void {
-    setPolicy.mutate(text, {
+    const input = { policy: text, loaded };
+    savePolicy.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -42,7 +50,9 @@ export function EditPolicyModal({ repositoryName, policy, onDismiss }: EditPolic
         });
         onDismiss();
       },
-      onError: (failure) => reportError(failure, 'Failed to save policy'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save policy');
+      },
     });
   }
 
@@ -51,10 +61,13 @@ export function EditPolicyModal({ repositoryName, policy, onDismiss }: EditPolic
       title="Edit policy JSON"
       editorLabel="Repository policy"
       initialText={policy ? indentJson(policy) : STARTER_POLICY}
-      isSaving={setPolicy.isPending}
+      isSaving={savePolicy.isPending}
       validate={policyTextError}
       onSave={save}
       onDismiss={onDismiss}
+      notice={
+        hasChanged && <ChangedPolicyAlert policyName="repository policy" storedPolicy={loaded} />
+      }
     />
   );
 }

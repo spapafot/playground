@@ -100,14 +100,17 @@ describeLive('ECR registry settings against the emulator', () => {
     });
 
     // Act
-    const put = await send('/registry/policy', 'PUT', { policy });
+    const put = await send('/registry/policy', 'PUT', { policy, loaded: null });
     const stored = await read<{ policy: string }>('/registry/policy');
-    const deleted = await send('/registry/policy', 'DELETE');
+    const refusedSave = await send('/registry/policy', 'PUT', { policy, loaded: null });
+    const refusedDelete = await send('/registry/policy', 'DELETE', { loaded: null });
+    const deleted = await send('/registry/policy', 'DELETE', { loaded: stored.policy });
     const afterDelete = await read<{ policy: string | null }>('/registry/policy');
 
     // Assert
     expect(put.status).toBe(204);
     expect(JSON.parse(stored.policy)).toEqual(JSON.parse(policy));
+    expect([refusedSave.status, refusedDelete.status]).toEqual([409, 409]);
     expect(deleted.status).toBe(204);
     expect(afterDelete.policy).toBeNull();
   });

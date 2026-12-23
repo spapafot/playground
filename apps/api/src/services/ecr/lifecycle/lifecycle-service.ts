@@ -8,7 +8,7 @@ import {
   paginateGetLifecyclePolicyPreview,
 } from '@aws-sdk/client-ecr';
 import { withPlainErrors } from '../error-cause.js';
-import { requireLoadedState } from '../loaded-state.js';
+import { requireLoadedPolicy } from '../loaded-state.js';
 
 const POLICY_NOT_FOUND = 'LifecyclePolicyNotFoundException';
 const PREVIEW_NOT_FOUND = 'LifecyclePolicyPreviewNotFoundException';
@@ -31,11 +31,6 @@ export interface LifecyclePreview {
 
 function hasName(error: unknown, name: string): boolean {
   return error instanceof Error && error.name === name;
-}
-
-/** The policy without its formatting, so that only a change of content counts as one. */
-function contentOf(policy: string | null): unknown {
-  return policy === null ? null : JSON.parse(policy);
 }
 
 export function toLifecyclePreviewImage(
@@ -62,9 +57,9 @@ export function createLifecycleService(getClient: () => ECRClient) {
     }
   }
 
-  async function requireLoadedPolicy(repositoryName: string, loaded: string | null): Promise<void> {
+  async function requireUnchanged(repositoryName: string, loaded: string | null): Promise<void> {
     const current = await getLifecyclePolicy(repositoryName);
-    requireLoadedState('The lifecycle policy', contentOf(loaded), contentOf(current));
+    requireLoadedPolicy('The lifecycle policy', loaded, current);
   }
 
   async function setLifecyclePolicy(
@@ -72,7 +67,7 @@ export function createLifecycleService(getClient: () => ECRClient) {
     policy: string,
     loadedPolicy: string | null,
   ): Promise<void> {
-    await requireLoadedPolicy(repositoryName, loadedPolicy);
+    await requireUnchanged(repositoryName, loadedPolicy);
     const command = new PutLifecyclePolicyCommand({
       repositoryName,
       lifecyclePolicyText: policy.padEnd(MIN_POLICY_LENGTH),
@@ -84,7 +79,7 @@ export function createLifecycleService(getClient: () => ECRClient) {
     repositoryName: string,
     loadedPolicy: string | null,
   ): Promise<void> {
-    await requireLoadedPolicy(repositoryName, loadedPolicy);
+    await requireUnchanged(repositoryName, loadedPolicy);
     await getClient().send(new DeleteLifecyclePolicyCommand({ repositoryName }));
   }
 

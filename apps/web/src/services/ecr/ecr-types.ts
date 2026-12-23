@@ -65,3 +65,10 @@ export interface RegistryInfo {
   credentialsFile: string;
   caFile: string;
 }
+
+/** A save says what it was built from: the API refuses it when that is no longer the policy. */
+export interface SavePolicyInput {
+  /** null deletes the policy. */
+  policy: string | null;
+  loaded: string | null;
+}

@@ -4,6 +4,7 @@ import {
   BatchGetImageCommand,
   CreateRepositoryCommand,
   DeleteRepositoryCommand,
+  DeleteRepositoryPolicyCommand,
   DescribeImagesCommand,
   DescribeRepositoriesCommand,
   ECRClient,
@@ -85,6 +86,7 @@ describe('the message of a refused request', () => {
 
   it('should name only the cause when ECR refuses a repository policy', async () => {
     // Arrange
+    ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{}' });
     ecrMock.on(SetRepositoryPolicyCommand).rejects(
       new InvalidParameterException({
         message:
@@ -94,7 +96,7 @@ describe('the message of a refused request', () => {
     );
 
     // Act and assert
-    await expect(service.setPolicy('team/app', '{}')).rejects.toThrow(
+    await expect(service.setPolicy('team/app', '{}', '{}')).rejects.toThrow(
       /^Invalid repository policy provided$/,
     );
   });
@@ -347,6 +349,39 @@ describe('createEcrService', () => {
 
     // Assert
     expect(policy).toBeNull();
+  });
+
+  it('should write and delete nothing when the policy changed since the page loaded it', async () => {
+    // Arrange
+    ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{"Statement":[]}' });
+    const refusal = {
+      name: 'ChangedSinceLoadedException',
+      message: 'The repository policy changed since you opened this page.',
+      $metadata: { httpStatusCode: 409 },
+    };
+
+    // Act and assert
+    await expect(service.setPolicy('web', '{}', '{}')).rejects.toMatchObject(refusal);
+    await expect(service.setPolicy('web', '{}', null)).rejects.toMatchObject(refusal);
+    await expect(service.deletePolicy('web', '{}')).rejects.toMatchObject(refusal);
+    expect(ecrMock.commandCalls(SetRepositoryPolicyCommand)).toHaveLength(0);
+    expect(ecrMock.commandCalls(DeleteRepositoryPolicyCommand)).toHaveLength(0);
+  });
+
+  it('should save and delete a policy that only has another formatting', async () => {
+    // Arrange
+    ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{ "Statement" : [ ] }' });
+
+    // Act
+    await service.setPolicy('web', '{}', '{"Statement":[]}');
+    await service.deletePolicy('web', '{"Statement":[]}');
+
+    // Assert
+    expect(ecrMock.commandCalls(SetRepositoryPolicyCommand)[0]?.args[0].input).toEqual({
+      repositoryName: 'web',
+      policyText: '{}',
+    });
+    expect(ecrMock.commandCalls(DeleteRepositoryPolicyCommand)).toHaveLength(1);
   });
 
   it('should remove dropped tags and write changed ones', async () => {

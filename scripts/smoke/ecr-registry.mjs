@@ -39,7 +39,7 @@ async function importImage(tag) {
 async function walk(smoke) {
   const { page, log, openPage, screenshot, expectText, confirmDeletion } = smoke;
   await saveReplication([]);
-  if (policy !== null) await api('DELETE', '/ecr/registry/policy');
+  if (policy !== null) await api('DELETE', '/ecr/registry/policy', { loaded: policy });
   await api('POST', '/ecr/repositories', { name: repositoryName, tagMutability: 'MUTABLE' });
 
   log('Open Features & Settings from the side navigation');
@@ -130,7 +130,10 @@ async function cleanUp() {
   const loaded = await readSetting('scanning');
   await api('PUT', '/ecr/registry/scanning', { ...scanning, loaded });
   await saveReplication(replication.rules);
-  if (policy !== null) await api('PUT', '/ecr/registry/policy', { policy });
+  if (policy !== null) {
+    const loaded = await readSetting('policy');
+    await api('PUT', '/ecr/registry/policy', { policy, loaded });
+  }
 }
 
 await runSmoke({

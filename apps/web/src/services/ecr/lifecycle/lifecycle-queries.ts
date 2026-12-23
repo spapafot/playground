@@ -9,6 +9,7 @@ import {
 import { request, type ApiError } from '../../../api/client';
 import { repositoryApiPath } from '../ecr-api';
 import { ecrQueryKeys } from '../ecr-queries';
+import type { SavePolicyInput } from '../ecr-types';
 
 const PREVIEW_IN_PROGRESS = 'IN_PROGRESS';
 const PREVIEW_POLL_INTERVAL_MS = 1000;
@@ -24,12 +25,6 @@ export interface LifecyclePreviewImage {
 export interface LifecyclePreview {
   status: string;
   images: LifecyclePreviewImage[];
-}
-
-/** A save says what it was built from: the API refuses it when that is no longer the policy. */
-export interface SaveLifecyclePolicyInput {
-  policy: string | null;
-  loaded: string | null;
 }
 
 export function lifecyclePolicyKey(repositoryName: string) {
@@ -57,10 +52,10 @@ export function useLifecyclePolicy(
 /** Stores the policy text, or deletes the policy for null. */
 export function useSaveLifecyclePolicy(
   repositoryName: string,
-): UseMutationResult<void, ApiError, SaveLifecyclePolicyInput> {
+): UseMutationResult<void, ApiError, SavePolicyInput> {
   const queryClient = useQueryClient();
   const path = policyApiPath(repositoryName);
-  return useMutation<void, ApiError, SaveLifecyclePolicyInput>({
+  return useMutation<void, ApiError, SavePolicyInput>({
     mutationFn: ({ policy, loaded }) =>
       policy === null
         ? request<void>(path, { method: 'DELETE', body: { loaded } })

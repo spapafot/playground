@@ -152,11 +152,29 @@ describe('ECR routes', () => {
     // Act
     const response = await routes.request(
       '/repositories/app/policy',
-      json('PUT', { policy: '["not", "an object"]' }),
+      json('PUT', { policy: '["not", "an object"]', loaded: null }),
     );
 
     // Assert
     expect(response.status).toBe(400);
+  });
+
+  it('should pass on what the page loaded for a policy that is saved or deleted', async () => {
+    // Arrange
+    const path = '/repositories/app/policy';
+    // ECR stores a policy with more spaces than it was sent with
+    const loaded = JSON.stringify({ Sid: 'x'.repeat(10240) });
+
+    // Act
+    const saved = await routes.request(path, json('PUT', { policy: '{}', loaded }));
+    const deleted = await routes.request(path, json('DELETE', { loaded }));
+    const unknown = await routes.request(path, json('DELETE', {}));
+
+    // Assert
+    expect([saved.status, deleted.status, unknown.status]).toEqual([204, 204, 400]);
+    expect(service.setPolicy).toHaveBeenCalledWith('app', '{}', loaded);
+    expect(service.deletePolicy).toHaveBeenCalledTimes(1);
+    expect(service.deletePolicy).toHaveBeenCalledWith('app', loaded);
   });
 
   describe('POST /repositories/:name/images/import', () => {
