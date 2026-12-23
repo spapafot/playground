@@ -127,8 +127,11 @@ describeLive('Client VPN (live)', () => {
       vpcId,
       securityGroupIds: [groupId],
     };
-    const added = { securityGroupIds: { add: [groupId], remove: [] }, previousDnsServers: [] };
-    expect((await live.send(path, 'PUT', { ...change, ...added })).status).toBe(204);
+    const added = {
+      securityGroupIds: { add: [groupId], remove: [] },
+      dnsServers: { servers: change.dnsServers, previous: [] },
+    };
+    expect((await live.send(path, 'PATCH', { ...change, ...added })).status).toBe(204);
     expect(await read(path)).toMatchObject(change);
 
     // Associate
@@ -146,11 +149,12 @@ describeLive('Client VPN (live)', () => {
 
     // Turn everything off again
     const plain = { ...settings(certificateArn), vpcId, securityGroupIds: [groupId] };
-    const kept = {
+    const turnedOff = {
+      ...plain,
       securityGroupIds: { add: [], remove: [] },
-      previousDnsServers: change.dnsServers,
+      dnsServers: { servers: [], previous: change.dnsServers },
     };
-    expect((await live.send(path, 'PUT', { ...plain, ...kept })).status).toBe(204);
+    expect((await live.send(path, 'PATCH', turnedOff)).status).toBe(204);
     expect(await read(path)).toMatchObject(plain);
   });
 

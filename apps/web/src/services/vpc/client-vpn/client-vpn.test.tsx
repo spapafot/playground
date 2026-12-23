@@ -316,7 +316,7 @@ describe('Modify Client VPN endpoint', () => {
         ...AVAILABLE_ENDPOINT,
         connectionLog: { logGroupName: '/vpn/deleted', logStreamName: null },
       }),
-      [`PUT ${ENDPOINT_API}`]: { status: 204 },
+      [`PATCH ${ENDPOINT_API}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify`);
     const submit = await screen.findByRole('button', { name: 'Modify Client VPN endpoint' });
@@ -336,16 +336,8 @@ describe('Modify Client VPN endpoint', () => {
     expect(
       await screen.findByText(`Client VPN endpoint ${ENDPOINT_ID} was modified.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', ENDPOINT_API)).toEqual([
-      expect.objectContaining({
-        splitTunnel: true,
-        dnsServers: ['10.0.0.2'],
-        vpnPort: 1194,
-        vpcId: VPC_ID,
-        securityGroupIds: { add: [], remove: [] },
-        previousDnsServers: [],
-        connectionLog: { logGroupName: '/vpn/deleted', logStreamName: null },
-      }),
+    expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([
+      { splitTunnel: true, dnsServers: { servers: ['10.0.0.2'], previous: [] }, vpnPort: 1194 },
     ]);
   });
 
@@ -361,7 +353,7 @@ describe('Modify Client VPN endpoint', () => {
 
     // Assert
     expect(await screen.findByText('Choose at least one security group.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', ENDPOINT_API)).toEqual([]);
+    expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([]);
   });
 });
 

@@ -348,22 +348,37 @@ describe('POST /quickstart', () => {
   });
 });
 
-describe('PUT /:endpointId', () => {
-  const EDIT = {
-    ...SETTINGS,
-    securityGroupIds: { add: [], remove: [] },
-    previousDnsServers: [],
-  };
-
+describe('PATCH /:endpointId', () => {
   beforeEach(() => {
     ec2Mock.on(ModifyClientVpnEndpointCommand).resolves({ Return: true });
   });
 
-  it('should turn the settings off that are null', async () => {
-    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', EDIT);
+  it('should send only the settings it gets', async () => {
+    mockEndpoint({ Status: { Code: 'available' }, VpcId: VPC_ID, DnsServers: ['10.60.0.2'] });
+
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
+      description: 'Staff',
+    });
 
     expect(response).toEqual({ status: 204, body: null });
-    expect(sentInput(ModifyClientVpnEndpointCommand)).toMatchObject({
+    expect(sentInput(ModifyClientVpnEndpointCommand)).toEqual({
+      ClientVpnEndpointId: ENDPOINT_ID,
+      Description: 'Staff',
+    });
+  });
+
+  it('should turn the settings off that are null', async () => {
+    mockEndpoint({ DnsServers: ['10.60.0.2'] });
+
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
+      description: '',
+      connectionLog: null,
+      clientConnectHandlerArn: null,
+      loginBanner: null,
+      dnsServers: { servers: [], previous: ['10.60.0.2'] },
+    });
+
+    expect(sentInput(ModifyClientVpnEndpointCommand)).toEqual({
       ClientVpnEndpointId: ENDPOINT_ID,
       Description: '',
       DnsServers: { Enabled: false },
@@ -374,9 +389,8 @@ describe('PUT /:endpointId', () => {
   });
 
   it('should change the VPC of an endpoint without a target network', async () => {
-    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
-      ...EDIT,
-      dnsServers: ['10.60.0.2'],
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
+      dnsServers: { servers: ['10.60.0.2'], previous: [] },
       vpcId: VPC_ID,
       securityGroupIds: { add: [GROUP_ID], remove: [] },
     });
@@ -396,8 +410,7 @@ describe('PUT /:endpointId', () => {
   ])('should not change the VPC %s', async (_case, status, state, vpcId, securityGroupIds) => {
     mockEndpoint({ Status: { Code: state }, VpcId: 'vpc-0bbb' });
 
-    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
-      ...EDIT,
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
       vpcId,
       securityGroupIds: { add: securityGroupIds, remove: [] },
     });
@@ -409,9 +422,7 @@ describe('PUT /:endpointId', () => {
   it('should keep a security group that was added elsewhere', async () => {
     mockEndpoint({ VpcId: VPC_ID, SecurityGroupIds: ['sg-0e', 'sg-0f'] });
 
-    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
-      ...EDIT,
-      vpcId: VPC_ID,
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
       securityGroupIds: { add: [GROUP_ID], remove: ['sg-0f'] },
     });
 
@@ -430,7 +441,7 @@ describe('PUT /:endpointId', () => {
       },
     });
 
-    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', { ...EDIT, connectionLog });
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', { connectionLog });
 
     expect(sentInput(ModifyClientVpnEndpointCommand)).toMatchObject({
       ConnectionLogOptions: {
@@ -446,9 +457,7 @@ describe('PUT /:endpointId', () => {
       ClientVpnTargetNetworks: [{ AssociationId: ASSOCIATION_ID, SecurityGroups: ['sg-0d'] }],
     });
 
-    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
-      ...EDIT,
-      vpcId: VPC_ID,
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
       securityGroupIds: { add: [GROUP_ID], remove: [] },
     });
 
@@ -460,7 +469,9 @@ describe('PUT /:endpointId', () => {
   it('should answer 409 when the DNS servers changed after the page opened', async () => {
     mockEndpoint({ DnsServers: ['10.60.0.2'] });
 
-    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', EDIT);
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
+      dnsServers: { servers: ['10.60.0.3'], previous: [] },
+    });
 
     expect(response).toMatchObject({
       status: 409,

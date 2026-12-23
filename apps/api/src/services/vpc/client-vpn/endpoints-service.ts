@@ -165,30 +165,42 @@ export async function getClientVpnEndpoint(
   );
 }
 
-/** The settings both calls take in the same form. */
-function toSharedInput(settings: ClientVpnSettings) {
-  const { connectionLog, clientConnectHandlerArn, loginBanner, securityGroupIds } = settings;
+/** The input of a setting, or undefined for one that a change leaves out. */
+function ifGiven<Value, Input>(
+  value: Value | undefined,
+  toInput: (value: Value) => Input,
+): Input | undefined {
+  return value === undefined ? undefined : toInput(value);
+}
+
+function toConnectionLogInput(log: ConnectionLog | null) {
+  return {
+    Enabled: log !== null,
+    CloudwatchLogGroup: log?.logGroupName,
+    CloudwatchLogStream: log?.logStreamName ?? undefined,
+  };
+}
+
+/** The settings both calls take in the same form. EC2 keeps the ones that are left out. */
+function toSharedInput(settings: Partial<Omit<ClientVpnSettings, 'dnsServers' | 'connectionLog'>>) {
   return {
     Description: settings.description,
     ServerCertificateArn: settings.serverCertificateArn,
-    ConnectionLogOptions: {
-      Enabled: connectionLog !== null,
-      CloudwatchLogGroup: connectionLog?.logGroupName,
-      CloudwatchLogStream: connectionLog?.logStreamName ?? undefined,
-    },
-    ClientConnectOptions: {
-      Enabled: clientConnectHandlerArn !== null,
-      LambdaFunctionArn: clientConnectHandlerArn ?? undefined,
-    },
-    ClientLoginBannerOptions: {
-      Enabled: loginBanner !== null,
-      BannerText: loginBanner ?? undefined,
-    },
-    ClientRouteEnforcementOptions: { Enforced: settings.clientRouteEnforcement },
+    ClientConnectOptions: ifGiven(settings.clientConnectHandlerArn, (handlerArn) => ({
+      Enabled: handlerArn !== null,
+      LambdaFunctionArn: handlerArn ?? undefined,
+    })),
+    ClientLoginBannerOptions: ifGiven(settings.loginBanner, (banner) => ({
+      Enabled: banner !== null,
+      BannerText: banner ?? undefined,
+    })),
+    ClientRouteEnforcementOptions: ifGiven(settings.clientRouteEnforcement, (isEnforced) => ({
+      Enforced: isEnforced,
+    })),
     SplitTunnel: settings.splitTunnel,
     VpcId: settings.vpcId ?? undefined,
     // Without groups the VPC's default one is applied
-    SecurityGroupIds: securityGroupIds.length > 0 ? securityGroupIds : undefined,
+    SecurityGroupIds: settings.securityGroupIds?.length ? settings.securityGroupIds : undefined,
     VpnPort: settings.vpnPort,
     SessionTimeoutHours: settings.sessionTimeoutHours,
     DisconnectOnSessionTimeout: settings.disconnectOnSessionTimeout,
@@ -227,6 +239,7 @@ export async function createClientVpnEndpoint(
   const { ClientVpnEndpointId: endpointId } = await client.send(
     new CreateClientVpnEndpointCommand({
       ...toSharedInput(input),
+      ConnectionLogOptions: toConnectionLogInput(input.connectionLog),
       Description: input.description || undefined,
       ClientCidrBlock: input.clientCidrBlock,
       EndpointIpAddressType: input.endpointIpAddressType,
@@ -245,9 +258,9 @@ export async function createClientVpnEndpoint(
 async function assertCanUseVpc(
   client: EC2Client,
   endpoint: ClientVpnEndpointSummary,
-  { vpcId, securityGroupIds }: ClientVpnSettings,
+  { vpcId, securityGroupIds = [] }: { vpcId?: string | null; securityGroupIds?: string[] },
 ): Promise<void> {
-  if (vpcId === endpoint.vpcId) return;
+  if (vpcId === undefined || vpcId === endpoint.vpcId) return;
   if (vpcId === null)
     throw invalidInputError('The VPC of an endpoint can be changed, not removed.');
   if (endpoint.state === AVAILABLE) {
@@ -262,45 +275,47 @@ async function assertCanUseVpc(
   await assertClientCidrFitsVpc(client, endpoint.clientCidrBlock ?? '', vpcId);
 }
 
-export interface ModifyClientVpnEndpointInput extends Omit<ClientVpnSettings, 'securityGroupIds'> {
-  securityGroupIds: ListEdit;
-  /** The servers that the page showed when it opened. */
-  previousDnsServers: string[];
+/** The settings to change. EC2 keeps the ones that are left out. */
+export interface ModifyClientVpnEndpointInput extends Partial<
+  Omit<ClientVpnSettings, 'securityGroupIds' | 'dnsServers'>
+> {
+  securityGroupIds?: ListEdit;
+  /** `previous` holds the servers that the page showed when it opened. */
+  dnsServers?: { servers: string[]; previous: string[] };
 }
 
 /** ModifyClientVpnEndpoint takes whole lists, so the edit is applied to what EC2 has now. */
 export async function modifyClientVpnEndpoint(
   client: EC2Client,
   endpointId: string,
-  input: ModifyClientVpnEndpointInput,
+  { dnsServers, securityGroupIds: groupsEdit, ...settings }: ModifyClientVpnEndpointInput,
 ): Promise<void> {
   const saved = await describeEndpoint(client, endpointId);
   const endpoint = await withAppliedGroups(client, toClientVpnEndpointSummary(saved));
-  const { previousDnsServers, ...shown } = input;
-  assertUnchanged(`The DNS servers of ${endpointId}`, endpoint.dnsServers, previousDnsServers);
-  const securityGroupIds = editedList(endpoint.securityGroupIds, input.securityGroupIds);
-  const settings: ClientVpnSettings = { ...shown, securityGroupIds };
-  if (settings.vpcId === null && securityGroupIds.length > 0) {
-    throw invalidInputError('Security groups need a VPC.');
+  if (dnsServers) {
+    assertUnchanged(`The DNS servers of ${endpointId}`, endpoint.dnsServers, dnsServers.previous);
   }
-  await assertCanUseVpc(client, endpoint, settings);
-  const { dnsServers } = settings;
-  const sharedInput = toSharedInput(settings);
+  const { vpcId = endpoint.vpcId, connectionLog } = settings;
+  const securityGroupIds = groupsEdit && editedList(endpoint.securityGroupIds, groupsEdit);
+  if (securityGroupIds?.length === 0) {
+    throw invalidInputError('Choose at least one security group.');
+  }
+  if (securityGroupIds && vpcId === null) throw invalidInputError('Security groups need a VPC.');
+  await assertCanUseVpc(client, endpoint, { vpcId, securityGroupIds });
   await client.send(
     new ModifyClientVpnEndpointCommand({
-      ...sharedInput,
+      ...toSharedInput({ ...settings, securityGroupIds }),
       ClientVpnEndpointId: endpointId,
-      ConnectionLogOptions: {
-        ...sharedInput.ConnectionLogOptions,
+      ConnectionLogOptions: ifGiven(connectionLog, (log) => ({
+        ...toConnectionLogInput(log),
         // The page does not show it, and EC2 turns it off when the call leaves it out
-        IncludeAuthorizationPolicyContext: settings.connectionLog
+        IncludeAuthorizationPolicyContext: log
           ? saved.ConnectionLogOptions?.IncludeAuthorizationPolicyContext
           : undefined,
-      },
-      DnsServers:
-        dnsServers.length > 0
-          ? { Enabled: true, CustomDnsServers: dnsServers }
-          : { Enabled: false },
+      })),
+      DnsServers: ifGiven(dnsServers, ({ servers }) =>
+        servers.length > 0 ? { Enabled: true, CustomDnsServers: servers } : { Enabled: false },
+      ),
     }),
   );
 }

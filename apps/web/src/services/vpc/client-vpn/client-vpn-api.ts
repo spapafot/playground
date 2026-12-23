@@ -61,10 +61,13 @@ export interface QuickstartSetup {
   serverCertificateArn: string;
 }
 
-export interface ModifyClientVpnInput extends Omit<ClientVpnSettings, 'securityGroupIds'> {
-  securityGroupIds: ListEdit;
-  /** What the page showed when it opened: the API refuses the save when the servers changed. */
-  previousDnsServers: string[];
+/** The settings to change. The API keeps the ones that are left out. */
+export interface ModifyClientVpnInput extends Partial<
+  Omit<ClientVpnSettings, 'securityGroupIds' | 'dnsServers'>
+> {
+  securityGroupIds?: ListEdit;
+  /** `previous` is what the page showed when it opened: the API refuses the save when it changed. */
+  dnsServers?: { servers: string[]; previous: string[] };
 }
 
 export type ClientVpnSetup = StandardSetup | QuickstartSetup;
@@ -122,7 +125,7 @@ export const clientVpnApi = {
     return clientVpnEndpoint;
   },
   modify: (endpointId: string, input: ModifyClientVpnInput): Promise<void> =>
-    request<void>(resourceApi.pathOf(endpointId), { method: 'PUT', body: input }),
+    request<void>(resourceApi.pathOf(endpointId), { method: 'PATCH', body: input }),
   getConfiguration: async (endpointId: string): Promise<string> =>
     (await request<{ clientConfiguration: string }>(partPath(endpointId, 'client-configuration')))
       .clientConfiguration,

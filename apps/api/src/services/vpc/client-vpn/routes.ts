@@ -6,6 +6,7 @@ import {
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
@@ -69,7 +70,9 @@ const handlerArnSchema = z
     /^arn:[\w-]+:lambda:[\w-]+:\d{12}:function:AWSClientVPN-.+$/,
     'Expected the ARN of a function whose name begins with AWSClientVPN-',
   );
-const descriptionSchema = z.string().trim().max(MAX_DESCRIPTION_LENGTH).default('');
+const descriptionTextSchema = z.string().trim().max(MAX_DESCRIPTION_LENGTH);
+const descriptionSchema = descriptionTextSchema.default('');
+const dnsServersSchema = z.array(z.union([z.ipv4(), z.ipv6()])).max(MAX_DNS_SERVERS);
 
 function oneOf(values: readonly number[]) {
   return z.number().refine((value) => values.includes(value), `Expected ${values.join(', ')}`);
@@ -85,7 +88,7 @@ const settingsSchema = z.object({
     })
     .nullable(),
   clientConnectHandlerArn: handlerArnSchema.nullable(),
-  dnsServers: z.array(z.union([z.ipv4(), z.ipv6()])).max(MAX_DNS_SERVERS),
+  dnsServers: dnsServersSchema,
   splitTunnel: z.boolean(),
   vpcId: vpcIdSchema.nullable(),
   securityGroupIds: z.array(securityGroupIdSchema),
@@ -122,10 +125,12 @@ const createSchema = settingsSchema
     'Choose at least one authentication method',
   );
 const securityGroupsSchema = z.object({ securityGroupIds: listEditSchema(securityGroupIdSchema) });
-const modifySchema = settingsSchema.extend({
+const modifySchema = changesSchema({
+  ...settingsSchema.shape,
+  description: descriptionTextSchema,
   securityGroupIds: listEditSchema(securityGroupIdSchema),
-  /** The servers that the page showed when it opened. */
-  previousDnsServers: z.array(z.string()),
+  /** `previous` holds the servers that the page showed when it opened. */
+  dnsServers: z.object({ servers: dnsServersSchema, previous: z.array(z.string()) }),
 });
 const quickstartSchema = z.object({
   name: nameSchema.optional(),
@@ -186,7 +191,7 @@ export function createClientVpnEndpointsRoutes(context: VpcContext) {
         ),
       }),
     )
-    .put(
+    .patch(
       '/:endpointId',
       validate('param', endpointParam),
       validate('json', modifySchema),

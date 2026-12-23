@@ -4,6 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changedValues, orUnchanged, type Unchanged } from '../components/changed-values';
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { toListEdit } from '../components/list-edit';
@@ -34,27 +35,30 @@ function getVpcChoice({ state, vpcId }: ClientVpnEndpointSummary): VpcChoice {
 
 function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
   const { clientVpnEndpointId: id } = endpoint;
-  const [saved] = useState(endpoint);
-  const [draft, setDraft] = useState(() => toSettingsDraft(saved));
+  const [opened] = useState(endpoint);
+  const [draft, setDraft] = useState(() => toSettingsDraft(opened));
   const onChange = (changes: Partial<SettingsDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
   // EC2 keeps the groups of the old VPC when a change names none
   const needsSecurityGroup =
     draft.vpcId !== null &&
-    (draft.vpcId !== endpoint.vpcId || endpoint.securityGroupIds.length > 0);
+    (draft.vpcId !== opened.vpcId || opened.securityGroupIds.length > 0);
   const errors = validateSettings(draft, {
     needsSecurityGroup,
-    takesIpv6: hasIpv6Traffic(saved.trafficIpAddressType),
+    takesIpv6: hasIpv6Traffic(endpoint.trafficIpAddressType),
   });
 
-  function toInput(): ModifyClientVpnInput | null {
+  function toInput(): ModifyClientVpnInput | Unchanged | null {
     if (!isValid(errors)) return null;
-    const settings = toSettings(draft);
-    return {
-      ...settings,
-      securityGroupIds: toListEdit(saved.securityGroupIds, settings.securityGroupIds),
-      previousDnsServers: saved.dnsServers,
-    };
+    const saved = toSettings(toSettingsDraft(opened));
+    const { securityGroupIds, dnsServers, ...changes } = changedValues(saved, toSettings(draft));
+    return orUnchanged({
+      ...changes,
+      ...(securityGroupIds && {
+        securityGroupIds: toListEdit(saved.securityGroupIds, securityGroupIds),
+      }),
+      ...(dnsServers && { dnsServers: { servers: dnsServers, previous: saved.dnsServers } }),
+    });
   }
 
   return (
@@ -89,7 +93,7 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
           <SettingsSections
             draft={draft}
             errors={showErrors ? errors : {}}
-            vpcChoice={getVpcChoice(endpoint)}
+            vpcChoice={getVpcChoice(opened)}
             onChange={onChange}
           />
         </SpaceBetween>

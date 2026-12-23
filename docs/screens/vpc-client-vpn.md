@@ -38,7 +38,7 @@ Certificates come from AWS Certificate Manager, shown as domain name with the AR
 
 ## Modify Client VPN endpoint (`/modify`)
 
-The fields of Standard, without the IP address types, the client CIDR, the authentication methods and the transport protocol, which are fixed. The button is "Modify Client VPN endpoint". While the endpoint has a target network, "VPC ID" is text. An endpoint with a VPC needs a security group ("Choose at least one security group."). The save is refused when the DNS servers changed after the page opened (see "Edits" in `vpc.md`). It keeps what the page does not show: the self-service portal, the authorization context of the connection log, and the authorization policy, device posture and transit gateway settings.
+The fields of Standard, without the IP address types, the client CIDR, the authentication methods and the transport protocol, which are fixed. The button is "Modify Client VPN endpoint". While the endpoint has a target network, "VPC ID" is text. An endpoint with a VPC needs a security group ("Choose at least one security group."). A change of the DNS servers is refused when they changed after the page opened (see "Edits" in `vpc.md`). It keeps what the page does not show: the self-service portal, the authorization context of the connection log, and the authorization policy, device posture and transit gateway settings.
 
 ## Details
 
