@@ -31,6 +31,8 @@ interface CreateResourceFormProps<Settings, Created> {
   /** The request without the name and the tags, or null while a field is invalid. */
   toSettings: () => Settings | null;
   getId: (created: Created) => string;
+  /** A container above the settings, for a choice that changes the fields. */
+  leadingSection?: ReactNode;
   /** The fields of the settings container. Errors show after the first submit. */
   children?: (showErrors: boolean) => ReactNode;
   /** Containers between the settings and the tags. */
@@ -50,6 +52,7 @@ export function CreateResourceForm<Settings, Created>({
   creation,
   toSettings,
   getId,
+  leadingSection,
   children,
   renderSections,
 }: CreateResourceFormProps<Settings, Created>) {
@@ -94,6 +97,7 @@ export function CreateResourceForm<Settings, Created>({
         }
       >
         <SpaceBetween size="l">
+          {leadingSection}
           <Container
             header={<Header variant="h2">{`${capitalize(resourceType)} settings`}</Header>}
           >

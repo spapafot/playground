@@ -24,6 +24,7 @@ export const VPC_QUERY_AREAS = [
   'customer-gateways',
   'virtual-private-gateways',
   'vpn-connections',
+  'client-vpn-endpoints',
   'transit-gateways',
   'transit-gateway-attachments',
   'transit-gateway-route-tables',

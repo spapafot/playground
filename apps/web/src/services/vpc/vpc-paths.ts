@@ -177,6 +177,7 @@ export const virtualPrivateGatewayPaths = resourcePaths(
   'virtualPrivateGatewayId',
 );
 export const vpnConnectionPaths = resourcePaths('vpn-connections', 'vpnConnectionId');
+export const clientVpnEndpointPaths = resourcePaths('client-vpn-endpoints', 'clientVpnEndpointId');
 export const transitGatewayPaths = resourcePaths('transit-gateways', 'transitGatewayId');
 export const transitGatewayAttachmentPaths = resourcePaths(
   'transit-gateway-attachments',

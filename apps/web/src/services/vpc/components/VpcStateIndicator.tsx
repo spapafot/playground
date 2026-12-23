@@ -22,6 +22,11 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   'pending-acceptance': 'pending',
   rejected: 'error',
   'pending-verification': 'pending',
+  // Client VPN endpoints
+  'pending-associate': 'pending',
+  'association-failed': 'error',
+  authorizing: 'in-progress',
+  revoking: 'in-progress',
   verified: 'success',
   expired: 'stopped',
   'create-in-progress': 'in-progress',

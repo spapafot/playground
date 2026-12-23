@@ -2,6 +2,7 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import { ec2Paths } from '../ec2/ec2-paths';
 import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
+import { clientVpnRoutes } from './client-vpn/client-vpn-routes';
 import { customerGatewaysRoutes } from './customer-gateways/customer-gateways-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
 import { dhcpOptionSetsRoutes } from './dhcp-option-sets/dhcp-option-sets-routes';
@@ -28,6 +29,7 @@ import { virtualPrivateGatewaysRoutes } from './virtual-private-gateways/virtual
 import { vpnConnectionsRoutes } from './vpn-connections/vpn-connections-routes';
 import { VpcFilterSlot } from './vpc-filter/VpcFilterSlot';
 import {
+  clientVpnEndpointPaths,
   customerGatewayPaths,
   dhcpOptionSetPaths,
   egressOnlyGatewayPaths,
@@ -105,6 +107,7 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Customer gateways', href: customerGatewayPaths.list },
       { type: 'link', text: 'Virtual private gateways', href: virtualPrivateGatewayPaths.list },
       { type: 'link', text: 'Site-to-Site VPN connections', href: vpnConnectionPaths.list },
+      { type: 'link', text: 'Client VPN endpoints', href: clientVpnEndpointPaths.list },
     ],
   },
   {
@@ -172,6 +175,7 @@ export const vpcService: ServiceDefinition = {
     ...customerGatewaysRoutes,
     ...virtualPrivateGatewaysRoutes,
     ...vpnConnectionsRoutes,
+    ...clientVpnRoutes,
     ...transitGatewaysRoutes,
     ...transitGatewayAttachmentsRoutes,
     ...transitGatewayRouteTablesRoutes,
