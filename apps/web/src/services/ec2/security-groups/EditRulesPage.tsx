@@ -13,6 +13,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
+import { PreviewRulesModal } from './PreviewRulesModal';
 import { RulesEditor } from './RulesEditor';
 import {
   hasRuleErrors,
@@ -21,8 +22,8 @@ import {
   validateRuleDraft,
   type RuleDraft,
 } from './security-group-rules';
-import { useSaveRules, useSecurityGroup } from './security-groups-queries';
-import type { RuleDirection } from './security-group-types';
+import { usePreviewRules, useSaveRules, useSecurityGroup } from './security-groups-queries';
+import type { RuleChanges, RuleDirection, RuleInput } from './security-group-types';
 
 const PAGE_TEXT: Record<RuleDirection, { title: string; description: string; section: string }> = {
   inbound: {
@@ -46,6 +47,8 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
   const reportError = useReportError();
   const group = useSecurityGroup(groupId);
   const saveRules = useSaveRules(groupId, direction);
+  const previewRules = usePreviewRules(groupId, direction);
+  const [preview, setPreview] = useState<RuleChanges | null>(null);
   const [drafts, setDrafts] = useState<RuleDraft[] | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const text = PAGE_TEXT[direction];
@@ -61,13 +64,28 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
     navigate(ec2Paths.securityGroup(groupId));
   }
 
-  function submit(event: FormEvent): void {
-    event.preventDefault();
-    if (!drafts || !group.data) return;
+  /** The rules to send, or null while one of them has an error. */
+  function validRules(): RuleInput[] | null {
+    if (!drafts) return null;
     setHasSubmitted(true);
-    if (drafts.some((draft) => hasRuleErrors(validateRuleDraft(draft, direction)))) return;
+    if (drafts.some((draft) => hasRuleErrors(validateRuleDraft(draft, direction)))) return null;
+    return drafts.map(toRuleInput);
+  }
+
+  function showPreview(): void {
+    const rules = validRules();
+    if (!rules) return;
+    previewRules.mutate(rules, {
+      onSuccess: setPreview,
+      onError: (error) => reportError(error, 'Failed to preview the changes'),
+    });
+  }
+
+  function save(): void {
+    const rules = validRules();
+    if (!rules || !group.data) return;
     const { groupName } = group.data;
-    saveRules.mutate(drafts.map(toRuleInput), {
+    saveRules.mutate(rules, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -76,7 +94,13 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
         navigate(ec2Paths.securityGroup(groupId));
       },
       onError: (error) => reportError(error, `Failed to modify ${direction} security group rules`),
+      onSettled: () => setPreview(null),
     });
+  }
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    save();
   }
 
   if (isNotFound(group.error)) {
@@ -91,59 +115,78 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <Form
-        header={
-          <Header
-            variant="h1"
-            info={<InfoLink topic={text.title} />}
-            description={text.description}
-          >
-            {text.title}
-          </Header>
-        }
-        actions={
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" formAction="none" onClick={cancel}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saveRules.isPending} disabled={!drafts}>
-              Save rules
-            </Button>
-          </SpaceBetween>
-        }
-      >
-        <SpaceBetween size="l">
-          {group.error && !isNotFound(group.error) && (
-            <ResourceErrorAlert
-              error={group.error}
-              resourceLabel="security group"
-              onRetry={() => void group.refetch()}
-            />
-          )}
-          <Container
-            header={
-              <Header variant="h2" info={<InfoLink topic={text.section} />}>
-                {text.section}
-              </Header>
-            }
-          >
-            {drafts ? (
-              <RulesEditor
-                direction={direction}
-                drafts={drafts}
-                onChange={setDrafts}
-                showErrors={hasSubmitted}
-                showRuleIds
-                vpcId={group.data?.vpcId ?? undefined}
-                empty={`This security group has no ${text.section.toLowerCase()}.`}
+    <>
+      <form onSubmit={submit}>
+        <Form
+          header={
+            <Header
+              variant="h1"
+              info={<InfoLink topic={text.title} />}
+              description={text.description}
+            >
+              {text.title}
+            </Header>
+          }
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button variant="link" formAction="none" onClick={cancel}>
+                Cancel
+              </Button>
+              <Button
+                formAction="none"
+                loading={previewRules.isPending}
+                disabled={!drafts}
+                onClick={showPreview}
+              >
+                Preview changes
+              </Button>
+              <Button variant="primary" loading={saveRules.isPending} disabled={!drafts}>
+                Save rules
+              </Button>
+            </SpaceBetween>
+          }
+        >
+          <SpaceBetween size="l">
+            {group.error && !isNotFound(group.error) && (
+              <ResourceErrorAlert
+                error={group.error}
+                resourceLabel="security group"
+                onRetry={() => void group.refetch()}
               />
-            ) : (
-              <LoadingState text="Loading security group rules" />
             )}
-          </Container>
-        </SpaceBetween>
-      </Form>
-    </form>
+            <Container
+              header={
+                <Header variant="h2" info={<InfoLink topic={text.section} />}>
+                  {text.section}
+                </Header>
+              }
+            >
+              {drafts ? (
+                <RulesEditor
+                  direction={direction}
+                  drafts={drafts}
+                  onChange={setDrafts}
+                  showErrors={hasSubmitted}
+                  showRuleIds
+                  vpcId={group.data?.vpcId ?? undefined}
+                  empty={`This security group has no ${text.section.toLowerCase()}.`}
+                />
+              ) : (
+                <LoadingState text="Loading security group rules" />
+              )}
+            </Container>
+          </SpaceBetween>
+        </Form>
+      </form>
+      {preview && (
+        <PreviewRulesModal
+          direction={direction}
+          changes={preview}
+          loading={saveRules.isPending}
+          onConfirm={save}
+          onDismiss={() => setPreview(null)}
+        />
+      )}
+    </>
   );
 }

@@ -62,7 +62,8 @@ All git-ignored; account values are replaced by placeholders such as `<sg id>`.
   - Description - optional: input.
   - "Delete" (aria "Inbound rule 1 Delete").
 - "Add rule" adds "Custom TCP", port empty, Source type "Custom" (convention).
-- Buttons: "Cancel", "Save rules". The captured "Preview changes" is left out (optional in the brief).
+- Buttons, verbatim: "Cancel", "Preview changes", "Save rules". "Preview changes" first checks the rows as "Save rules" does.
+- Preview changes (built without a capture): modal "Preview changes" with the table Change | Security group rule ID | Type | Protocol | Port range | Source or Destination | Description. Change is "Added", "Modified" or "Deleted"; a modified rule shows each new value with "Was: <old value>" below it. A changed source kind shows as a deleted and an added rule, which is what the save does. Empty: "No changes" / "These rules match the saved rules.". Buttons "Cancel", "Save rules".
 - Warning alert when a rule has 0.0.0.0/0 or ::/0, dismissible:
   - Outbound (verbatim): "Rules with destination of 0.0.0.0/0 or ::/0 allow your instances to send traffic to any IPv4 or IPv6 address. We recommend setting security group rules to be more restrictive and to only allow traffic to specific known IP addresses."
   - Inbound (convention, the console's text): "Rules with source of 0.0.0.0/0 or ::/0 allow all IP addresses to access your instance. We recommend setting security group rules to allow access from known IP addresses only."
@@ -256,7 +257,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 
 ## API (`/api/ec2/<area>`)
 
-- `security-groups`: `GET /` `{ securityGroups }`, `GET /prefix-lists` `{ prefixLists }`, `GET /:groupId` `{ securityGroup }` (with `inboundRules` and `outboundRules`), `POST /` (201 `{ securityGroup: { groupId } }`), `PUT /:groupId/inbound-rules` and `/outbound-rules` (`{ rules }`, 204), `DELETE /:groupId` (204).
+- `security-groups`: `GET /` `{ securityGroups }`, `GET /prefix-lists` `{ prefixLists }`, `GET /:groupId` `{ securityGroup }` (with `inboundRules` and `outboundRules`), `POST /` (201 `{ securityGroup: { groupId } }`), `PUT /:groupId/inbound-rules` and `/outbound-rules` (`{ rules }`, 204), `POST /:groupId/rule-changes` (`{ direction, rules }`, answers `{ ruleChanges: { added, modified, deleted } }` and changes nothing), `DELETE /:groupId` (204).
 - `key-pairs`: `GET /` `{ keyPairs }`, `POST /` (201 `{ keyPair }` with `keyMaterial`), `POST /import` (201 `{ keyPair }`), `DELETE /:keyPairId` (204).
 - `elastic-ips`: `GET /` `{ addresses }`, `GET /:allocationId` `{ address }`, `POST /` (201 `{ address }`), `POST /:allocationId/associate` (`{ associationId }`), `POST /:allocationId/disassociate` (204), `DELETE /:allocationId` (204).
 - `network-interfaces`: `GET /` `{ networkInterfaces }`, `GET /instance-options` `{ instances }` (the instance lookup of the attach and associate forms), `GET /:id` `{ networkInterface }`, `POST /` (201), `POST /:id/attach` (`{ attachmentId }`), `POST /:id/detach` (204), `PATCH /:id` (one of description, sourceDestCheck, groupIds, deleteOnTermination; 204), `PUT /:id/ip-addresses` (`{ unassignIpv4, unassignIpv6, assignIpv4, assignIpv4Count, assignIpv6, assignIpv6Count, allowReassignment }`; 204, all or nothing), `DELETE /:id` (204).

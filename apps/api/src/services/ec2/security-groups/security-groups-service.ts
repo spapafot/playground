@@ -272,6 +272,37 @@ export function planRuleChanges(
   return changes;
 }
 
+/** What "Save rules" would do, as the console's "Preview changes" lists it. */
+export interface RuleChangesPreview {
+  /** New rules; their ruleId is empty until they are saved. */
+  added: SecurityGroupRuleSummary[];
+  modified: Array<{ before: SecurityGroupRuleSummary; after: SecurityGroupRuleSummary }>;
+  deleted: SecurityGroupRuleSummary[];
+}
+
+function toPreviewRule(
+  rule: RuleInput,
+  existing: SecurityGroupRuleSummary | undefined,
+  groupNames: ReadonlyMap<string, string>,
+): SecurityGroupRuleSummary {
+  const [fromPort, toPort] = normalizedPorts(rule);
+  const referencedGroupId = rule.referencedGroupId ?? null;
+  return {
+    ruleId: existing?.ruleId ?? '',
+    name: existing?.name ?? null,
+    ipProtocol: rule.ipProtocol,
+    fromPort,
+    toPort,
+    cidrIpv4: rule.cidrIpv4 ?? null,
+    cidrIpv6: rule.cidrIpv6 ?? null,
+    prefixListId: rule.prefixListId ?? null,
+    referencedGroupId,
+    referencedGroupName: referencedGroupId ? (groupNames.get(referencedGroupId) ?? null) : null,
+    description: rule.description || null,
+    tags: existing?.tags ?? [],
+  };
+}
+
 export function createSecurityGroupsService(getClient: () => EC2Client) {
   async function listSecurityGroups(): Promise<SecurityGroupSummary[]> {
     const groups: SecurityGroupSummary[] = [];
@@ -396,6 +427,27 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     await applyRuleChanges(groupId, direction, planRuleChanges(current, desired));
   }
 
+  /** The changes that saveRules would make, without making them. */
+  async function previewRules(
+    groupId: string,
+    direction: RuleDirection,
+    desired: readonly RuleInput[],
+  ): Promise<RuleChangesPreview> {
+    const group = await getSecurityGroup(groupId);
+    const current = direction === 'inbound' ? group.inboundRules : group.outboundRules;
+    const currentById = new Map(current.map((rule) => [rule.ruleId, rule]));
+    const changes = planRuleChanges(current, desired);
+    const names = await groupNamesOf(desired.flatMap((rule) => rule.referencedGroupId ?? []));
+    return {
+      added: changes.authorize.map((rule) => toPreviewRule(rule, undefined, names)),
+      modified: changes.modify.flatMap(({ ruleId, rule }) => {
+        const before = currentById.get(ruleId);
+        return before ? [{ before, after: toPreviewRule(rule, before, names) }] : [];
+      }),
+      deleted: changes.revokeRuleIds.flatMap((ruleId) => currentById.get(ruleId) ?? []),
+    };
+  }
+
   async function deleteSecurityGroup(groupId: string): Promise<void> {
     await getClient().send(new DeleteSecurityGroupCommand({ GroupId: groupId }));
   }
@@ -432,6 +484,7 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     listPrefixLists,
     createSecurityGroup,
     saveRules,
+    previewRules,
     deleteSecurityGroup,
   };
 }

@@ -46,6 +46,11 @@ const rulesSchema = z.array(ruleSchema).max(MAX_RULES);
 
 const saveRulesSchema = z.object({ rules: rulesSchema });
 
+const previewRulesSchema = z.object({
+  direction: z.enum(['inbound', 'outbound']),
+  rules: rulesSchema,
+});
+
 const createSchema = z.object({
   groupName: z
     .string()
@@ -98,6 +103,18 @@ export function createSecurityGroupsRoutes(clients: Ec2Context) {
         const { groupId } = context.req.valid('param');
         await service.saveRules(groupId, 'outbound', context.req.valid('json').rules);
         return context.body(null, 204);
+      },
+    )
+    .post(
+      '/:groupId/rule-changes',
+      validate('param', groupParam),
+      validate('json', previewRulesSchema),
+      async (context) => {
+        const { direction, rules } = context.req.valid('json');
+        const { groupId } = context.req.valid('param');
+        return context.json({
+          ruleChanges: await service.previewRules(groupId, direction, rules),
+        });
       },
     )
     .delete('/:groupId', validate('param', groupParam), async (context) => {

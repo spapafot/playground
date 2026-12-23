@@ -14,6 +14,7 @@ import { securityGroupsApi } from './security-groups-api';
 import type {
   CreateSecurityGroupInput,
   PrefixListSummary,
+  RuleChanges,
   RuleDirection,
   RuleInput,
   SecurityGroupDetail,
@@ -75,6 +76,16 @@ export function useSaveRules(
     mutationFn: (rules) => securityGroupsApi.saveRules(groupId, direction, rules),
     // A failed save may have applied part of the changes, so refresh either way
     onSettled: () => invalidateEc2Areas(queryClient, ['security-groups']),
+  });
+}
+
+/** "Preview changes": a mutation because it reads the rules as they are at that moment. */
+export function usePreviewRules(
+  groupId: string,
+  direction: RuleDirection,
+): UseMutationResult<RuleChanges, ApiError, RuleInput[]> {
+  return useMutation<RuleChanges, ApiError, RuleInput[]>({
+    mutationFn: (rules) => securityGroupsApi.previewRules(groupId, direction, rules),
   });
 }
 

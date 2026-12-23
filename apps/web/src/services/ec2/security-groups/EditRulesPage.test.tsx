@@ -1,11 +1,13 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
+  allTrafficFromDefault,
   createGroup,
+  createRule,
   GROUP_ID,
   networkLookups,
   SECURITY_GROUPS_API,
@@ -63,6 +65,66 @@ describe('EditRulesPage', () => {
         ],
       },
     ]);
+  });
+
+  it('should preview the changes and save them from the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const previewApi = `${SECURITY_GROUPS_API}/${GROUP_ID}/rule-changes`;
+    const fetchMock = mockApi({
+      ...networkLookups,
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+      [`POST ${previewApi}`]: {
+        body: {
+          ruleChanges: {
+            added: [],
+            modified: [{ before: createRule(), after: createRule({ fromPort: 443, toPort: 443 }) }],
+            deleted: [allTrafficFromDefault],
+          },
+        },
+      },
+      [`PUT ${INBOUND_RULES_API}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: /Inbound rule 1 Type/ }));
+    await user.click(await screen.findByRole('option', { name: 'HTTPS' }));
+    await user.click(screen.getByRole('button', { name: 'Inbound rule 2 Delete' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Preview changes' });
+    const [, modified, deleted] = within(dialog).getAllByRole('row');
+    expect(modified).toHaveTextContent('Modified');
+    expect(modified).toHaveTextContent('HTTPSWas: SSH');
+    expect(modified).toHaveTextContent('443Was: 22');
+    expect(deleted).toHaveTextContent('Deleted');
+    expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Save rules' }));
+    expect(
+      await screen.findByText(/Inbound security group rules successfully modified/),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual(
+      getRequestBodies(fetchMock, 'POST', previewApi).map((body) => ({
+        rules: (body as { rules: unknown }).rules,
+      })),
+    );
+  });
+
+  it('should show the row errors instead of a preview for an incomplete new rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockEditApi();
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: 'Add rule' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+
+    // Assert
+    expect(await screen.findByText('Enter a port range.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Preview changes' })).not.toBeInTheDocument();
   });
 
   it('should show the row errors and send nothing for an incomplete new rule', async () => {

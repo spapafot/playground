@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type {
   CreateSecurityGroupInput,
   PrefixListSummary,
+  RuleChanges,
   RuleDirection,
   RuleInput,
   SecurityGroupDetail,
@@ -40,6 +41,19 @@ export const securityGroupsApi = {
   /** Replaces the rules of one direction; the API works out what to revoke, modify and add. */
   saveRules: (groupId: string, direction: RuleDirection, rules: RuleInput[]): Promise<void> =>
     request<void>(`${groupPath(groupId)}/${direction}-rules`, { method: 'PUT', body: { rules } }),
+
+  /** The changes that saveRules would make. */
+  previewRules: async (
+    groupId: string,
+    direction: RuleDirection,
+    rules: RuleInput[],
+  ): Promise<RuleChanges> =>
+    (
+      await request<{ ruleChanges: RuleChanges }>(`${groupPath(groupId)}/rule-changes`, {
+        method: 'POST',
+        body: { direction, rules },
+      })
+    ).ruleChanges,
 
   deleteSecurityGroup: (groupId: string): Promise<void> =>
     request<void>(groupPath(groupId), { method: 'DELETE' }),

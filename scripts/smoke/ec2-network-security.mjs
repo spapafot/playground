@@ -218,7 +218,12 @@ async function editInboundRules(page) {
   await source.press('Enter');
   await page.getByRole('textbox', { name: 'Inbound rule 2 Description - optional' }).fill('app');
   await screenshot(page, 'edit-inbound-rules');
-  await page.getByRole('button', { name: 'Save rules' }).click();
+  await page.getByRole('button', { name: 'Preview changes' }).click();
+  const preview = page.getByRole('dialog', { name: 'Preview changes' });
+  await preview.getByRole('row', { name: /Modified.*HTTPS/ }).waitFor();
+  await preview.getByRole('row', { name: /Added.*8000 - 8100/ }).waitFor();
+  await screenshot(page, 'preview-inbound-rules');
+  await preview.getByRole('button', { name: 'Save rules' }).click();
   await expectFlash(page, 'Inbound security group rules successfully modified');
   await page.getByRole('cell', { name: 'HTTPS', exact: true }).waitFor();
   await page.getByRole('cell', { name: '8000 - 8100', exact: true }).waitFor();

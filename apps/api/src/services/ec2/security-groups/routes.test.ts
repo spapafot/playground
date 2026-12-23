@@ -264,6 +264,80 @@ describe('EC2 security groups routes', () => {
     });
   });
 
+  describe('POST /:groupId/rule-changes', () => {
+    it('should answer the changes that saving would make, and make none', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeSecurityGroupsCommand)
+        .resolves({ SecurityGroups: [{ GroupId: OTHER_GROUP_ID, GroupName: 'app' }] });
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
+        SecurityGroupRules: [
+          {
+            SecurityGroupRuleId: 'sgr-00000000000000022',
+            IsEgress: false,
+            IpProtocol: 'tcp',
+            FromPort: 22,
+            ToPort: 22,
+            CidrIpv4: '10.0.0.0/8',
+            Tags: [{ Key: 'Name', Value: 'office' }],
+          },
+          {
+            SecurityGroupRuleId: 'sgr-00000000000000080',
+            IsEgress: false,
+            IpProtocol: 'tcp',
+            FromPort: 80,
+            ToPort: 80,
+            CidrIpv4: '10.0.0.0/8',
+          },
+          defaultEgressRule,
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/rule-changes`, 'POST', {
+        direction: 'inbound',
+        rules: [
+          {
+            ruleId: 'sgr-00000000000000022',
+            ipProtocol: 'tcp',
+            fromPort: 2222,
+            toPort: 2222,
+            cidrIpv4: '10.0.0.0/8',
+          },
+          { ipProtocol: '-1', fromPort: null, toPort: null, referencedGroupId: OTHER_GROUP_ID },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        ruleChanges: {
+          added: [
+            expect.objectContaining({
+              ruleId: '',
+              referencedGroupId: OTHER_GROUP_ID,
+              referencedGroupName: 'app',
+            }),
+          ],
+          modified: [
+            {
+              before: expect.objectContaining({ fromPort: 22, name: 'office' }),
+              after: expect.objectContaining({
+                ruleId: 'sgr-00000000000000022',
+                fromPort: 2222,
+                name: 'office',
+              }),
+            },
+          ],
+          deleted: [expect.objectContaining({ ruleId: 'sgr-00000000000000080' })],
+        },
+      });
+      expect(ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(ModifySecurityGroupRulesCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)).toHaveLength(0);
+    });
+  });
+
   describe('PUT /:groupId/inbound-rules', () => {
     it('should revoke removed rules, modify changed ones and authorize new ones', async () => {
       // Arrange

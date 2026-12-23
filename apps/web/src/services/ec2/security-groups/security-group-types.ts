@@ -53,6 +53,13 @@ export interface RuleInput {
   description?: string;
 }
 
+/** What saving the rules would do; new rules have an empty ruleId. */
+export interface RuleChanges {
+  added: SecurityGroupRule[];
+  modified: Array<{ before: SecurityGroupRule; after: SecurityGroupRule }>;
+  deleted: SecurityGroupRule[];
+}
+
 export interface CreateSecurityGroupInput {
   groupName: string;
   description: string;
