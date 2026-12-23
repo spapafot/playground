@@ -7,12 +7,14 @@ export const TAB_SEARCH_PARAM = 'tab';
 /** Create service and Run task preselect "<family>:<revision>", or a family's latest revision. */
 export const TASK_DEFINITION_SEARCH_PARAM = 'taskDefinition';
 
-export type ClusterTabId = 'services' | 'tasks' | 'infrastructure' | 'metrics' | 'tags';
+export type ClusterTabId =
+  'services' | 'tasks' | 'infrastructure' | 'metrics' | 'scheduled-tasks' | 'tags';
 export const CLUSTER_TAB_IDS: readonly ClusterTabId[] = [
   'services',
   'tasks',
   'infrastructure',
   'metrics',
+  'scheduled-tasks',
   'tags',
 ];
 
@@ -108,6 +110,11 @@ export const ecsPaths = {
   updateService: (cluster: string, service: string) => `${servicePath(cluster, service)}/update`,
   runTaskPattern: `${CLUSTERS_PATH}/:cluster/run-task`,
   runTask: (cluster: string) => `${clusterPath(cluster)}/run-task`,
+  createScheduledTaskPattern: `${CLUSTERS_PATH}/:cluster/scheduled-tasks/create`,
+  createScheduledTask: (cluster: string) => `${clusterPath(cluster)}/scheduled-tasks/create`,
+  editScheduledTaskPattern: `${CLUSTERS_PATH}/:cluster/scheduled-tasks/:rule/edit`,
+  editScheduledTask: (cluster: string, ruleName: string) =>
+    `${clusterPath(cluster)}/scheduled-tasks/${segment(ruleName)}/edit`,
   taskPattern: `${CLUSTERS_PATH}/:cluster/tasks/:task`,
   /** The task ID, the last segment of the task ARN. */
   task: (cluster: string, taskId: string, tab?: TaskTabId) =>

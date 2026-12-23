@@ -13,8 +13,11 @@ export async function withRollback<Result>(
     return await work((undo) => undoSteps.push(undo));
   } catch (error) {
     for (const undo of undoSteps.reverse()) {
-      // The caller needs the first error, not that a cleanup step failed after it
-      await undo().catch(() => undefined);
+      try {
+        await undo();
+      } catch {
+        // The caller needs the first error, not that a cleanup step failed after it
+      }
     }
     throw error;
   }

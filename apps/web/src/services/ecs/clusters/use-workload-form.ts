@@ -50,18 +50,23 @@ export interface WorkloadForm {
 }
 
 /**
- * The state Create service and Run task share: the cluster (the route's by default), its
- * capacity provider strategy, the task definition from ?taskDefinition= and the networking.
+ * The state Create service, Run task and the scheduled task form share: the cluster (the route's
+ * by default), its capacity provider strategy, the task definition from ?taskDefinition= and the
+ * networking. `initial` holds what an edit form starts with.
  */
-export function useWorkloadForm(routeCluster: string): WorkloadForm {
+export function useWorkloadForm(
+  routeCluster: string,
+  initial: { choice?: TaskDefinitionChoice; network?: NetworkValues } = {},
+): WorkloadForm {
   const [searchParams] = useSearchParams();
   const [cluster, setClusterState] = useState(routeCluster);
   // null follows the chosen cluster's default strategy until the user edits it
   const [editedCompute, setEditedCompute] = useState<ComputeValues | null>(null);
-  const [choice, setChoice] = useState<TaskDefinitionChoice>(() =>
-    parseTaskDefinitionParam(searchParams.get(TASK_DEFINITION_SEARCH_PARAM)),
+  const [choice, setChoice] = useState<TaskDefinitionChoice>(
+    () =>
+      initial.choice ?? parseTaskDefinitionParam(searchParams.get(TASK_DEFINITION_SEARCH_PARAM)),
   );
-  const [network, setNetwork] = useState<NetworkValues>(DEFAULT_NETWORK);
+  const [network, setNetwork] = useState<NetworkValues>(initial.network ?? DEFAULT_NETWORK);
   const clusterDetail = useCluster(cluster);
   const taskDefinition = useTaskDefinition(choice.family, choice.revision);
 

@@ -7,6 +7,7 @@ import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-ba
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
+import type { EventBridgeContext } from '../eventbridge/eventbridge-context.js';
 
 /**
  * What every ECS area router receives. Each getter returns a client that is rebuilt after an
@@ -29,6 +30,8 @@ export interface EcsContext {
   elb: () => ElasticLoadBalancingClient;
   /** The caller's identity, shown on Account settings. */
   sts: () => STSClient;
+  /** The EventBridge module's rule functions run on this: scheduled tasks and event capture. */
+  eventBridge: EventBridgeContext;
   /** The one Region the emulator serves, for example us-east-1. */
   region: string;
 }

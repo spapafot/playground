@@ -5,9 +5,12 @@ import { EC2Client } from '@aws-sdk/client-ec2';
 import { ECSClient } from '@aws-sdk/client-ecs';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
+import { IAMClient } from '@aws-sdk/client-iam';
 import { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
+import { createTestContext } from '../eventbridge/eventbridge-test-context.js';
 import type { EcsContext } from './ecs-context.js';
 
 const HTTP_NO_CONTENT = 204;
@@ -32,6 +35,8 @@ export function createTestEcsContext(): EcsContext {
   const elbv2 = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
   const elb = new ElasticLoadBalancingClient(TEST_CLIENT_CONFIG);
   const sts = new STSClient(TEST_CLIENT_CONFIG);
+  const eventbridge = new EventBridgeClient(TEST_CLIENT_CONFIG);
+  const iam = new IAMClient(TEST_CLIENT_CONFIG);
   return {
     ecs: () => ecs,
     logs: () => logs,
@@ -41,6 +46,12 @@ export function createTestEcsContext(): EcsContext {
     elbv2: () => elbv2,
     elb: () => elb,
     sts: () => sts,
+    eventBridge: {
+      ...createTestContext(),
+      eventbridge: () => eventbridge,
+      iam: () => iam,
+      logs: () => logs,
+    },
     region: 'us-east-1',
   };
 }

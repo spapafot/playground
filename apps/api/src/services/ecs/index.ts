@@ -5,6 +5,7 @@ import { EC2Client } from '@aws-sdk/client-ec2';
 import { ECSClient } from '@aws-sdk/client-ecs';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { createEventBridgeContext } from '../eventbridge/create-context.js';
 import type { ServiceModule } from '../service-module.js';
 import { countClusters } from './clusters/clusters-service.js';
 import type { EcsContext } from './ecs-context.js';
@@ -14,7 +15,8 @@ export const ecsModule: ServiceModule = {
   id: 'ecs',
   name: 'Elastic Container Service',
   resourceLabel: 'Clusters',
-  create: ({ clients, config }) => {
+  create: (serviceContext) => {
+    const { clients, config } = serviceContext;
     const context: EcsContext = {
       ecs: clients.provider('ecs', (baseConfig) => new ECSClient(baseConfig)),
       logs: clients.provider('ecs-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
@@ -33,6 +35,7 @@ export const ecsModule: ServiceModule = {
       ),
       elb: clients.provider('ecs-elb', (baseConfig) => new ElasticLoadBalancingClient(baseConfig)),
       sts: clients.sts,
+      eventBridge: createEventBridgeContext(serviceContext, 'ecs-eventbridge'),
       region: config.region,
     };
     return { routes: createEcsRoutes(context), countResources: () => countClusters(context) };

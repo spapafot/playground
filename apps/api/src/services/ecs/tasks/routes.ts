@@ -1,7 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { computeSchema, networkInputSchema, tagMapSchema, tagsBodySchema } from '../ecs-common.js';
+import {
+  computeSchema,
+  containerOverrideSchema,
+  networkInputSchema,
+  tagMapSchema,
+  tagsBodySchema,
+} from '../ecs-common.js';
 import type { EcsContext } from '../ecs-context.js';
 import { getTask, listTasks, runTask, setTaskTags, stopTasks } from './tasks-service.js';
 
@@ -10,26 +16,10 @@ const MAX_TASK_DEFINITION_LENGTH = 512;
 const MAX_GROUP_LENGTH = 255;
 const MAX_STOP_REASON_LENGTH = 255;
 const MAX_STOP_TASKS = 100;
-const MAX_COMMAND_LENGTH = 8192;
-const MAX_ENVIRONMENT_NAME_LENGTH = 255;
-const MAX_ENVIRONMENT_VALUE_LENGTH = 8192;
 
 const listQuerySchema = z.object({
   desiredStatus: z.enum(['RUNNING', 'STOPPED', 'ANY']).default('RUNNING'),
   serviceName: z.string().min(1).optional(),
-});
-
-const containerOverrideSchema = z.object({
-  name: z.string().min(1),
-  command: z.array(z.string().max(MAX_COMMAND_LENGTH)).optional(),
-  environment: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1).max(MAX_ENVIRONMENT_NAME_LENGTH),
-        value: z.string().max(MAX_ENVIRONMENT_VALUE_LENGTH),
-      }),
-    )
-    .optional(),
 });
 
 const runTaskSchema = computeSchema.extend({

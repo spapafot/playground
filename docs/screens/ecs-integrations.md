@@ -35,6 +35,18 @@ What the cluster, service and task pages show or set up in other services: logs,
 - Tab "Service auto scaling" after "Configuration and networking", `?tab=autoscaling`: the limits and the desired tasks; table "Scaling policies (<n>)": "Policy name", "Policy type", "Metric", "Target value", "Scale-out cooldown", "Scale-in cooldown", "Scale-in", "CloudWatch alarms" (links); table "Scaling activities (<n>)", newest first: "Start time", "Status", "Description", "Cause", "Status message", "End time". It reads again every 10 seconds. Without auto scaling: "Service auto scaling is turned off" and "Update service".
 - Deleting a service ends its auto scaling first, which also deletes the policies and their alarms.
 
+## Scheduled tasks tab (cluster page), Create and Edit scheduled task
+
+- Tab "Scheduled tasks" after "Metrics", `?tab=scheduled-tasks`: the Amazon EventBridge rules on the default event bus that have a schedule and this cluster as a target. Description "Amazon EventBridge rules that run tasks on this cluster on a schedule."
+- Columns "Rule name" (link to the rule in EventBridge), "State" ("Enabled", "Disabled"), "Schedule" (the expression), "Task definition" (link), "Tasks" (how many each run starts). Actions for the selected row: "Enable" or "Disable", "Edit", "Delete"; then "Create scheduled task". Empty: "No scheduled tasks", "No rule runs tasks on this cluster."
+- "Delete scheduled task" is the typed confirmation: "This deletes its EventBridge rule. Tasks that are running already keep running." and, for a rule with more targets, "Its <n> other targets go too."
+- The forms ("Create scheduled task", "Edit <rule name>" with "Save changes") have three containers and the "Task overrides - optional" section of Run task:
+  - "Schedule": "Scheduled rule name" (up to 64 letters, numbers, periods, hyphens and underscores; read-only when editing; a taken name shows "A rule named <name> already exists on the default event bus."), "Scheduled rule description - optional" (512 characters), "Scheduled rule type" ("Run at fixed interval", "Cron expression" in UTC) with the rate and cron fields of EventBridge.
+  - "Target": "Task definition family", "Task definition revision", "Number of tasks" (1 to 10), "EventBridge IAM role for this target": `ecsEventsRole` (made with the policy `AmazonEC2ContainerServiceEventsRole` when the account has none) or another role that EventBridge can assume.
+  - "Networking", as in Run task.
+- The tasks use the Fargate launch type. Editing keeps the rule's state, its tags, its other targets and what else its target sets; a rule with other targets says so at the top.
+- A create that fails deletes the rule and the role it made.
+
 ## Logs tab (service and task pages)
 
 - Third tab of the task page ("Logs", after "Configuration") and second tab of the service page (after "Tasks"), `?tab=logs`.
@@ -77,4 +89,7 @@ What the cluster, service and task pages show or set up in other services: logs,
   - `ALBRequestCountPerTarget` is stored, but its alarms ask for the dimensions `ClusterName` and `ServiceName`, which the metric does not have. They never get data, so the form leaves the metric out.
   - Registering a minimum above the desired count raises the count within seconds. `UpdateService` still accepts a desired count above the maximum.
   - Deleting a service leaves its scalable target behind.
+- **Scheduled tasks:**
+  - A rule with a cluster as its target runs its tasks on time. Their "Started by" is `events-rule/<rule name>`, and the container overrides come from the target's constant input (`{"containerOverrides": [...]}`).
+  - `PutTargets` does not check the task definition or the subnets, and a run that ECS refuses shows nowhere, so Playground first checks that the task definition exists, has the overridden containers and gets a subnet when it needs one.
 - **Network:** a task's public IP address (3.0.0.x) answers nothing. A load balancer reaches the task on its private address.

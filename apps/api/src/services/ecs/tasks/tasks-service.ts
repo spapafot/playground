@@ -29,6 +29,7 @@ import {
   toSdkCompute,
   toSdkNetwork,
   type ComputeInput,
+  type ContainerOverrideInput,
   type NetworkInput,
   type TagMap,
 } from '../ecs-common.js';
@@ -108,12 +109,6 @@ export interface TaskDetail extends TaskSummary {
   containers: TaskContainer[];
   volumes: TaskVolume[];
   tags: TagMap;
-}
-
-export interface ContainerOverrideInput {
-  name: string;
-  command?: string[];
-  environment?: { name: string; value: string }[];
 }
 
 export interface RunTaskInput extends ComputeInput {

@@ -215,6 +215,11 @@ async function assertClusterExists(context: EcsContext, clusterName: string): Pr
   await describeCluster(context, clusterName, []);
 }
 
+/** Events and rules name a cluster by its ARN. Throws the same 404. */
+export async function getClusterArn(context: EcsContext, clusterName: string): Promise<string> {
+  return (await describeCluster(context, clusterName, [])).clusterArn ?? '';
+}
+
 async function describeCapacityProviders(
   context: EcsContext,
   names: string[],

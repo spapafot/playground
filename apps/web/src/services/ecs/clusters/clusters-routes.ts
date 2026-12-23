@@ -27,6 +27,12 @@ const UpdateServicePage = lazy(async () => ({
 const RunTaskPage = lazy(async () => ({
   default: (await import('../tasks/RunTaskPage')).RunTaskPage,
 }));
+const CreateScheduledTaskPage = lazy(async () => ({
+  default: (await import('../scheduled-tasks/CreateScheduledTaskPage')).CreateScheduledTaskPage,
+}));
+const EditScheduledTaskPage = lazy(async () => ({
+  default: (await import('../scheduled-tasks/EditScheduledTaskPage')).EditScheduledTaskPage,
+}));
 const TaskPage = lazy(async () => ({
   default: (await import('../tasks/TaskPage')).TaskPage,
 }));
@@ -37,6 +43,8 @@ const UPDATE_CLUSTER_TITLE = 'Update cluster';
 const CREATE_SERVICE_TITLE = 'Create service';
 const UPDATE_SERVICE_TITLE = 'Update service';
 const RUN_TASK_TITLE = 'Run task';
+const CREATE_SCHEDULED_TASK_TITLE = 'Create scheduled task';
+const EDIT_SCHEDULED_TASK_TITLE = 'Edit scheduled task';
 const CLUSTERS_BREADCRUMB: Breadcrumb = { text: CLUSTERS_TITLE, href: ecsPaths.clusters };
 
 function clusterOf(params: RouteParams): string {
@@ -58,6 +66,13 @@ function serviceBreadcrumbs(params: RouteParams): Breadcrumb[] {
     ...clusterBreadcrumbs(params),
     { text: 'Services', href: ecsPaths.cluster(cluster, 'services') },
     { text: serviceOf(params), href: ecsPaths.service(cluster, serviceOf(params)) },
+  ];
+}
+
+function scheduledTaskBreadcrumbs(params: RouteParams): Breadcrumb[] {
+  return [
+    ...clusterBreadcrumbs(params),
+    { text: 'Scheduled tasks', href: ecsPaths.cluster(clusterOf(params), 'scheduled-tasks') },
   ];
 }
 
@@ -126,6 +141,27 @@ export const clustersRoutes: ServiceRoute[] = [
     breadcrumbs: (params) => [
       ...clusterBreadcrumbs(params),
       { text: RUN_TASK_TITLE, href: ecsPaths.runTask(clusterOf(params)) },
+    ],
+  },
+  {
+    path: ecsPaths.createScheduledTaskPattern,
+    component: CreateScheduledTaskPage,
+    pageTitle: () => CREATE_SCHEDULED_TASK_TITLE,
+    breadcrumbs: (params) => [
+      ...scheduledTaskBreadcrumbs(params),
+      { text: CREATE_SCHEDULED_TASK_TITLE, href: ecsPaths.createScheduledTask(clusterOf(params)) },
+    ],
+  },
+  {
+    path: ecsPaths.editScheduledTaskPattern,
+    component: EditScheduledTaskPage,
+    pageTitle: () => EDIT_SCHEDULED_TASK_TITLE,
+    breadcrumbs: (params) => [
+      ...scheduledTaskBreadcrumbs(params),
+      {
+        text: EDIT_SCHEDULED_TASK_TITLE,
+        href: ecsPaths.editScheduledTask(clusterOf(params), params.rule ?? ''),
+      },
     ],
   },
   {
