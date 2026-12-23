@@ -6,6 +6,7 @@ import {
   parseIpv4Cidr,
 } from '../components/cidr';
 import { isDescriptionValid } from '../components/DescriptionField';
+import { parseIpv6Address } from '../components/ipv6-cidr';
 import type { SubnetChoice } from '../endpoints/endpoint-form';
 import type {
   ClientVpnIpAddressType,
@@ -134,9 +135,17 @@ function getClientCidrError(text: string): string | undefined {
   return getCidrError(text, CLIENT_CIDR_EXAMPLE);
 }
 
-function getDnsServerError(address: string): string | undefined {
+function getDnsServerError(address: string, takesIpv6: boolean): string | undefined {
   if (address.trim() === '' || parseIpv4Address(address) !== null) return undefined;
-  return 'Enter an IP address such as 10.0.0.2.';
+  if (!takesIpv6) return 'Enter an IP address such as 10.0.0.2.';
+  return parseIpv6Address(address.trim()) === null
+    ? 'Enter an IP address such as 10.0.0.2 or 2001:db8::2.'
+    : undefined;
+}
+
+/** Whether the clients send IPv6 traffic, so their DNS servers can have IPv6 addresses. */
+export function hasIpv6Traffic(trafficIpAddressType: string | null): boolean {
+  return trafficIpAddressType === 'dual-stack' || trafficIpAddressType === 'ipv6';
 }
 
 function getBannerError(banner: string): string | undefined {
@@ -158,7 +167,10 @@ export function isValid(errors: object): boolean {
 
 export function validateSettings(
   draft: SettingsDraft,
-  { needsSecurityGroup = false }: { needsSecurityGroup?: boolean } = {},
+  {
+    needsSecurityGroup = false,
+    takesIpv6 = false,
+  }: { needsSecurityGroup?: boolean; takesIpv6?: boolean } = {},
 ): DraftErrors<SettingsDraft> {
   return onlyErrors<SettingsDraft>({
     description: isDescriptionValid(draft.description) ? undefined : 'Too long',
@@ -170,8 +182,8 @@ export function validateSettings(
         : undefined,
     clientConnectHandlerArn:
       draft.usesConnectHandler && !draft.clientConnectHandlerArn ? 'Select a function.' : undefined,
-    firstDnsServer: getDnsServerError(draft.firstDnsServer),
-    secondDnsServer: getDnsServerError(draft.secondDnsServer),
+    firstDnsServer: getDnsServerError(draft.firstDnsServer, takesIpv6),
+    secondDnsServer: getDnsServerError(draft.secondDnsServer, takesIpv6),
     securityGroupIds:
       needsSecurityGroup && draft.securityGroupIds.length === 0
         ? 'Choose at least one security group.'
@@ -183,7 +195,7 @@ export function validateSettings(
 export function validateStandard(draft: CreateDraft): DraftErrors<CreateDraft> {
   const { usesMutualAuthentication, usesFederatedAuthentication } = draft;
   return onlyErrors<CreateDraft>({
-    ...validateSettings(draft),
+    ...validateSettings(draft, { takesIpv6: hasIpv6Traffic(draft.trafficIpAddressType) }),
     clientCidrBlock: getClientCidrError(draft.clientCidrBlock),
     usesMutualAuthentication:
       usesMutualAuthentication || usesFederatedAuthentication

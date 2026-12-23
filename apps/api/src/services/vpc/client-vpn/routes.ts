@@ -11,7 +11,6 @@ import type { VpcContext } from '../vpc-context.js';
 import {
   clientVpnAssociationIdSchema,
   clientVpnEndpointIdSchema,
-  ipv4AddressSchema,
   ipv4CidrSchema,
   nameSchema,
   securityGroupIdSchema,
@@ -86,7 +85,7 @@ const settingsSchema = z.object({
     })
     .nullable(),
   clientConnectHandlerArn: handlerArnSchema.nullable(),
-  dnsServers: z.array(ipv4AddressSchema).max(MAX_DNS_SERVERS),
+  dnsServers: z.array(z.union([z.ipv4(), z.ipv6()])).max(MAX_DNS_SERVERS),
   splitTunnel: z.boolean(),
   vpcId: vpcIdSchema.nullable(),
   securityGroupIds: z.array(securityGroupIdSchema),

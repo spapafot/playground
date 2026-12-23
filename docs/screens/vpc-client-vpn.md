@@ -32,7 +32,7 @@ Certificates come from AWS Certificate Manager, shown as domain name with the AR
 - "Select a server certificate." / "Select a client certificate." / "Select a SAML provider." / "Choose at least one authentication method."
 - "Select a log group." / "Enter up to 512 characters without : and \*."
 - "Select a function."
-- "Enter an IP address such as 10.0.0.2."
+- "Enter an IP address such as 10.0.0.2." With the traffic type "Dual-stack", IPv6 addresses work too: "Enter an IP address such as 10.0.0.2 or 2001:db8::2."
 - "Enter the text of the banner, up to 1400 characters."
 - Quickstart: "Select a VPC.", "Choose at least one subnet."
 

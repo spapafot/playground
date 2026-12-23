@@ -16,6 +16,7 @@ import {
   type ModifyClientVpnInput,
 } from './client-vpn-api';
 import {
+  hasIpv6Traffic,
   isValid,
   type SettingsDraft,
   toSettings,
@@ -41,7 +42,10 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
   const needsSecurityGroup =
     draft.vpcId !== null &&
     (draft.vpcId !== endpoint.vpcId || endpoint.securityGroupIds.length > 0);
-  const errors = validateSettings(draft, { needsSecurityGroup });
+  const errors = validateSettings(draft, {
+    needsSecurityGroup,
+    takesIpv6: hasIpv6Traffic(saved.trafficIpAddressType),
+  });
 
   function toInput(): ModifyClientVpnInput | null {
     if (!isValid(errors)) return null;

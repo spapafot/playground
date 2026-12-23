@@ -88,6 +88,15 @@ describe('validateSettings', () => {
       securityGroupIds: 'Choose at least one security group.',
     });
   });
+
+  it('should take an IPv6 DNS server only for clients with IPv6 traffic', () => {
+    const settings = draft({ firstDnsServer: '2001:db8::2', secondDnsServer: '10.0.0.2' });
+
+    expect(validateSettings(settings, { takesIpv6: true })).toEqual({});
+    expect(validateSettings(settings)).toEqual({
+      firstDnsServer: 'Enter an IP address such as 10.0.0.2.',
+    });
+  });
 });
 
 describe('validateQuickstart', () => {

@@ -120,6 +120,8 @@ describeLive('edits of resources made elsewhere (live)', () => {
           IncludeAuthorizationPolicyContext: true,
         },
         SelfServicePortal: 'enabled',
+        TrafficIpAddressType: 'dual-stack',
+        DnsServers: ['10.0.0.2', '2001:db8::2'],
       }),
     );
     const path = `vpc/client-vpn-endpoints/${id}`;
