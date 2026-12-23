@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -23,7 +24,7 @@ import {
   type PeerDraft,
   toPeerSettings,
 } from './route-server-form';
-import { CREATE_PEER_TITLE, PEERS_TAB } from './route-server-pages';
+import { CREATE_PEER_TITLE, NO_ENDPOINT_REASON, PEERS_TAB } from './route-server-pages';
 import { type LivenessDetection, routeServersApi } from './route-servers-api';
 import {
   useRouteServer,
@@ -160,6 +161,8 @@ function PeerForm({ routeServerId }: { routeServerId: string }) {
 
 export function CreateRouteServerPeerPage() {
   const { routeServerId = '' } = useParams();
+  const endpoints = useRouteServerEndpoints(routeServerId);
+  const hasNoEndpoint = endpoints.data?.every(isGone) ?? false;
   return (
     <ResourceDetailLayout
       id={routeServerId}
@@ -169,7 +172,13 @@ export function CreateRouteServerPeerPage() {
       listHref={routeServerPaths.list}
       listTitle="Route servers"
     >
-      {() => <PeerForm routeServerId={routeServerId} />}
+      {() =>
+        hasNoEndpoint ? (
+          <Alert type="info">{NO_ENDPOINT_REASON}</Alert>
+        ) : (
+          <PeerForm routeServerId={routeServerId} />
+        )
+      }
     </ResourceDetailLayout>
   );
 }

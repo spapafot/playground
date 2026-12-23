@@ -406,6 +406,32 @@ describe('Route server peers', () => {
     });
   });
 
+  it('should say on the create page that the first peer needs an endpoint', async () => {
+    // Arrange
+    mockApi(serverMocks({ endpoints: [endpoint({ state: 'deleted' })] }));
+
+    // Act
+    renderApp(`${DETAILS_PATH}/create-peer`);
+
+    // Assert
+    expect(await screen.findByText('Create a route server endpoint first.')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Peer address' })).not.toBeInTheDocument();
+  });
+
+  it.each(['create-peer', 'create-endpoint'])(
+    'should show the not-found state on %s of a deleted route server',
+    async (segment) => {
+      // Arrange
+      mockApi(serverMocks({ server: { ...DETACHED, state: 'deleted' } }));
+
+      // Act
+      renderApp(`${DETAILS_PATH}/${segment}`);
+
+      // Assert
+      expect(await screen.findByText('Route server not found')).toBeInTheDocument();
+    },
+  );
+
   it('should show the state of both sessions', async () => {
     // Arrange
     mockApi(

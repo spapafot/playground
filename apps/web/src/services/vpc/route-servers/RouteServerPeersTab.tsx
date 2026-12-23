@@ -11,7 +11,7 @@ import { manageTagsAction } from '../components/ResourceActions';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { routeServerPaths } from '../vpc-paths';
 import { LIVENESS_LABELS } from './liveness-detection';
-import { CREATE_PEER_SEGMENT, CREATE_PEER_TITLE } from './route-server-pages';
+import { CREATE_PEER_SEGMENT, CREATE_PEER_TITLE, NO_ENDPOINT_REASON } from './route-server-pages';
 import { type RouteServerPeer, routeServersApi } from './route-servers-api';
 import {
   useRouteServerChange,
@@ -112,7 +112,7 @@ export function RouteServerPeersTab({ routeServerId }: { routeServerId: string }
       emptyDescription="A peer is the BGP session between an endpoint and a network appliance."
       creation={{
         label: CREATE_PEER_TITLE,
-        disabledReason: hasNoEndpoint ? 'Create a route server endpoint first.' : undefined,
+        disabledReason: hasNoEndpoint ? NO_ENDPOINT_REASON : undefined,
         onClick: () => navigate(routeServerPaths.subpage(routeServerId, CREATE_PEER_SEGMENT)),
       }}
       actions={[
