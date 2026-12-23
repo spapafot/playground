@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   errorBody,
@@ -51,6 +51,10 @@ async function openDialog(user: User, action: string) {
   await user.click(screen.getByRole('menuitem', { name: action }));
   return within(await screen.findByRole('dialog'));
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('Endpoint services list', () => {
   it('should keep the success message when the list drops the deleted service', async () => {
@@ -233,6 +237,36 @@ describe('Endpoint service details', () => {
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).endsWith('/private-dns-verification')),
     ).toBe(true);
+  });
+
+  it('should ask again for the state of a domain only for a while after a check', async () => {
+    // Arrange: an hour later, so that no check of another test is still waited for
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.now() + 3_600_000 });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const fetchMock = mockApi({
+      ...LOAD_BALANCERS_MOCK,
+      [SERVICE_API]: { body: { endpointService: VERIFIABLE } },
+      [`POST ${SERVICE_API}/private-dns-verification`]: { status: 204 },
+    });
+    const loads = () => getRequestBodies(fetchMock, 'GET', SERVICE_API).length;
+    const loadsWithin = async (milliseconds: number) => {
+      const before = loads();
+      await act(() => vi.advanceTimersByTimeAsync(milliseconds));
+      return loads() - before;
+    };
+    renderApp(DETAILS_PATH);
+    await screen.findByRole('heading', { level: 1, name: SERVICE_ID });
+
+    // Act and assert: no check was started
+    expect(await loadsWithin(10_000)).toBe(0);
+
+    const dialog = await openDialog(user, 'Verify domain ownership for private DNS name');
+    await user.click(dialog.getByRole('button', { name: 'Verify' }));
+    await screen.findByText('The verification of orders.example.com was started.');
+    expect(await loadsWithin(5000)).toBeGreaterThan(0);
+
+    await loadsWithin(15_000);
+    expect(await loadsWithin(10_000)).toBe(0);
   });
 
   it('should remove the private DNS name when its option is turned off', async () => {

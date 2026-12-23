@@ -14,7 +14,12 @@ import {
 
 const AREA = 'endpoint-services';
 const POLL_INTERVAL_MS = 1500;
+/** How long the pages wait for the outcome of a check that the user started. */
+const CHECK_WAIT_MS = 15_000;
 const CHANGING_CONNECTION_STATES: ReadonlySet<string | null> = new Set(['pending', 'deleting']);
+
+/** A domain name stays unverified until someone starts a check, so only a check is waited for. */
+let checkEndsAt = 0;
 
 export const {
   useList: useOwnEndpointServices,
@@ -25,7 +30,7 @@ export const {
   area: AREA,
   api: endpointServicesApi,
   isChanging: ({ privateDnsVerification }) =>
-    privateDnsVerification?.state === 'pendingVerification',
+    privateDnsVerification?.state === 'pendingVerification' && Date.now() < checkEndsAt,
 });
 
 /** The Network and Gateway Load Balancers, which the EC2 pages create and delete. */
@@ -44,7 +49,13 @@ export function useUpdateEndpointService(serviceId: string) {
 }
 
 export function useVerifyPrivateDnsName() {
-  return useVpcMutation(endpointServicesApi.verifyPrivateDnsName, { vpc: [AREA] });
+  return useVpcMutation(
+    async (serviceId: string) => {
+      await endpointServicesApi.verifyPrivateDnsName(serviceId);
+      checkEndsAt = Date.now() + CHECK_WAIT_MS;
+    },
+    { vpc: [AREA] },
+  );
 }
 
 export function useEndpointConnections(
