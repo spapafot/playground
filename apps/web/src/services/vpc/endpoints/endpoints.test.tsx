@@ -132,6 +132,7 @@ describe('Endpoint details', () => {
     // Assert
     expect(await screen.findByText('Private DNS names enabled')).toBeInTheDocument();
     expect(await screen.findByText('10.0.1.20')).toBeInTheDocument();
+    expect(screen.getByText('com.amazonaws.us-east-1.sqs')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'eni-0sqs' })).toBeInTheDocument();
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       'Subnets',

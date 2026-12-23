@@ -66,11 +66,10 @@ function getAddressItems(endpoint: EndpointSummary): KeyValuePairsProps.Item[] {
 function ServiceName({ serviceName }: { serviceName: string | null }) {
   if (!serviceName) return <>{MISSING_VALUE}</>;
   const serviceId = endpointServiceIdOf(serviceName);
+  if (!serviceId) return <CopyableValue label="Service name" value={serviceName} />;
   return (
     <CopyableValue label="Service name" value={serviceName}>
-      {serviceId && (
-        <RouterLink href={endpointServicePaths.details(serviceId)}>{serviceName}</RouterLink>
-      )}
+      <RouterLink href={endpointServicePaths.details(serviceId)}>{serviceName}</RouterLink>
     </CopyableValue>
   );
 }
