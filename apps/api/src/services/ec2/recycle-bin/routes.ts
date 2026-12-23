@@ -39,23 +39,25 @@ const ruleSettingsSchema = z.object({
   name: z.string().max(MAX_TAG_VALUE_LENGTH).optional(),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   retentionDays: z.number().int().min(1).max(MAX_RETENTION_DAYS),
-  resourceTags: z.array(ruleTagSchema).max(MAX_RESOURCE_TAGS).default([]),
-  excludeResourceTags: z.array(ruleTagSchema).max(MAX_EXCLUSION_TAGS).default([]),
+  resourceTags: z.array(ruleTagSchema).max(MAX_RESOURCE_TAGS),
+  excludeResourceTags: z.array(ruleTagSchema).max(MAX_EXCLUSION_TAGS),
 });
 
 /** A rule covers the resources with some tags, or every resource but those with some tags. */
-function hasOneKindOfTags(rule: z.infer<typeof ruleSettingsSchema>): boolean {
-  return rule.resourceTags.length === 0 || rule.excludeResourceTags.length === 0;
+function hasOneKindOfTags(rule: Partial<z.infer<typeof ruleSettingsSchema>>): boolean {
+  return !rule.resourceTags?.length || !rule.excludeResourceTags?.length;
 }
 const ONE_KIND_OF_TAGS = {
   path: ['excludeResourceTags'],
   message: 'Exclusion tags are only for a rule that covers every resource',
 };
 
-const updateRuleSchema = ruleSettingsSchema.refine(hasOneKindOfTags, ONE_KIND_OF_TAGS);
+const updateRuleSchema = ruleSettingsSchema.partial().refine(hasOneKindOfTags, ONE_KIND_OF_TAGS);
 
 const createRuleSchema = ruleSettingsSchema
   .extend({
+    resourceTags: ruleSettingsSchema.shape.resourceTags.default([]),
+    excludeResourceTags: ruleSettingsSchema.shape.excludeResourceTags.default([]),
     resourceType: resourceTypeSchema,
     unlockDelayDays: unlockDelaySchema.optional(),
     tags: tagsSchema.default([]),
@@ -90,7 +92,7 @@ export function createRecycleBinRoutes(context: Pick<Ec2Context, 'ec2' | 'rbin'>
     .get('/rules/:ruleId', validate('param', ruleParam), async (c) =>
       c.json({ rule: await rules.getRule(c.req.valid('param').ruleId) }),
     )
-    .put(
+    .patch(
       '/rules/:ruleId',
       validate('param', ruleParam),
       validate('json', updateRuleSchema),

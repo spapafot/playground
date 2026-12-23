@@ -5,6 +5,7 @@ import { validateTags, type TagDraft } from '../../../utils/tags';
 import type {
   CreateRetentionRuleInput,
   RetentionRule,
+  RetentionRuleChanges,
   RetentionRuleSettings,
   RuleTag,
 } from './recycle-bin-api';
@@ -146,6 +147,26 @@ export function toRetentionRuleSettings(draft: RetentionRuleDraft): RetentionRul
     retentionDays: Number(draft.retentionDays),
     resourceTags: draft.appliesToAll ? [] : toRuleTags(draft.resourceTags),
     excludeResourceTags: draft.appliesToAll ? toRuleTags(draft.excludeResourceTags) : [],
+  };
+}
+
+/** The tags of a rule count as one setting: they decide together which resources it covers. */
+export function toRetentionRuleChanges(
+  draft: RetentionRuleDraft,
+  rule: RetentionRule,
+): RetentionRuleChanges {
+  const next = toRetentionRuleSettings(draft);
+  const loaded = toRetentionRuleSettings(toRetentionRuleDraft(rule));
+  const tagsOf = ({ resourceTags, excludeResourceTags }: RetentionRuleSettings) => ({
+    resourceTags,
+    excludeResourceTags,
+  });
+  const hasSameTags = JSON.stringify(tagsOf(next)) === JSON.stringify(tagsOf(loaded));
+  return {
+    name: next.name === loaded.name ? undefined : (next.name ?? ''),
+    description: next.description === loaded.description ? undefined : (next.description ?? ''),
+    retentionDays: next.retentionDays === loaded.retentionDays ? undefined : next.retentionDays,
+    ...(hasSameTags ? {} : tagsOf(next)),
   };
 }
 

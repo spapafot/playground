@@ -61,6 +61,12 @@ export interface RetentionRuleSettings {
   excludeResourceTags: RuleTag[];
 }
 
+/**
+ * Only what is present changes, so that a save undoes nothing that changed elsewhere. An empty name
+ * or description removes it.
+ */
+export type RetentionRuleChanges = Partial<RetentionRuleSettings>;
+
 export interface CreateRetentionRuleInput extends RetentionRuleSettings {
   resourceType: RecycleBinResourceType;
   /** Locks the rule from the start. */
@@ -180,12 +186,9 @@ export function createRetentionRulesService({ rbin }: Pick<Ec2Context, 'rbin'>) 
     return response.Identifier ?? '';
   }
 
-  async function saveTags(
-    arn: string,
-    current: readonly Ec2Tag[],
-    desired: Record<string, string>,
-  ): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(toTagMap(current), desired);
+  async function setTags(ruleId: string, tags: Ec2Tag[]): Promise<void> {
+    const { RuleArn: arn } = await rbin().send(new GetRuleCommand({ Identifier: ruleId }));
+    const { removedKeys, changedTags } = diffTags(toTagMap(await readTags(arn)), toTagMap(tags));
     if (removedKeys.length > 0) {
       await rbin().send(new UntagResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
     }
@@ -195,25 +198,30 @@ export function createRetentionRulesService({ rbin }: Pick<Ec2Context, 'rbin'>) 
     }
   }
 
-  async function setTags(ruleId: string, tags: Ec2Tag[]): Promise<void> {
-    const rule = await rbin().send(new GetRuleCommand({ Identifier: ruleId }));
-    await saveTags(rule.RuleArn ?? '', await readTags(rule.RuleArn), toTagMap(tags));
+  async function setName(arn: string | undefined, name: string): Promise<void> {
+    if (name) {
+      const tag = { Key: NAME_TAG, Value: name };
+      await rbin().send(new TagResourceCommand({ ResourceArn: arn, Tags: [tag] }));
+      return;
+    }
+    await rbin().send(new UntagResourceCommand({ ResourceArn: arn, TagKeys: [NAME_TAG] }));
   }
 
-  async function updateRule(ruleId: string, input: RetentionRuleSettings): Promise<void> {
+  async function updateRule(ruleId: string, changes: RetentionRuleChanges): Promise<void> {
     const rule = await rbin().send(
       new UpdateRuleCommand({
         Identifier: ruleId,
-        Description: input.description ?? '',
-        RetentionPeriod: toRetentionPeriod(input.retentionDays),
-        ResourceTags: fromRuleTags(input.resourceTags),
-        ExcludeResourceTags: fromRuleTags(input.excludeResourceTags),
+        Description: changes.description,
+        RetentionPeriod:
+          changes.retentionDays === undefined
+            ? undefined
+            : toRetentionPeriod(changes.retentionDays),
+        ResourceTags: changes.resourceTags && fromRuleTags(changes.resourceTags),
+        ExcludeResourceTags:
+          changes.excludeResourceTags && fromRuleTags(changes.excludeResourceTags),
       }),
     );
-    const tags = await readTags(rule.RuleArn);
-    const desired = toTagMap(tags.filter(({ key }) => key !== NAME_TAG));
-    if (input.name) desired[NAME_TAG] = input.name;
-    await saveTags(rule.RuleArn ?? '', tags, desired);
+    if (changes.name !== undefined) await setName(rule.RuleArn, changes.name);
   }
 
   async function deleteRule(ruleId: string): Promise<void> {

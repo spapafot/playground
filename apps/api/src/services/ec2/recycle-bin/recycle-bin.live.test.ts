@@ -79,10 +79,9 @@ describeLive('Recycle Bin against the emulator', () => {
     });
     const created = await waitForAvailableRule(ruleId);
     const { rules } = await getJson<{ rules: RetentionRule[] }>('/recycle-bin/rules');
-    const updated = await send(`/recycle-bin/rules/${ruleId}`, 'PUT', {
+    const updated = await send(`/recycle-bin/rules/${ruleId}`, 'PATCH', {
       name: 'weekly',
       retentionDays: 7,
-      resourceTags: [{ key: TAG.key }],
     });
     const changed = await waitForAvailableRule(ruleId);
     const deleted = await send(`/recycle-bin/rules/${ruleId}`, 'DELETE');
@@ -99,9 +98,9 @@ describeLive('Recycle Bin against the emulator', () => {
     expect(updated.status).toBe(204);
     expect(changed).toMatchObject({
       name: 'weekly',
-      description: null,
+      description: 'Keep snapshots',
       retentionDays: 7,
-      resourceTags: [{ key: TAG.key, value: null }],
+      resourceTags: [TAG],
     });
     expect(changed.tags).toContainEqual({ key: 'team', value: 'ops' });
     expect([deleted.status, missing.status]).toEqual([204, 404]);

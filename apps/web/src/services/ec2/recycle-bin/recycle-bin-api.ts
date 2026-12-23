@@ -38,6 +38,9 @@ export interface RetentionRuleSettings {
   excludeResourceTags: RuleTag[];
 }
 
+/** What the user changed since the form loaded; an empty name or description removes it. */
+export type RetentionRuleChanges = Partial<RetentionRuleSettings>;
+
 export interface CreateRetentionRuleInput extends RetentionRuleSettings {
   resourceType: RecycleBinResourceType;
   /** Locks the rule from the start. */
@@ -76,8 +79,8 @@ export const recycleBinApi = {
     (await request<{ rule: { ruleId: string } }>(RULES_PATH, { method: 'POST', body: input })).rule
       .ruleId,
 
-  updateRule: (ruleId: string, settings: RetentionRuleSettings): Promise<void> =>
-    request<void>(rulePath(ruleId), { method: 'PUT', body: settings }),
+  updateRule: (ruleId: string, changes: RetentionRuleChanges): Promise<void> =>
+    request<void>(rulePath(ruleId), { method: 'PATCH', body: changes }),
 
   deleteRule: (ruleId: string): Promise<void> =>
     request<void>(rulePath(ruleId), { method: 'DELETE' }),

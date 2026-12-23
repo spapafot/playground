@@ -171,29 +171,39 @@ describe('retention rule routes', () => {
     expect(rbinMock.commandCalls(CreateRuleCommand)).toHaveLength(0);
   });
 
-  it('should update the settings and move the name between tags', async () => {
+  it('should change only the settings that are sent', async () => {
     // Arrange
     rbinMock.on(UpdateRuleCommand).resolves({ RuleArn: RULE_ARN });
     rbinMock.on(TagResourceCommand).resolves({});
     rbinMock.on(UntagResourceCommand).resolves({});
-    const settings = { retentionDays: 3, resourceTags: [{ key: 'keep', value: null }] };
 
     // Act
-    const renamed = await callRoutes(routes, `/rules/${RULE_ID}`, 'PUT', {
-      ...settings,
-      name: 'weekly',
+    const described = await callRoutes(routes, `/rules/${RULE_ID}`, 'PATCH', {
+      description: 'Weekly backups',
     });
-    const unnamed = await callRoutes(routes, `/rules/${RULE_ID}`, 'PUT', settings);
+    const renamed = await callRoutes(routes, `/rules/${RULE_ID}`, 'PATCH', {
+      name: 'weekly',
+      retentionDays: 3,
+      resourceTags: [{ key: 'keep', value: null }],
+      excludeResourceTags: [],
+    });
+    const unnamed = await callRoutes(routes, `/rules/${RULE_ID}`, 'PATCH', { name: '' });
 
     // Assert
-    expect([renamed.status, unnamed.status]).toEqual([204, 204]);
-    expect(rbinMock.commandCalls(UpdateRuleCommand)[0]?.args[0].input).toEqual({
-      Identifier: RULE_ID,
-      Description: '',
-      RetentionPeriod: { RetentionPeriodValue: 3, RetentionPeriodUnit: 'DAYS' },
-      ResourceTags: [{ ResourceTagKey: 'keep', ResourceTagValue: undefined }],
-      ExcludeResourceTags: [],
-    });
+    expect([described.status, renamed.status, unnamed.status]).toEqual([204, 204, 204]);
+    const updates = rbinMock.commandCalls(UpdateRuleCommand).map((call) => call.args[0].input);
+    expect(JSON.parse(JSON.stringify(updates))).toEqual([
+      { Identifier: RULE_ID, Description: 'Weekly backups' },
+      {
+        Identifier: RULE_ID,
+        RetentionPeriod: { RetentionPeriodValue: 3, RetentionPeriodUnit: 'DAYS' },
+        ResourceTags: [{ ResourceTagKey: 'keep' }],
+        ExcludeResourceTags: [],
+      },
+      { Identifier: RULE_ID },
+    ]);
+    expect(rbinMock.commandCalls(TagResourceCommand)).toHaveLength(1);
+    expect(rbinMock.commandCalls(UntagResourceCommand)).toHaveLength(1);
     expect(rbinMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
       ResourceArn: RULE_ARN,
       Tags: [{ Key: 'Name', Value: 'weekly' }],

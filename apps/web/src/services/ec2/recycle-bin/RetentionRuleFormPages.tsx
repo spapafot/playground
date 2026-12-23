@@ -25,7 +25,7 @@ import {
   type CreateRetentionRuleInput,
   recycleBinApi,
   type RetentionRule,
-  type RetentionRuleSettings,
+  type RetentionRuleChanges,
 } from './recycle-bin-api';
 import {
   isRecycleBinResourceType,
@@ -43,7 +43,7 @@ import {
   type RetentionRuleErrors,
   toCreateRetentionRuleInput,
   toRetentionRuleDraft,
-  toRetentionRuleSettings,
+  toRetentionRuleChanges,
   validateRetentionRule,
 } from './retention-rule-form';
 import { RetentionRuleNotFound } from './RetentionRuleDetailPage';
@@ -259,15 +259,17 @@ interface RetentionRuleFormProps {
   /** The rule that is edited; left out on the create page. */
   rule?: RetentionRule;
   isSubmitting: boolean;
-  onSubmit: (draft: RetentionRuleDraft) => void;
+  /** loadedRule: what the draft started from, also when the rule was read again since then. */
+  onSubmit: (draft: RetentionRuleDraft, loadedRule: RetentionRule | undefined) => void;
   onCancel: () => void;
 }
 
 function RetentionRuleForm({ rule, isSubmitting, onSubmit, onCancel }: RetentionRuleFormProps) {
   const isEditing = rule !== undefined;
   const title = isEditing ? 'Edit retention rule' : 'Create retention rule';
+  const [loadedRule] = useState(rule);
   const [draft, setDraft] = useState(() =>
-    rule ? toRetentionRuleDraft(rule) : EMPTY_RETENTION_RULE,
+    loadedRule ? toRetentionRuleDraft(loadedRule) : EMPTY_RETENTION_RULE,
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateRetentionRule(draft);
@@ -280,7 +282,7 @@ function RetentionRuleForm({ rule, isSubmitting, onSubmit, onCancel }: Retention
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (!hasErrors(errors)) onSubmit(draft);
+    if (!hasErrors(errors)) onSubmit(draft, loadedRule);
   }
 
   return (
@@ -356,8 +358,8 @@ export function EditRetentionRulePage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const rule = useRetentionRule(ruleId);
-  const update = useRetentionRuleMutation((settings: RetentionRuleSettings) =>
-    recycleBinApi.updateRule(ruleId, settings),
+  const update = useRetentionRuleMutation((changes: RetentionRuleChanges) =>
+    recycleBinApi.updateRule(ruleId, changes),
   );
   const backToRule = () => navigate(ec2Paths.retentionRule(ruleId));
 
@@ -371,15 +373,16 @@ export function EditRetentionRulePage() {
       />
     );
   }
-  if (!rule.data) return <LoadingState text="Loading retention rule" />;
+  const { data } = rule;
+  if (!data) return <LoadingState text="Loading retention rule" />;
 
   return (
     <RetentionRuleForm
-      rule={rule.data}
+      rule={data}
       isSubmitting={update.isPending}
       onCancel={backToRule}
-      onSubmit={(draft) =>
-        update.mutate(toRetentionRuleSettings(draft), {
+      onSubmit={(draft, loadedRule = data) =>
+        update.mutate(toRetentionRuleChanges(draft, loadedRule), {
           onSuccess: () => {
             notify({
               type: 'success',

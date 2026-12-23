@@ -22,7 +22,7 @@ The Recycle Bin of deleted snapshots, AMIs and volumes, with its retention rules
 - **Rule settings**: "Resource type" (fixed when editing), checkbox "Apply to all resources", then "Resource tags to match" (1-50) or, for all resources, "Exclusion tags - optional" (up to 5). "Retention period (days)": 1-365, volumes 1-7.
 - **Rule lock settings** (create only): "Unlock" or "Lock". Lock shows "Unlock delay period (days)" (7-30) and the warning "A locked rule cannot be deleted for at least 7 days", with a checkbox that must be confirmed: "I understand that this rule cannot be changed or deleted for at least 7 days." The dialog "Lock retention rule" has the same fields.
 - **Tags - optional** (create only).
-- Buttons "Cancel", "Create retention rule" or "Save retention rule". Errors: "Add a tag, or apply the rule to all resources.", "This tag is in the list already.", "Enter a whole number of days from 1 to 7 for volumes.", "Enter a whole number of days from 7 to 30.", "Confirm that you understand this."
+- Buttons "Cancel", "Create retention rule" or "Save retention rule". An edit sends only what the user changed since the page loaded; the tags that decide which resources the rule covers count as one setting. Errors: "Add a tag, or apply the rule to all resources.", "This tag is in the list already.", "Enter a whole number of days from 1 to 7 for volumes.", "Enter a whole number of days from 7 to 30.", "Confirm that you understand this."
 
 ## Retention rule details (`/ec2/recycle-bin/rules/:ruleId`)
 

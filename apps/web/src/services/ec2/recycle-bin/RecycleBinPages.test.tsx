@@ -260,12 +260,12 @@ describe('Create retention rule', () => {
 });
 
 describe('Edit retention rule', () => {
-  it('should save the changed settings and keep the resource type', async () => {
+  it('should send only the changed settings and keep the resource type', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [RULE_URL]: { body: { rule: retentionRule({ description: 'Keep' }) } },
-      [`PUT ${RULE_URL}`]: { status: 204 },
+      [`PATCH ${RULE_URL}`]: { status: 204 },
     });
     renderApp(ec2Paths.editRetentionRule(RULE_ID));
     const days = await screen.findByRole('spinbutton', { name: /Retention period/ });
@@ -280,15 +280,29 @@ describe('Edit retention rule', () => {
     expect(
       await screen.findByText('Successfully updated retention rule nightly.'),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', RULE_URL)).toEqual([
-      {
-        name: 'nightly',
-        description: 'Keep',
-        retentionDays: 30,
-        resourceTags: [{ key: 'env', value: 'prod' }],
-        excludeResourceTags: [],
-      },
-    ]);
+    expect(getRequestBodies(fetchMock, 'PATCH', RULE_URL)).toEqual([{ retentionDays: 30 }]);
+  });
+
+  it('should send an empty description and both kinds of tags when they change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [RULE_URL]: { body: { rule: retentionRule({ description: 'Keep' }) } },
+      [`PATCH ${RULE_URL}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.editRetentionRule(RULE_ID));
+    await user.clear(await screen.findByRole('textbox', { name: /description/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Apply to all resources' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save retention rule' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', RULE_URL)).toEqual([
+        { description: '', resourceTags: [], excludeResourceTags: [] },
+      ]),
+    );
   });
 });
 
