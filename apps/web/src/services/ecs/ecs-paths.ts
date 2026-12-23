@@ -35,6 +35,7 @@ export type ServiceTabId =
   | 'events'
   | 'configuration'
   | 'autoscaling'
+  | 'service-connect'
   | 'tags';
 export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'tasks',
@@ -44,6 +45,7 @@ export const SERVICE_TAB_IDS: readonly ServiceTabId[] = [
   'events',
   'configuration',
   'autoscaling',
+  'service-connect',
   'tags',
 ];
 

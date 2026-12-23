@@ -47,6 +47,20 @@ What the cluster, service and task pages show or set up in other services: logs,
 - The tasks use the Fargate launch type. Editing keeps the rule's state, its tags, its other targets and what else its target sets; a rule with other targets says so at the top.
 - A create that fails deletes the rule and the role it made.
 
+## Service Connect (Create service, Update service)
+
+- Container "Service Connect - optional" with "Info": "Let the services of a namespace call each other by name." Toggle "Use Service Connect", off at first.
+- "Service Connect configuration" radio: "Client side only" (default) / "Client and server".
+- "Namespace": the picker of Create cluster, with the cluster's default namespace filled in. Required: "Choose or enter a namespace." A name that does not exist yet is made as an HTTP namespace, and deleted again when the service is refused.
+- "Client and server" shows "Port mappings", an attribute editor with "Port alias" (select of the task definition's named ports), "Discovery name - optional", "DNS name - optional" and "Port", and "Add port mapping". The first named port is chosen at first, with its container port. The placeholders show what ECS uses for an empty field: the port alias, and `<discovery name>.<namespace>`. A task definition without a named port shows a warning.
+- Checks: every port alias belongs to the task definition and is used once; discovery names have up to 64 and DNS names up to 127 lowercase letters, numbers, underscores, hyphens (and periods in DNS names); two rows can't share a DNS name and port.
+- Update service shows the current settings and sends them only when they changed, because sending them starts a deployment. Turning the toggle off turns Service Connect off.
+
+## Service Connect tab (service page)
+
+- After "Service auto scaling", `?tab=service-connect`. Off: "Service Connect is turned off" with "Update service".
+- On: "Service Connect" ("Namespace", "Configuration"), table "Endpoints (<n>)" ("Port alias", "Discovery name", "DNS name", "Port") and table "Services in this namespace (<n>)" ("Service", "Cluster", both links), which holds the services of every cluster.
+
 ## Configuration tab (cluster page)
 
 - After "Scheduled tasks", `?tab=configuration`; the saved settings, read-only ("Update cluster" changes them).
@@ -104,6 +118,12 @@ What the cluster, service and task pages show or set up in other services: logs,
 - **Scheduled tasks:**
   - A rule with a cluster as its target runs its tasks on time. Their "Started by" is `events-rule/<rule name>`, and the container overrides come from the target's constant input (`{"containerOverrides": [...]}`).
   - `PutTargets` does not check the task definition or the subnets, and a run that ECS refuses shows nowhere, so Playground first checks that the task definition exists, has the overridden containers and gets a subnet when it needs one.
+- **Service Connect:**
+  - A client task reaches the DNS name and port of a server task in the same namespace.
+  - ECS checks nothing: a namespace that does not exist, no namespace at all and a port name the task definition lacks are all taken. Playground checks them.
+  - `CreateCluster` stores the default namespace but does not make it in Cloud Map. Playground makes it first.
+  - The configuration is on the deployment, `serviceConnectResources` stays empty, and Cloud Map lists no service for the endpoints.
+  - Cloud Map answers the create of a namespace as "SUBMITTED"; the namespace is there within a second.
 - **Events:**
   - EventBridge gets "ECS Task State Change", "ECS Service Action" (`SERVICE_STEADY_STATE`), "ECS Deployment State Change" (`SERVICE_DEPLOYMENT_IN_PROGRESS`, `SERVICE_DEPLOYMENT_COMPLETED`) and "ECS Container Instance State Change". A stopped task carries its `stoppedReason`.
   - Deployment events have no `clusterArn`, only the service's ARN in `resources`, so the rule matches either of the two (`$or`).

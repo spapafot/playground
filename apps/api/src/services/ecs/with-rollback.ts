@@ -1,4 +1,6 @@
 type UndoStep = () => Promise<unknown>;
+/** Registers how to undo a step that has finished. */
+export type OnFailure = (undo: UndoStep) => void;
 
 /**
  * Runs a create of several steps. Each finished step registers how to undo it; when a later step
@@ -6,7 +8,7 @@ type UndoStep = () => Promise<unknown>;
  * leaves nothing behind.
  */
 export async function withRollback<Result>(
-  work: (onFailure: (undo: UndoStep) => void) => Promise<Result>,
+  work: (onFailure: OnFailure) => Promise<Result>,
 ): Promise<Result> {
   const undoSteps: UndoStep[] = [];
   try {

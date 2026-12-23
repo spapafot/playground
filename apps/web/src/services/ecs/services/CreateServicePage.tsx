@@ -33,6 +33,8 @@ import {
 import { ecsPaths } from '../ecs-paths';
 import { LoadBalancingSection } from '../load-balancing/LoadBalancingSection';
 import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
+import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
+import { useServiceConnectForm } from '../service-connect/use-service-connect-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
   DEFAULT_DEPLOYMENT,
@@ -46,7 +48,7 @@ import {
 
 /**
  * Create service, built without a capture: a replica service on Fargate with a rolling
- * deployment. Service Connect, service discovery, VPC Lattice and volumes are left out.
+ * deployment. Service discovery, VPC Lattice and volumes are left out.
  */
 export function CreateServicePage() {
   const { cluster = '' } = useParams();
@@ -70,6 +72,10 @@ function CreateServiceForm() {
     subnetIds: workload.network.subnetIds ?? [],
     securityGroupIds: workload.network.securityGroupIds ?? [],
   });
+  const serviceConnect = useServiceConnectForm({
+    containers: workload.taskDefinition?.containerDefinitions ?? [],
+    defaultNamespace: workload.defaultNamespace,
+  });
   const [serviceName, setServiceName] = useState('');
   const [deployment, setDeployment] = useState<DeploymentValues>(DEFAULT_DEPLOYMENT);
   const [autoScaling, setAutoScaling] = useState<AutoScalingValues>(DEFAULT_AUTO_SCALING);
@@ -91,6 +97,7 @@ function CreateServiceForm() {
       validateServiceName(serviceName) !== null ||
       hasDeploymentErrors(validateDeployment(deployment)) ||
       !loadBalancing.isValid() ||
+      !serviceConnect.isValid() ||
       hasAutoScalingErrors(validateAutoScaling(autoScaling, deployment.desiredCount)) ||
       validateTags(tags).some((message) => message !== null)
     ) {
@@ -103,6 +110,7 @@ function CreateServiceForm() {
       desiredCount: Number(deployment.desiredCount),
       deployment: toDeploymentInput(deployment),
       loadBalancing: loadBalancing.toInput(),
+      serviceConnect: serviceConnect.toInput(),
       autoScaling: toAutoScalingInput(autoScaling),
       tags: toTagMap(tags),
     };
@@ -195,6 +203,10 @@ function CreateServiceForm() {
               subnetError={workloadErrors.subnets}
             />
           )}
+          <ServiceConnectSection
+            form={serviceConnect}
+            errors={serviceConnect.errors(hasSubmitted)}
+          />
           {workload.showsNetwork && (
             <LoadBalancingSection
               form={loadBalancing}

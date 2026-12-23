@@ -34,6 +34,8 @@ export interface WorkloadForm {
   cluster: string;
   setCluster: (cluster: string) => void;
   capacityProviders: string[];
+  /** The chosen cluster's default namespace for Service Connect. */
+  defaultNamespace: string | null;
   compute: ComputeValues;
   changeCompute: (changes: Partial<ComputeValues>) => void;
   choice: TaskDefinitionChoice;
@@ -104,6 +106,7 @@ export function useWorkloadForm(
     cluster,
     setCluster,
     capacityProviders,
+    defaultNamespace: clusterDetail.data?.defaultNamespace ?? null,
     compute,
     changeCompute,
     choice,

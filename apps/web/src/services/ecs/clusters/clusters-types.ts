@@ -1,5 +1,6 @@
 import type { AutoScalingInput } from '../auto-scaling/auto-scaling-model';
 import type { LoadBalancingInput } from '../load-balancing/load-balancing-model';
+import type { ServiceConnectInput } from '../service-connect/service-connect-model';
 
 /** The API's shapes for clusters, services and tasks (apps/api/src/services/ecs). */
 
@@ -59,6 +60,8 @@ export interface ClusterSettingsInput {
   containerInsights: ContainerInsights;
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** null takes the default namespace away. */
+  defaultNamespace: string | null;
 }
 
 export interface CreateClusterInput extends ClusterSettingsInput {
@@ -131,6 +134,20 @@ export interface ServiceLoadBalancer {
   containerPort: number | null;
 }
 
+export interface ServiceConnectEndpoint {
+  portName: string;
+  discoveryName: string | null;
+  dnsName: string | null;
+  port: number | null;
+}
+
+export interface ServiceConnectSettings {
+  /** A name or an ARN, as it was set; null when the service uses the cluster's default. */
+  namespace: string | null;
+  /** Empty for a client-only service. */
+  endpoints: ServiceConnectEndpoint[];
+}
+
 export interface ServiceDetail extends ServiceSummary {
   platformVersion: string | null;
   platformFamily: string | null;
@@ -138,6 +155,8 @@ export interface ServiceDetail extends ServiceSummary {
   networkConfiguration: NetworkSettings | null;
   loadBalancers: ServiceLoadBalancer[];
   healthCheckGracePeriodSeconds: number | null;
+  /** null while Service Connect is turned off. */
+  serviceConnect: ServiceConnectSettings | null;
   deployments: ServiceDeployment[];
   events: ServiceEvent[];
   createdBy: string | null;
@@ -158,6 +177,7 @@ export interface CreateServiceInput extends ComputeInput {
   deployment: DeploymentInput;
   network?: NetworkSettings;
   loadBalancing?: LoadBalancingInput;
+  serviceConnect?: ServiceConnectInput;
   autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
@@ -170,6 +190,8 @@ export interface UpdateServiceInput {
   network?: NetworkSettings;
   /** null turns load balancing off; left out, the load balancers stay. */
   loadBalancing?: LoadBalancingInput | null;
+  /** null turns Service Connect off; left out, it stays as it is. */
+  serviceConnect?: ServiceConnectInput | null;
   /** For a service that keeps its load balancers. */
   healthCheckGracePeriodSeconds?: number;
 }

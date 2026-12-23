@@ -19,19 +19,24 @@ import {
   DEFAULT_CLUSTER_SETTINGS,
   toClusterSettingsInput,
   validateClusterName,
+  validateDefaultNamespace,
   validateExecuteCommandLogging,
   type ClusterSettingsValues,
 } from './cluster-form-model';
 import { generateResourceName } from './clusters-format';
 import { useCreateCluster } from './clusters-queries';
-import { EncryptionSection, MonitoringSection } from './ClusterSettingsSections';
+import {
+  EncryptionSection,
+  MonitoringSection,
+  ServiceConnectDefaultsSection,
+} from './ClusterSettingsSections';
 import { TagsSection } from './TagsSection';
 
 const FARGATE_ONLY = 'fargate';
 
 /**
  * Create cluster as captured, with "Fargate only": the other two tiles need Auto Scaling groups
- * and container instances. Gateways and Service Connect defaults are left out.
+ * and container instances. Gateways are left out.
  */
 export function CreateClusterPage() {
   const navigate = useNavigate();
@@ -45,6 +50,7 @@ export function CreateClusterPage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const nameError = hasSubmitted ? validateClusterName(clusterName) : null;
   const loggingError = hasSubmitted ? validateExecuteCommandLogging(settings) : null;
+  const namespaceError = hasSubmitted ? validateDefaultNamespace(settings) : null;
   const tagErrors = hasSubmitted ? validateTags(tags) : [];
 
   function submit(event: FormEvent): void {
@@ -53,6 +59,7 @@ export function CreateClusterPage() {
     if (
       validateClusterName(clusterName) !== null ||
       validateExecuteCommandLogging(settings) !== null ||
+      validateDefaultNamespace(settings) !== null ||
       validateTags(tags).some((message) => message !== null)
     ) {
       return;
@@ -110,6 +117,11 @@ export function CreateClusterPage() {
               />
             </FormField>
           </Container>
+          <ServiceConnectDefaultsSection
+            values={settings}
+            namespaceError={namespaceError}
+            onChange={(changes) => setSettings((current) => ({ ...current, ...changes }))}
+          />
           <ExpandableSection
             variant="container"
             defaultExpanded

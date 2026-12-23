@@ -11,6 +11,7 @@ import {
 import { autoScalingSchema } from '../auto-scaling/auto-scaling-schema.js';
 import type { EcsContext } from '../ecs-context.js';
 import { gracePeriodSchema, loadBalancingSchema } from '../load-balancing/load-balancing-schema.js';
+import { serviceConnectSchema } from '../service-connect/service-connect-schema.js';
 import {
   createService,
   deleteService,
@@ -44,6 +45,7 @@ const createServiceSchema = computeSchema.extend({
   deployment: deploymentSchema,
   network: networkInputSchema.optional(),
   loadBalancing: loadBalancingSchema.optional(),
+  serviceConnect: serviceConnectSchema.optional(),
   autoScaling: autoScalingSchema.optional(),
   tags: tagMapSchema.default({}),
 });
@@ -55,6 +57,7 @@ const updateServiceSchema = z.object({
   deployment: deploymentSchema.optional(),
   network: networkInputSchema.optional(),
   loadBalancing: loadBalancingSchema.nullable().optional(),
+  serviceConnect: serviceConnectSchema.nullable().optional(),
   healthCheckGracePeriodSeconds: gracePeriodSchema.optional(),
 });
 

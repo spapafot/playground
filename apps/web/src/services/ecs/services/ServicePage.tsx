@@ -32,6 +32,7 @@ import { ecsPaths, readTab, SERVICE_TAB_IDS, type ServiceTabId } from '../ecs-pa
 import { WorkloadLogsTab, type LoggingContainer } from '../logs/WorkloadLogsTab';
 import { AutoScalingTab } from '../auto-scaling/AutoScalingTab';
 import { HealthAndMetricsTab } from '../metrics/HealthAndMetricsTab';
+import { ServiceConnectTab } from '../service-connect/ServiceConnectTab';
 import { TasksTable } from '../tasks/TasksTable';
 import { DeleteServiceModal } from './DeleteServiceModal';
 import { ConfigurationTab, DeploymentsTab, EventsTab } from './ServiceTabs';
@@ -202,6 +203,11 @@ export function ServicePage() {
               id: 'autoscaling',
               label: 'Service auto scaling',
               content: <AutoScalingTab cluster={cluster} service={service} />,
+            },
+            {
+              id: 'service-connect',
+              label: 'Service Connect',
+              content: <ServiceConnectTab cluster={cluster} service={service} />,
             },
             {
               id: 'tags',

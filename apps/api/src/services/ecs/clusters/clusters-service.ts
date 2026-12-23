@@ -11,7 +11,9 @@ import {
   type ClusterSetting,
   type ExecuteCommandLogging,
 } from '@aws-sdk/client-ecs';
+import { ensureNamespace } from '../cloud-map/namespaces-service.js';
 import type { EcsContext } from '../ecs-context.js';
+import { withRollback } from '../with-rollback.js';
 import {
   arnName,
   chunk,
@@ -91,6 +93,8 @@ export interface ClusterSettingsInput {
   /** null leaves ECS Exec out of the configuration. */
   executeCommand: ExecuteCommandSettings | null;
   managedStorage: ManagedStorageSettings | null;
+  /** null takes the default namespace away; left out, it stays as it is. */
+  defaultNamespace?: string | null;
 }
 
 export interface CreateClusterInput extends ClusterSettingsInput {
@@ -302,33 +306,45 @@ export async function createCluster(
       `A cluster named ${input.clusterName} already exists.`,
     );
   }
-  await context.ecs().send(
-    new CreateClusterCommand({
-      clusterName: input.clusterName,
-      settings: toSdkSettings(input),
-      configuration: toSdkConfiguration(input),
-      capacityProviders: FARGATE_CAPACITY_PROVIDERS,
-      defaultCapacityProviderStrategy: FARGATE_DEFAULT_STRATEGY,
-      tags: toOptionalSdkTags(input.tags),
-    }),
-  );
+  const { defaultNamespace } = input;
+  await withRollback(async (onFailure) => {
+    if (defaultNamespace) await ensureNamespace(context, defaultNamespace, onFailure);
+    await context.ecs().send(
+      new CreateClusterCommand({
+        clusterName: input.clusterName,
+        settings: toSdkSettings(input),
+        configuration: toSdkConfiguration(input),
+        capacityProviders: FARGATE_CAPACITY_PROVIDERS,
+        defaultCapacityProviderStrategy: FARGATE_DEFAULT_STRATEGY,
+        serviceConnectDefaults: defaultNamespace ? { namespace: defaultNamespace } : undefined,
+        tags: toOptionalSdkTags(input.tags),
+      }),
+    );
+  });
   return getCluster(context, input.clusterName);
 }
 
-/** Monitoring and encryption; tags have their own route. */
+/** Monitoring, encryption and the default namespace; tags have their own route. */
 export async function updateCluster(
   context: EcsContext,
   clusterName: string,
   input: ClusterSettingsInput,
 ): Promise<ClusterDetail> {
   await assertClusterExists(context, clusterName);
-  await context.ecs().send(
-    new UpdateClusterCommand({
-      cluster: clusterName,
-      settings: toSdkSettings(input),
-      configuration: toSdkConfiguration(input),
-    }),
-  );
+  const { defaultNamespace } = input;
+  await withRollback(async (onFailure) => {
+    if (defaultNamespace) await ensureNamespace(context, defaultNamespace, onFailure);
+    await context.ecs().send(
+      new UpdateClusterCommand({
+        cluster: clusterName,
+        settings: toSdkSettings(input),
+        configuration: toSdkConfiguration(input),
+        // An empty name takes the default namespace away
+        serviceConnectDefaults:
+          defaultNamespace === undefined ? undefined : { namespace: defaultNamespace ?? '' },
+      }),
+    );
+  });
   return getCluster(context, clusterName);
 }
 

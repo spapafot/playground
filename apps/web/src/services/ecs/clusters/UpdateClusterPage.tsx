@@ -16,12 +16,17 @@ import { ecsPaths } from '../ecs-paths';
 import {
   fromClusterDetail,
   toClusterSettingsInput,
+  validateDefaultNamespace,
   validateExecuteCommandLogging,
   type ClusterSettingsValues,
 } from './cluster-form-model';
 import { useCluster, useSetClusterTags, useUpdateCluster } from './clusters-queries';
 import type { ClusterDetail, TagMap } from './clusters-types';
-import { EncryptionSection, MonitoringSection } from './ClusterSettingsSections';
+import {
+  EncryptionSection,
+  MonitoringSection,
+  ServiceConnectDefaultsSection,
+} from './ClusterSettingsSections';
 import { TagsSection } from './TagsSection';
 
 const SYSTEM_TAG_PREFIX = 'aws:';
@@ -48,6 +53,7 @@ function UpdateClusterForm({ cluster }: { cluster: ClusterDetail }) {
   const [tags, setTagDrafts] = useState<TagDraft[]>(() => userTagDrafts(cluster.tags));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const loggingError = hasSubmitted ? validateExecuteCommandLogging(settings) : null;
+  const namespaceError = hasSubmitted ? validateDefaultNamespace(settings) : null;
   const tagErrors = hasSubmitted ? validateTags(tags) : [];
   const clusterPage = ecsPaths.cluster(cluster.clusterName);
 
@@ -64,6 +70,7 @@ function UpdateClusterForm({ cluster }: { cluster: ClusterDetail }) {
     setHasSubmitted(true);
     if (
       validateExecuteCommandLogging(settings) !== null ||
+      validateDefaultNamespace(settings) !== null ||
       validateTags(tags).some((message) => message !== null)
     ) {
       return;
@@ -94,6 +101,12 @@ function UpdateClusterForm({ cluster }: { cluster: ClusterDetail }) {
         }
       >
         <SpaceBetween size="l">
+          <ServiceConnectDefaultsSection
+            defaultExpanded
+            values={settings}
+            namespaceError={namespaceError}
+            onChange={(changes) => setSettings((current) => ({ ...current, ...changes }))}
+          />
           <MonitoringSection
             defaultExpanded
             values={settings}
@@ -117,7 +130,7 @@ function UpdateClusterForm({ cluster }: { cluster: ClusterDetail }) {
   );
 }
 
-/** Update cluster, built without a capture: the Monitoring, Encryption and Tags of Create. */
+/** Update cluster, built without a capture: Create without the name and the infrastructure. */
 export function UpdateClusterPage() {
   const { cluster: clusterName = '' } = useParams();
   const { data: cluster, error, isPending, refetch } = useCluster(clusterName);

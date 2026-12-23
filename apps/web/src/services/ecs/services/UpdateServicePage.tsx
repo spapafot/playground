@@ -33,6 +33,7 @@ import {
 import { useAutoScaling, useSaveAutoScaling } from '../auto-scaling/auto-scaling-queries';
 import { splitTaskDefinition } from '../clusters/clusters-format';
 import {
+  useCluster,
   useService,
   useTaskDefinition,
   useTaskDefinitionRevisions,
@@ -47,6 +48,8 @@ import {
   type LoadBalancingChange,
 } from '../load-balancing/UpdateLoadBalancingSection';
 import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form';
+import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
+import { useServiceConnectForm } from '../service-connect/use-service-connect-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
   fromDeploymentSettings,
@@ -87,6 +90,12 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
       subnets.data?.find((subnet) => network?.subnets.includes(subnet.subnetId))?.vpcId ?? null,
     subnetIds: network?.subnets ?? [],
     securityGroupIds: network?.securityGroups ?? [],
+  });
+  const clusterDetail = useCluster(cluster);
+  const serviceConnect = useServiceConnectForm({
+    containers: taskDefinition.data?.containerDefinitions ?? [],
+    defaultNamespace: clusterDetail.data?.defaultNamespace ?? null,
+    current: service.serviceConnect,
   });
   const hasLoadBalancer = service.loadBalancers.length > 0;
   const [loadBalancingChange, setLoadBalancingChange] = useState<LoadBalancingChange>('keep');
@@ -147,7 +156,8 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
       hasDeploymentErrors(validateDeployment(deployment)) ||
       gracePeriodError !== undefined ||
       hasAutoScalingErrors(autoScalingErrors) ||
-      !loadBalancing.isValid()
+      !loadBalancing.isValid() ||
+      !serviceConnect.isValid()
     ) {
       return;
     }
@@ -159,6 +169,7 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
       deployment: toDeploymentInput(deployment),
       loadBalancing:
         hasLoadBalancer && loadBalancingChange === 'remove' ? null : loadBalancing.toInput(),
+      serviceConnect: serviceConnect.toChange(),
       healthCheckGracePeriodSeconds: keepsLoadBalancer ? Number(gracePeriod) : undefined,
     };
     updateService.mutate(input, {
@@ -221,6 +232,10 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
             errors={deploymentErrors}
             onChange={(changes) => setDeployment((value) => ({ ...value, ...changes }))}
           />
+          <ServiceConnectSection
+            form={serviceConnect}
+            errors={serviceConnect.errors(hasSubmitted)}
+          />
           {network && (
             <UpdateLoadBalancingSection
               current={service.loadBalancers}
@@ -247,7 +262,7 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
 
 /**
  * Update service, built without a capture: the revision, a forced deployment, the desired tasks,
- * the deployment settings, load balancing and auto scaling. Networking and the compute options
+ * the deployment settings, Service Connect, load balancing and auto scaling. Networking and the compute options
  * stay as created.
  */
 export function UpdateServicePage() {

@@ -5,6 +5,7 @@ import { EC2Client } from '@aws-sdk/client-ec2';
 import { ECSClient } from '@aws-sdk/client-ecs';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import { createEventBridgeContext } from '../eventbridge/create-context.js';
 import type { ServiceModule } from '../service-module.js';
 import { countClusters } from './clusters/clusters-service.js';
@@ -34,6 +35,10 @@ export const ecsModule: ServiceModule = {
         (baseConfig) => new ElasticLoadBalancingV2Client(baseConfig),
       ),
       elb: clients.provider('ecs-elb', (baseConfig) => new ElasticLoadBalancingClient(baseConfig)),
+      cloudMap: clients.provider(
+        'ecs-cloud-map',
+        (baseConfig) => new ServiceDiscoveryClient(baseConfig),
+      ),
       sts: clients.sts,
       eventBridge: createEventBridgeContext(serviceContext, 'ecs-eventbridge'),
       region: config.region,

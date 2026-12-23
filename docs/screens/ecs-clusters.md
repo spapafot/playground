@@ -2,7 +2,7 @@
 
 The clusters area of the ECS console: the Clusters list, Create cluster, the cluster page with its services and tasks, Update cluster, Create service, Update service, Run task, and the service and task pages. `ecs.md` holds the shared chrome, the routes and the emulator probe. Labels are verbatim from the saved console pages (2026-11-20) unless marked "(convention)"; sections marked "built without a capture" use console conventions and keep their labels to a minimum.
 
-**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, Service Connect, service discovery, VPC Lattice, volumes and container instances are left out. ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
+**Scope (lead decisions):** clusters are "Fargate only" (capacity providers `FARGATE` and `FARGATE_SPOT`). Gateways, service discovery, VPC Lattice, volumes and container instances are left out. ECS Exec settings and Encryption are kept because the probe shows the emulator stores them. Task overrides are kept because the probe shows they take effect. Pages poll every 2 seconds while a task is `PROVISIONING`, `PENDING` or `DEACTIVATING` (or has not reached its desired status), while a service deploys, places tasks or drains, and while a cluster has pending tasks or draining services (convention).
 
 ## Clusters (captured empty)
 
@@ -34,7 +34,7 @@ The clusters area of the ECS console: the Clusters list, Create cluster, the clu
 - **Expandable section "Service Connect defaults - optional"** (collapsed):
   - "Default namespace" with "Info": "Select or type the namespace name to specify a group of services that make up your application. You can overwrite this value at the service level."
   - Autosuggest placeholder "Select a namespace", refresh icon button ("Refresh namespaces"), normal button "Create a new namespace" (opens the Cloud Map console in a new tab, aria label "Create a new namespace (opens in new tab)").
-  - Left out (lead decision): it needs Cloud Map namespaces, which Playground does not have.
+  - Playground leaves the "Create a new namespace" button out, because it has no Cloud Map pages. A typed name that does not exist yet shows "This namespace does not exist yet. It will be created.", and the create makes it as an HTTP namespace, as ECS does. Update cluster has the same field, open; emptying it takes the default away.
 
 ### "Infrastructure - advanced" (expandable container, expanded)
 
@@ -128,8 +128,8 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - **"Deployment configuration":** "Desired tasks" (whole number, default 1); expandable "Deployment options" with "Min running tasks %" (100) and "Max running tasks %" (200, at least the minimum); expandable "Deployment failure detection" with the checkboxes "Use the Amazon ECS deployment circuit breaker" and "Rollback on failures" (both on). The "Service type" radio is left out: the emulator refuses Daemon services on Fargate, so every service is a replica.
 - **"Networking"** (shown unless the chosen revision is loaded and does not use `awsvpc`): "VPC" (the default VPC chosen), "Subnets" (multiselect, every subnet of the VPC chosen by default), "Security group" (multiselect, the VPC's `default` group chosen), "Public IP" toggle "Turned on" / "Turned off". Uses the EC2 `VpcSelect` and `SecurityGroupMultiselect`. At least one subnet: "Choose at least one subnet."
 - **"Tags - optional"**: "Tags help you to identify and organize your services."
-- **"Load balancing - optional"** and **"Service auto scaling - optional"**, after "Networking": see `ecs-integrations.md`.
-- Left out: Service Connect, service discovery, VPC Lattice, volumes and alarms.
+- **"Service Connect - optional"**, **"Load balancing - optional"** and **"Service auto scaling - optional"**, after "Networking": see `ecs-integrations.md`.
+- Left out: service discovery, VPC Lattice, volumes and alarms.
 - Footer "Cancel", "Create". On success: the service page with "Service <service name> has been created successfully."
 
 ## Update service (built without a capture)
@@ -143,7 +143,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 - **Header:** h1 `<service name>` with "Info"; actions "Delete service", "Update service" (primary, disabled unless the service is Active).
 - **"Service overview"** container: "Status", "ARN" (copyable), "Cluster" (link), "Service type", "Task definition: revision" (link), "Tasks" ("<pending> Pending | <running> Running", with "Desired tasks: <n>"), "Launch type", "Created".
-- **Tabs:** "Tasks", "Health and metrics", "Logs" (both in `ecs-integrations.md`), "Deployments", "Events", "Configuration and networking", "Service auto scaling" (`ecs-integrations.md`), "Tags" (`?tab=`). The console also has "Service Connect"; left out.
+- **Tabs:** "Tasks", "Health and metrics", "Logs" (both in `ecs-integrations.md`), "Deployments", "Events", "Configuration and networking", "Service auto scaling" and "Service Connect" (both in `ecs-integrations.md`), "Tags" (`?tab=`).
 - **Tasks tab:** the cluster's Tasks table filtered to this service (same columns, "Stop" but no "Run new task").
 - **Deployments tab:** table "Deployments (<n>)": "Deployment ID", "Status" ("Primary", "Active", "Inactive"), "Rollout state" ("In progress", "Completed", "Failed"), "Task definition", "Desired", "Pending", "Running", "Failed", "Created at", "Updated at". The newest deployment first.
 - **Events tab:** table "Events (<n>)": "Event ID", "Event time", "Message"; text filter "Filter events"; newest first (`DescribeServices` `events`). Empty "No events", "No events to display."

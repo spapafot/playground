@@ -5,6 +5,7 @@ import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ECSClient } from '@aws-sdk/client-ecs';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import type { STSClient } from '@aws-sdk/client-sts';
 import type { Hono } from 'hono';
 import type { EventBridgeContext } from '../eventbridge/eventbridge-context.js';
@@ -28,6 +29,8 @@ export interface EcsContext {
   ec2: () => EC2Client;
   elbv2: () => ElasticLoadBalancingV2Client;
   elb: () => ElasticLoadBalancingClient;
+  /** AWS Cloud Map: the namespaces of Service Connect and the services of service discovery. */
+  cloudMap: () => ServiceDiscoveryClient;
   /** The caller's identity, shown on Account settings. */
   sts: () => STSClient;
   /** The EventBridge module's rule functions run on this: scheduled tasks and event capture. */

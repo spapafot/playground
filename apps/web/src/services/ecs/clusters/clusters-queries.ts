@@ -65,6 +65,8 @@ export const clustersQueryKeys = {
   revisions: (family: string) => ['ecs', 'clusters', 'pickers', 'revisions', family] as const,
   taskDefinition: (family: string, revision: number) =>
     ['ecs', 'clusters', 'pickers', 'task-definition', family, revision] as const,
+  /** Creating a cluster or a service can make a Cloud Map namespace. */
+  namespaces: ['ecs', 'clusters', 'namespaces'] as const,
   kmsKeys: ['ecs', 'clusters', 'pickers', 'kms-keys'] as const,
 };
 
@@ -174,6 +176,7 @@ async function refreshCluster(queryClient: QueryClient, cluster: string): Promis
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: clustersQueryKeys.list, exact: true }),
     queryClient.invalidateQueries({ queryKey: clustersQueryKeys.cluster(cluster) }),
+    queryClient.invalidateQueries({ queryKey: clustersQueryKeys.namespaces }),
   ]);
 }
 
@@ -189,6 +192,7 @@ export function useCreateCluster(): UseMutationResult<ClusterDetail, ApiError, C
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: clustersQueryKeys.list, exact: true }),
+        queryClient.invalidateQueries({ queryKey: clustersQueryKeys.namespaces }),
         queryClient.invalidateQueries({ queryKey: queryKeys.services }),
       ]);
     },

@@ -96,6 +96,7 @@ describe('CreateClusterPage', () => {
           s3KeyPrefix: null,
         },
         managedStorage: null,
+        defaultNamespace: null,
         tags: { team: 'a' },
       },
     ]);

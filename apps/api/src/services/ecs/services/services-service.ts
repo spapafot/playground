@@ -8,6 +8,7 @@ import {
   type Deployment as SdkDeployment,
   type LoadBalancer,
   type Service,
+  type ServiceConnectConfiguration,
   type ServiceEvent as SdkServiceEvent,
 } from '@aws-sdk/client-ecs';
 import {
@@ -38,7 +39,13 @@ import {
   toServiceLoadBalancers,
   type ServiceLoadBalancer,
 } from '../load-balancing/load-balancing-service.js';
-import { withRollback } from '../with-rollback.js';
+import type { ServiceConnectInput } from '../service-connect/service-connect-schema.js';
+import {
+  prepareServiceConnect,
+  toServiceConnectSettings,
+  type ServiceConnectSettings,
+} from '../service-connect/service-connect-service.js';
+import { withRollback, type OnFailure } from '../with-rollback.js';
 
 const DESCRIBE_SERVICES_LIMIT = 10;
 const INACTIVE_STATUS = 'INACTIVE';
@@ -96,6 +103,8 @@ export interface ServiceDetail extends ServiceSummary {
   networkConfiguration: NetworkSettings | null;
   loadBalancers: ServiceLoadBalancer[];
   healthCheckGracePeriodSeconds: number | null;
+  /** null while Service Connect is turned off. */
+  serviceConnect: ServiceConnectSettings | null;
   deployments: ServiceDeployment[];
   /** Newest first, as DescribeServices answers them. */
   events: ServiceEvent[];
@@ -118,6 +127,7 @@ export interface CreateServiceInput extends ComputeInput {
   deployment: DeploymentInput;
   network?: NetworkInput;
   loadBalancing?: LoadBalancingInput;
+  serviceConnect?: ServiceConnectInput;
   autoScaling?: AutoScalingInput;
   tags: TagMap;
 }
@@ -130,6 +140,8 @@ export interface UpdateServiceInput {
   network?: NetworkInput;
   /** null takes the service out of its load balancers; left out, they stay as they are. */
   loadBalancing?: LoadBalancingInput | null;
+  /** null turns Service Connect off; left out, it stays as it is. */
+  serviceConnect?: ServiceConnectInput | null;
   /** Changes the grace period of a service that keeps its load balancers. */
   healthCheckGracePeriodSeconds?: number;
 }
@@ -204,6 +216,7 @@ export function toServiceDetail(service: Service): ServiceDetail {
     networkConfiguration: fromSdkNetwork(service.networkConfiguration),
     loadBalancers: toServiceLoadBalancers(service.loadBalancers),
     healthCheckGracePeriodSeconds: service.healthCheckGracePeriodSeconds ?? null,
+    serviceConnect: toServiceConnectSettings(service),
     deployments: (service.deployments ?? []).map(toDeployment).sort(byNewest),
     events: (service.events ?? []).map(toEvent).sort(byNewest),
     createdBy: service.createdBy ?? null,
@@ -288,6 +301,9 @@ export async function createService(
     const loadBalancers = input.loadBalancing
       ? await prepareLoadBalancing(context, input.loadBalancing, onFailure)
       : undefined;
+    const serviceConnectConfiguration = input.serviceConnect
+      ? await prepareServiceConnect(context, input.serviceConnect, onFailure)
+      : undefined;
     await context.ecs().send(
       new CreateServiceCommand({
         cluster: clusterName,
@@ -299,6 +315,7 @@ export async function createService(
         networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
         loadBalancers,
         healthCheckGracePeriodSeconds: input.loadBalancing?.healthCheckGracePeriodSeconds,
+        serviceConnectConfiguration,
         tags: toOptionalSdkTags(input.tags),
       }),
     );
@@ -314,10 +331,21 @@ export async function createService(
 async function loadBalancersUpdate(
   context: EcsContext,
   loadBalancing: UpdateServiceInput['loadBalancing'],
-  onFailure: Parameters<typeof prepareLoadBalancing>[2],
+  onFailure: OnFailure,
 ): Promise<LoadBalancer[] | undefined> {
   if (loadBalancing === undefined) return undefined;
   return loadBalancing ? prepareLoadBalancing(context, loadBalancing, onFailure) : [];
+}
+
+async function serviceConnectUpdate(
+  context: EcsContext,
+  serviceConnect: UpdateServiceInput['serviceConnect'],
+  onFailure: OnFailure,
+): Promise<ServiceConnectConfiguration | undefined> {
+  if (serviceConnect === undefined) return undefined;
+  return serviceConnect
+    ? prepareServiceConnect(context, serviceConnect, onFailure)
+    : { enabled: false };
 }
 
 export async function updateService(
@@ -328,6 +356,11 @@ export async function updateService(
 ): Promise<ServiceDetail> {
   await withRollback(async (onFailure) => {
     const loadBalancers = await loadBalancersUpdate(context, input.loadBalancing, onFailure);
+    const serviceConnectConfiguration = await serviceConnectUpdate(
+      context,
+      input.serviceConnect,
+      onFailure,
+    );
     await context.ecs().send(
       new UpdateServiceCommand({
         cluster: clusterName,
@@ -340,6 +373,7 @@ export async function updateService(
           : undefined,
         networkConfiguration: input.network ? toSdkNetwork(input.network) : undefined,
         loadBalancers,
+        serviceConnectConfiguration,
         healthCheckGracePeriodSeconds:
           input.loadBalancing?.healthCheckGracePeriodSeconds ?? input.healthCheckGracePeriodSeconds,
       }),

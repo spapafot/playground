@@ -10,6 +10,7 @@ import {
   setClusterTags,
   updateCluster,
 } from './clusters-service.js';
+import { namespaceSchema } from '../cloud-map/namespace-schema.js';
 import { ecsNameSchema, tagMapSchema, tagsBodySchema } from '../ecs-common.js';
 
 const MAX_KMS_KEY_LENGTH = 2048;
@@ -48,6 +49,7 @@ const clusterSettingsSchema = z.object({
   containerInsights: z.enum(['enhanced', 'enabled', 'disabled']),
   executeCommand: executeCommandSchema.nullable().default(null),
   managedStorage: managedStorageSchema.nullable().default(null),
+  defaultNamespace: namespaceSchema.nullable().optional(),
 });
 
 const createClusterSchema = clusterSettingsSchema.extend({
