@@ -14,8 +14,10 @@ import {
   type TargetHealthDescription,
   paginateDescribeTargetGroups,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { MetricSeries, MetricWindow } from '../../shared/metric-data.js';
 import type { Ec2Context } from '../ec2-context.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
+import { getTargetGroupMetrics } from '../load-balancers/load-balancer-metrics.js';
 import {
   getElbv2Tags,
   type KeyValueAttribute,
@@ -179,7 +181,9 @@ function toSdkTargets(targets: readonly TargetInput[]) {
   return targets.map((target) => ({ Id: target.id, Port: target.port }));
 }
 
-export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2' | 'lambda'>) {
+export function createTargetGroupsService(
+  clients: Pick<Ec2Context, 'elbv2' | 'lambda' | 'cloudWatch'>,
+) {
   const getClient: () => ElasticLoadBalancingV2Client = clients.elbv2;
 
   async function findTargetGroup(name: string): Promise<TargetGroup> {
@@ -319,6 +323,18 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2' | 'l
     );
   }
 
+  /** CloudWatch files them under the load balancer, so a group without one has none. */
+  async function getMetrics(name: string, window: MetricWindow): Promise<MetricSeries[]> {
+    const group = await findTargetGroup(name);
+    const [loadBalancerArn] = group.LoadBalancerArns ?? [];
+    if (!loadBalancerArn) return [];
+    return getTargetGroupMetrics(clients.cloudWatch(), {
+      loadBalancerArn,
+      targetGroupArn: group.TargetGroupArn ?? '',
+      window,
+    });
+  }
+
   async function getTags(name: string): Promise<Ec2Tag[]> {
     return getElbv2Tags(getClient(), await targetGroupArn(name));
   }
@@ -338,6 +354,7 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2' | 'l
     setHealthCheck,
     getAttributes,
     setAttributes,
+    getMetrics,
     getTags,
     setTags,
   };

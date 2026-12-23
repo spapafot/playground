@@ -9,6 +9,7 @@ const MAX_SECURITY_GROUPS = 16;
 const MAX_INSTANCES = 1000;
 const MAX_PORT = 65_535;
 const MAX_ATTRIBUTE_VALUE_LENGTH = 1024;
+const MAX_WEB_ACL_ARN_LENGTH = 2048;
 
 /** a-z, A-Z, 0-9 and hyphens, 1-32 characters, not beginning or ending with a hyphen. */
 export const ELB_NAME_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,30}[a-zA-Z0-9])?$/;
@@ -22,6 +23,16 @@ export const portSchema = z.number().int().min(1).max(MAX_PORT);
 export const subnetIdSchema = z
   .string()
   .regex(/^subnet-[0-9a-f]+$/, 'Expected a subnet ID such as subnet-0123abcd');
+
+export const subnetIdsSchema = z.array(subnetIdSchema).min(1, 'Choose at least one subnet');
+
+/** The last one is for internet-facing Application Load Balancers. */
+export const ipAddressTypeSchema = z.enum(['ipv4', 'dualstack', 'dualstack-without-public-ipv4']);
+
+export const webAclArnSchema = z
+  .string()
+  .max(MAX_WEB_ACL_ARN_LENGTH)
+  .regex(/^arn:[^:]+:wafv2:[^:]+:\d{12}:regional\/webacl\/.+$/, 'Expected a regional web ACL ARN');
 
 export const securityGroupIdsSchema = z
   .array(z.string().regex(/^sg-[0-9a-f]+$/, 'Expected a security group ID'))

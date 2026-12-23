@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { Ec2Context } from '../ec2-context.js';
 import {
   attributesSchema,
@@ -148,6 +149,18 @@ export function createTargetGroupsRoutes(clients: Ec2Context) {
         );
         return context.body(null, 204);
       },
+    )
+    .get(
+      '/:name/metrics',
+      validate('param', nameParam),
+      validate('query', metricsQuerySchema),
+      async (context) =>
+        context.json({
+          metrics: await service.getMetrics(
+            context.req.valid('param').name,
+            toMetricWindow(context.req.valid('query')),
+          ),
+        }),
     )
     .get('/:name/tags', validate('param', nameParam), async (context) =>
       context.json({ tags: await service.getTags(context.req.valid('param').name) }),

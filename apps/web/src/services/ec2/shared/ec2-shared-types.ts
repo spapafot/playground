@@ -21,6 +21,7 @@ export interface SubnetSummary {
   availabilityZone: string | null;
   availabilityZoneId: string | null;
   cidrBlock: string | null;
+  ipv6CidrBlock?: string | null;
   availableIpAddressCount: number | null;
   defaultForAz: boolean;
   mapPublicIpOnLaunch: boolean;

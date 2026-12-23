@@ -4,16 +4,19 @@ import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { certificateSourceShape, hasOneCertificate, listenerSchema } from './listener-schemas.js';
 import { createListenersRoutes } from './listeners-routes.js';
+import { createLoadBalancerSettingsRoutes } from './load-balancer-settings-routes.js';
 import { createLoadBalancersService } from './load-balancers-service.js';
 import {
   attributesSchema,
   instanceIdsSchema,
+  ipAddressTypeSchema,
   loadBalancerNameSchema,
   portSchema,
   securityGroupIdsSchema,
-  subnetIdSchema,
+  subnetIdsSchema,
   tagsBodySchema,
   tagsSchema,
+  webAclArnSchema,
 } from './load-balancing-schemas.js';
 
 // ELB limits: 50 listeners on an Application or Network Load Balancer, 100 on a Classic one
@@ -33,16 +36,22 @@ const nameParam = z.object({ name: loadBalancerNameSchema });
 const classicPortParam = nameParam.extend({ port: z.coerce.number().int().min(1).max(65535) });
 const sslPoliciesQuery = z.object({ type: z.enum(['application', 'network']) });
 
-const createLoadBalancerSchema = z.object({
-  name: loadBalancerNameSchema,
-  type: z.enum(['application', 'network', 'gateway']),
-  scheme: z.enum(['internet-facing', 'internal']).optional(),
-  ipAddressType: z.literal('ipv4').default('ipv4'),
-  subnetIds: z.array(subnetIdSchema).min(1, 'Choose at least one subnet'),
-  securityGroupIds: securityGroupIdsSchema.default([]),
-  listeners: z.array(listenerSchema).max(MAX_LISTENERS).default([]),
-  tags: tagsSchema.default([]),
-});
+const createLoadBalancerSchema = z
+  .object({
+    name: loadBalancerNameSchema,
+    type: z.enum(['application', 'network', 'gateway']),
+    scheme: z.enum(['internet-facing', 'internal']).optional(),
+    ipAddressType: ipAddressTypeSchema.default('ipv4'),
+    subnetIds: subnetIdsSchema,
+    securityGroupIds: securityGroupIdsSchema.default([]),
+    listeners: z.array(listenerSchema).max(MAX_LISTENERS).default([]),
+    webAclArn: webAclArnSchema.optional(),
+    tags: tagsSchema.default([]),
+  })
+  .refine((input) => input.type === 'application' || input.webAclArn === undefined, {
+    message: 'Only an Application Load Balancer can have a web ACL',
+    path: ['webAclArn'],
+  });
 
 const securityGroupsBodySchema = z.object({
   securityGroupIds: securityGroupIdsSchema.min(1, 'Choose at least one security group'),
@@ -103,7 +112,7 @@ const connectionDrainingSchema = z.object({
 const createClassicSchema = z.object({
   name: loadBalancerNameSchema,
   scheme: z.enum(['internet-facing', 'internal']),
-  subnetIds: z.array(subnetIdSchema).min(1, 'Choose at least one subnet'),
+  subnetIds: subnetIdsSchema,
   securityGroupIds: securityGroupIdsSchema.default([]),
   listeners: z.array(classicListenerSchema).min(1).max(MAX_CLASSIC_LISTENERS),
   healthCheck: classicHealthCheckSchema,
@@ -136,6 +145,7 @@ export function createLoadBalancersRoutes(clients: Ec2Context) {
   const classic = service.classic;
   return new Hono()
     .route('/', createListenersRoutes(service.listeners))
+    .route('/', createLoadBalancerSettingsRoutes(service))
     .get('/', async (context) => context.json({ loadBalancers: await service.listLoadBalancers() }))
     .post('/', validate('json', createLoadBalancerSchema), async (context) =>
       context.json(

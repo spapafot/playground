@@ -91,7 +91,22 @@ describe('EC2 network routes', () => {
     it('should filter by VPC and sort the subnets by Availability Zone', async () => {
       // Arrange
       ec2Mock.on(DescribeSubnetsCommand).resolves({
-        Subnets: [subnet('subnet-c', 'us-east-1c'), subnet('subnet-a', 'us-east-1a')],
+        Subnets: [
+          subnet('subnet-c', 'us-east-1c'),
+          {
+            ...subnet('subnet-a', 'us-east-1a'),
+            Ipv6CidrBlockAssociationSet: [
+              {
+                Ipv6CidrBlock: '2001:db8:0:0::/64',
+                Ipv6CidrBlockState: { State: 'disassociated' },
+              },
+              {
+                Ipv6CidrBlock: '2001:db8:0:1::/64',
+                Ipv6CidrBlockState: { State: 'associated' },
+              },
+            ],
+          },
+        ],
       });
 
       // Act
@@ -107,6 +122,7 @@ describe('EC2 network routes', () => {
         availabilityZone: 'us-east-1a',
         availabilityZoneId: 'use1-aza',
         cidrBlock: '172.31.0.0/20',
+        ipv6CidrBlock: '2001:db8:0:1::/64',
         availableIpAddressCount: 4091,
         defaultForAz: true,
         mapPublicIpOnLaunch: true,

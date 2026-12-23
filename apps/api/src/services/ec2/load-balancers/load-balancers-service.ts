@@ -5,15 +5,20 @@ import {
   DescribeLoadBalancerAttributesCommand,
   DescribeLoadBalancersCommand,
   type ElasticLoadBalancingV2Client,
+  type IpAddressType,
   type LoadBalancer,
   ModifyLoadBalancerAttributesCommand,
+  SetIpAddressTypeCommand,
   SetSecurityGroupsCommand,
+  SetSubnetsCommand,
   paginateDescribeLoadBalancers,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { MetricSeries, MetricWindow } from '../../shared/metric-data.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime } from '../ec2-mappers.js';
 import { createClassicLoadBalancersService } from './classic-load-balancers-service.js';
 import { createListenersService, type ListenerInput } from './listeners-service.js';
+import { getLoadBalancerMetrics } from './load-balancer-metrics.js';
 import {
   getElbv2Tags,
   type KeyValueAttribute,
@@ -22,6 +27,18 @@ import {
   toElbv2Tags,
   toKeyValueAttributes,
 } from './load-balancing-helpers.js';
+import {
+  describeTargetGroupTargets,
+  listAttachedTargetGroups,
+  type ResourceMap,
+} from './resource-map.js';
+import {
+  deleteWithoutWebAcl,
+  getWebAcl as getAssociatedWebAcl,
+  listWebAcls,
+  setWebAcl as associateWebAcl,
+  type WebAclSummary,
+} from './web-acls.js';
 
 export type LoadBalancerType = 'application' | 'network' | 'gateway' | 'classic';
 export type Elbv2LoadBalancerType = Exclude<LoadBalancerType, 'classic'>;
@@ -72,10 +89,12 @@ export interface CreateLoadBalancerInput {
   name: string;
   type: Elbv2LoadBalancerType;
   scheme?: 'internet-facing' | 'internal';
-  ipAddressType: 'ipv4';
+  ipAddressType: IpAddressType;
   subnetIds: string[];
   securityGroupIds: string[];
   listeners: ListenerInput[];
+  /** Application Load Balancers only. */
+  webAclArn?: string;
   tags: Ec2Tag[];
 }
 
@@ -181,6 +200,7 @@ export function createLoadBalancersService(clients: Ec2Context) {
       for (const listener of input.listeners) {
         await listeners.createListener(arn, input.type, listener);
       }
+      if (input.webAclArn) await associateWebAcl(clients.wafv2(), arn, input.webAclArn);
     } catch (error) {
       // The form can be sent again under the same name; the first error is the one to show
       await getClient()
@@ -192,9 +212,75 @@ export function createLoadBalancersService(clients: Ec2Context) {
   }
 
   async function deleteLoadBalancer(name: string): Promise<void> {
+    const { LoadBalancerArn: arn = '', Type: type } = await findLoadBalancer(name);
+    const remove = () => getClient().send(new DeleteLoadBalancerCommand({ LoadBalancerArn: arn }));
+    if (type === 'application') await deleteWithoutWebAcl(clients.wafv2(), arn, remove);
+    else await remove();
+  }
+
+  /** Replaces the subnets, one per Availability Zone, and can change the IP address type too. */
+  async function setSubnets(
+    name: string,
+    subnetIds: string[],
+    ipAddressType?: IpAddressType,
+  ): Promise<void> {
     await getClient().send(
-      new DeleteLoadBalancerCommand({ LoadBalancerArn: await loadBalancerArn(name) }),
+      new SetSubnetsCommand({
+        LoadBalancerArn: await loadBalancerArn(name),
+        Subnets: subnetIds,
+        IpAddressType: ipAddressType,
+      }),
     );
+  }
+
+  async function setIpAddressType(name: string, ipAddressType: IpAddressType): Promise<void> {
+    await getClient().send(
+      new SetIpAddressTypeCommand({
+        LoadBalancerArn: await loadBalancerArn(name),
+        IpAddressType: ipAddressType,
+      }),
+    );
+  }
+
+  /** null when it has none; WAF protects no other type of load balancer. */
+  async function getWebAcl(name: string): Promise<WebAclSummary | null> {
+    const { LoadBalancerArn: arn = '', Type: type } = await findLoadBalancer(name);
+    return type === 'application' ? getAssociatedWebAcl(clients.wafv2(), arn) : null;
+  }
+
+  async function setWebAcl(name: string, webAclArn: string | null): Promise<void> {
+    await associateWebAcl(clients.wafv2(), await loadBalancerArn(name), webAclArn);
+  }
+
+  async function getMetrics(name: string, window: MetricWindow): Promise<MetricSeries[]> {
+    const arn = await loadBalancerArn(name);
+    const groups = await listAttachedTargetGroups(getClient(), arn);
+    return getLoadBalancerMetrics(
+      clients.cloudWatch(),
+      arn,
+      groups.map((group) => group.TargetGroupArn ?? ''),
+      window,
+    );
+  }
+
+  /** Everything the resource map draws. Only Application listeners have rules worth a column. */
+  async function getResourceMap(name: string): Promise<ResourceMap> {
+    const { LoadBalancerArn: arn = '', Type: type } = await findLoadBalancer(name);
+    const [ownListeners, groups] = await Promise.all([
+      listeners.listListeners(name),
+      listAttachedTargetGroups(getClient(), arn),
+    ]);
+    return {
+      listeners: await Promise.all(
+        ownListeners.map(async (listener) => ({
+          ...listener,
+          rules: type === 'application' ? await listeners.listRules(name, listener.listenerId) : [],
+        })),
+      ),
+      targetGroups: await Promise.all(
+        groups.map((group) => describeTargetGroupTargets(getClient(), group)),
+      ),
+    };
   }
 
   async function getAttributes(name: string): Promise<KeyValueAttribute[]> {
@@ -251,6 +337,13 @@ export function createLoadBalancersService(clients: Ec2Context) {
     getAttributes,
     setAttributes,
     setSecurityGroups,
+    setSubnets,
+    setIpAddressType,
+    listWebAcls: () => listWebAcls(clients.wafv2()),
+    getWebAcl,
+    setWebAcl,
+    getMetrics,
+    getResourceMap,
     getTags,
     setTags,
     listInstanceOptions,
