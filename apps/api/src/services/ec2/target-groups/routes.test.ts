@@ -67,9 +67,22 @@ const HEALTH_CHECK = {
   successCodes: '200-299',
 };
 
+function elbError(name: string, message: string) {
+  return new ElasticLoadBalancingV2ServiceException({
+    name,
+    message,
+    $fault: 'client',
+    $metadata: { httpStatusCode: 400 },
+  });
+}
+
 beforeEach(() => {
   elbv2Mock.reset();
   lambdaMock.reset();
+  // A create looks its name up first
+  elbv2Mock
+    .on(DescribeTargetGroupsCommand)
+    .rejects(elbError('TargetGroupNotFoundException', 'One or more target groups not found'));
 });
 
 describe('target group routes', () => {
@@ -228,6 +241,45 @@ describe('target group routes', () => {
       TargetGroupArn: TG_ARN,
     });
   });
+
+  // The emulator answers CreateTargetGroup with the existing group when the settings match, so the
+  // targets would go to that one and a clean-up would delete it
+  it.each(['accepted', 'refused'])(
+    'should leave an existing target group alone when its new target would be %s',
+    async (targetResult) => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [targetGroup()] });
+      elbv2Mock.on(CreateTargetGroupCommand).resolves({ TargetGroups: [targetGroup()] });
+      elbv2Mock.on(DeleteTargetGroupCommand).resolves({});
+      const register = elbv2Mock.on(RegisterTargetsCommand);
+      if (targetResult === 'accepted') register.resolves({});
+      else register.rejects(elbError('InvalidTargetException', 'The target is not running'));
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        name: 'web-tg',
+        targetType: 'instance',
+        protocol: 'HTTP',
+        port: 80,
+        vpcId: VPC_ID,
+        targets: [{ id: INSTANCE_ID, port: 80 }],
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: {
+          error: {
+            code: 'DuplicateTargetGroupName',
+            message: "A target group named 'web-tg' already exists. Enter another name.",
+          },
+        },
+      });
+      expect(elbv2Mock.commandCalls(CreateTargetGroupCommand)).toHaveLength(0);
+      expect(elbv2Mock.commandCalls(RegisterTargetsCommand)).toHaveLength(0);
+      expect(elbv2Mock.commandCalls(DeleteTargetGroupCommand)).toHaveLength(0);
+    },
+  );
 
   describe('with a Lambda function as the target', () => {
     const lambdaGroup = targetGroup({ TargetType: 'lambda', Protocol: undefined });

@@ -202,7 +202,7 @@ describe('Create a load balancer with a taken name', () => {
 
     // Assert
     await waitFor(() => expect(nameField).toHaveAccessibleDescription(new RegExp(MESSAGE)));
-    expect(nameField).toHaveFocus();
+    await waitFor(() => expect(nameField).toHaveFocus());
     expect(screen.queryByText('Failed to create load balancer')).not.toBeInTheDocument();
 
     // Act

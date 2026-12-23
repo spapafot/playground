@@ -53,7 +53,10 @@ export function ElbNameField({
   const input = useRef<InputProps.Ref>(null);
 
   useEffect(() => {
-    if (takenError) input.current?.focus();
+    if (!takenError) return undefined;
+    // A wizard that goes back to the step of this field first moves the focus to its heading
+    const frame = requestAnimationFrame(() => input.current?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [takenError]);
 
   return (

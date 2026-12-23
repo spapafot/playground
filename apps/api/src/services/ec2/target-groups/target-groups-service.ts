@@ -19,6 +19,7 @@ import type { Ec2Context } from '../ec2-context.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
 import { getTargetGroupMetrics } from '../load-balancers/load-balancer-metrics.js';
 import {
+  assertNameIsFree,
   getElbv2Tags,
   type KeyValueAttribute,
   LoadBalancingRequestError,
@@ -29,6 +30,8 @@ import {
   toKeyValueAttributes,
 } from '../load-balancers/load-balancing-helpers.js';
 import { grantTargetInvoke, revokeTargetInvoke } from './lambda-targets.js';
+
+const TARGET_GROUP_NAME = { label: 'target group', errorName: 'DuplicateTargetGroupName' };
 
 export type TargetType = 'instance' | 'ip' | 'lambda' | 'alb';
 
@@ -242,6 +245,7 @@ export function createTargetGroupsService(
    * is refused the new group is deleted again, so the form can be sent a second time.
    */
   async function createTargetGroup(input: CreateTargetGroupInput): Promise<TargetGroupSummary> {
+    await assertNameIsFree(TARGET_GROUP_NAME, input.name, findTargetGroup);
     const isLambda = input.targetType === 'lambda';
     const response = await getClient().send(
       new CreateTargetGroupCommand({

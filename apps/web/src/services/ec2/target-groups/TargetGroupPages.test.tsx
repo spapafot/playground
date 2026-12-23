@@ -331,6 +331,34 @@ describe('CreateTargetGroupPage', () => {
     expect(await screen.findByText('No pending targets')).toBeInTheDocument();
   });
 
+  it('should go back to the name field when the name is taken', async () => {
+    // Arrange
+    const message = "A target group named 'web-tg' already exists. Enter another name.";
+    const user = userEvent.setup();
+    mockApi({
+      ...networkLookups,
+      [loadBalancingUrls.instances]: { body: { instances: [] } },
+      [`POST ${loadBalancingUrls.targetGroups}`]: {
+        status: 409,
+        body: { error: { code: 'DuplicateTargetGroupName', message } },
+      },
+    });
+    renderApp(ec2Paths.createTargetGroup);
+    await user.type(await screen.findByLabelText('Target group name'), 'web-tg');
+    await screen.findByText(`${VPC_ID} (default)`);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create target group' }));
+
+    // Assert
+    const nameField = await screen.findByLabelText('Target group name');
+    expect(nameField).toHaveAccessibleDescription(new RegExp(message));
+    await waitFor(() => expect(nameField).toHaveFocus());
+    expect(screen.queryByText('Failed to create target group')).not.toBeInTheDocument();
+  });
+
   it('should stay on step 1 until the name is valid', async () => {
     // Arrange
     const user = userEvent.setup();

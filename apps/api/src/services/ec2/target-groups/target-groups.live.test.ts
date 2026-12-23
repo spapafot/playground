@@ -9,6 +9,7 @@ const TARGET_IP = '172.31.0.200';
 
 const app = liveApp();
 const name = uniqueName(NAME_PREFIX).slice(0, MAX_NAME_LENGTH);
+const takenName = `lc-ec2s-${uniqueName('g').slice(-10)}`;
 let created = false;
 
 function send(path: string, method = 'GET', body?: unknown) {
@@ -36,6 +37,7 @@ async function defaultVpcId(): Promise<string> {
 describeLive('EC2 target groups against the emulator', () => {
   afterAll(async () => {
     if (created) await send(`/${name}`, 'DELETE');
+    await send(`/${takenName}`, 'DELETE');
   });
 
   it('should create an IP target group with a registered target', async () => {
@@ -76,6 +78,33 @@ describeLive('EC2 target groups against the emulator', () => {
     expect(targets).toEqual([
       expect.objectContaining({ id: TARGET_IP, port: 8080, state: 'unused' }),
     ]);
+  });
+
+  // CreateTargetGroup answers with the existing group when the settings are the same
+  it('should not touch the group when its name is used again', async () => {
+    const again = (targets: unknown[]) =>
+      send('', 'POST', {
+        name: takenName,
+        targetType: 'ip',
+        protocol: 'HTTP',
+        port: 80,
+        vpcId,
+        targets,
+      });
+    const vpcId = await defaultVpcId();
+    const first = await again([{ id: TARGET_IP, port: 8080 }]);
+    const before = await getJson<{ targetGroup: TargetGroupSummary }>(`/${takenName}`);
+
+    const accepted = await again([{ id: TARGET_IP, port: 9090 }]);
+    const refused = await again([{ id: 'not-an-address', port: 80 }]);
+
+    const after = await getJson<{ targetGroup: TargetGroupSummary }>(`/${takenName}`);
+    const { targets } = await getJson<{ targets: RegisteredTarget[] }>(`/${takenName}/targets`);
+    expect(first.status).toBe(201);
+    expect([accepted.status, refused.status]).toEqual([409, 409]);
+    expect(await accepted.json()).toMatchObject({ error: { code: 'DuplicateTargetGroupName' } });
+    expect(after).toEqual(before);
+    expect(targets.map(({ port }) => port)).toEqual([8080]);
   });
 
   it('should change the health check and the attributes', async () => {

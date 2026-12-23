@@ -18,6 +18,7 @@ import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
+import { ElbNameField, isNameTaken, takenNameError } from '../load-balancers/ElbNameField';
 import { fromTagDrafts } from '../load-balancers/ElbTags';
 import { validatePort } from '../load-balancers/listener-protocols';
 import { useLoadBalancingMutation } from '../load-balancers/load-balancers-queries';
@@ -245,10 +246,12 @@ function SettingsStep({
   settings,
   onChange,
   showErrors,
+  takenError,
 }: {
   settings: Settings;
   onChange: (settings: Settings) => void;
   showErrors: boolean;
+  takenError?: string;
 }) {
   const errors = validateSettings(settings);
   const update = (changes: Partial<Settings>) => onChange({ ...settings, ...changes });
@@ -295,19 +298,16 @@ function SettingsStep({
               onChange={({ detail }) => changeTargetType(detail.value as TargetType)}
             />
           </FormField>
-          <FormField
+          <ElbNameField
             label="Target group name"
             controlId="target-group-name"
             description="Name must be unique per Region per AWS account."
             constraintText={nameConstraint(settings.name)}
+            value={settings.name}
+            onChange={(name) => update({ name })}
             errorText={showErrors ? errors.name : undefined}
-          >
-            <Input
-              controlId="target-group-name"
-              value={settings.name}
-              onChange={({ detail }) => update({ name: detail.value })}
-            />
-          </FormField>
+            takenError={takenError}
+          />
           {!isLambda && (
             <SpaceBetween direction="horizontal" size="m">
               <FormField
@@ -613,7 +613,10 @@ export function CreateTargetGroupPage() {
           });
           navigate(ec2Paths.targetGroup(settings.name));
         },
-        onError: (error) => reportError(error, 'Failed to create target group'),
+        onError: (error) => {
+          if (isNameTaken(error)) setActiveStepIndex(STEP_SETTINGS);
+          else reportError(error, 'Failed to create target group');
+        },
       },
     );
   }
@@ -632,7 +635,12 @@ export function CreateTargetGroupPage() {
           description:
             'A target group can be made up of one or more targets. Your load balancer routes requests to the targets in a target group and performs health checks on the targets.',
           content: (
-            <SettingsStep settings={settings} onChange={changeSettings} showErrors={showErrors} />
+            <SettingsStep
+              settings={settings}
+              onChange={changeSettings}
+              showErrors={showErrors}
+              takenError={takenNameError(create, settings.name)}
+            />
           ),
         },
         {
