@@ -36,6 +36,17 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   error: 'error',
   failed: 'error',
   impaired: 'warning',
+
+  // Capacity Reservations
+  assessing: 'in-progress',
+  'payment-pending': 'pending',
+  scheduled: 'pending',
+  delayed: 'warning',
+  cancelling: 'in-progress',
+  cancelled: 'stopped',
+  expired: 'stopped',
+  'payment-failed': 'error',
+  unsupported: 'error',
 };
 
 interface Ec2StateIndicatorProps {
