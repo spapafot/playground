@@ -58,6 +58,8 @@ const STATUS_BY_ERROR_NAME = new Map<string, ApiError['status']>([
   ['RepositoryNotEmptyException', 409],
   ['ImageAlreadyExistsException', 409],
   ['ImageTagAlreadyExistsException', 409],
+  ['PullThroughCacheRuleAlreadyExistsException', 409],
+  ['TemplateAlreadyExistsException', 409],
   // The Bedrock control plane answers 400 for duplicate names and stale definition hashes;
   // bedrock-agent and data automation already answer 409
   ['ConflictException', 409],

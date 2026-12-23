@@ -126,6 +126,8 @@ describe('toApiError', () => {
     'RepositoryNotEmptyException',
     'ImageAlreadyExistsException',
     'ImageTagAlreadyExistsException',
+    'PullThroughCacheRuleAlreadyExistsException',
+    'TemplateAlreadyExistsException',
   ])('should report 409 for the ECR conflict error %s that ECR answers with 400', (name) => {
     const apiError = toApiError(awsError(name, 400, 'conflict'));
 
