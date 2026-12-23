@@ -1,0 +1,70 @@
+import type { UseMutationResult } from '@tanstack/react-query';
+import Form from '@cloudscape-design/components/form';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { type FormEvent, type ReactNode, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import type { ApiError } from '../../../api/client';
+import { FormActions } from '../../../components/FormActions';
+import { useFormFlash } from './use-form-flash';
+
+interface EditResourceFormProps<Input> {
+  /** Groups the messages of the form, so a success replaces an earlier failure. */
+  flashId: string;
+  update: UseMutationResult<unknown, ApiError, Input>;
+  /** The change to save, or null while a field is invalid. */
+  toInput: () => Input | null;
+  successText: string;
+  failureHeader: string;
+  /** The page that opens when the form closes. */
+  returnPath: string;
+  submitLabel?: string;
+  /** The form's containers. Errors show after the first submit. */
+  children: (showErrors: boolean) => ReactNode;
+}
+
+/** The form of a page that changes one resource. Use it inside a ResourceDetailLayout. */
+export function EditResourceForm<Input>({
+  flashId,
+  update,
+  toInput,
+  successText,
+  failureHeader,
+  returnPath,
+  submitLabel = 'Save changes',
+  children,
+}: EditResourceFormProps<Input>) {
+  const navigate = useNavigate();
+  const flash = useFormFlash(flashId);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setHasSubmitted(true);
+    const input = toInput();
+    if (input === null || update.isPending) return;
+    update.mutate(input, {
+      onSuccess: () => {
+        flash.reportSuccess(successText);
+        navigate(returnPath);
+      },
+      onError: (error) => flash.reportFailure(error, failureHeader),
+    });
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Form
+        actions={
+          <FormActions
+            submitLabel={submitLabel}
+            isSubmitting={update.isPending}
+            onCancel={() => navigate(returnPath)}
+          />
+        }
+      >
+        <SpaceBetween size="l">{children(hasSubmitted)}</SpaceBetween>
+      </Form>
+    </form>
+  );
+}

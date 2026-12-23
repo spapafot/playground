@@ -6,10 +6,12 @@ export interface VpcDashboardResources {
   subnets: number;
   routeTables: number;
   internetGateways: number;
+  egressOnlyInternetGateways: number;
   elasticIps: number;
   natGateways: number;
   endpoints: number;
   instanceConnectEndpoints: number;
+  peeringConnections: number;
   networkAcls: number;
   securityGroups: number;
   runningInstances: number;

@@ -1,5 +1,6 @@
 import {
   DescribeAddressesCommand,
+  DescribeEgressOnlyInternetGatewaysCommand,
   DescribeInstanceConnectEndpointsCommand,
   DescribeInstancesCommand,
   DescribeInternetGatewaysCommand,
@@ -9,6 +10,7 @@ import {
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
   DescribeVpcEndpointsCommand,
+  DescribeVpcPeeringConnectionsCommand,
   DescribeVpcsCommand,
   EC2Client,
 } from '@aws-sdk/client-ec2';
@@ -34,6 +36,18 @@ describe('GET /api/vpc/dashboard', () => {
     ec2Mock
       .on(DescribeInternetGatewaysCommand)
       .resolves({ InternetGateways: [{ InternetGatewayId: 'igw-1' }] });
+    ec2Mock.on(DescribeEgressOnlyInternetGatewaysCommand).resolves({
+      EgressOnlyInternetGateways: [
+        { EgressOnlyInternetGatewayId: 'eigw-1' },
+        { EgressOnlyInternetGatewayId: 'eigw-2' },
+      ],
+    });
+    ec2Mock.on(DescribeVpcPeeringConnectionsCommand).resolves({
+      VpcPeeringConnections: [
+        { VpcPeeringConnectionId: 'pcx-1', Status: { Code: 'active' } },
+        { VpcPeeringConnectionId: 'pcx-2', Status: { Code: 'deleted' } },
+      ],
+    });
     ec2Mock.on(DescribeAddressesCommand).resolves({ Addresses: [] });
     ec2Mock.on(DescribeNatGatewaysCommand).resolves({
       NatGateways: [
@@ -70,10 +84,12 @@ describe('GET /api/vpc/dashboard', () => {
           subnets: 3,
           routeTables: 1,
           internetGateways: 1,
+          egressOnlyInternetGateways: 2,
           elasticIps: 0,
           natGateways: 1,
           endpoints: 2,
           instanceConnectEndpoints: 1,
+          peeringConnections: 1,
           networkAcls: 1,
           securityGroups: 2,
           runningInstances: 2,

@@ -1,6 +1,7 @@
 import {
   DescribeAddressesCommand,
   type EC2Client,
+  paginateDescribeEgressOnlyInternetGateways,
   paginateDescribeInstanceConnectEndpoints,
   paginateDescribeInstances,
   paginateDescribeInternetGateways,
@@ -10,6 +11,7 @@ import {
   paginateDescribeSecurityGroups,
   paginateDescribeSubnets,
   paginateDescribeVpcEndpoints,
+  paginateDescribeVpcPeeringConnections,
   paginateDescribeVpcs,
 } from '@aws-sdk/client-ec2';
 
@@ -46,6 +48,11 @@ const COUNTERS = {
       paginateDescribeInternetGateways({ client }, {}),
       (page) => page.InternetGateways?.length,
     ),
+  egressOnlyInternetGateways: (client: EC2Client) =>
+    countPages(
+      paginateDescribeEgressOnlyInternetGateways({ client }, {}),
+      (page) => page.EgressOnlyInternetGateways?.length,
+    ),
   // DescribeAddresses is not paginated: it returns every address at once
   elasticIps: async (client: EC2Client) =>
     (await client.send(new DescribeAddressesCommand({}))).Addresses?.length ?? 0,
@@ -56,6 +63,13 @@ const COUNTERS = {
   instanceConnectEndpoints: (client: EC2Client) =>
     countPages(paginateDescribeInstanceConnectEndpoints({ client }, {}), (page) =>
       countLive(page.InstanceConnectEndpoints),
+    ),
+  peeringConnections: (client: EC2Client) =>
+    countPages(
+      paginateDescribeVpcPeeringConnections({ client }, {}),
+      (page) =>
+        page.VpcPeeringConnections?.filter(({ Status }) => !DELETED_STATES.has(Status?.Code))
+          .length,
     ),
   networkAcls: (client: EC2Client) =>
     countPages(paginateDescribeNetworkAcls({ client }, {}), (page) => page.NetworkAcls?.length),

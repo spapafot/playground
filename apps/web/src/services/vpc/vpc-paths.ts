@@ -142,6 +142,11 @@ function resourcePaths(segment: string, idParam: string): ResourcePaths {
   };
 }
 
+export const egressOnlyGatewayPaths = resourcePaths(
+  'egress-only-internet-gateways',
+  'egressOnlyInternetGatewayId',
+);
+export const peeringConnectionPaths = resourcePaths('peering-connections', 'peeringConnectionId');
 export const natGatewayPaths = resourcePaths('nat-gateways', 'natGatewayId');
 export const networkAclPaths = resourcePaths('network-acls', 'networkAclId');
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');

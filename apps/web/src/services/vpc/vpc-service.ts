@@ -3,17 +3,21 @@ import { ec2Paths } from '../ec2/ec2-paths';
 import type { ServiceDefinition } from '../types';
 import { createVpcRoutes } from './create-vpc/create-vpc-routes';
 import { dashboardRoutes } from './dashboard/dashboard-routes';
+import { egressOnlyGatewaysRoutes } from './egress-only-gateways/egress-only-gateways-routes';
 import { endpointsRoutes } from './endpoints/endpoints-routes';
 import { flowLogsRoutes } from './flow-logs/flow-logs-routes';
 import { internetGatewaysRoutes } from './internet-gateways/internet-gateways-routes';
 import { networkAclsRoutes } from './network-acls/network-acls-routes';
 import { natGatewaysRoutes } from './nat-gateways/nat-gateways-routes';
+import { peeringConnectionsRoutes } from './peering-connections/peering-connections-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
 import {
+  egressOnlyGatewayPaths,
   endpointPaths,
   natGatewayPaths,
   networkAclPaths,
+  peeringConnectionPaths,
   VPC_BASE_PATH,
   vpcPaths,
 } from './vpc-paths';
@@ -34,8 +38,14 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
       { type: 'link', text: 'Subnets', href: vpcPaths.subnets },
       { type: 'link', text: 'Route tables', href: vpcPaths.routeTables },
       { type: 'link', text: 'Internet gateways', href: vpcPaths.internetGateways },
+      {
+        type: 'link',
+        text: 'Egress-only internet gateways',
+        href: egressOnlyGatewayPaths.list,
+      },
       { type: 'link', text: 'Elastic IPs', href: ec2Paths.elasticIps },
       { type: 'link', text: 'NAT gateways', href: natGatewayPaths.list },
+      { type: 'link', text: 'Peering connections', href: peeringConnectionPaths.list },
     ],
   },
   {
@@ -76,7 +86,9 @@ export const vpcService: ServiceDefinition = {
     ...subnetsRoutes,
     ...routeTablesRoutes,
     ...internetGatewaysRoutes,
+    ...egressOnlyGatewaysRoutes,
     ...natGatewaysRoutes,
+    ...peeringConnectionsRoutes,
     ...networkAclsRoutes,
     ...endpointsRoutes,
     ...flowLogsRoutes,

@@ -12,7 +12,14 @@ import { RouterLink } from '../../../components/RouterLink';
 import { ec2Paths } from '../../ec2/ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../../ec2/instances/instance-columns';
 import { filteredListPath } from '../../ec2/instances/url-filter-query';
-import { endpointPaths, natGatewayPaths, networkAclPaths, vpcPaths } from '../vpc-paths';
+import {
+  egressOnlyGatewayPaths,
+  endpointPaths,
+  natGatewayPaths,
+  networkAclPaths,
+  peeringConnectionPaths,
+  vpcPaths,
+} from '../vpc-paths';
 import type { VpcDashboardResources } from './dashboard-api';
 import { useDashboardResources } from './dashboard-queries';
 
@@ -29,13 +36,23 @@ const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; hr
   { key: 'subnets', title: 'Subnets', href: vpcPaths.subnets },
   { key: 'routeTables', title: 'Route Tables', href: vpcPaths.routeTables },
   { key: 'internetGateways', title: 'Internet Gateways', href: vpcPaths.internetGateways },
+  {
+    key: 'egressOnlyInternetGateways',
+    title: 'Egress-only Internet Gateways',
+    href: egressOnlyGatewayPaths.list,
+  },
   { key: 'elasticIps', title: 'Elastic IPs', href: ec2Paths.elasticIps },
-  { key: 'natGateways', title: 'NAT Gateways', href: natGatewayPaths.list },
   { key: 'endpoints', title: 'Endpoints', href: endpointPaths.list },
   {
     key: 'instanceConnectEndpoints',
     title: 'Instance Connect Endpoints',
     href: endpointPaths.list,
+  },
+  { key: 'natGateways', title: 'NAT Gateways', href: natGatewayPaths.list },
+  {
+    key: 'peeringConnections',
+    title: 'VPC Peering Connections',
+    href: peeringConnectionPaths.list,
   },
   { key: 'networkAcls', title: 'Network ACLs', href: networkAclPaths.list },
   { key: 'securityGroups', title: 'Security Groups', href: ec2Paths.securityGroups },

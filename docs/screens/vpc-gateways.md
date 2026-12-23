@@ -45,3 +45,47 @@ The pages next to the ones in `vpc.md`: NAT gateways first, then the other gatew
 - The primary address cannot be disassociated.
 - The gateway's network interface is not listed and cannot be described, so Playground shows its ID as text.
 - An available gateway publishes its metrics every minute, and every value is 0: nothing in the emulator sends traffic through a gateway.
+
+## Egress-only internet gateways
+
+- **List:** H1 "Egress-only internet gateways", columns Name, Egress-only internet gateway ID, State, VPC ID. Actions: "Manage tags", "Delete egress-only internet gateway".
+- **Create:** "Name - optional", "VPC". Message: "Select a VPC."
+- **Details:** Egress-only internet gateway ID, State, VPC ID. Tab "Tags".
+- The delete dialog says that routes to the gateway stop working.
+
+### Emulator behaviour
+
+- A VPC takes several gateways, also without an IPv6 block, and routes for IPv4 destinations are accepted too.
+- A missing ID answers an empty list, which Playground turns into a 404. The describe call has no filter by VPC.
+
+## Peering connections
+
+Both VPCs are in the same account and Region. The console's "Another account" and "Another Region" choices are left out.
+
+### List
+
+- H1 "Peering connections", columns: Name, Peering connection ID, Status, Requester VPC, Accepter VPC, Requester CIDRs, Accepter CIDRs, Requester owner ID, Accepter owner ID, Expiration time.
+- Actions: "Accept request" and "Reject request" (only while the status is Pending acceptance), "Edit DNS settings" (only when active), "Manage tags", "Delete peering connection" (only while pending or active).
+- "Accept VPC peering connection request" and "Reject VPC peering connection request" show both VPCs before "Accept request" or "Reject request". After an accept the message reminds the user of the routes both VPCs need.
+- The delete dialog has the checkbox "Delete related route table entries"; without it the routes stay as blackhole routes.
+
+### Create peering connection
+
+- "Name - optional", "VPC ID (Requester)", "VPC ID (Accepter)".
+- Messages: "Select a VPC (Requester).", "Select a VPC (Accepter).", "Choose two different VPCs.", "The CIDR blocks of the VPCs overlap. Choose VPCs without a common address range." The API checks every block of both VPCs before the request, because a failed connection cannot be deleted.
+
+### Details
+
+- Details: Peering connection ID, Status, Status message, Expiration time, then VPC, CIDRs, IPv6 CIDRs and owner ID of the requester and of the accepter. While the request waits, an info box says to accept it first.
+- Tab "DNS": "Requester DNS resolution" and "Accepter DNS resolution", with "Edit DNS settings".
+- Tab "Route tables": the route tables with a route through the connection, and those destinations.
+- Tab "Tags".
+- **Edit DNS settings:** one checkbox per side. Both VPCs need DNS hostnames; the page names the ones that have them off.
+
+### Emulator behaviour
+
+- A request passes through Initiating request, then waits for an answer. A VPC peered with itself, or overlapping blocks, ends as Failed.
+- The same two VPCs again is `VpcPeeringConnectionAlreadyExists`.
+- A rejected, failed or deleted connection stays in the list and cannot be deleted.
+- After a delete, the routes through the connection stay with the state Blackhole.
+- `DeleteVpc` succeeds while the VPC has a peering connection and leaves it active, so Playground's Delete VPC removes the connection first.
