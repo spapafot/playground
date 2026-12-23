@@ -501,7 +501,9 @@ describe('LaunchInstancePage', () => {
     renderApp(ec2Paths.launchInstance({ fromInstanceId: INSTANCE_ID }));
     await screen.findByText(AL2023_TITLE);
     expect(
-      screen.getByText(/Its storage and its additional network interfaces are not copied/),
+      screen.getByText(
+        /Its storage, its additional network interfaces and its IPv6 addresses and prefixes are not copied/,
+      ),
     ).toBeInTheDocument();
 
     // Act

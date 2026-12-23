@@ -24,7 +24,10 @@ function withoutAddresses(
     NetworkInterfaceId: undefined,
     PrivateIpAddress: undefined,
     PrivateIpAddresses: undefined,
+    // The emulator cannot launch with new ones, so asking for a count would fail every launch
     Ipv6Addresses: undefined,
+    Ipv4Prefixes: undefined,
+    Ipv6Prefixes: undefined,
     SecondaryPrivateIpAddressCount: secondaryCount > 0 ? secondaryCount : undefined,
     // EC2 gives a public address only to an instance that launches with one interface
     AssociatePublicIpAddress: isOnlyInterface ? item.AssociatePublicIpAddress : undefined,
@@ -100,7 +103,8 @@ export async function readInstanceData(
 
 /**
  * What "Launch more like this" copies: like the console, everything except the volumes, which the
- * AMI decides, and the network interfaces besides the primary one.
+ * AMI decides, and the network interfaces besides the primary one. IPv6 addresses and prefixes are
+ * left out too.
  */
 export async function readInstanceLaunchData(
   client: EC2Client,

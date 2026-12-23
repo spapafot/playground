@@ -30,8 +30,8 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 
 ### Launch more like this (convention)
 
-- Every setting of the instance is copied except its storage and its additional network interfaces, as in the console. Settings that the form has no field for go into the launch as they are.
-- Info alert above the sections: "The settings are those of <instance ID>. Its storage and its additional network interfaces are not copied."
+- Every setting of the instance is copied except its storage and its additional network interfaces, as in the console, and its IPv6 addresses and prefixes, which the emulator refuses in a launch. Settings that the form has no field for go into the launch as they are.
+- Info alert above the sections: "The settings are those of <instance ID>. Its storage, its additional network interfaces and its IPv6 addresses and prefixes are not copied."
 
 ### Name and tags
 

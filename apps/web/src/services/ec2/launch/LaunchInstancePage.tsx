@@ -345,8 +345,8 @@ export function LaunchInstancePage() {
             )}
             {loaded && 'instanceId' in loaded.source && (
               <Alert type="info">
-                The settings are those of {loaded.source.instanceId}. Its storage and its additional
-                network interfaces are not copied.
+                The settings are those of {loaded.source.instanceId}. Its storage, its additional
+                network interfaces and its IPv6 addresses and prefixes are not copied.
               </Alert>
             )}
             {isFromTemplate && (

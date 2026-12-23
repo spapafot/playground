@@ -1,12 +1,18 @@
 import {
+  AssignIpv6AddressesCommand,
   CreateLaunchTemplateCommand,
+  CreateSubnetCommand,
+  CreateVpcCommand,
   DeleteLaunchTemplateCommand,
+  DeleteSubnetCommand,
+  DeleteVpcCommand,
   DescribeImagesCommand,
   DescribeInstanceAttributeCommand,
   DescribeInstancesCommand,
   DescribeLaunchTemplateVersionsCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
+  DescribeVpcsCommand,
   EC2Client,
   type Instance,
   type RequestLaunchTemplateData,
@@ -313,5 +319,62 @@ describeLive('EC2 launches and templates that start from a source', () => {
       }),
     );
     expect(userData.UserData?.Value).toBe(BINARY_USER_DATA);
+  });
+
+  it('should launch like an instance that has IPv6 addresses and a prefix, without them', async () => {
+    // Arrange
+    const client = getClient();
+    const created = await client.send(
+      new CreateVpcCommand({ CidrBlock: '10.78.0.0/16', AmazonProvidedIpv6CidrBlock: true }),
+    );
+    const vpcId = created.Vpc?.VpcId ?? '';
+    const vpcs = await client.send(new DescribeVpcsCommand({ VpcIds: [vpcId] }));
+    const ipv6Block = vpcs.Vpcs?.[0]?.Ipv6CidrBlockAssociationSet?.[0]?.Ipv6CidrBlock ?? '';
+    const subnet = await client.send(
+      new CreateSubnetCommand({
+        VpcId: vpcId,
+        CidrBlock: '10.78.1.0/24',
+        Ipv6CidrBlock: ipv6Block.replace('/56', '/64'),
+      }),
+    );
+    const dualStackSubnetId = subnet.Subnet?.SubnetId ?? '';
+    const run = await client.send(
+      new RunInstancesCommand({
+        ImageId: imageId,
+        InstanceType: 't3.micro',
+        MinCount: 1,
+        MaxCount: 1,
+        NetworkInterfaces: [{ DeviceIndex: 0, SubnetId: dualStackSubnetId }],
+      }),
+    );
+    const sourceId = run.Instances?.[0]?.InstanceId ?? '';
+    const source = await waitForRunning(sourceId);
+    const networkInterfaceId = source?.NetworkInterfaces?.[0]?.NetworkInterfaceId;
+    for (const request of [{ Ipv6AddressCount: 1 }, { Ipv6PrefixCount: 1 }]) {
+      await client.send(
+        new AssignIpv6AddressesCommand({ NetworkInterfaceId: networkInterfaceId, ...request }),
+      );
+    }
+    const settings = {
+      imageId,
+      instanceType: 't3.micro',
+      subnetId: dualStackSubnetId,
+      primaryInterface: { sourceIndex: 0 },
+    };
+
+    // Act
+    const response = await send('/launch', {
+      count: 1,
+      source: { instanceId: sourceId, settings },
+      settings,
+    });
+
+    // Assert
+    const json = (await response.json()) as { launch?: LaunchResult };
+    const launchedIds = json.launch?.instanceIds ?? [];
+    await send('/instances/terminate', { instanceIds: [sourceId, ...launchedIds] });
+    await client.send(new DeleteSubnetCommand({ SubnetId: dualStackSubnetId }));
+    await client.send(new DeleteVpcCommand({ VpcId: vpcId }));
+    expect(response.status, JSON.stringify(json)).toBe(HTTP_CREATED);
   });
 });
