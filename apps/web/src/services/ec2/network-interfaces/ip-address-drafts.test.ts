@@ -56,7 +56,6 @@ describe('toIpAddressChange', () => {
     // Assert
     expect(change).toEqual({
       unassignIpv4: ['10.0.0.5'],
-      unassignIpv6: [],
       assignIpv4: ['10.0.0.7'],
       assignIpv4Count: 2,
       assignIpv6: ['2001:db8::7'],

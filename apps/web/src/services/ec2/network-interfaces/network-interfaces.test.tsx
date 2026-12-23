@@ -162,6 +162,28 @@ describe('Network interfaces', () => {
       ]);
     });
 
+    it('should not offer to unassign an IPv6 address', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [API]: {
+          body: { networkInterfaces: [networkInterface({ ipv6Addresses: ['2001:db8::4'] })] },
+        },
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+
+      // Act
+      await openAction(user, 'Manage IP addresses');
+
+      // Assert
+      const dialog = within(await screen.findByRole('dialog', { name: 'Manage IP addresses' }));
+      expect(dialog.getByText('2001:db8::4')).toBeInTheDocument();
+      expect(
+        dialog.queryByRole('button', { name: 'Unassign 2001:db8::4' }),
+      ).not.toBeInTheDocument();
+    });
+
     it('should delete the selected interface', async () => {
       // Arrange
       const user = userEvent.setup();

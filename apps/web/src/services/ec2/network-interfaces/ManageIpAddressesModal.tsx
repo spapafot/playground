@@ -36,6 +36,8 @@ interface AddressFamilyFieldProps {
   /** The addresses that stay unless they are unassigned; the primary one first. */
   existing: readonly string[];
   primaryAddress?: string | null;
+  /** The emulator can give up IPv4 addresses only. */
+  canUnassign: boolean;
   draft: AddressFamilyDraft;
   errors: ReadonlyArray<string | null>;
   /** How many addresses one interface of the instance's type holds, when it is known. */
@@ -49,6 +51,7 @@ function AddressFamilyField({
   family,
   existing,
   primaryAddress,
+  canUnassign,
   draft,
   errors,
   limit,
@@ -86,9 +89,9 @@ function AddressFamilyField({
                 {address}
                 {isUnassigned && ' (will be unassigned)'}
               </Box>
-              {address === primaryAddress ? (
+              {address === primaryAddress || !canUnassign ? (
                 <Box padding={{ top: 'xxs' }} color="text-body-secondary">
-                  Primary
+                  {address === primaryAddress ? 'Primary' : 'Assigned'}
                 </Box>
               ) : (
                 <Button
@@ -249,6 +252,7 @@ export function ManageIpAddressesModal({
           family="IPv4"
           existing={ipv4Addresses}
           primaryAddress={networkInterface.privateIpAddress}
+          canUnassign
           draft={draft.ipv4}
           errors={ipv4Errors}
           limit={limits?.ipv4AddressesPerInterface ?? null}
@@ -257,6 +261,7 @@ export function ManageIpAddressesModal({
         <AddressFamilyField
           family="IPv6"
           existing={networkInterface.ipv6Addresses}
+          canUnassign={false}
           draft={draft.ipv6}
           errors={ipv6Errors}
           limit={limits?.ipv6AddressesPerInterface ?? null}

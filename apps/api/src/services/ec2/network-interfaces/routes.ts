@@ -55,7 +55,6 @@ const ipv6List = z
 const addressCount = z.number().int().min(0).max(MAX_ADDRESSES_PER_CHANGE).default(0);
 const ipAddressChangeSchema = z.object({
   unassignIpv4: ipv4List,
-  unassignIpv6: ipv6List,
   assignIpv4: ipv4List,
   assignIpv4Count: addressCount,
   assignIpv6: ipv6List,

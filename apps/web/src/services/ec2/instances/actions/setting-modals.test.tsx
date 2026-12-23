@@ -566,7 +566,6 @@ describe('Instance setting modals', () => {
       expect(getRequestBodies(fetchMock, 'PUT', changeUrl)).toEqual([
         {
           unassignIpv4: ['172.31.0.6'],
-          unassignIpv6: [],
           assignIpv4: ['172.31.0.9'],
           assignIpv4Count: 0,
           assignIpv6: [],

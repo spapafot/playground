@@ -12,7 +12,6 @@ import {
   ModifyNetworkInterfaceAttributeCommand,
   type NetworkInterface,
   type NetworkInterfaceCreationType,
-  UnassignIpv6AddressesCommand,
   UnassignPrivateIpAddressesCommand,
   paginateDescribeInstances,
   paginateDescribeNetworkInterfaces,
@@ -97,10 +96,12 @@ export type NetworkInterfaceChange =
   | { groupIds: string[] }
   | { deleteOnTermination: boolean };
 
-/** The secondary private IPv4 addresses and the IPv6 addresses to take away and to add. */
+/**
+ * The secondary private IPv4 addresses to take away and to add, and the IPv6 addresses to add.
+ * The emulator has no UnassignIpv6Addresses, so IPv6 addresses stay.
+ */
 export interface IpAddressChange {
   unassignIpv4: string[];
-  unassignIpv6: string[];
   assignIpv4: string[];
   /** How many IPv4 addresses EC2 picks from the subnet, on top of the named ones. */
   assignIpv4Count: number;
@@ -351,8 +352,8 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
   async function assignIpv6(
     networkInterfaceId: string,
     source: { addresses: string[] } | { count: number },
-  ): Promise<string[]> {
-    const response = await getClient().send(
+  ): Promise<void> {
+    await getClient().send(
       new AssignIpv6AddressesCommand({
         NetworkInterfaceId: networkInterfaceId,
         ...('addresses' in source
@@ -360,7 +361,6 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
           : { Ipv6AddressCount: source.count }),
       }),
     );
-    return response.AssignedIpv6Addresses ?? [];
   }
 
   async function unassignIpv4(networkInterfaceId: string, addresses: string[]): Promise<void> {
@@ -372,18 +372,10 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     );
   }
 
-  async function unassignIpv6(networkInterfaceId: string, addresses: string[]): Promise<void> {
-    await getClient().send(
-      new UnassignIpv6AddressesCommand({
-        NetworkInterfaceId: networkInterfaceId,
-        Ipv6Addresses: addresses,
-      }),
-    );
-  }
-
   /**
    * Applies the whole change, or none of it: EC2 takes each part in a call of its own, so a
-   * refused part puts the earlier ones back. Removals go first to make room for the new ones.
+   * refused part puts the earlier ones back. Removals go first to make room for the new ones, and
+   * IPv6 addresses last, because the emulator cannot take them back.
    */
   async function changeIpAddresses(
     networkInterfaceId: string,
@@ -394,10 +386,6 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       const assigned = await assignIpv4(networkInterfaceId, source, change.allowReassignment);
       undoSteps.push(() => unassignIpv4(networkInterfaceId, assigned));
     };
-    const addIpv6 = async (source: { addresses: string[] } | { count: number }) => {
-      const assigned = await assignIpv6(networkInterfaceId, source);
-      undoSteps.push(() => unassignIpv6(networkInterfaceId, assigned));
-    };
     try {
       if (change.unassignIpv4.length > 0) {
         await unassignIpv4(networkInterfaceId, change.unassignIpv4);
@@ -405,14 +393,14 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
           assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false),
         );
       }
-      if (change.unassignIpv6.length > 0) {
-        await unassignIpv6(networkInterfaceId, change.unassignIpv6);
-        undoSteps.push(() => assignIpv6(networkInterfaceId, { addresses: change.unassignIpv6 }));
-      }
       if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
       if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
-      if (change.assignIpv6.length > 0) await addIpv6({ addresses: change.assignIpv6 });
-      if (change.assignIpv6Count > 0) await addIpv6({ count: change.assignIpv6Count });
+      if (change.assignIpv6.length > 0) {
+        await assignIpv6(networkInterfaceId, { addresses: change.assignIpv6 });
+      }
+      if (change.assignIpv6Count > 0) {
+        await assignIpv6(networkInterfaceId, { count: change.assignIpv6Count });
+      }
     } catch (error) {
       // The refusal is the error to report, so a failed undo step does not replace it
       for (const undo of undoSteps.reverse()) await undo().catch(() => undefined);
