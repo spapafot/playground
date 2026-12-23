@@ -18,6 +18,7 @@ export function createRule(overrides: Partial<SecurityGroupRule> = {}): Security
     referencedGroupId: null,
     referencedGroupName: null,
     description: null,
+    tags: [],
     ...overrides,
   };
 }

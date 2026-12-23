@@ -193,6 +193,17 @@ async function createSecurityGroup(page) {
   await screenshot(page, 'security-group-detail');
 }
 
+/** Adds a Name tag in the open "Manage tags" dialog and saves it. */
+async function addNameTag(page, value) {
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByPlaceholder('Enter key').fill('Name');
+  await dialog.getByPlaceholder('Enter value').fill(value);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, 'Tags saved successfully.');
+  await dialog.waitFor({ state: 'hidden' });
+}
+
 async function editInboundRules(page) {
   log('Edit inbound rules');
   await page.getByRole('button', { name: 'Edit inbound rules' }).first().click();
@@ -211,6 +222,12 @@ async function editInboundRules(page) {
   await expectFlash(page, 'Inbound security group rules successfully modified');
   await page.getByRole('cell', { name: 'HTTPS', exact: true }).waitFor();
   await page.getByRole('cell', { name: '8000 - 8100', exact: true }).waitFor();
+
+  log('Tag a rule');
+  await page.getByRole('row', { name: /HTTPS/ }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  await addNameTag(page, 'office');
+  await page.getByRole('row', { name: /HTTPS/ }).getByText('office', { exact: true }).waitFor();
   await screenshot(page, 'security-group-after-edit');
 }
 
@@ -257,6 +274,12 @@ async function keyPairs(page) {
   await page.getByRole('button', { name: 'Import key pair', exact: true }).click();
   await expectFlash(page, `Successfully imported key pair ${importedKeyName}`);
   await screenshot(page, 'key-pairs-list');
+
+  log('Tag the imported key pair');
+  await selectRow(page, importedKeyName);
+  await clickAction(page, 'Manage tags');
+  await addNameTag(page, 'laptop');
+  await page.getByRole('checkbox', { name: `Select ${importedKeyName}` }).uncheck();
 
   log('Delete both key pairs');
   await selectRow(page, keyName);

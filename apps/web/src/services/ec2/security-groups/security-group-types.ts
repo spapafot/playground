@@ -32,6 +32,7 @@ export interface SecurityGroupRule {
   referencedGroupId: string | null;
   referencedGroupName: string | null;
   description: string | null;
+  tags: Ec2Tag[];
 }
 
 export interface SecurityGroupDetail extends SecurityGroupSummary {

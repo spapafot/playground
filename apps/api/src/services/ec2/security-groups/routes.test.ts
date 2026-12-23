@@ -37,6 +37,7 @@ function ruleSummary(overrides: Partial<SecurityGroupRuleSummary>): SecurityGrou
     referencedGroupId: null,
     referencedGroupName: null,
     description: null,
+    tags: [],
     ...overrides,
   };
 }

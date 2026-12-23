@@ -96,6 +96,28 @@ describeLive('EC2 key pairs against the emulator', () => {
     expect(duplicate.status).toBe(409);
   });
 
+  it('should replace the tags of a key pair by its ID', async () => {
+    // Arrange
+    const keyName = uniqueName(NAME_PREFIX);
+    createdNames.add(keyName);
+    const tags = [{ key: 'team', value: 'live' }];
+    const created = await send('', 'POST', { keyName, tags });
+    const { keyPair } = (await created.json()) as { keyPair: CreatedKeyPair };
+
+    // Act
+    const response = await app.request(`/api/ec2/tags/${keyPair.keyPairId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tags: [{ key: 'stage', value: 'test' }] }),
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect((await listKeyPairs()).find((item) => item.keyName === keyName)?.tags).toEqual([
+      { key: 'stage', value: 'test' },
+    ]);
+  });
+
   it('should import an OpenSSH public key and delete the key pair by its ID', async () => {
     // Arrange
     const keyName = uniqueName(NAME_PREFIX);

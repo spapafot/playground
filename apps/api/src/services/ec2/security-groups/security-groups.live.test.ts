@@ -148,6 +148,39 @@ describeLive('EC2 security groups against the emulator', () => {
     expect(after.inboundRules).toHaveLength(3);
   });
 
+  it('should keep the tags of a rule when the rule is modified', async () => {
+    // Arrange
+    const groupId = await createGroup({
+      groupName: uniqueName(NAME_PREFIX),
+      description: 'Playground live test',
+      inboundRules: [{ ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8' }],
+    });
+    const ruleId = (await getGroup(groupId)).inboundRules[0]?.ruleId ?? '';
+    const tagged = await app.request(`/api/ec2/tags/${ruleId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tags: [{ key: 'Name', value: 'office' }] }),
+    });
+    expect(tagged.status).toBe(HTTP_NO_CONTENT);
+
+    // Act
+    const rules: RuleInput[] = [
+      { ruleId, ipProtocol: 'tcp', fromPort: 2222, toPort: 2222, cidrIpv4: '10.0.0.0/8' },
+    ];
+    const response = await send(`/${groupId}/inbound-rules`, 'PUT', { rules });
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect((await getGroup(groupId)).inboundRules).toEqual([
+      expect.objectContaining({
+        ruleId,
+        fromPort: 2222,
+        name: 'office',
+        tags: [{ key: 'Name', value: 'office' }],
+      }),
+    ]);
+  });
+
   it('should delete the new group again when a rule is refused', async () => {
     // Arrange
     const groupName = uniqueName(NAME_PREFIX);

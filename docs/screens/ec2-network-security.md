@@ -44,7 +44,7 @@ All git-ignored; account values are replaced by placeholders such as `<sg id>`.
 - Inbound rules tab: table header h2 "Inbound rules" with "(n)"; refresh (aria "Refresh inbound rules"); "Edit inbound rules". Filter placeholder "Search". Columns, verbatim: Name | Security group rule ID | IP version | Type | Protocol | Port range | Source | Description.
   - Default row: "-" / `<sgr id>` / "-" / "All traffic" / "All" / "All" / `<sg id> / default` / "-".
   - IP version: "IPv4" or "IPv6" for CIDR sources, "-" for groups and prefix lists.
-  - The captured "Manage tags" button is left out: CreateTags on a rule ID answers `InvalidID` (see "Emulator behaviour").
+  - The rows have checkboxes (aria "Select <sgr id>"). "Manage tags" (captured, left of "Edit inbound rules") needs exactly one selected rule and opens the shared "Manage tags" dialog for its rule ID; the Name column shows the rule's Name tag.
 - Outbound rules tab: the same with "Outbound rules", "Edit outbound rules" and the column "Destination". Default row: "-" / `<sgr id>` / "IPv4" / "All traffic" / "All" / "All" / "0.0.0.0/0" / "-".
 - Tags tab (convention): table "Tags (n)" with Key and Value, and "Manage tags".
 - Not found (convention): "Security group not found" / "The security group `<id>` does not exist in this Region." with "Back to Security Groups".
@@ -113,7 +113,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 ### List (captured, old 13, empty)
 
 - Header h2 "Key pairs" + Info, counter "(n)" when there are key pairs (the captured empty list has none). Multi selection ("Select all key pairs").
-- Actions: refresh (aria "Refresh key pairs"), "Actions" with "Import key pair" and "Delete", primary "Create key pair". "Manage tags" is left out: CreateTags on a key pair answers `InvalidID`.
+- Actions: refresh (aria "Refresh key pairs"), "Actions" with "Import key pair", "Manage tags" (exactly one key pair, the shared dialog) and "Delete", primary "Create key pair".
 - Filter placeholder "Filter Key Pair by attribute or tag" (aria "Search for key pairs").
 - Columns, verbatim: Name | Type | Created | Fingerprint | ID. Type "rsa" / "ed25519" as the API words it; Created in the list date format.
 - Empty state, verbatim: "No key pairs to display" with "Create key pair".
@@ -268,9 +268,9 @@ Probed on 2026-11-15 (several probe scripts and a follow-up).
 
 - **Security groups:** CreateSecurityGroup adds the default egress rule `-1 0.0.0.0/0`. Names starting with `sg-` and non-ASCII descriptions are refused. Duplicate rules give `InvalidPermission.Duplicate`; bad CIDRs `InvalidParameterValue` "CIDR block ... is malformed"; from > to `InvalidPermission.Malformed`.
 - **ModifySecurityGroupRules** keeps the rule ID for port, protocol, description and referenced-group changes, but refuses to change the source kind ("a modification cannot change the rule type"): IPv4 to IPv6, CIDR to prefix list, CIDR to group and back. Playground revokes and re-authorizes those rules, so they get a new ID.
-- **Rule tags:** CreateTags on a `sgr-` ID answers `InvalidID`, so rule tags can only be set when the rule is authorized; the rules tables keep the Name column and leave out "Manage tags".
+- **Rule tags:** CreateTags and DeleteTags take a `sgr-` ID. A modified rule keeps its tags; a rule that is revoked and authorized again (its source kind changed) loses them with its ID.
 - **DeleteSecurityGroup** answers `DependencyViolation` while another group's rule references the group or an instance uses it; it works once the instance is terminated.
-- **Key pairs:** RSA keys come as PKCS#1 PEM (`-----BEGIN RSA PRIVATE KEY-----`), ED25519 as OpenSSH; `.ppk` is PuTTY format 2. Fingerprints are SHA-1 colon hex for created RSA keys, MD5 colon hex for imported RSA keys and a SHA-256 digest for ED25519 (base64, with a `SHA256:` prefix up to release 1.0.553, without one since 1.0.1111). Tags are set only at create or import (CreateTags answers `InvalidID`). DeleteKeyPair of a missing name reports success.
+- **Key pairs:** RSA keys come as PKCS#1 PEM (`-----BEGIN RSA PRIVATE KEY-----`), ED25519 as OpenSSH; `.ppk` is PuTTY format 2. Fingerprints are SHA-1 colon hex for created RSA keys, MD5 colon hex for imported RSA keys and a SHA-256 digest for ED25519 (base64, with a `SHA256:` prefix up to release 1.0.553, without one since 1.0.1111). CreateTags and DeleteTags take the `key-` ID. DeleteKeyPair of a missing name reports success.
 - **Elastic IPs:** associated addresses stay in DescribeAddresses (the old "vanish" issue did not reproduce). Associating a second address to an instance replaces the first. An address stays associated with a terminated instance until it is disassociated (AWS does that at termination). AllowReassociation is not enforced: an associated address moves to a new target even without it. Disassociating leaves the instance without a public IP (AWS would assign a new one). An address stays associated to a terminated instance until it is disassociated. The 5-address limit is not enforced. Release of an associated address answers `InvalidIPAddress.InUse`.
 - **Network interfaces:** without groups the interface gets the VPC's default group. EFA types are accepted on any subnet without checks. A third interface on a t3.micro answers `AttachmentLimitExceeded`. Detaching the primary interface answers `OperationNotPermitted`, so Playground disables it. Delete while attached answers `InvalidParameterValue` "currently in use". The primary interface is deleted with its instance. AssignPrivateIpAddresses is a stub, so "Manage IP addresses" is left out.
 - **Placement groups:** created `available` at once. Duplicate names answer `InvalidPlacementGroup.Duplicate`; more than 7 partitions is refused. DeletePlacementGroup is accepted while instances are in the group (AWS refuses); the group disappears at once. CreateTags on a `pg-` ID works.

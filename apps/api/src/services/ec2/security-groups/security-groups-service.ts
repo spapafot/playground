@@ -55,6 +55,7 @@ export interface SecurityGroupRuleSummary {
   referencedGroupId: string | null;
   referencedGroupName: string | null;
   description: string | null;
+  tags: Ec2Tag[];
 }
 
 export interface SecurityGroupDetail extends SecurityGroupSummary {
@@ -140,6 +141,7 @@ export function toRuleSummary(
     referencedGroupId,
     referencedGroupName: referencedGroupId ? (groupNames.get(referencedGroupId) ?? null) : null,
     description: rule.Description || null,
+    tags: toTags(rule.Tags),
   };
 }
 

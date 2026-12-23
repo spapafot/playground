@@ -156,7 +156,7 @@ Probed on 2026-11-15 against the running emulator, which is newer than the v1.0.
 - **Instance types:** an unknown type gives `InvalidParameterValue`; a type not offered in the subnet's zone gives `Unsupported`, naming the zones that have it.
 - **DryRun works:** a valid request answers HTTP 412 `DryRunOperation`.
 - **Deletes:** deleted resources answer NotFound and drop out of lists. Terminated instances stay listed, as on AWS. Before release 1.0.1111 their root volumes were left `in-use` on them, even with DeleteOnTermination, and Playground's terminate endpoint deletes those volumes itself; 1.0.1111 deletes them with the instance.
-- **Tags:** CreateTags works on every resource except key pairs (`InvalidID`; their tags are set at create or import only).
+- **Tags:** CreateTags works on every resource, also on key pairs (`key-`) and security group rules (`sgr-`).
 - **Not available:** There are no CPU credit metrics for burstable instances. Stub operations: ModifyInstanceCpuOptions, ModifySnapshotAttribute, DescribeSnapshotAttribute, GetEbsDefaultKmsKeyId. Auto Scaling stubs: ExecutePolicy, DeletePolicy, DescribeAutoScalingInstances, CreateOrUpdateTags, scheduled actions and Suspend/Resume.
 - **Broken:** CreateVolume from a snapshot always answers `InvalidSnapshot.NotFound`.
 - **Validation the emulator skips:** gp3 IOPS limits, device names on AttachVolume, the Elastic IP limit, AllowReassociation, IAM instance profile existence, and DeletePlacementGroup while it is in use. Detaching the root volume of a running instance is accepted and leaves the instance without block device mappings, so Playground disables it.

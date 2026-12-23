@@ -2,10 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   createGroup,
+  createRule,
   GROUP_ID,
   OTHER_GROUP_ID,
   SECURITY_GROUPS_API,
@@ -50,6 +51,34 @@ describe('SecurityGroupDetailPage', () => {
     expect(rules.getByRole('columnheader', { name: 'Destination' })).toBeInTheDocument();
     expect(rules.getByText('0.0.0.0/0')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit outbound rules' })).toBeInTheDocument();
+  });
+
+  it('should save the tags of the selected rule by its ID', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const rule = createRule();
+    const fetchMock = mockApi({
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+      [`PUT /api/ec2/tags/${rule.ruleId}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.securityGroup(GROUP_ID));
+    const manageTags = await screen.findByRole('button', { name: 'Manage tags' });
+    expect(manageTags).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: `Select ${rule.ruleId}` }));
+    await user.click(manageTags);
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /Key/ }), 'Name');
+    await user.type(within(dialog).getByRole('textbox', { name: /Value/ }), 'office');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Tags saved successfully.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `/api/ec2/tags/${rule.ruleId}`)).toEqual([
+      { tags: [{ key: 'Name', value: 'office' }] },
+    ]);
   });
 
   it('should say so when the group does not exist', async () => {
