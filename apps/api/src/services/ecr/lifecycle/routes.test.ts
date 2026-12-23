@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-ecr';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { toApiError } from '../../../emulator/errors.js';
 import { createLifecycleService } from './lifecycle-service.js';
 import { createLifecycleRoutes } from './routes.js';
 
@@ -19,15 +20,18 @@ const DIGEST = `sha256:${'a'.repeat(64)}`;
 const ecrMock = mockClient(ECRClient);
 const routes = createLifecycleRoutes(
   createLifecycleService(() => new ECRClient({ region: 'us-east-1' })),
-);
+).onError((error, context) => {
+  const { status, code, message } = toApiError(error);
+  return context.json({ error: { code, message } }, status);
+});
 
 function sdkError(name: string): Error {
   return Object.assign(new Error(name), { name });
 }
 
-function put(body: unknown) {
+function send(method: 'PUT' | 'DELETE', body: unknown) {
   return routes.request(POLICY_PATH, {
-    method: 'PUT',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -57,10 +61,11 @@ describe('ECR lifecycle policy routes', () => {
 
   it('should pad a short policy to the length that ECR accepts', async () => {
     // Arrange
+    ecrMock.on(GetLifecyclePolicyCommand).rejects(sdkError('LifecyclePolicyNotFoundException'));
     ecrMock.on(PutLifecyclePolicyCommand).resolves({});
 
     // Act
-    const response = await put({ policy: POLICY });
+    const response = await send('PUT', { policy: POLICY, loaded: null });
 
     // Assert
     expect(response.status).toBe(204);
@@ -74,7 +79,7 @@ describe('ECR lifecycle policy routes', () => {
     'should refuse a policy that is not a JSON object of the right size',
     async (policy) => {
       // Act
-      const response = await put({ policy });
+      const response = await send('PUT', { policy, loaded: null });
 
       // Assert
       expect(response.status).toBe(400);
@@ -84,14 +89,58 @@ describe('ECR lifecycle policy routes', () => {
 
   it('should delete the policy', async () => {
     // Arrange
+    ecrMock.on(GetLifecyclePolicyCommand).resolves({ lifecyclePolicyText: POLICY });
     ecrMock.on(DeleteLifecyclePolicyCommand).resolves({});
 
     // Act
-    const response = await routes.request(POLICY_PATH, { method: 'DELETE' });
+    const response = await send('DELETE', { loaded: POLICY });
 
     // Assert
     expect(response.status).toBe(204);
     expect(ecrMock.commandCalls(DeleteLifecyclePolicyCommand)).toHaveLength(1);
+  });
+
+  describe('when the policy changed since the page loaded it', () => {
+    beforeEach(() => {
+      const rules = [{ rulePriority: 1 }, { rulePriority: 2 }];
+      ecrMock
+        .on(GetLifecyclePolicyCommand)
+        .resolves({ lifecyclePolicyText: JSON.stringify({ rules }) });
+    });
+
+    it.each([
+      ['PUT' as const, { policy: POLICY, loaded: POLICY }],
+      ['DELETE' as const, { loaded: POLICY }],
+      ['PUT' as const, { policy: POLICY, loaded: null }],
+    ])('should answer 409 for a %s and keep the policy', async (method, body) => {
+      // Act
+      const response = await send(method, body);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        error: {
+          code: 'ChangedSinceLoadedException',
+          message: 'The lifecycle policy changed since you opened this page.',
+        },
+      });
+      expect(ecrMock.commandCalls(PutLifecyclePolicyCommand)).toHaveLength(0);
+      expect(ecrMock.commandCalls(DeleteLifecyclePolicyCommand)).toHaveLength(0);
+    });
+  });
+
+  it('should save when only the formatting of the policy differs', async () => {
+    // Arrange: ECR stores the padded text, and a key order of its own is no change either
+    const stored = '{"rules":[{"rulePriority":1,"action":{"type":"expire"}}]}'.padEnd(100);
+    const loaded = '{ "rules": [ { "action": { "type": "expire" }, "rulePriority": 1 } ] }';
+    ecrMock.on(GetLifecyclePolicyCommand).resolves({ lifecyclePolicyText: stored });
+    ecrMock.on(PutLifecyclePolicyCommand).resolves({});
+
+    // Act
+    const response = await send('PUT', { policy: POLICY, loaded });
+
+    // Assert
+    expect(response.status).toBe(204);
   });
 
   it('should start a preview and read every page of its result', async () => {

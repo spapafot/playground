@@ -23,6 +23,18 @@ export interface RegistryScanning {
   /** Repositories that are scanned again as new vulnerabilities become known; ENHANCED only. */
   continuousScanFilters: string[];
   scanOnPushFilters: string[];
+  /** Filters for scans by hand, which Playground keeps and does not change; BASIC only. */
+  manualScanFilters: string[];
+}
+
+/** A save says what it was built from: the API refuses it when that is no longer the setting. */
+export interface SaveScanningInput extends Omit<RegistryScanning, 'manualScanFilters'> {
+  loaded: RegistryScanning;
+}
+
+export interface SaveReplicationInput {
+  rules: ReplicationRule[];
+  loaded: ReplicationRule[];
 }
 
 export interface ReplicationDestination {
@@ -47,7 +59,7 @@ export interface ReplicationStatus extends ReplicationDestination {
   failureCode: string | null;
 }
 
-const registryKeys = {
+export const registryKeys = {
   policy: [...ecrQueryKeys.registry, 'policy'] as const,
   scanning: [...ecrQueryKeys.registry, 'scanning'] as const,
   replication: [...ecrQueryKeys.registry, 'replication'] as const,
@@ -80,11 +92,12 @@ export function useRegistryScanning(): UseQueryResult<RegistryScanning, ApiError
   });
 }
 
-export function useSaveRegistryScanning(): UseMutationResult<void, ApiError, RegistryScanning> {
+export function useSaveRegistryScanning(): UseMutationResult<void, ApiError, SaveScanningInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, RegistryScanning>({
-    mutationFn: (scanning) => request<void>(SCANNING_API_PATH, { method: 'PUT', body: scanning }),
-    onSuccess: async () => {
+  return useMutation<void, ApiError, SaveScanningInput>({
+    mutationFn: (input) => request<void>(SCANNING_API_PATH, { method: 'PUT', body: input }),
+    // Also after a refusal: the form then continues from the new configuration
+    onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: registryKeys.scanning }),
         // The registry's filters decide how each repository is scanned
@@ -103,11 +116,12 @@ export function useReplication(): UseQueryResult<Replication, ApiError> {
 }
 
 /** Replaces every rule: ECR stores them as one configuration. */
-export function useSaveReplicationRules(): UseMutationResult<void, ApiError, ReplicationRule[]> {
+export function useSaveReplicationRules(): UseMutationResult<void, ApiError, SaveReplicationInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, ReplicationRule[]>({
-    mutationFn: (rules) => request<void>(REPLICATION_API_PATH, { method: 'PUT', body: { rules } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: registryKeys.replication }),
+  return useMutation<void, ApiError, SaveReplicationInput>({
+    mutationFn: (input) => request<void>(REPLICATION_API_PATH, { method: 'PUT', body: input }),
+    // Also after a refusal: the page then shows the new rules
+    onSettled: () => queryClient.invalidateQueries({ queryKey: registryKeys.replication }),
   });
 }
 

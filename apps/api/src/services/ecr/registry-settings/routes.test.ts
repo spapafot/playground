@@ -17,6 +17,14 @@ import { createRegistrySettingsRoutes } from './routes.js';
 const REGISTRY_ID = '000000000000';
 const SCANNING_PATH = '/registry/scanning';
 const REPLICATION_PATH = '/registry/replication';
+const NO_SCANNING_RULES = {
+  scanType: 'BASIC',
+  continuousScanFilters: [],
+  scanOnPushFilters: [],
+  manualScanFilters: [],
+};
+const IRELAND = [{ region: 'eu-west-1', registryId: REGISTRY_ID }];
+const OREGON = [{ region: 'us-west-2', registryId: REGISTRY_ID }];
 
 const ecrMock = mockClient(ECRClient);
 const routes = new Hono()
@@ -39,7 +47,15 @@ async function put(path: string, body: unknown): Promise<Response> {
   });
 }
 
-beforeEach(() => ecrMock.reset());
+beforeEach(() => {
+  ecrMock.reset();
+  ecrMock
+    .on(GetRegistryScanningConfigurationCommand)
+    .resolves({ scanningConfiguration: { scanType: 'BASIC', rules: [] } });
+  ecrMock
+    .on(DescribeRegistryCommand)
+    .resolves({ registryId: REGISTRY_ID, replicationConfiguration: { rules: [] } });
+});
 
 describe('ECR registry settings routes', () => {
   it('should answer null when the registry has no policy', async () => {
@@ -90,13 +106,18 @@ describe('ECR registry settings routes', () => {
           scanType: 'ENHANCED',
           continuousScanFilters: ['prod/*'],
           scanOnPushFilters: ['*'],
+          manualScanFilters: [],
         },
       });
     });
 
     it('should send a rule only for a frequency that has filters', async () => {
       // Act
-      const response = await put(SCANNING_PATH, { scanType: 'BASIC', scanOnPushFilters: ['*'] });
+      const response = await put(SCANNING_PATH, {
+        scanType: 'BASIC',
+        scanOnPushFilters: ['*'],
+        loaded: NO_SCANNING_RULES,
+      });
 
       // Assert
       expect(response.status).toBe(204);
@@ -128,7 +149,82 @@ describe('ECR registry settings routes', () => {
         },
       ],
     ])('should answer 400 for %s', async (_case, body) => {
-      expect((await put(SCANNING_PATH, body)).status).toBe(400);
+      const response = await put(SCANNING_PATH, { ...body, loaded: NO_SCANNING_RULES });
+
+      expect(response.status).toBe(400);
+    });
+
+    describe('with a filter for scans by hand', () => {
+      const manualRule = {
+        scanFrequency: 'MANUAL' as const,
+        repositoryFilters: [{ filter: 'legacy*', filterType: 'WILDCARD' as const }],
+      };
+      const loaded = { ...NO_SCANNING_RULES, manualScanFilters: ['legacy*'] };
+
+      beforeEach(() => {
+        ecrMock
+          .on(GetRegistryScanningConfigurationCommand)
+          .resolves({ scanningConfiguration: { scanType: 'BASIC', rules: [manualRule] } });
+      });
+
+      it('should answer the filter and keep its rule', async () => {
+        // Act
+        const read = await routes.request(SCANNING_PATH);
+        const saved = await put(SCANNING_PATH, {
+          scanType: 'BASIC',
+          scanOnPushFilters: ['web'],
+          loaded,
+        });
+
+        // Assert
+        expect(await read.json()).toEqual({ scanning: loaded });
+        expect(saved.status).toBe(204);
+        expect(
+          ecrMock.commandCalls(PutRegistryScanningConfigurationCommand)[0]?.args[0].input.rules,
+        ).toEqual([
+          manualRule,
+          {
+            scanFrequency: 'SCAN_ON_PUSH',
+            repositoryFilters: [{ filter: 'web', filterType: 'WILDCARD' }],
+          },
+        ]);
+      });
+
+      it('should drop the rule for enhanced scanning, which has no scans by hand', async () => {
+        await put(SCANNING_PATH, { scanType: 'ENHANCED', loaded });
+
+        expect(
+          ecrMock.commandCalls(PutRegistryScanningConfigurationCommand)[0]?.args[0].input.rules,
+        ).toEqual([]);
+      });
+    });
+
+    it('should answer 409 and keep a filter that was added since the page loaded', async () => {
+      // Arrange
+      ecrMock.on(GetRegistryScanningConfigurationCommand).resolves({
+        scanningConfiguration: {
+          scanType: 'BASIC',
+          rules: [
+            {
+              scanFrequency: 'SCAN_ON_PUSH',
+              repositoryFilters: [{ filter: 'new', filterType: 'WILDCARD' }],
+            },
+          ],
+        },
+      });
+
+      // Act
+      const response = await put(SCANNING_PATH, { scanType: 'BASIC', loaded: NO_SCANNING_RULES });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        error: {
+          code: 'ChangedSinceLoadedException',
+          message: 'The scanning configuration changed since you opened this page.',
+        },
+      });
+      expect(ecrMock.commandCalls(PutRegistryScanningConfigurationCommand)).toHaveLength(0);
     });
   });
 
@@ -166,10 +262,10 @@ describe('ECR registry settings routes', () => {
 
     it('should leave the filters of a rule for every repository out', async () => {
       // Arrange
-      const destinations = [{ region: 'eu-west-1', registryId: REGISTRY_ID }];
+      const destinations = IRELAND;
 
       // Act
-      const response = await put(REPLICATION_PATH, { rules: [{ destinations }] });
+      const response = await put(REPLICATION_PATH, { rules: [{ destinations }], loaded: [] });
 
       // Assert
       expect(response.status).toBe(204);
@@ -183,7 +279,28 @@ describe('ECR registry settings routes', () => {
       ['a short account ID', { destinations: [{ region: 'eu-west-1', registryId: '1' }] }],
       ['a name that is no Region', { destinations: [{ region: 'mars', registryId: REGISTRY_ID }] }],
     ])('should answer 400 for %s', async (_case, rule) => {
-      expect((await put(REPLICATION_PATH, { rules: [rule] })).status).toBe(400);
+      expect((await put(REPLICATION_PATH, { rules: [rule], loaded: [] })).status).toBe(400);
+    });
+
+    it('should answer 409 and keep a rule that was added since the page loaded', async () => {
+      // Arrange
+      ecrMock.on(DescribeRegistryCommand).resolves({
+        registryId: REGISTRY_ID,
+        replicationConfiguration: { rules: [{ destinations: IRELAND }, { destinations: OREGON }] },
+      });
+
+      // Act
+      const response = await put(REPLICATION_PATH, {
+        rules: [],
+        loaded: [{ destinations: IRELAND, prefixFilters: [] }],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        error: { message: 'The replication rules changed since you opened this page.' },
+      });
+      expect(ecrMock.commandCalls(PutReplicationConfigurationCommand)).toHaveLength(0);
     });
 
     it('should answer where an image was copied to', async () => {

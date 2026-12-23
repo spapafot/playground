@@ -1,14 +1,19 @@
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
+
+import { JsonBlock } from '../../../components/JsonBlock';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
 import { indentJson } from '../ecr-format';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
+import { useLoadedState } from '../use-loaded-state';
 import {
   lifecycleRulesOf,
   newLifecycleRuleValues,
   toLifecyclePolicyText,
   toLifecycleRule,
 } from './lifecycle-model';
-import { useSaveLifecyclePolicy } from './lifecycle-queries';
+import { lifecyclePolicyKey, useSaveLifecyclePolicy } from './lifecycle-queries';
 
 interface EditLifecyclePolicyModalProps {
   repositoryName: string;
@@ -35,9 +40,15 @@ export function EditLifecyclePolicyModal({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const savePolicy = useSaveLifecyclePolicy(repositoryName);
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(lifecyclePolicyKey(repositoryName), policy);
 
   function save(text: string): void {
-    savePolicy.mutate(text, {
+    const input = { policy: text, loaded };
+    savePolicy.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -45,7 +56,9 @@ export function EditLifecyclePolicyModal({
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save lifecycle policy'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save lifecycle policy');
+      },
     });
   }
 
@@ -58,6 +71,18 @@ export function EditLifecyclePolicyModal({
       validate={validateLifecyclePolicyText}
       onSave={save}
       onDismiss={onDismiss}
+      notice={
+        hasChanged && (
+          <ChangedElsewhereAlert setting="The lifecycle policy">
+            Saving again replaces the policy that is stored now.
+            {loaded && (
+              <ExpandableSection headerText="Stored policy">
+                <JsonBlock text={indentJson(loaded)} label="Stored lifecycle policy" />
+              </ExpandableSection>
+            )}
+          </ChangedElsewhereAlert>
+        )
+      }
     />
   );
 }

@@ -8,9 +8,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
+import { useLoadedState } from '../use-loaded-state';
 import {
   COUNT_TYPE_LABELS,
   IMAGE_STATUS_LABELS,
+  lifecycleRulesOf,
   newLifecycleRuleValues,
   toLifecyclePolicyText,
   toLifecycleRule,
@@ -21,11 +24,12 @@ import {
   type LifecycleRule,
   type LifecycleRuleValues,
 } from './lifecycle-model';
-import { useSaveLifecyclePolicy } from './lifecycle-queries';
+import { lifecyclePolicyKey, useSaveLifecyclePolicy } from './lifecycle-queries';
 
 interface LifecycleRuleModalProps {
   repositoryName: string;
-  rules: readonly LifecycleRule[];
+  /** The policy the rule is in, or null for none. */
+  policy: string | null;
   /** The rule to change, or null for a new one. */
   rule: LifecycleRule | null;
   onDismiss: () => void;
@@ -38,19 +42,38 @@ function toOptions<Id extends string>(labels: Record<Id, string>): { value: Id; 
 const IMAGE_STATUS_OPTIONS = toOptions<ImageStatusId>(IMAGE_STATUS_LABELS);
 const COUNT_TYPE_OPTIONS = toOptions<LifecycleCountType>(COUNT_TYPE_LABELS);
 
+/** What a save does to the rule once the policy changed elsewhere. */
+function nextSaveText(opened: LifecycleRule | null, current: LifecycleRule | undefined): string {
+  if (!opened) return 'Save again to add your rule to the new policy.';
+  const name = `Rule ${opened.rulePriority}`;
+  if (!current) return `${name} is no longer there, so saving creates it again.`;
+  return JSON.stringify(current) === JSON.stringify(opened)
+    ? 'Save again to add your change to the new policy.'
+    : `${name} changed too, and saving replaces it.`;
+}
+
 /** Creates or edits one rule; ECR stores the policy as a whole. Mount it only while it is open. */
 export function LifecycleRuleModal({
   repositoryName,
-  rules,
-  rule,
+  policy: openedPolicy,
+  rule: openedRule,
   onDismiss,
 }: LifecycleRuleModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const savePolicy = useSaveLifecyclePolicy(repositoryName);
-  const otherRules = rules.filter((other) => other.rulePriority !== rule?.rulePriority);
+  const {
+    state: policy,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(lifecyclePolicyKey(repositoryName), openedPolicy);
+  const rules = lifecycleRulesOf(policy);
+  const isRule = (other: LifecycleRule) => other.rulePriority === openedRule?.rulePriority;
+  // None for a new rule, and for one that is gone from the policy that a change elsewhere brought
+  const rule = rules.find(isRule);
+  const otherRules = rules.filter((other) => !isRule(other));
   const [values, setValues] = useState<LifecycleRuleValues>(() =>
-    rule ? toLifecycleRuleValues(rule) : newLifecycleRuleValues(rules),
+    openedRule ? toLifecycleRuleValues(openedRule) : newLifecycleRuleValues(rules),
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const validation = validateLifecycleRule(values, otherRules);
@@ -65,7 +88,9 @@ export function LifecycleRuleModal({
   function save(): void {
     setHasSubmitted(true);
     if (Object.values(validation).some(Boolean)) return;
-    savePolicy.mutate(toLifecyclePolicyText([...otherRules, toLifecycleRule(values)]), {
+    const newPolicy = toLifecyclePolicyText([...otherRules, toLifecycleRule(values)]);
+    const input = { policy: newPolicy, loaded: policy };
+    savePolicy.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -73,7 +98,9 @@ export function LifecycleRuleModal({
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save lifecycle rule'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save lifecycle rule');
+      },
     });
   }
 
@@ -97,6 +124,11 @@ export function LifecycleRuleModal({
       }
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The lifecycle policy">
+            {nextSaveText(openedRule, rule)}
+          </ChangedElsewhereAlert>
+        )}
         <FormField
           label="Rule priority"
           description="Rules run from the lowest number to the highest. Each number is used once."

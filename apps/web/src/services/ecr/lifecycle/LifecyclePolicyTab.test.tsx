@@ -165,6 +165,123 @@ describe('LifecyclePolicyTab', () => {
     expect(savedRules(fetchMock)).toHaveLength(0);
   });
 
+  describe('when the policy changed since the page loaded it', () => {
+    const ELSEWHERE_RULE = { ...COUNT_RULE, rulePriority: 9 };
+
+    /** The first change is refused, and the page then reads the new policy. */
+    function changedElsewhere(before: unknown[], after: unknown[]) {
+      let hasChanged = false;
+      const answerChange = () => {
+        if (hasChanged) return { status: 204 };
+        hasChanged = true;
+        return {
+          status: 409,
+          body: errorBody('ChangedSinceLoadedException', 'It changed since you opened this page.'),
+        };
+      };
+      return mockApi(
+        routes(null, {
+          [POLICY_API_PATH]: () => ({
+            body: { policy: JSON.stringify({ rules: hasChanged ? after : before }) },
+          }),
+          [`PUT ${POLICY_API_PATH}`]: answerChange,
+          [`DELETE ${POLICY_API_PATH}`]: answerChange,
+        }),
+      );
+    }
+
+    async function describeRule(user: ReturnType<typeof userEvent.setup>, description: string) {
+      openTab();
+      await user.click(await screen.findByRole('radio', { name: 'Select rule 1' }));
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit lifecycle rule' });
+      const field = within(dialog).getByRole('textbox', { name: 'Rule description - optional' });
+      await user.clear(field);
+      await user.type(field, description);
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      await within(dialog).findByText('The lifecycle policy changed since you opened this page');
+      return dialog;
+    }
+
+    it('should save the edit into the new policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = changedElsewhere([UNTAGGED_RULE], [UNTAGGED_RULE, ELSEWHERE_RULE]);
+      const dialog = await describeRule(user, 'Mine');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await screen.findByText('Lifecycle rule 1 was updated.');
+      expect(savedRules(fetchMock)[1]).toEqual([
+        { ...UNTAGGED_RULE, description: 'Mine' },
+        ELSEWHERE_RULE,
+      ]);
+      const [, secondSave] = getRequestBodies(fetchMock, 'PUT', POLICY_API_PATH);
+      expect(secondSave).toMatchObject({
+        loaded: JSON.stringify({ rules: [UNTAGGED_RULE, ELSEWHERE_RULE] }),
+      });
+    });
+
+    it('should say when the edited rule itself is gone or another one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      changedElsewhere([UNTAGGED_RULE], [{ ...UNTAGGED_RULE, description: 'Theirs' }]);
+
+      // Act
+      const dialog = await describeRule(user, 'Mine');
+
+      // Assert
+      expect(within(dialog).getByText(/Rule 1 changed too/)).toBeInTheDocument();
+    });
+
+    it('should delete nothing and show the new policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = changedElsewhere([UNTAGGED_RULE], [UNTAGGED_RULE, ELSEWHERE_RULE]);
+      openTab();
+      await user.click(await screen.findByRole('radio', { name: 'Select rule 1' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete lifecycle rule' });
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Failed to delete lifecycle rule')).toBeInTheDocument();
+      expect(await screen.findByRole('radio', { name: 'Select rule 9' })).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'DELETE', POLICY_API_PATH)).toEqual([
+        { loaded: JSON.stringify({ rules: [UNTAGGED_RULE] }) },
+      ]);
+    });
+
+    it('should keep the typed JSON and show the stored policy', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      changedElsewhere([UNTAGGED_RULE], [ELSEWHERE_RULE]);
+      openTab();
+      await screen.findByText('Untagged builds');
+      await user.click(screen.getByRole('button', { name: 'Edit JSON' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit lifecycle policy JSON' });
+      const typed = JSON.stringify({ rules: [COUNT_RULE] });
+      fireEvent.change(within(dialog).getByLabelText('Lifecycle policy'), {
+        target: { value: typed },
+      });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await within(dialog).findByText('The lifecycle policy changed since you opened this page');
+      expect(within(dialog).getByLabelText('Lifecycle policy')).toHaveValue(typed);
+      expect(within(dialog).getByLabelText('Stored lifecycle policy')).toHaveTextContent(
+        '"rulePriority": 9',
+      );
+    });
+  });
+
   it('should check the JSON and show why ECR refuses it', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -233,8 +350,6 @@ describe('LifecyclePolicyTab', () => {
         screen.getByRole('heading', { name: /^Images matching lifecycle rules/ }),
       ).toHaveTextContent('(1)'),
     );
-  });
-});
     expect(screen.queryByText(/any of its prefixes or patterns/)).not.toBeInTheDocument();
   });
 
@@ -255,3 +370,5 @@ describe('LifecyclePolicyTab', () => {
 
     // Assert
     expect(await screen.findByText(/any of its prefixes or patterns/)).toBeInTheDocument();
+  });
+});

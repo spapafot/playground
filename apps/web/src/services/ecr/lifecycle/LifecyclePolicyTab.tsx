@@ -26,10 +26,11 @@ import {
 import { LifecyclePreviewTable } from './LifecyclePreviewTable';
 import { LifecycleRuleModal } from './LifecycleRuleModal';
 
-// The rule is held here, not read from the selection: the refreshed table drops a deleted row
+// The rule is held here, not read from the selection: the refreshed table drops a deleted row.
+// A delete holds the policy too, so that it is refused when that is no longer the stored one
 type OpenModal =
   | { kind: 'rule'; rule: LifecycleRule | null }
-  | { kind: 'delete'; rule: LifecycleRule }
+  | { kind: 'delete'; rule: LifecycleRule; policy: string | null }
   | { kind: 'json' }
   | null;
 
@@ -57,24 +58,29 @@ const COLUMNS: TableProps.ColumnDefinition<LifecycleRule>[] = [
 
 function DeleteLifecycleRuleModal({
   repositoryName,
-  rules,
+  policy,
   rule,
   onDismiss,
 }: {
   repositoryName: string;
-  rules: readonly LifecycleRule[];
+  policy: string | null;
   rule: LifecycleRule;
   onDismiss: () => void;
 }) {
   const savePolicy = useSaveLifecyclePolicy(repositoryName);
-  const remainingRules = rules.filter((other) => other.rulePriority !== rule.rulePriority);
+  const remainingRules = lifecycleRulesOf(policy).filter(
+    (other) => other.rulePriority !== rule.rulePriority,
+  );
   return (
     <DeleteResourceModal
       resourceType="lifecycle rule"
       name={String(rule.rulePriority)}
       deletion={savePolicy}
       // A policy needs a rule, so the last rule goes with the policy
-      variables={remainingRules.length > 0 ? toLifecyclePolicyText(remainingRules) : null}
+      variables={{
+        policy: remainingRules.length > 0 ? toLifecyclePolicyText(remainingRules) : null,
+        loaded: policy,
+      }}
       onDismiss={onDismiss}
     />
   );
@@ -127,7 +133,7 @@ export function LifecyclePolicyTab({ repositoryName }: { repositoryName: string 
           <SpaceBetween direction="horizontal" size="xs">
             <Button
               disabled={!selected}
-              onClick={() => selected && setOpenModal({ kind: 'delete', rule: selected })}
+              onClick={() => selected && setOpenModal({ kind: 'delete', rule: selected, policy })}
             >
               Delete
             </Button>
@@ -169,7 +175,7 @@ export function LifecyclePolicyTab({ repositoryName }: { repositoryName: string 
       {openModal?.kind === 'rule' && (
         <LifecycleRuleModal
           repositoryName={repositoryName}
-          rules={rules}
+          policy={policy}
           rule={openModal.rule}
           onDismiss={closeModal}
         />
@@ -177,7 +183,7 @@ export function LifecyclePolicyTab({ repositoryName }: { repositoryName: string 
       {openModal?.kind === 'delete' && (
         <DeleteLifecycleRuleModal
           repositoryName={repositoryName}
-          rules={rules}
+          policy={openModal.policy}
           rule={openModal.rule}
           onDismiss={closeModal}
         />

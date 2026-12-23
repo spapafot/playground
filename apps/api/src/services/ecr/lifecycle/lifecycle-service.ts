@@ -7,6 +7,7 @@ import {
   StartLifecyclePolicyPreviewCommand,
   paginateGetLifecyclePolicyPreview,
 } from '@aws-sdk/client-ecr';
+import { requireLoadedState } from '../loaded-state.js';
 
 const POLICY_NOT_FOUND = 'LifecyclePolicyNotFoundException';
 const PREVIEW_NOT_FOUND = 'LifecyclePolicyPreviewNotFoundException';
@@ -29,6 +30,11 @@ export interface LifecyclePreview {
 
 function hasName(error: unknown, name: string): boolean {
   return error instanceof Error && error.name === name;
+}
+
+/** The policy without its formatting, so that only a change of content counts as one. */
+function contentOf(policy: string | null): unknown {
+  return policy === null ? null : JSON.parse(policy);
 }
 
 export function toLifecyclePreviewImage(
@@ -55,7 +61,17 @@ export function createLifecycleService(getClient: () => ECRClient) {
     }
   }
 
-  async function setLifecyclePolicy(repositoryName: string, policy: string): Promise<void> {
+  async function requireLoadedPolicy(repositoryName: string, loaded: string | null): Promise<void> {
+    const current = await getLifecyclePolicy(repositoryName);
+    requireLoadedState('The lifecycle policy', contentOf(loaded), contentOf(current));
+  }
+
+  async function setLifecyclePolicy(
+    repositoryName: string,
+    policy: string,
+    loadedPolicy: string | null,
+  ): Promise<void> {
+    await requireLoadedPolicy(repositoryName, loadedPolicy);
     await getClient().send(
       new PutLifecyclePolicyCommand({
         repositoryName,
@@ -64,7 +80,11 @@ export function createLifecycleService(getClient: () => ECRClient) {
     );
   }
 
-  async function deleteLifecyclePolicy(repositoryName: string): Promise<void> {
+  async function deleteLifecyclePolicy(
+    repositoryName: string,
+    loadedPolicy: string | null,
+  ): Promise<void> {
+    await requireLoadedPolicy(repositoryName, loadedPolicy);
     await getClient().send(new DeleteLifecyclePolicyCommand({ repositoryName }));
   }
 

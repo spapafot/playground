@@ -8,10 +8,12 @@ import {
   PutRegistryPolicyCommand,
   PutRegistryScanningConfigurationCommand,
   PutReplicationConfigurationCommand,
+  type RegistryScanningConfiguration,
   type RegistryScanningRule,
   type ReplicationRule as SdkReplicationRule,
   type ScanFrequency,
 } from '@aws-sdk/client-ecr';
+import { requireLoadedState } from '../loaded-state.js';
 
 const REGISTRY_POLICY_NOT_FOUND = 'RegistryPolicyNotFoundException';
 
@@ -20,7 +22,14 @@ export interface RegistryScanning {
   /** Repositories that are scanned again as new vulnerabilities become known; ENHANCED only. */
   continuousScanFilters: string[];
   scanOnPushFilters: string[];
+  /**
+   * Repositories that are scanned by hand although another filter matches them; BASIC only.
+   * Playground reads and keeps these filters, and does not change them.
+   */
+  manualScanFilters: string[];
 }
+
+export type RegistryScanningInput = Omit<RegistryScanning, 'manualScanFilters'>;
 
 export interface ReplicationDestination {
   region: string;
@@ -51,6 +60,18 @@ function filtersOf(rules: readonly RegistryScanningRule[], frequency: ScanFreque
     .flatMap(({ repositoryFilters }) =>
       (repositoryFilters ?? []).map(({ filter }) => filter ?? ''),
     );
+}
+
+function toRegistryScanning(
+  configuration: RegistryScanningConfiguration | undefined,
+): RegistryScanning {
+  const rules = configuration?.rules ?? [];
+  return {
+    scanType: configuration?.scanType ?? 'BASIC',
+    continuousScanFilters: filtersOf(rules, 'CONTINUOUS_SCAN'),
+    scanOnPushFilters: filtersOf(rules, 'SCAN_ON_PUSH'),
+    manualScanFilters: filtersOf(rules, 'MANUAL'),
+  };
 }
 
 function toScanningRules(filters: readonly string[], scanFrequency: ScanFrequency) {
@@ -92,24 +113,32 @@ export function createRegistrySettingsService(getClient: () => ECRClient) {
     await getClient().send(new DeleteRegistryPolicyCommand({}));
   }
 
+  async function readScanningConfiguration(): Promise<RegistryScanningConfiguration | undefined> {
+    const response = await getClient().send(new GetRegistryScanningConfigurationCommand({}));
+    return response.scanningConfiguration;
+  }
+
   async function getScanning(): Promise<RegistryScanning> {
-    const { scanningConfiguration } = await getClient().send(
-      new GetRegistryScanningConfigurationCommand({}),
-    );
-    const rules = scanningConfiguration?.rules ?? [];
-    return {
-      scanType: scanningConfiguration?.scanType ?? 'BASIC',
-      continuousScanFilters: filtersOf(rules, 'CONTINUOUS_SCAN'),
-      scanOnPushFilters: filtersOf(rules, 'SCAN_ON_PUSH'),
-    };
+    return toRegistryScanning(await readScanningConfiguration());
   }
 
   /** A repository that no rule matches is scanned by hand (BASIC) or not at all (ENHANCED). */
-  async function setScanning(scanning: RegistryScanning): Promise<void> {
+  async function setScanning(
+    scanning: RegistryScanningInput,
+    loaded: RegistryScanning,
+  ): Promise<void> {
+    const current = await readScanningConfiguration();
+    requireLoadedState('The scanning configuration', loaded, toRegistryScanning(current));
+    // ECR refuses these rules for enhanced scanning
+    const manualRules =
+      scanning.scanType === 'BASIC'
+        ? (current?.rules ?? []).filter(({ scanFrequency }) => scanFrequency === 'MANUAL')
+        : [];
     await getClient().send(
       new PutRegistryScanningConfigurationCommand({
         scanType: scanning.scanType,
         rules: [
+          ...manualRules,
           ...toScanningRules(scanning.continuousScanFilters, 'CONTINUOUS_SCAN'),
           ...toScanningRules(scanning.scanOnPushFilters, 'SCAN_ON_PUSH'),
         ],
@@ -128,7 +157,11 @@ export function createRegistrySettingsService(getClient: () => ECRClient) {
   }
 
   /** ECR keeps one list of rules, which this replaces. */
-  async function setReplication(rules: ReplicationRule[]): Promise<void> {
+  async function setReplication(
+    rules: ReplicationRule[],
+    loadedRules: ReplicationRule[],
+  ): Promise<void> {
+    requireLoadedState('The replication rules', loadedRules, (await getReplication()).rules);
     await getClient().send(
       new PutReplicationConfigurationCommand({
         replicationConfiguration: {

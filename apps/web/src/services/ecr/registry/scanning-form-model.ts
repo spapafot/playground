@@ -7,7 +7,7 @@ import {
   type FilterList,
   type FilterRules,
 } from './filter-list';
-import type { RegistryScanning, ScanType } from './registry-queries';
+import type { RegistryScanning, SaveScanningInput, ScanType } from './registry-queries';
 
 /** Counts the filters of both frequencies together. */
 const MAX_SCAN_FILTERS = 100;
@@ -36,7 +36,38 @@ export function toScanningFormValues(scanning: RegistryScanning): ScanningFormVa
   };
 }
 
-export function toScanning({ scanType, continuous, onPush }: ScanningFormValues): RegistryScanning {
+function rebaseFilters(
+  { added, draft }: FilterList,
+  before: readonly string[],
+  after: readonly string[],
+): FilterList {
+  const kept = after.filter((filter) => added.includes(filter) || !before.includes(filter));
+  const own = added.filter((filter) => !before.includes(filter) && !after.includes(filter));
+  return { added: [...kept, ...own], draft };
+}
+
+/** What the user changed, applied to the configuration that someone else saved meanwhile. */
+export function rebaseScanningForm(
+  values: ScanningFormValues,
+  before: RegistryScanning,
+  after: RegistryScanning,
+): ScanningFormValues {
+  return {
+    scanType: values.scanType === before.scanType ? after.scanType : values.scanType,
+    continuous: rebaseFilters(
+      values.continuous,
+      before.continuousScanFilters,
+      after.continuousScanFilters,
+    ),
+    onPush: rebaseFilters(values.onPush, before.scanOnPushFilters, after.scanOnPushFilters),
+  };
+}
+
+export function toScanning({
+  scanType,
+  continuous,
+  onPush,
+}: ScanningFormValues): Omit<SaveScanningInput, 'loaded'> {
   return {
     scanType,
     // Basic scanning cannot scan continuously, so the hidden filters are not sent

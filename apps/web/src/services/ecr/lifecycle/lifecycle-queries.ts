@@ -26,7 +26,13 @@ export interface LifecyclePreview {
   images: LifecyclePreviewImage[];
 }
 
-function policyKey(repositoryName: string) {
+/** A save says what it was built from: the API refuses it when that is no longer the policy. */
+export interface SaveLifecyclePolicyInput {
+  policy: string | null;
+  loaded: string | null;
+}
+
+export function lifecyclePolicyKey(repositoryName: string) {
   return [...ecrQueryKeys.repository(repositoryName), 'lifecycle-policy'] as const;
 }
 
@@ -42,7 +48,7 @@ export function useLifecyclePolicy(
   repositoryName: string,
 ): UseQueryResult<string | null, ApiError> {
   return useQuery<string | null, ApiError>({
-    queryKey: policyKey(repositoryName),
+    queryKey: lifecyclePolicyKey(repositoryName),
     queryFn: async () =>
       (await request<{ policy: string | null }>(policyApiPath(repositoryName))).policy,
   });
@@ -51,14 +57,17 @@ export function useLifecyclePolicy(
 /** Stores the policy text, or deletes the policy for null. */
 export function useSaveLifecyclePolicy(
   repositoryName: string,
-): UseMutationResult<void, ApiError, string | null> {
+): UseMutationResult<void, ApiError, SaveLifecyclePolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string | null>({
-    mutationFn: (policy) =>
+  const path = policyApiPath(repositoryName);
+  return useMutation<void, ApiError, SaveLifecyclePolicyInput>({
+    mutationFn: ({ policy, loaded }) =>
       policy === null
-        ? request<void>(policyApiPath(repositoryName), { method: 'DELETE' })
-        : request<void>(policyApiPath(repositoryName), { method: 'PUT', body: { policy } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: policyKey(repositoryName) }),
+        ? request<void>(path, { method: 'DELETE', body: { loaded } })
+        : request<void>(path, { method: 'PUT', body: { policy, loaded } }),
+    // Also after a refusal: the page then shows the new policy
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: lifecyclePolicyKey(repositoryName) }),
   });
 }
 

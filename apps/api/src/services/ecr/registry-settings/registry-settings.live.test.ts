@@ -1,4 +1,8 @@
+import { ECRClient, PutRegistryScanningConfigurationCommand } from '@aws-sdk/client-ecr';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import { ociImageArchive } from '../test-archives.js';
 import type {
@@ -30,6 +34,23 @@ async function read<T>(path: string): Promise<T> {
   return (await (await send(path, 'GET')).json()) as T;
 }
 
+async function readScanning(): Promise<RegistryScanning> {
+  return (await read<{ scanning: RegistryScanning }>('/registry/scanning')).scanning;
+}
+
+async function readReplication(): Promise<Replication> {
+  return (await read<{ replication: Replication }>('/registry/replication')).replication;
+}
+
+async function saveScanning(scanning: Partial<RegistryScanning>): Promise<Response> {
+  return send('/registry/scanning', 'PUT', { ...scanning, loaded: await readScanning() });
+}
+
+async function saveReplication(rules: unknown[]): Promise<Response> {
+  const { rules: loaded } = await readReplication();
+  return send('/registry/replication', 'PUT', { rules, loaded });
+}
+
 async function createRepository(): Promise<string> {
   const name = uniqueName(NAME_PREFIX);
   expect((await send('/repositories', 'POST', { name, tagMutability: 'MUTABLE' })).status).toBe(
@@ -45,19 +66,16 @@ let replicationBefore: Replication | undefined;
 
 beforeAll(async () => {
   try {
-    scanningBefore = (await read<{ scanning: RegistryScanning }>('/registry/scanning')).scanning;
-    replicationBefore = (await read<{ replication: Replication }>('/registry/replication'))
-      .replication;
+    scanningBefore = await readScanning();
+    replicationBefore = await readReplication();
   } catch {
     // Without an emulator the tests are skipped, and nothing needs restoring
   }
 });
 
 afterAll(async () => {
-  if (scanningBefore) await send('/registry/scanning', 'PUT', scanningBefore);
-  if (replicationBefore) {
-    await send('/registry/replication', 'PUT', { rules: replicationBefore.rules });
-  }
+  if (scanningBefore) await saveScanning(scanningBefore);
+  if (replicationBefore) await saveReplication(replicationBefore.rules);
   for (const name of createdRepositories) await send(`/repositories/${name}`, 'DELETE');
 });
 
@@ -95,20 +113,54 @@ describeLive('ECR registry settings against the emulator', () => {
     const name = await createRepository();
 
     // Act
-    const put = await send('/registry/scanning', 'PUT', {
-      scanType: 'BASIC',
-      scanOnPushFilters: [name],
-    });
+    const put = await saveScanning({ scanType: 'BASIC', scanOnPushFilters: [name] });
 
     // Assert
     expect(put.status).toBe(204);
-    expect((await read<{ scanning: RegistryScanning }>('/registry/scanning')).scanning).toEqual({
+    expect(await readScanning()).toEqual({
       scanType: 'BASIC',
       continuousScanFilters: [],
       scanOnPushFilters: [name],
+      manualScanFilters: [],
     });
     expect(await read(`/repositories/${name}/scan-settings`)).toEqual({
       scanSettings: { scanFrequency: 'SCAN_ON_PUSH', appliedFilters: [name] },
+    });
+  });
+
+  it('should keep a filter for manual scans that was set elsewhere, and refuse an old state', async () => {
+    // Arrange
+    const config = loadConfig();
+    const getClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+      'ecr-live-scanning',
+      (baseConfig) => new ECRClient(baseConfig),
+    );
+    const loadedBefore = await readScanning();
+    await getClient().send(
+      new PutRegistryScanningConfigurationCommand({
+        scanType: 'BASIC',
+        rules: [
+          {
+            scanFrequency: 'MANUAL',
+            repositoryFilters: [{ filter: `${NAME_PREFIX}*`, filterType: 'WILDCARD' }],
+          },
+        ],
+      }),
+    );
+
+    // Act
+    const refused = await send('/registry/scanning', 'PUT', {
+      scanType: 'BASIC',
+      loaded: loadedBefore,
+    });
+    const saved = await saveScanning({ scanType: 'BASIC', scanOnPushFilters: ['web'] });
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect(saved.status).toBe(204);
+    expect(await readScanning()).toMatchObject({
+      scanOnPushFilters: ['web'],
+      manualScanFilters: [`${NAME_PREFIX}*`],
     });
   });
 
@@ -116,7 +168,7 @@ describeLive('ECR registry settings against the emulator', () => {
     // Arrange
     const name = await createRepository();
     const rules = [{ destinations: [DESTINATION], prefixFilters: [name] }];
-    expect((await send('/registry/replication', 'PUT', { rules })).status).toBe(204);
+    expect((await saveReplication(rules)).status).toBe(204);
     const image = ociImageArchive({ refName: 'latest', layers: [name] });
 
     // Act
@@ -140,6 +192,6 @@ describeLive('ECR registry settings against the emulator', () => {
   it('should answer 400 for a replication rule to the same Region', async () => {
     const registryId = replicationBefore?.registryId ?? '';
     const rules = [{ destinations: [{ region: 'us-east-1', registryId }] }];
-    expect((await send('/registry/replication', 'PUT', { rules })).status).toBe(400);
+    expect((await saveReplication(rules)).status).toBe(400);
   });
 });

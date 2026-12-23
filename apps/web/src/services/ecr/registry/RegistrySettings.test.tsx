@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { RegistryScanning, ReplicationRule } from './registry-queries';
 
 const FEATURES_PATH = '/ecr/private-registry/features-settings';
@@ -32,13 +32,22 @@ const oregonRule: ReplicationRule = {
   prefixFilters: [],
 };
 
+const NO_SCANNING_RULES: RegistryScanning = {
+  scanType: 'BASIC',
+  continuousScanFilters: [],
+  scanOnPushFilters: [],
+  manualScanFilters: [],
+};
+
 interface Settings {
   policy?: string | null;
   scanning?: Partial<RegistryScanning>;
   rules?: ReplicationRule[];
 }
 
-function mockSettings(settings: Settings = {}) {
+type Routes = Parameters<typeof mockApi>[0];
+
+function mockSettings(settings: Settings = {}, extra: Routes = {}) {
   return mockApi({
     [POLICY_URL]: { body: { policy: settings.policy ?? null } },
     [`PUT ${POLICY_URL}`]: { status: 204 },
@@ -46,9 +55,7 @@ function mockSettings(settings: Settings = {}) {
     [SCANNING_URL]: {
       body: {
         scanning: {
-          scanType: 'BASIC',
-          continuousScanFilters: [],
-          scanOnPushFilters: [],
+          ...NO_SCANNING_RULES,
           ...settings.scanning,
         },
       },
@@ -60,7 +67,28 @@ function mockSettings(settings: Settings = {}) {
     [`PUT ${REPLICATION_URL}`]: { status: 204 },
     '/api/ecr/registry/cache-rules': { body: { cacheRules: [] } },
     '/api/ecr/registry/creation-templates': { body: { creationTemplates: [] } },
+    ...extra,
   });
+}
+
+/** A setting that is changed elsewhere after the page loaded it, so the first save is refused. */
+function changedElsewhere(url: string, before: object, after: object): Routes {
+  let hasChanged = false;
+  return {
+    [url]: () => ({ body: hasChanged ? after : before }),
+    [`PUT ${url}`]: () => {
+      if (hasChanged) return { status: 204 };
+      hasChanged = true;
+      return {
+        status: 409,
+        body: errorBody('ChangedSinceLoadedException', 'It changed since you opened this page.'),
+      };
+    },
+  };
+}
+
+function replicationOf(rules: ReplicationRule[]) {
+  return { replication: { registryId: REGISTRY_ID, rules } };
 }
 
 describe('Features & Settings', () => {
@@ -150,7 +178,12 @@ describe('Features & Settings', () => {
         await screen.findByText('Successfully updated the scanning configuration.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', SCANNING_URL)).toEqual([
-        { scanType: 'ENHANCED', continuousScanFilters: ['prod*'], scanOnPushFilters: ['*'] },
+        {
+          scanType: 'ENHANCED',
+          continuousScanFilters: ['prod*'],
+          scanOnPushFilters: ['*'],
+          loaded: NO_SCANNING_RULES,
+        },
       ]);
     });
 
@@ -170,8 +203,82 @@ describe('Features & Settings', () => {
       // Assert
       await screen.findByText('Successfully updated the scanning configuration.');
       expect(getRequestBodies(fetchMock, 'PUT', SCANNING_URL)).toEqual([
-        { scanType: 'BASIC', continuousScanFilters: [], scanOnPushFilters: [] },
+        {
+          scanType: 'BASIC',
+          continuousScanFilters: [],
+          scanOnPushFilters: [],
+          loaded: {
+            ...NO_SCANNING_RULES,
+            scanType: 'ENHANCED',
+            continuousScanFilters: ['*'],
+            scanOnPushFilters: ['a'],
+          },
+        },
       ]);
+    });
+
+    it('should open with the filters of this moment, not with those of the page before', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let filters = ['old'];
+      mockSettings(
+        {},
+        {
+          [SCANNING_URL]: () => ({
+            body: { scanning: { ...NO_SCANNING_RULES, scanOnPushFilters: filters } },
+          }),
+        },
+      );
+      renderApp(FEATURES_PATH);
+      expect(await screen.findByText('old')).toBeInTheDocument();
+      filters = ['old', 'new'];
+
+      // Act
+      await user.click(screen.getByRole('link', { name: 'Edit scanning configuration' }));
+
+      // Assert
+      expect(await screen.findByRole('button', { name: 'Remove filter new' })).toBeInTheDocument();
+    });
+
+    it('should add the changes to the filters that were added elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const before = { ...NO_SCANNING_RULES, scanOnPushFilters: ['a', 'b'] };
+      const after = { ...NO_SCANNING_RULES, scanOnPushFilters: ['a', 'b', 'elsewhere'] };
+      const fetchMock = mockSettings(
+        {},
+        changedElsewhere(SCANNING_URL, { scanning: before }, { scanning: after }),
+      );
+      renderApp(`${FEATURES_PATH}/scanning/edit`);
+      await user.click(await screen.findByRole('button', { name: 'Remove filter a' }));
+      await user.type(screen.getByRole('textbox', { name: 'Scan on push filters' }), 'mine');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(
+        await screen.findByText('The scanning configuration changed since you opened this page'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove filter elsewhere' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText('Successfully updated the scanning configuration.');
+      expect(getRequestBodies(fetchMock, 'PUT', SCANNING_URL)[1]).toMatchObject({
+        scanOnPushFilters: ['b', 'elsewhere', 'mine'],
+        loaded: after,
+      });
+    });
+
+    it('should say what happens to filters for manual scans', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSettings({ scanning: { manualScanFilters: ['legacy*'] } });
+      renderApp(`${FEATURES_PATH}/scanning/edit`);
+
+      // Act and Assert
+      expect(await screen.findByText(/legacy\*.* saving keeps them\./)).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: /^Enhanced scanning/ }));
+      expect(screen.getByText(/legacy\*.* saving removes them\./)).toBeInTheDocument();
     });
 
     it('should not save a filter with upper case letters', async () => {
@@ -212,7 +319,7 @@ describe('Features & Settings', () => {
         await screen.findByText('Successfully created the replication rule.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', REPLICATION_URL)).toEqual([
-        { rules: [irelandRule, oregonRule] },
+        { rules: [irelandRule, oregonRule], loaded: [irelandRule] },
       ]);
     });
 
@@ -232,8 +339,89 @@ describe('Features & Settings', () => {
       // Assert
       expect(await screen.findByText('Replication rule 1 was deleted.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', REPLICATION_URL)).toEqual([
-        { rules: [oregonRule] },
+        { rules: [oregonRule], loaded: [irelandRule, oregonRule] },
       ]);
+    });
+
+    describe('when the rules changed since the page loaded them', () => {
+      const tokyoRule: ReplicationRule = {
+        destinations: [{ region: 'ap-northeast-1', registryId: REGISTRY_ID }],
+        prefixFilters: ['elsewhere'],
+      };
+      const changedTo = (before: ReplicationRule[], after: ReplicationRule[]) =>
+        mockSettings(
+          {},
+          changedElsewhere(REPLICATION_URL, replicationOf(before), replicationOf(after)),
+        );
+
+      async function editFirstRule(user: ReturnType<typeof userEvent.setup>) {
+        renderApp(`${FEATURES_PATH}/replication`);
+        await user.click(await screen.findByRole('radio', { name: /rule 1/ }));
+        await user.click(screen.getByRole('button', { name: 'Edit' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit replication rule 1' });
+        await user.type(
+          within(dialog).getByRole('textbox', { name: 'Repository filters - optional' }),
+          'mine',
+        );
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await within(dialog).findByText('The replication rules changed since you opened this page');
+        return dialog;
+      }
+
+      it('should change the same rule in the new list', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const after = [tokyoRule, irelandRule];
+        const fetchMock = changedTo([irelandRule], after);
+        const dialog = await editFirstRule(user);
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await screen.findByText('Successfully updated the replication rule.');
+        expect(getRequestBodies(fetchMock, 'PUT', REPLICATION_URL)[1]).toEqual({
+          rules: [tokyoRule, { ...irelandRule, prefixFilters: ['prod', 'mine'] }],
+          loaded: after,
+        });
+      });
+
+      it('should create the rule again when it is gone', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = changedTo([irelandRule], [tokyoRule]);
+        const dialog = await editFirstRule(user);
+        expect(within(dialog).getByText(/The rule is no longer there/)).toBeInTheDocument();
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Create rule' }));
+
+        // Assert
+        await screen.findByText('Successfully created the replication rule.');
+        expect(getRequestBodies(fetchMock, 'PUT', REPLICATION_URL)[1]).toMatchObject({
+          rules: [tokyoRule, { ...irelandRule, prefixFilters: ['prod', 'mine'] }],
+        });
+      });
+
+      it('should delete nothing and show the new list', async () => {
+        // Arrange
+        const user = userEvent.setup();
+        const fetchMock = changedTo([irelandRule], [irelandRule, tokyoRule]);
+        renderApp(`${FEATURES_PATH}/replication`);
+        await user.click(await screen.findByRole('radio', { name: /rule 1/ }));
+
+        // Act
+        await user.click(screen.getByRole('button', { name: 'Delete' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Delete replication rule' });
+        await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
+        await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+        // Assert
+        expect(await screen.findByText('Failed to delete replication rule')).toBeInTheDocument();
+        expect(screen.getByText('It changed since you opened this page.')).toBeInTheDocument();
+        expect(await screen.findByText('elsewhere')).toBeInTheDocument();
+        expect(getRequestBodies(fetchMock, 'PUT', REPLICATION_URL)).toHaveLength(1);
+      });
     });
   });
 });

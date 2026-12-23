@@ -73,11 +73,14 @@ export function FeaturesSettingsPage() {
           actionLabel="Edit"
           href={ecrPaths.editScanning}
           query={scanning}
-          toStatus={({ scanType, continuousScanFilters, scanOnPushFilters }) => [
+          toStatus={({ scanType, continuousScanFilters, scanOnPushFilters, manualScanFilters }) => [
             { label: 'Scan type', value: scanTypeLabel(scanType) },
             { label: 'Scan on push', value: formatScanFilters(scanOnPushFilters) },
             ...(scanType === 'ENHANCED'
               ? [{ label: 'Continuous scan', value: formatScanFilters(continuousScanFilters) }]
+              : []),
+            ...(manualScanFilters.length > 0
+              ? [{ label: 'Manual scan', value: formatScanFilters(manualScanFilters) }]
               : []),
           ]}
         />

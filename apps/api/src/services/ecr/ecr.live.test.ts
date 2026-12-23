@@ -67,7 +67,7 @@ describeLive('ECR against the emulator', () => {
     });
 
     // Act
-    const put = await sendJson(policyPath, 'PUT', { policy });
+    const put = await sendJson(policyPath, 'PUT', { policy, loaded: null });
     const read = (await (await app.request(policyPath)).json()) as { policy: string };
     const started = await app.request(`${policyPath}/preview`, { method: 'POST' });
 
@@ -84,7 +84,9 @@ describeLive('ECR against the emulator', () => {
       expect(preview.images[0]).toMatchObject({ tags: ['v1'], rulePriority: 1 });
     }, RESULT_WAIT);
 
-    expect((await app.request(policyPath, { method: 'DELETE' })).status).toBe(204);
+    // A page that was opened before the policy existed must not delete it
+    expect((await sendJson(policyPath, 'DELETE', { loaded: null })).status).toBe(409);
+    expect((await sendJson(policyPath, 'DELETE', { loaded: policy })).status).toBe(204);
     expect(await (await app.request(policyPath)).json()).toEqual({ policy: null });
   });
 

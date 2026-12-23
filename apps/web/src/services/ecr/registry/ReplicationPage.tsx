@@ -14,8 +14,11 @@ interface NumberedRule extends ReplicationRule {
   number: number;
 }
 
-// The rule is held here, not read from the selection: the refreshed table drops a deleted row
-type OpenModal = { kind: 'rule'; ruleIndex: number | null } | { kind: 'delete'; number: number };
+// The rules are held here, not read from the table: the refreshed one drops a deleted row, and
+// can hold another rule under the same number
+type OpenModal =
+  | { kind: 'rule'; ruleIndex: number | null }
+  | { kind: 'delete'; number: number; rules: ReplicationRule[] };
 
 function formatPrefixes({ prefixFilters }: ReplicationRule): string {
   return prefixFilters.length > 0 ? prefixFilters.join(', ') : 'All repositories';
@@ -91,7 +94,9 @@ export function ReplicationPage() {
             </Button>
             <Button
               disabled={!selected}
-              onClick={() => selected && setOpenModal({ kind: 'delete', number: selected.number })}
+              onClick={() =>
+                selected && setOpenModal({ kind: 'delete', number: selected.number, rules })
+              }
             >
               Delete
             </Button>
@@ -111,7 +116,10 @@ export function ReplicationPage() {
           resourceType="replication rule"
           name={String(openModal.number)}
           deletion={saveRules}
-          variables={rules.filter((_, index) => index !== openModal.number - 1)}
+          variables={{
+            rules: openModal.rules.filter((_, index) => index !== openModal.number - 1),
+            loaded: openModal.rules,
+          }}
           onDismiss={closeModal}
         >
           Images that were already copied stay in the destination.

@@ -61,6 +61,20 @@ export function toReplicationRule({
   };
 }
 
+/**
+ * Where a rule is in the list, or -1. ECR gives rules no name, so a rule is known by its content;
+ * of two equal rules, the one at its old place is meant.
+ */
+export function findRule(
+  rules: readonly ReplicationRule[],
+  rule: ReplicationRule,
+  oldIndex: number,
+): number {
+  const content = JSON.stringify(rule);
+  if (JSON.stringify(rules[oldIndex]) === content) return oldIndex;
+  return rules.findIndex((candidate) => JSON.stringify(candidate) === content);
+}
+
 function isSameDestination(first: ReplicationDestination, second: ReplicationDestination): boolean {
   return first.region === second.region && first.registryId.trim() === second.registryId.trim();
 }

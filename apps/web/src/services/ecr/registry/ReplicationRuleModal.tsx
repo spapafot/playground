@@ -9,15 +9,19 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
+import { useLoadedState } from '../use-loaded-state';
 import { validateDraft } from './filter-list';
 import { FilterListField } from './FilterListField';
 import {
+  registryKeys,
   useSaveReplicationRules,
   type Replication,
   type ReplicationDestination,
 } from './registry-queries';
 import {
   DESTINATION_REGION_OPTIONS,
+  findRule,
   isRuleValid,
   MAX_DESTINATIONS,
   PREFIX_FILTER_RULES,
@@ -35,17 +39,26 @@ interface ReplicationRuleModalProps {
 
 /** Built without a capture. Mount it only while it is open. */
 export function ReplicationRuleModal({
-  replication: { registryId: ownRegistryId, rules },
-  ruleIndex,
+  replication,
+  ruleIndex: openedIndex,
   onDismiss,
 }: ReplicationRuleModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const saveRules = useSaveReplicationRules();
-  const isNew = ruleIndex === null;
-  const [values, setValues] = useState(() =>
-    toRuleValues(isNew ? null : (rules[ruleIndex] ?? null), ownRegistryId),
+  const { registryId: ownRegistryId } = replication;
+  const [openedRule] = useState(() =>
+    openedIndex === null ? null : (replication.rules[openedIndex] ?? null),
   );
+  const {
+    state: { rules },
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(registryKeys.replication, replication);
+  // The rule can have moved, or be gone, in the rules that a change elsewhere brought
+  const ruleIndex = openedRule ? findRule(rules, openedRule, openedIndex ?? 0) : -1;
+  const isNew = ruleIndex < 0;
+  const [values, setValues] = useState(() => toRuleValues(openedRule, ownRegistryId));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const destinationErrors = hasSubmitted
     ? validateDestinations(values.destinations, ownRegistryId)
@@ -67,7 +80,8 @@ export function ReplicationRuleModal({
     const nextRules = isNew
       ? [...rules, rule]
       : rules.map((existing, index) => (index === ruleIndex ? rule : existing));
-    saveRules.mutate(nextRules, {
+    const input = { rules: nextRules, loaded: rules };
+    saveRules.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -75,7 +89,9 @@ export function ReplicationRuleModal({
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save replication rule'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save replication rule');
+      },
     });
   }
 
@@ -100,6 +116,13 @@ export function ReplicationRuleModal({
       }
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The replication rules">
+            {openedRule && isNew
+              ? 'The rule is no longer there, or was changed too, so saving creates a new one.'
+              : 'Save again to add your change to the new rules.'}
+          </ChangedElsewhereAlert>
+        )}
         <FormField
           label="Destination registries"
           description="Each new image is copied to these Regions. Enter another account ID to copy it to that account's registry."

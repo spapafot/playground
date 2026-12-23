@@ -22,6 +22,11 @@ const policy = await readSetting('policy');
 const scanning = await readSetting('scanning');
 const replication = await readSetting('replication');
 
+async function saveReplication(rules) {
+  const { rules: loaded } = await readSetting('replication');
+  await api('PUT', '/ecr/registry/replication', { rules, loaded });
+}
+
 async function importImage(tag) {
   const response = await fetch(`${API_URL}${repositoryApi}/images/import?tag=${tag}`, {
     method: 'POST',
@@ -33,7 +38,7 @@ async function importImage(tag) {
 
 async function walk(smoke) {
   const { page, log, openPage, screenshot, expectText, confirmDeletion } = smoke;
-  await api('PUT', '/ecr/registry/replication', { rules: [] });
+  await saveReplication([]);
   if (policy !== null) await api('DELETE', '/ecr/registry/policy');
   await api('POST', '/ecr/repositories', { name: repositoryName, tagMutability: 'MUTABLE' });
 
@@ -54,6 +59,19 @@ async function walk(smoke) {
   await page.getByRole('button', { name: 'Delete policy' }).click();
   await confirmDeletion();
   await expectText('Policy of this registry was deleted.');
+
+  log('Open the scanning form with a filter that was added after the page loaded');
+  await openPage(FEATURES_PATH);
+  await expectText('Basic scanning');
+  await api('PUT', '/ecr/registry/scanning', {
+    ...scanning,
+    scanType: 'BASIC',
+    continuousScanFilters: [],
+    scanOnPushFilters: ['lc-ecr-elsewhere'],
+    loaded: await readSetting('scanning'),
+  });
+  await page.getByRole('link', { name: 'Edit scanning configuration' }).click();
+  await page.getByRole('button', { name: 'Remove filter lc-ecr-elsewhere' }).waitFor();
 
   log('Scan one repository on push with a registry filter');
   await openPage(`${FEATURES_PATH}/scanning/edit`);
@@ -109,8 +127,9 @@ async function walk(smoke) {
 
 async function cleanUp() {
   await api('DELETE', repositoryApi);
-  await api('PUT', '/ecr/registry/scanning', scanning);
-  await api('PUT', '/ecr/registry/replication', { rules: replication.rules });
+  const loaded = await readSetting('scanning');
+  await api('PUT', '/ecr/registry/scanning', { ...scanning, loaded });
+  await saveReplication(replication.rules);
   if (policy !== null) await api('PUT', '/ecr/registry/policy', { policy });
 }
 

@@ -2,7 +2,6 @@ import Alert from '@cloudscape-design/components/alert';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
-
 import Header from '@cloudscape-design/components/header';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
@@ -13,10 +12,13 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
+import { useLoadedState } from '../use-loaded-state';
 import { ecrPaths } from '../ecr-paths';
 import { MATCH_ALL_FILTER, toFilterList, type FilterList } from './filter-list';
 import { FilterListField } from './FilterListField';
 import {
+  registryKeys,
   useRegistryScanning,
   useSaveRegistryScanning,
   type RegistryScanning,
@@ -24,6 +26,7 @@ import {
 } from './registry-queries';
 import {
   matchesAll,
+  rebaseScanningForm,
   SCAN_FILTER_RULES,
   toScanning,
   toScanningFormValues,
@@ -82,11 +85,31 @@ function ScanFrequencyFields({
   );
 }
 
+function ManualScanAlert({ filters, isKept }: { filters: readonly string[]; isKept: boolean }) {
+  const list = filters.join(', ');
+  return isKept ? (
+    <Alert type="info">
+      The registry also has filters for manual scans: {list}. This form cannot change them, and
+      saving keeps them.
+    </Alert>
+  ) : (
+    <Alert type="warning">
+      The registry also has filters for manual scans: {list}. Enhanced scanning has no manual scans,
+      so saving removes them.
+    </Alert>
+  );
+}
+
 function EditScanningForm({ scanning }: { scanning: RegistryScanning }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const saveScanning = useSaveRegistryScanning();
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(registryKeys.scanning, scanning);
   const [values, setValues] = useState(() => toScanningFormValues(scanning));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateScanningForm(values);
@@ -96,12 +119,18 @@ function EditScanningForm({ scanning }: { scanning: RegistryScanning }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (errors.continuous || errors.onPush) return;
-    saveScanning.mutate(toScanning(values), {
+    const input = { ...toScanning(values), loaded };
+    saveScanning.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Successfully updated the scanning configuration.' });
         navigate(ecrPaths.featuresSettings);
       },
-      onError: (error) => reportError(error, 'Failed to update scanning configuration'),
+      onError: (error) => {
+        const isReloaded = reloadAfter(error, (newScanning) =>
+          setValues((current) => rebaseScanningForm(current, loaded, newScanning)),
+        );
+        if (!isReloaded) reportError(error, 'Failed to update scanning configuration');
+      },
     });
   }
 
@@ -121,6 +150,15 @@ function EditScanningForm({ scanning }: { scanning: RegistryScanning }) {
           <Alert type="info">
             The emulator has no vulnerability data, so a scan of either type never finds anything.
           </Alert>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The scanning configuration">
+              The form now holds your changes on top of the new configuration. Check them and save
+              again.
+            </ChangedElsewhereAlert>
+          )}
+          {loaded.manualScanFilters.length > 0 && (
+            <ManualScanAlert filters={loaded.manualScanFilters} isKept={!isEnhanced} />
+          )}
           <Container header={<Header variant="h2">Scan type</Header>}>
             <RadioGroup
               ariaLabel="Scan type"
@@ -174,7 +212,7 @@ function EditScanningForm({ scanning }: { scanning: RegistryScanning }) {
 
 /** Edit scanning configuration, built without a capture. */
 export function EditScanningPage() {
-  const { data: scanning, error, refetch } = useRegistryScanning();
+  const { data: scanning, error, refetch, isFetchedAfterMount } = useRegistryScanning();
   if (error) {
     return (
       <ResourceErrorAlert
@@ -184,6 +222,8 @@ export function EditScanningPage() {
       />
     );
   }
-  if (!scanning) return <LoadingState text="Loading scanning configuration" />;
+  // The page before can have loaded it a while ago, and the form keeps what it starts with
+  if (!scanning || !isFetchedAfterMount)
+    return <LoadingState text="Loading scanning configuration" />;
   return <EditScanningForm scanning={scanning} />;
 }

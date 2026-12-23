@@ -25,11 +25,21 @@ const scanFiltersSchema = z
   )
   .default([]);
 
+const scanTypeSchema = z.enum(['BASIC', 'ENHANCED']);
+const loadedFiltersSchema = z.array(z.string());
+
 const scanningSchema = z
   .object({
-    scanType: z.enum(['BASIC', 'ENHANCED']),
+    scanType: scanTypeSchema,
     continuousScanFilters: scanFiltersSchema,
     scanOnPushFilters: scanFiltersSchema,
+    /** What the page loaded: the save needs it to be the current configuration. */
+    loaded: z.object({
+      scanType: scanTypeSchema,
+      continuousScanFilters: loadedFiltersSchema,
+      scanOnPushFilters: loadedFiltersSchema,
+      manualScanFilters: loadedFiltersSchema,
+    }),
   })
   .refine((input) => input.scanType === 'ENHANCED' || input.continuousScanFilters.length === 0, {
     path: ['continuousScanFilters'],
@@ -67,6 +77,13 @@ const replicationSchema = z.object({
       }),
     )
     .max(MAX_REPLICATION_RULES),
+  /** The rules the page loaded: the save needs them to be the current ones. */
+  loaded: z.array(
+    z.object({
+      destinations: z.array(z.object({ region: z.string(), registryId: z.string() })),
+      prefixFilters: loadedFiltersSchema,
+    }),
+  ),
 });
 
 export function createRegistrySettingsRoutes(service: RegistrySettingsService) {
@@ -86,14 +103,16 @@ export function createRegistrySettingsRoutes(service: RegistrySettingsService) {
       context.json({ scanning: await service.getScanning() }),
     )
     .put('/registry/scanning', validate('json', scanningSchema), async (context) => {
-      await service.setScanning(context.req.valid('json'));
+      const { loaded, ...scanning } = context.req.valid('json');
+      await service.setScanning(scanning, loaded);
       return context.body(null, 204);
     })
     .get('/registry/replication', async (context) =>
       context.json({ replication: await service.getReplication() }),
     )
     .put('/registry/replication', validate('json', replicationSchema), async (context) => {
-      await service.setReplication(context.req.valid('json').rules);
+      const { rules, loaded } = context.req.valid('json');
+      await service.setReplication(rules, loaded);
       return context.body(null, 204);
     })
     .get('/repositories/:name/images/:digest/replication', async (context) => {
