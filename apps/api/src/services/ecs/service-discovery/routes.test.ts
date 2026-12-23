@@ -163,7 +163,7 @@ describe('ECS service discovery', () => {
       // Assert
       expect(response).toMatchObject({
         status: 409,
-        body: { error: { code: 'ServiceAlreadyExists' } },
+        body: { error: { code: 'DiscoveryServiceAlreadyExistsException' } },
       });
       expect(cloudMapMock.commandCalls(DeleteDiscoveryServiceCommand)).toHaveLength(0);
       expect(ecsMock.commandCalls(CreateServiceCommand)).toHaveLength(0);

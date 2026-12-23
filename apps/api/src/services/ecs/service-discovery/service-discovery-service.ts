@@ -185,7 +185,7 @@ async function createDiscoveryService(
   } catch (error) {
     if (error instanceof Error && error.name === 'ServiceAlreadyExists') {
       throw conflict(
-        'ServiceAlreadyExists',
+        'DiscoveryServiceAlreadyExistsException',
         `The namespace ${input.namespace} already has a service named ${input.name}.`,
       );
     }

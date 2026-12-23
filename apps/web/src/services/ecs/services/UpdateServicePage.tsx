@@ -53,6 +53,7 @@ import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form'
 import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
 import { useServiceConnectForm } from '../service-connect/use-service-connect-form';
 import { ServiceDiscoverySection } from '../service-discovery/ServiceDiscoverySection';
+import { isDiscoveryNameTaken } from '../service-discovery/service-discovery-model';
 import { useServiceDiscoveryForm } from '../service-discovery/use-service-discovery-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
@@ -96,8 +97,8 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     vpcId,
     subnetIds: network?.subnets ?? [],
     securityGroupIds: network?.securityGroups ?? [],
-  });
     gracePeriodSeconds: service.healthCheckGracePeriodSeconds,
+  });
   const clusterDetail = useCluster(cluster);
   const serviceConnect = useServiceConnectForm({
     containers: taskDefinition.data?.containerDefinitions ?? [],
@@ -109,6 +110,9 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     serviceName: service.serviceName,
     vpcId,
     current: service.serviceDiscovery,
+    refused: isDiscoveryNameTaken(updateService.error)
+      ? updateService.variables?.serviceDiscovery
+      : null,
   });
   const hasLoadBalancer = service.loadBalancers.length > 0;
   const [loadBalancingChange, setLoadBalancingChange] = useState<LoadBalancingChange>('keep');
@@ -189,7 +193,9 @@ function UpdateServiceForm({ cluster, service, currentAutoScaling }: UpdateServi
     };
     updateService.mutate(input, {
       onSuccess: submitAutoScaling,
-      onError: (error) => reportError(error, 'Failed to update service'),
+      onError: (error) => {
+        if (!isDiscoveryNameTaken(error)) reportError(error, 'Failed to update service');
+      },
     });
   }
 

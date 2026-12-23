@@ -7,6 +7,7 @@ import {
   hasServiceDiscoveryErrors,
   needsContainerPort,
   resolveServiceDiscovery,
+  takenNameError,
   toContainerPorts,
   toServiceDiscoveryInput,
   validateServiceDiscovery,
@@ -39,6 +40,8 @@ interface ServiceDiscoveryFormSource {
   vpcId: string | null;
   /** What an update starts with. */
   current?: ServiceDiscoverySettings | null;
+  /** What the API refused last because the namespace already has the name. */
+  refused?: ServiceDiscoveryInput | null;
 }
 
 export function useServiceDiscoveryForm({
@@ -46,6 +49,7 @@ export function useServiceDiscoveryForm({
   serviceName,
   vpcId,
   current = null,
+  refused = null,
 }: ServiceDiscoveryFormSource): ServiceDiscoveryForm {
   const [initial] = useState<StoredServiceDiscovery>(() => fromServiceDiscovery(current));
   const [stored, setStored] = useState<StoredServiceDiscovery>(initial);
@@ -63,6 +67,7 @@ export function useServiceDiscoveryForm({
   // can be gone, or still loading
   const isUnchanged = JSON.stringify(stored) === JSON.stringify(initial);
   const currentErrors = isUnchanged ? {} : validateServiceDiscovery(values, source);
+  const nameTakenError = takenNameError(values, refused);
 
   return {
     values,
@@ -70,7 +75,8 @@ export function useServiceDiscoveryForm({
     discoveryServices,
     containerPorts: source.containerPorts,
     needsContainerPort: needsContainerPort(values, source.discoveryServices),
-    errors: (hasSubmitted) => (hasSubmitted ? currentErrors : {}),
+    errors: (hasSubmitted) =>
+      hasSubmitted ? { ...currentErrors, name: currentErrors.name ?? nameTakenError } : {},
     isValid: () => !hasServiceDiscoveryErrors(currentErrors),
     toInput: () => toServiceDiscoveryInput(values, source),
     toChange: () => (isUnchanged ? undefined : (toServiceDiscoveryInput(values, source) ?? null)),

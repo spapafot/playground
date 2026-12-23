@@ -78,7 +78,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 ### After Create (convention)
 
 - Playground creates the cluster with `CreateCluster` (name, Container Insights setting, configuration, tags), the capacity providers `FARGATE` and `FARGATE_SPOT`, and the default strategy `FARGATE` with base 0 and weight 1. It opens the cluster page with the green flash "Cluster <cluster name> has been created successfully."
-- A taken name answers 409 "A cluster named <cluster name> already exists." (the API checks for an active cluster of that name first). API errors show in a red flash, as other Playground forms do.
+- A taken name answers 409 "A cluster named <cluster name> already exists." (the API checks for an active cluster of that name first), shown at the "Cluster name" field. Other API errors show in a red flash, as other Playground forms do.
 
 ## Cluster page (built without a capture)
 
@@ -191,6 +191,7 @@ Probed against the running emulator on 2026-12-08 (`lc-ecs-e-*` resources, all d
   - The rolling deployment settings and the circuit breaker are stored and returned.
   - `UpdateService` with a new revision and `forceNewDeployment` answers at least two deployments, the new `PRIMARY` one first.
   - A deleted service turns `DRAINING`, then `INACTIVE` within a few seconds, and leaves the list. `ListServices` on a missing cluster answers 404; `CreateService` or `RunTask` with a missing task definition answers 404.
+  - `CreateService` with a taken name answers `InvalidParameterException` "Creation of service was not idempotent.", also with the same settings. Playground answers 409 `ServiceAlreadyExistsException`, and Create service shows "A service with this name already exists in the cluster." at "Service name".
   - Service tasks carry the `aws:ecs:*` tags of their service; Playground's tag editors keep `aws:` keys out.
 - **Tasks:**
   - Task IDs are 32-digit counters (`000...045`), not random hex.

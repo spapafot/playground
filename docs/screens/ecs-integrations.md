@@ -62,7 +62,7 @@ What the cluster, service and task pages show or set up in other services: logs,
 - "Service discovery service" radio: "Create new service discovery service" (default) / "Select existing service discovery service".
 - New:
   - "DNS namespace": the namespace picker without the namespaces that answer API calls only. A name that does not exist yet is made as a private DNS namespace in the VPC of the service.
-  - "Service discovery name": the service's name until another is typed. Below it "DNS name: <name>.<namespace>".
+  - "Service discovery name": the service's name until another is typed. Below it "DNS name: <name>.<namespace>". A name that the namespace already has shows "The namespace <namespace> already has a service with this name." at the field, after Create or Update.
   - "DNS record type": "A" (default) or "SRV". "TTL": 15 seconds at first.
 - Existing: "Existing service discovery service", a select of the Cloud Map services of every namespace ("<name>.<namespace>", record type and ID), with "Refresh service discovery services".
 - "Container port to register" (`<container>:<port>`) only for SRV records, which name a port. The first port of the task definition is chosen at first.

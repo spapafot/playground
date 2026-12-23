@@ -38,6 +38,7 @@ import { useLoadBalancingForm } from '../load-balancing/use-load-balancing-form'
 import { ServiceConnectSection } from '../service-connect/ServiceConnectSection';
 import { useServiceConnectForm } from '../service-connect/use-service-connect-form';
 import { ServiceDiscoverySection } from '../service-discovery/ServiceDiscoverySection';
+import { isDiscoveryNameTaken } from '../service-discovery/service-discovery-model';
 import { useServiceDiscoveryForm } from '../service-discovery/use-service-discovery-form';
 import { DeploymentSection } from './DeploymentSection';
 import {
@@ -49,6 +50,8 @@ import {
   validateServiceName,
   type DeploymentValues,
 } from './service-form-model';
+
+const NAME_TAKEN_CODE = 'ServiceAlreadyExistsException';
 
 /**
  * Create service, built without a capture: a replica service on Fargate with a rolling
@@ -85,6 +88,9 @@ function CreateServiceForm() {
     containers: workload.taskDefinition?.containerDefinitions ?? [],
     serviceName,
     vpcId: workload.network.vpcId,
+    refused: isDiscoveryNameTaken(createService.error)
+      ? createService.variables?.input.serviceDiscovery
+      : null,
   });
   const [deployment, setDeployment] = useState<DeploymentValues>(DEFAULT_DEPLOYMENT);
   const [autoScaling, setAutoScaling] = useState<AutoScalingValues>(DEFAULT_AUTO_SCALING);
@@ -92,7 +98,15 @@ function CreateServiceForm() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const volumeName = launchVolumeName(workload.taskDefinition);
   const workloadErrors = workload.errors(hasSubmitted);
-  const nameError = hasSubmitted ? validateServiceName(serviceName) : null;
+  const isNameTaken =
+    createService.error?.code === NAME_TAKEN_CODE &&
+    createService.variables?.cluster === workload.cluster &&
+    createService.variables.input.serviceName === serviceName;
+  const nameError = isNameTaken
+    ? 'A service with this name already exists in the cluster.'
+    : hasSubmitted
+      ? validateServiceName(serviceName)
+      : null;
   const deploymentErrors = hasSubmitted ? validateDeployment(deployment) : null;
   const autoScalingErrors = hasSubmitted
     ? validateAutoScaling(autoScaling, deployment.desiredCount)
@@ -136,7 +150,10 @@ function CreateServiceForm() {
           });
           navigate(ecsPaths.service(cluster, service.serviceName));
         },
-        onError: (error) => reportError(error, 'Failed to create service'),
+        onError: (error) => {
+          if (error.code === NAME_TAKEN_CODE || isDiscoveryNameTaken(error)) return;
+          reportError(error, 'Failed to create service');
+        },
       },
     );
   }

@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   clusterApiUrl,
   clusterDetail,
@@ -66,6 +66,24 @@ function routes(
   };
 }
 
+const NAME_TAKEN = {
+  status: 409,
+  body: errorBody('DiscoveryServiceAlreadyExistsException', 'The namespace has it.'),
+};
+
+/** The API refused the name, which the field says until the user changes it. */
+async function expectTakenNameAtField(user: User): Promise<void> {
+  const nameInput = screen.getByRole('textbox', { name: 'Service discovery name' });
+  await waitFor(() =>
+    expect(nameInput).toHaveAccessibleDescription(
+      /shop\.local already has a service with this name/,
+    ),
+  );
+  expect(screen.queryByText(/^Failed to/)).not.toBeInTheDocument();
+  await user.type(nameInput, '-2');
+  expect(nameInput).not.toHaveAccessibleDescription(/already has/);
+}
+
 async function openCreateForm(user: User): Promise<void> {
   renderApp(`${ecsPaths.createService(CLUSTER)}?taskDefinition=web:2`);
   await user.type(await screen.findByRole('textbox', { name: 'Service name' }), SERVICE);
@@ -105,6 +123,20 @@ describe('Service discovery', () => {
           },
         }),
       ]);
+    });
+
+    it('should show at the service discovery name that it is taken', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(routes(null, { [`POST ${CREATE_API_PATH}`]: NAME_TAKEN }));
+      await openCreateForm(user);
+      await user.type(screen.getByRole('combobox', { name: 'DNS namespace' }), 'shop.local');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+
+      // Assert
+      await expectTakenNameAtField(user);
     });
 
     it('should offer DNS namespaces only', async () => {
@@ -179,6 +211,21 @@ describe('Service discovery', () => {
       expect(getRequestBodies(fetchMock, 'PATCH', SERVICE_API_PATH)[0]).not.toHaveProperty(
         'serviceDiscovery',
       );
+    });
+
+    it('should show at the service discovery name that it is taken', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(routes(null, { [`PATCH ${SERVICE_API_PATH}`]: NAME_TAKEN }));
+      await openUpdateForm();
+      await user.click(screen.getByRole('checkbox', { name: 'Use service discovery' }));
+      await user.type(screen.getByRole('combobox', { name: 'DNS namespace' }), 'shop.local');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+
+      // Assert
+      await expectTakenNameAtField(user);
     });
 
     it('should send null when service discovery is turned off', async () => {

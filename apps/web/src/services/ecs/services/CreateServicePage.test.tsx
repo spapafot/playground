@@ -278,6 +278,34 @@ describe('CreateServicePage', () => {
     expect(getRequestBodies(fetchMock, 'POST', CREATE_API_PATH)[0]).not.toHaveProperty('network');
   });
 
+  it('should show at the service name that it is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      baseRoutes({
+        [`POST ${CREATE_API_PATH}`]: {
+          status: 409,
+          body: errorBody('ServiceAlreadyExistsException', 'The cluster already has it.'),
+        },
+      }),
+    );
+    renderApp(createPath('web:2'));
+    await waitForNetworking();
+    await typeServiceName(user, SERVICE);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    const nameInput = screen.getByRole('textbox', { name: 'Service name' });
+    await waitFor(() =>
+      expect(nameInput).toHaveAccessibleDescription(/A service with this name already exists/),
+    );
+    expect(screen.queryByText('Failed to create service')).not.toBeInTheDocument();
+    await user.type(nameInput, '-2');
+    expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
+  });
+
   it('should show the API error in a flash and stay on the form', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -285,7 +313,7 @@ describe('CreateServicePage', () => {
       baseRoutes({
         [`POST ${CREATE_API_PATH}`]: {
           status: 400,
-          body: errorBody('VALIDATION_ERROR', 'Creation of service was not idempotent.'),
+          body: errorBody('InvalidParameterException', 'The service is still draining.'),
         },
       }),
     );
@@ -298,7 +326,7 @@ describe('CreateServicePage', () => {
 
     // Assert
     expect(await screen.findByText('Failed to create service')).toBeInTheDocument();
-    expect(screen.getByText('Creation of service was not idempotent.')).toBeInTheDocument();
+    expect(screen.getByText('The service is still draining.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Create service' })).toBeVisible();
   });
 });

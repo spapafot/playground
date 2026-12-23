@@ -1,3 +1,4 @@
+import type { ApiError } from '../../../api/client';
 import type { NamespaceSummary } from '../cloud-map/cloud-map-queries';
 import type { ServiceDiscoverySettings, TaskDefinitionContainer } from '../clusters/clusters-types';
 import type { DiscoveryServiceSummary } from './service-discovery-queries';
@@ -170,6 +171,24 @@ export function validateServiceDiscovery(
     errors.containerPort = 'Choose a container port of the task definition.';
   }
   return errors;
+}
+
+const NAME_TAKEN_CODE = 'DiscoveryServiceAlreadyExistsException';
+
+export function isDiscoveryNameTaken(error: ApiError | null): boolean {
+  return error?.code === NAME_TAKEN_CODE;
+}
+
+/** Stays until the user changes the name or the namespace that the API refused. */
+export function takenNameError(
+  values: ServiceDiscoveryValues,
+  refused: ServiceDiscoveryInput | null,
+): string | undefined {
+  if (refused?.service.type !== 'new' || values.mode !== 'new') return undefined;
+  const { name, namespace } = refused.service;
+  return values.name.trim() === name && values.namespace.trim() === namespace
+    ? `The namespace ${namespace} already has a service with this name.`
+    : undefined;
 }
 
 export function hasServiceDiscoveryErrors(errors: ServiceDiscoveryErrors): boolean {

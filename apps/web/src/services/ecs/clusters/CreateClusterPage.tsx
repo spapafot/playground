@@ -33,6 +33,7 @@ import {
 import { TagsSection } from './TagsSection';
 
 const FARGATE_ONLY = 'fargate';
+const NAME_TAKEN_CODE = 'ClusterAlreadyExistsException';
 
 /**
  * Create cluster as captured, with "Fargate only": the other two tiles need Auto Scaling groups
@@ -48,7 +49,14 @@ export function CreateClusterPage() {
   const [tags, setTags] = useState<TagDraft[]>([]);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const nameError = hasSubmitted ? validateClusterName(clusterName) : null;
+  const isNameTaken =
+    createCluster.error?.code === NAME_TAKEN_CODE &&
+    createCluster.variables?.clusterName === clusterName;
+  const nameError = isNameTaken
+    ? `A cluster named ${clusterName} already exists.`
+    : hasSubmitted
+      ? validateClusterName(clusterName)
+      : null;
   const loggingError = hasSubmitted ? validateExecuteCommandLogging(settings) : null;
   const namespaceError = hasSubmitted ? validateDefaultNamespace(settings) : null;
   const tagErrors = hasSubmitted ? validateTags(tags) : [];
@@ -77,7 +85,9 @@ export function CreateClusterPage() {
         });
         navigate(ecsPaths.cluster(cluster.clusterName));
       },
-      onError: (error) => reportError(error, 'Failed to create cluster'),
+      onError: (error) => {
+        if (error.code !== NAME_TAKEN_CODE) reportError(error, 'Failed to create cluster');
+      },
     });
   }
 
