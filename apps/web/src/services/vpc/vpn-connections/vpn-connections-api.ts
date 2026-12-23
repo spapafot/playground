@@ -6,6 +6,12 @@ import { createResourceApi } from '../resource-api';
 export type InsideIpVersion = 'ipv4' | 'ipv6';
 
 /** The options of one tunnel. EC2 picks every value that is left out at creation. */
+/** A log of a tunnel in CloudWatch Logs. */
+export interface TunnelLog {
+  logGroupArn: string;
+  outputFormat: string;
+}
+
 export interface TunnelSettings {
   insideCidr?: string;
   preSharedKey?: string;
@@ -25,6 +31,9 @@ export interface TunnelSettings {
   dpdTimeoutAction?: string;
   startupAction?: string;
   enableLifecycleControl?: boolean;
+  /** null while the log is off. */
+  activityLog?: TunnelLog | null;
+  bgpLog?: TunnelLog | null;
 }
 
 export interface VpnTunnel {

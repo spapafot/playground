@@ -1,4 +1,5 @@
 import type {
+  CloudWatchLogOptionsSpecification,
   ModifyVpnTunnelOptionsSpecification,
   TunnelOption,
   VgwTelemetry,
@@ -7,6 +8,12 @@ import type {
 import { toIsoTime } from '../../ec2/ec2-mappers.js';
 
 export type InsideIpVersion = 'ipv4' | 'ipv6';
+
+/** A log of the tunnel in CloudWatch Logs. */
+export interface TunnelLog {
+  logGroupArn: string;
+  outputFormat: string;
+}
 
 /** The options of one tunnel. EC2 picks every value that is left out. */
 export interface TunnelSettings {
@@ -29,6 +36,10 @@ export interface TunnelSettings {
   dpdTimeoutAction?: string;
   startupAction?: string;
   enableLifecycleControl?: boolean;
+  /** What happens to the tunnel; null turns the log off. */
+  activityLog?: TunnelLog | null;
+  /** The BGP session and its routes; null turns the log off. */
+  bgpLog?: TunnelLog | null;
 }
 
 export interface VpnTunnel {
@@ -43,6 +54,8 @@ export interface VpnTunnel {
   acceptedRouteCount: number;
 }
 
+const DEFAULT_LOG_FORMAT = 'json';
+
 type ListValue<Value> = { Value?: Value };
 
 function toValues<Value>(items: ReadonlyArray<ListValue<Value>> | undefined): Value[] | undefined {
@@ -55,7 +68,17 @@ function toListValues<Value>(
   return values?.map((value) => ({ Value: value }));
 }
 
+/** EC2 keeps the log group of a log that is off. */
+function toTunnelLog(
+  isEnabled: boolean | undefined,
+  logGroupArn: string | undefined,
+  outputFormat = DEFAULT_LOG_FORMAT,
+): TunnelLog | null {
+  return isEnabled && logGroupArn ? { logGroupArn, outputFormat } : null;
+}
+
 export function toTunnelSettings(tunnel: TunnelOption): TunnelSettings {
+  const logs = tunnel.LogOptions?.CloudWatchLogOptions;
   return {
     insideCidr: tunnel.TunnelInsideCidr ?? tunnel.TunnelInsideIpv6Cidr,
     preSharedKey: tunnel.PreSharedKey,
@@ -75,6 +98,8 @@ export function toTunnelSettings(tunnel: TunnelOption): TunnelSettings {
     dpdTimeoutAction: tunnel.DpdTimeoutAction,
     startupAction: tunnel.StartupAction,
     enableLifecycleControl: tunnel.EnableTunnelLifecycleControl,
+    activityLog: toTunnelLog(logs?.LogEnabled, logs?.LogGroupArn, logs?.LogOutputFormat),
+    bgpLog: toTunnelLog(logs?.BgpLogEnabled, logs?.BgpLogGroupArn, logs?.BgpLogOutputFormat),
   };
 }
 
@@ -93,10 +118,30 @@ export function toVpnTunnel(tunnel: TunnelOption, telemetry: readonly VgwTelemet
   };
 }
 
+/** A log that is left out stays as it is. */
+function toLogSpecification({
+  activityLog,
+  bgpLog,
+}: TunnelSettings): CloudWatchLogOptionsSpecification {
+  return {
+    ...(activityLog !== undefined && {
+      LogEnabled: activityLog !== null,
+      LogGroupArn: activityLog?.logGroupArn,
+      LogOutputFormat: activityLog?.outputFormat,
+    }),
+    ...(bgpLog !== undefined && {
+      BgpLogEnabled: bgpLog !== null,
+      BgpLogGroupArn: bgpLog?.logGroupArn,
+      BgpLogOutputFormat: bgpLog?.outputFormat,
+    }),
+  };
+}
+
 export function toTunnelSpecification(
   settings: TunnelSettings,
   insideIpVersion: InsideIpVersion,
 ): VpnTunnelOptionsSpecification & ModifyVpnTunnelOptionsSpecification {
+  const hasLogs = settings.activityLog !== undefined || settings.bgpLog !== undefined;
   return {
     TunnelInsideCidr: insideIpVersion === 'ipv4' ? settings.insideCidr : undefined,
     TunnelInsideIpv6Cidr: insideIpVersion === 'ipv6' ? settings.insideCidr : undefined,
@@ -117,5 +162,6 @@ export function toTunnelSpecification(
     DPDTimeoutAction: settings.dpdTimeoutAction,
     StartupAction: settings.startupAction,
     EnableTunnelLifecycleControl: settings.enableLifecycleControl,
+    LogOptions: hasLogs ? { CloudWatchLogOptions: toLogSpecification(settings) } : undefined,
   };
 }

@@ -131,9 +131,15 @@ describeLive('VPN (live)', () => {
       remoteNetworkCidr: '10.0.0.0/8',
     });
     const outsideIpAddress = created.body.vpnConnection.tunnels[1]?.outsideIpAddress;
+    // The emulator does not look the log group up
+    const activityLog = {
+      logGroupArn: `arn:aws:logs:us-east-1:000000000000:log-group:${live.name()}`,
+      outputFormat: 'text',
+    };
     const tunnel = await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PUT', {
       dpdTimeoutAction: 'restart',
       phase1DhGroupNumbers: [20],
+      activityLog,
     });
     expect([routes.status, options.status, tunnel.status]).toEqual([204, 204, 204]);
     const changed = await readConnection();
@@ -147,7 +153,11 @@ describeLive('VPN (live)', () => {
     expect(changed.tunnels[1]?.settings).toMatchObject({
       dpdTimeoutAction: 'restart',
       phase1DhGroupNumbers: [20],
+      activityLog,
+      bgpLog: null,
     });
+    await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PUT', { activityLog: null });
+    expect((await readConnection()).tunnels[1]?.settings.activityLog).toBeNull();
 
     const file = await live.send<{ configuration: string }>(`${connectionPath}/configuration`);
     expect(file.body.configuration).toContain(vpnConnectionId);

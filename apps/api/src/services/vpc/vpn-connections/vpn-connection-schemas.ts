@@ -23,6 +23,14 @@ function someOf(values: readonly string[]) {
   return z.array(z.enum(values)).min(1);
 }
 
+/** The emulator takes any log group and format. */
+const tunnelLogSchema = z.object({
+  logGroupArn: z
+    .string()
+    .regex(/^arn:[\w-]+:logs:[\w-]+:\d{12}:log-group:.+$/, 'Expected the ARN of a log group'),
+  outputFormat: z.enum(['json', 'text']),
+});
+
 /** The emulator checks the ranges that depend on each other, such as the rekey margin. */
 export const tunnelSettingsSchema = z.object({
   insideCidr: networkCidrSchema.optional(),
@@ -49,6 +57,8 @@ export const tunnelSettingsSchema = z.object({
   dpdTimeoutAction: z.enum(['clear', 'none', 'restart']).optional(),
   startupAction: z.enum(['add', 'start']).optional(),
   enableLifecycleControl: z.boolean().optional(),
+  activityLog: tunnelLogSchema.nullable().optional(),
+  bgpLog: tunnelLogSchema.nullable().optional(),
 });
 
 export const networkCidrsSchema = z.object({

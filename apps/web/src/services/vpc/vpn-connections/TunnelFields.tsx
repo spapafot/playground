@@ -6,13 +6,18 @@ import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { LogGroupField } from '../components/LogGroupField';
 import {
   DPD_TIMEOUT_ACTIONS,
+  LOG_OUTPUT_FORMATS,
   STARTUP_ACTIONS,
+  trimLogGroupArn,
   TUNNEL_LIST_FIELDS,
+  TUNNEL_LOG_FIELDS,
   TUNNEL_NUMBER_FIELDS,
   type TunnelDraft,
   type TunnelErrors,
+  type TunnelLogDraft,
 } from './tunnel-form';
 import type { InsideIpVersion } from './vpn-connections-api';
 
@@ -29,6 +34,62 @@ const INSIDE_CIDR_TEXTS = {
     placeholder: 'fd00:10::/126',
   },
 } as const;
+
+interface TunnelLogFieldsProps {
+  label: string;
+  description: string;
+  /** Unique on the page, which can show both tunnels. */
+  controlId: string;
+  log: TunnelLogDraft;
+  errorText?: string;
+  onChange: (log: TunnelLogDraft) => void;
+}
+
+function TunnelLogFields({
+  label,
+  description,
+  controlId,
+  log,
+  errorText,
+  onChange,
+}: TunnelLogFieldsProps) {
+  const formatControlId = `${controlId}-format`;
+  return (
+    <SpaceBetween size="s">
+      <FormField label={label}>
+        <Checkbox
+          checked={log.isEnabled}
+          description={description}
+          onChange={({ detail }) => onChange({ ...log, isEnabled: detail.checked })}
+        >
+          Enable
+        </Checkbox>
+      </FormField>
+      {log.isEnabled && (
+        <ColumnLayout columns={2}>
+          <LogGroupField
+            label="Amazon CloudWatch log group"
+            controlId={`${controlId}-group`}
+            value={log.logGroupArn}
+            toValue={({ arn }) => trimLogGroupArn(arn)}
+            errorText={errorText}
+            onChange={(logGroupArn) => onChange({ ...log, logGroupArn })}
+          />
+          <FormField label="Output format" controlId={formatControlId}>
+            <Select
+              controlId={formatControlId}
+              options={LOG_OUTPUT_FORMATS.map((format) => ({ value: format, label: format }))}
+              selectedOption={{ value: log.outputFormat, label: log.outputFormat }}
+              onChange={({ detail }) =>
+                onChange({ ...log, outputFormat: detail.selectedOption.value ?? log.outputFormat })
+              }
+            />
+          </FormField>
+        </ColumnLayout>
+      )}
+    </SpaceBetween>
+  );
+}
 
 interface TunnelFieldsProps {
   /** 1 or 2, for the labels. */
@@ -130,6 +191,17 @@ export function TunnelFields({
           Enable
         </Checkbox>
       </FormField>
+      {TUNNEL_LOG_FIELDS.map(({ key, label, description }) => (
+        <TunnelLogFields
+          key={key}
+          label={label}
+          description={description}
+          controlId={`tunnel-${tunnelNumber}-${key}`}
+          log={draft[key]}
+          errorText={errors[key]}
+          onChange={(log) => update({ [key]: log })}
+        />
+      ))}
     </SpaceBetween>
   );
 }

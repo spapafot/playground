@@ -4,6 +4,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import type { TableProps } from '@cloudscape-design/components/table';
 
+import { RouterLink } from '../../../components/RouterLink';
+import { cloudwatchPaths } from '../../cloudwatch/cloudwatch-paths';
 import { formatDetailDate, formatValue } from '../../ec2/ec2-format';
 import { SecretValue } from '../../iam/components/SecretValue';
 import { BlocksTable } from '../components/BlocksTable';
@@ -11,10 +13,12 @@ import { formatEnabled } from '../vpc-format';
 import {
   DPD_TIMEOUT_ACTIONS,
   STARTUP_ACTIONS,
+  trimLogGroupArn,
   TUNNEL_LIST_FIELDS,
+  TUNNEL_LOG_FIELDS,
   TUNNEL_NUMBER_FIELDS,
 } from './tunnel-form';
-import type { TunnelSettings, VpnTunnel } from './vpn-connections-api';
+import type { TunnelLog, TunnelSettings, VpnTunnel } from './vpn-connections-api';
 
 const OPTION_COLUMNS = 4;
 
@@ -64,6 +68,17 @@ function labelOf(options: ReadonlyArray<{ value: string; label: string }>, value
   return options.find((option) => option.value === value)?.label ?? formatValue(value);
 }
 
+function TunnelLogValue({ log }: { log: TunnelLog | null | undefined }) {
+  if (!log) return <>{formatEnabled(false)}</>;
+  const logGroupName = trimLogGroupArn(log.logGroupArn).split(':log-group:')[1] ?? log.logGroupArn;
+  return (
+    <>
+      <RouterLink href={cloudwatchPaths.logGroup(logGroupName)}>{logGroupName}</RouterLink> (
+      {log.outputFormat})
+    </>
+  );
+}
+
 function TunnelOptions({ settings }: { settings: TunnelSettings }) {
   return (
     <KeyValuePairs
@@ -94,6 +109,10 @@ function TunnelOptions({ settings }: { settings: TunnelSettings }) {
           label: 'Tunnel endpoint lifecycle control',
           value: formatEnabled(settings.enableLifecycleControl),
         },
+        ...TUNNEL_LOG_FIELDS.map(({ key, label }) => ({
+          label,
+          value: <TunnelLogValue log={settings[key]} />,
+        })),
       ]}
     />
   );

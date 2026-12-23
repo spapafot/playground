@@ -8,7 +8,7 @@ import { useBuckets } from '../../../api/queries';
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
 import type { FlowLogDestinationType, FlowLogDraft, FlowLogErrors } from './flow-log-form';
 import type { FlowLogFileFormat } from './flow-logs-api';
-import { useLogGroupNames } from './flow-logs-queries';
+import { useLogGroups } from './flow-logs-queries';
 
 const FLOW_LOGS_PRINCIPAL = 'vpc-flow-logs.amazonaws.com';
 
@@ -35,7 +35,7 @@ function CloudWatchLogsFields({
   defaultRoleName,
   onChange,
 }: FlowLogDestinationFieldsProps) {
-  const logGroups = useLogGroupNames();
+  const logGroups = useLogGroups();
   return (
     <SpaceBetween size="l">
       <FormField
@@ -47,7 +47,7 @@ function CloudWatchLogsFields({
           value={draft.logGroupName}
           ariaLabel="Destination log group"
           placeholder="/vpc/flow-logs"
-          options={(logGroups.data ?? []).map((name) => ({ value: name }))}
+          options={(logGroups.data ?? []).map(({ name }) => ({ value: name }))}
           statusType={logGroups.isPending ? 'loading' : logGroups.error ? 'error' : 'finished'}
           loadingText="Loading log groups"
           errorText="The log groups could not be loaded."

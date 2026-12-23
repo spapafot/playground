@@ -1,12 +1,11 @@
 import FormField from '@cloudscape-design/components/form-field';
-import type { SelectProps } from '@cloudscape-design/components/select';
 import type { ReactNode } from 'react';
 
 import { useAcmCertificates } from '../../apigateway/domain-names/domain-names-queries';
 import { useIdentityProviders } from '../../iam/identity-providers/identity-providers-queries';
 import { useFunctions } from '../../lambda/lambda-queries';
+import { withCurrentValue } from '../components/lookup-options';
 import { LookupSelect } from '../components/LookupSelect';
-import { useLogGroupNames } from '../flow-logs/flow-logs-queries';
 import { HANDLER_NAME_PREFIX } from './client-vpn-form';
 
 const ISSUED = 'ISSUED';
@@ -17,16 +16,6 @@ interface PickerFieldProps {
   value: string | null;
   errorText?: string;
   onChange: (value: string) => void;
-}
-
-/** Keeps a saved value visible after what it names is deleted. */
-function withCurrentValue(
-  options: SelectProps.Option[],
-  value: string | null,
-  isLoaded: boolean,
-): SelectProps.Option[] {
-  const isKnown = value === null || options.some((option) => option.value === value);
-  return isKnown || !isLoaded ? options : [{ value, label: value }, ...options];
 }
 
 export function CertificateField({
@@ -82,25 +71,6 @@ export function SamlProviderField({ controlId, value, errorText, onChange }: Pic
         onChange={onChange}
         resourceLabel="SAML providers"
         placeholder="Select a SAML provider"
-        invalid={errorText !== undefined}
-      />
-    </FormField>
-  );
-}
-
-export function LogGroupField({ controlId, value, errorText, onChange }: PickerFieldProps) {
-  const logGroups = useLogGroupNames();
-  const options = (logGroups.data ?? []).map((name) => ({ value: name, label: name }));
-  return (
-    <FormField label="CloudWatch Logs log group name" controlId={controlId} errorText={errorText}>
-      <LookupSelect
-        controlId={controlId}
-        lookup={logGroups}
-        options={withCurrentValue(options, value, logGroups.isSuccess)}
-        selectedValue={value}
-        onChange={onChange}
-        resourceLabel="log groups"
-        placeholder="Select a log group"
         invalid={errorText !== undefined}
       />
     </FormField>

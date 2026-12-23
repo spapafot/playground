@@ -12,7 +12,8 @@ import type { ReactNode } from 'react';
 
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
-import { ConnectHandlerField, LogGroupField } from './ArnFields';
+import { LogGroupField } from '../components/LogGroupField';
+import { ConnectHandlerField } from './ArnFields';
 import {
   type DraftErrors,
   MAX_BANNER_LENGTH,
@@ -51,6 +52,8 @@ function ConnectionLogContainer({ draft, errors, onChange }: SectionProps) {
         </Checkbox>
         {draft.logsConnections && (
           <LogGroupField
+            label="CloudWatch Logs log group name"
+            toValue={({ name }) => name}
             controlId="client-vpn-log-group"
             value={draft.logGroupName}
             errorText={errors.logGroupName}

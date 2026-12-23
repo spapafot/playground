@@ -36,6 +36,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
   - "Tunnel 1 options - optional" and "Tunnel 2 options - optional", closed until opened or until a field inside has an error. The fields are the ones of "Tunnel options" below, filled with the defaults of EC2.
   - One connection per pair of gateways: a second one is refused with the ID of the first.
 - **Tunnel options:** "Inside IPv4 CIDR for tunnel `<n>`" and "Pre-shared key for tunnel `<n>`" (AWS chooses an empty one), the lists "Phase 1 / Phase 2 encryption algorithms", "Phase 1 / Phase 2 integrity algorithms", "Phase 1 / Phase 2 DH group numbers" and "IKE versions", the numbers "Phase 1 lifetime (seconds)", "Phase 2 lifetime (seconds)", "Rekey margin time (seconds)", "Rekey fuzz (percentage)", "Replay window size (packets)" and "DPD timeout (seconds)", then "DPD timeout action", "Startup action" and "Tunnel endpoint lifecycle control" ("Enable").
+  - "Tunnel activity log" and "Tunnel BGP log", each with "Enable". An enabled log asks for an "Amazon CloudWatch log group" and an "Output format" (json, text).
   - The inside block is a /30 of `169.254.0.0/16` without the seven blocks AWS keeps, and different for both tunnels. A connection with IPv6 inside its tunnels has a /126 of `fd00::/8`.
   - A pre-shared key has 8 to 64 letters, digits, periods and underscores and does not start with 0.
   - Each list needs a value. The phase 2 lifetime is less than the phase 1 lifetime, and the rekey margin is up to half of the phase 2 lifetime.
@@ -55,6 +56,8 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - A customer gateway with the settings of another one is not created: the call answers the existing gateway and drops the new name. Playground refuses it with the ID of the existing one.
 - `DeleteVpnGateway` succeeds while a VPN connection uses the gateway, and leaves the connection without its target. Playground refuses it with the ID of the connection.
 - Tunnels stay "Down": nothing negotiates them, so no traffic flows through a connection.
+- The tunnel logs are settings only: nothing is written to the log group. The emulator takes a log group that does not exist and any output format, so the API checks the ARN and the format.
+- A log that is turned off keeps its log group in the emulator. The API reports such a log as off.
 - Route propagation is stored, but no route of a connection reaches the route table.
 - A released attachment stays listed as "detached". Playground reads the current one only.
 - Deleted customer gateways, virtual private gateways and VPN connections stay listed. A deleted connection also keeps the inside CIDR blocks of its tunnels, so a new connection cannot take them.

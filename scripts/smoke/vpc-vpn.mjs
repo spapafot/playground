@@ -4,8 +4,8 @@
 //
 // It creates a VPC in 10.190.0.0/16-10.199.0.0/16 through the API. From the pages it creates a
 // customer gateway and a virtual private gateway, attaches the second one to the VPC and turns route
-// propagation on. It then runs a VPN connection between them through its forms, and deletes all
-// three.
+// propagation on. It then runs a VPN connection between them through its forms, with the activity
+// log of one tunnel, and deletes all three.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const FIRST_SECOND_OCTET = 190;
@@ -17,12 +17,15 @@ const vpcCidr = `10.${FIRST_SECOND_OCTET + Math.floor(Math.random() * OCTET_COUN
 // EC2 answers the same settings with the existing gateway, so every run has its own address
 const customerAddress = `198.51.100.${1 + Math.floor(Math.random() * MAX_HOST)}`;
 
+const logGroupName = `/${prefix}/tunnels`;
+
 /** What the walk created, so clean-up deletes it even when a step fails. */
 const created = {
   vpcId: null,
   customerGatewayId: null,
   virtualPrivateGatewayId: null,
   vpnConnectionId: null,
+  hasLogGroup: false,
 };
 
 function idFromUrl(page) {
@@ -116,9 +119,15 @@ async function changeVpnConnection(tools) {
   await chooseAction(tools, 'Modify VPN tunnel options');
   await chooseOption(/^VPN tunnel outside IP address/, /tunnel 2/);
   await chooseOption(/^DPD timeout action/, /Restart/);
+  await page.getByRole('checkbox', { name: /Tunnel activity log/ }).check();
+  await chooseOption(/^Amazon CloudWatch log group/, new RegExp(logGroupName));
+  await chooseOption(/^Output format/, /text/);
   await screenshot('modify-vpn-tunnel-options');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectText(/Tunnel [\d.]+ of VPN connection vpn-\w+ was updated\./);
+  await page.getByRole('button', { name: /Tunnel 2 options/ }).click();
+  await page.getByRole('link', { name: logGroupName }).waitFor();
+  await screenshot('vpn-tunnel-activity-log');
 
   await chooseAction(tools, 'Modify VPN connection options');
   await page.getByRole('textbox', { name: /^Remote IPv4 network CIDR/ }).fill(vpcCidr);
@@ -190,6 +199,9 @@ async function cleanUp() {
     await api('DELETE', `/vpc/vpn-connections/${created.vpnConnectionId}`);
   }
   if (created.vpcId) await api('DELETE', `/vpc/vpcs/${created.vpcId}`);
+  if (created.hasLogGroup) {
+    await api('DELETE', `/cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`);
+  }
   for (const [segment, id] of [
     ['virtual-private-gateways', created.virtualPrivateGatewayId],
     ['customer-gateways', created.customerGatewayId],
@@ -208,6 +220,8 @@ await runSmoke({
   async walk(tools) {
     const response = await api('POST', '/vpc/vpcs', { name: prefix, cidrBlock: vpcCidr });
     created.vpcId = (await response.json()).vpc.vpcId;
+    await api('POST', '/cloudwatch/log-groups', { name: logGroupName });
+    created.hasLogGroup = true;
     await createCustomerGateway(tools);
     await createVirtualPrivateGateway(tools);
     await enablePropagation(tools);

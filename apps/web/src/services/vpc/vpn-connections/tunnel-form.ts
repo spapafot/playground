@@ -6,7 +6,7 @@ import {
   parseIpv4Cidr,
 } from '../components/cidr';
 import { containsIpv6Cidr, normalizeIpv6Cidr, parseIpv6Cidr } from '../components/ipv6-cidr';
-import type { InsideIpVersion, TunnelSettings } from './vpn-connections-api';
+import type { InsideIpVersion, TunnelLog, TunnelSettings } from './vpn-connections-api';
 
 export type TunnelListKey =
   | 'phase1EncryptionAlgorithms'
@@ -25,9 +25,18 @@ export type TunnelNumberKey =
   | 'dpdTimeoutSeconds';
 export type TunnelTextKey = 'insideCidr' | 'preSharedKey' | 'dpdTimeoutAction' | 'startupAction';
 
+export type TunnelLogKey = 'activityLog' | 'bgpLog';
+
+export interface TunnelLogDraft {
+  isEnabled: boolean;
+  logGroupArn: string | null;
+  outputFormat: string;
+}
+
 /** A tunnel as its form edits it. An empty block or key lets EC2 choose one. */
 export type TunnelDraft = Record<TunnelListKey, readonly string[]> &
-  Record<TunnelNumberKey | TunnelTextKey, string> & { enableLifecycleControl: boolean };
+  Record<TunnelNumberKey | TunnelTextKey, string> &
+  Record<TunnelLogKey, TunnelLogDraft> & { enableLifecycleControl: boolean };
 export type TunnelErrors = Partial<Record<keyof TunnelDraft, string>>;
 
 const ENCRYPTION_ALGORITHMS = ['AES128', 'AES256', 'AES128-GCM-16', 'AES256-GCM-16'];
@@ -149,6 +158,26 @@ const RESERVED_INSIDE_CIDRS: ReadonlySet<string> = new Set([
 const INSIDE_IPV6_PREFIX = 126;
 const INSIDE_IPV6_RANGE = parseIpv6Cidr('fd00::/8')!;
 
+export const TUNNEL_LOG_FIELDS: ReadonlyArray<{
+  key: TunnelLogKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'activityLog',
+    label: 'Tunnel activity log',
+    description: 'Records the IKE and IPsec negotiation and dead peer detection.',
+  },
+  {
+    key: 'bgpLog',
+    label: 'Tunnel BGP log',
+    description: 'Records the state of the BGP session and its route updates.',
+  },
+];
+export const LOG_OUTPUT_FORMATS = ['json', 'text'];
+
+const LOG_OFF: TunnelLogDraft = { isEnabled: false, logGroupArn: null, outputFormat: 'json' };
+
 export const DEFAULT_TUNNEL: TunnelDraft = {
   insideCidr: '',
   preSharedKey: '',
@@ -168,6 +197,8 @@ export const DEFAULT_TUNNEL: TunnelDraft = {
   dpdTimeoutAction: 'clear',
   startupAction: 'add',
   enableLifecycleControl: false,
+  activityLog: LOG_OFF,
+  bgpLog: LOG_OFF,
 };
 
 function insideIpv4Error(text: string): string | undefined {
@@ -227,6 +258,9 @@ export function validateTunnel(
   for (const { key } of TUNNEL_LIST_FIELDS) {
     if (draft[key].length === 0) errors[key] = 'Select at least one value.';
   }
+  for (const { key } of TUNNEL_LOG_FIELDS) {
+    if (draft[key].isEnabled && !draft[key].logGroupArn) errors[key] = 'Select a log group.';
+  }
   const insideError = insideCidrError(draft.insideCidr.trim(), insideIpVersion);
   if (insideError) errors.insideCidr = insideError;
   const preSharedKey = draft.preSharedKey.trim();
@@ -259,6 +293,24 @@ export function hasTunnelErrors(errors: TunnelErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
+/** CloudWatch Logs lists its ARNs with ":*" at the end, which stands for the log streams. */
+export function trimLogGroupArn(arn: string): string {
+  return arn.replace(/:\*$/, '');
+}
+
+function toTunnelLog({ isEnabled, logGroupArn, outputFormat }: TunnelLogDraft): TunnelLog | null {
+  return isEnabled && logGroupArn ? { logGroupArn, outputFormat } : null;
+}
+
+function toTunnelLogDraft(log: TunnelLog | null | undefined): TunnelLogDraft {
+  if (!log) return LOG_OFF;
+  return {
+    isEnabled: true,
+    logGroupArn: trimLogGroupArn(log.logGroupArn),
+    outputFormat: log.outputFormat,
+  };
+}
+
 /** Call it with a valid draft only. */
 export function toTunnelSettings(draft: TunnelDraft): TunnelSettings {
   return {
@@ -280,6 +332,8 @@ export function toTunnelSettings(draft: TunnelDraft): TunnelSettings {
     dpdTimeoutAction: draft.dpdTimeoutAction,
     startupAction: draft.startupAction,
     enableLifecycleControl: draft.enableLifecycleControl,
+    activityLog: toTunnelLog(draft.activityLog),
+    bgpLog: toTunnelLog(draft.bgpLog),
   };
 }
 
@@ -292,6 +346,8 @@ export function toTunnelDraft(settings: TunnelSettings): TunnelDraft {
     dpdTimeoutAction: settings.dpdTimeoutAction ?? DEFAULT_TUNNEL.dpdTimeoutAction,
     startupAction: settings.startupAction ?? DEFAULT_TUNNEL.startupAction,
     enableLifecycleControl: settings.enableLifecycleControl ?? false,
+    activityLog: toTunnelLogDraft(settings.activityLog),
+    bgpLog: toTunnelLogDraft(settings.bgpLog),
   };
   for (const { key } of TUNNEL_LIST_FIELDS) {
     const values = settings[key];

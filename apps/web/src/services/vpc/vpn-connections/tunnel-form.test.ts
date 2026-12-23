@@ -9,6 +9,8 @@ import {
   validateTunnels,
 } from './tunnel-form';
 
+const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:/vpn/tunnels';
+
 function draft(changes: Partial<TunnelDraft> = {}): TunnelDraft {
   return { ...DEFAULT_TUNNEL, ...changes };
 }
@@ -57,6 +59,17 @@ describe('validateTunnel', () => {
   });
 });
 
+describe('validateTunnel for the logs', () => {
+  it('should ask for a log group only when the log is enabled', () => {
+    const log = { logGroupArn: null, outputFormat: 'json' };
+    expect(
+      validateTunnel(
+        draft({ activityLog: { ...log, isEnabled: true }, bgpLog: { ...log, isEnabled: false } }),
+      ),
+    ).toEqual({ activityLog: 'Select a log group.' });
+  });
+});
+
 describe('validateTunnels', () => {
   it('should refuse the same inside block for both tunnels', () => {
     const tunnel = draft({ insideCidr: '169.254.10.0/30' });
@@ -80,8 +93,25 @@ describe('toTunnelSettings', () => {
         insideCidr: '169.254.10.0/30',
         preSharedKey: 'example_key_1',
         ikeVersions: ['ikev2'],
+        bgpLog: { isEnabled: true, logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' },
       }),
     );
     expect(toTunnelSettings(toTunnelDraft(settings))).toEqual(settings);
+  });
+
+  it('should turn a log off and drop its log group when it is not enabled', () => {
+    const settings = toTunnelSettings(
+      draft({
+        activityLog: { isEnabled: false, logGroupArn: LOG_GROUP_ARN, outputFormat: 'json' },
+      }),
+    );
+    expect(settings.activityLog).toBeNull();
+  });
+
+  it('should match a saved log group that ends in ":*" with the picker', () => {
+    const { activityLog } = toTunnelDraft({
+      activityLog: { logGroupArn: `${LOG_GROUP_ARN}:*`, outputFormat: 'json' },
+    });
+    expect(activityLog.logGroupArn).toBe(LOG_GROUP_ARN);
   });
 });

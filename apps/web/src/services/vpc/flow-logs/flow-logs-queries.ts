@@ -30,14 +30,19 @@ export function useDeleteFlowLog() {
   return useVpcDeletion(flowLogsApi.delete, 'flow-logs', { vpc: [] });
 }
 
-/** The CloudWatch Logs log groups the destination field suggests. */
-export function useLogGroupNames(): UseQueryResult<string[], ApiError> {
-  return useQuery<string[], ApiError>({
+export interface LogGroupOption {
+  name: string;
+  /** Ends in ":*". */
+  arn: string;
+}
+
+/** The CloudWatch Logs log groups that the pickers of the VPC pages offer. */
+export function useLogGroups(): UseQueryResult<LogGroupOption[], ApiError> {
+  return useQuery<LogGroupOption[], ApiError>({
     queryKey: [...vpcQueryKeys.area('flow-logs'), 'log-groups'],
     queryFn: async () => {
       const path = '/cloudwatch/log-groups';
-      const { logGroups } = await request<{ logGroups: Array<{ name: string }> }>(path);
-      return logGroups.map((logGroup) => logGroup.name);
+      return (await request<{ logGroups: LogGroupOption[] }>(path)).logGroups;
     },
   });
 }

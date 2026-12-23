@@ -23,6 +23,7 @@ const CONNECTION_ID = 'vpn-0abc';
 const CUSTOMER_GATEWAY_ID = 'cgw-0abc';
 const VIRTUAL_GATEWAY_ID = 'vgw-0abc';
 const TUNNEL_ADDRESS = '203.0.113.1';
+const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:/vpn/tunnels';
 const PRE_SHARED_KEY = 'example_key_1';
 
 function connection(overrides: Partial<VpnConnection> = {}): VpnConnection {
@@ -124,6 +125,36 @@ describe('/api/vpc/vpn-connections', () => {
         ],
         staticRoutes: [{ destinationCidrBlock: '192.168.0.0/24', state: 'available' }],
       },
+    });
+  });
+
+  it('should describe a log that is off as null, also when EC2 kept its log group', async () => {
+    // Arrange
+    const [tunnel] = connection().Options?.TunnelOptions ?? [];
+    const logs = {
+      LogEnabled: true,
+      LogGroupArn: LOG_GROUP_ARN,
+      BgpLogEnabled: false,
+      BgpLogGroupArn: LOG_GROUP_ARN,
+    };
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({
+      VpnConnections: [
+        connection({
+          Options: { TunnelOptions: [{ ...tunnel, LogOptions: { CloudWatchLogOptions: logs } }] },
+        }),
+      ],
+    });
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}`);
+
+    // Assert
+    const { vpnConnection } = response.body as {
+      vpnConnection: { tunnels: Array<{ settings: unknown }> };
+    };
+    expect(vpnConnection.tunnels[0]?.settings).toMatchObject({
+      activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'json' },
+      bgpLog: null,
     });
   });
 
@@ -260,6 +291,11 @@ describe('POST /api/vpc/vpn-connections', () => {
     ['a key that starts with 0', { preSharedKey: '0example_key' }],
     ['a short key', { preSharedKey: 'short' }],
     ['an unknown algorithm', { phase1EncryptionAlgorithms: ['DES'] }],
+    [
+      'a log without a log group ARN',
+      { activityLog: { logGroupArn: '/vpn', outputFormat: 'json' } },
+    ],
+    ['an unknown log format', { bgpLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'xml' } }],
   ])('should refuse %s', async (_label, tunnel) => {
     // Act
     const response = await call('/', 'POST', { ...CREATE_INPUT, tunnels: [tunnel] });
@@ -339,6 +375,41 @@ describe('changes of a VPN connection', () => {
       VpnTunnelOutsideIpAddress: TUNNEL_ADDRESS,
       TunnelOptions: { StartupAction: 'start' },
     });
+  });
+
+  it('should turn one log of a tunnel on and the other one off', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', {
+      activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' },
+      bgpLog: null,
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    const [change] = ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand);
+    expect(change?.args[0].input.TunnelOptions?.LogOptions).toEqual({
+      CloudWatchLogOptions: {
+        LogEnabled: true,
+        LogGroupArn: LOG_GROUP_ARN,
+        LogOutputFormat: 'text',
+        BgpLogEnabled: false,
+      },
+    });
+  });
+
+  it('should leave the logs of a tunnel alone when the change does not name them', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
+
+    // Act
+    await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', { startupAction: 'start' });
+
+    // Assert
+    const [change] = ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand);
+    expect(change?.args[0].input.TunnelOptions?.LogOptions).toBeUndefined();
   });
 
   it('should renew the certificate of one tunnel', async () => {

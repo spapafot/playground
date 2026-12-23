@@ -30,6 +30,7 @@ vi.mock('../../../utils/download-text-file', () => ({ downloadTextFile: vi.fn() 
 
 const LIST_PATH = '/vpc/vpn-connections';
 const DETAILS_PATH = `${LIST_PATH}/${CONNECTION_ID}`;
+const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:/vpn/tunnels';
 const GATEWAY_MOCKS = {
   '/api/vpc/customer-gateways': { body: { customerGateways: [CUSTOMER_GATEWAY] } },
   '/api/vpc/virtual-private-gateways': {
@@ -423,6 +424,61 @@ describe('changes of a VPN connection', () => {
       phase2LifetimeSeconds: 1800,
       startupAction: 'start',
     });
+  });
+
+  it('should ask for a log group and save the activity log of a tunnel', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tunnelApi = `${CONNECTION_API}/tunnels/${SECOND_TUNNEL_ADDRESS}`;
+    const fetchMock = mockApi({
+      [CONNECTION_API]: { body: { vpnConnection: vpnConnection() } },
+      '/api/cloudwatch/log-groups': {
+        body: { logGroups: [{ name: '/vpn/tunnels', arn: `${LOG_GROUP_ARN}:*` }] },
+      },
+      [`PUT ${tunnelApi}`]: { status: 204 },
+    });
+    renderApp(`${DETAILS_PATH}/modify-tunnel-options`);
+    await user.click(await screen.findByRole('button', { name: /^VPN tunnel outside IP address/ }));
+    await user.click(await screen.findByRole('option', { name: /\(tunnel 2\)/ }));
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /Tunnel activity log/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('Select a log group.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Amazon CloudWatch log group/ }));
+    await user.click(await screen.findByRole('option', { name: '/vpn/tunnels' }));
+    await user.click(screen.getByRole('button', { name: /^Output format/ }));
+    await user.click(await screen.findByRole('option', { name: 'text' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', tunnelApi)).toEqual([
+        expect.objectContaining({
+          activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' },
+          bgpLog: null,
+        }),
+      ]),
+    );
+  });
+
+  it('should link the log group of a tunnel log on the details page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const connection = vpnConnection();
+    const [first] = connection.tunnels;
+    first!.settings.bgpLog = { logGroupArn: LOG_GROUP_ARN, outputFormat: 'json' };
+    mockApi({ [CONNECTION_API]: { body: { vpnConnection: connection } } });
+    renderApp(DETAILS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Tunnel 1 options' }));
+
+    // Assert
+    expect(screen.getByRole('link', { name: '/vpn/tunnels' })).toHaveAttribute(
+      'href',
+      '/cloudwatch/log-groups/%2Fvpn%2Ftunnels',
+    );
   });
 
   it('should renew the certificate of the selected tunnel', async () => {
