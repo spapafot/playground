@@ -487,6 +487,38 @@ describe('Instance setting modals', () => {
     });
   });
 
+  describe('Manage ENA Express', () => {
+    it('should open for the interfaces of the instance, the primary one first', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      renderInstance(
+        {},
+        {
+          [ENI_API]: {
+            body: {
+              networkInterfaces: [
+                networkInterface({
+                  networkInterfaceId: SECOND_ENI_ID,
+                  attachment: createAttachment({ instanceId: INSTANCE_ID, deviceIndex: 1 }),
+                }),
+                networkInterface(),
+              ],
+            },
+          },
+        },
+      );
+
+      // Act
+      const dialog = await openAction(user, 'Manage ENA Express');
+
+      // Assert
+      expect(dialog.getByRole('button', { name: /Network interface/ })).toHaveTextContent(ENI_ID);
+      expect(
+        await dialog.findByText('The instance type t3.micro does not support ENA Express.'),
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('Manage IP addresses', () => {
     it('should unassign one address and assign another within the type’s limit', async () => {
       // Arrange

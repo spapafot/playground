@@ -28,6 +28,8 @@ export interface NetworkInterfaceDraft {
   interfaceType: InterfaceType | null;
   enaExpress: boolean | null;
   enaExpressUdp: boolean | null;
+  /** A power of 2; null keeps the default of the instance type. */
+  enaQueueCount: string | null;
   deleteOnTermination: boolean | null;
 }
 
@@ -51,6 +53,7 @@ export function newInterface(deleteOnTermination: boolean | null): NetworkInterf
     interfaceType: null,
     enaExpress: null,
     enaExpressUdp: null,
+    enaQueueCount: null,
     deleteOnTermination,
   };
 }
@@ -71,13 +74,15 @@ export function fitInterfaces(
   instanceType: InstanceTypeSummary | undefined,
 ): NetworkInterfaceDraft[] {
   if (!instanceType) return [...interfaces];
-  const { elasticFabricAdapter, enaExpress } = instanceType.launchSupport;
+  const { elasticFabricAdapter, enaExpress, enaQueues } = instanceType.launchSupport;
   return interfaces.map((item) => ({
     ...item,
     interfaceType:
       elasticFabricAdapter || item.interfaceType === 'interface' ? item.interfaceType : null,
     enaExpress: enaExpress ? item.enaExpress : null,
     enaExpressUdp: enaExpress ? item.enaExpressUdp : null,
+    enaQueueCount:
+      enaQueues && Number(item.enaQueueCount) <= enaQueues.maximum ? item.enaQueueCount : null,
   }));
 }
 
@@ -96,6 +101,7 @@ function toInterfaceInput(item: NetworkInterfaceDraft): NetworkInterfaceInput {
     ...(item.enaExpress && item.enaExpressUdp !== null
       ? { enaExpressUdp: item.enaExpressUdp }
       : {}),
+    ...(item.enaQueueCount ? { enaQueueCount: Number(item.enaQueueCount) } : {}),
     ...(item.deleteOnTermination === null ? {} : { deleteOnTermination: item.deleteOnTermination }),
   };
 }
@@ -132,6 +138,7 @@ export function interfacesFromTemplate(
         null,
       enaExpress: item.enaExpress,
       enaExpressUdp: item.enaExpressUdp,
+      enaQueueCount: item.enaQueueCount ? String(item.enaQueueCount) : null,
     }));
 }
 

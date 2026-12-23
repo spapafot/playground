@@ -354,6 +354,46 @@ describe('EC2 network interfaces routes', () => {
     });
   });
 
+  describe('PATCH /:networkInterfaceId with a network setting', () => {
+    it('should reset the ENA queues of the attachment to the default', async () => {
+      // Arrange
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+        NetworkInterfaces: [
+          {
+            NetworkInterfaceId: NETWORK_INTERFACE_ID,
+            Attachment: { AttachmentId: ATTACHMENT_ID, EnaQueueCount: 4 },
+          },
+        ],
+      });
+      ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+        enaQueueCount: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyNetworkInterfaceAttributeCommand)[0]?.args[0].input,
+      ).toEqual({
+        NetworkInterfaceId: NETWORK_INTERFACE_ID,
+        Attachment: { AttachmentId: ATTACHMENT_ID, DefaultEnaQueueCount: true },
+      });
+    });
+
+    it('should refuse a queue count that is not a power of 2', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+        enaQueueCount: 3,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+  });
+
   describe('PUT /:networkInterfaceId/ip-addresses', () => {
     const path = `/${NETWORK_INTERFACE_ID}/ip-addresses`;
 

@@ -213,6 +213,38 @@ describeLive('EC2 network interfaces against the emulator', () => {
     );
   });
 
+  it('should change the ENA settings and the public hostname type of an attached interface', async () => {
+    // Arrange
+    const primaryId = (await describeInstance(instanceId))?.NetworkInterfaces?.[0]
+      ?.NetworkInterfaceId as string;
+
+    // Act
+    const statuses: number[] = [];
+    for (const change of [
+      { enaExpress: { enabled: true, udpEnabled: true } },
+      { enaQueueCount: 2 },
+      { publicHostnameType: 'public-ipv4-dns-name' },
+    ]) {
+      statuses.push((await send(`/${primaryId}`, 'PATCH', change)).status);
+    }
+    const changed = await getInterface(primaryId);
+    const reset = await send(`/${primaryId}`, 'PATCH', { enaQueueCount: null });
+
+    // Assert
+    expect(statuses).toEqual([HTTP_NO_CONTENT, HTTP_NO_CONTENT, HTTP_NO_CONTENT]);
+    expect(changed).toMatchObject({
+      publicHostnameType: 'public-ipv4-dns-name',
+      attachment: {
+        enaExpress: true,
+        enaExpressUdp: true,
+        enaQueueCount: 2,
+        deleteOnTermination: true,
+      },
+    });
+    expect(reset.status).toBe(HTTP_NO_CONTENT);
+    expect((await getInterface(primaryId)).attachment?.enaQueueCount).toBeNull();
+  });
+
   it('should offer the running instance with its private address', async () => {
     // Act
     const response = await send('/instance-options', 'GET');

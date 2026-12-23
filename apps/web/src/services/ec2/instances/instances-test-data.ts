@@ -199,6 +199,7 @@ export function createInstanceType(
       nestedVirtualization: false,
       amdSevSnp: false,
       enaExpress: false,
+      enaQueues: null,
       elasticFabricAdapter: false,
       bandwidthWeightings: [],
     },

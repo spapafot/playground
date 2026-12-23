@@ -202,6 +202,11 @@ function NetworkInterfaces({ data }: { data: LaunchTemplateData }) {
           cell: (networkInterface) => enabledLabel(networkInterface.enaExpress),
         },
         {
+          id: 'enaQueues',
+          header: 'ENA queues',
+          cell: (networkInterface) => formatValue(networkInterface.enaQueueCount),
+        },
+        {
           id: 'deleteOnTermination',
           header: 'Delete on termination',
           cell: (networkInterface) => enabledLabel(networkInterface.deleteOnTermination),

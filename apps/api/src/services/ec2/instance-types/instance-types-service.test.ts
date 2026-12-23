@@ -73,6 +73,9 @@ function mockEmulatorOnlyType(): void {
           MaximumNetworkInterfaces: 3,
           EnaSupport: 'required',
           FlexibleEnaQueuesSupport: 'supported',
+          NetworkCards: [
+            { DefaultEnaQueueCountPerInterface: 8, MaximumEnaQueueCountPerInterface: 32 },
+          ],
           EnaSrdSupported: true,
           EfaSupported: true,
           BandwidthWeightings: ['default', 'ebs-1', 'vpc-1'],
@@ -172,6 +175,7 @@ describe('createInstanceTypesService', () => {
         nestedVirtualization: true,
         amdSevSnp: false,
         enaExpress: true,
+        enaQueues: { default: 8, maximum: 32 },
         elasticFabricAdapter: true,
         bandwidthWeightings: ['default', 'ebs-1', 'vpc-1'],
       },

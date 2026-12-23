@@ -16,6 +16,9 @@ const MAX_GROUPS = 5;
 // The largest instance types hold 50 addresses on one network interface
 const MAX_ADDRESSES_PER_CHANGE = 50;
 
+// No instance type has more ENA queues on one network interface
+const MAX_ENA_QUEUES = 128;
+
 const networkInterfaceParam = z.object({
   networkInterfaceId: z
     .string()
@@ -68,12 +71,33 @@ const attachSchema = z.object({ instanceId: z.string().regex(INSTANCE_ID_PATTERN
 
 const detachSchema = z.object({ force: z.boolean().default(false) });
 
+// Checked here because the emulator stores any number
+const enaQueueCountSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_ENA_QUEUES)
+  .refine((count) => Number.isInteger(Math.log2(count)), 'The queue count must be a power of 2');
+
 const changeSchema = z.union([
   z.object({ description: z.string().max(MAX_DESCRIPTION_LENGTH) }).strict(),
   z.object({ sourceDestCheck: z.boolean() }).strict(),
   z.object({ groupIds: groupIds.min(1, 'Select at least one security group') }).strict(),
   z.object({ deleteOnTermination: z.boolean() }).strict(),
   z.object({ idleTimeouts: idleTimeoutsSchema }).strict(),
+  z
+    .object({ enaExpress: z.object({ enabled: z.boolean(), udpEnabled: z.boolean() }).strict() })
+    .strict(),
+  z.object({ enaQueueCount: enaQueueCountSchema.nullable() }).strict(),
+  z
+    .object({
+      publicHostnameType: z.enum([
+        'public-dual-stack-dns-name',
+        'public-ipv4-dns-name',
+        'public-ipv6-dns-name',
+      ]),
+    })
+    .strict(),
 ]);
 
 const ipv4List = z

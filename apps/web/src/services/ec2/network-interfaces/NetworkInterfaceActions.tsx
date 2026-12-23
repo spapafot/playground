@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { ManageTagsModal } from '../components/ManageTagsModal';
 import { DisassociateElasticIpModal } from '../elastic-ips/ElasticIpModals';
 import { AssociateAddressModal } from './AssociateAddressModal';
+import { ManageEnaExpressModal, ManageEnaQueuesModal } from './EnaSettingModals';
 import { ManageIpAddressesModal } from './ManageIpAddressesModal';
 import { ManagePrefixesModal } from './ManagePrefixesModal';
 import {
@@ -19,6 +20,7 @@ import {
   ModifyIdleTimeoutModal,
 } from './NetworkInterfaceModals';
 import type { NetworkInterfaceSummary } from './network-interface-types';
+import { PublicHostnameTypeModal } from './PublicHostnameTypeModal';
 
 type ActionId =
   | 'attach'
@@ -26,6 +28,9 @@ type ActionId =
   | 'delete'
   | 'ip-addresses'
   | 'prefixes'
+  | 'hostname-type'
+  | 'ena-express'
+  | 'ena-queues'
   | 'associate-address'
   | 'disassociate-address'
   | 'security-groups'
@@ -36,6 +41,7 @@ type ActionId =
   | 'tags';
 
 const PRIMARY_DEVICE_INDEX = 0;
+const NOT_ATTACHED_REASON = 'The network interface is not attached.';
 
 /** The dialog keeps its interfaces, as the list drops deleted ones before the dialog is done. */
 interface OpenAction {
@@ -55,7 +61,7 @@ export function isPrimaryInterface(networkInterface: NetworkInterfaceSummary): b
 
 function detachDisabledReason(single: NetworkInterfaceSummary | undefined): string | undefined {
   if (!single) return undefined;
-  if (!single.attachment) return 'The network interface is not attached.';
+  if (!single.attachment) return NOT_ATTACHED_REASON;
   if (isPrimaryInterface(single)) {
     return "The primary network interface of an instance can't be detached.";
   }
@@ -85,6 +91,12 @@ function NetworkInterfaceActionModal({
       return <ManageIpAddressesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
     case 'prefixes':
       return <ManagePrefixesModal {...props} />;
+    case 'hostname-type':
+      return <PublicHostnameTypeModal {...props} />;
+    case 'ena-express':
+      return <ManageEnaExpressModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
+    case 'ena-queues':
+      return <ManageEnaQueuesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
     case 'associate-address':
       return <AssociateAddressModal {...props} />;
     case 'disassociate-address':
@@ -136,6 +148,8 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
   const single = selected.length === 1 ? selected[0] : undefined;
   const isAvailable = single?.status === 'available' && !single.attachment;
   const detachReason = detachDisabledReason(single);
+  const hasPublicAddress = Boolean(single?.publicIp) || Boolean(single?.ipv6Addresses.length);
+  const notAttachedReason = single && !single.attachment ? NOT_ATTACHED_REASON : undefined;
   const close = () => setOpenAction(null);
 
   const items: ButtonDropdownProps.Items = [
@@ -161,6 +175,27 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
             single && !single.allocationId
               ? 'The network interface has no Elastic IP address.'
               : undefined,
+        },
+        {
+          id: 'hostname-type',
+          text: 'Modify public hostname type',
+          disabled: !single || !hasPublicAddress,
+          disabledReason:
+            single && !hasPublicAddress
+              ? 'The network interface has no public IPv4 address and no IPv6 address.'
+              : undefined,
+        },
+        {
+          id: 'ena-express',
+          text: 'Manage ENA Express',
+          disabled: !single?.attachment,
+          disabledReason: notAttachedReason,
+        },
+        {
+          id: 'ena-queues',
+          text: 'Manage ENA queues',
+          disabled: !single?.attachment,
+          disabledReason: notAttachedReason,
         },
       ],
     },

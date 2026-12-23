@@ -45,6 +45,7 @@ export interface NetworkInterfaceInput {
   interfaceType?: 'interface' | 'efa' | 'efa-only';
   enaExpress?: boolean;
   enaExpressUdp?: boolean;
+  enaQueueCount?: number;
   deleteOnTermination?: boolean;
 }
 
@@ -129,6 +130,7 @@ export interface LaunchTemplateNetworkInterface {
   secondaryPrivateIpAddressCount: number | null;
   enaExpress: boolean | null;
   enaExpressUdp: boolean | null;
+  enaQueueCount: number | null;
 }
 
 export interface LaunchTemplateBlockDevice {

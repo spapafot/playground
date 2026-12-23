@@ -102,6 +102,8 @@ export interface InstanceTypeLaunchSupport {
   nestedVirtualization: boolean;
   amdSevSnp: boolean;
   enaExpress: boolean;
+  /** How many ENA queues an interface gets, and can have; null when the number is fixed. */
+  enaQueues: { default: number | null; maximum: number } | null;
   elasticFabricAdapter: boolean;
   /** For example "default", "vpc-1" and "ebs-1"; empty when the split cannot be changed. */
   bandwidthWeightings: string[];

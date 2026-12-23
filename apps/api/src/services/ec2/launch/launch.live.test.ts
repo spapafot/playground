@@ -464,6 +464,7 @@ describeLive('EC2 launch against the emulator', () => {
           secondaryPrivateIpAddressCount: 2,
           enaExpress: true,
           enaExpressUdp: false,
+          enaQueueCount: 4,
         },
         additionalInterfaces: [{ description: 'second', interfaceType: 'efa' }],
       },
@@ -481,6 +482,10 @@ describeLive('EC2 launch against the emulator', () => {
       interfaceType: 'interface',
     });
     expect(first?.secondaryPrivateIpAddresses).toHaveLength(2);
+    const settings = await send(`/network-interfaces/${first?.networkInterfaceId}`, 'GET');
+    expect(await settings.json()).toMatchObject({
+      networkInterface: { attachment: { enaExpress: true, enaQueueCount: 4 } },
+    });
     expect(second).toMatchObject({
       deviceIndex: 1,
       description: 'second',

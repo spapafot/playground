@@ -6,6 +6,11 @@ import { useState, type ReactNode } from 'react';
 import { useFollowLink } from '../../../../components/RouterLink';
 import { ManageTagsModal } from '../../components/ManageTagsModal';
 import { ec2Paths, LAUNCH_INSTANCE_SEARCH_PARAMS } from '../../ec2-paths';
+import {
+  ManageEnaExpressModal,
+  ManageEnaQueuesModal,
+} from '../../network-interfaces/EnaSettingModals';
+import { ManageIpAddressesModal } from '../../network-interfaces/ManageIpAddressesModal';
 import { attachVolumePath } from '../../volumes/volumes-routes';
 import { canChangeState } from '../instance-rules';
 import type { InstanceStateAction, InstanceSummary } from '../instances-types';
@@ -20,7 +25,7 @@ import {
   DisassociateElasticIpModal,
 } from './CrossAreaModals';
 import { EditUserDataModal } from './EditUserDataModal';
-import { InstanceIpAddressesModal } from './InstanceIpAddressesModal';
+import { InstanceInterfacesModal } from './InstanceInterfacesModal';
 import { InstanceStateModal } from './InstanceStateModal';
 import {
   AutoRecoveryModal,
@@ -59,6 +64,8 @@ type SettingAction =
   | 'attach-network-interface'
   | 'detach-network-interface'
   | 'ip-addresses'
+  | 'ena-express'
+  | 'ena-queues'
   | 'associate-elastic-ip'
   | 'disassociate-elastic-ip'
   | 'source-dest-check'
@@ -168,6 +175,8 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
         item('associate-elastic-ip', 'Associate Elastic IP address'),
         item('disassociate-elastic-ip', 'Disassociate Elastic IP address'),
         item('source-dest-check', 'Change source/destination check'),
+        item('ena-express', 'Manage ENA Express'),
+        stoppedOnly('ena-queues', 'Manage ENA queues'),
         stoppedOnly('bandwidth', 'Manage bandwidth'),
       ],
     },
@@ -289,7 +298,29 @@ function SettingModal({
     case 'detach-network-interface':
       return <DetachNetworkInterfaceModal {...props} />;
     case 'ip-addresses':
-      return <InstanceIpAddressesModal {...props} />;
+      return (
+        <InstanceInterfacesModal {...props} header="Manage IP addresses">
+          {(networkInterfaces) => (
+            <ManageIpAddressesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />
+          )}
+        </InstanceInterfacesModal>
+      );
+    case 'ena-express':
+      return (
+        <InstanceInterfacesModal {...props} header="Manage ENA Express">
+          {(networkInterfaces) => (
+            <ManageEnaExpressModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />
+          )}
+        </InstanceInterfacesModal>
+      );
+    case 'ena-queues':
+      return (
+        <InstanceInterfacesModal {...props} header="Manage ENA queues">
+          {(networkInterfaces) => (
+            <ManageEnaQueuesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />
+          )}
+        </InstanceInterfacesModal>
+      );
     case 'associate-elastic-ip':
       return <AssociateElasticIpModal {...props} />;
     case 'disassociate-elastic-ip':

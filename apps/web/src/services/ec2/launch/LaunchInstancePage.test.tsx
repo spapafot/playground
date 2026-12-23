@@ -672,6 +672,7 @@ describe('LaunchInstancePage', () => {
           secondaryPrivateIpAddressCount: null,
           enaExpress: null,
           enaExpressUdp: null,
+          enaQueueCount: null,
         },
       ],
     });

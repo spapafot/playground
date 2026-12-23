@@ -247,6 +247,7 @@ describe('EC2 launch routes', () => {
             secondaryPrivateIpAddressCount: 2,
             enaExpress: true,
             enaExpressUdp: false,
+            enaQueueCount: 4,
           },
           additionalInterfaces: [
             { interfaceType: 'efa', securityGroupIds: ['sg-0b'], deleteOnTermination: false },
@@ -271,6 +272,7 @@ describe('EC2 launch routes', () => {
             EnaSrdEnabled: true,
             EnaSrdUdpSpecification: { EnaSrdUdpEnabled: false },
           },
+          EnaQueueCount: 4,
           DeleteOnTermination: true,
         },
         {

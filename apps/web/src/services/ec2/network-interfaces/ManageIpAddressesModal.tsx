@@ -5,7 +5,6 @@ import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
 import Input from '@cloudscape-design/components/input';
-import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
@@ -25,6 +24,7 @@ import {
   type AddressFamilyDraft,
   type IpAddressDraft,
 } from './ip-address-drafts';
+import { InterfaceChoiceField } from './InterfaceChoiceField';
 import { useChangeIpAddresses, useInstanceOptions } from './network-interfaces-queries';
 import type { NetworkInterfaceSummary } from './network-interface-types';
 
@@ -153,15 +153,6 @@ function AddressFamilyField({
   );
 }
 
-function toInterfaceOption(networkInterface: NetworkInterfaceSummary): SelectProps.Option {
-  return {
-    value: networkInterface.networkInterfaceId,
-    label: networkInterface.networkInterfaceId,
-    description: networkInterface.description || undefined,
-    tags: networkInterface.privateIpAddress ? [networkInterface.privateIpAddress] : undefined,
-  };
-}
-
 interface ManageIpAddressesModalProps {
   /** One interface, or all of an instance's: then the first field chooses one. */
   networkInterfaces: readonly NetworkInterfaceSummary[];
@@ -227,27 +218,14 @@ export function ManageIpAddressesModal({
       onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
-        {networkInterfaces.length === 1 ? (
-          <FormField label="Network interface ID">
-            <Box>{selectedId}</Box>
-          </FormField>
-        ) : (
-          <FormField
-            label="Network interface"
-            description="Changes apply to one network interface at a time."
-            controlId="manage-ip-interface"
-          >
-            <Select
-              controlId="manage-ip-interface"
-              options={networkInterfaces.map(toInterfaceOption)}
-              selectedOption={toInterfaceOption(networkInterface)}
-              onChange={({ detail }) => {
-                setSelectedId(detail.selectedOption.value ?? '');
-                setDraft(EMPTY_IP_ADDRESS_DRAFT);
-              }}
-            />
-          </FormField>
-        )}
+        <InterfaceChoiceField
+          networkInterfaces={networkInterfaces}
+          selected={networkInterface}
+          onSelect={(id) => {
+            setSelectedId(id);
+            setDraft(EMPTY_IP_ADDRESS_DRAFT);
+          }}
+        />
         <AddressFamilyField
           family="IPv4"
           existing={ipv4Addresses}

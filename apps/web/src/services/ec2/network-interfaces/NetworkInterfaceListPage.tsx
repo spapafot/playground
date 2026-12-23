@@ -49,6 +49,12 @@ function toRow(networkInterface: NetworkInterfaceSummary): NetworkInterfaceRow {
   };
 }
 
+/** "-" for an interface that is not attached: the setting belongs to the attachment. */
+function enabledLabel(isEnabled: boolean | undefined): string {
+  if (isEnabled === undefined) return MISSING_VALUE;
+  return isEnabled ? 'Enabled' : 'Disabled';
+}
+
 function listOrMissing(values: readonly string[]): string {
   return values.length > 0 ? values.join(', ') : MISSING_VALUE;
 }
@@ -143,6 +149,21 @@ const COLUMNS: TableProps.ColumnDefinition<NetworkInterfaceRow>[] = [
   },
   { id: 'ipv4Prefixes', header: 'IPv4 prefix', cell: (row) => listOrMissing(row.ipv4Prefixes) },
   { id: 'ipv6Prefixes', header: 'IPv6 prefix', cell: (row) => listOrMissing(row.ipv6Prefixes) },
+  {
+    id: 'enaExpress',
+    header: 'ENA Express',
+    cell: (row) => enabledLabel(row.attachment?.enaExpress),
+  },
+  {
+    id: 'enaExpressUdp',
+    header: 'ENA Express UDP',
+    cell: (row) => enabledLabel(row.attachment?.enaExpressUdp),
+  },
+  {
+    id: 'enaQueues',
+    header: 'ENA queues',
+    cell: (row) => (row.attachment ? (row.attachment.enaQueueCount ?? 'Default') : MISSING_VALUE),
+  },
   { id: 'ownerId', header: 'Owner ID', cell: (row) => formatValue(row.ownerId) },
   { id: 'managed', header: 'Managed', cell: (row) => String(row.requesterManaged) },
 ];
@@ -153,6 +174,9 @@ const HIDDEN_BY_DEFAULT = new Set([
   'ipv6Addresses',
   'ipv4Prefixes',
   'ipv6Prefixes',
+  'enaExpress',
+  'enaExpressUdp',
+  'enaQueues',
   'ownerId',
   'managed',
 ]);

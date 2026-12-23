@@ -9,8 +9,10 @@ import {
   DescribeNetworkInterfacesCommand,
   DetachNetworkInterfaceCommand,
   type EC2Client,
+  type PublicIpDnsOption,
   type Instance,
   ModifyNetworkInterfaceAttributeCommand,
+  ModifyPublicIpDnsNameOptionsCommand,
   type NetworkInterface,
   type NetworkInterfaceCreationType,
   UnassignPrivateIpAddressesCommand,
@@ -40,6 +42,10 @@ export interface NetworkInterfaceAttachment {
   status: string | null;
   deleteOnTermination: boolean;
   attachTime: string | null;
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** null while the interface has the default number of the instance type. */
+  enaQueueCount: number | null;
 }
 
 /** Seconds until EC2 forgets an idle connection; null while the default applies. */
@@ -70,6 +76,8 @@ export interface NetworkInterfaceSummary {
   secondaryPrivateIpAddresses: string[];
   publicIp: string | null;
   publicDnsName: string | null;
+  /** For example "public-ipv4-dns-name"; null until one is chosen. */
+  publicHostnameType: string | null;
   /** The Elastic IP address allocation when the public address is one. */
   allocationId: string | null;
   /** Set with the allocation: what "Disassociate" names. */
@@ -121,7 +129,11 @@ export type NetworkInterfaceChange =
   | { sourceDestCheck: boolean }
   | { groupIds: string[] }
   | { deleteOnTermination: boolean }
-  | { idleTimeouts: IdleTimeoutChange };
+  | { idleTimeouts: IdleTimeoutChange }
+  | { enaExpress: { enabled: boolean; udpEnabled: boolean } }
+  /** null goes back to the default of the instance type. */
+  | { enaQueueCount: number | null }
+  | { publicHostnameType: PublicIpDnsOption };
 
 /**
  * The secondary private IPv4 addresses to take away and to add, and the IPv6 addresses to add.
@@ -164,6 +176,10 @@ export function toNetworkInterfaceSummary(
           status: attachment.Status ?? null,
           deleteOnTermination: attachment.DeleteOnTermination ?? false,
           attachTime: toIsoTime(attachment.AttachTime),
+          enaExpress: attachment.EnaSrdSpecification?.EnaSrdEnabled ?? false,
+          enaExpressUdp:
+            attachment.EnaSrdSpecification?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? false,
+          enaQueueCount: attachment.EnaQueueCount ?? null,
         }
       : null,
     macAddress: networkInterface.MacAddress ?? null,
@@ -174,6 +190,7 @@ export function toNetworkInterfaceSummary(
       .map((address) => address.PrivateIpAddress ?? ''),
     publicIp: networkInterface.Association?.PublicIp ?? null,
     publicDnsName: networkInterface.Association?.PublicDnsName ?? null,
+    publicHostnameType: networkInterface.PublicIpDnsNameOptions?.DnsHostnameType ?? null,
     allocationId: networkInterface.Association?.AllocationId ?? null,
     associationId: networkInterface.Association?.AssociationId ?? null,
     ipv6Addresses: (networkInterface.Ipv6Addresses ?? []).flatMap(
@@ -373,6 +390,15 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     change: NetworkInterfaceChange,
   ): Promise<void> {
     const target = { NetworkInterfaceId: networkInterfaceId };
+    if ('publicHostnameType' in change) {
+      await getClient().send(
+        new ModifyPublicIpDnsNameOptionsCommand({
+          ...target,
+          HostnameType: change.publicHostnameType,
+        }),
+      );
+      return;
+    }
     let command: ModifyNetworkInterfaceAttributeCommand;
     if ('description' in change) {
       command = new ModifyNetworkInterfaceAttributeCommand({
@@ -390,6 +416,24 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       command = new ModifyNetworkInterfaceAttributeCommand({
         ...target,
         ConnectionTrackingSpecification: toConnectionTracking(change.idleTimeouts),
+      });
+    } else if ('enaExpress' in change) {
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        EnaSrdSpecification: {
+          EnaSrdEnabled: change.enaExpress.enabled,
+          EnaSrdUdpSpecification: { EnaSrdUdpEnabled: change.enaExpress.udpEnabled },
+        },
+      });
+    } else if ('enaQueueCount' in change) {
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        Attachment: {
+          AttachmentId: await attachmentIdOf(networkInterfaceId),
+          ...(change.enaQueueCount === null
+            ? { DefaultEnaQueueCount: true }
+            : { EnaQueueCount: change.enaQueueCount }),
+        },
       });
     } else {
       command = new ModifyNetworkInterfaceAttributeCommand({

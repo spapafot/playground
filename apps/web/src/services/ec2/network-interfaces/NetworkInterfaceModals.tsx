@@ -150,16 +150,19 @@ export function DetachNetworkInterfaceModal({ networkInterface, onDismiss }: Int
 
 interface ChangeModalProps extends InterfaceModalProps {
   header: string;
+  /** "Save" unless the console names the button otherwise. */
+  confirmLabel?: string;
   successText: string;
   change: NetworkInterfaceChange | null;
   children: ReactNode;
 }
 
-/** The "Change ..." dialogs: one attribute, saved with "Save". */
-function ChangeAttributeModal({
+/** The "Change ..." and "Modify ..." dialogs: one attribute of one network interface. */
+export function ChangeAttributeModal({
   networkInterface,
   onDismiss,
   header,
+  confirmLabel = 'Save',
   successText,
   change,
   children,
@@ -180,7 +183,7 @@ function ChangeAttributeModal({
   return (
     <ActionModal
       header={header}
-      confirmLabel="Save"
+      confirmLabel={confirmLabel}
       loading={save.isPending}
       confirmDisabled={!change}
       error={save.error}

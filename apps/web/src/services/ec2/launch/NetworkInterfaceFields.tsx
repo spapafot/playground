@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { lookupStatusProps } from '../components/network-select-status';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { toSubnetOption } from '../components/SubnetSelect';
+import { DEFAULT_ENA_QUEUES, enaQueueOptions } from '../network-interfaces/ena-queues';
 import { useNetworkInterfaces } from '../network-interfaces/network-interfaces-queries';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { useSubnets } from '../shared/network-queries';
@@ -83,6 +84,7 @@ function InterfaceFields({
   const isPrimary = index === 0;
   const idPrefix = `launch-interface-${index + 1}`;
   const support = instanceType?.launchSupport;
+  const queueOptions = enaQueueOptions(support?.enaQueues ?? null);
   const interfaces = useNetworkInterfaces();
   const subnets = useSubnets(vpcId);
   const change = (changes: Partial<NetworkInterfaceDraft>) =>
@@ -251,6 +253,38 @@ function InterfaceFields({
           options={ENABLE_OPTIONS}
           onChange={(value) => change({ enaExpressUdp: toBoolean(value) })}
         />
+      )}
+      {!interfaceId && (
+        <FormField
+          label="ENA queues"
+          controlId={`${idPrefix}-ena-queues`}
+          constraintText={
+            support?.enaQueues
+              ? undefined
+              : support
+                ? 'The number of ENA queues cannot be changed for the selected instance type.'
+                : 'Choose an instance type to set the number of ENA queues.'
+          }
+        >
+          <Select
+            controlId={`${idPrefix}-ena-queues`}
+            disabled={!support?.enaQueues}
+            options={queueOptions}
+            selectedOption={
+              queueOptions.find(
+                (option) => option.value === (networkInterface.enaQueueCount ?? DEFAULT_ENA_QUEUES),
+              ) ?? null
+            }
+            onChange={({ detail }) =>
+              change({
+                enaQueueCount:
+                  detail.selectedOption.value === DEFAULT_ENA_QUEUES
+                    ? null
+                    : (detail.selectedOption.value ?? null),
+              })
+            }
+          />
+        </FormField>
       )}
       {!interfaceId && (
         <ChoiceField

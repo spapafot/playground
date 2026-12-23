@@ -2,6 +2,7 @@ import {
   type EC2Client,
   type InstanceTypeInfo,
   type LocationType,
+  type NetworkInfo,
   paginateDescribeInstanceTypeOfferings,
   paginateDescribeInstanceTypes,
 } from '@aws-sdk/client-ec2';
@@ -76,6 +77,8 @@ export interface InstanceTypeLaunchSupport {
   nestedVirtualization: boolean;
   amdSevSnp: boolean;
   enaExpress: boolean;
+  /** How many ENA queues an interface gets, and can have; null when the number is fixed. */
+  enaQueues: { default: number | null; maximum: number } | null;
   elasticFabricAdapter: boolean;
   /** For example "default", "vpc-1" and "ebs-1"; empty when the split cannot be changed. */
   bandwidthWeightings: string[];
@@ -121,6 +124,20 @@ export interface InstanceTypeList {
   counts: InstanceTypeCounts;
 }
 
+function toEnaQueues(network: NetworkInfo | undefined): InstanceTypeLaunchSupport['enaQueues'] {
+  const card = network?.NetworkCards?.[0];
+  if (
+    network?.FlexibleEnaQueuesSupport !== 'supported' ||
+    !card?.MaximumEnaQueueCountPerInterface
+  ) {
+    return null;
+  }
+  return {
+    default: card.DefaultEnaQueueCountPerInterface ?? null,
+    maximum: card.MaximumEnaQueueCountPerInterface,
+  };
+}
+
 function toLaunchSupport(info: InstanceTypeInfo | undefined): InstanceTypeLaunchSupport {
   const features: readonly string[] = info?.ProcessorInfo?.SupportedFeatures ?? [];
   return {
@@ -130,6 +147,7 @@ function toLaunchSupport(info: InstanceTypeInfo | undefined): InstanceTypeLaunch
     nestedVirtualization: features.includes('nested-virtualization'),
     amdSevSnp: features.includes('amd-sev-snp'),
     enaExpress: info?.NetworkInfo?.EnaSrdSupported ?? false,
+    enaQueues: toEnaQueues(info?.NetworkInfo),
     elasticFabricAdapter: info?.NetworkInfo?.EfaSupported ?? false,
     bandwidthWeightings: info?.NetworkInfo?.BandwidthWeightings ?? [],
   };

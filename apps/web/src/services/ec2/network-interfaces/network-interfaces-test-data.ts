@@ -14,6 +14,9 @@ export function createAttachment(
     status: 'attached',
     deleteOnTermination: true,
     attachTime: '2026-11-15T10:00:00.000Z',
+    enaExpress: false,
+    enaExpressUdp: false,
+    enaQueueCount: null,
     ...overrides,
   };
 }
@@ -39,6 +42,7 @@ export function createNetworkInterface(
     secondaryPrivateIpAddresses: [],
     publicIp: null,
     publicDnsName: null,
+    publicHostnameType: null,
     allocationId: null,
     associationId: null,
     ipv6Addresses: [],

@@ -15,6 +15,10 @@ export interface NetworkInterfaceAttachment {
   status: string | null;
   deleteOnTermination: boolean;
   attachTime: string | null;
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** null while the interface has the default number of the instance type. */
+  enaQueueCount: number | null;
 }
 
 /** Seconds until EC2 forgets an idle connection; null while the default applies. */
@@ -45,6 +49,7 @@ export interface NetworkInterfaceSummary {
   secondaryPrivateIpAddresses: string[];
   publicIp: string | null;
   publicDnsName: string | null;
+  publicHostnameType: string | null;
   allocationId: string | null;
   associationId: string | null;
   ipv6Addresses: string[];
@@ -98,4 +103,7 @@ export type NetworkInterfaceChange =
   | { sourceDestCheck: boolean }
   | { groupIds: string[] }
   | { deleteOnTermination: boolean }
-  | { idleTimeouts: Partial<Record<keyof IdleTimeouts, number>> };
+  | { idleTimeouts: Partial<Record<keyof IdleTimeouts, number>> }
+  | { enaExpress: { enabled: boolean; udpEnabled: boolean } }
+  | { enaQueueCount: number | null }
+  | { publicHostnameType: string };

@@ -97,6 +97,8 @@ const MAX_INTERFACE_DESCRIPTION_LENGTH = 255;
 /** The most any instance type allows, without the primary interface and its primary address. */
 const MAX_ADDITIONAL_INTERFACES = 67;
 const MAX_SECONDARY_IP_ADDRESSES = 63;
+/** No instance type has more ENA queues on one network interface. */
+const MAX_ENA_QUEUES = 128;
 
 /** What "Advanced network configuration" sets on one interface. */
 const interfaceSchema = z.object({
@@ -116,6 +118,7 @@ const interfaceSchema = z.object({
     .optional(),
   enaExpress: z.boolean().optional(),
   enaExpressUdp: z.boolean().optional(),
+  enaQueueCount: z.number().int().min(1).max(MAX_ENA_QUEUES).optional(),
   deleteOnTermination: z.boolean().optional(),
 });
 
@@ -272,6 +275,7 @@ export interface LaunchTemplateNetworkInterface {
   secondaryPrivateIpAddressCount: number | null;
   enaExpress: boolean | null;
   enaExpressUdp: boolean | null;
+  enaQueueCount: number | null;
 }
 
 export interface LaunchTemplateBlockDevice {
@@ -388,6 +392,7 @@ function toNetworkInterface(
     secondaryPrivateIpAddressCount: item.SecondaryPrivateIpAddressCount ?? null,
     enaExpress: item.EnaSrdSpecification?.EnaSrdEnabled ?? null,
     enaExpressUdp: item.EnaSrdSpecification?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? null,
+    enaQueueCount: item.EnaQueueCount ?? null,
   };
 }
 
@@ -677,6 +682,7 @@ function toInterfaceRequest(
             EnaSrdUdpSpecification:
               enaExpressUdp === undefined ? undefined : { EnaSrdUdpEnabled: enaExpressUdp },
           },
+    EnaQueueCount: networkInterface.enaQueueCount,
     DeleteOnTermination: networkInterface.deleteOnTermination ?? true,
   });
 }

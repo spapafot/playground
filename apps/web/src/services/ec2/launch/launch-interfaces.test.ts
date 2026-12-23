@@ -42,6 +42,7 @@ describe('launch-interfaces', () => {
           secondaryIpCount: '2',
           enaExpress: true,
           enaExpressUdp: false,
+          enaQueueCount: '4',
           deleteOnTermination: true,
         }),
         draft({ subnetId: SUBNET_ID, securityGroupIds: [GROUP_ID], interfaceType: 'efa' }),
@@ -59,6 +60,7 @@ describe('launch-interfaces', () => {
           secondaryPrivateIpAddressCount: 2,
           enaExpress: true,
           enaExpressUdp: false,
+          enaQueueCount: 4,
           deleteOnTermination: true,
         },
         additionalInterfaces: [
@@ -91,6 +93,7 @@ describe('launch-interfaces', () => {
         secondaryPrivateIpAddressCount: null,
         enaExpress: null,
         enaExpressUdp: null,
+        enaQueueCount: null,
         subnetId: SUBNET_ID,
         groupIds: [GROUP_ID],
       };
@@ -126,13 +129,25 @@ describe('launch-interfaces', () => {
   describe('fitInterfaces', () => {
     it('should clear EFA and ENA Express for a type that supports neither', () => {
       // Arrange
-      const interfaces = [draft({ interfaceType: 'efa', enaExpress: true, description: 'web' })];
+      const interfaces = [
+        draft({
+          interfaceType: 'efa',
+          enaExpress: true,
+          enaQueueCount: '4',
+          description: 'web',
+        }),
+      ];
 
       // Act
       const [fitted] = fitInterfaces(interfaces, createInstanceType('t3.micro'));
 
       // Assert
-      expect(fitted).toMatchObject({ interfaceType: null, enaExpress: null, description: 'web' });
+      expect(fitted).toMatchObject({
+        interfaceType: null,
+        enaExpress: null,
+        enaQueueCount: null,
+        description: 'web',
+      });
     });
   });
 
