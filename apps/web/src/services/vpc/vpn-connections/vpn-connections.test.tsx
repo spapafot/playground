@@ -375,7 +375,7 @@ describe('changes of a VPN connection', () => {
     const connection = vpnConnection({ localNetworkCidr: '192.168.0.0/16' });
     const fetchMock = mockApi({
       [CONNECTION_API]: { body: { vpnConnection: connection } },
-      [`PUT ${CONNECTION_API}/options`]: { status: 204 },
+      [`PATCH ${CONNECTION_API}/options`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify-options`);
     await user.clear(await screen.findByRole('textbox', { name: /^Local IPv4 network CIDR/ }));
@@ -390,7 +390,7 @@ describe('changes of a VPN connection', () => {
     expect(
       await screen.findByText(`The options of VPN connection ${CONNECTION_ID} were updated.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTION_API}/options`)).toEqual([
+    expect(getRequestBodies(fetchMock, 'PATCH', `${CONNECTION_API}/options`)).toEqual([
       { localNetworkCidr: '0.0.0.0/0', remoteNetworkCidr: '10.0.0.0/8' },
     ]);
   });
@@ -404,7 +404,7 @@ describe('changes of a VPN connection', () => {
     });
     const fetchMock = mockApi({
       [CONNECTION_API]: { body: { vpnConnection: connection } },
-      [`PUT ${CONNECTION_API}/options`]: { status: 204 },
+      [`PATCH ${CONNECTION_API}/options`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify-options`);
 
@@ -414,12 +414,8 @@ describe('changes of a VPN connection', () => {
 
     // Assert
     await screen.findByText(`The options of VPN connection ${CONNECTION_ID} were updated.`);
-    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTION_API}/options`)).toEqual([
-      {
-        localNetworkCidr: '0.0.0.0/0',
-        remoteNetworkCidr: '0.0.0.0/0',
-        tunnelBandwidth: 'large',
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', `${CONNECTION_API}/options`)).toEqual([
+      { tunnelBandwidth: 'large' },
     ]);
   });
 
@@ -429,7 +425,7 @@ describe('changes of a VPN connection', () => {
     const tunnelApi = `${CONNECTION_API}/tunnels/${SECOND_TUNNEL_ADDRESS}`;
     const fetchMock = mockApi({
       [CONNECTION_API]: { body: { vpnConnection: vpnConnection() } },
-      [`PUT ${tunnelApi}`]: { status: 204 },
+      [`PATCH ${tunnelApi}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify-tunnel-options`);
     await user.click(await screen.findByRole('button', { name: 'Save changes' }));
@@ -451,7 +447,7 @@ describe('changes of a VPN connection', () => {
         `Tunnel ${SECOND_TUNNEL_ADDRESS} of VPN connection ${CONNECTION_ID} was updated.`,
       ),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', tunnelApi)).toEqual([
+    expect(getRequestBodies(fetchMock, 'PATCH', tunnelApi)).toEqual([
       { phase2LifetimeSeconds: 1800, startupAction: 'start' },
     ]);
   });
@@ -465,7 +461,7 @@ describe('changes of a VPN connection', () => {
       '/api/cloudwatch/log-groups': {
         body: { logGroups: [{ name: '/vpn/tunnels', arn: `${LOG_GROUP_ARN}:*` }] },
       },
-      [`PUT ${tunnelApi}`]: { status: 204 },
+      [`PATCH ${tunnelApi}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify-tunnel-options`);
     await user.click(await screen.findByRole('button', { name: /^VPN tunnel outside IP address/ }));
@@ -483,7 +479,7 @@ describe('changes of a VPN connection', () => {
 
     // Assert
     await waitFor(() =>
-      expect(getRequestBodies(fetchMock, 'PUT', tunnelApi)).toEqual([
+      expect(getRequestBodies(fetchMock, 'PATCH', tunnelApi)).toEqual([
         { activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' } },
       ]),
     );

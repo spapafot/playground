@@ -1,3 +1,4 @@
+import { changedValues } from '../components/changed-values';
 import {
   containsCidr,
   formatIpv4Cidr,
@@ -342,13 +343,7 @@ export function toTunnelSettings(draft: TunnelDraft): TunnelSettings {
  * in the meantime, or that the form shows as something else, stays as it is.
  */
 export function changedTunnelSettings(saved: TunnelDraft, draft: TunnelDraft): TunnelSettings {
-  const before = toTunnelSettings(saved);
-  const after = toTunnelSettings(draft);
-  const isChanged = (key: keyof TunnelSettings) =>
-    JSON.stringify(before[key]) !== JSON.stringify(after[key]);
-  return Object.fromEntries(
-    Object.entries(after).filter(([key]) => isChanged(key as keyof TunnelSettings)),
-  );
+  return changedValues(toTunnelSettings(saved), toTunnelSettings(draft));
 }
 
 /** The saved options of a tunnel; EC2's default stands in for an option it does not report. */

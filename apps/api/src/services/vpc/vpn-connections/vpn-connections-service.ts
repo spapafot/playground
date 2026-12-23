@@ -387,7 +387,8 @@ export async function saveStaticRoutes(
   ]);
 }
 
-export interface VpnConnectionOptionsInput extends Required<VpnNetworkCidrs> {
+/** The options to change. EC2 keeps the ones that are left out. */
+export interface VpnConnectionOptionsInput extends VpnNetworkCidrs {
   /** Only for a connection to a transit gateway. */
   tunnelBandwidth?: VpnTunnelBandwidth;
 }

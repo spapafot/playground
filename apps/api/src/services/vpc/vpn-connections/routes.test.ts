@@ -502,7 +502,7 @@ describe('changes of a VPN connection', () => {
     ec2Mock.on(ModifyVpnConnectionOptionsCommand).resolves({});
 
     // Act
-    const response = await call(`/${CONNECTION_ID}/options`, 'PUT', {
+    const response = await call(`/${CONNECTION_ID}/options`, 'PATCH', {
       localNetworkCidr: '192.168.0.0/16',
       remoteNetworkCidr: '10.1.0.0/16',
     });
@@ -512,6 +512,20 @@ describe('changes of a VPN connection', () => {
     expect(ec2Mock.commandCalls(ModifyVpnConnectionOptionsCommand)[0]?.args[0].input).toEqual({
       VpnConnectionId: CONNECTION_ID,
       LocalIpv4NetworkCidr: '192.168.0.0/16',
+      RemoteIpv4NetworkCidr: '10.1.0.0/16',
+    });
+  });
+
+  it('should leave out the network CIDR that did not change', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpnConnectionOptionsCommand).resolves({});
+
+    // Act
+    await call(`/${CONNECTION_ID}/options`, 'PATCH', { remoteNetworkCidr: '10.1.0.0/16' });
+
+    // Assert
+    expect(ec2Mock.commandCalls(ModifyVpnConnectionOptionsCommand)[0]?.args[0].input).toEqual({
+      VpnConnectionId: CONNECTION_ID,
       RemoteIpv4NetworkCidr: '10.1.0.0/16',
     });
   });
@@ -532,8 +546,8 @@ describe('changes of a VPN connection', () => {
     ec2Mock.on(ModifyVpnConnectionOptionsCommand).resolves({});
 
     // Act
-    const refused = await call(`/${CONNECTION_ID}/options`, 'PUT', options);
-    const changed = await call(`/${CONNECTION_ID}/options`, 'PUT', options);
+    const refused = await call(`/${CONNECTION_ID}/options`, 'PATCH', options);
+    const changed = await call(`/${CONNECTION_ID}/options`, 'PATCH', options);
 
     // Assert
     expect([refused.status, changed.status]).toEqual([400, 204]);
@@ -547,10 +561,10 @@ describe('changes of a VPN connection', () => {
     ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
 
     // Act
-    const changed = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', {
+    const changed = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PATCH', {
       startupAction: 'start',
     });
-    const unknown = await call(`/${CONNECTION_ID}/tunnels/203.0.113.9`, 'PUT', {
+    const unknown = await call(`/${CONNECTION_ID}/tunnels/203.0.113.9`, 'PATCH', {
       startupAction: 'start',
     });
 
@@ -569,7 +583,7 @@ describe('changes of a VPN connection', () => {
     ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
 
     // Act
-    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', {
+    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PATCH', {
       activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' },
       bgpLog: null,
     });
@@ -592,7 +606,7 @@ describe('changes of a VPN connection', () => {
     ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
 
     // Act
-    await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', { startupAction: 'start' });
+    await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PATCH', { startupAction: 'start' });
 
     // Assert
     const [change] = ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand);
@@ -601,7 +615,7 @@ describe('changes of a VPN connection', () => {
 
   it('should not call EC2 for a tunnel without a changed option', async () => {
     // Act
-    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', {});
+    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PATCH', {});
 
     // Assert
     expect(response.status).toBe(204);

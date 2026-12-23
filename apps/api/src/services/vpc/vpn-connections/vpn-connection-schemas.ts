@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { customerGatewaySettingsSchema } from '../customer-gateways/customer-gateway-schema.js';
+import { changesSchema } from '../changes-schema.js';
 import { alignIpv4Cidr } from '../vpc-cidrs.js';
 import {
   customerGatewayIdSchema,
@@ -69,8 +70,9 @@ const networkCidrsSchema = z.object({
 });
 
 const tunnelBandwidthSchema = z.enum(TUNNEL_BANDWIDTHS);
-export const connectionOptionsSchema = networkCidrsSchema.extend({
-  tunnelBandwidth: tunnelBandwidthSchema.optional(),
+export const connectionOptionsSchema = changesSchema({
+  ...networkCidrsSchema.shape,
+  tunnelBandwidth: tunnelBandwidthSchema,
 });
 
 export const staticRoutesSchema = z.object({

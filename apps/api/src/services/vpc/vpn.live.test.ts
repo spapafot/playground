@@ -136,7 +136,7 @@ describeLive('VPN (live)', () => {
       previousCidrBlocks: ['192.168.20.0/24'],
     });
     expect(sameRoute.status).toBe(204);
-    const options = await live.send(`${connectionPath}/options`, 'PUT', {
+    const options = await live.send(`${connectionPath}/options`, 'PATCH', {
       localNetworkCidr: '192.168.0.0/16',
       remoteNetworkCidr: '10.0.0.0/8',
     });
@@ -146,7 +146,7 @@ describeLive('VPN (live)', () => {
       logGroupArn: `arn:aws:logs:us-east-1:000000000000:log-group:${live.name()}`,
       outputFormat: 'text',
     };
-    const tunnel = await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PUT', {
+    const tunnel = await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PATCH', {
       dpdTimeoutAction: 'restart',
       phase1DhGroupNumbers: [20],
       activityLog,
@@ -166,7 +166,9 @@ describeLive('VPN (live)', () => {
       activityLog,
       bgpLog: null,
     });
-    await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PUT', { activityLog: null });
+    await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PATCH', {
+      activityLog: null,
+    });
     expect((await readConnection()).tunnels[1]?.settings.activityLog).toBeNull();
 
     const file = await live.send<{ configuration: string }>(`${connectionPath}/configuration`);
@@ -216,9 +218,7 @@ describeLive('VPN (live)', () => {
     const connectionPath = `vpc/vpn-connections/${vpnConnectionId}`;
     live.onCleanup(() => live.send(`vpc/customer-gateways/${customerGatewayId}`, 'DELETE'));
     live.onCleanup(() => live.send(connectionPath, 'DELETE'));
-    const changed = await live.send(`${connectionPath}/options`, 'PUT', {
-      localNetworkCidr: '0.0.0.0/0',
-      remoteNetworkCidr: '0.0.0.0/0',
+    const changed = await live.send(`${connectionPath}/options`, 'PATCH', {
       tunnelBandwidth: 'large',
     });
 

@@ -66,7 +66,7 @@ export function createVpnConnectionsRoutes(context: VpcContext) {
         return request.body(null, HTTP_NO_CONTENT);
       },
     )
-    .put(
+    .patch(
       '/:connectionId/options',
       validate('param', connectionParam),
       validate('json', connectionOptionsSchema),
@@ -79,7 +79,7 @@ export function createVpnConnectionsRoutes(context: VpcContext) {
         return request.body(null, HTTP_NO_CONTENT);
       },
     )
-    .put(
+    .patch(
       '/:connectionId/tunnels/:outsideIpAddress',
       validate('param', tunnelParam),
       validate('json', tunnelSettingsSchema),

@@ -110,9 +110,9 @@ export interface CreateVpnConnectionInput extends VpnConnectionSettings {
   tags: Ec2Tag[];
 }
 
-export interface SaveConnectionOptionsInput extends VpnNetworkCidrs {
-  connectionId: string;
-  /** Only when it changed, and only for a transit gateway. */
+/** The options to change. The API keeps the ones that are left out. */
+export interface ConnectionOptionsInput extends Partial<VpnNetworkCidrs> {
+  /** Only for a transit gateway. */
   tunnelBandwidth?: TunnelBandwidth;
 }
 
@@ -140,20 +140,16 @@ export const vpnConnectionsApi = {
       .configuration,
   saveStaticRoutes: ({ connectionId, ...body }: SaveStaticRoutesInput) =>
     request<void>(`${pathOf(connectionId)}/static-routes`, { method: 'PUT', body }),
-  updateOptions: ({ connectionId, ...options }: SaveConnectionOptionsInput) =>
-    request<void>(`${pathOf(connectionId)}/options`, { method: 'PUT', body: options }),
+  updateOptions: (connectionId: string, options: ConnectionOptionsInput) =>
+    request<void>(`${pathOf(connectionId)}/options`, { method: 'PATCH', body: options }),
   renewTunnelCertificate: (input: { connectionId: string; outsideIpAddress: string }) =>
     request<void>(
       `${pathOf(input.connectionId)}/tunnels/${encodeURIComponent(input.outsideIpAddress)}/certificate`,
       { method: 'POST' },
     ),
-  updateTunnel: (input: {
-    connectionId: string;
-    outsideIpAddress: string;
-    settings: TunnelSettings;
-  }) =>
-    request<void>(
-      `${pathOf(input.connectionId)}/tunnels/${encodeURIComponent(input.outsideIpAddress)}`,
-      { method: 'PUT', body: input.settings },
-    ),
+  updateTunnel: (connectionId: string, outsideIpAddress: string, settings: TunnelSettings) =>
+    request<void>(`${pathOf(connectionId)}/tunnels/${encodeURIComponent(outsideIpAddress)}`, {
+      method: 'PATCH',
+      body: settings,
+    }),
 };

@@ -5,7 +5,12 @@ import { downloadTextFile } from '../../../utils/download-text-file';
 import { createResourceQueries } from '../resource-queries';
 import { useVpcMutation } from '../vpc-mutations';
 import { type VpcQueryArea, vpcQueryKeys } from '../vpc-query-keys';
-import { type VpnConnectionDetail, vpnConnectionsApi } from './vpn-connections-api';
+import {
+  type ConnectionOptionsInput,
+  type TunnelSettings,
+  type VpnConnectionDetail,
+  vpnConnectionsApi,
+} from './vpn-connections-api';
 
 const AREA = 'vpn-connections';
 const POLL_INTERVAL_MS = 1500;
@@ -48,12 +53,19 @@ export function useSaveStaticRoutes() {
   return useVpcMutation(vpnConnectionsApi.saveStaticRoutes, { vpc: [AREA] });
 }
 
-export function useUpdateVpnConnectionOptions() {
-  return useVpcMutation(vpnConnectionsApi.updateOptions, { vpc: [AREA] });
+export function useUpdateVpnConnectionOptions(connectionId: string) {
+  return useVpcMutation(
+    (options: ConnectionOptionsInput) => vpnConnectionsApi.updateOptions(connectionId, options),
+    { vpc: [AREA] },
+  );
 }
 
-export function useUpdateVpnTunnel() {
-  return useVpcMutation(vpnConnectionsApi.updateTunnel, { vpc: [AREA] });
+export function useUpdateVpnTunnel(connectionId: string, outsideIpAddress: string) {
+  return useVpcMutation(
+    (settings: TunnelSettings) =>
+      vpnConnectionsApi.updateTunnel(connectionId, outsideIpAddress, settings),
+    { vpc: [AREA] },
+  );
 }
 
 export function useRenewTunnelCertificate() {

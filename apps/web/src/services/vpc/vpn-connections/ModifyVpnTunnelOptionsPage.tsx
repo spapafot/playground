@@ -3,6 +3,7 @@ import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { orUnchanged } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { vpnConnectionPaths } from '../vpc-paths';
@@ -48,14 +49,10 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
   return (
     <EditResourceForm
       flashId={`vpc-vpn-tunnel-${connectionId}`}
-      update={useUpdateVpnTunnel()}
+      update={useUpdateVpnTunnel(connectionId, edited?.outsideIpAddress ?? '')}
       toInput={() =>
         edited && !hasTunnelErrors(errors)
-          ? {
-              connectionId,
-              outsideIpAddress: edited.outsideIpAddress,
-              settings: changedTunnelSettings(edited.saved, edited.draft),
-            }
+          ? orUnchanged(changedTunnelSettings(edited.saved, edited.draft))
           : null
       }
       successText={`Tunnel ${edited?.outsideIpAddress} of VPN connection ${connectionId} was updated.`}
