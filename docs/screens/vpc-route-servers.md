@@ -6,7 +6,7 @@ Left out: "Enable SNS notifications" (the emulator stores the setting but create
 
 ## Route servers
 
-- **List:** H1 "Route servers", columns Name, Route server ID, State, Amazon side ASN, VPC ID, Persist routes, Persist duration. "Filter by VPC" applies to the associated VPC. A deleted route server stays listed for a while.
+- **List:** H1 "Route servers", columns Name, Route server ID, State, Amazon side ASN, VPC ID, Persist routes, Persist duration. "Filter by VPC" applies to the associated VPC. A deleted route server stays listed until the emulator restarts.
 - **Actions:** "Modify route server", "Manage tags", "Delete route server". All are disabled for a deleted route server. Delete is also disabled while a VPC is associated: "Disassociate it from `<vpc id>` first."
 - **Create route server:**
   - "Route server settings": "Name - optional", "Amazon side ASN", "Persist routes" with "Enable" and "Disable" (default), and with Enable "Persist duration" from "1 minute" (default) to "5 minutes".
@@ -38,4 +38,4 @@ Left out: "Enable SNS notifications" (the emulator stores the setting but create
 - Disassociating keeps the endpoints and ends the propagations. Deleting the VPC ends the association. Deleting a route table ends its propagation.
 - A peer takes any IPv4 address, also one outside the VPC.
 - An endpoint with peers and a route server with an association cannot be deleted (`IncorrectState`). Deleting a route server deletes the endpoints and peers it still has.
-- Deleted route servers, endpoints and peers stay listed with the state `deleted`.
+- Deleted route servers, endpoints and peers stay listed with the state `deleted` until the emulator restarts.

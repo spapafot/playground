@@ -6,7 +6,7 @@ const GONE_STATES: ReadonlySet<string | null> = new Set([
   'delete-complete',
 ]);
 
-/** Whether a resource is deleted, which some lists still show for a while. */
+/** Whether a resource is deleted. The emulator lists some kinds until it restarts. */
 export function isGone({ state }: { state: string | null }): boolean {
   return GONE_STATES.has(state);
 }
@@ -30,5 +30,8 @@ export function getNotAvailableReason(resource: { state: string | null }): strin
 
 /** Why the actions of a deleted resource are disabled. */
 export function getGoneReason(resource: { state: string | null }): string | undefined {
-  return isGone(resource) ? 'It is deleted and leaves the list after a while.' : undefined;
+  if (!isGone(resource)) return undefined;
+  return resource.state === 'deleted'
+    ? 'It is deleted. The emulator lists it until it restarts.'
+    : 'It is being deleted.';
 }

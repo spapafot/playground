@@ -24,7 +24,7 @@ const PENDING_STATUS = 'pending-acceptance';
 const ACTIVE_STATUS = 'active';
 const NOT_PENDING_REASON = 'The request does not wait for an answer.';
 const NOT_ACTIVE_REASON = 'The peering connection is not active.';
-const CLOSED_REASON = 'The peering connection is closed. It leaves the list after a while.';
+const CLOSED_REASON = 'The peering connection is closed. The emulator lists it until it restarts.';
 
 interface PeeringDialogProps {
   connection: PeeringConnectionSummary;

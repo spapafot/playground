@@ -32,7 +32,7 @@ async function countPages<Page>(
   return total;
 }
 
-/** Some deleted resources stay listed for a while; the dashboard does not count them. */
+/** Some deleted resources stay listed; the dashboard does not count them. */
 function countLive(resources: ReadonlyArray<{ State?: string }> | undefined): number {
   return (resources ?? []).filter((resource) => !DELETED_STATES.has(resource.State)).length;
 }

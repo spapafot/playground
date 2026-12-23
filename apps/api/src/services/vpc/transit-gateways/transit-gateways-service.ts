@@ -101,7 +101,7 @@ function toOptionValues(options: Partial<Omit<TransitGatewayOptions, 'cidrBlocks
   };
 }
 
-/** Deleted transit gateways stay listed for a while. */
+/** Deleted transit gateways stay listed. */
 export async function listTransitGateways(client: EC2Client): Promise<TransitGatewaySummary[]> {
   const gateways = await collect(
     paginateDescribeTransitGateways({ client }, {}),

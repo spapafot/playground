@@ -85,7 +85,7 @@ export function useCreateNatGateway() {
   return useVpcMutation(natGatewaysApi.create, CHANGED_AREAS);
 }
 
-/** A deleted gateway stays listed as "Deleted" for a while, so its own queries stay valid. */
+/** A deleted gateway stays listed as "Deleted", so its own queries stay valid. */
 export function useDeleteNatGateway() {
   return useVpcMutation<void, string>(natGatewaysApi.delete, CHANGED_AREAS);
 }

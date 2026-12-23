@@ -41,7 +41,7 @@ const TERMINATED_STATE = 'terminated';
 const DELETED_STATE = 'deleted';
 const DETACHED_STATE = 'detached';
 const INSTANCE_CONNECT_DELETED_STATE = 'delete-complete';
-// These stay listed for a while and can neither carry traffic nor be deleted
+// These stay listed and can neither carry traffic nor be deleted
 const CLOSED_PEERING_CODES = new Set(['deleted', 'deleting', 'expired', 'failed', 'rejected']);
 const CLOSED_TRANSIT_ATTACHMENT_STATES = new Set(['deleted', 'failed', 'rejected']);
 // Interfaces that belong to a NAT gateway or an endpoint go with that resource. The SDK spells

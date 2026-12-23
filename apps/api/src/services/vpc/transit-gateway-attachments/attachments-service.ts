@@ -79,7 +79,7 @@ function toOptionValues(settings: Partial<Omit<VpcAttachmentSettings, 'subnetIds
   };
 }
 
-/** Deleted attachments stay listed for a while. */
+/** Deleted attachments stay listed. */
 export async function listTransitGatewayAttachments(
   client: EC2Client,
 ): Promise<TransitGatewayAttachmentSummary[]> {
