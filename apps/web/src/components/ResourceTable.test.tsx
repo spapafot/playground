@@ -48,6 +48,32 @@ describe('ResourceTable', () => {
     expect(screen.getByPlaceholderText('Find pipes')).toHaveAccessibleName('Find pipes');
   });
 
+  it('should start with the highest value of the first column when it is descending', () => {
+    // Act
+    render(
+      <ResourceTable
+        title="Pipes"
+        query={createQuery([
+          { name: 'audit', state: 'RUNNING' },
+          { name: 'orders', state: 'RUNNING' },
+        ])}
+        columnDefinitions={[
+          { id: 'name', header: 'Name', cell: (pipe) => pipe.name, sortingField: 'name' },
+        ]}
+        getKey={(pipe) => pipe.name}
+        getName={(pipe) => pipe.name}
+        getSearchTexts={(pipe) => [pipe.name]}
+        emptyTitle="No pipes"
+        emptyDescription="No pipes to display."
+        isDescending
+      />,
+    );
+
+    // Assert
+    const [, firstRow] = screen.getAllByRole('row');
+    expect(firstRow).toHaveTextContent('orders');
+  });
+
   it('should keep the acronyms of the title in the search box', () => {
     // Arrange
     const renderActions = vi.fn<(selected: Pipe | undefined) => null>(() => null);
