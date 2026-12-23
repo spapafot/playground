@@ -8,9 +8,12 @@ export interface EndpointPage {
   title: string;
   /** The details tab that shows the setting. */
   tab: string;
-  /** Why this endpoint does not have the setting. */
+  /** Why this endpoint does not have the setting, or cannot change it. */
   getMissingReason: (endpoint: EndpointSummary) => string | undefined;
 }
+
+const REJECTED_STATE = 'rejected';
+const REJECTED_REASON = 'The endpoint service rejected this endpoint.';
 
 export const MANAGE_ROUTE_TABLES: EndpointPage = {
   segment: 'manage-route-tables',
@@ -24,8 +27,11 @@ export const MANAGE_SUBNETS: EndpointPage = {
   segment: 'manage-subnets',
   title: 'Manage subnets',
   tab: 'subnets',
-  getMissingReason: ({ endpointType }) =>
-    endpointType === 'Interface' ? undefined : 'Only interface endpoints can change their subnets.',
+  getMissingReason: ({ endpointType, state }) => {
+    if (endpointType !== 'Interface') return 'Only interface endpoints can change their subnets.';
+    // The emulator would make the endpoint available again
+    return state?.toLowerCase() === REJECTED_STATE ? REJECTED_REASON : undefined;
+  },
 };
 
 export const MANAGE_SECURITY_GROUPS: EndpointPage = {

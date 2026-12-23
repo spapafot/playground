@@ -54,5 +54,7 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
 - A second gateway endpoint for the same service and route table answers `RouteAlreadyExists`.
 - `ModifyVpcEndpoint` answers 501 for a change to IPv6 or dualstack and ignores a change to IPv4, so the address type has no action. It accepts removing the last subnet, which Playground does not offer.
 - The DNS record type, private DNS only for the inbound Resolver endpoint, and resource and service network endpoints answer 501.
-- A deleted VPC endpoint is gone at once; a deleted Instance Connect endpoint stays listed as `delete-complete`.
+- A deleted VPC endpoint is gone at once; a deleted Instance Connect endpoint stays listed as `delete-complete` until the emulator restarts.
+- A change of the subnets makes a rejected endpoint available again, so "Manage subnets" is disabled for one: "The endpoint service rejected this endpoint."
+- A private DNS name stays unverified until someone starts a check. The pages load the state again for 15 seconds after that.
 - Instance Connect endpoints have no network interface in the lists, so their "Subnets" tab shows no addresses. While one exists, its subnet cannot be deleted.

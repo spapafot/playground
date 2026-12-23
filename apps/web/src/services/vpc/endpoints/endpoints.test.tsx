@@ -119,6 +119,25 @@ describe('Endpoints list', () => {
     expect(isDisabled(/^Modify private DNS name/)).toBe(true);
     expect(isDisabled(/^Modify client IP preservation/)).toBe(true);
   });
+
+  it('should not change the subnets of a rejected endpoint', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [ENDPOINTS_API]: { body: { endpoints: [createEndpoint({ state: 'rejected' })] } } });
+    renderApp('/vpc/endpoints');
+    await user.click(await screen.findByRole('radio', { name: `Select ${ENDPOINT_ID}` }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Assert
+    const action = screen.getByRole('menuitem', { name: /^Manage subnets/ });
+    expect(action).toHaveAttribute('aria-disabled', 'true');
+    await user.hover(action);
+    expect(
+      await screen.findByText('The endpoint service rejected this endpoint.'),
+    ).toBeInTheDocument();
+  });
 });
 
 describe('Endpoint details', () => {
