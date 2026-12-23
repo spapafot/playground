@@ -145,6 +145,8 @@ function RulesTable({
             Listener rules
           </Header>
         }
+        // The conditions, transforms and actions of a rule are long: together they fit when they wrap
+        wrapLines
         empty={<EmptyState title="No rules" description="This listener has no rules." />}
         columnDefinitions={[
           {

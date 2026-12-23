@@ -109,6 +109,7 @@ function ReprioritizeForm({
         <Table
           items={ordered}
           trackBy="ruleId"
+          wrapLines
           header={
             <Header variant="h2" counter={`(${ordered.length})`}>
               Listener rules
