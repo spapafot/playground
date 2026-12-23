@@ -1,6 +1,8 @@
 import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3';
 
-const MISSING_OBJECT_ERRORS = new Set(['NoSuchKey', 'NoSuchBucket', 'NotFound', 'NoSuchVersion']);
+const MISSING_OBJECT_ERRORS = new Set(['NoSuchKey', 'NoSuchBucket', 'NotFound']);
+/** S3 answers the second one for a text that cannot be a version ID. */
+const MISSING_VERSION_ERRORS = new Set(['NoSuchVersion', 'InvalidArgument']);
 /** The version of an object that was stored while its bucket kept no versions. */
 const NULL_VERSION = 'null';
 
@@ -18,6 +20,7 @@ export type S3TextResult =
       versionId?: string;
     }
   | { status: 'missing' }
+  | { status: 'missing-version' }
   | { status: 'too-large' };
 
 /** Reads a text object that a user named in a form, up to a size the API can hold in memory. */
@@ -43,9 +46,9 @@ export async function readS3Text(
       versionId: readVersion,
     };
   } catch (error) {
-    if (MISSING_OBJECT_ERRORS.has((error as { name?: string }).name ?? '')) {
-      return { status: 'missing' };
-    }
+    const { name = '' } = error as { name?: string };
+    if (MISSING_OBJECT_ERRORS.has(name)) return { status: 'missing' };
+    if (versionId && MISSING_VERSION_ERRORS.has(name)) return { status: 'missing-version' };
     throw error;
   }
 }

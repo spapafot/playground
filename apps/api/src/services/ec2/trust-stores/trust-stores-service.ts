@@ -19,19 +19,21 @@ import {
   paginateDescribeTrustStores,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { readS3Text, type S3ObjectLocation } from '../../shared/s3-text.js';
-import { checkTruststore } from '../../shared/truststore.js';
+import { checkTruststore, InvalidTruststoreError } from '../../shared/truststore.js';
 import type { Ec2Context } from '../ec2-context.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
 import {
+  assertNameIsFree,
   getElbv2Tags,
   LoadBalancingRequestError,
   setElbv2Tags,
   toElbv2Tags,
 } from '../load-balancers/load-balancing-helpers.js';
-import { checkRevocationList, MAX_REVOCATION_LIST_BYTES } from './revocation-list.js';
+import { checkRevocationList, MAX_REVOCATION_LIST_BYTES, pemFileError } from './revocation-list.js';
 
 /** What the CA bundle is called in the messages of the shared truststore check. */
 const CA_BUNDLE_LABEL = 'CA bundle';
+const TRUST_STORE_NAME = { label: 'trust store', errorName: 'DuplicateTrustStoreName' } as const;
 const MAX_CA_BUNDLE_BYTES = 1024 * 1024;
 const S3_URI_PATTERN = /^s3:\/\/([^/]+)\/(.+)$/;
 
@@ -158,7 +160,10 @@ export function createTrustStoresService(clients: Pick<Ec2Context, 'elbv2' | 's3
       input.s3Uri,
       input.objectVersion,
       CA_BUNDLE_LABEL,
-    );
+    ).catch((error: unknown) => {
+      if (!(error instanceof InvalidTruststoreError)) throw error;
+      throw pemFileError('', error.isAboutVersion ? 'objectVersion' : 's3Uri', error.message);
+    });
     return {
       CaCertificatesBundleS3Bucket: bucket,
       CaCertificatesBundleS3Key: key,
@@ -166,10 +171,17 @@ export function createTrustStoresService(clients: Pick<Ec2Context, 'elbv2' | 's3
     };
   }
 
-  async function checkedRevocationContent(input: PemObjectInput): Promise<RevocationContent> {
+  async function checkedRevocationContent(
+    input: PemObjectInput,
+    path = '',
+  ): Promise<RevocationContent> {
     const { bucket, key } = parseS3Uri(input.s3Uri);
     const versionId = input.objectVersion || undefined;
-    const checkedVersion = await checkRevocationList(clients.s3(), { bucket, key, versionId });
+    const checkedVersion = await checkRevocationList(
+      clients.s3(),
+      { bucket, key, versionId },
+      path,
+    );
     return {
       S3Bucket: bucket,
       S3Key: key,
@@ -190,10 +202,11 @@ export function createTrustStoresService(clients: Pick<Ec2Context, 'elbv2' | 's3
   }
 
   async function createTrustStore(input: CreateTrustStoreInput): Promise<TrustStoreSummary> {
+    await assertNameIsFree(TRUST_STORE_NAME, input.name, findTrustStore);
     const bundle = await checkedBundleFields(input);
     const revocations: RevocationContent[] = [];
-    for (const revocation of input.revocations) {
-      revocations.push(await checkedRevocationContent(revocation));
+    for (const [index, revocation] of input.revocations.entries()) {
+      revocations.push(await checkedRevocationContent(revocation, `revocations.${index}.`));
     }
     const response = await getClient().send(
       new CreateTrustStoreCommand({
@@ -232,9 +245,9 @@ export function createTrustStoresService(clients: Pick<Ec2Context, 'elbv2' | 's3
     if (object.status === 'ok') return object.text;
     throw new LoadBalancingRequestError(
       'DownloadUnavailable',
-      object.status === 'missing'
-        ? `The S3 object of the ${label} was deleted, and the emulator keeps no copy of it.`
-        : `The S3 object of the ${label} is too large to download.`,
+      object.status === 'too-large'
+        ? `The S3 object of the ${label} is too large to download.`
+        : `The S3 object of the ${label} was deleted, and the emulator keeps no copy of it.`,
     );
   }
 

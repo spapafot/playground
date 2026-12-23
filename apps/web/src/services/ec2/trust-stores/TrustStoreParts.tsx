@@ -7,7 +7,8 @@ import { MISSING_VALUE } from '../ec2-format';
 import { useDeleteLoadBalancingResource } from '../load-balancers/load-balancers-queries';
 import {
   EMPTY_PEM_OBJECT,
-  invalidFileMessage,
+  isFileRefused,
+  pemObjectErrors,
   PemObjectFields,
   toPemObjectInput,
   validateS3Uri,
@@ -51,18 +52,17 @@ function PemObjectModal<Result>({
   const [file, setFile] = useState(EMPTY_PEM_OBJECT);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const mutation = useTrustStoreMutation(save);
-  const s3UriError = validateS3Uri(file.s3Uri);
 
   function submit(): void {
     setHasSubmitted(true);
-    if (s3UriError) return;
+    if (validateS3Uri(file.s3Uri)) return;
     mutation.mutate(toPemObjectInput(file), {
       onSuccess: (result) => {
         notify({ type: 'success', content: successMessage(result) });
         onDismiss();
       },
       onError: (error) => {
-        if (!invalidFileMessage(error)) reportError(error, failure);
+        if (!isFileRefused(error)) reportError(error, failure);
       },
     });
   }
@@ -77,12 +77,12 @@ function PemObjectModal<Result>({
     >
       <PemObjectFields
         value={file}
-        onChange={(next) => {
-          setFile(next);
-          // The message is about the file that was named before
-          mutation.reset();
-        }}
-        s3UriError={hasSubmitted ? (s3UriError ?? invalidFileMessage(mutation.error)) : undefined}
+        onChange={setFile}
+        errors={
+          hasSubmitted
+            ? pemObjectErrors(file, { error: mutation.error, sent: mutation.variables })
+            : {}
+        }
       />
     </FormModal>
   );

@@ -80,6 +80,21 @@ export function isRevocationList(text: string): boolean {
   return parts?.join() === [SEQUENCE, SEQUENCE, BIT_STRING].join() && isWellFormed(der);
 }
 
+/** The fields of the form that name a PEM file. */
+type PemFileField = 's3Uri' | 'objectVersion';
+
+/**
+ * What is wrong with a file, as a validation error of the field that names it. The path leads to
+ * the file when the request names several.
+ */
+export function pemFileError(
+  path: string,
+  field: PemFileField,
+  message: string,
+): LoadBalancingRequestError {
+  return new LoadBalancingRequestError('VALIDATION_ERROR', `${path}${field}: ${message}`);
+}
+
 /**
  * Reads the list from S3 and checks it. Answers the version that was checked, when the bucket
  * keeps versions.
@@ -87,25 +102,22 @@ export function isRevocationList(text: string): boolean {
 export async function checkRevocationList(
   s3: S3Client,
   location: S3ObjectLocation,
+  path = '',
 ): Promise<string | undefined> {
-  const uri = `s3://${location.bucket}/${location.key}`;
+  const list = `The certificate revocation list s3://${location.bucket}/${location.key}`;
   const object = await readS3Text(s3, location, MAX_REVOCATION_LIST_BYTES);
-  if (object.status === 'missing') {
-    throw new LoadBalancingRequestError(
-      'InvalidRevocationList',
-      `The certificate revocation list ${uri} does not exist.`,
-    );
+  if (object.status === 'missing') throw pemFileError(path, 's3Uri', `${list} does not exist.`);
+  if (object.status === 'missing-version') {
+    throw pemFileError(path, 'objectVersion', `${list} has no version ${location.versionId}.`);
   }
   if (object.status === 'too-large') {
-    throw new LoadBalancingRequestError(
-      'InvalidRevocationList',
-      'A certificate revocation list can be up to 10 MB.',
-    );
+    throw pemFileError(path, 's3Uri', 'A certificate revocation list can be up to 10 MB.');
   }
   if (!isRevocationList(object.text)) {
-    throw new LoadBalancingRequestError(
-      'InvalidRevocationList',
-      `${uri} is not one PEM-encoded certificate revocation list, from -----BEGIN X509 CRL----- to -----END X509 CRL-----, with nothing else.`,
+    throw pemFileError(
+      path,
+      's3Uri',
+      `${list} must hold one PEM-encoded list, from -----BEGIN X509 CRL----- to -----END X509 CRL-----, and nothing else.`,
     );
   }
   return object.versionId;

@@ -102,6 +102,27 @@ describeLive('EC2 trust stores against the emulator', () => {
     expect(response.status).toBe(400);
   });
 
+  it('should refuse a name in use and a version that the object does not have', async () => {
+    // Arrange
+    const s3Uri = `s3://${bucket}/${BUNDLE_KEY}`;
+
+    // Act
+    const taken = await send('', 'POST', { name: trustStoreName, s3Uri });
+    const version = await send('', 'POST', {
+      name: uniqueName('lc-ts'),
+      s3Uri,
+      objectVersion: 'abc',
+    });
+
+    // Assert
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ error: { code: 'DuplicateTrustStoreName' } });
+    expect(version.status).toBe(400);
+    expect(await version.json()).toMatchObject({
+      error: { message: `objectVersion: The CA bundle ${s3Uri} has no version abc.` },
+    });
+  });
+
   it('should update the CA bundle and list no associations', async () => {
     const updated = await send(`/${trustStoreName}/ca-bundle`, 'PUT', {
       s3Uri: `s3://${bucket}/${BUNDLE_KEY}`,

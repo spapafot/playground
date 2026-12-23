@@ -167,6 +167,65 @@ describe('CreateTrustStorePage', () => {
     expect(message).not.toBeInTheDocument();
   });
 
+  it('should show what is wrong with a revocation list at that list until it changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The certificate revocation list s3://lc-ca/crl.pem has no version v2.';
+    mockApi({
+      [`POST ${loadBalancingUrls.trustStores}`]: {
+        status: 400,
+        body: errorBody('VALIDATION_ERROR', `revocations.1.objectVersion: ${message}`),
+      },
+    });
+    renderApp(ec2Paths.createTrustStore);
+    await user.type(await screen.findByPlaceholderText('Enter trust store name'), 'clients');
+    await user.type(screen.getByRole('textbox', { name: 'S3 URI' }), 's3://lc-ca/ca.pem');
+    const addCrl = screen.getByRole('button', { name: 'Add new CRL' });
+    await user.click(addCrl);
+    await user.click(addCrl);
+    for (const number of [1, 2]) {
+      const uri = screen.getByRole('textbox', { name: `S3 URI of CRL ${number}` });
+      await user.type(uri, 's3://lc-ca/crl.pem');
+    }
+    const version = screen.getByRole('textbox', { name: 'Object version of CRL 2' });
+    await user.type(version, 'v2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create trust store' }));
+
+    // Assert
+    expect(await screen.findByText(message)).toBeVisible();
+    await waitFor(() => expect(version).toHaveFocus());
+    expect(version).toHaveAccessibleDescription(expect.stringContaining(message));
+    expect(screen.queryByText('Failed to create trust store')).not.toBeInTheDocument();
+    await user.type(version, '3');
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it('should say at the name field that the name is taken', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = "A trust store named 'clients' already exists. Enter another name.";
+    mockApi({
+      [`POST ${loadBalancingUrls.trustStores}`]: {
+        status: 409,
+        body: errorBody('DuplicateTrustStoreName', message),
+      },
+    });
+    renderApp(ec2Paths.createTrustStore);
+    const name = await screen.findByPlaceholderText('Enter trust store name');
+    await user.type(name, 'clients');
+    await user.type(screen.getByRole('textbox', { name: 'S3 URI' }), 's3://lc-ca/ca.pem');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create trust store' }));
+
+    // Assert
+    expect(await screen.findByText(message)).toBeVisible();
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(screen.queryByText('Failed to create trust store')).not.toBeInTheDocument();
+  });
+
   it('should fill the bucket that was chosen in the S3 browser', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -255,7 +314,7 @@ describe('TrustStoreDetailPage', () => {
     mockDetailApi({
       [`PUT ${loadBalancingUrls.trustStore('clients', '/ca-bundle')}`]: {
         status: 400,
-        body: errorBody('InvalidTruststore', message),
+        body: errorBody('VALIDATION_ERROR', `s3Uri: ${message}`),
       },
     });
     renderApp(ec2Paths.trustStore('clients'));

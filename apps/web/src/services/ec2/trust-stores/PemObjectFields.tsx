@@ -7,13 +7,14 @@ import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { ApiError } from '../../../api/client';
+import { fieldErrorOf } from '../../../api/field-error';
 import { S3LocationField } from '../../../components/S3LocationField';
 import { s3Paths } from '../../s3/s3-paths';
 import type { PemObjectInput } from './trust-stores-api';
 
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\/.+$/;
-/** The API reads and checks the file before the emulator does, and answers one of these codes. */
-const INVALID_FILE_CODES = new Set(['InvalidTruststore', 'InvalidRevocationList']);
+/** The API reads and checks every file, and names the field of the file it refuses. */
+const REFUSED_FILE_ISSUE = /(?:^|[ .])(?:s3Uri|objectVersion): /;
 /** The Elastic Load Balancing quota per trust store. */
 const MAX_REVOCATION_LISTS = 30;
 
@@ -35,17 +36,38 @@ export function toPemObjectInput({ s3Uri, objectVersion }: PemObjectDraft): PemO
   return { s3Uri: s3Uri.trim(), objectVersion: objectVersion.trim() || undefined };
 }
 
-/** The message of an error that is about the file itself, for the S3 URI field. */
-export function invalidFileMessage(error: ApiError | null): string | undefined {
-  return error instanceof ApiError && INVALID_FILE_CODES.has(error.code)
-    ? error.message
-    : undefined;
+export type PemObjectErrors = Partial<Record<keyof PemObjectDraft, string>>;
+
+export function isFileRefused(error: ApiError | null): boolean {
+  return error instanceof ApiError && REFUSED_FILE_ISSUE.test(error.message);
+}
+
+/**
+ * What is wrong with the fields of a file, or with the file itself once the API has read it: the
+ * latter as long as the fields still name the file that was sent. The path leads to the file when
+ * the request names several.
+ */
+export function pemObjectErrors(
+  draft: PemObjectDraft,
+  answer?: { error: ApiError | null; sent: PemObjectInput | undefined; path?: string },
+): PemObjectErrors {
+  const s3Uri = validateS3Uri(draft.s3Uri);
+  if (s3Uri) return { s3Uri };
+  const input = toPemObjectInput(draft);
+  const isSent =
+    answer?.sent?.s3Uri === input.s3Uri && answer.sent.objectVersion === input.objectVersion;
+  if (!answer || !isSent || !isFileRefused(answer.error)) return {};
+  const { error, path = '' } = answer;
+  return {
+    s3Uri: fieldErrorOf(error, `${path}s3Uri`),
+    objectVersion: fieldErrorOf(error, `${path}objectVersion`),
+  };
 }
 
 interface PemObjectFieldsProps {
   value: PemObjectDraft;
   onChange: (value: PemObjectDraft) => void;
-  s3UriError?: string;
+  errors: PemObjectErrors;
   /** Sets the fields of one file apart from those of the others in the same form. */
   labelSuffix?: string;
 }
@@ -54,7 +76,7 @@ interface PemObjectFieldsProps {
 export function PemObjectFields({
   value,
   onChange,
-  s3UriError,
+  errors,
   labelSuffix = '',
 }: PemObjectFieldsProps) {
   return (
@@ -62,7 +84,7 @@ export function PemObjectFields({
       <FormField
         label="S3 URI"
         constraintText="Format: s3://bucket/prefix/object"
-        errorText={s3UriError}
+        errorText={errors.s3Uri}
         stretch
       >
         <S3LocationField
@@ -80,6 +102,7 @@ export function PemObjectFields({
           </>
         }
         description="Leave empty to use the latest version of the object."
+        errorText={errors.objectVersion}
       >
         <Input
           ariaLabel={`Object version${labelSuffix}`}
@@ -103,11 +126,12 @@ export function CreateS3BucketLink() {
 interface RevocationsSectionProps {
   revocations: PemObjectDraft[];
   onChange: (revocations: PemObjectDraft[]) => void;
-  showErrors: boolean;
+  /** One entry per list. */
+  errors: PemObjectErrors[];
 }
 
 /** "Revocations - optional" of the create page: one or more certificate revocation lists. */
-export function RevocationsSection({ revocations, onChange, showErrors }: RevocationsSectionProps) {
+export function RevocationsSection({ revocations, onChange, errors }: RevocationsSectionProps) {
   return (
     <Container
       header={
@@ -137,7 +161,7 @@ export function RevocationsSection({ revocations, onChange, showErrors }: Revoca
                       revocations.map((item, position) => (position === index ? next : item)),
                     )
                   }
-                  s3UriError={showErrors ? validateS3Uri(revocation.s3Uri) : undefined}
+                  errors={errors[index] ?? {}}
                   labelSuffix={labelSuffix}
                 />
                 <Button

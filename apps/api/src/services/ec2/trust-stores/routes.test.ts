@@ -17,6 +17,7 @@ import {
   type GetObjectCommandOutput,
   NoSuchKey,
   S3Client,
+  S3ServiceException,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -57,6 +58,7 @@ beforeEach(() => {
     .on(GetObjectCommand)
     .rejects(new NoSuchKey({ message: 'The specified key does not exist.', $metadata: {} }));
   storeObject('ca/bundle.pem', CA.certificate);
+  elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [] });
 });
 
 describe('trust store routes', () => {
@@ -172,17 +174,24 @@ describe('trust store routes', () => {
     // Arrange
     elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [trustStore] });
     storeObject('broken.pem', text);
+    elbv2Mock
+      .on(DescribeTrustStoresCommand, { Names: ['new-clients'] })
+      .resolves({ TrustStores: [] });
     const s3Uri = 's3://lc-bundles/broken.pem';
 
     // Act
-    const created = await callRoutes(routes, '/', 'POST', { name: 'clients', s3Uri });
+    const created = await callRoutes(routes, '/', 'POST', { name: 'new-clients', s3Uri });
     const updated = await callRoutes(routes, '/clients/ca-bundle', 'PUT', { s3Uri });
 
     // Assert
     expect([created.status, updated.status]).toEqual([400, 400]);
     expect(created.body).toMatchObject({
-      error: { code: 'InvalidTruststore', message: expect.stringContaining(message) as string },
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: expect.stringMatching(new RegExp(`^s3Uri: .*${message}`)) as string,
+      },
     });
+    expect(updated.body).toEqual(created.body);
     expect(elbv2Mock.commandCalls(CreateTrustStoreCommand)).toHaveLength(0);
     expect(elbv2Mock.commandCalls(ModifyTrustStoreCommand)).toHaveLength(0);
   });
@@ -197,8 +206,82 @@ describe('trust store routes', () => {
     // Assert
     expect(response).toMatchObject({
       status: 400,
-      body: { error: { message: 'The CA bundle s3://lc-bundles/missing.pem does not exist.' } },
+      body: {
+        error: { message: 's3Uri: The CA bundle s3://lc-bundles/missing.pem does not exist.' },
+      },
     });
+  });
+
+  it('should name the version that the S3 object does not have', async () => {
+    // Arrange
+    s3Mock.on(GetObjectCommand, { VersionId: 'abc' }).rejects(
+      new S3ServiceException({
+        name: 'InvalidArgument',
+        message: 'Invalid version id specified',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+    const bundle = { s3Uri: 's3://lc-bundles/ca/bundle.pem' };
+    const list = { s3Uri: 's3://lc-bundles/crl.pem', objectVersion: 'abc' };
+
+    // Act
+    const ofBundle = await callRoutes(routes, '/', 'POST', {
+      name: 'clients',
+      ...bundle,
+      objectVersion: 'abc',
+    });
+    const ofList = await callRoutes(routes, '/', 'POST', {
+      name: 'clients',
+      ...bundle,
+      revocations: [list],
+    });
+
+    // Assert
+    expect([ofBundle, ofList]).toMatchObject([
+      {
+        status: 400,
+        body: {
+          error: {
+            message:
+              'objectVersion: The CA bundle s3://lc-bundles/ca/bundle.pem has no version abc.',
+          },
+        },
+      },
+      {
+        status: 400,
+        body: {
+          error: {
+            message:
+              'revocations.0.objectVersion: The certificate revocation list s3://lc-bundles/crl.pem has no version abc.',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('should refuse a name that another trust store has, and leave that one alone', async () => {
+    // Arrange
+    elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [trustStore] });
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      name: 'clients',
+      s3Uri: 's3://lc-bundles/ca/bundle.pem',
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'DuplicateTrustStoreName',
+          message: "A trust store named 'clients' already exists. Enter another name.",
+        },
+      },
+    });
+    expect(elbv2Mock.commandCalls(CreateTrustStoreCommand)).toHaveLength(0);
+    expect(elbv2Mock.commandCalls(DeleteTrustStoreCommand)).toHaveLength(0);
   });
 
   it('should download the CA bundle from the S3 object behind the link of the emulator', async () => {
@@ -227,7 +310,6 @@ describe('trust store routes', () => {
 
 describe('trust store revocation routes', () => {
   beforeEach(() => {
-    elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [trustStore] });
     elbv2Mock.on(CreateTrustStoreCommand).resolves({ TrustStores: [trustStore] });
     elbv2Mock.on(DeleteTrustStoreCommand).resolves({});
     elbv2Mock.on(AddTrustStoreRevocationsCommand).resolves({
@@ -278,7 +360,14 @@ describe('trust store revocation routes', () => {
     // Assert
     expect(response).toMatchObject({
       status: 400,
-      body: { error: { code: 'InvalidRevocationList' } },
+      body: {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: expect.stringMatching(
+            /^revocations\.1\.s3Uri: The certificate revocation list s3:\/\/lc-bundles\/second\.pem must hold/,
+          ) as string,
+        },
+      },
     });
     expect(elbv2Mock.commandCalls(CreateTrustStoreCommand)).toHaveLength(0);
     expect(elbv2Mock.commandCalls(AddTrustStoreRevocationsCommand)).toHaveLength(0);
@@ -307,6 +396,7 @@ describe('trust store revocation routes', () => {
 
   it('should list, add, download and remove a revocation list', async () => {
     // Arrange
+    elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [trustStore] });
     elbv2Mock.on(DescribeTrustStoreRevocationsCommand).resolves({
       TrustStoreRevocations: [
         { RevocationId: 1, RevocationType: 'CRL', NumberOfRevokedEntries: 1 },
@@ -341,6 +431,7 @@ describe('trust store revocation routes', () => {
 
   it('should say that the object of a revocation list was deleted', async () => {
     // Arrange
+    elbv2Mock.on(DescribeTrustStoresCommand).resolves({ TrustStores: [trustStore] });
     elbv2Mock
       .on(GetTrustStoreRevocationContentCommand)
       .resolves({ Location: 'https://127.0.0.1:9297/lc-bundles/gone.pem' });

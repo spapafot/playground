@@ -18,6 +18,13 @@ const DEFAULT_LABEL = 'truststore';
 export class InvalidTruststoreError extends Error {
   override readonly name = 'InvalidTruststore';
   readonly $metadata = { httpStatusCode: 400 };
+  /** Whether the object is there, but not in the version that the form names. */
+  readonly isAboutVersion: boolean;
+
+  constructor(message: string, { isAboutVersion = false } = {}) {
+    super(message);
+    this.isAboutVersion = isAboutVersion;
+  }
 }
 
 /**
@@ -82,6 +89,12 @@ export async function checkTruststore(
   }
   if (object.status === 'missing') {
     throw new InvalidTruststoreError(`The ${label} ${truststoreUri} does not exist.`);
+  }
+  if (object.status === 'missing-version') {
+    throw new InvalidTruststoreError(
+      `The ${label} ${truststoreUri} has no version ${truststoreVersion}.`,
+      { isAboutVersion: true },
+    );
   }
   parseTruststore(object.text, label);
   return object.versionId;
