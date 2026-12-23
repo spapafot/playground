@@ -10,12 +10,13 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { VpcSelect } from '../components/VpcSelect';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { ElbNameField, isNameTaken, takenNameError } from '../load-balancers/ElbNameField';
@@ -577,6 +578,7 @@ export function CreateTargetGroupPage() {
   const reportError = useReportError();
   const [settings, setSettings] = useState<Settings>(INITIAL_SETTINGS);
   const [targetsDraft, setTargetsDraft] = useState<TargetsDraft>(NO_TARGETS);
+  const wizard = useRef<HTMLDivElement>(null);
   const [activeStepIndex, setActiveStepIndex] = useState(STEP_SETTINGS);
   const [showErrors, setShowErrors] = useState(false);
   const create = useLoadBalancingMutation((input: CreateTargetGroupInput) =>
@@ -632,52 +634,60 @@ export function CreateTargetGroupPage() {
           navigate(ec2Paths.targetGroup(settings.name));
         },
         onError: (error) => {
-          if (isNameTaken(error)) setActiveStepIndex(STEP_SETTINGS);
-          else reportError(error, 'Failed to create target group');
+          if (!isNameTaken(error)) {
+            reportError(error, 'Failed to create target group');
+            return;
+          }
+          setActiveStepIndex(STEP_SETTINGS);
+          if (wizard.current) focusInvalidField(wizard.current);
         },
       },
     );
   }
 
   return (
-    <Wizard
-      i18nStrings={I18N_STRINGS}
-      activeStepIndex={activeStepIndex}
-      isLoadingNextStep={create.isPending}
-      onNavigate={({ detail }) => navigateTo(detail)}
-      onCancel={() => navigate(ec2Paths.targetGroups)}
-      onSubmit={submit}
-      steps={[
-        {
-          title: 'Create target group',
-          description:
-            'A target group can be made up of one or more targets. Your load balancer routes requests to the targets in a target group and performs health checks on the targets.',
-          content: (
-            <SettingsStep
-              settings={settings}
-              onChange={changeSettings}
-              showErrors={showErrors}
-              takenError={takenNameError(create, settings.name)}
-            />
-          ),
-        },
-        {
-          title: 'Register targets',
-          isOptional: true,
-          content: (
-            <RegisterTargetsStep
-              settings={settings}
-              draft={targetsDraft}
-              onChange={setTargetsDraft}
-              showErrors={showErrors}
-            />
-          ),
-        },
-        {
-          title: 'Review and create',
-          content: <ReviewStep settings={settings} pending={targets} onEdit={setActiveStepIndex} />,
-        },
-      ]}
-    />
+    <div ref={wizard}>
+      <Wizard
+        i18nStrings={I18N_STRINGS}
+        activeStepIndex={activeStepIndex}
+        isLoadingNextStep={create.isPending}
+        onNavigate={({ detail }) => navigateTo(detail)}
+        onCancel={() => navigate(ec2Paths.targetGroups)}
+        onSubmit={submit}
+        steps={[
+          {
+            title: 'Create target group',
+            description:
+              'A target group can be made up of one or more targets. Your load balancer routes requests to the targets in a target group and performs health checks on the targets.',
+            content: (
+              <SettingsStep
+                settings={settings}
+                onChange={changeSettings}
+                showErrors={showErrors}
+                takenError={takenNameError(create, settings.name)}
+              />
+            ),
+          },
+          {
+            title: 'Register targets',
+            isOptional: true,
+            content: (
+              <RegisterTargetsStep
+                settings={settings}
+                draft={targetsDraft}
+                onChange={setTargetsDraft}
+                showErrors={showErrors}
+              />
+            ),
+          },
+          {
+            title: 'Review and create',
+            content: (
+              <ReviewStep settings={settings} pending={targets} onEdit={setActiveStepIndex} />
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }

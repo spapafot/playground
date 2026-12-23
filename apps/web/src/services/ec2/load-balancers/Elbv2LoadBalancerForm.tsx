@@ -11,9 +11,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
-import { focusInvalidField } from '../components/focus-invalid-field';
 import { plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
@@ -330,8 +330,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
           navigate(ec2Paths.loadBalancer(name));
         },
         onError: (error) => {
-          if (isNameTaken(error)) return;
-          if (isCertificateRefused(error)) focusInvalidField(form);
+          if (isNameTaken(error) || isCertificateRefused(error)) focusInvalidField(form);
           else reportError(error, 'Failed to create load balancer');
         },
       },

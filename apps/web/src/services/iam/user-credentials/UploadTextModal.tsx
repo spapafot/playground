@@ -1,9 +1,10 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { fieldErrorOf } from '../../../api/field-error';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 
@@ -44,6 +45,7 @@ export function UploadTextModal<Created>({
 }: UploadTextModalProps<Created>) {
   const { notify } = useNotifications();
   const reportError = useReportError();
+  const field = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [rejection, setRejection] = useState<{ text: string; message: string } | null>(null);
@@ -62,6 +64,7 @@ export function UploadTextModal<Created>({
       onError: (error) => {
         if (error.status === HTTP_BAD_REQUEST) {
           setRejection({ text, message: fieldErrorOf(error, 'body') ?? error.message });
+          if (field.current) focusInvalidField(field.current);
           return;
         }
         reportError(error, failureMessage);
@@ -77,14 +80,16 @@ export function UploadTextModal<Created>({
       onConfirm={submit}
       onDismiss={onDismiss}
     >
-      <FormField label={label} description={description} errorText={errorText}>
-        <Textarea
-          value={text}
-          rows={TEXTAREA_ROWS}
-          ariaLabel={label}
-          onChange={({ detail }) => setText(detail.value)}
-        />
-      </FormField>
+      <div ref={field}>
+        <FormField label={label} description={description} errorText={errorText}>
+          <Textarea
+            value={text}
+            rows={TEXTAREA_ROWS}
+            ariaLabel={label}
+            onChange={({ detail }) => setText(detail.value)}
+          />
+        </FormField>
+      </div>
     </ConfirmModal>
   );
 }

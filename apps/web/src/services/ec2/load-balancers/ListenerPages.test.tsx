@@ -34,6 +34,13 @@ const PEM = (label: string) => `-----BEGIN ${label}-----\nMIIB\n-----END ${label
 
 type User = ReturnType<typeof userEvent.setup>;
 
+const PORT_TAKEN_MESSAGE =
+  'The load balancer already has a listener on port 8080. Enter another port.';
+const PORT_TAKEN = {
+  status: 409,
+  body: errorBody('DuplicateListenerException', PORT_TAKEN_MESSAGE),
+};
+
 function mockListenerApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     ...networkLookups,
@@ -215,6 +222,34 @@ describe('Add listener', () => {
     expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
+  it('should say at the port field that a listener has got the port meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let listeners = [createListener()];
+    mockListenerApi({
+      [LISTENERS_URL]: () => ({ body: { listeners } }),
+      [`POST ${LISTENERS_URL}`]: () => {
+        listeners = [...listeners, createListener({ listenerId: 'other', port: 8080 })];
+        return PORT_TAKEN;
+      },
+    });
+    renderApp(listenerPaths.addListener('web'));
+    const port = await screen.findByLabelText('Port');
+    changeTo(port, '8080');
+    await chooseTargetGroup(user, 'web-tg');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add listener' }));
+
+    // Assert
+    await waitFor(() => expect(port).toHaveFocus());
+    expect(port).toHaveAccessibleDescription(expect.stringContaining(PORT_TAKEN_MESSAGE));
+    expect(screen.queryByText('Failed to add the listener')).not.toBeInTheDocument();
+    expect(screen.queryByText('Successfully added the listener.')).not.toBeInTheDocument();
+    changeTo(port, '8081');
+    expect(port).toBeValid();
+  });
+
   it('should show the not-found state for a missing load balancer', async () => {
     // Arrange
     mockApi({});
@@ -274,6 +309,22 @@ describe('Edit listener', () => {
     // Assert
     expect(await screen.findByText('Successfully saved listener HTTPS:444.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', LISTENER_URL)).toEqual([{ port: 444 }]);
+  });
+
+  it('should say at the port field that another listener has got the port meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockListenerApi({ [`PATCH ${LISTENER_URL}`]: PORT_TAKEN });
+    renderApp(listenerPaths.editListener('web', LISTENER_ID));
+    const port = await screen.findByLabelText('Port');
+    changeTo(port, '8080');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await waitFor(() => expect(port).toHaveFocus());
+    expect(port).toHaveAccessibleDescription(expect.stringContaining(PORT_TAKEN_MESSAGE));
   });
 
   it('should not offer to edit a listener that signs users in', async () => {
@@ -605,7 +656,64 @@ describe('Listener certificates', () => {
   });
 });
 
+describe('A certificate that the listener has got meanwhile', () => {
+  it('should be refused at the certificate field and show in the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The listener already has this certificate.';
+    const url = `${LISTENER_URL}/certificates`;
+    let certificates = [{ certificateArn: `${CERTIFICATE_ARN}-default`, isDefault: true }];
+    mockListenerApi({
+      [LISTENERS_URL]: { body: { listeners: [HTTPS_LISTENER] } },
+      [url]: () => ({ body: { certificates } }),
+      [`POST ${url}`]: () => {
+        certificates = [...certificates, { certificateArn: CERTIFICATE_ARN, isDefault: false }];
+        return { status: 409, body: errorBody('DuplicateListenerCertificate', message) };
+      },
+    });
+    renderApp(ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }));
+    await user.click(await screen.findByRole('button', { name: 'Add certificate' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add certificate' }));
+    const field = await dialog.findByRole('button', { name: /Certificate \(from ACM\)/ });
+    await user.click(field);
+    await user.click(await screen.findByRole('option', { name: /app\.example\.com/ }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Add certificate' }));
+
+    // Assert
+    expect(await dialog.findByText(message)).toBeVisible();
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.queryByText('Failed to add the certificate')).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('checkbox', { name: `Select certificate ${CERTIFICATE_ARN}` }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('Classic listener', () => {
+  it('should say at the port field that a listener has got the port meanwhile', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockListenerApi({
+      [loadBalancingUrls.classic('old')]: { body: { loadBalancer: createClassicLoadBalancer() } },
+      [`POST ${loadBalancingUrls.classic('old', '/listeners')}`]: PORT_TAKEN,
+    });
+    renderApp(ec2Paths.loadBalancer('old', { classic: true }));
+    await user.click(await screen.findByRole('button', { name: 'Add listener' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add listener' }));
+    const port = dialog.getByLabelText('Listener port');
+    changeTo(port, '8080');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Add' }));
+
+    // Assert
+    await waitFor(() => expect(port).toHaveFocus());
+    expect(port).toHaveAccessibleDescription(expect.stringContaining(PORT_TAKEN_MESSAGE));
+    expect(screen.queryByText('Failed to add the listener')).not.toBeInTheDocument();
+  });
+
   it('should add an HTTPS listener and keep the instance protocol on the same layer', async () => {
     // Arrange
     const user = userEvent.setup();

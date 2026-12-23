@@ -253,14 +253,17 @@ export function useLoadBalancingMutation<Variables, Result = unknown>(
   areas: readonly Ec2QueryArea[] = LOAD_BALANCING_AREAS,
 ): UseMutationResult<Result, ApiError, Variables> {
   const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      invalidateEc2Areas(queryClient, areas),
+      // A listener form can import a certificate into ACM
+      queryClient.invalidateQueries({ queryKey: certificateOptionsQueryKey }),
+    ]);
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: () =>
-      Promise.all([
-        invalidateEc2Areas(queryClient, areas),
-        // A listener form can import a certificate into ACM
-        queryClient.invalidateQueries({ queryKey: certificateOptionsQueryKey }),
-      ]),
+    onSuccess: refresh,
+    // A refusal can come from a change made elsewhere. The message does not wait for the refresh.
+    onError: () => void refresh(),
   });
 }
 

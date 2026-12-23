@@ -13,6 +13,7 @@ import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import type { TagDraft } from '../../../utils/tags';
 import { ec2Paths } from '../ec2-paths';
@@ -102,8 +103,9 @@ function CreateImageForm({ snapshot }: { snapshot: SnapshotSummary }) {
   const shown = (error: string | undefined) => (isSubmitted ? error : undefined);
   const backPath = ec2Paths.snapshot(snapshot.snapshotId);
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setIsSubmitted(true);
     if (hasErrors) return;
     createImage.mutate(
@@ -126,8 +128,12 @@ function CreateImageForm({ snapshot }: { snapshot: SnapshotSummary }) {
           navigate(ec2Paths.ami(imageId));
         },
         onError: (error) => {
-          if (isNameTaken(error)) setTakenName(name);
-          else reportError(error, 'Failed to create image');
+          if (!isNameTaken(error)) {
+            reportError(error, 'Failed to create image');
+            return;
+          }
+          setTakenName(name);
+          focusInvalidField(form);
         },
       },
     );

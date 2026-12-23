@@ -3,7 +3,7 @@ import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 
 import type { FailureMessage } from '../../../shell/notifications';
 
@@ -17,6 +17,8 @@ interface FormModalProps {
   size?: ModalProps.Size;
   /** Why the last save failed. A flash message would stand behind the dialog. */
   error?: FailureMessage;
+  /** Around the fields, for focusInvalidField when the API refuses one of them. */
+  fieldsRef?: Ref<HTMLDivElement>;
 }
 
 /** Comes into view by itself, because the dialog can be longer than the window. */
@@ -44,6 +46,7 @@ export function FormModal({
   saveLabel = 'Save changes',
   size,
   error,
+  fieldsRef,
 }: FormModalProps) {
   return (
     <Modal
@@ -66,7 +69,7 @@ export function FormModal({
       }
     >
       <SpaceBetween size="l">
-        <div>{children}</div>
+        <div ref={fieldsRef}>{children}</div>
         {error && <SaveError error={error} />}
       </SpaceBetween>
     </Modal>

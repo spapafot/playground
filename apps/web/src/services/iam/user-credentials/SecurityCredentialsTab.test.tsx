@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -168,6 +168,7 @@ describe('Security credentials tab', () => {
 
       // Assert
       expect(await dialog.findByText('Invalid public key uploaded.')).toBeVisible();
+      await waitFor(() => expect(dialog.getByLabelText('SSH public key')).toHaveFocus());
     });
   });
 

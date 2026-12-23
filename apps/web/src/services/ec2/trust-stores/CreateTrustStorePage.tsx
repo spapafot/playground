@@ -8,9 +8,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
-import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
 import { ElbNameField, isNameTaken, takenNameError } from '../load-balancers/ElbNameField';
 import { fromTagDrafts } from '../load-balancers/ElbTags';
@@ -67,8 +67,7 @@ export function CreateTrustStorePage() {
           navigate(ec2Paths.trustStore(name));
         },
         onError: (error) => {
-          if (isNameTaken(error)) return;
-          if (isFileRefused(error)) focusInvalidField(form);
+          if (isNameTaken(error) || isFileRefused(error)) focusInvalidField(form);
           else reportError(error, 'Failed to create trust store');
         },
       },

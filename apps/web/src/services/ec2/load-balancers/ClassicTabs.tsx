@@ -9,10 +9,11 @@ import StatusIndicator, {
 } from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import Tabs, { type TabsProps } from '@cloudscape-design/components/tabs';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -58,6 +59,7 @@ import {
 import { LoadBalancerDetails } from './LoadBalancerDetails';
 import { EditClassicAttributesModal } from './LoadBalancerModals';
 import { NetworkMappingTab, SecurityTab } from './LoadBalancerTabs';
+import { isPortTaken, takenPortError } from './taken-port';
 
 const DETAIL_COLUMNS = 3;
 
@@ -80,6 +82,7 @@ function AddClassicListenerModal({
 }: ClassicTabProps & { onDismiss: () => void }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
+  const fields = useRef<HTMLDivElement>(null);
   const usedPorts = new Set(loadBalancer.listeners.map((listener) => listener.port));
   const [draft, setDraft] = useState(() =>
     emptyClassicListener(usedPorts.has(DEFAULT_LISTENER_PORT) ? '' : String(DEFAULT_LISTENER_PORT)),
@@ -99,7 +102,9 @@ function AddClassicListenerModal({
         onDismiss();
       },
       onError: (error) => {
-        if (!isCertificateRefused(error)) reportError(error, 'Failed to add the listener');
+        if (!isPortTaken(error) && !isCertificateRefused(error)) {
+          reportError(error, 'Failed to add the listener');
+        } else if (fields.current) focusInvalidField(fields.current);
       },
     });
   }
@@ -109,6 +114,7 @@ function AddClassicListenerModal({
       header="Add listener"
       saveLabel="Add"
       saving={add.isPending}
+      fieldsRef={fields}
       onSave={submit}
       onDismiss={onDismiss}
     >
@@ -118,7 +124,7 @@ function AddClassicListenerModal({
         errors={
           hasSubmitted
             ? withCertificateErrors(
-                errors,
+                { ...errors, port: takenPortError(add, draft.port) ?? errors.port },
                 refusedCertificateErrors(add.error, add.variables, draft.certificate),
               )
             : {}

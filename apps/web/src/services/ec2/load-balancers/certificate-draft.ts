@@ -58,13 +58,19 @@ export function toCertificateInput(draft: CertificateDraft): CertificateInput {
 /** What the API found when it parsed the certificate, once the form has sent it. */
 const IMPORTED_CERTIFICATE_ISSUE = /(?:^|[ .])importedCertificate\.\w+: /;
 
+const LISTED_CERTIFICATE_CODE = 'DuplicateListenerCertificate';
+
+/** Whether the message belongs at one of the certificate fields. */
 export function isCertificateRefused(error: unknown): boolean {
-  return error instanceof ApiError && IMPORTED_CERTIFICATE_ISSUE.test(error.message);
+  return (
+    error instanceof ApiError &&
+    (error.code === LISTED_CERTIFICATE_CODE || IMPORTED_CERTIFICATE_ISSUE.test(error.message))
+  );
 }
 
 /**
- * The messages of the API for the fields of an imported certificate, as long as the form still
- * holds the certificate that it sent. The path leads to the listener in the request.
+ * The messages of the API for the certificate fields, as long as the form still holds the
+ * certificate that it sent. The path leads to the listener in the request.
  */
 export function refusedCertificateErrors(
   error: ApiError | null,
@@ -72,9 +78,13 @@ export function refusedCertificateErrors(
   draft: CertificateDraft,
   path = '',
 ): CertificateErrors {
-  const current = toCertificateInput(draft).importedCertificate;
-  const isUnchanged = JSON.stringify(sent?.importedCertificate) === JSON.stringify(current);
-  if (!current || !isUnchanged || !isCertificateRefused(error)) return {};
+  const { certificateArn, importedCertificate } = toCertificateInput(draft);
+  if (error?.code === LISTED_CERTIFICATE_CODE) {
+    return sent?.certificateArn === certificateArn ? { certificateArn: error.message } : {};
+  }
+  const isUnchanged =
+    JSON.stringify(sent?.importedCertificate) === JSON.stringify(importedCertificate);
+  if (!importedCertificate || !isUnchanged || !isCertificateRefused(error)) return {};
   const messageOf = (field: string) => fieldErrorOf(error, `${path}importedCertificate.${field}`);
   return {
     privateKey: messageOf('privateKey'),

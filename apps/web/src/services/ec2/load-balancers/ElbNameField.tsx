@@ -1,6 +1,5 @@
 import FormField from '@cloudscape-design/components/form-field';
-import Input, { type InputProps } from '@cloudscape-design/components/input';
-import { useEffect, useRef } from 'react';
+import Input from '@cloudscape-design/components/input';
 
 import { ApiError } from '../../../api/client';
 
@@ -35,10 +34,7 @@ interface ElbNameFieldProps {
   takenError?: string;
 }
 
-/**
- * The name field of a create form. The answer that a name is taken comes after the submit, when
- * the field can be far above the button, so the focus goes there with the message.
- */
+/** The name field of a create form, which also shows that the API found the name taken. */
 export function ElbNameField({
   label,
   controlId,
@@ -50,15 +46,6 @@ export function ElbNameField({
   errorText,
   takenError,
 }: ElbNameFieldProps) {
-  const input = useRef<InputProps.Ref>(null);
-
-  useEffect(() => {
-    if (!takenError) return undefined;
-    // A wizard that goes back to the step of this field first moves the focus to its heading
-    const frame = requestAnimationFrame(() => input.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [takenError]);
-
   return (
     <FormField
       label={label}
@@ -68,7 +55,6 @@ export function ElbNameField({
       errorText={errorText ?? takenError}
     >
       <Input
-        ref={input}
         controlId={controlId}
         placeholder={placeholder}
         value={value}

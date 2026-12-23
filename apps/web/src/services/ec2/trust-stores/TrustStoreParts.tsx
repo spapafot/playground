@@ -1,6 +1,7 @@
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FormModal } from '../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
@@ -49,6 +50,7 @@ function PemObjectModal<Result>({
 }: PemObjectModalProps<Result>) {
   const { notify } = useNotifications();
   const reportError = useReportError();
+  const fields = useRef<HTMLDivElement>(null);
   const [file, setFile] = useState(EMPTY_PEM_OBJECT);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const mutation = useTrustStoreMutation(save);
@@ -63,6 +65,7 @@ function PemObjectModal<Result>({
       },
       onError: (error) => {
         if (!isFileRefused(error)) reportError(error, failure);
+        else if (fields.current) focusInvalidField(fields.current);
       },
     });
   }
@@ -72,6 +75,7 @@ function PemObjectModal<Result>({
       header={header}
       saveLabel={saveLabel}
       saving={mutation.isPending}
+      fieldsRef={fields}
       onDismiss={onDismiss}
       onSave={submit}
     >

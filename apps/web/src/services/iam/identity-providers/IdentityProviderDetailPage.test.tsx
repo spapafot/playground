@@ -106,8 +106,9 @@ describe('IdentityProviderDetailPage', () => {
       await user.click(await screen.findByRole('button', { name: 'Add private key' }));
       const dialogElement = await screen.findByRole('dialog', { name: 'Add private key' });
       const privateKey = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n';
+      const fileInput = dialogElement.querySelector<HTMLInputElement>('input[type="file"]')!;
       await user.upload(
-        dialogElement.querySelector<HTMLInputElement>('input[type="file"]')!,
+        fileInput,
         new File([privateKey], 'key.pem', { type: 'application/x-pem-file' }),
       );
 
@@ -116,6 +117,7 @@ describe('IdentityProviderDetailPage', () => {
 
       // Assert
       expect(await within(dialogElement).findByText(PEM_MESSAGES.privateKey)).toBeVisible();
+      await waitFor(() => expect(fileInput).toHaveFocus());
       expect(screen.queryByText('Failed to add the private key')).not.toBeInTheDocument();
     });
 

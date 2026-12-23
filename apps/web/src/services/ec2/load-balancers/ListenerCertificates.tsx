@@ -2,10 +2,11 @@ import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FormModal } from '../components/FormModal';
 import {
@@ -38,6 +39,7 @@ function AddCertificateModal({
 }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
+  const fields = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(() => emptyCertificateDraft());
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const add = useLoadBalancingMutation<CertificateInput>((input) =>
@@ -60,6 +62,7 @@ function AddCertificateModal({
       },
       onError: (error) => {
         if (!isCertificateRefused(error)) reportError(error, 'Failed to add the certificate');
+        else if (fields.current) focusInvalidField(fields.current);
       },
     });
   }
@@ -69,6 +72,7 @@ function AddCertificateModal({
       header="Add certificate"
       saveLabel="Add certificate"
       saving={add.isPending}
+      fieldsRef={fields}
       onSave={submit}
       onDismiss={onDismiss}
     >

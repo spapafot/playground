@@ -6,9 +6,9 @@ import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { NotEditablePage } from '../components/NotEditablePage';
-import { focusInvalidField } from '../components/focus-invalid-field';
 import { ec2Paths } from '../ec2-paths';
 import {
   isCertificateRefused,
@@ -37,6 +37,7 @@ import type {
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';
+import { isPortTaken, takenPortError } from './taken-port';
 
 function ListenerForm({
   loadBalancer,
@@ -100,7 +101,7 @@ function ListenerForm({
         navigate(backPath);
       },
       onError: (error: ApiError) => {
-        if (isCertificateRefused(error)) {
+        if (isPortTaken(error) || isCertificateRefused(error)) {
           focusInvalidField(form);
           return;
         }
@@ -139,7 +140,7 @@ function ListenerForm({
             errors={
               hasSubmitted
                 ? withCertificateErrors(
-                    errors,
+                    { ...errors, port: takenPortError(save, draft.port) ?? errors.port },
                     refusedCertificateErrors(save.error, save.variables, draft.certificate),
                   )
                 : {}

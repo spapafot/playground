@@ -414,6 +414,7 @@ describe('CreateImageFromSnapshotPage', () => {
 
     // Assert
     expect(await screen.findByText('An AMI with this name already exists.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Image name')).toHaveFocus());
   });
 
   it('should refuse a size below the snapshot size and a bad device name', async () => {

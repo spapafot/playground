@@ -7,12 +7,13 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { fieldErrorOf } from '../../../api/field-error';
 import { privateKeyError } from '../../../components/pem';
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { downloadTextFile } from '../../../utils/download-text-file';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -160,6 +161,7 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
   const reportError = useReportError();
   const updateEncryption = useUpdateSamlEncryption(provider.arn);
   const [files, setFiles] = useState<File[]>([]);
+  const field = useRef<HTMLDivElement>(null);
   const [privateKey, setPrivateKey] = useState<string | null>(null);
   const [showError, setShowError] = useState(false);
   const formatError = privateKey?.trim()
@@ -183,8 +185,11 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
           onDismiss();
         },
         onError: (error) => {
-          if (fieldErrorOf(error, 'addPrivateKey')) return;
-          reportError(error, 'Failed to add the private key');
+          if (!fieldErrorOf(error, 'addPrivateKey')) {
+            reportError(error, 'Failed to add the private key');
+            return;
+          }
+          if (field.current) focusInvalidField(field.current);
         },
       },
     );
@@ -198,23 +203,25 @@ function AddPrivateKeyModal({ provider, onDismiss }: ModalProps) {
       onConfirm={save}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Private key"
-        description="The PEM file of the key that decrypts the assertions your IdP encrypts."
-        errorText={errorText}
-      >
-        <FileUpload
-          value={files}
-          accept=".pem,.key"
-          showFileSize
-          i18nStrings={FILE_UPLOAD_STRINGS('private key')}
-          onChange={({ detail }) => {
-            setFiles(detail.value);
-            setPrivateKey(null);
-            void readFirstFile(detail.value).then(setPrivateKey);
-          }}
-        />
-      </FormField>
+      <div ref={field}>
+        <FormField
+          label="Private key"
+          description="The PEM file of the key that decrypts the assertions your IdP encrypts."
+          errorText={errorText}
+        >
+          <FileUpload
+            value={files}
+            accept=".pem,.key"
+            showFileSize
+            i18nStrings={FILE_UPLOAD_STRINGS('private key')}
+            onChange={({ detail }) => {
+              setFiles(detail.value);
+              setPrivateKey(null);
+              void readFirstFile(detail.value).then(setPrivateKey);
+            }}
+          />
+        </FormField>
+      </div>
     </ConfirmModal>
   );
 }

@@ -330,6 +330,7 @@ describe('TrustStoreDetailPage', () => {
 
     // Assert
     expect(await dialog.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(uri).toHaveFocus());
     await user.type(uri, '2');
     expect(dialog.queryByText(message)).not.toBeInTheDocument();
   });
