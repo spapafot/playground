@@ -1,7 +1,23 @@
+import {
+  AddRoleToInstanceProfileCommand,
+  CreateInstanceProfileCommand,
+  DeleteInstanceProfileCommand,
+  GetInstanceProfileCommand,
+  IAMClient,
+  RemoveRoleFromInstanceProfileCommand,
+} from '@aws-sdk/client-iam';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 
 const app = liveApp();
+const config = loadConfig();
+const getIamClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'iam-roles-live',
+  (base) => new IAMClient(base),
+);
 const TRUST_POLICY = JSON.stringify({
   Version: '2012-10-17',
   Statement: [
@@ -95,5 +111,37 @@ describeLive('IAM role for EC2 (live emulator)', () => {
     expect(offered).toContain(profileArn);
     expect(deleted.status).toBe(204);
     expect(await profileArnsInEc2()).not.toContain(profileArn);
+  });
+
+  it('should not delete a role that is in an instance profile with another name', async () => {
+    // Arrange
+    const roleName = uniqueName('lc-iam-ec2-role');
+    const profile = { InstanceProfileName: uniqueName('lc-iam-profile') };
+    createdRoles.push(roleName);
+    await send('/roles', 'POST', {
+      roleName,
+      trustPolicy: EC2_TRUST_POLICY,
+      inlinePolicy: { policyName: 'logs-access', document: LOGS_POLICY },
+    });
+    await getIamClient().send(new CreateInstanceProfileCommand(profile));
+    await getIamClient().send(
+      new AddRoleToInstanceProfileCommand({ ...profile, RoleName: roleName }),
+    );
+
+    // Act
+    const refused = await send(`/roles/${roleName}`, 'DELETE');
+    const kept = await getIamClient().send(new GetInstanceProfileCommand(profile));
+    const policy = await send(`/roles/${roleName}/inline-policies/logs-access`);
+    await getIamClient().send(
+      new RemoveRoleFromInstanceProfileCommand({ ...profile, RoleName: roleName }),
+    );
+    const deleted = await send(`/roles/${roleName}`, 'DELETE');
+    await getIamClient().send(new DeleteInstanceProfileCommand(profile));
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect(kept.InstanceProfile?.Roles?.map((role) => role.RoleName)).toEqual([roleName]);
+    expect(policy.status).toBe(200);
+    expect(deleted.status).toBe(204);
   });
 });

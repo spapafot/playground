@@ -262,7 +262,7 @@ Other services link to `/iam/roles/<encodeURIComponent(roleName)>` (Lambda execu
 - Opened by "Delete" on the role page (and on the Roles list with one role selected, convention). Modal, close "X" (aria "Close modal").
 - Header: "Delete `<role name>`?"
 - Body, verbatim, the role name in bold: "Delete **`<role name>`** permanently? This will also delete all its inline policies and any attached instance profiles."
-- Of the instance profiles, only the one with the role's own name is deleted, as in the console. The role is taken out of the others, which stay.
+- Of the instance profiles, only the one with the role's own name is deleted. As in the console, a role in a profile with another name cannot be deleted: "The role `<role name>` is in the instance profile `<name>`. Remove the role from it with the AWS CLI or an SDK first. Nothing was deleted."
 - Bordered table: Role name | Last activity, one row: `<role name>` | "96 days ago" (relative, in days; "-" when never used, convention).
 - Small grey note: "Note: Recent activity usually appears within 4 hours. Data is stored for a maximum of 365 days, depending when your region began supporting this feature." + "Learn more" (external).
 - "This action cannot be undone."

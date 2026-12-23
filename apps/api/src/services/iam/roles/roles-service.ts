@@ -44,9 +44,22 @@ export interface CreateRoleInput {
 }
 
 const EC2_SERVICE_PRINCIPAL = 'ec2.amazonaws.com';
+const HTTP_CONFLICT = 409;
 
 /** The inline policy name the console uses to revoke a role's sessions. */
 export const REVOKE_SESSIONS_POLICY_NAME = 'AWSRevokeOlderSessions';
+
+/** A profile with another name was not made with the role, so its instances may still need it. */
+function roleInOtherProfiles(roleName: string, profileNames: string[]): Error {
+  const [subject, pronoun] =
+    profileNames.length === 1 ? ['instance profile', 'it'] : ['instance profiles', 'them'];
+  return Object.assign(
+    new Error(
+      `The role ${roleName} is in the ${subject} ${profileNames.join(', ')}. Remove the role from ${pronoun} with the AWS CLI or an SDK first. Nothing was deleted.`,
+    ),
+    { name: 'DeleteConflict', $metadata: { httpStatusCode: HTTP_CONFLICT } },
+  );
+}
 
 export function revokeSessionsPolicy(issuedBefore: Date) {
   return {
@@ -218,21 +231,25 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
   }
 
   /**
-   * Like the console: the role leaves its instance profiles, and the profile with the role's own
-   * name, which was made for it, is deleted. Other profiles stay.
+   * Like the console: the instance profile with the role's own name is deleted with the role, and a
+   * role in a profile with another name cannot be deleted. That is checked before anything changes.
    */
   async function deleteRole(roleName: string): Promise<void> {
+    const profileNames = (await listInstanceProfiles(roleName)).map(
+      (instanceProfile) => instanceProfile.InstanceProfileName ?? '',
+    );
+    const otherProfileNames = profileNames.filter((profileName) => profileName !== roleName);
+    if (otherProfileNames.length > 0) throw roleInOtherProfiles(roleName, otherProfileNames);
+
     await removeAllPolicies('role', roleName);
-    for (const instanceProfile of await listInstanceProfiles(roleName)) {
+    if (profileNames.includes(roleName)) {
       await getClient().send(
         new RemoveRoleFromInstanceProfileCommand({
           RoleName: roleName,
-          InstanceProfileName: instanceProfile.InstanceProfileName,
+          InstanceProfileName: roleName,
         }),
       );
-      if (instanceProfile.InstanceProfileName === roleName) {
-        await getClient().send(new DeleteInstanceProfileCommand({ InstanceProfileName: roleName }));
-      }
+      await getClient().send(new DeleteInstanceProfileCommand({ InstanceProfileName: roleName }));
     }
     await getClient().send(new DeleteRoleCommand({ RoleName: roleName }));
   }

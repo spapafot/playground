@@ -285,28 +285,30 @@ describe('createRole for EC2', () => {
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
   });
 
-  it('should delete only the profile with the name of the deleted role', async () => {
+  it('should change nothing when the role is also in a profile with another name', async () => {
     // Arrange
-    iamMock.on(RemoveRoleFromInstanceProfileCommand).resolves({});
     iamMock.on(ListInstanceProfilesForRoleCommand).resolves({
       InstanceProfiles: [PROFILE, { ...PROFILE, InstanceProfileName: 'shared' }],
     });
 
     // Act
-    await service.deleteRole(ROLE_NAME);
+    const deletion = service.deleteRole(ROLE_NAME);
 
     // Assert
-    expect(iamMock.commandCalls(RemoveRoleFromInstanceProfileCommand)).toHaveLength(2);
-    expect(
-      iamMock
-        .commandCalls(DeleteInstanceProfileCommand)
-        .map((call) => call.args[0].input.InstanceProfileName),
-    ).toEqual([ROLE_NAME]);
+    await expect(deletion).rejects.toMatchObject({
+      name: 'DeleteConflict',
+      message: expect.stringContaining('is in the instance profile shared.') as string,
+    });
+    // Reads only: the guard for service-linked roles, then the instance profiles
+    expect(iamMock.calls().map((call) => call.args[0].constructor.name)).toEqual([
+      'GetRoleCommand',
+      'ListInstanceProfilesForRoleCommand',
+    ]);
   });
 });
 
 describe('deleteRole', () => {
-  it('should detach, delete inline policies and leave instance profiles before deleting', async () => {
+  it('should delete the policies and the instance profile of the role before the role', async () => {
     // Arrange
     iamMock.on(ListAttachedRolePoliciesCommand).resolves({
       AttachedPolicies: [{ PolicyName: 'orders', PolicyArn: POLICY_ARN }],
@@ -315,7 +317,7 @@ describe('deleteRole', () => {
     iamMock.on(ListInstanceProfilesForRoleCommand).resolves({
       InstanceProfiles: [
         {
-          InstanceProfileName: 'profile',
+          InstanceProfileName: ROLE_NAME,
           InstanceProfileId: 'AIPA1',
           Arn: 'arn',
           Path: '/',
@@ -337,6 +339,9 @@ describe('deleteRole', () => {
       'inline',
     );
     expect(iamMock.commandCalls(RemoveRoleFromInstanceProfileCommand)).toHaveLength(1);
+    expect(iamMock.commandCalls(DeleteInstanceProfileCommand)[0]?.args[0].input).toEqual({
+      InstanceProfileName: ROLE_NAME,
+    });
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
   });
 });
