@@ -29,10 +29,13 @@ const STEP_POLICY = policy({
   alarmNames: ['cpu-high'],
 });
 
-function mockPolicyApi(targetGroupArns: string[] = []) {
+function mockPolicyApi(
+  targetGroupArns: string[] = [],
+  policies = [policy({ policyName: 'cpu50' }), STEP_POLICY],
+) {
   return mockApi({
     [groupApiPath()]: { body: { autoScalingGroup: group({ targetGroupArns }) } },
-    [POLICIES_PATH]: { body: { policies: [policy({ policyName: 'cpu50' }), STEP_POLICY] } },
+    [POLICIES_PATH]: { body: { policies } },
     [`PUT ${POLICIES_PATH}/steps`]: { body: { policy: STEP_POLICY } },
     [ALARMS_PATH]: { body: { alarms: [scalingAlarm()] } },
     [`${groupApiPath()}/scheduled-actions`]: { body: { scheduledActions: [] } },
@@ -181,6 +184,48 @@ describe('edit', () => {
         ],
       }),
     ]);
+  });
+
+  it('should not offer to edit a policy whose steps scale both ways', async () => {
+    // Arrange
+    const bothWays = {
+      ...STEP_POLICY,
+      policyName: 'both-ways',
+      steps: [
+        { lowerBound: null, upperBound: 0, adjustment: -1 },
+        { lowerBound: 0, upperBound: null, adjustment: 2 },
+      ],
+    };
+    mockPolicyApi([], [bothWays]);
+
+    // Act
+    renderApp(editScalingPolicyPath(GROUP_NAME, 'both-ways'));
+
+    // Assert
+    expect(await screen.findByText("This policy can't be edited here")).toBeVisible();
+    expect(screen.getByRole('link', { name: `Go to ${GROUP_NAME}` })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument();
+  });
+
+  it('should not offer to edit a policy with a customized metric', async () => {
+    // Arrange
+    const tracking = policy().targetTracking!;
+    mockPolicyApi(
+      [],
+      [
+        policy({
+          policyName: 'queue',
+          targetTracking: { ...tracking, metricType: null, customizedMetric: true },
+        }),
+      ],
+    );
+
+    // Act
+    renderApp(editScalingPolicyPath(GROUP_NAME, 'queue'));
+
+    // Assert
+    expect(await screen.findByText("This policy can't be edited here")).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });
 
   it('should show the not found state for a missing policy', async () => {

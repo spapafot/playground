@@ -76,12 +76,15 @@ function parseNumber(text: string): number | null {
   return text.trim() !== '' && Number.isFinite(value) ? value : null;
 }
 
-function defaultBounds(alarm: ScalingAlarmOption): Pick<AlarmPolicyDraft, 'lowestBound' | 'steps'> {
+function defaultBounds(
+  alarm: ScalingAlarmOption,
+  adjustment: string,
+): Pick<AlarmPolicyDraft, 'lowestBound' | 'steps'> {
   const threshold = String(alarm.threshold ?? 0);
   const isBelow = alarmFiresBelow(alarm);
   return {
     lowestBound: isBelow ? '' : threshold,
-    steps: [{ key: 0, upperBound: isBelow ? threshold : '', adjustment: DEFAULT_ADJUSTMENT }],
+    steps: [{ key: 0, upperBound: isBelow ? threshold : '', adjustment }],
   };
 }
 
@@ -107,25 +110,48 @@ function shiftBound(text: string, distance: number): string {
   return value === null ? text : String(roundBound(value + distance));
 }
 
-/** Moves the steps with the threshold, or starts again when the alarm fires on the other side. */
-export function withAlarm(
-  draft: AlarmPolicyDraft,
-  alarm: ScalingAlarmOption,
-  previousAlarm: ScalingAlarmOption | undefined,
-): AlarmPolicyDraft {
+/** Turns the steps around the threshold: "10 above it" becomes "10 below it". */
+function withMirroredSteps(draft: AlarmPolicyDraft): AlarmPolicyDraft {
+  const mirror = (text: string) => {
+    const value = parseNumber(text);
+    return value === null ? text : String(roundBound(2 * draft.threshold - value));
+  };
+  const lowerBounds = [draft.lowestBound, ...draft.steps.map((step) => step.upperBound)];
+  return {
+    ...draft,
+    lowestBound: mirror(draft.steps.at(-1)?.upperBound ?? ''),
+    steps: draft.steps
+      .map((step, index) => ({ ...step, upperBound: mirror(lowerBounds[index] ?? '') }))
+      .reverse(),
+  };
+}
+
+/** Whether the steps cover only values on the side of the threshold where the alarm is silent. */
+function isOnSilentSide(draft: AlarmPolicyDraft, alarm: ScalingAlarmOption): boolean {
+  if (alarmFiresBelow(alarm)) {
+    const lowest = parseNumber(draft.lowestBound);
+    return lowest !== null && lowest >= draft.threshold;
+  }
+  const highest = parseNumber(draft.steps.at(-1)?.upperBound ?? '');
+  return highest !== null && highest <= draft.threshold;
+}
+
+/**
+ * Moves the steps with the threshold, and to the other side of it for an alarm that fires there.
+ * Without any bound there are no steps yet, so they start at the threshold.
+ */
+export function withAlarm(draft: AlarmPolicyDraft, alarm: ScalingAlarmOption): AlarmPolicyDraft {
   const threshold = alarm.threshold ?? 0;
+  const { steps, lowestBound } = isOnSilentSide(draft, alarm) ? withMirroredSteps(draft) : draft;
   const base = { ...draft, alarmName: alarm.alarmName, threshold };
-  if (!previousAlarm || alarmFiresBelow(previousAlarm) !== alarmFiresBelow(alarm)) {
-    return { ...base, ...defaultBounds(alarm) };
+  if (lowestBound === '' && steps.length === 1 && steps[0]?.upperBound === '') {
+    return { ...base, ...defaultBounds(alarm, steps[0].adjustment) };
   }
   const distance = threshold - draft.threshold;
   return {
     ...base,
-    lowestBound: shiftBound(draft.lowestBound, distance),
-    steps: draft.steps.map((step) => ({
-      ...step,
-      upperBound: shiftBound(step.upperBound, distance),
-    })),
+    lowestBound: shiftBound(lowestBound, distance),
+    steps: steps.map((step) => ({ ...step, upperBound: shiftBound(step.upperBound, distance) })),
   };
 }
 
@@ -276,6 +302,15 @@ export function toAlarmPolicyInput(
       adjustment: signedAdjustment(draft, step.adjustment),
     })),
   };
+}
+
+/** The form has one action for all steps, so it cannot show a policy that scales both ways. */
+export function scalesBothWays(policy: ScalingPolicySummary): boolean {
+  return (
+    policy.adjustmentType !== 'ExactCapacity' &&
+    policy.steps.some((step) => step.adjustment > 0) &&
+    policy.steps.some((step) => step.adjustment < 0)
+  );
 }
 
 function actionOf(policy: ScalingPolicySummary): ScalingAction {

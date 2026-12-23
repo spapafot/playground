@@ -80,7 +80,7 @@ function AlarmField({ draft, errors, onChange }: FieldsProps) {
           selectedOption={options.find((option) => option.value === draft.alarmName) ?? null}
           onChange={({ detail }) => {
             const alarm = findAlarm(detail.selectedOption.value);
-            if (alarm) onChange(withAlarm(draft, alarm, selected));
+            if (alarm) onChange(withAlarm(draft, alarm));
           }}
           {...lookupStatusProps(alarms, 'Loading CloudWatch alarms')}
         />

@@ -22,7 +22,7 @@ const LOW = scalingAlarm({
 
 function stepDraft(alarm = HIGH, changes: Partial<AlarmPolicyDraft> = {}): AlarmPolicyDraft {
   return {
-    ...withAlarm(createAlarmPolicyDraft(), alarm, undefined),
+    ...withAlarm(createAlarmPolicyDraft(), alarm),
     policyName: 'steps',
     ...changes,
   };
@@ -51,11 +51,78 @@ describe('withAlarm', () => {
     });
 
     // Act
-    const moved = withAlarm(draft, scalingAlarm({ alarmName: 'cpu-90', threshold: 90 }), HIGH);
+    const moved = withAlarm(draft, scalingAlarm({ alarmName: 'cpu-90', threshold: 90 }));
 
     // Assert
     expect(moved.lowestBound).toBe('90');
     expect(moved.steps.map((step) => step.upperBound)).toEqual(['100.5', '']);
+  });
+
+  it('should turn the steps around for an alarm that fires on the other side', () => {
+    // Arrange
+    const draft = stepDraft(HIGH, {
+      steps: [
+        { key: 0, upperBound: '80', adjustment: '1' },
+        { key: 1, upperBound: '', adjustment: '2' },
+      ],
+    });
+
+    // Act
+    const turned = withAlarm(draft, LOW);
+
+    // Assert
+    expect(turned).toMatchObject({
+      lowestBound: '',
+      steps: [
+        { upperBound: '20', adjustment: '2' },
+        { upperBound: '30', adjustment: '1' },
+      ],
+    });
+    expect(withAlarm(turned, HIGH)).toEqual(draft);
+  });
+
+  it('should keep every step of a policy that had no alarm', () => {
+    // Arrange
+    const withoutAlarm = policy({
+      policyType: 'StepScaling',
+      targetTracking: null,
+      adjustmentType: 'ChangeInCapacity',
+      steps: [
+        { lowerBound: 0, upperBound: 10, adjustment: 1 },
+        { lowerBound: 10, upperBound: null, adjustment: 2 },
+      ],
+      alarmNames: [],
+    });
+
+    // Act
+    const draft = withAlarm(toAlarmPolicyDraft(withoutAlarm, undefined), HIGH);
+
+    // Assert
+    expect(toAlarmPolicyInput('StepScaling', draft)).toMatchObject({
+      alarmName: HIGH.alarmName,
+      steps: [
+        { lowerBound: 0, upperBound: 10, adjustment: 1 },
+        { lowerBound: 10, upperBound: undefined, adjustment: 2 },
+      ],
+    });
+  });
+
+  it('should leave steps on both sides of the threshold where they are', () => {
+    const draft = stepDraft(HIGH, {
+      lowestBound: '',
+      steps: [
+        { key: 0, upperBound: '70', adjustment: '1' },
+        { key: 1, upperBound: '', adjustment: '4' },
+      ],
+    });
+
+    expect(withAlarm(draft, LOW)).toMatchObject({
+      lowestBound: '',
+      steps: [
+        { upperBound: '30', adjustment: '1' },
+        { upperBound: '', adjustment: '4' },
+      ],
+    });
   });
 });
 

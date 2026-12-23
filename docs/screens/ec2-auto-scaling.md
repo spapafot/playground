@@ -158,7 +158,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - `Step scaling` and `Simple scaling`: `Scaling policy name`; `CloudWatch alarm` ("Choose an alarm that can scale capacity whenever its state changes to In alarm.", refresh, link `Create a CloudWatch alarm`); `Take the action` (`Add`, `Remove`, `Set to`; `capacity units` or `percent of group`, with `Minimum change - optional`).
   - Simple: the amount beside the action, `And then wait` (seconds).
   - Step: one row per step, "<amount> when <lower> <= <metric> < <upper>" with values of the metric. The first step starts at the alarm's threshold and each step starts where the one before it ends, so there are no gaps. `Add step` (up to 20), `Instance warmup`.
-- `Edit dynamic scaling policy` (`.../scaling-policies/:policyName/edit`): the same form with a fixed type and name, and `Update`. A policy with a customized metric cannot be edited.
+- `Edit dynamic scaling policy` (`.../scaling-policies/:policyName/edit`): the same form with a fixed type and name, and `Update`. A policy with a customized metric cannot be edited, and neither can one whose steps add and remove capacity, because the form has one action for all steps: the page says "This policy can't be edited here" with the reason and a link to the group. Another alarm moves the steps with its threshold; an alarm that fires on the other side turns them around, so no step is lost.
 
 ### Create predictive scaling policy (`/ec2/auto-scaling-groups/:name/predictive-scaling-policies/create`, convention)
 

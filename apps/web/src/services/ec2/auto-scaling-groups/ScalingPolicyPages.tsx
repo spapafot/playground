@@ -6,6 +6,7 @@ import { isNotFound, type ApiError } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { NotEditablePage } from '../components/NotEditablePage';
 import { ec2Paths } from '../ec2-paths';
 import { createTargetTrackingDraft } from './asg-forms';
 import {
@@ -14,9 +15,10 @@ import {
   useScalingPolicies,
   useTargetGroupOptions,
 } from './auto-scaling-groups-queries';
-import type { AutoScalingGroupSummary } from './auto-scaling-groups-types';
+import type { AutoScalingGroupSummary, ScalingPolicySummary } from './auto-scaling-groups-types';
 import {
   createAlarmPolicyDraft,
+  scalesBothWays,
   toAlarmPolicyDraft,
   toTargetTrackingDraft,
 } from './scaling-policy-forms';
@@ -73,6 +75,17 @@ export function CreateScalingPolicyPage() {
   );
 }
 
+/** Why the form would change more than the user does; undefined for a policy that it can show. */
+function uneditableReasonOf(policy: ScalingPolicySummary): string | undefined {
+  if (policy.targetTracking?.customizedMetric) {
+    return 'The policy tracks a customized metric. The form offers predefined metrics only, so a change here would replace the metric.';
+  }
+  if (scalesBothWays(policy)) {
+    return 'Some steps of the policy add capacity and others remove it. The form has one action for all steps, so a change here would turn some of them around.';
+  }
+  return undefined;
+}
+
 function EditPolicyLoader({ group }: { group: AutoScalingGroupSummary }) {
   const { policyName = '' } = useParams();
   const policies = useScalingPolicies(group.name);
@@ -99,6 +112,18 @@ function EditPolicyLoader({ group }: { group: AutoScalingGroupSummary }) {
       <NotFoundState
         title="Dynamic scaling policy not found"
         message={`The Auto Scaling group ${group.name} has no dynamic scaling policy ${policyName}.`}
+        backHref={ec2Paths.autoScalingGroup(group.name)}
+        backText={`Go to ${group.name}`}
+      />
+    );
+  }
+  const uneditableReason = uneditableReasonOf(policy);
+  if (uneditableReason) {
+    return (
+      <NotEditablePage
+        title="Edit dynamic scaling policy"
+        header="This policy can't be edited here"
+        reason={uneditableReason}
         backHref={ec2Paths.autoScalingGroup(group.name)}
         backText={`Go to ${group.name}`}
       />
