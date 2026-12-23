@@ -312,10 +312,12 @@ describeLive('EC2 launch against the emulator', () => {
 
   it('should launch into the Capacity Reservation it names', async () => {
     // Arrange
+    // Not the first zone, which "No preference" takes when nothing asks for another one
+    const availabilityZone = 'us-east-1b';
     const created = await send('/capacity-reservations', 'POST', {
       instanceType: 't3.micro',
       platform: 'Linux/UNIX',
-      availabilityZone: 'us-east-1a',
+      availabilityZone,
       tenancy: 'default',
       instanceCount: 1,
       instanceMatchCriteria: 'targeted',
@@ -334,6 +336,7 @@ describeLive('EC2 launch against the emulator', () => {
         instanceType: 't3.micro',
         capacityReservation: { capacityReservationId },
       },
+      pickSubnet: { vpcId, availabilityZone },
     });
     const instance = await waitForRunning(result.instanceIds[0] ?? '');
     await terminate(result.instanceIds);
@@ -343,7 +346,7 @@ describeLive('EC2 launch against the emulator', () => {
     expect(instance).toMatchObject({
       capacityReservationId,
       capacityReservationTargetId: capacityReservationId,
-      availabilityZone: 'us-east-1a',
+      availabilityZone,
     });
   });
 

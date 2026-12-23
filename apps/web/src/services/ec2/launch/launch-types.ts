@@ -9,8 +9,11 @@ export interface LaunchInput {
   /** All the settings, or only the overrides when launching from a template. */
   settings: LaunchSettingsInput;
   launchTemplate?: { launchTemplateId: string; version: string };
-  /** "No preference": the API picks a default subnet in a zone that offers the type. */
-  pickSubnet?: { vpcId: string; instanceType?: string };
+  /**
+   * "No preference": the API picks a default subnet in a zone that offers the type, or in the
+   * zone of the reserved capacity.
+   */
+  pickSubnet?: { vpcId: string; instanceType?: string; availabilityZone?: string };
   createSecurityGroup?: WizardSecurityGroupInput;
 }
 

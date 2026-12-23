@@ -118,7 +118,8 @@ async function walkInstance({ page, log, openPage, screenshot, expectText }) {
   const reserve = await api('POST', RESERVATIONS_PATH, {
     instanceType: 't3.micro',
     platform: 'Linux/UNIX',
-    availabilityZone: 'us-east-1a',
+    // Not the first zone, so the launch has to follow its reservation
+    availabilityZone: 'us-east-1b',
     tenancy: 'default',
     instanceCount: 1,
     instanceMatchCriteria: 'targeted',

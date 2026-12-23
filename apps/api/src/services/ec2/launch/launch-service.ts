@@ -31,8 +31,11 @@ export interface LaunchInput {
   settings: LaunchSettingsInput;
   /** Launch from this template version; settings then hold only the overrides. */
   launchTemplate?: { launchTemplateId: string; version: string };
-  /** "No preference": a default subnet of this VPC in a zone that offers the type. */
-  pickSubnet?: { vpcId: string; instanceType?: string };
+  /**
+   * "No preference": a default subnet of this VPC in a zone that offers the type. The zone is
+   * given when the launch uses capacity that exists in one zone only.
+   */
+  pickSubnet?: { vpcId: string; instanceType?: string; availabilityZone?: string };
   createSecurityGroup?: WizardSecurityGroupInput;
 }
 
@@ -113,8 +116,14 @@ export function createLaunchService(getClient: () => EC2Client) {
    * The console's "No preference (Default subnet in any availability zone)". The emulator would
    * take the us-east-1a subnet, which fails for a type that zone does not offer.
    */
-  async function pickSubnet(vpcId: string, instanceType: string | undefined): Promise<string> {
-    const subnets = await subnetsOf(vpcId);
+  async function pickSubnet(
+    vpcId: string,
+    instanceType: string | undefined,
+    availabilityZone: string | undefined,
+  ): Promise<string> {
+    const subnets = (await subnetsOf(vpcId)).filter(
+      (subnet) => !availabilityZone || subnet.AvailabilityZone === availabilityZone,
+    );
     const defaults = subnets.filter((subnet) => subnet.DefaultForAz);
     const candidates = (defaults.length > 0 ? defaults : subnets).sort((a, b) =>
       (a.AvailabilityZone ?? '').localeCompare(b.AvailabilityZone ?? ''),
@@ -124,11 +133,12 @@ export function createLaunchService(getClient: () => EC2Client) {
       (candidate) => !zones || zones.has(candidate.AvailabilityZone ?? ''),
     );
     if (!subnet?.SubnetId) {
+      const place = availabilityZone ? ` in ${availabilityZone}` : '';
       throw ec2Error(
         'Unsupported',
-        instanceType
-          ? `The instance type ${instanceType} is not offered in any Availability Zone of ${vpcId}.`
-          : `The VPC ${vpcId} has no subnet.`,
+        instanceType && candidates.length > 0
+          ? `The instance type ${instanceType} is not offered in any Availability Zone of ${vpcId}${place}.`
+          : `The VPC ${vpcId} has no subnet${place}.`,
         HTTP_BAD_REQUEST,
       );
     }
@@ -142,6 +152,7 @@ export function createLaunchService(getClient: () => EC2Client) {
           subnetId: await pickSubnet(
             input.pickSubnet.vpcId,
             input.settings.instanceType ?? input.pickSubnet.instanceType,
+            input.pickSubnet.availabilityZone,
           ),
         }
       : input.settings;

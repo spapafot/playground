@@ -74,6 +74,12 @@ export function useLaunchForm(
   const instanceTypeList = instanceTypes.data?.instanceTypes;
   const selectedType = typeOf(instanceTypeList, draft.instanceType);
 
+  /** The zone the launch must run in, because its reserved capacity is there. */
+  const capacityZone =
+    capacityReservations.data?.find(
+      (item) => item.capacityReservationId === draft.capacityReservationId,
+    )?.availabilityZone ?? null;
+
   const update = useCallback(
     (changes: Partial<LaunchDraft>) => {
       setDraft((current) => {
@@ -158,6 +164,7 @@ export function useLaunchForm(
     wizardGroupName,
     groupVpcId,
     subnetZone: subnet?.availabilityZone ?? null,
+    capacityZone,
   };
 }
 

@@ -184,7 +184,11 @@ export function LaunchInstancePage() {
     const placesInterface = !usesExistingInterface(draft);
     const pickSubnet =
       placesInterface && !draft.subnetId && vpcId && !templateData?.availabilityZone
-        ? { vpcId, instanceType: draft.instanceType ?? undefined }
+        ? {
+            vpcId,
+            instanceType: draft.instanceType ?? undefined,
+            availabilityZone: form.capacityZone ?? undefined,
+          }
         : undefined;
     const createSecurityGroup =
       placesInterface && draft.firewall === 'create' && vpcId

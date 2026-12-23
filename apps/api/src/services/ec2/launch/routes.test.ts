@@ -178,6 +178,36 @@ describe('EC2 launch routes', () => {
       });
     });
 
+    it('should pick the subnet of the zone that the reserved capacity is in', async () => {
+      // Arrange
+      mockRunInstances();
+      mockDefaultSubnets();
+      ec2Mock.on(DescribeInstanceTypeOfferingsCommand).resolves({
+        InstanceTypeOfferings: [
+          { InstanceType: 't3.micro', Location: 'us-east-1a' },
+          { InstanceType: 't3.micro', Location: 'us-east-1b' },
+        ],
+      });
+      const launchIn = (availabilityZone: string) =>
+        callRoutes(routes, '/', 'POST', {
+          count: 1,
+          settings: { imageId: IMAGE_ID, instanceType: 't3.micro' },
+          pickSubnet: { vpcId: VPC_ID, availabilityZone },
+        });
+
+      // Act
+      const launched = await launchIn('us-east-1b');
+      const refused = await launchIn('us-east-1z');
+
+      // Assert
+      expect(launched.status).toBe(201);
+      expect(realRunInput()?.SubnetId).toBe(SUBNET_B);
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({
+        error: { message: `The VPC ${VPC_ID} has no subnet in us-east-1z.` },
+      });
+    });
+
     it('should put the network settings on interfaces and fill in the subnet of the others', async () => {
       // Arrange
       mockRunInstances();

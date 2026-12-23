@@ -28,7 +28,11 @@ const launchSchema = z
       })
       .optional(),
     pickSubnet: z
-      .object({ vpcId: vpcIdSchema, instanceType: instanceTypeSchema.optional() })
+      .object({
+        vpcId: vpcIdSchema,
+        instanceType: instanceTypeSchema.optional(),
+        availabilityZone: z.string().min(1).optional(),
+      })
       .optional(),
     createSecurityGroup: wizardSecurityGroupSchema.optional(),
   })

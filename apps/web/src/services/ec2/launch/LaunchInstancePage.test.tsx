@@ -236,6 +236,7 @@ describe('LaunchInstancePage', () => {
               createReservation({
                 capacityReservationId: lentId,
                 name: 'lent',
+                availabilityZone: 'us-east-1b',
                 sourceCapacityReservationId: RESERVATION_ID,
               }),
             ],
@@ -262,7 +263,10 @@ describe('LaunchInstancePage', () => {
     await screen.findByText(/Successfully initiated launch/);
     const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
       settings: Record<string, unknown>;
+      pickSubnet: unknown;
     }>;
+    // The launch must land in the zone of the reservation
+    expect(body?.pickSubnet).toMatchObject({ availabilityZone: 'us-east-1b' });
     expect(body?.settings).toMatchObject({
       reservedMarket: 'interruptible-capacity-reservation',
       capacityReservation: { capacityReservationId: lentId },

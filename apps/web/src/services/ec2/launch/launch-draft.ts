@@ -666,7 +666,8 @@ export function validateLaunchDraft(
   errors.capacityReservation = validateReservation(draft, {
     reservations: context.capacityReservations,
     needs: reservationNeedsOf(draft, context.image?.platformDetails ?? null),
-    subnetZone: context.subnetZone ?? null,
+    // Without a subnet the zone of the template counts
+    subnetZone: context.subnetZone ?? draft.availabilityZone,
     tenancy: draft.tenancy,
     isLaunch,
   });
