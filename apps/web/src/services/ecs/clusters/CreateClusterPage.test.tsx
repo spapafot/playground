@@ -121,6 +121,27 @@ describe('CreateClusterPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', '/api/ecs/clusters')).toHaveLength(0);
   });
 
+  it('should show in a flash that the emulator is full, and stay on the form', async () => {
+    // Arrange: what the API makes of "this emulator holds at most 64 clusters; delete one before creating another"
+    const message =
+      'The emulator holds at most 64 clusters, and deleted ones count too. Only a new emulator, which starts empty, clears them.';
+    const user = userEvent.setup();
+    mockApi(
+      baseRoutes({
+        [CREATE_API]: { status: 400, body: errorBody('LimitExceededException', message) },
+      }),
+    );
+    renderApp(CREATE_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to create cluster')).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Create cluster' })).toBeInTheDocument();
+  });
+
   it('should show at the name that a cluster with it already exists', async () => {
     // Arrange
     const user = userEvent.setup();

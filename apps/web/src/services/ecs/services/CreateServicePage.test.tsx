@@ -307,15 +307,19 @@ describe('CreateServicePage', () => {
     expect(nameInput).not.toHaveAccessibleDescription(/already exists/);
   });
 
-  it('should show the API error in a flash and stay on the form', async () => {
+  it.each([
+    ['InvalidParameterException', 'The service is still draining.'],
+    // What the API makes of "this emulator holds at most 64 services; delete one before creating another"
+    [
+      'LimitExceededException',
+      'The emulator holds at most 64 services, and deleted ones count too. Only a new emulator, which starts empty, clears them.',
+    ],
+  ])('should show an API error (%s) in a flash and stay on the form', async (code, message) => {
     // Arrange
     const user = userEvent.setup();
     mockApi(
       baseRoutes({
-        [`POST ${CREATE_API_PATH}`]: {
-          status: 400,
-          body: errorBody('InvalidParameterException', 'The service is still draining.'),
-        },
+        [`POST ${CREATE_API_PATH}`]: { status: 400, body: errorBody(code, message) },
       }),
     );
     renderApp(createPath('web:2'));
@@ -327,7 +331,7 @@ describe('CreateServicePage', () => {
 
     // Assert
     expect(await screen.findByText('Failed to create service')).toBeInTheDocument();
-    expect(screen.getByText('The service is still draining.')).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Create service' })).toBeVisible();
   });
 });
