@@ -153,6 +153,38 @@ describe('LaunchTemplateDetailPage', () => {
     expect(screen.getByText('Resource name')).toBeInTheDocument();
   });
 
+  it('should link the Capacity Reservation of a version', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const template = twoVersionTemplate();
+    const data = {
+      ...template.versions[1]!.data,
+      instanceMarketType: 'capacity-block',
+      capacityReservationId: 'cr-0a',
+    };
+    mockTemplate({
+      [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: {
+        body: {
+          launchTemplate: {
+            ...template,
+            versions: [template.versions[0], { ...template.versions[1], data }],
+          },
+        },
+      },
+    });
+    renderApp(ec2Paths.launchTemplate(TEMPLATE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Advanced details' }));
+
+    // Assert
+    expect(screen.getByText('Capacity Blocks')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'cr-0a' })).toHaveAttribute(
+      'href',
+      '/ec2/capacity-reservations/cr-0a',
+    );
+  });
+
   it('should keep Delete template version off for the default version', async () => {
     // Arrange
     const user = userEvent.setup();

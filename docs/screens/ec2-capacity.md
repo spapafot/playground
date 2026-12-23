@@ -53,7 +53,7 @@ None for Capacity Reservations. The section is **built without a capture**: the 
 ### Emulator behaviour
 
 - An open reservation takes matching instances without a target. The preference `capacity-reservations-only` is stored but not enforced. A stopped instance keeps its place.
-- A target of another type, platform or zone is refused. The reservation settings of an instance change only while it is stopped.
+- A launch into a reservation of another type, platform, zone or tenancy, or with too few free places, always answers `ReservationCapacityExceeded`. Without a subnet the instance goes to the zone of its reservation. The market type `interruptible-capacity-reservation` without a target is accepted and takes any open reservation, and a Spot Instance can name a reservation: the launch form allows neither. The reservation settings of an instance change only while it is stopped.
 - ModifyCapacityReservation refuses a total below the used capacity and a change of eligibility while in use. Cancelling works while in use: the instances keep running without the reservation. Cancelled reservations stay listed.
 - CreateCapacityReservationBySplitting keeps at least one instance in the source. MoveCapacityReservationInstances may empty it to 0.
 - Future-dated reservations are `scheduled` after a short `assessing`. Inside the commitment a cancellation needs CreateCapacityReservationCancellationQuote. CreateCapacityReservationDateChangeQuote is a stub (501).

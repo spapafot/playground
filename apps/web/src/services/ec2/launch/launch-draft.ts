@@ -1,3 +1,4 @@
+import type { CapacityReservationSummary } from '../capacity-reservations/capacity-reservation-types';
 import type { ImageSummary } from '../images/images-types';
 import type { InstanceDetail } from '../instances/instances-types';
 import type {
@@ -14,6 +15,8 @@ import {
   advancedDraftFrom,
   advancedSettingsOf,
   switchOf,
+  reservationNeedsOf,
+  validateReservation,
   validateSpotDraft,
   type AdvancedDraft,
   type SpotDraftErrors,
@@ -134,6 +137,7 @@ export interface LaunchDraftErrors {
   interfaces?: NetworkInterfaceErrors[];
   interfaceLimit?: string;
   spot?: SpotDraftErrors;
+  capacityReservation?: string;
   metadataHopLimit?: string;
   userData?: string;
   /** One entry per tag row. */
@@ -156,6 +160,8 @@ export interface ValidationContext {
   image?: ImageSummary;
   /** What the network interfaces are checked against: the instance type and the subnets. */
   interfaces?: InterfaceContext;
+  /** The account's Capacity Reservations, once the form needs them. */
+  capacityReservations?: readonly CapacityReservationSummary[];
   /** The account's key pair names; null while unknown. */
   keyNames?: readonly string[] | null;
 }
@@ -379,6 +385,7 @@ type SettingName = keyof LaunchSettingsInput;
 const JOINT_SETTINGS: ReadonlyArray<readonly SettingName[]> = [
   ['rootVolume', 'additionalVolumes'],
   ['availabilityZone', 'placementGroupName', 'tenancy'],
+  ['spot', 'reservedMarket'],
 ];
 
 /** Joint too, once one side has network interfaces: EC2 refuses them next to a subnet or groups. */
@@ -656,6 +663,13 @@ export function validateLaunchDraft(
     errors.interfaceLimit = `${draft.instanceType} supports up to ${interfaceLimit} network interfaces.`;
   }
   errors.spot = validateSpotDraft(draft.spot, new Date());
+  errors.capacityReservation = validateReservation(draft, {
+    reservations: context.capacityReservations,
+    needs: reservationNeedsOf(draft, context.image?.platformDetails ?? null),
+    subnetZone: context.subnetZone ?? null,
+    tenancy: draft.tenancy,
+    isLaunch,
+  });
   if (draft.metadataHopLimit) {
     const hopLimit = Number(draft.metadataHopLimit);
     if (!Number.isInteger(hopLimit) || hopLimit < MIN_HOP_LIMIT || hopLimit > MAX_HOP_LIMIT) {
@@ -696,6 +710,8 @@ const SETTING_LABELS: Readonly<Record<SettingName, string>> = {
   ebsOptimized: 'EBS-optimized instance',
   bandwidthWeighting: 'Instance bandwidth configuration',
   spot: 'Purchasing option',
+  reservedMarket: 'Purchasing option',
+  capacityReservation: 'Capacity reservation',
   nitroEnclave: 'Nitro Enclave',
   cpuOptions: 'CPU options',
   metadataOptions: 'Metadata options',

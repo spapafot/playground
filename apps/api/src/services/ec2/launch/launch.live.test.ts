@@ -310,6 +310,43 @@ describeLive('EC2 launch against the emulator', () => {
     await terminate(result.instanceIds);
   });
 
+  it('should launch into the Capacity Reservation it names', async () => {
+    // Arrange
+    const created = await send('/capacity-reservations', 'POST', {
+      instanceType: 't3.micro',
+      platform: 'Linux/UNIX',
+      availabilityZone: 'us-east-1a',
+      tenancy: 'default',
+      instanceCount: 1,
+      instanceMatchCriteria: 'targeted',
+      tags: [],
+    });
+    const { capacityReservation } = (await created.json()) as {
+      capacityReservation: { capacityReservationId: string };
+    };
+    const { capacityReservationId } = capacityReservation;
+
+    // Act
+    const result = await launch({
+      count: 1,
+      settings: {
+        imageId,
+        instanceType: 't3.micro',
+        capacityReservation: { capacityReservationId },
+      },
+    });
+    const instance = await waitForRunning(result.instanceIds[0] ?? '');
+    await terminate(result.instanceIds);
+    await send(`/capacity-reservations/${capacityReservationId}/cancel`, 'POST', {});
+
+    // Assert
+    expect(instance).toMatchObject({
+      capacityReservationId,
+      capacityReservationTargetId: capacityReservationId,
+      availabilityZone: 'us-east-1a',
+    });
+  });
+
   it('should launch with two network interfaces set up as asked', async () => {
     // Act
     const result = await launch({

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createReservation, RESERVATION_ID } from '../capacity-reservations/reservations-test-data';
 import { ec2Paths } from '../ec2-paths';
 import { createInstanceDetail, INSTANCE_ID } from '../instances/instances-test-data';
 import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
@@ -219,6 +220,53 @@ describe('LaunchInstancePage', () => {
       spot: { maxPrice: '0.05' },
     });
     expect(body?.settings).not.toHaveProperty('cpuCredits');
+  });
+
+  it('should launch into the interruptible Capacity Reservation that was chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const lentId = 'cr-0000000000000000b';
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
+        '/api/ec2/capacity-reservations': {
+          body: {
+            capacityReservations: [
+              createReservation({ name: 'on demand' }),
+              createReservation({
+                capacityReservationId: lentId,
+                name: 'lent',
+                sourceCapacityReservationId: RESERVATION_ID,
+              }),
+            ],
+          },
+        },
+      }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByText('Advanced details'));
+    expect(screen.queryByRole('radio', { name: /^Capacity Blocks/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: /^Interruptible Capacity Reservations/ }));
+
+    // Act
+    await launch(user);
+    expect(await screen.findByText('Select a Capacity Reservation.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Capacity Reservation ID/ }));
+    expect(screen.queryByRole('option', { name: /on demand/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: /lent/ }));
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+    }>;
+    expect(body?.settings).toMatchObject({
+      reservedMarket: 'interruptible-capacity-reservation',
+      capacityReservation: { capacityReservationId: lentId },
+    });
   });
 
   it('should run fewer threads when CPU options are specified', async () => {

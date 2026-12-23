@@ -1,9 +1,13 @@
 import { constants, generateKeyPairSync, publicEncrypt } from 'node:crypto';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  createReservation,
+  RESERVATION_ID,
+} from '../../capacity-reservations/reservations-test-data';
 import { ec2Paths } from '../../ec2-paths';
 import type { ElasticIpSummary } from '../../elastic-ips/elastic-ip-types';
 import type { NetworkInterfaceSummary } from '../../network-interfaces/network-interface-types';
@@ -281,6 +285,75 @@ describe('Instance setting modals', () => {
       expect(
         getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
       ).toEqual([{ tenancy: 'default', placementGroupName: null }]);
+    });
+  });
+
+  describe('Modify Capacity Reservation settings', () => {
+    const SETTING = 'capacity-reservation';
+    const stopped = {
+      state: 'stopped',
+      statusChecks: null,
+      instanceType: 't3.micro',
+      platformDetails: 'Linux/UNIX',
+      availabilityZone: 'us-east-1a',
+      tenancy: 'default',
+      capacityReservationPreference: 'open',
+      capacityReservationTargetId: null,
+    };
+
+    it('should offer only the reservations that can hold the instance', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(stopped, {
+        ...settingRoute(SETTING),
+        '/api/ec2/capacity-reservations': {
+          body: {
+            capacityReservations: [
+              createReservation({ name: 'fits' }),
+              createReservation({
+                capacityReservationId: 'cr-0b',
+                name: 'elsewhere',
+                availabilityZone: 'us-east-1b',
+              }),
+            ],
+          },
+        },
+      });
+      const dialog = await openAction(user, 'Modify Capacity Reservation settings');
+
+      // Act
+      await user.click(dialog.getByRole('radio', { name: 'Specify Capacity Reservation' }));
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+      await user.click(dialog.getByRole('button', { name: /^Capacity Reservation ID/ }));
+      expect(screen.queryByRole('option', { name: /elsewhere/ })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('option', { name: /fits/ }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await screen.findByText(
+        `Successfully modified the Capacity Reservation settings of ${INSTANCE_ID}`,
+      );
+      expect(
+        getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, SETTING)),
+      ).toEqual([{ capacityReservationId: RESERVATION_ID }]);
+    });
+
+    it('should keep the instance out of every reservation', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(stopped, settingRoute(SETTING));
+      const dialog = await openAction(user, 'Modify Capacity Reservation settings');
+
+      // Act
+      await user.click(dialog.getByRole('radio', { name: 'None' }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(
+          getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, SETTING)),
+        ).toEqual([{ preference: 'none' }]),
+      );
     });
   });
 

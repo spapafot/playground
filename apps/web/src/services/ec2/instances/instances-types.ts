@@ -203,6 +203,10 @@ export interface PlacementInput {
   affinity?: 'default' | 'host';
 }
 
+/** The preference, or the one reservation the instance must run in. */
+export type CapacityReservationSettingInput =
+  { preference: 'open' | 'none' } | { capacityReservationId: string };
+
 export type HostnameType = 'ip-name' | 'resource-name';
 
 export interface HostnameOptionsInput {

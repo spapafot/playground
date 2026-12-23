@@ -6,6 +6,12 @@ import {
   utcToIso,
 } from '../../../components/date-time-value';
 import type { DateTimeValue } from '../../../components/date-time-value';
+import {
+  canHoldInstance,
+  hasCapacityBlocks,
+  type ReservationNeeds,
+} from '../capacity-reservations/capacity-reservation-rules';
+import type { CapacityReservationSummary } from '../capacity-reservations/capacity-reservation-types';
 import type { BandwidthWeighting } from '../instances/instances-types';
 import type {
   LaunchSettingsInput,
@@ -18,6 +24,12 @@ const PRICE_PATTERN = /^\d+(\.\d{1,6})?$/;
 
 export type SpotRequestType = 'one-time' | 'persistent';
 export type SpotInterruptionBehavior = 'hibernate' | 'stop' | 'terminate';
+
+/** The purchasing options that run in a Capacity Reservation made for them. */
+export type ReservedMarket = NonNullable<LaunchSettingsInput['reservedMarket']>;
+export type PurchasingOption = 'none' | 'spot' | ReservedMarket;
+/** "Capacity reservation": target names one with its ID. */
+export type ReservationChoice = 'open' | 'none' | 'target';
 
 /** "Customize Spot Instance options"; every field can stay empty. */
 export interface SpotDraft {
@@ -51,6 +63,11 @@ export interface AdvancedDraft {
   bandwidthWeighting: BandwidthWeighting | null;
   /** null: On-Demand, or not included in the template. */
   spot: SpotDraft | null;
+  /** Set for the purchasing options other than On-Demand and Spot. */
+  reservedMarket: ReservedMarket | null;
+  reservationChoice: ReservationChoice | null;
+  /** Only with the choice "target". */
+  capacityReservationId: string | null;
   nitroEnclave: boolean | null;
   /** null: "Use default CPU options". */
   cpuCounts: CpuCountDraft | null;
@@ -68,6 +85,9 @@ export const EMPTY_ADVANCED_DRAFT: AdvancedDraft = {
   ebsOptimized: null,
   bandwidthWeighting: null,
   spot: null,
+  reservedMarket: null,
+  reservationChoice: null,
+  capacityReservationId: null,
   nitroEnclave: null,
   cpuCounts: null,
   nestedVirtualization: null,
@@ -81,6 +101,85 @@ export const EMPTY_SPOT_DRAFT: SpotDraft = {
   interruptionBehavior: null,
 };
 
+type PurchasingDraft = Pick<
+  AdvancedDraft,
+  'spot' | 'reservedMarket' | 'reservationChoice' | 'capacityReservationId'
+>;
+
+export function purchasingOptionOf({ spot, reservedMarket }: PurchasingDraft): PurchasingOption {
+  return spot ? 'spot' : (reservedMarket ?? 'none');
+}
+
+/** Each purchasing option has its own use of reservations, so choosing one starts that anew. */
+export function withPurchasingOption(option: PurchasingOption): PurchasingDraft {
+  const isReserved = option !== 'none' && option !== 'spot';
+  return {
+    spot: option === 'spot' ? EMPTY_SPOT_DRAFT : null,
+    reservedMarket: isReserved ? option : null,
+    reservationChoice: isReserved ? 'target' : null,
+    capacityReservationId: null,
+  };
+}
+
+const RESERVATION_KINDS: Readonly<Record<ReservedMarket, ReservationNeeds['kind']>> = {
+  'capacity-block': 'capacity-block',
+  'interruptible-capacity-reservation': 'interruptible',
+};
+
+/** What the reservation of a launch must offer. The zone and the tenancy get their own errors. */
+export function reservationNeedsOf(
+  draft: Pick<AdvancedDraft, 'reservedMarket'> & { instanceType: string | null },
+  platform: string | null,
+): ReservationNeeds {
+  return {
+    kind: draft.reservedMarket ? RESERVATION_KINDS[draft.reservedMarket] : 'on-demand',
+    instanceType: draft.instanceType,
+    platform,
+    availabilityZone: null,
+    tenancy: null,
+  };
+}
+
+interface ReservationContext {
+  /** Unknown while they load, and never checked for a template: it is launched later. */
+  reservations: readonly CapacityReservationSummary[] | undefined;
+  needs: ReservationNeeds;
+  subnetZone: string | null;
+  tenancy: string | null;
+  isLaunch: boolean;
+}
+
+const TENANCY_NAMES: Readonly<Record<string, string>> = {
+  default: 'Shared',
+  dedicated: 'Dedicated',
+};
+
+/** EC2 answers every mismatch with "not enough capacity", so the form names the cause. */
+export function validateReservation(
+  draft: PurchasingDraft,
+  context: ReservationContext,
+): string | undefined {
+  const needsTarget =
+    draft.reservationChoice === 'target' || (context.isLaunch && draft.reservedMarket !== null);
+  if (!needsTarget) return undefined;
+  if (!draft.capacityReservationId) return 'Select a Capacity Reservation.';
+  if (!context.isLaunch || !context.reservations) return undefined;
+  const reservation = context.reservations.find(
+    (item) => item.capacityReservationId === draft.capacityReservationId,
+  );
+  if (!reservation || !canHoldInstance(reservation, context.needs)) {
+    return 'The Capacity Reservation cannot hold this instance. Select another one.';
+  }
+  const { availabilityZone, tenancy } = reservation;
+  if (context.subnetZone && availabilityZone && context.subnetZone !== availabilityZone) {
+    return `The Capacity Reservation is in ${availabilityZone}. Select a subnet in that zone.`;
+  }
+  if (tenancy && tenancy !== (context.tenancy ?? 'default')) {
+    return `The Capacity Reservation needs the tenancy ${TENANCY_NAMES[tenancy] ?? tenancy}.`;
+  }
+  return undefined;
+}
+
 /** The CPU counts "Specify CPU options" starts from: what the type runs with by default. */
 export function defaultCpuCounts(instanceType: InstanceTypeSummary): CpuCountDraft {
   const { validCores, validThreadsPerCore } = instanceType.launchSupport;
@@ -92,16 +191,21 @@ export function defaultCpuCounts(instanceType: InstanceTypeSummary): CpuCountDra
 
 /** What of the draft stays when the instance type changes: only what the new type supports. */
 export function fitAdvancedDraft<Draft extends AdvancedDraft>(
-  draft: Draft,
+  current: Draft,
   instanceType: InstanceTypeSummary | undefined,
 ): Draft {
+  // A reservation holds one instance type
+  const draft = { ...current, capacityReservationId: null };
   // The valid counts differ from type to type
   if (!instanceType) return { ...draft, cpuCounts: null };
+  const losesBlocks =
+    draft.reservedMarket === 'capacity-block' && !hasCapacityBlocks(instanceType.instanceType);
   const { details, launchSupport } = instanceType;
   const isEbsOptional = details.ebsOptimizationSupport === 'supported';
   const keepsWeighting = launchSupport.bandwidthWeightings.includes(draft.bandwidthWeighting ?? '');
   return {
     ...draft,
+    ...(losesBlocks ? withPurchasingOption('none') : {}),
     cpuCounts: null,
     cpuCredits: details.burstablePerformanceSupport ? draft.cpuCredits : null,
     ebsOptimized: isEbsOptional ? draft.ebsOptimized : null,
@@ -163,6 +267,16 @@ function spotOf(spot: SpotDraft | null): LaunchSettingsInput['spot'] {
   };
 }
 
+function capacityReservationOf({
+  reservationChoice,
+  capacityReservationId,
+}: AdvancedDraft): LaunchSettingsInput['capacityReservation'] {
+  if (reservationChoice !== 'target') {
+    return reservationChoice ? { preference: reservationChoice } : undefined;
+  }
+  return capacityReservationId ? { capacityReservationId } : undefined;
+}
+
 function cpuOptionsOf(draft: AdvancedDraft): LaunchSettingsInput['cpuOptions'] {
   const options = {
     ...(draft.cpuCounts ?? {}),
@@ -181,6 +295,8 @@ export function advancedSettingsOf(draft: AdvancedDraft): Partial<LaunchSettings
     ebsOptimized: draft.ebsOptimized ?? undefined,
     bandwidthWeighting: draft.bandwidthWeighting ?? undefined,
     spot: spotOf(draft.spot),
+    reservedMarket: draft.reservedMarket ?? undefined,
+    capacityReservation: capacityReservationOf(draft),
     nitroEnclave: draft.nitroEnclave ?? undefined,
     cpuOptions: cpuOptionsOf(draft),
   };
@@ -220,6 +336,14 @@ export function advancedDraftFrom(data: LaunchTemplateData): AdvancedDraft {
     ebsOptimized: data.ebsOptimized,
     bandwidthWeighting: oneOf(['default', 'vpc-1', 'ebs-1'], data.bandwidthWeighting),
     spot: spotDraftFrom(data),
+    reservedMarket: oneOf(
+      ['capacity-block', 'interruptible-capacity-reservation'],
+      data.instanceMarketType,
+    ),
+    reservationChoice: data.capacityReservationId
+      ? 'target'
+      : oneOf(['open', 'none'], data.capacityReservationPreference),
+    capacityReservationId: data.capacityReservationId,
     nitroEnclave: data.nitroEnclave,
     cpuCounts:
       cpuOptions?.coreCount && cpuOptions.threadsPerCore

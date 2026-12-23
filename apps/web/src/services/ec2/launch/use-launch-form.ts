@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 
+import { useCapacityReservations } from '../capacity-reservations/capacity-reservations-queries';
 import { useAmiProducts } from '../images/images-queries';
 import type { ImageSummary } from '../images/images-types';
 import { useKeyPairs } from '../key-pairs/key-pairs-queries';
@@ -57,6 +58,9 @@ export function useLaunchForm(
   const subnets = useSubnets();
   const vpcs = useVpcs();
   const keyPairs = useKeyPairs();
+  const capacityReservations = useCapacityReservations({
+    enabled: draft.reservationChoice === 'target',
+  });
   const image = images.data?.find((item) => item.imageId === draft.imageId);
   const subnet = subnets.data?.find((item) => item.subnetId === draft.subnetId);
   const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
@@ -118,6 +122,7 @@ export function useLaunchForm(
           ?.cidrBlock ?? null,
     },
     image,
+    capacityReservations: capacityReservations.data,
     keyNames: keyPairs.data?.map((keyPair) => keyPair.keyName) ?? null,
   });
 

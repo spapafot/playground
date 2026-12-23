@@ -47,6 +47,23 @@ const ELIGIBILITY_LABELS: Readonly<Record<string, string>> = {
   targeted: 'Targeted',
 };
 
+/** EC2's CapacityReservationPreference, as the instance and template pages name it. */
+const PREFERENCE_LABELS: Readonly<Record<string, string>> = {
+  open: 'Open',
+  none: 'None',
+  'capacity-reservations-only': 'Capacity Reservations only',
+};
+/** The accelerated families that AWS sells Capacity Blocks for. */
+const BLOCK_INSTANCE_TYPE = /^(?:p4de?|p5(?:e|en)?|p6-[a-z0-9]+|trn\d[a-z]*)\./;
+
+export function hasCapacityBlocks(instanceType: string): boolean {
+  return BLOCK_INSTANCE_TYPE.test(instanceType);
+}
+
+export function preferenceLabel(preference: string | null): string {
+  return PREFERENCE_LABELS[preference ?? ''] ?? '-';
+}
+
 export function eligibilityLabel(criteria: string | null): string {
   return ELIGIBILITY_LABELS[criteria ?? ''] ?? '-';
 }
@@ -109,6 +126,39 @@ export function reservationActions(reservation: CapacityReservationSummary): {
     canLend: isActive && (interruptibleAllocation !== null || availableInstanceCount > 0),
     canCancel: CANCELLABLE_STATES.has(reservation.state ?? '') && isOwn,
   };
+}
+
+/** What an instance needs from its reservation; null is not known and not compared. */
+export interface ReservationNeeds {
+  /** The kind of reservation the purchasing option runs in. */
+  kind: 'on-demand' | 'capacity-block' | 'interruptible';
+  instanceType: string | null;
+  platform: string | null;
+  availabilityZone: string | null;
+  tenancy: string | null;
+}
+
+function reservationKind(reservation: CapacityReservationSummary): ReservationNeeds['kind'] {
+  if (isCapacityBlock(reservation)) return 'capacity-block';
+  return isInterruptible(reservation) ? 'interruptible' : 'on-demand';
+}
+
+/** Whether an instance can run in the reservation; EC2 only answers "not enough capacity". */
+export function canHoldInstance(
+  reservation: CapacityReservationSummary,
+  needs: ReservationNeeds,
+): boolean {
+  const matches = (needed: string | null, reserved: string | null) =>
+    needed === null || needed === reserved;
+  return (
+    reservation.state === 'active' &&
+    reservation.availableInstanceCount > 0 &&
+    reservationKind(reservation) === needs.kind &&
+    matches(needs.instanceType, reservation.instanceType) &&
+    matches(needs.platform, reservation.platform) &&
+    matches(needs.availabilityZone, reservation.availabilityZone) &&
+    matches(needs.tenancy, reservation.tenancy)
+  );
 }
 
 /** EC2 moves capacity only between active reservations that share all of these. */

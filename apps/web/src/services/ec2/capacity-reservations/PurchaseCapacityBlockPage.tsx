@@ -34,6 +34,7 @@ import { wholeNumberError } from '../shared/whole-number';
 import {
   blockDurationError,
   DEFAULT_PLATFORM,
+  hasCapacityBlocks,
   MAX_BLOCK_INSTANCES,
   RESERVATION_PLATFORMS,
 } from './capacity-reservation-rules';
@@ -46,15 +47,13 @@ import {
 } from './capacity-reservations-queries';
 
 const HOURS_PER_DAY = 24;
-/** The accelerated families that AWS sells Capacity Blocks for. */
-const BLOCK_INSTANCE_TYPE = /^(?:p4de?|p5(?:e|en)?|p6-[a-z0-9]+|trn\d[a-z]*)\./;
 const PLATFORM_OPTIONS = RESERVATION_PLATFORMS.map((platform) => ({
   value: platform,
   label: platform,
 }));
 
-function hasCapacityBlocks({ instanceType }: InstanceTypeSummary): boolean {
-  return BLOCK_INSTANCE_TYPE.test(instanceType);
+function isSoldAsBlock({ instanceType }: InstanceTypeSummary): boolean {
+  return hasCapacityBlocks(instanceType);
 }
 
 function formatFee({ upfrontFee, currencyCode }: CapacityBlockOffering): string {
@@ -171,7 +170,7 @@ export function PurchaseCapacityBlockPage() {
                     <InstanceTypeSelect
                       controlId="block-instance-type"
                       selectedType={instanceType}
-                      isOffered={hasCapacityBlocks}
+                      isOffered={isSoldAsBlock}
                       onChange={(value) => change(() => setInstanceType(value))}
                     />
                   </FormField>

@@ -24,6 +24,7 @@ const CREDIT_LABELS: Readonly<Record<string, string>> = {
 };
 const MARKET_TYPE_LABELS: Readonly<Record<string, string>> = {
   spot: 'Spot instances',
+  'capacity-block': 'Capacity Blocks',
   'interruptible-capacity-reservation': 'Interruptible Capacity Reservations',
 };
 const TENANCY_LABELS: Readonly<Record<string, string>> = {

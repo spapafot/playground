@@ -1,16 +1,21 @@
 // Browser smoke test for EC2 capacity: On-Demand Capacity Reservations (create, modify, split,
-// move, cancel) and the search for Capacity Blocks. It buys no block, because a purchase cannot
-// be undone. Needs the API, the web dev server and the emulator running, and removes everything
-// it made. Usage: node scripts/smoke/ec2-capacity.mjs [screenshot directory]
+// move, lend, cancel), an instance that runs in one, and the search for Capacity Blocks. It buys
+// no block, because a purchase cannot be undone. Needs the API, the web dev server and the
+// emulator running, and removes everything it made.
+// Usage: node scripts/smoke/ec2-capacity.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const RESERVATIONS_PATH = '/ec2/capacity-reservations';
+const POLL_MS = 500;
+const POLL_ATTEMPTS = 40;
 const suffix = uniqueSuffix();
 const names = {
   reservation: `lc-ec2-capacity-${suffix}`,
   split: `lc-ec2-capacity-split-${suffix}`,
+  launch: `lc-ec2-capacity-launch-${suffix}`,
+  instance: `lc-ec2-capacity-instance-${suffix}`,
 };
 
 async function findReservations() {
@@ -24,6 +29,20 @@ async function chooseInstanceType(page, instanceType) {
   await page.getByRole('button', { name: /^Instance type/ }).click();
   await page.getByRole('combobox').last().fill(instanceType);
   await page.getByRole('option', { name: new RegExp(`^${instanceType}`) }).click();
+}
+
+async function findInstances() {
+  const { instances } = await (await api('GET', '/ec2/instances')).json();
+  return instances.filter((item) => item.name === names.instance && item.state !== 'terminated');
+}
+
+async function waitForState(instanceId, state) {
+  for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+    const { instance } = await (await api('GET', `/ec2/instances/${instanceId}`)).json();
+    if (instance.state === state) return;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+  throw new Error(`Timed out waiting for ${instanceId} to be ${state}`);
 }
 
 async function walkReservations({ page, log, openPage, screenshot, expectText, chooseOption }) {
@@ -94,6 +113,68 @@ async function walkReservations({ page, log, openPage, screenshot, expectText, c
   await page.getByText('Cancelled', { exact: true }).waitFor();
 }
 
+/** Launches into a targeted reservation, then lets the stopped instance leave it. */
+async function walkInstance({ page, log, openPage, screenshot, expectText }) {
+  const reserve = await api('POST', RESERVATIONS_PATH, {
+    instanceType: 't3.micro',
+    platform: 'Linux/UNIX',
+    availabilityZone: 'us-east-1a',
+    tenancy: 'default',
+    instanceCount: 1,
+    instanceMatchCriteria: 'targeted',
+    tags: [{ key: 'Name', value: names.launch }],
+  });
+  const { capacityReservationId: id } = (await reserve.json()).capacityReservation;
+
+  log('Launch an instance into a Capacity Reservation');
+  await openPage('/ec2/instances/launch');
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(names.instance);
+  // A new launch-wizard group would be left behind
+  await page.getByRole('radio', { name: 'Select existing security group' }).check();
+  await page
+    .getByRole('button', { name: /security groups/ })
+    .last()
+    .click();
+  await page.getByRole('option', { name: /^default/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByText('Advanced details', { exact: true }).click();
+  await page.getByRole('button', { name: /^Capacity reservation/ }).click();
+  await page.getByRole('option', { name: /^Specify Capacity Reservation/ }).click();
+  await page.getByRole('button', { name: /^Capacity Reservation ID/ }).click();
+  await page.getByRole('option', { name: new RegExp(names.launch) }).click();
+  await page.getByRole('radiogroup', { name: 'Purchasing option' }).scrollIntoViewIfNeeded();
+  await screenshot('launch-reservation');
+  await page.getByRole('button', { name: 'Launch instance', exact: true }).click();
+  const keyDialog = page.getByRole('dialog', {
+    name: 'Select an existing key pair or create a key pair',
+  });
+  await keyDialog.getByRole('radio', { name: 'Proceed without key pair' }).check();
+  await keyDialog.getByRole('button', { name: 'Launch instance' }).click();
+  await expectText(/Successfully initiated launch/);
+  await openPage(`${RESERVATIONS_PATH}/${id}`);
+  await expectText('1 of 1 instances');
+  await page.getByRole('link', { name: /^i-/ }).click();
+
+  log('Stop it and change its Capacity Reservation settings');
+  await page.getByRole('heading', { level: 1, name: /Instance summary/ }).waitFor();
+  const instanceId = page.url().split('/').pop();
+  await waitForState(instanceId, 'running');
+  await api('POST', '/ec2/instances/stop', { instanceIds: [instanceId] });
+  await waitForState(instanceId, 'stopped');
+  await openPage(`/ec2/instances/${instanceId}`);
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('combobox', { name: 'Filter actions' }).fill('Modify Capacity');
+  await page.getByRole('menuitem', { name: 'Modify Capacity Reservation settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: 'None' }).waitFor();
+  await screenshot('instance-reservation-settings');
+  await dialog.getByRole('radio', { name: 'None' }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expectText(/Successfully modified the Capacity Reservation settings/);
+  await openPage(`${RESERVATIONS_PATH}/${id}`);
+  await expectText('0 of 1 instances');
+}
+
 async function walkCapacityBlocks({ page, log, openPage, screenshot }) {
   log('Find Capacity Blocks');
   await openPage(`${RESERVATIONS_PATH}/purchase-capacity-block`);
@@ -117,9 +198,12 @@ await runSmoke({
   warmUpPaths: [RESERVATIONS_PATH, `${RESERVATIONS_PATH}/create`],
   walk: async (tools) => {
     await walkReservations(tools);
+    await walkInstance(tools);
     await walkCapacityBlocks(tools);
   },
   cleanUp: async () => {
+    const instanceIds = (await findInstances()).map((instance) => instance.instanceId);
+    if (instanceIds.length > 0) await api('POST', '/ec2/instances/terminate', { instanceIds });
     for (const { capacityReservationId, state } of await findReservations()) {
       if (state === 'active') {
         await api('POST', `${RESERVATIONS_PATH}/${capacityReservationId}/cancel`, {});

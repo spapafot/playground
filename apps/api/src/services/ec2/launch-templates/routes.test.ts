@@ -329,6 +329,35 @@ describe('EC2 launch templates routes', () => {
       ).toEqual({ ...ADVANCED_DATA, CreditSpecification: { CpuCredits: 'standard' } });
     });
 
+    it('should write the Capacity Reservation and its purchasing option', async () => {
+      // Arrange
+      ec2Mock.on(CreateLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+      const create = (data: object) =>
+        callRoutes(routes, '/', 'POST', { launchTemplateName: TEMPLATE_NAME, data });
+
+      // Act
+      await create({
+        reservedMarket: 'capacity-block',
+        capacityReservation: { capacityReservationId: 'cr-0a' },
+      });
+      await create({ capacityReservation: { preference: 'none' } });
+
+      // Assert
+      expect(
+        ec2Mock
+          .commandCalls(CreateLaunchTemplateCommand)
+          .map((call) => call.args[0].input.LaunchTemplateData),
+      ).toEqual([
+        {
+          InstanceMarketOptions: { MarketType: 'capacity-block' },
+          CapacityReservationSpecification: {
+            CapacityReservationTarget: { CapacityReservationId: 'cr-0a' },
+          },
+        },
+        { CapacityReservationSpecification: { CapacityReservationPreference: 'none' } },
+      ]);
+    });
+
     it('should refuse a core count without the threads per core', async () => {
       // Act
       const response = await callRoutes(routes, '/', 'POST', {

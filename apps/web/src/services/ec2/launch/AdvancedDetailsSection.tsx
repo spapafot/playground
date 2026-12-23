@@ -11,12 +11,15 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { hasCapacityBlocks } from '../capacity-reservations/capacity-reservation-rules';
 import { ec2Paths } from '../ec2-paths';
 import { BANDWIDTH_OPTIONS } from '../instances/actions/NetworkSettingModals';
 import { useInstanceProfiles } from '../instances/instances-queries';
 import { usePlacementGroups } from '../placement-groups/placement-groups-queries';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { CapacityReservationFields } from './CapacityReservationFields';
 import { CpuOptionsFields } from './CpuOptionsFields';
+import { purchasingOptionOf } from './launch-advanced';
 import type { Switch } from '../launch-templates/launch-templates-types';
 import {
   booleanValue,
@@ -72,6 +75,8 @@ const CREDIT_OPTIONS: SelectProps.Option[] = [
 interface AdvancedDetailsSectionProps extends LaunchSectionProps {
   /** The chosen type; undefined while none is chosen or the types are loading. */
   instanceType: InstanceTypeSummary | undefined;
+  /** The platform of the chosen AMI, such as Linux/UNIX; null while none is chosen. */
+  platform: string | null;
   autoScalingGuidance?: boolean;
 }
 
@@ -95,6 +100,7 @@ export function AdvancedDetailsSection({
   onChange,
   errors,
   instanceType,
+  platform,
   autoScalingGuidance = false,
 }: AdvancedDetailsSectionProps) {
   const support = instanceType?.launchSupport;
@@ -296,10 +302,20 @@ export function AdvancedDetailsSection({
         />
         <PurchasingOptionField
           mode={mode}
+          option={purchasingOptionOf(draft)}
           spot={draft.spot}
+          offersCapacityBlocks={hasCapacityBlocks(draft.instanceType ?? '')}
           errors={errors.spot}
           autoScalingGuidance={autoScalingGuidance}
-          onChange={(spot) => onChange({ spot })}
+          onOptionChange={onChange}
+          onSpotChange={(spot) => onChange({ spot })}
+        />
+        <CapacityReservationFields
+          mode={mode}
+          draft={draft}
+          errors={errors}
+          platform={platform}
+          onChange={onChange}
         />
         <ChoiceField
           mode={mode}

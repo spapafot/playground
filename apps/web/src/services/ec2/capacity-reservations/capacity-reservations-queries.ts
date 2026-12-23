@@ -24,8 +24,13 @@ export const capacityReservationQueryKeys = {
   detail: (id: string) => ec2QueryKeys.resource('capacity-reservations', id),
 };
 
-export function useCapacityReservations(): UseQueryResult<CapacityReservationSummary[], ApiError> {
+/** `enabled: false` waits, for a form that needs the reservations only for one choice. */
+export function useCapacityReservations({ enabled = true } = {}): UseQueryResult<
+  CapacityReservationSummary[],
+  ApiError
+> {
   return useQuery<CapacityReservationSummary[], ApiError>({
+    enabled,
     queryKey: capacityReservationQueryKeys.list,
     queryFn: capacityReservationsApi.list,
     refetchInterval: (query) =>

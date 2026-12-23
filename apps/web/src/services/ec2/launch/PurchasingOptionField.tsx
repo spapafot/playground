@@ -8,8 +8,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { DateTimeField } from '../../../components/DateTimeField';
 import { InfoLink } from '../../../components/InfoLink';
 import {
-  EMPTY_SPOT_DRAFT,
+  withPurchasingOption,
   withSpotRequestType,
+  type PurchasingOption,
   type SpotDraft,
   type SpotDraftErrors,
   type SpotInterruptionBehavior,
@@ -18,12 +19,26 @@ import {
 import type { LaunchFormMode } from './launch-draft';
 import { ChoiceField, DONT_INCLUDE_LABEL } from './launch-fields';
 
-const ON_DEMAND = 'none';
-const SPOT = 'spot';
 const NO_OPTION_NOTE =
   "If you don't select a purchasing option, your instance launches as an On-Demand Instance by default";
 const AUTO_SCALING_NOTE =
   'If Spot is selected you will not be able to create an Auto Scaling group that spans across multiple pricing options and instance types';
+
+const SPOT_ITEM = {
+  value: 'spot',
+  label: 'Spot instances',
+  description: 'Request Spot Instances at the Spot price, capped at the On-Demand price',
+};
+const INTERRUPTIBLE_ITEM = {
+  value: 'interruptible-capacity-reservation',
+  label: 'Interruptible Capacity Reservations',
+  description: 'Launch instances for your interruptible Capacity Reservations',
+};
+const CAPACITY_BLOCK_ITEM = {
+  value: 'capacity-block',
+  label: 'Capacity Blocks',
+  description: 'Launch instances for your Capacity Blocks',
+};
 
 const REQUEST_TYPE_OPTIONS: SelectProps.Option[] = [
   { value: 'one-time', label: 'One-time', description: 'Ends with its instance' },
@@ -42,8 +57,12 @@ const INTERRUPTION_OPTIONS: SelectProps.Option[] = [
 
 interface PurchasingOptionFieldProps {
   mode: LaunchFormMode;
+  option: PurchasingOption;
   spot: SpotDraft | null;
-  onChange: (spot: SpotDraft | null) => void;
+  /** Whether AWS sells Capacity Blocks of the chosen instance type. */
+  offersCapacityBlocks: boolean;
+  onOptionChange: (changes: ReturnType<typeof withPurchasingOption>) => void;
+  onSpotChange: (spot: SpotDraft) => void;
   errors: SpotDraftErrors | undefined;
   autoScalingGuidance: boolean;
 }
@@ -51,8 +70,11 @@ interface PurchasingOptionFieldProps {
 /** "Purchasing option", with "Customize Spot Instance options" once Spot is chosen. */
 export function PurchasingOptionField({
   mode,
+  option,
   spot,
-  onChange,
+  offersCapacityBlocks,
+  onOptionChange,
+  onSpotChange: onChange,
   errors,
   autoScalingGuidance,
 }: PurchasingOptionFieldProps) {
@@ -67,19 +89,18 @@ export function PurchasingOptionField({
       >
         <RadioGroup
           ariaLabel="Purchasing option"
-          value={spot ? SPOT : ON_DEMAND}
+          value={option}
           items={[
             mode === 'template'
-              ? { value: ON_DEMAND, label: DONT_INCLUDE_LABEL }
-              : { value: ON_DEMAND, label: 'None', description: NO_OPTION_NOTE },
-            {
-              value: SPOT,
-              label: 'Spot instances',
-              description:
-                'Request Spot Instances at the Spot price, capped at the On-Demand price',
-            },
+              ? { value: 'none', label: DONT_INCLUDE_LABEL }
+              : { value: 'none', label: 'None', description: NO_OPTION_NOTE },
+            ...(offersCapacityBlocks || option === 'capacity-block' ? [CAPACITY_BLOCK_ITEM] : []),
+            INTERRUPTIBLE_ITEM,
+            SPOT_ITEM,
           ]}
-          onChange={({ detail }) => onChange(detail.value === SPOT ? EMPTY_SPOT_DRAFT : null)}
+          onChange={({ detail }) =>
+            onOptionChange(withPurchasingOption(detail.value as PurchasingOption))
+          }
         />
       </FormField>
       {spot && (

@@ -10,6 +10,7 @@ import { attachVolumePath } from '../../volumes/volumes-routes';
 import { canChangeState } from '../instance-rules';
 import type { InstanceStateAction, InstanceSummary } from '../instances-types';
 import { AssociateElasticIpModal } from './AssociateElasticIpModal';
+import { CapacityReservationSettingsModal } from './CapacityReservationSettingsModal';
 import { ChangeInstanceTypeModal } from './ChangeInstanceTypeModal';
 import { ChangeSecurityGroupsModal } from './ChangeSecurityGroupsModal';
 import {
@@ -48,6 +49,7 @@ type SettingAction =
   | 'auto-recovery'
   | 'reboot-migration'
   | 'placement'
+  | 'capacity-reservation'
   | 'credit-specification'
   | 'hostname-options'
   | 'instance-type'
@@ -141,6 +143,7 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
         item('reboot-migration', 'Change instance migration on reboot'),
         stoppedOnly('instance-type', 'Change instance type'),
         stoppedOnly('placement', 'Modify instance placement'),
+        stoppedOnly('capacity-reservation', 'Modify Capacity Reservation settings'),
         onlyFor(
           'credit-specification',
           'Change credit specification',
@@ -244,6 +247,8 @@ function SettingModal({
       return <RebootMigrationModal {...props} />;
     case 'placement':
       return <PlacementModal {...props} />;
+    case 'capacity-reservation':
+      return <CapacityReservationSettingsModal {...props} />;
     case 'credit-specification':
       return <CreditSpecificationModal {...props} />;
     case 'hostname-options':

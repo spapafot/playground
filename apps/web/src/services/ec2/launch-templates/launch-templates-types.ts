@@ -86,6 +86,9 @@ export interface LaunchSettingsInput {
     validUntil?: string;
     interruptionBehavior?: 'hibernate' | 'stop' | 'terminate';
   };
+  /** The purchasing option when it is not Spot. */
+  reservedMarket?: 'capacity-block' | 'interruptible-capacity-reservation';
+  capacityReservation?: { preference: 'open' | 'none' } | { capacityReservationId: string };
   nitroEnclave?: boolean;
   cpuOptions?: {
     coreCount?: number;
@@ -185,7 +188,7 @@ export interface LaunchTemplateData {
     nestedVirtualization: string | null;
     amdSevSnp: string | null;
   } | null;
-  /** spot or capacity-block. */
+  /** spot, capacity-block or interruptible-capacity-reservation. */
   instanceMarketType: string | null;
   spotOptions: {
     maxPrice: string | null;
@@ -193,6 +196,9 @@ export interface LaunchTemplateData {
     validUntil: string | null;
     interruptionBehavior: string | null;
   } | null;
+  /** open, none or capacity-reservations-only. */
+  capacityReservationPreference: string | null;
+  capacityReservationId: string | null;
   metadataOptions: LaunchTemplateMetadataOptions | null;
   userData: string | null;
 }

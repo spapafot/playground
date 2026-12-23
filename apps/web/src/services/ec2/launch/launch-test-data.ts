@@ -71,6 +71,8 @@ export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): 
     cpuOptions: null,
     instanceMarketType: null,
     spotOptions: null,
+    capacityReservationPreference: null,
+    capacityReservationId: null,
     metadataOptions: null,
     userData: null,
     ...overrides,

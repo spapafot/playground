@@ -5,6 +5,8 @@ import Tabs from '@cloudscape-design/components/tabs';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { SubnetLink } from '../../vpc/components/network-links';
+import { CapacityReservationLink } from '../capacity-reservations/CapacityReservationLink';
+import { preferenceLabel } from '../capacity-reservations/capacity-reservation-rules';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { decodeBase64 } from '../launch/launch-draft';
@@ -252,6 +254,14 @@ function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
         },
         { label: 'Purchasing option', value: formatMarketType(data.instanceMarketType) },
         { label: 'Spot Instance options', value: formatSpotOptions(data.spotOptions) },
+        {
+          label: 'Capacity reservation',
+          value: data.capacityReservationId ? (
+            <CapacityReservationLink id={data.capacityReservationId} />
+          ) : (
+            preferenceLabel(data.capacityReservationPreference)
+          ),
+        },
         { label: 'Nitro Enclave', value: enabledLabel(data.nitroEnclave) },
         { label: 'CPU options', value: formatCpuCounts(data.cpuOptions) },
         {

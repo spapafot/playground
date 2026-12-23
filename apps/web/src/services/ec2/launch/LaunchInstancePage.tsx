@@ -353,7 +353,11 @@ export function LaunchInstancePage() {
               interfacesLocked={templateHasGroupsOnly}
             />
             <StorageSection {...sectionProps} image={form.image} />
-            <AdvancedDetailsSection {...sectionProps} instanceType={form.selectedType} />
+            <AdvancedDetailsSection
+              {...sectionProps}
+              instanceType={form.selectedType}
+              platform={form.image?.platformDetails ?? null}
+            />
           </SpaceBetween>
           <div className="lc-ec2-launch-summary">
             <SummaryPanel

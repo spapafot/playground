@@ -3,6 +3,7 @@ import type { MetricSeries } from '../../../components/MetricChart';
 import type { MetricTimeWindow } from '../../../components/metric-time-range';
 import type {
   BandwidthWeighting,
+  CapacityReservationSettingInput,
   ConsoleOutput,
   CpuCredits,
   HostnameOptionsInput,
@@ -76,6 +77,11 @@ export const instancesApi = {
 
   setPlacement: (instanceId: string, placement: PlacementInput): Promise<void> =>
     put(instanceId, '/placement', placement),
+
+  setCapacityReservation: (
+    instanceId: string,
+    setting: CapacityReservationSettingInput,
+  ): Promise<void> => put(instanceId, '/capacity-reservation', setting),
 
   setHostnameOptions: (instanceId: string, options: HostnameOptionsInput): Promise<void> =>
     put(instanceId, '/hostname-options', options),

@@ -1,5 +1,7 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { preferenceLabel } from '../../capacity-reservations/capacity-reservation-rules';
+import { CapacityReservationLink } from '../../capacity-reservations/CapacityReservationLink';
 import { formatDetailDateWithAge, formatValue } from '../../ec2-format';
 import { formatEnabled } from '../instance-format';
 import type { InstanceDetail } from '../instances-types';
@@ -110,11 +112,15 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
           items={[
             {
               label: 'Capacity Reservation ID',
-              value: formatValue(instance.capacityReservationId),
+              value: <CapacityReservationLink id={instance.capacityReservationId} />,
             },
             {
               label: 'Capacity Reservation setting',
-              value: formatValue(instance.capacityReservationPreference),
+              value: instance.capacityReservationTargetId ? (
+                <CapacityReservationLink id={instance.capacityReservationTargetId} />
+              ) : (
+                preferenceLabel(instance.capacityReservationPreference)
+              ),
             },
           ]}
         />

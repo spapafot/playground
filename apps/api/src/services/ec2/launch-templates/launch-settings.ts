@@ -151,6 +151,21 @@ const spotSchema = z.object({
   interruptionBehavior: z.enum(['hibernate', 'stop', 'terminate']).optional(),
 });
 
+/** Purchasing options that run in reserved capacity; both name their reservation. */
+const RESERVED_MARKETS = ['capacity-block', 'interruptible-capacity-reservation'] as const;
+
+/** "open" takes a matching open reservation, "none" avoids them, an ID names the one to use. */
+const capacityReservationSchema = z.union([
+  z.object({ preference: z.enum(['open', 'none']) }).strict(),
+  z
+    .object({
+      capacityReservationId: z
+        .string()
+        .regex(/^cr-[0-9a-f]+$/, 'Expected a Capacity Reservation ID such as cr-0abc'),
+    })
+    .strict(),
+]);
+
 /**
  * The settings of a launch or a launch template version, flat as the forms hold them. Every
  * field is optional: a template leaves out what it does not include, and a launch from a
@@ -212,6 +227,9 @@ export const launchSettingsSchema = z.object({
   bandwidthWeighting: z.enum(['default', 'vpc-1', 'ebs-1']).optional(),
   /** Set: launch as Spot Instances. */
   spot: spotSchema.optional(),
+  /** The purchasing option when it is not Spot; `spot` wins when both are set. */
+  reservedMarket: z.enum(RESERVED_MARKETS).optional(),
+  capacityReservation: capacityReservationSchema.optional(),
   nitroEnclave: z.boolean().optional(),
   cpuOptions: cpuOptionsSchema.optional(),
   metadataOptions: z
@@ -326,9 +344,12 @@ export interface LaunchTemplateData {
   bandwidthWeighting: string | null;
   nitroEnclave: boolean | null;
   cpuOptions: LaunchTemplateCpuOptions | null;
-  /** spot or capacity-block. */
+  /** spot, capacity-block or interruptible-capacity-reservation. */
   instanceMarketType: string | null;
   spotOptions: LaunchTemplateSpotOptions | null;
+  /** open, none or capacity-reservations-only. */
+  capacityReservationPreference: string | null;
+  capacityReservationId: string | null;
   metadataOptions: LaunchTemplateMetadataOptions | null;
   /** Base64, as stored. */
   userData: string | null;
@@ -449,6 +470,11 @@ export function toLaunchTemplateData(data: ResponseLaunchTemplateData = {}): Lau
     cpuOptions: toCpuOptions(data.CpuOptions),
     instanceMarketType: data.InstanceMarketOptions?.MarketType ?? null,
     spotOptions: toSpotOptions(data.InstanceMarketOptions),
+    capacityReservationPreference:
+      data.CapacityReservationSpecification?.CapacityReservationPreference ?? null,
+    capacityReservationId:
+      data.CapacityReservationSpecification?.CapacityReservationTarget?.CapacityReservationId ??
+      null,
     metadataOptions: metadata
       ? {
           httpEndpoint: metadata.HttpEndpoint ?? null,
@@ -511,10 +537,11 @@ function toMetadataOptions(metadata: LaunchSettingsInput['metadataOptions']) {
   };
 }
 
-function toMarketOptions(
-  spot: LaunchSettingsInput['spot'],
-): LaunchTemplateInstanceMarketOptionsRequest | undefined {
-  if (!spot) return undefined;
+function toMarketOptions({
+  spot,
+  reservedMarket,
+}: LaunchSettingsInput): LaunchTemplateInstanceMarketOptionsRequest | undefined {
+  if (!spot) return reservedMarket ? { MarketType: reservedMarket } : undefined;
   const options = withoutUndefined({
     MaxPrice: spot.maxPrice,
     SpotInstanceType: spot.requestType,
@@ -525,6 +552,15 @@ function toMarketOptions(
     MarketType: 'spot',
     SpotOptions: Object.keys(options).length > 0 ? options : undefined,
   };
+}
+
+function toCapacityReservationSpecification(setting: LaunchSettingsInput['capacityReservation']) {
+  if (!setting) return undefined;
+  return 'preference' in setting
+    ? { CapacityReservationPreference: setting.preference }
+    : {
+        CapacityReservationTarget: { CapacityReservationId: setting.capacityReservationId },
+      };
 }
 
 function toTagSpecificationRequests(
@@ -568,7 +604,10 @@ function toCommonFields(settings: LaunchSettingsInput) {
     NetworkPerformanceOptions: settings.bandwidthWeighting
       ? { BandwidthWeighting: settings.bandwidthWeighting }
       : undefined,
-    InstanceMarketOptions: toMarketOptions(settings.spot),
+    InstanceMarketOptions: toMarketOptions(settings),
+    CapacityReservationSpecification: toCapacityReservationSpecification(
+      settings.capacityReservation,
+    ),
     EnclaveOptions:
       settings.nitroEnclave === undefined ? undefined : { Enabled: settings.nitroEnclave },
     CpuOptions: settings.cpuOptions

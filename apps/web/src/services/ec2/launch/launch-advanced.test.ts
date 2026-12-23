@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { createReservation, RESERVATION_ID } from '../capacity-reservations/reservations-test-data';
 import { createInstanceType } from '../instances/instances-test-data';
 import {
   EMPTY_ADVANCED_DRAFT,
@@ -8,7 +9,10 @@ import {
   advancedSettingsOf,
   defaultCpuCounts,
   fitAdvancedDraft,
+  reservationNeedsOf,
+  validateReservation,
   validateSpotDraft,
+  withPurchasingOption,
   withSpotRequestType,
   type AdvancedDraft,
 } from './launch-advanced';
@@ -31,6 +35,9 @@ const FULL_DRAFT: AdvancedDraft = {
     validUntil: { date: '2027-01-01', time: '00:00:00' },
     interruptionBehavior: 'stop',
   },
+  reservedMarket: null,
+  reservationChoice: null,
+  capacityReservationId: null,
   nitroEnclave: true,
   cpuCounts: { coreCount: 1, threadsPerCore: 1 },
   nestedVirtualization: 'enabled',
@@ -147,6 +154,99 @@ describe('launch-advanced', () => {
 
       // Assert
       expect(draft).toEqual({ ...FULL_DRAFT, cpuCounts: null });
+    });
+  });
+
+  describe('Capacity Reservations', () => {
+    const TARGET: AdvancedDraft = {
+      ...EMPTY_ADVANCED_DRAFT,
+      reservationChoice: 'target',
+      capacityReservationId: RESERVATION_ID,
+    };
+
+    function reservationError(
+      draft: AdvancedDraft,
+      overrides: Partial<Parameters<typeof validateReservation>[1]> = {},
+    ): string | undefined {
+      return validateReservation(draft, {
+        reservations: [createReservation()],
+        needs: reservationNeedsOf({ ...draft, instanceType: 't3.micro' }, 'Linux/UNIX'),
+        subnetZone: 'us-east-1a',
+        tenancy: null,
+        isLaunch: true,
+        ...overrides,
+      });
+    }
+
+    it('should send the preference or the reservation, and the purchasing option', () => {
+      const open = advancedSettingsOf({ ...EMPTY_ADVANCED_DRAFT, reservationChoice: 'open' });
+      const block = advancedSettingsOf({ ...TARGET, reservedMarket: 'capacity-block' });
+
+      expect(open.capacityReservation).toEqual({ preference: 'open' });
+      expect(block).toMatchObject({
+        reservedMarket: 'capacity-block',
+        capacityReservation: { capacityReservationId: RESERVATION_ID },
+      });
+    });
+
+    it('should fill the form from a template that runs in a Capacity Block', () => {
+      const draft = advancedDraftFrom(
+        emptyTemplateData({
+          instanceMarketType: 'capacity-block',
+          capacityReservationId: RESERVATION_ID,
+        }),
+      );
+
+      expect(draft).toEqual({ ...TARGET, reservedMarket: 'capacity-block' });
+    });
+
+    it('should forget the reservation with the type, and Capacity Blocks it is not sold as', () => {
+      const block: AdvancedDraft = { ...TARGET, reservedMarket: 'capacity-block' };
+
+      expect(fitAdvancedDraft(block, createInstanceType('p5.48xlarge'))).toMatchObject({
+        reservedMarket: 'capacity-block',
+        reservationChoice: 'target',
+        capacityReservationId: null,
+      });
+      expect(fitAdvancedDraft(block, createInstanceType('m5.large'))).toMatchObject({
+        reservedMarket: null,
+        reservationChoice: null,
+      });
+    });
+
+    it('should accept a matching reservation and any choice that names none', () => {
+      expect(reservationError(TARGET)).toBeUndefined();
+      expect(
+        reservationError({ ...EMPTY_ADVANCED_DRAFT, reservationChoice: 'none' }),
+      ).toBeUndefined();
+    });
+
+    it('should name what does not fit, because EC2 only answers that capacity is missing', () => {
+      const message = 'The Capacity Reservation cannot hold this instance. Select another one.';
+      const full = createReservation({ availableInstanceCount: 0 });
+
+      expect(reservationError({ ...TARGET, capacityReservationId: null })).toBe(
+        'Select a Capacity Reservation.',
+      );
+      expect(reservationError(TARGET, { reservations: [full] })).toBe(message);
+      expect(reservationError({ ...TARGET, reservedMarket: 'capacity-block' })).toBe(message);
+      expect(reservationError(TARGET, { subnetZone: 'us-east-1b' })).toBe(
+        'The Capacity Reservation is in us-east-1a. Select a subnet in that zone.',
+      );
+      expect(reservationError(TARGET, { tenancy: 'dedicated' })).toBe(
+        'The Capacity Reservation needs the tenancy Shared.',
+      );
+    });
+
+    it('should need the reservation of a reserved purchasing option only at launch', () => {
+      const draft: AdvancedDraft = {
+        ...EMPTY_ADVANCED_DRAFT,
+        ...withPurchasingOption('interruptible-capacity-reservation'),
+        reservationChoice: null,
+      };
+
+      expect(reservationError(draft)).toBe('Select a Capacity Reservation.');
+      expect(reservationError(draft, { isLaunch: false })).toBeUndefined();
     });
   });
 
