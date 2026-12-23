@@ -385,9 +385,10 @@ export async function toLaunchFieldsFrom(
   }
   const stored = await readTemplateData(client, source);
   // The interfaces of the template can only be replaced, not taken away
-  const wanted = stored.NetworkInterfaces?.length
-    ? { ...settings, primaryInterface: settings.primaryInterface ?? {} }
-    : settings;
+  const wanted =
+    stored.NetworkInterfaces?.length && source.settings.primaryInterface
+      ? { ...settings, primaryInterface: settings.primaryInterface ?? {} }
+      : settings;
   return changedMembers(
     stored,
     mergeSettings(stored, source.settings, wanted, toData),

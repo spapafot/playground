@@ -477,7 +477,7 @@ async function createLaunchTemplate() {
     headers: JSON_HEADERS,
     body: JSON.stringify({
       versionDescription: 'Second version',
-      sourceVersion: '1',
+      source: { launchTemplateId: created.launchTemplateId, version: '1', settings: {} },
       data: { instanceType: 't3.small' },
     }),
   });

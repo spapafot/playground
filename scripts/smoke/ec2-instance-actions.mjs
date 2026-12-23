@@ -217,7 +217,7 @@ async function createTemplateFromInstance({ page, log, chooseAction, screenshot,
   created.launchTemplateId = launchTemplateId;
   const { launch } = await json('POST', '/ec2/launch', {
     count: 1,
-    launchTemplate: { launchTemplateId, version: '1' },
+    source: { launchTemplateId, version: '1', settings: {} },
     settings: {},
   });
   created.copyId = launch.instanceIds[0];

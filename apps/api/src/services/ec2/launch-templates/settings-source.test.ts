@@ -258,6 +258,21 @@ describe('toLaunchFieldsFrom', () => {
     expect(fields).toEqual({ InstanceType: 't3.small', KeyName: 'deploy' });
   });
 
+  it('should send nothing for a template that is launched without a change', async () => {
+    // Act
+    const fields = await launchOverrides(
+      {
+        ImageId: 'ami-0a',
+        NetworkInterfaces: [{ DeviceIndex: 0, AssociatePublicIpAddress: true }],
+      },
+      {},
+      {},
+    );
+
+    // Assert
+    expect(fields).toEqual({});
+  });
+
   it('should send every volume when one changes, because the request replaces the list', async () => {
     // Arrange
     const stored = {
