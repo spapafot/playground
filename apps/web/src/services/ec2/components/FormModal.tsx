@@ -22,7 +22,9 @@ interface FormModalProps {
 /** Comes into view by itself, because the dialog can be longer than the window. */
 function SaveError({ error }: { error: FailureMessage }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: 'nearest' }), [error.content]);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [error.content]);
   return (
     <div ref={ref} role="alert">
       <Alert type={error.type} header={error.header}>
