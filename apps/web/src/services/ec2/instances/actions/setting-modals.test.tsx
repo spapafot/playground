@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { group, groupApiPath, GROUPS_PATH } from '../../auto-scaling-groups/asg-test-data';
 import {
   createReservation,
   RESERVATION_ID,
@@ -678,6 +679,75 @@ describe('Instance setting modals', () => {
 
       // Assert
       expect(await dialog.findByText(/launched without a key pair/)).toBeInTheDocument();
+    });
+  });
+
+  describe('Attach to Auto Scaling Group', () => {
+    const roomyGroup = group({ name: 'web', desiredCapacity: 1, maxSize: 3 });
+    const fullGroup = group({ name: 'full', desiredCapacity: 2, maxSize: 2 });
+    const otherZoneGroup = group({
+      name: 'west',
+      desiredCapacity: 0,
+      availabilityZones: ['us-east-1b'],
+    });
+
+    it('should attach the running instance to a group with room in its zone', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const attachPath = `${groupApiPath('web')}/instances/attach`;
+      const fetchMock = renderInstance(
+        { state: 'running', availabilityZone: 'us-east-1a' },
+        {
+          [GROUPS_PATH]: { body: { autoScalingGroups: [fullGroup, otherZoneGroup, roomyGroup] } },
+          [`POST ${attachPath}`]: { status: 204 },
+        },
+      );
+      const dialog = await openAction(user, 'Attach to Auto Scaling Group');
+
+      // Act: the only group that can take the instance is chosen already
+      const select = await dialog.findByRole('button', { name: /Auto Scaling group/ });
+      await waitFor(() => expect(select).toHaveTextContent('web'));
+      await user.click(select);
+      expect(await screen.findByRole('option', { name: /full/ })).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+      expect(screen.getByRole('option', { name: /west/ })).toHaveAttribute('aria-disabled', 'true');
+      await user.click(screen.getByRole('option', { name: /web/ }));
+      await user.click(dialog.getByRole('button', { name: 'Attach' }));
+
+      // Assert
+      expect(
+        await screen.findByText(`Successfully attached ${INSTANCE_ID} to Auto Scaling group web`),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', attachPath)).toEqual([
+        { instanceIds: [INSTANCE_ID] },
+      ]);
+    });
+
+    it.each<[string, Partial<InstanceDetail>]>([
+      ['is stopped', { state: 'stopped' }],
+      [
+        'is part of a group',
+        { state: 'running', tags: [{ key: 'aws:autoscaling:groupName', value: 'web' }] },
+      ],
+    ])('should be disabled when the instance %s', async (_name, instance) => {
+      // Arrange
+      const user = userEvent.setup();
+      renderInstance(instance);
+      await screen.findByRole('heading', { level: 1, name: /Instance summary/ });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.type(
+        screen.getByRole('combobox', { name: 'Filter actions' }),
+        'Attach to Auto Scaling Group',
+      );
+
+      // Assert
+      expect(
+        await screen.findByRole('menuitem', { name: /Attach to Auto Scaling Group/ }),
+      ).toHaveAttribute('aria-disabled', 'true');
     });
   });
 });

@@ -95,6 +95,12 @@ export const instancesApi = {
     (await request<{ passwordData: PasswordData }>(instancePath(instanceId, '/password-data')))
       .passwordData,
 
+  attachToAutoScalingGroup: (instanceId: string, groupName: string): Promise<void> =>
+    request<void>(`/ec2/auto-scaling-groups/${encodeURIComponent(groupName)}/instances/attach`, {
+      method: 'POST',
+      body: { instanceIds: [instanceId] },
+    }),
+
   /** null removes the instance profile. */
   setIamInstanceProfile: (instanceId: string, instanceProfileArn: string | null): Promise<void> =>
     put(instanceId, '/iam-instance-profile', { instanceProfileArn }),

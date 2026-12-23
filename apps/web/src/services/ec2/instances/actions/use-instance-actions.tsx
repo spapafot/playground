@@ -15,6 +15,7 @@ import { attachVolumePath } from '../../volumes/volumes-routes';
 import { canChangeState } from '../instance-rules';
 import type { InstanceStateAction, InstanceSummary } from '../instances-types';
 import { AssociateElasticIpModal } from './AssociateElasticIpModal';
+import { AttachToAutoScalingGroupModal } from './AttachToAutoScalingGroupModal';
 import { CapacityReservationSettingsModal } from './CapacityReservationSettingsModal';
 import { ChangeInstanceTypeModal } from './ChangeInstanceTypeModal';
 import { ChangeSecurityGroupsModal } from './ChangeSecurityGroupsModal';
@@ -48,6 +49,7 @@ import { WindowsPasswordModal } from './WindowsPasswordModal';
 
 /** The Actions items that open a modal for one instance. */
 type SettingAction =
+  | 'attach-to-auto-scaling-group'
   | 'stop-protection'
   | 'termination-protection'
   | 'shutdown-behavior'
@@ -93,6 +95,10 @@ const STATE_ACTION_IDS = new Set<string>(STATE_ITEMS.map((item) => item.id));
 const STOPPED_ONLY_REASON = 'This action is available when the instance is stopped.';
 const BURSTABLE_ONLY_REASON =
   'This action is available for burstable instance types, such as t3.micro.';
+const RUNNING_ONLY_REASON = 'This action is available when the instance is running.';
+const IN_GROUP_REASON = 'The instance is already part of an Auto Scaling group.';
+/** Auto Scaling puts this tag on the instances of a group. */
+const AUTO_SCALING_GROUP_TAG = 'aws:autoscaling:groupName';
 const WINDOWS_ONLY_REASON = 'This action is available for Windows instances.';
 /** The families that earn CPU credits: t2, t3, t3a and t4g. */
 const BURSTABLE_TYPE_PATTERN = /^t\d/;
@@ -139,12 +145,19 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
   });
   const isBurstable = BURSTABLE_TYPE_PATTERN.test(instance?.instanceType ?? '');
   const isWindows = instance?.platformDetails?.startsWith(WINDOWS_PLATFORM_PREFIX) ?? false;
+  const isInGroup = instance?.tags.some((tag) => tag.key === AUTO_SCALING_GROUP_TAG) ?? false;
 
   return [
     {
       id: 'instance-settings',
       text: 'Instance settings',
       items: [
+        onlyFor(
+          'attach-to-auto-scaling-group',
+          'Attach to Auto Scaling Group',
+          instance?.state === 'running' && !isInGroup,
+          isInGroup ? IN_GROUP_REASON : RUNNING_ONLY_REASON,
+        ),
         item('stop-protection', 'Change stop protection'),
         item('termination-protection', 'Change termination protection'),
         item('shutdown-behavior', 'Change shutdown behavior'),
@@ -260,6 +273,8 @@ function SettingModal({
 }) {
   const props = { instance, onDismiss };
   switch (action) {
+    case 'attach-to-auto-scaling-group':
+      return <AttachToAutoScalingGroupModal {...props} />;
     case 'stop-protection':
       return <StopProtectionModal {...props} />;
     case 'termination-protection':
