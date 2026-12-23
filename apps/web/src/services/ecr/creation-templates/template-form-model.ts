@@ -22,7 +22,7 @@ import type {
 
 const TEMPLATE_PREFIX_LENGTHS = { minLength: 1, maxLength: 256 };
 export const MAX_DESCRIPTION_LENGTH = 256;
-const KEY_ARN_PATTERN = /^arn:aws(?:-\w+)*:kms:/;
+const KEY_ARN_PATTERN = /^arn:aws(?:-\w+)*:kms:[\w-]+:\d{12}:key\/\S+$/;
 
 export const TEMPLATE_USES: readonly { id: TemplateUse; label: string; description: string }[] = [
   {

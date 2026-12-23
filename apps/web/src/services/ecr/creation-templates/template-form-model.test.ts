@@ -9,6 +9,7 @@ import {
   validateTemplateForm,
 } from './template-form-model';
 
+const ALIAS_ARN = 'arn:aws:kms:us-east-1:000000000000:alias/web';
 const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/1f6c51e7-9a55-403f-b9cc-9967aa281c33';
 
 function valuesFor(prefix: string) {
@@ -32,6 +33,7 @@ describe('template form model', () => {
     ['alias/aws/ecr', undefined, null],
     [KEY_ARN, KEY_ARN, null],
     ['alias/web', 'alias/web', expect.stringMatching(/takes no alias/)],
+    [ALIAS_ARN, ALIAS_ARN, expect.stringMatching(/takes no alias/)],
   ])('should send the key %s as %s', (kmsKey, sentKey, error) => {
     const values = { ...valuesFor('prod'), encryptionType: 'KMS' as const, kmsKey };
     expect(toTemplateInput(values).input.kmsKey).toBe(sentKey);

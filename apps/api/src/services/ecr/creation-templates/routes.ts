@@ -14,7 +14,7 @@ const MAX_PREFIX_LENGTH = 256;
 const MAX_DESCRIPTION_LENGTH = 256;
 const MAX_LIFECYCLE_POLICY_LENGTH = 30720;
 const MAX_TAGS = 50;
-const KEY_ARN_PATTERN = /^arn:aws(?:-\w+)*:kms:/;
+const KEY_ARN_PATTERN = /^arn:aws(?:-\w+)*:kms:[\w-]+:\d{12}:key\/\S+$/;
 
 const templateFields = {
   description: z.string().max(MAX_DESCRIPTION_LENGTH).default(''),

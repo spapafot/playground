@@ -173,6 +173,10 @@ describe('ECR repository creation template routes', () => {
     ['nothing it applies to', { appliedFor: [] }],
     ['an upper case prefix', { prefix: 'Prod' }],
     ['a key alias', { encryptionType: 'KMS', kmsKey: 'alias/web' }],
+    [
+      'the ARN of a key alias',
+      { encryptionType: 'KMS', kmsKey: 'arn:aws:kms:us-east-1:000000000000:alias/web' },
+    ],
     ['a key without the encryption type KMS', { kmsKey: KEY_ARN }],
     ['a policy that is no JSON', { repositoryPolicy: 'policy' }],
   ])('should answer 400 for %s', async (_case, changes) => {
