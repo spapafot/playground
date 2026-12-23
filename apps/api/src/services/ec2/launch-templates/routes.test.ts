@@ -102,6 +102,8 @@ const WIZARD_GROUP = {
   ingress: [{ port: 22, cidr: '0.0.0.0/0' }],
 };
 
+const HOST_ID = 'h-0000000000000000a';
+
 beforeEach(() => {
   ec2Mock.reset();
 });
@@ -176,7 +178,10 @@ describe('EC2 launch templates routes', () => {
             LaunchTemplateName: TEMPLATE_NAME,
             VersionNumber: 2,
             DefaultVersion: false,
-            LaunchTemplateData: { InstanceType: 't3.small' },
+            LaunchTemplateData: {
+              InstanceType: 't3.small',
+              Placement: { Tenancy: 'host', HostId: HOST_ID },
+            },
           },
         ],
       });
@@ -190,6 +195,7 @@ describe('EC2 launch templates routes', () => {
         launchTemplate: { versions: Array<{ versionNumber: number; data: object }> };
       };
       expect(launchTemplate.versions.map((version) => version.versionNumber)).toEqual([2, 1]);
+      expect(launchTemplate.versions[0]?.data).toMatchObject({ tenancy: 'host', hostId: HOST_ID });
       expect(launchTemplate.versions[1]?.data).toMatchObject({
         imageId: IMAGE_ID,
         instanceType: 't3.micro',

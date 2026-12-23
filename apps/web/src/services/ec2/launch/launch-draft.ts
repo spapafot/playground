@@ -1,4 +1,6 @@
 import type { CapacityReservationSummary } from '../capacity-reservations/capacity-reservation-types';
+import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
+import type { DedicatedHost } from '../dedicated-hosts/dedicated-host-types';
 import type { ImageSummary } from '../images/images-types';
 import type { InstanceDetail } from '../instances/instances-types';
 import type {
@@ -21,6 +23,7 @@ import {
   type AdvancedDraft,
   type SpotDraftErrors,
 } from './launch-advanced';
+import { validateHost } from './launch-host';
 import {
   interfaceLimitOf,
   interfacesFromTemplate,
@@ -67,6 +70,8 @@ const IPV4_CIDR_PATTERN =
   /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\/(3[0-2]|[12]?\d)$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/\s]*={0,2}\s*$/;
 
+export type LaunchTenancy = NonNullable<LaunchSettingsInput['tenancy']>;
+
 export interface LaunchTagDraft {
   key: string;
   value: string;
@@ -111,7 +116,9 @@ export interface LaunchDraft extends AdvancedDraft {
   hibernation: boolean | null;
   terminationProtection: boolean | null;
   monitoring: boolean | null;
-  tenancy: 'default' | 'dedicated' | null;
+  tenancy: LaunchTenancy | null;
+  /** Only with the tenancy "host". */
+  hostId: string | null;
   placementGroupName: string | null;
   metadataAccessible: Switch | null;
   metadataIpv6: Switch | null;
@@ -138,6 +145,7 @@ export interface LaunchDraftErrors {
   interfaceLimit?: string;
   spot?: SpotDraftErrors;
   capacityReservation?: string;
+  dedicatedHost?: string;
   metadataHopLimit?: string;
   userData?: string;
   /** One entry per tag row. */
@@ -162,6 +170,8 @@ export interface ValidationContext {
   interfaces?: InterfaceContext;
   /** The account's Capacity Reservations, once the form needs them. */
   capacityReservations?: readonly CapacityReservationSummary[];
+  /** The account's Dedicated Hosts, once the form needs them. */
+  dedicatedHosts?: readonly DedicatedHost[];
   /** The account's key pair names; null while unknown. */
   keyNames?: readonly string[] | null;
 }
@@ -201,6 +211,7 @@ const EMPTY_DRAFT: LaunchDraft = {
   terminationProtection: null,
   monitoring: null,
   tenancy: null,
+  hostId: null,
   placementGroupName: null,
   metadataAccessible: null,
   metadataIpv6: null,
@@ -358,6 +369,7 @@ export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
     ...toInterfaceInputs(draft.interfaces),
     placementGroupName: draft.placementGroupName ?? undefined,
     tenancy: draft.tenancy ?? undefined,
+    hostId: (draft.tenancy === HOST_TENANCY && draft.hostId) || undefined,
     rootVolume: toRootVolumeInput(draft.rootVolume),
     additionalVolumes: toDataVolumeInputs(draft.additionalVolumes),
     tagSpecifications: tagSpecificationsOf(draft.tags),
@@ -384,7 +396,7 @@ type SettingName = keyof LaunchSettingsInput;
  */
 const JOINT_SETTINGS: ReadonlyArray<readonly SettingName[]> = [
   ['rootVolume', 'additionalVolumes'],
-  ['availabilityZone', 'placementGroupName', 'tenancy'],
+  ['availabilityZone', 'placementGroupName', 'tenancy', 'hostId'],
   ['spot', 'reservedMarket'],
 ];
 
@@ -434,6 +446,10 @@ export function removedSettings(
   return (Object.keys(base) as Array<keyof LaunchSettingsInput>).filter(
     (key) => current[key] === undefined,
   );
+}
+
+function tenancyOf(value: string | null): LaunchTenancy | null {
+  return (['default', 'dedicated', 'host'] as const).find((item) => item === value) ?? null;
 }
 
 function tagDraftsOf(specifications: LaunchTemplateData['tagSpecifications']): LaunchTagDraft[] {
@@ -486,7 +502,8 @@ export function draftFromTemplateData(
     hibernation: data.hibernation,
     terminationProtection: data.terminationProtection,
     monitoring: data.monitoring,
-    tenancy: data.tenancy === 'default' || data.tenancy === 'dedicated' ? data.tenancy : null,
+    tenancy: tenancyOf(data.tenancy),
+    hostId: data.hostId,
     placementGroupName: data.placementGroupName,
     metadataAccessible: switchOf(data.metadataOptions?.httpEndpoint),
     metadataIpv6: switchOf(data.metadataOptions?.httpProtocolIpv6),
@@ -537,7 +554,8 @@ export function draftFromInstance(
     securityGroupIds: instance.securityGroups.map((group) => group.groupId),
     iamInstanceProfileArn: instance.iamInstanceProfileArn,
     placementGroupName: instance.placementGroupName,
-    tenancy: instance.tenancy === 'dedicated' ? 'dedicated' : null,
+    tenancy: instance.tenancy === 'default' ? null : tenancyOf(instance.tenancy),
+    hostId: instance.hostId,
     shutdownBehavior: instance.shutdownBehavior === 'terminate' ? 'terminate' : 'stop',
     terminationProtection: instance.terminationProtection || null,
     stopProtection: instance.stopProtection || null,
@@ -663,12 +681,18 @@ export function validateLaunchDraft(
     errors.interfaceLimit = `${draft.instanceType} supports up to ${interfaceLimit} network interfaces.`;
   }
   errors.spot = validateSpotDraft(draft.spot, new Date());
+  // Without a subnet the zone of the template counts
+  const subnetZone = context.subnetZone ?? draft.availabilityZone;
   errors.capacityReservation = validateReservation(draft, {
     reservations: context.capacityReservations,
     needs: reservationNeedsOf(draft, context.image?.platformDetails ?? null),
-    // Without a subnet the zone of the template counts
-    subnetZone: context.subnetZone ?? draft.availabilityZone,
+    subnetZone,
     tenancy: draft.tenancy,
+    isLaunch,
+  });
+  errors.dedicatedHost = validateHost(draft, {
+    hosts: context.dedicatedHosts,
+    subnetZone,
     isLaunch,
   });
   if (draft.metadataHopLimit) {
@@ -696,6 +720,7 @@ const SETTING_LABELS: Readonly<Record<SettingName, string>> = {
   additionalInterfaces: 'Network interfaces',
   placementGroupName: 'Placement group',
   tenancy: 'Tenancy',
+  hostId: 'Tenancy host ID',
   rootVolume: 'Storage (volumes)',
   additionalVolumes: 'Storage (volumes)',
   tagSpecifications: 'Tags',

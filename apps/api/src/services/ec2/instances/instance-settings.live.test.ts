@@ -1,5 +1,6 @@
 import { constants, privateDecrypt } from 'node:crypto';
 import {
+  AllocateHostsCommand,
   CreateKeyPairCommand,
   CreatePlacementGroupCommand,
   DeleteKeyPairCommand,
@@ -7,6 +8,7 @@ import {
   DescribeImagesCommand,
   EC2Client,
   type _InstanceType,
+  ReleaseHostsCommand,
   RunInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -199,5 +201,34 @@ describeLive('EC2 instance settings (live)', () => {
     });
     await send(`/${linuxId}/placement`, 'PUT', { tenancy: 'default', placementGroupName: null });
     expect((await getDetail(linuxId)).placementGroupName).toBeNull();
+  });
+
+  it('should tie a stopped instance to a Dedicated Host', async () => {
+    // Arrange: an instance of its own, because the tenancy cannot go back from host
+    const instanceId = await launch(LINUX_IMAGE, 't3.micro');
+    const { availabilityZone } = await waitForState(instanceId, 'running');
+    const { HostIds: hostIds = [] } = await getSeedClient().send(
+      new AllocateHostsCommand({
+        InstanceType: 't3.micro',
+        AvailabilityZone: availabilityZone ?? '',
+        Quantity: 1,
+      }),
+    );
+    await send('/stop', 'POST', { instanceIds: [instanceId] });
+    await waitForState(instanceId, 'stopped');
+    const placement = { tenancy: 'host', hostId: hostIds[0], affinity: 'host' };
+
+    // Act
+    const response = await send(`/${instanceId}/placement`, 'PUT', {
+      ...placement,
+      placementGroupName: null,
+    });
+    const detail = await getDetail(instanceId);
+    await send('/terminate', 'POST', { instanceIds: [instanceId] });
+    await getSeedClient().send(new ReleaseHostsCommand({ HostIds: hostIds }));
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(detail).toMatchObject(placement);
   });
 });

@@ -8,6 +8,7 @@ import {
   createReservation,
   RESERVATION_ID,
 } from '../../capacity-reservations/reservations-test-data';
+import { createHost, HOST_ID } from '../../dedicated-hosts/dedicated-hosts-test-data';
 import { ec2Paths } from '../../ec2-paths';
 import type { ElasticIpSummary } from '../../elastic-ips/elastic-ip-types';
 import type { NetworkInterfaceSummary } from '../../network-interfaces/network-interface-types';
@@ -264,6 +265,57 @@ describe('Instance setting modals', () => {
       expect(
         getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
       ).toEqual([{ tenancy: 'default', placementGroupName: 'parts', partitionNumber: 2 }]);
+    });
+
+    it('should move a stopped instance onto a Dedicated Host that can hold it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = renderInstance(
+        {
+          state: 'stopped',
+          statusChecks: null,
+          instanceType: 'm5.large',
+          availabilityZone: 'us-east-1a',
+          placementGroupName: 'parts',
+        },
+        {
+          ...groups,
+          ...settingRoute('placement'),
+          '/api/ec2/dedicated-hosts': {
+            body: {
+              dedicatedHosts: [
+                createHost(),
+                createHost({ hostId: 'h-0b', name: 'elsewhere', availabilityZone: 'us-east-1b' }),
+                createHost({ hostId: 'h-0c', name: 'gone', state: 'released' }),
+              ],
+            },
+          },
+        },
+      );
+      const dialog = await openAction(user, 'Modify instance placement');
+      const save = dialog.getByRole('button', { name: 'Save' });
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: /^Tenancy/ }));
+      await user.click(await screen.findByRole('option', { name: /Dedicated host/ }));
+      expect(
+        dialog.getByText('An instance on a Dedicated Host cannot be in a placement group.'),
+      ).toBeInTheDocument();
+      await user.click(dialog.getByRole('button', { name: /^Placement group/ }));
+      await user.click(await screen.findByRole('option', { name: 'None' }));
+      expect(save).toBeDisabled();
+      await user.click(dialog.getByRole('button', { name: /^Host ID/ }));
+      expect(await screen.findAllByRole('option')).toHaveLength(1);
+      await user.click(screen.getByRole('option', { name: new RegExp(HOST_ID) }));
+      await user.click(dialog.getByRole('button', { name: /^Affinity/ }));
+      await user.click(await screen.findByRole('option', { name: /^Host/ }));
+      await user.click(save);
+
+      // Assert
+      await screen.findByText(`Successfully modified the placement of ${INSTANCE_ID}`);
+      expect(
+        getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'placement')),
+      ).toEqual([{ tenancy: 'host', hostId: HOST_ID, affinity: 'host', placementGroupName: null }]);
     });
 
     it('should take the instance out of its placement group', async () => {

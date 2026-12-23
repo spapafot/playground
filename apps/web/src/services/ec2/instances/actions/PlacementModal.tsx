@@ -3,6 +3,8 @@ import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { useState } from 'react';
 
+import { HOST_TENANCY } from '../../dedicated-hosts/dedicated-host-rules';
+import { DedicatedHostSelect } from '../../dedicated-hosts/DedicatedHostSelect';
 import { usePlacementGroups } from '../../placement-groups/placement-groups-queries';
 import { instancesApi } from '../instances-api';
 import type {
@@ -17,13 +19,23 @@ import { useSaveSetting } from './SettingModals';
 const HEADER = 'Modify instance placement';
 const PARTITION_STRATEGY = 'partition';
 const NO_GROUP_OPTION: SelectProps.Option = { value: '', label: 'None' };
-const TENANCY_OPTIONS: ReadonlyArray<SelectProps.Option & { value: PlacementTenancy }> = [
+type TenancyOption = SelectProps.Option & { value: PlacementTenancy };
+const HOST_OPTION: TenancyOption = {
+  value: HOST_TENANCY,
+  label: 'Dedicated host',
+  description: 'Runs on a Dedicated Host',
+};
+const TENANCY_OPTIONS: readonly TenancyOption[] = [
   { value: 'default', label: 'Shared', description: 'Runs on shared hardware' },
   { value: 'dedicated', label: 'Dedicated', description: 'Runs on hardware for your account only' },
+  HOST_OPTION,
 ];
 /** An instance on a Dedicated Host cannot go back to shared hardware. */
-const HOST_TENANCY_OPTIONS: typeof TENANCY_OPTIONS = [
-  { value: 'host', label: 'Dedicated host', description: 'Runs on a Dedicated Host' },
+const HOST_TENANCY_OPTIONS: readonly TenancyOption[] = [HOST_OPTION];
+type Affinity = NonNullable<PlacementInput['affinity']>;
+const AFFINITY_OPTIONS: ReadonlyArray<SelectProps.Option & { value: Affinity }> = [
+  { value: 'default', label: 'Off', description: 'Can start again on another host' },
+  { value: 'host', label: 'Host', description: 'Always starts again on this host' },
 ];
 
 interface ActionModalProps {
@@ -39,9 +51,13 @@ function PlacementForm({
   onDismiss: () => void;
 }) {
   const placementGroups = usePlacementGroups();
-  const tenancyOptions = instance.tenancy === 'host' ? HOST_TENANCY_OPTIONS : TENANCY_OPTIONS;
+  const tenancyOptions = instance.tenancy === HOST_TENANCY ? HOST_TENANCY_OPTIONS : TENANCY_OPTIONS;
   const [tenancy, setTenancy] = useState<PlacementTenancy>(
     tenancyOptions.find((option) => option.value === instance.tenancy)?.value ?? 'default',
+  );
+  const [hostId, setHostId] = useState(instance.hostId);
+  const [affinity, setAffinity] = useState<Affinity>(
+    instance.affinity === 'host' ? 'host' : 'default',
   );
   const [groupName, setGroupName] = useState(instance.placementGroupName ?? '');
   const [partitionText, setPartitionText] = useState(String(instance.partitionNumber ?? ''));
@@ -76,10 +92,18 @@ function PlacementForm({
       ? `Enter a whole number from 1 to ${partitionCount}.`
       : undefined;
 
+  const usesHost = tenancy === HOST_TENANCY;
+  const groupError =
+    usesHost && groupName
+      ? 'An instance on a Dedicated Host cannot be in a placement group.'
+      : undefined;
+  const isIncomplete = Boolean(partitionError || groupError) || (usesHost && !hostId);
+
   function submit(): void {
-    if (partitionError) return;
+    if (isIncomplete) return;
     save.submit({
       tenancy,
+      ...(usesHost && hostId ? { hostId, affinity } : {}),
       placementGroupName: groupName || null,
       partitionNumber:
         partitionCount !== null && partitionText !== '' ? partitionNumber : undefined,
@@ -90,7 +114,7 @@ function PlacementForm({
     <InstanceSettingModal
       header={HEADER}
       instanceId={instance.instanceId}
-      submitDisabled={partitionError !== undefined}
+      submitDisabled={isIncomplete}
       loading={save.isPending}
       onSubmit={submit}
       onDismiss={onDismiss}
@@ -108,7 +132,31 @@ function PlacementForm({
           }
         />
       </FormField>
-      <FormField label="Placement group" controlId="placement-group">
+      {usesHost && (
+        <DedicatedHostSelect
+          controlId="placement-host"
+          label="Host ID"
+          needs={{
+            instanceType: instance.instanceType,
+            availabilityZone: instance.availabilityZone,
+          }}
+          selectedId={hostId}
+          onChange={setHostId}
+        />
+      )}
+      {usesHost && (
+        <FormField label="Affinity" controlId="placement-affinity">
+          <Select
+            controlId="placement-affinity"
+            options={[...AFFINITY_OPTIONS]}
+            selectedOption={AFFINITY_OPTIONS.find((option) => option.value === affinity) ?? null}
+            onChange={({ detail }) =>
+              setAffinity(detail.selectedOption.value === 'host' ? 'host' : 'default')
+            }
+          />
+        </FormField>
+      )}
+      <FormField label="Placement group" controlId="placement-group" errorText={groupError}>
         <Select
           controlId="placement-group"
           filteringType="auto"

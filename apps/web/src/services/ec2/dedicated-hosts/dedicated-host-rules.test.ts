@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { createInstanceType } from '../instances/instances-test-data';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import {
+  canHoldInstance,
   canRelease,
   hostFamilies,
   hostTypesOfFamily,
   isReleased,
+  roomFor,
   supportsMultipleTypes,
   vcpuUtilizationText,
   zonesOf,
@@ -58,6 +60,21 @@ describe('dedicated host rules', () => {
   it('should describe the used vCPUs', () => {
     expect(vcpuUtilizationText(createHost({ availableVcpus: 94 }))).toBe('2 of 96 (2%)');
     expect(vcpuUtilizationText(createHost({ totalVcpus: null }))).toBeNull();
+  });
+
+  it('should hold an instance of its type while there is room, in its own zone', () => {
+    const host = createHost();
+    const needs = { instanceType: 'm5.large', availabilityZone: 'us-east-1a' };
+    const full = createHost({ capacity: [{ instanceType: 'm5.large', available: 0, total: 48 }] });
+
+    expect(canHoldInstance(host, needs)).toBe(true);
+    expect(canHoldInstance(host, { instanceType: null, availabilityZone: null })).toBe(true);
+    expect(canHoldInstance(host, { ...needs, instanceType: 'm5.xlarge' })).toBe(false);
+    expect(canHoldInstance(host, { ...needs, availabilityZone: 'us-east-1b' })).toBe(false);
+    expect(canHoldInstance(full, needs)).toBe(false);
+    expect(canHoldInstance(createHost({ state: 'released' }), needs)).toBe(false);
+    expect(roomFor(host, 'm5.large')).toBe(48);
+    expect(roomFor(host, 't3.micro')).toBe(0);
   });
 
   it('should release only a host that is empty and not released yet', () => {

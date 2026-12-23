@@ -46,7 +46,7 @@ Shown instead of the table once the list has loaded empty, as the console does.
 - h1 `<launch template ID> (<name>)`. Actions: refresh icon `Refresh launch template`, `Delete template`, `Actions` dropdown: `Launch instance from template`, `Modify template (Create new version)`, `Set default version`, `Delete template version`, `Manage tags`. The version items act on the version chosen below; Launch instance and Modify template pass it on (`version`, `sourceVersion`).
 - Container `Launch template details`: Launch template ID (copy), Launch template name, Default version, Owner.
 - Container `Launch template version details`, with a `Version` select in its header (`<n> (Default)` for the default version; the default version is chosen first). Key-value pairs: Version, Version description, Date created, Created by. Then tabs:
-  - `Instance details`: AMI ID (link to the AMI), Instance type, Key pair name, Security groups, Security group IDs, Availability Zone, Subnet ID, Auto-assign public IP, Placement group, Tenancy.
+  - `Instance details`: AMI ID (link to the AMI), Instance type, Key pair name, Security groups, Security group IDs, Availability Zone, Subnet ID, Auto-assign public IP, Placement group, Tenancy, Tenancy host ID (link to the host).
   - `Storage`: table Device name · Snapshot · Size (GiB) · Volume type · IOPS · Throughput · Encrypted · Delete on termination. Empty `No volumes`.
   - `Resource tags`: table Key · Value · Resource types. Empty `No resource tags`.
   - `Network interfaces`: table Device index · Network interface ID · Description · Subnet ID · Security group IDs · Auto-assign public IP · Primary IP · Secondary IPs · Interface type · ENA Express · Delete on termination. Empty `No network interfaces`.

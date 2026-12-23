@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createReservation, RESERVATION_ID } from '../capacity-reservations/reservations-test-data';
+import { createHost, HOST_ID } from '../dedicated-hosts/dedicated-hosts-test-data';
 import { ec2Paths } from '../ec2-paths';
 import { createInstanceDetail, INSTANCE_ID } from '../instances/instances-test-data';
 import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
@@ -12,6 +13,7 @@ import {
   allTrafficOut,
   createGroup,
 } from '../security-groups/security-group-test-data';
+import { armImage } from '../volumes/ebs-test-data';
 import { encodeBase64 } from './launch-draft';
 import {
   AL2023_TITLE,
@@ -367,6 +369,91 @@ describe('LaunchInstancePage', () => {
       ),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+  });
+
+  describe('onto a Dedicated Host', () => {
+    const armHost = createHost({
+      availabilityZone: 'us-east-1c',
+      instanceFamily: 't4g',
+      instanceType: null,
+      capacity: [
+        { instanceType: 't4g.nano', available: 0, total: 4 },
+        { instanceType: 't4g.micro', available: 2, total: 4 },
+      ],
+    });
+    const hostRoutes = {
+      '/api/ec2/dedicated-hosts': { body: { dedicatedHosts: [armHost] } },
+      [`/api/ec2/dedicated-hosts/${HOST_ID}`]: { body: { dedicatedHost: armHost } },
+      [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
+    };
+
+    it('should start with the host, a type that fits on it and an AMI for the type', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(launchFormRoutes(hostRoutes));
+      renderApp(ec2Paths.launchInstance({ hostId: HOST_ID }));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /^Instance type/ })).toHaveTextContent(
+          't4g.micro',
+        ),
+      );
+      await screen.findByText(AL2023_TITLE);
+      expect(screen.getByRole('button', { name: /^Tenancy host ID/ })).toHaveTextContent(HOST_ID);
+      await chooseKeyPair(user, 'deploy');
+      const count = screen.getByRole('spinbutton', { name: /Number of instances/ });
+
+      // Act
+      await user.clear(count);
+      await user.type(count, '3');
+      await launch(user);
+      expect(
+        await screen.findByText('The Dedicated Host has room for 2 more instances.'),
+      ).toBeInTheDocument();
+      await user.clear(count);
+      await user.type(count, '2');
+      await launch(user);
+
+      // Assert
+      await screen.findByText(/Successfully initiated launch/);
+      const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch);
+      expect(body).toMatchObject({
+        count: 2,
+        settings: {
+          imageId: armImage().imageId,
+          instanceType: 't4g.micro',
+          tenancy: 'host',
+          hostId: HOST_ID,
+        },
+        // The launch must land in the zone of the host
+        pickSubnet: { availabilityZone: 'us-east-1c' },
+      });
+    });
+
+    it('should ask for a host and refuse one that does not take the type', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(launchFormRoutes(hostRoutes));
+      renderApp(ec2Paths.launchInstance({ hostId: HOST_ID }));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /^Instance type/ })).toHaveTextContent(
+          't4g.micro',
+        ),
+      );
+      await chooseKeyPair(user, 'deploy');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: /^Instance type/ }));
+      await user.click(await screen.findByRole('option', { name: /^t4g\.small/ }));
+      await launch(user);
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'The Dedicated Host cannot hold this instance. Select another one.',
+        ),
+      ).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+    });
   });
 
   it('should copy the instance settings for "Launch more like this"', async () => {

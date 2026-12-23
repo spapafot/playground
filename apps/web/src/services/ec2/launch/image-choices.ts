@@ -2,6 +2,8 @@ import type { SelectProps } from '@cloudscape-design/components/select';
 
 import type { AmiProduct, AmiVariant } from '../images/ami-catalog';
 import type { ImageSummary } from '../images/images-types';
+import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { supportsArchitecture } from './instance-type-options';
 
 /** The Quick Start tiles: only the OS families the emulator has AMIs for. */
 export type QuickStartFamily = 'amazon-linux' | 'ubuntu' | 'windows' | 'red-hat' | 'suse';
@@ -97,6 +99,22 @@ export function variantFor(product: AmiProduct, architecture: string | null): Am
   return (
     product.variants.find(({ image }) => image.architecture === architecture) ??
     (product.variants[0] as AmiVariant)
+  );
+}
+
+/** The AMI, or the build of its product that runs on the instance type. */
+export function imageForType(
+  products: readonly AmiProduct[],
+  image: ImageSummary,
+  type: InstanceTypeSummary | undefined,
+): ImageSummary {
+  if (!type || supportsArchitecture(type, image.architecture)) return image;
+  const product = products.find(({ variants }) =>
+    variants.some((variant) => variant.image.imageId === image.imageId),
+  );
+  return (
+    product?.variants.find((variant) => supportsArchitecture(type, variant.image.architecture))
+      ?.image ?? image
   );
 }
 

@@ -23,6 +23,7 @@ const INSTANCE_ID = 'i-0000000000000002b';
 const SNAPSHOT_ID = 'snap-00000000000000261';
 const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
 const TEMPLATE_ID = 'lt-00000000000000118';
+const HOST_ID = 'h-0000000000000000a';
 
 const ec2Mock = mockClient(EC2Client);
 const routes = createLaunchRoutes(createTestContext());
@@ -206,6 +207,27 @@ describe('EC2 launch routes', () => {
       expect(refused.body).toMatchObject({
         error: { message: `The VPC ${VPC_ID} has no subnet in us-east-1z.` },
       });
+    });
+
+    it('should launch onto a Dedicated Host, only with the host tenancy', async () => {
+      // Arrange
+      mockRunInstances();
+      const settings = { imageId: IMAGE_ID, instanceType: 'm5.large', hostId: HOST_ID };
+
+      // Act
+      const launched = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: { ...settings, tenancy: 'host' },
+      });
+      const refused = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: { ...settings, tenancy: 'dedicated' },
+      });
+
+      // Assert
+      expect(launched.status).toBe(201);
+      expect(realRunInput()?.Placement).toEqual({ Tenancy: 'host', HostId: HOST_ID });
+      expect(refused.status).toBe(400);
     });
 
     it('should put the network settings on interfaces and fill in the subnet of the others', async () => {

@@ -70,7 +70,7 @@ Capacity Reservations, Capacity Blocks and Dedicated Hosts. Shared chrome, route
 - Single selection. Columns: `Name` · `Host ID` (link) · `Availability Zone` · `State` · `vCPU utilization` (`<used> of <total> (<n>%)`) · `Instance family` · `Instance type` ("-" for a host that takes every type of its family) · `Host Reservation ID` · `AMD SEV-SNP` · `Owner` · `Auto-placement` · `Host recovery` · `Host maintenance` · `Allocation time` · `Release time` · `Physical cores` · `Sockets` · `Total vCPUs`.
 - Sorted by name. Hosts without a name follow, the newest first, because released hosts stay in the list.
 - Empty state: `No Dedicated Hosts`, "You do not have any Dedicated Hosts in this Region."
-- `Actions` (also on the details page): `Modify host` · `Release host` · `Manage tags`. A released host allows only `Manage tags`, and `Release host` waits until the host is empty ("Terminate the instances on the host first.").
+- `Actions` (also on the details page): `Launch instance(s) onto host` (the launch form with `?hostId=`) · `Modify host` · `Release host` · `Manage tags`. A released host allows only `Manage tags`, and `Release host` waits until no instance runs on the host ("Stop or terminate the instances on the host first.").
 
 ### Details (`/ec2/dedicated-hosts/:hostId`, convention)
 
@@ -112,4 +112,6 @@ Capacity Reservations, Capacity Blocks and Dedicated Hosts. Shared chrome, route
 - AllocateHosts takes a type or a family, not both. It accepts types that do not run on a Dedicated Host, a zone without the type and AMD SEV-SNP on every type, so the form offers only what fits. A family without host support gives a host with no capacity.
 - ModifyHosts works while instances run on the host, and only within its family. ModifyHosts and ReleaseHosts answer 200 and list the hosts they refused, which the API turns into an error.
 - Released hosts stay listed as `released`, and their tags can still change. A missing ID answers `InvalidHostID.Malformed`, so the API looks the host up in the list.
-- Auto-placement, host recovery and host maintenance are stored only: the emulator places no instance by itself and no host ever fails.
+- Auto-placement, host recovery and host maintenance are stored only: the emulator places no instance by itself and no host ever fails. An instance with the tenancy `host` and no host ID runs on no host, so the forms always ask for one.
+- RunInstances checks only that the host exists. It starts instances above the capacity, of another type, in another zone, in a placement group or as Spot Instances, which AWS refuses. The launch form checks all of these.
+- A stopped instance leaves the capacity and the instance list of its host. The host can be released then, and the instance still starts afterwards with the ID of the released host.

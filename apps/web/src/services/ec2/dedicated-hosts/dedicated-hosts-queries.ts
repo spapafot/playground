@@ -28,8 +28,12 @@ export function useDedicatedHosts({ enabled = true } = {}): UseQueryResult<
   });
 }
 
-export function useDedicatedHost(hostId: string): UseQueryResult<DedicatedHost, ApiError> {
+export function useDedicatedHost(
+  hostId: string,
+  { enabled = true } = {},
+): UseQueryResult<DedicatedHost, ApiError> {
   return useQuery<DedicatedHost, ApiError>({
+    enabled,
     queryKey: dedicatedHostQueryKeys.detail(hostId),
     queryFn: () => dedicatedHostsApi.get(hostId),
   });

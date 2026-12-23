@@ -53,6 +53,38 @@ async function waitForState(instanceId, state) {
   throw new Error(`Timed out waiting for ${instanceId} to be ${state}`);
 }
 
+async function stopInstance(instanceId) {
+  await waitForState(instanceId, 'running');
+  await api('POST', '/ec2/instances/stop', { instanceIds: [instanceId] });
+  await waitForState(instanceId, 'stopped');
+}
+
+async function openInstanceAction(page, action) {
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('combobox', { name: 'Filter actions' }).fill(action);
+  await page.getByRole('menuitem', { name: action }).click();
+}
+
+/** In the launch form: a new launch-wizard group would be left behind. */
+async function chooseDefaultSecurityGroup(page) {
+  await page.getByRole('radio', { name: 'Select existing security group' }).check();
+  await page
+    .getByRole('button', { name: /security groups/ })
+    .last()
+    .click();
+  await page.getByRole('option', { name: /^default/ }).click();
+  await page.keyboard.press('Escape');
+}
+
+async function launchWithoutKeyPair(page) {
+  await page.getByRole('button', { name: 'Launch instance', exact: true }).click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Select an existing key pair or create a key pair',
+  });
+  await dialog.getByRole('radio', { name: 'Proceed without key pair' }).check();
+  await dialog.getByRole('button', { name: 'Launch instance' }).click();
+}
+
 async function walkReservations({ page, log, openPage, screenshot, expectText, chooseOption }) {
   log('Create Capacity Reservation');
   await openPage(`${RESERVATIONS_PATH}/create`);
@@ -140,14 +172,7 @@ async function walkInstance({ page, log, openPage, screenshot, expectText }) {
   log('Launch an instance into a Capacity Reservation');
   await openPage('/ec2/instances/launch');
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill(names.instance);
-  // A new launch-wizard group would be left behind
-  await page.getByRole('radio', { name: 'Select existing security group' }).check();
-  await page
-    .getByRole('button', { name: /security groups/ })
-    .last()
-    .click();
-  await page.getByRole('option', { name: /^default/ }).click();
-  await page.keyboard.press('Escape');
+  await chooseDefaultSecurityGroup(page);
   await page.getByText('Advanced details', { exact: true }).click();
   await page.getByRole('button', { name: /^Capacity reservation/ }).click();
   await page.getByRole('option', { name: /^Specify Capacity Reservation/ }).click();
@@ -155,12 +180,7 @@ async function walkInstance({ page, log, openPage, screenshot, expectText }) {
   await page.getByRole('option', { name: new RegExp(names.launch) }).click();
   await page.getByRole('radiogroup', { name: 'Purchasing option' }).scrollIntoViewIfNeeded();
   await screenshot('launch-reservation');
-  await page.getByRole('button', { name: 'Launch instance', exact: true }).click();
-  const keyDialog = page.getByRole('dialog', {
-    name: 'Select an existing key pair or create a key pair',
-  });
-  await keyDialog.getByRole('radio', { name: 'Proceed without key pair' }).check();
-  await keyDialog.getByRole('button', { name: 'Launch instance' }).click();
+  await launchWithoutKeyPair(page);
   await expectText(/Successfully initiated launch/);
   await openPage(`${RESERVATIONS_PATH}/${id}`);
   await expectText('1 of 1 instances');
@@ -169,13 +189,9 @@ async function walkInstance({ page, log, openPage, screenshot, expectText }) {
   log('Stop it and change its Capacity Reservation settings');
   await page.getByRole('heading', { level: 1, name: /Instance summary/ }).waitFor();
   const instanceId = page.url().split('/').pop();
-  await waitForState(instanceId, 'running');
-  await api('POST', '/ec2/instances/stop', { instanceIds: [instanceId] });
-  await waitForState(instanceId, 'stopped');
+  await stopInstance(instanceId);
   await openPage(`/ec2/instances/${instanceId}`);
-  await page.getByRole('button', { name: 'Actions' }).click();
-  await page.getByRole('combobox', { name: 'Filter actions' }).fill('Modify Capacity');
-  await page.getByRole('menuitem', { name: 'Modify Capacity Reservation settings' }).click();
+  await openInstanceAction(page, 'Modify Capacity Reservation settings');
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: 'None' }).waitFor();
   await screenshot('instance-reservation-settings');
@@ -220,7 +236,7 @@ async function walkHosts({ page, log, openPage, screenshot, expectText, chooseOp
   await expectText(names.host);
   await screenshot('hosts');
 
-  log('Let the host take every type of its family, then release it');
+  log('Let the host take every type of its family');
   const [{ hostId }] = await findHosts();
   await openPage(`${HOSTS_PATH}/${hostId}`);
   await expectText('t3.micro');
@@ -237,6 +253,35 @@ async function walkHosts({ page, log, openPage, screenshot, expectText, chooseOp
   await expectText('Every type of the instance family');
   await page.getByRole('rowheader', { name: 't3.large', exact: true }).waitFor();
   await screenshot('host-detail');
+
+  log('Launch an instance onto the host, then tie the stopped instance to it');
+  await page.getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Launch instance(s) onto host' }).click();
+  await page.getByRole('button', { name: /^Tenancy host ID/ }).waitFor();
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(names.instance);
+  await chooseInstanceType(page, 't3.micro');
+  await chooseDefaultSecurityGroup(page);
+  await page.getByRole('button', { name: /^Tenancy host ID/ }).scrollIntoViewIfNeeded();
+  await screenshot('launch-host');
+  await launchWithoutKeyPair(page);
+  await expectText(/Successfully initiated launch/);
+  await openPage(`${HOSTS_PATH}/${hostId}`);
+  const instanceLink = page.getByRole('link', { name: /^i-/ });
+  const instanceId = await instanceLink.innerText();
+  await stopInstance(instanceId);
+  await openPage(`/ec2/instances/${instanceId}`);
+  await page.getByRole('link', { name: hostId }).waitFor();
+  await openInstanceAction(page, 'Modify instance placement');
+  const placement = page.getByRole('dialog');
+  await placement.getByRole('button', { name: /^Affinity/ }).click();
+  await page.getByRole('option', { name: /^Host/ }).click();
+  await screenshot('placement-host');
+  await placement.getByRole('button', { name: 'Save' }).click();
+  await expectText(/Successfully modified the placement/);
+  await openPage(`${HOSTS_PATH}/${hostId}`);
+  await expectText('No instance runs on this host.');
+
+  log('Release the host');
   const release = await act('Release host');
   await release.getByRole('button', { name: 'Release', exact: true }).click();
   await expectText(/Successfully released Dedicated Host/);
@@ -253,9 +298,11 @@ await runSmoke({
     await walkHosts(tools);
   },
   cleanUp: async () => {
-    for (const { hostId } of await findHosts()) await api('DELETE', `${HOSTS_PATH}/${hostId}`);
     const instanceIds = (await findInstances()).map((instance) => instance.instanceId);
     if (instanceIds.length > 0) await api('POST', '/ec2/instances/terminate', { instanceIds });
+    // A host is released only once its instances are gone
+    for (const instanceId of instanceIds) await waitForState(instanceId, 'terminated');
+    for (const { hostId } of await findHosts()) await api('DELETE', `${HOSTS_PATH}/${hostId}`);
     for (const { capacityReservationId, state } of await findReservations()) {
       if (state === 'active') {
         await api('POST', `${RESERVATIONS_PATH}/${capacityReservationId}/cancel`, {});

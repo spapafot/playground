@@ -2,6 +2,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { preferenceLabel } from '../../capacity-reservations/capacity-reservation-rules';
 import { CapacityReservationLink } from '../../capacity-reservations/CapacityReservationLink';
+import { DedicatedHostLink } from '../../dedicated-hosts/DedicatedHostLink';
 import { formatDetailDateWithAge, formatValue } from '../../ec2-format';
 import { formatEnabled } from '../instance-format';
 import type { InstanceDetail } from '../instances-types';
@@ -91,7 +92,7 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
       <DetailSection title="Host and placement group" info>
         <DetailPairs
           items={[
-            { label: 'Host ID', value: formatValue(instance.hostId) },
+            { label: 'Host ID', value: <DedicatedHostLink id={instance.hostId} /> },
             { label: 'Affinity', value: formatValue(instance.affinity) },
             { label: 'Placement group', value: formatValue(instance.placementGroupName) },
             {

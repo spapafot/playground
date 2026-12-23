@@ -12,6 +12,7 @@ import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { hasCapacityBlocks } from '../capacity-reservations/capacity-reservation-rules';
+import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import { ec2Paths } from '../ec2-paths';
 import { BANDWIDTH_OPTIONS } from '../instances/actions/NetworkSettingModals';
 import { useInstanceProfiles } from '../instances/instances-queries';
@@ -30,6 +31,7 @@ import {
   type LaunchSectionProps,
 } from './launch-fields';
 import { PurchasingOptionField } from './PurchasingOptionField';
+import { TenancyFields } from './TenancyFields';
 
 const USER_DATA_ROWS = 6;
 const NOT_APPLICABLE_FOR_AUTO_SCALING = 'Not applicable for EC2 Auto Scaling';
@@ -41,10 +43,6 @@ const V2_NOTE =
 const SHUTDOWN_OPTIONS: SelectProps.Option[] = [
   { value: 'stop', label: 'Stop' },
   { value: 'terminate', label: 'Terminate' },
-];
-const TENANCY_OPTIONS: SelectProps.Option[] = [
-  { value: 'default', label: 'Shared - Run a shared hardware instance' },
-  { value: 'dedicated', label: 'Dedicated - Run a dedicated instance' },
 ];
 const ACCESSIBLE_OPTIONS: SelectProps.Option[] = [
   { value: 'enabled', label: 'Enabled' },
@@ -109,6 +107,15 @@ export function AdvancedDetailsSection({
   const instanceProfiles = useInstanceProfiles();
   const placementGroups = usePlacementGroups();
   const [files, setFiles] = useState<File[]>([]);
+  // "Launch instance(s) onto host" starts with its host in view
+  const [isExpanded, setIsExpanded] = useState(draft.tenancy === HOST_TENANCY);
+  const hasErrors = Boolean(
+    errors.spot ||
+    errors.capacityReservation ||
+    errors.dedicatedHost ||
+    errors.metadataHopLimit ||
+    errors.userData,
+  );
   const profileOptions = (instanceProfiles.data ?? []).map((profile) => ({
     value: profile.arn,
     label: profile.instanceProfileName,
@@ -139,6 +146,8 @@ export function AdvancedDetailsSection({
       variant="container"
       headerText="Advanced details"
       headerInfo={<InfoLink topic="Advanced details" />}
+      expanded={isExpanded || hasErrors}
+      onChange={({ detail }) => setIsExpanded(detail.expanded)}
     >
       <SpaceBetween size="l">
         <ChoiceField
@@ -317,14 +326,7 @@ export function AdvancedDetailsSection({
           platform={platform}
           onChange={onChange}
         />
-        <ChoiceField
-          mode={mode}
-          label="Tenancy"
-          controlId="launch-tenancy"
-          value={draft.tenancy}
-          options={TENANCY_OPTIONS}
-          onChange={(value) => onChange({ tenancy: value as typeof draft.tenancy })}
-        />
+        <TenancyFields mode={mode} draft={draft} errors={errors} onChange={onChange} />
         <ChoiceField
           mode={mode}
           label="Nitro Enclave"

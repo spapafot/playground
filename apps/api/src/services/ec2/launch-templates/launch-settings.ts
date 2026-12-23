@@ -19,6 +19,7 @@ import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 
 /** Family, a dot, then the size: t3.micro, m7i-flex.large, u-6tb1.112xlarge. */
 const INSTANCE_TYPE_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
+const HOST_ID_PATTERN = /^h-[0-9a-f]+$/;
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
 // EC2 limits: 16 KB of user data before encoding, hop limit 1-64, 50 tags, 5 security groups
 const MAX_USER_DATA_BYTES = 16 * 1024;
@@ -171,83 +172,90 @@ const capacityReservationSchema = z.union([
  * field is optional: a template leaves out what it does not include, and a launch from a
  * template sends only the fields that override it.
  */
-export const launchSettingsSchema = z.object({
-  imageId: z
-    .string()
-    .regex(/^ami-[0-9a-f]+$/, 'Expected an AMI ID such as ami-0abc')
-    .optional(),
-  instanceType: instanceTypeSchema.optional(),
-  keyName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
-  securityGroupIds: z.array(securityGroupIdSchema).max(MAX_SECURITY_GROUPS).optional(),
-  subnetId: subnetIdSchema.optional(),
-  availabilityZone: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
-  /** Set when the form chose; written as network interface 0. */
-  associatePublicIpAddress: z.boolean().optional(),
-  /**
-   * The primary network interface. When set, even empty, the subnet, the security groups and the
-   * public IP choice go on it instead of on the instance.
-   */
-  primaryInterface: interfaceSchema.optional(),
-  additionalInterfaces: z
-    .array(additionalInterfaceSchema)
-    .max(MAX_ADDITIONAL_INTERFACES)
-    .optional(),
-  placementGroupName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
-  tenancy: z.enum(['default', 'dedicated']).optional(),
-  rootVolume: rootVolumeSchema.optional(),
-  /** The volumes besides the root one, each on a device name of its own. */
-  additionalVolumes: z.array(dataVolumeSchema).max(MAX_ADDITIONAL_VOLUMES).optional(),
-  tagSpecifications: z
-    .array(
-      z.object({
-        resourceType: z.enum(LAUNCH_TAG_RESOURCE_TYPES),
-        tags: z.array(tagSchema).min(1).max(MAX_TAGS),
-      }),
-    )
-    .optional(),
-  iamInstanceProfileArn: z
-    .string()
-    .startsWith('arn:', 'Expected an instance profile ARN')
-    .optional(),
-  shutdownBehavior: z.enum(['stop', 'terminate']).optional(),
-  hibernation: z.boolean().optional(),
-  terminationProtection: z.boolean().optional(),
-  stopProtection: z.boolean().optional(),
-  monitoring: z.boolean().optional(),
-  hostnameOptions: z
-    .object({
-      hostnameType: z.enum(['ip-name', 'resource-name']).optional(),
-      resourceNameDnsARecord: z.boolean().optional(),
-      resourceNameDnsAaaaRecord: z.boolean().optional(),
-    })
-    .optional(),
-  autoRecovery: z.enum(['default', 'disabled']).optional(),
-  cpuCredits: z.enum(['standard', 'unlimited']).optional(),
-  ebsOptimized: z.boolean().optional(),
-  bandwidthWeighting: z.enum(['default', 'vpc-1', 'ebs-1']).optional(),
-  /** Set: launch as Spot Instances. */
-  spot: spotSchema.optional(),
-  /** The purchasing option when it is not Spot; `spot` wins when both are set. */
-  reservedMarket: z.enum(RESERVED_MARKETS).optional(),
-  capacityReservation: capacityReservationSchema.optional(),
-  nitroEnclave: z.boolean().optional(),
-  cpuOptions: cpuOptionsSchema.optional(),
-  metadataOptions: z
-    .object({
-      httpEndpoint: switchSchema.optional(),
-      httpProtocolIpv6: switchSchema.optional(),
-      httpTokens: z.enum(['optional', 'required']).optional(),
-      httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).optional(),
-      instanceMetadataTags: switchSchema.optional(),
-    })
-    .optional(),
-  /** Base64, as EC2 stores it. */
-  userData: z
-    .string()
-    .max(MAX_USER_DATA_BASE64_LENGTH, 'User data is limited to 16 KB')
-    .regex(BASE64_PATTERN, 'Expected base64-encoded user data')
-    .optional(),
-});
+export const launchSettingsSchema = z
+  .object({
+    imageId: z
+      .string()
+      .regex(/^ami-[0-9a-f]+$/, 'Expected an AMI ID such as ami-0abc')
+      .optional(),
+    instanceType: instanceTypeSchema.optional(),
+    keyName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+    securityGroupIds: z.array(securityGroupIdSchema).max(MAX_SECURITY_GROUPS).optional(),
+    subnetId: subnetIdSchema.optional(),
+    availabilityZone: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+    /** Set when the form chose; written as network interface 0. */
+    associatePublicIpAddress: z.boolean().optional(),
+    /**
+     * The primary network interface. When set, even empty, the subnet, the security groups and the
+     * public IP choice go on it instead of on the instance.
+     */
+    primaryInterface: interfaceSchema.optional(),
+    additionalInterfaces: z
+      .array(additionalInterfaceSchema)
+      .max(MAX_ADDITIONAL_INTERFACES)
+      .optional(),
+    placementGroupName: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+    tenancy: z.enum(['default', 'dedicated', 'host']).optional(),
+    /** The Dedicated Host of the tenancy "host". */
+    hostId: z.string().regex(HOST_ID_PATTERN, 'Expected a Dedicated Host ID').optional(),
+    rootVolume: rootVolumeSchema.optional(),
+    /** The volumes besides the root one, each on a device name of its own. */
+    additionalVolumes: z.array(dataVolumeSchema).max(MAX_ADDITIONAL_VOLUMES).optional(),
+    tagSpecifications: z
+      .array(
+        z.object({
+          resourceType: z.enum(LAUNCH_TAG_RESOURCE_TYPES),
+          tags: z.array(tagSchema).min(1).max(MAX_TAGS),
+        }),
+      )
+      .optional(),
+    iamInstanceProfileArn: z
+      .string()
+      .startsWith('arn:', 'Expected an instance profile ARN')
+      .optional(),
+    shutdownBehavior: z.enum(['stop', 'terminate']).optional(),
+    hibernation: z.boolean().optional(),
+    terminationProtection: z.boolean().optional(),
+    stopProtection: z.boolean().optional(),
+    monitoring: z.boolean().optional(),
+    hostnameOptions: z
+      .object({
+        hostnameType: z.enum(['ip-name', 'resource-name']).optional(),
+        resourceNameDnsARecord: z.boolean().optional(),
+        resourceNameDnsAaaaRecord: z.boolean().optional(),
+      })
+      .optional(),
+    autoRecovery: z.enum(['default', 'disabled']).optional(),
+    cpuCredits: z.enum(['standard', 'unlimited']).optional(),
+    ebsOptimized: z.boolean().optional(),
+    bandwidthWeighting: z.enum(['default', 'vpc-1', 'ebs-1']).optional(),
+    /** Set: launch as Spot Instances. */
+    spot: spotSchema.optional(),
+    /** The purchasing option when it is not Spot; `spot` wins when both are set. */
+    reservedMarket: z.enum(RESERVED_MARKETS).optional(),
+    capacityReservation: capacityReservationSchema.optional(),
+    nitroEnclave: z.boolean().optional(),
+    cpuOptions: cpuOptionsSchema.optional(),
+    metadataOptions: z
+      .object({
+        httpEndpoint: switchSchema.optional(),
+        httpProtocolIpv6: switchSchema.optional(),
+        httpTokens: z.enum(['optional', 'required']).optional(),
+        httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).optional(),
+        instanceMetadataTags: switchSchema.optional(),
+      })
+      .optional(),
+    /** Base64, as EC2 stores it. */
+    userData: z
+      .string()
+      .max(MAX_USER_DATA_BASE64_LENGTH, 'User data is limited to 16 KB')
+      .regex(BASE64_PATTERN, 'Expected base64-encoded user data')
+      .optional(),
+  })
+  .refine((settings) => !settings.hostId || settings.tenancy === 'host', {
+    message: 'A Dedicated Host needs the tenancy "host"',
+    path: ['hostId'],
+  });
 
 export type LaunchSettingsInput = z.infer<typeof launchSettingsSchema>;
 
@@ -326,6 +334,7 @@ export interface LaunchTemplateData {
   availabilityZone: string | null;
   placementGroupName: string | null;
   tenancy: string | null;
+  hostId: string | null;
   networkInterfaces: LaunchTemplateNetworkInterface[];
   blockDevices: LaunchTemplateBlockDevice[];
   tagSpecifications: LaunchTemplateTagSpecificationSummary[];
@@ -451,6 +460,7 @@ export function toLaunchTemplateData(data: ResponseLaunchTemplateData = {}): Lau
     availabilityZone: data.Placement?.AvailabilityZone ?? null,
     placementGroupName: data.Placement?.GroupName ?? null,
     tenancy: data.Placement?.Tenancy ?? null,
+    hostId: data.Placement?.HostId ?? null,
     networkInterfaces: (data.NetworkInterfaces ?? []).map(toNetworkInterface),
     blockDevices: (data.BlockDeviceMappings ?? []).map(toBlockDevice),
     tagSpecifications: (data.TagSpecifications ?? []).map(toTagSpecificationSummary),
@@ -521,9 +531,14 @@ function toBlockDeviceRequests(settings: LaunchSettingsInput) {
 }
 
 function toPlacement(settings: LaunchSettingsInput) {
-  const { availabilityZone, placementGroupName, tenancy } = settings;
+  const { availabilityZone, placementGroupName, tenancy, hostId } = settings;
   if (!availabilityZone && !placementGroupName && !tenancy) return undefined;
-  return { AvailabilityZone: availabilityZone, GroupName: placementGroupName, Tenancy: tenancy };
+  return {
+    AvailabilityZone: availabilityZone,
+    GroupName: placementGroupName,
+    Tenancy: tenancy,
+    HostId: hostId,
+  };
 }
 
 function toMetadataOptions(metadata: LaunchSettingsInput['metadataOptions']) {

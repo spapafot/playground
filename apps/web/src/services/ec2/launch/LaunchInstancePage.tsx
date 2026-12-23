@@ -10,6 +10,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { ApiError } from '../../../api/client';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
+import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import { LAUNCH_INSTANCE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
 import type { ImageSummary } from '../images/images-types';
 import { useInstance, useInstanceUserData } from '../instances/instances-queries';
@@ -20,7 +21,7 @@ import type {
   LaunchTemplateVersionSummary,
 } from '../launch-templates/launch-templates-types';
 import { AdvancedDetailsSection } from './AdvancedDetailsSection';
-import { defaultImageOf } from './image-choices';
+import { defaultImageOf, imageForType } from './image-choices';
 import { ImageSection } from './ImageSection';
 import { InstanceTypeSection } from './InstanceTypeSection';
 import { KeyPairSection } from './KeyPairSection';
@@ -50,19 +51,28 @@ import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useLaunchForm } from './use-launch-form';
 import { useSourceTemplate } from './use-source-template';
+import { useTargetHost } from './use-target-host';
 
 import './launch.css';
 
 const FORM_LAYOUT = [{ colspan: { default: 12, m: 8 } }, { colspan: { default: 12, m: 4 } }];
 const DEFAULT_COUNT = '1';
 
-function countError(count: string, allowsOneOnly: boolean): string | undefined {
+function countError(
+  count: string,
+  allowsOneOnly: boolean,
+  hostRoom: number | null,
+): string | undefined {
   const value = Number(count);
   if (!Number.isInteger(value) || value < 1 || value > MAX_INSTANCE_COUNT) {
     return `Enter a number of instances from 1 to ${MAX_INSTANCE_COUNT}.`;
   }
-  return allowsOneOnly && value > 1
-    ? 'Launch 1 instance: an existing network interface or a primary IP address works only once.'
+  if (allowsOneOnly && value > 1) {
+    return 'Launch 1 instance: an existing network interface or a primary IP address works only once.';
+  }
+  // A host without room has its own message
+  return hostRoom && value > hostRoom
+    ? `The Dedicated Host has room for ${hostRoom} more ${hostRoom === 1 ? 'instance' : 'instances'}.`
     : undefined;
 }
 
@@ -96,10 +106,17 @@ export function LaunchInstancePage() {
   // An empty launchTemplateId still means "launch from a template": the user picks one
   const templateParam = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.launchTemplateId);
   const isFromTemplate = templateParam !== null;
+  const targetHostId = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.hostId);
+  const { isReady: isTargetReady, instanceType: targetType } = useTargetHost(targetHostId);
 
-  const form = useLaunchForm('launch', () => createLaunchDraft('launch'), {
-    fromTemplate: isFromTemplate,
-  });
+  const form = useLaunchForm(
+    'launch',
+    () => ({
+      ...createLaunchDraft('launch'),
+      ...(targetHostId && { tenancy: HOST_TENANCY, hostId: targetHostId }),
+    }),
+    { fromTemplate: isFromTemplate },
+  );
   const { draft, update, setDraft, selectImage, images, products } = form;
   const launchInstances = useLaunchInstances();
   const previewLaunch = usePreviewLaunch();
@@ -162,20 +179,30 @@ export function LaunchInstancePage() {
 
   // The AMI of ?imageId=, or the console's default, once the AMIs are known
   useEffect(() => {
-    if (appliedDefaultImage.current || isFromTemplate || fromInstanceId || products.length === 0) {
-      return;
-    }
+    if (isFromTemplate || fromInstanceId) return;
+    if (appliedDefaultImage.current || products.length === 0 || !isTargetReady) return;
     appliedDefaultImage.current = true;
     const image = imageOf(imageIdParam) ?? defaultImageOf(products);
-    if (image) selectImage(image);
-  }, [isFromTemplate, fromInstanceId, products, imageIdParam, imageOf, selectImage]);
+    if (targetType) update({ instanceType: targetType.instanceType });
+    if (image) selectImage(imageForType(products, image, targetType));
+  }, [
+    isFromTemplate,
+    fromInstanceId,
+    products,
+    imageIdParam,
+    imageOf,
+    selectImage,
+    isTargetReady,
+    targetType,
+    update,
+  ]);
 
   const templateError =
     isFromTemplate && (!source.launchTemplateId || !source.version)
       ? 'Select a launch template.'
       : undefined;
   const errors = hasSubmitted ? form.errors : {};
-  const invalidCount = countError(count, allowsOneInstanceOnly(draft.interfaces));
+  const invalidCount = countError(count, allowsOneInstanceOnly(draft.interfaces), form.hostRoom);
   const shownCountError = hasSubmitted ? invalidCount : undefined;
 
   function buildInput(keyName: string | null): LaunchInput {

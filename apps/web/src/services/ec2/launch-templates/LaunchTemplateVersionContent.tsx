@@ -7,6 +7,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { SubnetLink } from '../../vpc/components/network-links';
 import { CapacityReservationLink } from '../capacity-reservations/CapacityReservationLink';
 import { preferenceLabel } from '../capacity-reservations/capacity-reservation-rules';
+import { DedicatedHostLink } from '../dedicated-hosts/DedicatedHostLink';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { decodeBase64 } from '../launch/launch-draft';
@@ -79,6 +80,7 @@ function InstanceDetails({ data }: { data: LaunchTemplateData }) {
         { label: 'Auto-assign public IP', value: enabledLabel(data.associatePublicIpAddress) },
         { label: 'Placement group', value: formatValue(data.placementGroupName) },
         { label: 'Tenancy', value: formatTenancy(data.tenancy) },
+        { label: 'Tenancy host ID', value: <DedicatedHostLink id={data.hostId} /> },
       ]}
     />
   );

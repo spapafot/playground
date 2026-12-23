@@ -42,7 +42,7 @@ export interface PlacementInput {
   /** Null takes the instance out of its placement group. */
   placementGroupName: string | null;
   partitionNumber?: number;
-  /** Only with the tenancy "host"; without it any host with auto-placement takes the instance. */
+  /** Only with the tenancy "host". */
   hostId?: string;
   affinity?: (typeof PLACEMENT_AFFINITIES)[number];
 }

@@ -2,8 +2,11 @@ import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import type { DedicatedHost } from './dedicated-host-types';
 
 const XEN = 'xen';
+const AVAILABLE = 'available';
 const PERCENT = 100;
 export const MAX_ALLOCATED_HOSTS = 100;
+/** The tenancy of an instance that runs on a Dedicated Host. */
+export const HOST_TENANCY = 'host';
 
 export const ENABLED = 'Enabled';
 export const DISABLED = 'Disabled';
@@ -23,6 +26,26 @@ export function canRelease(host: DedicatedHost): boolean {
 
 export function usedVcpus(host: DedicatedHost): number {
   return Math.max(0, (host.totalVcpus ?? 0) - (host.availableVcpus ?? 0));
+}
+
+/** How many more instances of the type fit on the host; 0 for a type that it does not take. */
+export function roomFor(host: DedicatedHost, instanceType: string): number {
+  return host.capacity.find((item) => item.instanceType === instanceType)?.available ?? 0;
+}
+
+/** null leaves a requirement out. */
+export interface HostNeeds {
+  instanceType: string | null;
+  availabilityZone: string | null;
+}
+
+export function canHoldInstance(host: DedicatedHost, needs: HostNeeds): boolean {
+  const { instanceType, availabilityZone } = needs;
+  return (
+    host.state === AVAILABLE &&
+    (availabilityZone === null || host.availabilityZone === availabilityZone) &&
+    (instanceType === null || roomFor(host, instanceType) > 0)
+  );
 }
 
 /** The share of the vCPUs that instances use, from 0 to 100. */

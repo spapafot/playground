@@ -107,6 +107,22 @@ describe('Dedicated Hosts', () => {
       );
     });
 
+    it('should open the launch form with the host', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockHosts([createHost()]);
+      renderApp(dedicatedHostPaths.list);
+
+      // Act
+      await openAction(user, 'Launch instance(s) onto host');
+
+      // Assert
+      expect(await screen.findByRole('heading', { name: /Launch an instance/ })).toBeVisible();
+      expect(await screen.findByRole('button', { name: /^Tenancy host ID/ })).toHaveTextContent(
+        HOST_ID,
+      );
+    });
+
     it('should release a host and keep the message when the list changes first', async () => {
       // Arrange
       const user = userEvent.setup();

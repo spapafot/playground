@@ -52,6 +52,7 @@ export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): 
     availabilityZone: null,
     placementGroupName: null,
     tenancy: null,
+    hostId: null,
     networkInterfaces: [],
     blockDevices: [],
     tagSpecifications: [],
@@ -158,6 +159,7 @@ export function launchFormRoutes(routes: Record<string, Route> = {}): Record<str
         createInstanceType('t3.micro', { freeTierEligible: true }),
         createInstanceType('t3.small'),
         createInstanceType('t4g.micro', { architecture: 'arm64' }),
+        createInstanceType('t4g.small', { architecture: 'arm64' }),
         createInstanceType('m5.large', {
           details: {
             ...createInstanceType('m5.large').details,

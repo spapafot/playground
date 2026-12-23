@@ -350,6 +350,58 @@ describeLive('EC2 launch against the emulator', () => {
     });
   });
 
+  it('should launch onto the Dedicated Host it names, also from a template', async () => {
+    // Arrange
+    const availabilityZone = 'us-east-1b';
+    const allocated = await send('/dedicated-hosts', 'POST', {
+      instanceType: INSTANCE_TYPE,
+      availabilityZone,
+      quantity: 1,
+      autoPlacement: false,
+      hostRecovery: false,
+      hostMaintenance: true,
+      amdSevSnp: false,
+      tags: [],
+    });
+    const [hostId = ''] = ((await allocated.json()) as { hostIds: string[] }).hostIds;
+    const placement = { tenancy: 'host', hostId };
+    const pickSubnet = { vpcId, availabilityZone, instanceType: INSTANCE_TYPE };
+    const templateId = await createTemplate({
+      imageId,
+      instanceType: INSTANCE_TYPE,
+      ...placement,
+    });
+
+    // Act
+    const direct = await launch({
+      count: 1,
+      settings: { imageId, instanceType: INSTANCE_TYPE, ...placement },
+      pickSubnet,
+    });
+    const fromTemplate = await launch({
+      count: 1,
+      settings: {},
+      launchTemplate: { launchTemplateId: templateId, version: '1' },
+      pickSubnet,
+    });
+    const instanceIds = [...direct.instanceIds, ...fromTemplate.instanceIds];
+    const instances = await Promise.all(instanceIds.map(waitForRunning));
+    const host = await send(`/dedicated-hosts/${hostId}`, 'GET');
+    await terminate(instanceIds);
+
+    // Assert
+    for (const instance of instances) {
+      expect(instance).toMatchObject({ ...placement, availabilityZone });
+    }
+    const { dedicatedHost } = (await host.json()) as {
+      dedicatedHost: { instances: Array<{ instanceId: string }> };
+    };
+    expect(dedicatedHost.instances.map((item) => item.instanceId).sort()).toEqual(
+      [...instanceIds].sort(),
+    );
+    expect((await send(`/dedicated-hosts/${hostId}`, 'DELETE')).status).toBe(HTTP_NO_CONTENT);
+  });
+
   it('should launch with two network interfaces set up as asked', async () => {
     // Act
     const result = await launch({

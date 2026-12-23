@@ -60,7 +60,8 @@ export interface LaunchSettingsInput {
   primaryInterface?: NetworkInterfaceInput;
   additionalInterfaces?: NetworkInterfaceInput[];
   placementGroupName?: string;
-  tenancy?: 'default' | 'dedicated';
+  tenancy?: 'default' | 'dedicated' | 'host';
+  hostId?: string;
   rootVolume?: RootVolumeInput;
   additionalVolumes?: DataVolumeInput[];
   tagSpecifications?: Array<{ resourceType: LaunchTagResourceType; tags: Ec2Tag[] }>;
@@ -162,6 +163,7 @@ export interface LaunchTemplateData {
   availabilityZone: string | null;
   placementGroupName: string | null;
   tenancy: string | null;
+  hostId: string | null;
   networkInterfaces: LaunchTemplateNetworkInterface[];
   blockDevices: LaunchTemplateBlockDevice[];
   tagSpecifications: Array<{ resourceType: string; tags: Ec2Tag[] }>;

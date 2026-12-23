@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 
 import { useCapacityReservations } from '../capacity-reservations/capacity-reservations-queries';
+import { HOST_TENANCY, roomFor } from '../dedicated-hosts/dedicated-host-rules';
+import { useDedicatedHosts } from '../dedicated-hosts/dedicated-hosts-queries';
 import { useAmiProducts } from '../images/images-queries';
 import type { ImageSummary } from '../images/images-types';
 import { useKeyPairs } from '../key-pairs/key-pairs-queries';
@@ -61,6 +63,7 @@ export function useLaunchForm(
   const capacityReservations = useCapacityReservations({
     enabled: draft.reservationChoice === 'target',
   });
+  const dedicatedHosts = useDedicatedHosts({ enabled: draft.tenancy === HOST_TENANCY });
   const image = images.data?.find((item) => item.imageId === draft.imageId);
   const subnet = subnets.data?.find((item) => item.subnetId === draft.subnetId);
   const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
@@ -74,11 +77,15 @@ export function useLaunchForm(
   const instanceTypeList = instanceTypes.data?.instanceTypes;
   const selectedType = typeOf(instanceTypeList, draft.instanceType);
 
-  /** The zone the launch must run in, because its reserved capacity is there. */
-  const capacityZone =
-    capacityReservations.data?.find(
-      (item) => item.capacityReservationId === draft.capacityReservationId,
-    )?.availabilityZone ?? null;
+  const reservation = capacityReservations.data?.find(
+    (item) => item.capacityReservationId === draft.capacityReservationId,
+  );
+  const host =
+    draft.tenancy === HOST_TENANCY
+      ? dedicatedHosts.data?.find((item) => item.hostId === draft.hostId)
+      : undefined;
+  /** The zone the launch must run in, because its reservation or its host is there. */
+  const capacityZone = reservation?.availabilityZone ?? host?.availabilityZone ?? null;
 
   const update = useCallback(
     (changes: Partial<LaunchDraft>) => {
@@ -129,6 +136,7 @@ export function useLaunchForm(
     },
     image,
     capacityReservations: capacityReservations.data,
+    dedicatedHosts: dedicatedHosts.data,
     keyNames: keyPairs.data?.map((keyPair) => keyPair.keyName) ?? null,
   });
 
@@ -165,6 +173,8 @@ export function useLaunchForm(
     groupVpcId,
     subnetZone: subnet?.availabilityZone ?? null,
     capacityZone,
+    /** How many instances fit on the chosen Dedicated Host; null without one. */
+    hostRoom: host && draft.instanceType ? roomFor(host, draft.instanceType) : null,
   };
 }
 

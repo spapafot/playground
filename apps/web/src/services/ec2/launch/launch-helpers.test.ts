@@ -4,7 +4,7 @@ import { groupAmiProducts } from '../images/ami-catalog';
 import { createInstanceType } from '../instances/instances-test-data';
 import { armImage, image, windowsImage } from '../volumes/ebs-test-data';
 import { buildCliPreview } from './cli-preview';
-import { defaultImageOf, quickStartProducts, usernameOf } from './image-choices';
+import { defaultImageOf, imageForType, quickStartProducts, usernameOf } from './image-choices';
 import {
   instanceTypeForArchitecture,
   offeredInstanceTypes,
@@ -129,6 +129,17 @@ describe('image-choices', () => {
     // Assert
     expect(defaultImage?.imageId).toBe('ami-0000000000000004c');
     expect(windows && usernameOf(windows)).toBe('Administrator');
+  });
+
+  it('should take the build of the product that runs on the instance type', () => {
+    const products = groupAmiProducts([armImage(), image(), windowsImage()]);
+    const armType = createInstanceType('t4g.micro', { architecture: 'arm64' });
+
+    expect(imageForType(products, image(), armType)).toEqual(armImage());
+    expect(imageForType(products, image(), createInstanceType('t3.micro'))).toEqual(image());
+    expect(imageForType(products, image(), undefined)).toEqual(image());
+    // Windows has no build for Arm
+    expect(imageForType(products, windowsImage(), armType)).toEqual(windowsImage());
   });
 
   it.each([
