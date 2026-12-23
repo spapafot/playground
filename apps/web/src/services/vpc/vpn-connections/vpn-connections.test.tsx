@@ -97,6 +97,30 @@ describe('Site-to-Site VPN connections list', () => {
         'application/xml',
       ),
     );
+    expect(
+      await screen.findByText(`The configuration of ${CONNECTION_ID} was downloaded.`),
+    ).toBeInTheDocument();
+  });
+
+  it('should say that the file for a transit gateway has no ASN of the AWS side', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const connection = vpnConnection({
+      transitGatewayId: 'tgw-0aaa',
+      virtualPrivateGatewayId: null,
+    });
+    mockApi({
+      [CONNECTIONS_API]: { body: { vpnConnections: [connection] } },
+      [`${CONNECTION_API}/configuration`]: { body: { configuration: '<vpn_connection/>' } },
+    });
+    renderApp(LIST_PATH);
+    await openActions(user);
+
+    // Act
+    await user.click(screen.getByRole('menuitem', { name: 'Download configuration' }));
+
+    // Assert
+    expect(await screen.findByText(/Enter the ASN of tgw-0aaa there\./)).toBeInTheDocument();
   });
 
   it('should not offer static routes for a connection with dynamic routing', async () => {

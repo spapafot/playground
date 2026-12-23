@@ -50,7 +50,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
   - "Tunnel details": the table "Tunnel state" with Tunnel number, Outside IP address, Inside CIDR, Status, Last status change, Certificate ARN, Details. Below it one closed section per tunnel, "Tunnel `<n>` options", with every option. The pre-shared key is hidden until "Show".
   - "Static routes" (static routing only): IP prefixes, Source, State, with "Edit static routes".
   - "Tags".
-- **Download configuration** saves the XML file of the connection, with the pre-shared keys. The vendor choice of the console is left out.
+- **Download configuration** saves the XML file of the connection, with the pre-shared keys, and says "The configuration of `<id>` was downloaded." The emulator leaves the ASN of the AWS side empty for a connection to a transit gateway, so the message then adds "The emulator leaves the ASN of the AWS side empty in it. Enter the ASN of `<transit gateway id>` there." The vendor choice of the console is left out.
 - **Delete:** the dialog says that the tunnels and the static routes go with the connection, and that both gateways stay.
 
 ## Emulator behaviour

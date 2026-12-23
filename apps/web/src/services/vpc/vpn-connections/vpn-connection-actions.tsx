@@ -25,6 +25,14 @@ export function getNoStaticRoutesReason(connection: VpnConnectionSummary): strin
     : undefined;
 }
 
+/** A device with dynamic routing needs the ASN that the emulator leaves out. */
+function downloadedText(connectionId: string, transitGatewayId: string | null): string {
+  const text = `The configuration of ${connectionId} was downloaded.`;
+  return transitGatewayId
+    ? `${text} The emulator leaves the ASN of the AWS side empty in it. Enter the ASN of ${transitGatewayId} there.`
+    : text;
+}
+
 interface DeleteVpnConnectionModalProps {
   connectionId: string;
   onDismiss: () => void;
@@ -63,8 +71,9 @@ export function useVpnConnectionActions(
       id: 'download-configuration',
       text: 'Download configuration',
       getDisabledReason: getGoneReason,
-      onSelect: ({ vpnConnectionId }) =>
+      onSelect: ({ vpnConnectionId, transitGatewayId }) =>
         download.mutate(vpnConnectionId, {
+          onSuccess: () => flash.reportSuccess(downloadedText(vpnConnectionId, transitGatewayId)),
           onError: (error) =>
             flash.reportFailure(
               error,
