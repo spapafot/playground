@@ -1,5 +1,6 @@
 import {
   AcceptVpcPeeringConnectionCommand,
+  CreateRouteCommand,
   CreateVpcPeeringConnectionCommand,
   DeleteRouteCommand,
   DeleteVpcPeeringConnectionCommand,
@@ -16,6 +17,7 @@ import {
   type VpcPeeringConnectionVpcInfo,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../../ec2/ec2-mappers.js';
+import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
 import { isActiveCidrState } from '../vpc-cidrs.js';
 import { invalidInputError, notFoundError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
@@ -267,7 +269,30 @@ export async function listPeeringRouteTables(
   }));
 }
 
-/** Deletes the connection, and the routes through it first when asked; they would stay blackholes. */
+/** Deletes one route through a connection; the connection still exists, so it can be put back. */
+function deleteRouteThrough(
+  client: EC2Client,
+  peeringConnectionId: string,
+  table: RouteTable,
+  route: Route,
+): Change {
+  const key = {
+    RouteTableId: table.RouteTableId,
+    DestinationCidrBlock: route.DestinationCidrBlock,
+    DestinationIpv6CidrBlock: route.DestinationIpv6CidrBlock,
+    DestinationPrefixListId: route.DestinationPrefixListId,
+  };
+  return async () => {
+    await client.send(new DeleteRouteCommand(key));
+    return () =>
+      client.send(new CreateRouteCommand({ ...key, VpcPeeringConnectionId: peeringConnectionId }));
+  };
+}
+
+/**
+ * Deletes the connection, and the routes through it when asked; they would stay blackholes. The
+ * routes go first and come back when the connection cannot be deleted.
+ */
 export async function deletePeeringConnection(
   client: EC2Client,
   peeringConnectionId: string,
@@ -275,19 +300,18 @@ export async function deletePeeringConnection(
 ): Promise<void> {
   await getPeeringConnection(client, peeringConnectionId);
   const tables = deletesRoutes ? await describeTablesThrough(client, peeringConnectionId) : [];
-  await client.send(
-    new DeleteVpcPeeringConnectionCommand({ VpcPeeringConnectionId: peeringConnectionId }),
+  const routeChanges = tables.flatMap((table) =>
+    routesThrough(table, peeringConnectionId).map((route) =>
+      deleteRouteThrough(client, peeringConnectionId, table, route),
+    ),
   );
-  for (const table of tables) {
-    for (const route of routesThrough(table, peeringConnectionId)) {
+  await applyAllOrNothing([
+    ...routeChanges,
+    async () => {
       await client.send(
-        new DeleteRouteCommand({
-          RouteTableId: table.RouteTableId,
-          DestinationCidrBlock: route.DestinationCidrBlock,
-          DestinationIpv6CidrBlock: route.DestinationIpv6CidrBlock,
-          DestinationPrefixListId: route.DestinationPrefixListId,
-        }),
+        new DeleteVpcPeeringConnectionCommand({ VpcPeeringConnectionId: peeringConnectionId }),
       );
-    }
-  }
+      return async () => undefined;
+    },
+  ]);
 }

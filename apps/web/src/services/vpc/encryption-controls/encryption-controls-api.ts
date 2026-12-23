@@ -48,9 +48,17 @@ export interface CreateEncryptionControlInput {
   tags: Ec2Tag[];
 }
 
-/** Monitor mode keeps the exclusions the control has. */
+/**
+ * Monitor mode keeps the exclusions the control has. The API refuses Enforce mode when the
+ * exclusions are no longer the ones that the page showed.
+ */
 export type ModifyEncryptionControlInput =
-  { mode: 'monitor' } | { mode: 'enforce'; exclusions: EncryptionExclusionType[] };
+  | { mode: 'monitor' }
+  | {
+      mode: 'enforce';
+      exclusions: EncryptionExclusionType[];
+      previousExclusions: EncryptionExclusionType[];
+    };
 
 const resourceApi = createResourceApi<EncryptionControlDetail, CreateEncryptionControlInput>({
   segment: 'encryption-controls',

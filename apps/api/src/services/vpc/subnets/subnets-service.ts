@@ -20,6 +20,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { toApiError } from '../../../emulator/errors.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { applyAllOrNothing } from '../all-or-nothing.js';
 import { assertNoClientVpnTargetNetworks } from '../client-vpn/endpoints-service.js';
 import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -335,15 +336,39 @@ export function settingsToModifications(
   return modifications;
 }
 
+function currentSettings(subnet: Subnet): Required<SubnetSettingsInput> {
+  const dnsOptions = subnet.PrivateDnsNameOptionsOnLaunch;
+  return {
+    mapPublicIpOnLaunch: subnet.MapPublicIpOnLaunch ?? false,
+    hostnameType: dnsOptions?.HostnameType === 'resource-name' ? 'resource-name' : 'ip-name',
+    enableResourceNameDnsARecord: dnsOptions?.EnableResourceNameDnsARecord ?? false,
+    assignIpv6AddressOnCreation: subnet.AssignIpv6AddressOnCreation ?? false,
+    enableDns64: subnet.EnableDns64 ?? false,
+    enableResourceNameDnsAAAARecord: dnsOptions?.EnableResourceNameDnsAAAARecord ?? false,
+  };
+}
+
+/** Changes only the settings that differ, one call each, and all of them or none. */
 export async function updateSubnetSettings(
   client: EC2Client,
   subnetId: string,
   settings: SubnetSettingsInput,
 ): Promise<void> {
-  await describeSubnet(client, subnetId);
-  for (const modification of settingsToModifications(subnetId, settings)) {
-    await client.send(new ModifySubnetAttributeCommand(modification));
-  }
+  const current = currentSettings(await describeSubnet(client, subnetId));
+  const send = async (value: SubnetSettingsInput) => {
+    for (const modification of settingsToModifications(subnetId, value)) {
+      await client.send(new ModifySubnetAttributeCommand(modification));
+    }
+  };
+  const changedKeys = (Object.keys(current) as (keyof SubnetSettingsInput)[]).filter(
+    (key) => settings[key] !== undefined && settings[key] !== current[key],
+  );
+  await applyAllOrNothing(
+    changedKeys.map((key) => async () => {
+      await send({ [key]: settings[key] });
+      return () => send({ [key]: current[key] });
+    }),
+  );
 }
 
 /** The call that gives a subnet its new route table; null when nothing has to change. */

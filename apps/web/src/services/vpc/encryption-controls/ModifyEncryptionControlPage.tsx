@@ -45,9 +45,11 @@ function ModifyEncryptionControlForm({
   const [mode, setMode] = useState<EncryptionMode>(
     control.mode === 'enforce' ? 'enforce' : 'monitor',
   );
-  const [exclusions, setExclusions] = useState<readonly EncryptionExclusionType[]>(() =>
+  const [previousExclusions] = useState(() =>
     control.exclusions.filter(({ state }) => EXCLUDED_STATES.has(state)).map(({ type }) => type),
   );
+  const [exclusions, setExclusions] =
+    useState<readonly EncryptionExclusionType[]>(previousExclusions);
 
   function toggleExclusion(type: EncryptionExclusionType, isExcluded: boolean): void {
     setExclusions(
@@ -59,7 +61,9 @@ function ModifyEncryptionControlForm({
     <EditResourceForm
       flashId={`vpc-modify-${encryptionControlId}`}
       update={useModifyEncryptionControl(encryptionControlId)}
-      toInput={() => (mode === 'enforce' ? { mode, exclusions: [...exclusions] } : { mode })}
+      toInput={() =>
+        mode === 'enforce' ? { mode, exclusions: [...exclusions], previousExclusions } : { mode }
+      }
       successText={`Encryption control ${encryptionControlId} was updated.`}
       failureHeader="Failed to update encryption control"
       returnPath={encryptionControlPaths.details(encryptionControlId)}

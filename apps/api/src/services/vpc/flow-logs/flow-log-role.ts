@@ -28,21 +28,36 @@ interface ResolvedRole {
   undo: () => Promise<void>;
 }
 
-async function assertRoleExists(iam: IAMClient, roleArn: string): Promise<void> {
-  const roleName = roleArn.split('/').at(-1);
+async function roleExists(iam: IAMClient, roleName: string | undefined): Promise<boolean> {
   try {
     await iam.send(new GetRoleCommand({ RoleName: roleName }));
+    return true;
   } catch (error) {
-    if (!(error instanceof Error) || error.name !== MISSING_ROLE_ERROR) throw error;
-    throw new VpcRequestError(
-      'InvalidRole',
-      `The IAM role ${roleArn} does not exist.`,
-      HTTP_BAD_REQUEST,
-    );
+    if (error instanceof Error && error.name === MISSING_ROLE_ERROR) return false;
+    throw error;
   }
 }
 
+async function assertRoleExists(iam: IAMClient, roleArn: string): Promise<void> {
+  if (await roleExists(iam, roleArn.split('/').at(-1))) return;
+  throw new VpcRequestError(
+    'InvalidRole',
+    `The IAM role ${roleArn} does not exist.`,
+    HTTP_BAD_REQUEST,
+  );
+}
+
+function roleNameTaken(roleName: string): VpcRequestError {
+  return new VpcRequestError(
+    'RoleNameTaken',
+    `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
+    HTTP_BAD_REQUEST,
+  );
+}
+
 async function createRole(iam: IAMClient, roleName: string): Promise<ResolvedRole> {
+  // Looked up first, so a role that was there before is never deleted after a failure
+  if (await roleExists(iam, roleName)) throw roleNameTaken(roleName);
   // Best effort: the error of the create is the one to report
   const undo = () =>
     deletePlaygroundServiceRole(iam, roleName, FLOW_LOGS_ROLE_DESCRIPTION).catch(() => undefined);
@@ -57,11 +72,7 @@ async function createRole(iam: IAMClient, roleName: string): Promise<ResolvedRol
     return { roleArn: role.arn, undo };
   } catch (error) {
     if (error instanceof Error && error.name === ROLE_EXISTS_ERROR) {
-      throw new VpcRequestError(
-        'RoleNameTaken',
-        `A role named ${roleName} already exists. Choose it as an existing role or enter another name.`,
-        HTTP_BAD_REQUEST,
-      );
+      throw roleNameTaken(roleName);
     }
     // The role exists when only its policy failed
     await undo();

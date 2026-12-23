@@ -25,11 +25,14 @@ const createSchema = z.object({
   tags: tagsSchema.default([]),
 });
 
+const exclusionsSchema = z.array(z.enum(ENCRYPTION_EXCLUSION_TYPES));
+
 const modifySchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('monitor') }),
   z.object({
     mode: z.literal('enforce'),
-    exclusions: z.array(z.enum(ENCRYPTION_EXCLUSION_TYPES)).default([]),
+    exclusions: exclusionsSchema.default([]),
+    previousExclusions: exclusionsSchema,
   }),
 ]);
 

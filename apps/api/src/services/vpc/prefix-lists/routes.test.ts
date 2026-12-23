@@ -178,6 +178,25 @@ describe('changes of a prefix list', () => {
     expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)).toHaveLength(0);
   });
 
+  it('should answer 409 when the list has a newer version than the page showed', async () => {
+    // Arrange
+    mockStates('modify-complete');
+
+    // Act
+    const response = await call(`/${LIST_ID}`, 'PUT', {
+      name: 'offices',
+      version: 2,
+      entries: [{ cidr: '10.0.0.0/16', description: null }],
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
+    expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)).toHaveLength(0);
+  });
+
   it('should restore from the current version', async () => {
     // Arrange
     mockStates('modify-complete', 'restore-complete');

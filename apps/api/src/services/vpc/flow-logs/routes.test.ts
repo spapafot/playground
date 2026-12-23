@@ -186,6 +186,7 @@ describe('POST /api/vpc/flow-logs', () => {
 
   it('should create the new role before the flow log', async () => {
     // Arrange
+    iamMock.on(GetRoleCommand).rejects(serviceError('NoSuchEntityException'));
     iamMock.on(CreateRoleCommand).resolves({ Role: { Arn: ROLE_ARN } as never });
 
     // Act
@@ -213,6 +214,7 @@ describe('POST /api/vpc/flow-logs', () => {
     iamMock.on(CreateRoleCommand).resolves({ Role: { Arn: ROLE_ARN } as never });
     iamMock
       .on(GetRoleCommand)
+      .rejectsOnce(serviceError('NoSuchEntityException'))
       .resolves({ Role: { Description: FLOW_LOGS_ROLE_DESCRIPTION } as never });
     iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: [] });
     ec2Mock.on(CreateFlowLogsCommand).rejects(serviceError('FlowLogAlreadyExists'));
@@ -230,9 +232,11 @@ describe('POST /api/vpc/flow-logs', () => {
     expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input.RoleName).toBe('flow-logs');
   });
 
-  it('should keep another role with the new name', async () => {
+  it('should keep a role that was there before, also one that Playground made', async () => {
     // Arrange
-    iamMock.on(CreateRoleCommand).rejects(serviceError('EntityAlreadyExistsException'));
+    iamMock
+      .on(GetRoleCommand)
+      .resolves({ Role: { Description: FLOW_LOGS_ROLE_DESCRIPTION } as never });
 
     // Act
     const { status, body } = await call(
@@ -244,6 +248,7 @@ describe('POST /api/vpc/flow-logs', () => {
     // Assert
     expect(status).toBe(400);
     expect(body).toMatchObject({ error: { code: 'RoleNameTaken' } });
+    expect(iamMock.commandCalls(CreateRoleCommand)).toHaveLength(0);
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
   });
 

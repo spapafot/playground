@@ -8,7 +8,6 @@ import { useReportError } from '../../../shell/notifications';
 import { ec2QueryKeys } from '../../ec2/ec2-query-keys';
 import { formatValue } from '../../ec2/ec2-format';
 import { validateNameTag, withNameTag } from '../../ec2/security-groups/name-tag';
-import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
 import { tagsApi } from '../../ec2/shared/tags-api';
 import { useVpcMutation } from '../vpc-mutations';
 import type { VpcQueryArea } from '../vpc-query-keys';
@@ -16,12 +15,10 @@ import type { VpcQueryArea } from '../vpc-query-keys';
 /** A resource whose name is its Name tag. */
 interface NamedResource {
   name: string | null;
-  tags: readonly Ec2Tag[];
 }
 
 interface NameChange {
   resourceId: string;
-  tags: readonly Ec2Tag[];
   name: string;
 }
 
@@ -60,7 +57,9 @@ export function useInlineNameEdit<Resource extends NamedResource>(
   const queryClient = useQueryClient();
   const reportError = useReportError();
   const saveName = useVpcMutation<void, NameChange>(
-    async ({ resourceId, tags, name }) => {
+    async ({ resourceId, name }) => {
+      // Not the tags of the row: a tag added since the list loaded would be lost
+      const tags = await tagsApi.getTags(resourceId);
       await tagsApi.setTags(resourceId, withNameTag(tags, name));
       await queryClient.invalidateQueries({ queryKey: ec2QueryKeys.tags(resourceId) });
     },
@@ -71,7 +70,6 @@ export function useInlineNameEdit<Resource extends NamedResource>(
       try {
         await saveName.mutateAsync({
           resourceId: getId(resource),
-          tags: resource.tags,
           // Undefined when the edit is confirmed without a change
           name: String(value ?? resource.name ?? ''),
         });

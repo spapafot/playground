@@ -13,6 +13,7 @@ import {
   RestoreManagedPrefixListVersionCommand,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, toTags } from '../../ec2/ec2-mappers.js';
+import { assertUnchanged } from '../stale-edits.js';
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -205,13 +206,17 @@ async function modifyPrefixList(
   return waitForPrefixList(client, change.PrefixListId);
 }
 
-/** Saves the name and the entries. Changed entries make a new version. */
+/**
+ * Saves the name and the entries. Changed entries make a new version, and only from the version
+ * that the page showed: EC2 checks it too, for a change that comes in between.
+ */
 export async function updatePrefixList(
   client: EC2Client,
   prefixListId: string,
   input: UpdatePrefixListInput,
 ): Promise<void> {
   const list = await getPrefixList(client, prefixListId);
+  assertUnchanged(`The prefix list ${prefixListId}`, [`${list.version}`], [`${input.version}`]);
   const { added, removed } = planEntryChanges(
     await listPrefixListEntries(client, prefixListId),
     input.entries,

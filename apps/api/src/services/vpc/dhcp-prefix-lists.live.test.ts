@@ -92,7 +92,7 @@ describeLive('DHCP option sets and managed prefix lists', () => {
     expect([updated.status, resized.status, restored.status, deleted.status]).toEqual([
       204, 204, 204, 204,
     ]);
-    expect(stale).toMatchObject({ status: 400, body: { error: { code: 'IncorrectState' } } });
+    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
     expect(entries).toEqual([
       { cidr: '10.0.0.0/16', description: 'renamed' },
       { cidr: '10.2.0.0/16', description: null },

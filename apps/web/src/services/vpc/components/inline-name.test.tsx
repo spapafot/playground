@@ -8,6 +8,7 @@ import { createVpcSummary, VPC_ID, VPCS_API } from '../vpcs/vpc-test-data';
 
 const VPC_TAGS_API = `/api/ec2/tags/${VPC_ID}`;
 const TEAM_TAG = { key: 'team', value: 'network' };
+const NEW_TAG = { key: 'stage', value: 'test' };
 
 describe('Name edited in a list', () => {
   it('should save the Name tag next to the other tags and show the new name', async () => {
@@ -19,6 +20,8 @@ describe('Name edited in a list', () => {
     });
     const fetchMock = mockApi({
       [VPCS_API]: () => ({ body: { vpcs: [vpc] } }),
+      // A tag was added elsewhere since the list loaded
+      [VPC_TAGS_API]: { body: { tags: [...vpc.tags, NEW_TAG] } },
       [`PUT ${VPC_TAGS_API}`]: () => {
         vpc = { ...vpc, name: 'new-name' };
         return { status: 204 };
@@ -36,7 +39,7 @@ describe('Name edited in a list', () => {
     // Assert
     expect(await screen.findByText('new-name')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', VPC_TAGS_API)).toEqual([
-      { tags: [TEAM_TAG, { key: 'Name', value: 'new-name' }] },
+      { tags: [TEAM_TAG, NEW_TAG, { key: 'Name', value: 'new-name' }] },
     ]);
   });
 
@@ -47,6 +50,7 @@ describe('Name edited in a list', () => {
     const tagsApi = `/api/ec2/tags/${optionSet.dhcpOptionsId}`;
     const fetchMock = mockApi({
       '/api/vpc/dhcp-option-sets': { body: { dhcpOptionSets: [optionSet] } },
+      [tagsApi]: { body: { tags: [{ key: 'Name', value: 'old-name' }, TEAM_TAG] } },
       [`PUT ${tagsApi}`]: { status: 204 },
     });
     renderApp('/vpc/dhcp-option-sets');
@@ -67,6 +71,7 @@ describe('Name edited in a list', () => {
     const user = userEvent.setup();
     mockApi({
       [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [VPC_TAGS_API]: { body: { tags: [] } },
       [`PUT ${VPC_TAGS_API}`]: { status: 400, body: errorBody('InvalidID', 'not valid') },
     });
     renderApp('/vpc/vpcs');

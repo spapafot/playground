@@ -489,6 +489,10 @@ describe('PATCH /api/vpc/vpcs/:vpcId/settings', () => {
     return ec2Mock.commandCalls(ModifyVpcAttributeCommand).map((call) => call.args[0].input);
   }
 
+  beforeEach(() => {
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+  });
+
   it('should turn DNS resolution on before DNS hostnames', async () => {
     // Arrange
     mockDetailLookups({ support: false, hostnames: false, metrics: false });
@@ -558,6 +562,30 @@ describe('PATCH /api/vpc/vpcs/:vpcId/settings', () => {
       DhcpOptionsId: id,
     });
     expect(modifyCalls()).toEqual([]);
+  });
+
+  it('should take the earlier settings back when a later one is refused', async () => {
+    // Arrange
+    mockDetailLookups({ support: false, hostnames: false, metrics: false });
+    ec2Mock.on(AssociateDhcpOptionsCommand).resolves({});
+    ec2Mock
+      .on(ModifyVpcAttributeCommand, { EnableDnsHostnames: { Value: true } })
+      .rejects(emulatorError('InvalidParameterValue', 'Not now'));
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}/settings`, 'PATCH', {
+      dhcpOptionsId: 'dopt-0def',
+      dnsResolution: true,
+      dnsHostnames: true,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(modifyCalls().at(-1)).toEqual({ VpcId: VPC_ID, EnableDnsSupport: { Value: false } });
+    expect(ec2Mock.commandCalls(AssociateDhcpOptionsCommand).at(-1)?.args[0].input).toEqual({
+      VpcId: VPC_ID,
+      DhcpOptionsId: 'dopt-0aaa',
+    });
   });
 
   it('should answer 400 when DNS hostnames would stay on without DNS resolution', async () => {

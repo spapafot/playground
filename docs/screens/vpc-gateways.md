@@ -67,7 +67,7 @@ Both VPCs are in the same account and Region. The console's "Another account" an
 - H1 "Peering connections", columns: Name, Peering connection ID, Status, Requester VPC, Accepter VPC, Requester CIDRs, Accepter CIDRs, Requester owner ID, Accepter owner ID, Expiration time.
 - Actions: "Accept request" and "Reject request" (only while the status is Pending acceptance), "Edit DNS settings" (only when active), "Manage tags", "Delete peering connection" (only while pending or active).
 - "Accept VPC peering connection request" and "Reject VPC peering connection request" show both VPCs before "Accept request" or "Reject request". After an accept the message reminds the user of the routes both VPCs need.
-- The delete dialog has the checkbox "Delete related route table entries"; without it the routes stay as blackhole routes.
+- The delete dialog has the checkbox "Delete related route table entries"; without it the routes stay as blackhole routes. The routes are deleted first, and come back when the connection cannot be deleted.
 
 ### Create peering connection
 
@@ -131,7 +131,7 @@ A prefix list has a real name, not a `Name` tag.
 - Tab "Entries": the entries of one version; the select offers every version, the newest marked "(current)". Button "Modify prefix list".
 - Tab "Associations": the route tables and security groups that use the list, with links.
 - Tab "Tags". The lists of AWS have only the tab "Entries".
-- **Modify prefix list:** the name and the entries. A save sends the version that the page was opened with, so it cannot overwrite a newer change.
+- **Modify prefix list:** the name and the entries. A save sends the version that the page was opened with and is refused when the list has a newer one (see "Edits" in `vpc.md`).
 - **Restore prefix list:** "Prefix list version", with the entries of the chosen version under it. The restore makes a new version.
 
 ### Emulator behaviour

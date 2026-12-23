@@ -194,7 +194,7 @@ Static segments are registered before the ID parameters.
 - **Create default VPC** (built without a capture): a dialog with the button "Create default VPC" and the text "This Region has no default VPC. A new one gets:" with a list of the VPC (`172.31.0.0/16`), a default subnet in each Availability Zone, an internet gateway with its route, the default security group and the default network ACL. Flash "The default VPC was created.". Playground never deletes the default VPC, so the action is for one deleted with another tool.
 - Property filter, placeholder "Filter VPCs by attribute or tag"; pagination and Preferences.
 - **Columns**, captured order: Name | VPC ID | State | Encryption control ID | Encryption control mode | Block Public Access | IPv4 CIDR | IPv6 CIDR | DHCP option set | Main route table | Main network ACL | Tenancy | Default VPC | Owner ID.
-  - Name is edited in place (pencil), as in the console: it saves the Name tag and keeps the other tags; an empty name removes the tag. Failure flash "Failed to save the name". The lists of subnets, route tables, internet gateways, egress-only internet gateways, DHCP option sets, NAT gateways, peering connections, network ACLs and endpoints work the same.
+  - Name is edited in place (pencil), as in the console: it saves the Name tag and keeps the other tags, which it reads again just before the save; an empty name removes the tag. Failure flash "Failed to save the name". The lists of subnets, route tables, internet gateways, egress-only internet gateways, DHCP option sets, NAT gateways, peering connections, network ACLs and endpoints work the same.
   - VPC ID links to the details page; Main route table links to its page. Main network ACL links to its page. DHCP option set links to its page; a VPC without one reads "No DHCP option set".
   - Values: State "Available" / "Pending"; Block Public Access "Off" with the stopped (circle-slash) status icon, as captured (also on Subnets and both details pages); Tenancy "default" / "dedicated" (lower case, as captured); Default VPC "Yes" / "No"; missing values "-".
   - Encryption control mode: "Monitor" / "Enforce" (convention, capitalised). Encryption control ID links to its page, here and on the details page.
@@ -211,7 +211,7 @@ Static segments are registered before the ID parameters.
   - "Blocking resources": Resource ID | Resource type | Description, the resources that cannot encrypt their traffic. Empty: "No blocking resources" / "Every resource in the VPC can encrypt its traffic."
   - "Tags", read-only.
 - **Create encryption control:** "Name - optional", "VPC", tags. The VPC's Actions menu preselects the VPC. Errors: "Select a VPC.", "This VPC already has an encryption control." A new control is in Monitor mode.
-- **Modify encryption control:** "Mode" tiles "Monitor mode" and "Enforce mode" (the texts of Create VPC). With Enforce mode, "Exclusions - optional" with one checkbox per kind of traffic, and a warning that names the blocking resources. Monitor mode keeps the exclusions.
+- **Modify encryption control:** "Mode" tiles "Monitor mode" and "Enforce mode" (the texts of Create VPC). With Enforce mode, "Exclusions - optional" with one checkbox per kind of traffic, and a warning that names the blocking resources. Monitor mode keeps the exclusions. Enforce mode is refused when the exclusions changed after the page opened (see "Edits").
 - **Delete encryption control:** typed confirmation, "The VPC `<vpc id>` is no longer monitored, and unencrypted traffic is allowed."
 - Emulator: Enforce mode is accepted while resources block it. It reports instances whose type cannot encrypt traffic and attachments to transit gateways without encryption support. It does not block traffic or new resources. CreateTags refuses a `vec-` ID, so the tags can only be set at creation. The last page of the blocking resources has a token too; the page after it is empty.
 
@@ -251,7 +251,7 @@ Static segments are registered before the ID parameters.
 
 - H1 "Edit VPC settings". Container "VPC details": VPC ID (text). Container "DHCP settings": select "DHCP option set" with "No DHCP option set" and every set, constraint text "Instances take the new settings when they renew their DHCP lease." Container "DNS settings": checkboxes "Enable DNS resolution" + Info and "Enable DNS hostnames" + Info. Container "Network Address Usage metrics settings": checkbox "Enable Network Address Usage metrics". Footer "Cancel", "Save".
 - DNS hostnames need DNS resolution: unchecking "Enable DNS resolution" also unchecks "Enable DNS hostnames", which stays disabled while resolution is off. The API refuses the combination with 400 "DNS hostnames can only be enabled while DNS resolution is enabled."
-- Saves the DHCP option set first, then one ModifyVpcAttribute per changed setting (the emulator refuses two attributes in one call), resolution on before hostnames, hostnames off before resolution. Saving without changes goes back with the flash. Flash (convention): "You have successfully modified the settings for `<vpc id>`."; failure "Failed to modify the settings for `<vpc id>`".
+- Saves the DHCP option set first, then one ModifyVpcAttribute per changed setting (the emulator refuses two attributes in one call), resolution on before hostnames, hostnames off before resolution. When one is refused, the ones before it are taken back. Saving without changes goes back with the flash. Flash (convention): "You have successfully modified the settings for `<vpc id>`."; failure "Failed to modify the settings for `<vpc id>`".
 
 ### Attach internet gateway (from a VPC; built without a capture)
 
@@ -353,7 +353,7 @@ Fields in captured order:
 
 - H1 "Edit subnet settings". Container "Subnet": Subnet ID, Name (text). Container "Auto-assign IP settings": checkbox "Enable auto-assign public IPv4 address". Container "Resource-based name (RBN) settings": "Hostname type" radios "Resource name" | "IP name"; checkbox "Enable resource name DNS A record on launch". Footer "Cancel", "Save".
 - With an IPv6 block: "Enable auto-assign IPv6 address" (first in "Auto-assign IP settings"), "Enable resource name DNS AAAA record on launch" (last in the RBN container) and a container "DNS64 settings" + Info with "Enable DNS64". The emulator keeps these settings on after the block is removed, so the page also shows them while one of them is on.
-- Only changed settings are sent, one ModifySubnetAttribute each; without changes the page goes back without a request. Flash (convention): "You have successfully modified the settings for `<subnet id>`."
+- Only changed settings are sent, one ModifySubnetAttribute each; without changes the page goes back without a request. When one is refused, the ones before it are taken back. Flash (convention): "You have successfully modified the settings for `<subnet id>`."
 
 ### Edit IPv6 CIDRs (built without a capture)
 
@@ -422,7 +422,7 @@ From "Create flow log" in the Actions menu of a VPC or of one or more subnets, o
   - S3: "S3 bucket ARN" with an optional folder, "Log file format" ("Text (Default)", "Parquet"), "Hive-compatible S3 prefix", "Partition logs by hour".
 - **Log record format:** "AWS default format" (default) or "Custom format" with "Log fields" (the records keep the order of the choice), and "Format preview".
 - **Tags - optional.** Button "Create flow log".
-- Several subnets get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again.
+- Several subnets get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again. The name of a role that exists is refused before anything is made, so a failure never deletes an older role.
 
 ## Route tables (09)
 

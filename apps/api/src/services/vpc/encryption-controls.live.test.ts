@@ -27,6 +27,7 @@ describeLive('VPC encryption controls', () => {
     const enforced = await live.send(path, 'PUT', {
       mode: 'enforce',
       exclusions: ['nat-gateway'],
+      previousExclusions: [],
     });
     await expect
       .poll(async () => (await readControl(path)).state, { timeout: SETTLE_TIMEOUT_MS })

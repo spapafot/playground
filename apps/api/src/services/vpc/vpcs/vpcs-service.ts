@@ -18,6 +18,7 @@ import {
   type VpcEncryptionControl,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
 import { VpcRequestError } from '../vpc-errors.js';
 import { isActiveCidrState } from '../vpc-cidrs.js';
 import { listNetworkAcls, listRouteTables, mainRouteTable } from '../vpc-lookups.js';
@@ -287,6 +288,9 @@ async function removeVpcQuietly(client: EC2Client, vpcId: string): Promise<void>
 
 type VpcAttributesInput = Partial<Record<keyof VpcAttributes, boolean>>;
 
+/** What AssociateDhcpOptions takes for a VPC without a set. */
+const NO_DHCP_OPTIONS = 'default';
+
 export interface VpcSettingsInput extends VpcAttributesInput {
   /** A set's ID, or "default" for none. */
   dhcpOptionsId?: string;
@@ -329,19 +333,50 @@ export function planVpcSettingsChanges(
   return [...dns, ...usageMetrics];
 }
 
+/** The call that takes an attribute change back: each one turns a setting on or off. */
+function oppositeOf({
+  VpcId,
+  ...attributes
+}: ModifyVpcAttributeRequest): ModifyVpcAttributeRequest {
+  const opposites = Object.entries(attributes).map(([name, attribute]) => [
+    name,
+    { Value: !attribute.Value },
+  ]);
+  return { VpcId, ...Object.fromEntries(opposites) };
+}
+
+/** Changes only the settings that differ, and all of them or none. */
 export async function updateVpcSettings(
   client: EC2Client,
   vpcId: string,
   requested: VpcSettingsInput,
 ): Promise<void> {
   const { dhcpOptionsId, ...attributes } = requested;
+  const { DhcpOptionsId: currentDhcpOptionsId = NO_DHCP_OPTIONS } = await describeVpc(
+    client,
+    vpcId,
+  );
   const current = await getVpcAttributes(client, vpcId);
-  const changes = planVpcSettingsChanges(vpcId, current, attributes);
+  const associateDhcpOptions = (id: string) =>
+    client.send(new AssociateDhcpOptionsCommand({ VpcId: vpcId, DhcpOptionsId: id }));
+  const setAttribute = (change: ModifyVpcAttributeRequest) =>
+    client.send(new ModifyVpcAttributeCommand(change));
+
+  const attributeChanges: Change[] = planVpcSettingsChanges(vpcId, current, attributes).map(
+    (change) => async () => {
+      await setAttribute(change);
+      return () => setAttribute(oppositeOf(change));
+    },
+  );
+  const dhcpChanges: Change[] =
+    dhcpOptionsId !== undefined && dhcpOptionsId !== currentDhcpOptionsId
+      ? [
+          async () => {
+            await associateDhcpOptions(dhcpOptionsId);
+            return () => associateDhcpOptions(currentDhcpOptionsId);
+          },
+        ]
+      : [];
   // First, because it is the change the emulator can refuse: the set may be gone by now
-  if (dhcpOptionsId !== undefined) {
-    await client.send(
-      new AssociateDhcpOptionsCommand({ VpcId: vpcId, DhcpOptionsId: dhcpOptionsId }),
-    );
-  }
-  for (const change of changes) await client.send(new ModifyVpcAttributeCommand(change));
+  await applyAllOrNothing([...dhcpChanges, ...attributeChanges]);
 }

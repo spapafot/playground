@@ -377,18 +377,43 @@ describe('PATCH /api/vpc/subnets/:subnetId/settings', () => {
     ]);
   });
 
-  it('should send only the settings in the body', async () => {
+  it('should send only the settings that change', async () => {
     // Arrange
     ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
     ec2Mock.on(ModifySubnetAttributeCommand).resolves({});
 
     // Act
-    await callRoutes(routes(), `/${SUBNET_ID}/settings`, 'PATCH', { mapPublicIpOnLaunch: false });
+    await callRoutes(routes(), `/${SUBNET_ID}/settings`, 'PATCH', {
+      mapPublicIpOnLaunch: false,
+      enableDns64: true,
+    });
 
     // Assert
     expect(
       ec2Mock.commandCalls(ModifySubnetAttributeCommand).map((call) => call.args[0].input),
-    ).toEqual([{ SubnetId: SUBNET_ID, MapPublicIpOnLaunch: { Value: false } }]);
+    ).toEqual([{ SubnetId: SUBNET_ID, EnableDns64: { Value: true } }]);
+  });
+
+  it('should take the first setting back when a later one is refused', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(ModifySubnetAttributeCommand).resolves({});
+    ec2Mock
+      .on(ModifySubnetAttributeCommand, { EnableDns64: { Value: true } })
+      .rejects(emulatorError('InvalidParameterValue', 'No IPv6 block'));
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}/settings`, 'PATCH', {
+      mapPublicIpOnLaunch: true,
+      enableDns64: true,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(ModifySubnetAttributeCommand).at(-1)?.args[0].input).toEqual({
+      SubnetId: SUBNET_ID,
+      MapPublicIpOnLaunch: { Value: false },
+    });
   });
 
   it('should answer 400 for an empty body or an unknown hostname type', async () => {

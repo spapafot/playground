@@ -11,6 +11,7 @@ import {
   type VpcEncryptionNonCompliantResource,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { assertUnchanged } from '../stale-edits.js';
 import { notFoundError } from '../vpc-errors.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 
@@ -19,6 +20,7 @@ export const ENCRYPTION_CONTROL_CHOICES = ['none', 'monitor', 'enforce'] as cons
 export type EncryptionControlChoice = (typeof ENCRYPTION_CONTROL_CHOICES)[number];
 
 const DELETED_STATE = 'deleted';
+const EXCLUDED_STATES: ReadonlySet<string | null> = new Set(['enabled', 'enabling']);
 
 /** What Enforce mode can leave out, with the field of each in the answer and in the request. */
 const EXCLUSIONS = {
@@ -75,7 +77,13 @@ export interface EncryptionBlockingResource {
 
 /** Monitor mode keeps the exclusions the control has. */
 export type ModifyEncryptionControlInput =
-  { mode: 'monitor' } | { mode: 'enforce'; exclusions: EncryptionExclusionType[] };
+  | { mode: 'monitor' }
+  | {
+      mode: 'enforce';
+      exclusions: EncryptionExclusionType[];
+      /** The exclusions that the page showed as on when it opened. */
+      previousExclusions: EncryptionExclusionType[];
+    };
 
 export interface AddEncryptionControlInput {
   vpcId: string;
@@ -187,11 +195,20 @@ export async function addEncryptionControl(
   return toEncryptionControlDetail(output.VpcEncryptionControl);
 }
 
+/** Monitor mode keeps the exclusions. Enforce mode sends the state of each one. */
 export async function modifyEncryptionControl(
   client: EC2Client,
   controlId: string,
   input: ModifyEncryptionControlInput,
 ): Promise<void> {
+  if (input.mode === 'enforce') {
+    const { exclusions: current } = await getEncryptionControl(client, controlId);
+    assertUnchanged(
+      `The exclusions of ${controlId}`,
+      current.filter(({ state }) => EXCLUDED_STATES.has(state)).map(({ type }) => type),
+      input.previousExclusions,
+    );
+  }
   const exclusions =
     input.mode === 'enforce'
       ? Object.fromEntries(

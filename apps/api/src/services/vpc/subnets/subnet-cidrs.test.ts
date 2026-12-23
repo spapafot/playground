@@ -126,7 +126,7 @@ describe('IPv6 blocks of a subnet', () => {
     // Act
     const response = await callRoutes(routes, `/${SUBNET_ID}/settings`, 'PATCH', {
       assignIpv6AddressOnCreation: true,
-      enableDns64: false,
+      enableDns64: true,
       enableResourceNameDnsAAAARecord: true,
     });
 
@@ -136,7 +136,7 @@ describe('IPv6 blocks of a subnet', () => {
       ec2Mock.commandCalls(ModifySubnetAttributeCommand).map((call) => call.args[0].input),
     ).toEqual([
       { SubnetId: SUBNET_ID, AssignIpv6AddressOnCreation: { Value: true } },
-      { SubnetId: SUBNET_ID, EnableDns64: { Value: false } },
+      { SubnetId: SUBNET_ID, EnableDns64: { Value: true } },
       { SubnetId: SUBNET_ID, EnableResourceNameDnsAAAARecordOnLaunch: { Value: true } },
     ]);
   });

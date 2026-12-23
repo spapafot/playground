@@ -202,7 +202,11 @@ describe('Modify encryption control', () => {
       await screen.findByText(`Encryption control ${CONTROL_ID} was updated.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', DETAILS_API)).toEqual([
-      { mode: 'enforce', exclusions: ['internet-gateway', 'nat-gateway'] },
+      {
+        mode: 'enforce',
+        exclusions: ['internet-gateway', 'nat-gateway'],
+        previousExclusions: ['internet-gateway'],
+      },
     ]);
   });
 

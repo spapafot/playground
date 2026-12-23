@@ -1,5 +1,6 @@
 import {
   AcceptVpcPeeringConnectionCommand,
+  CreateRouteCommand,
   CreateVpcPeeringConnectionCommand,
   DeleteRouteCommand,
   DeleteVpcPeeringConnectionCommand,
@@ -233,5 +234,34 @@ describe('a peering connection', () => {
     expect(ec2Mock.commandCalls(DeleteRouteCommand).map((entry) => entry.args[0].input)).toEqual([
       { RouteTableId: 'rtb-0a', DestinationCidrBlock: '10.1.0.0/16' },
     ]);
+  });
+
+  it('should put the routes back when the connection cannot be deleted', async () => {
+    // Arrange
+    ec2Mock
+      .on(DescribeVpcPeeringConnectionsCommand)
+      .resolves({ VpcPeeringConnections: [connection('active')] });
+    ec2Mock.on(DescribeRouteTablesCommand).resolves({
+      RouteTables: [
+        {
+          RouteTableId: 'rtb-0a',
+          Routes: [{ DestinationCidrBlock: '10.1.0.0/16', VpcPeeringConnectionId: PEERING_ID }],
+        },
+      ],
+    });
+    ec2Mock.on(DeleteRouteCommand).resolves({});
+    ec2Mock.on(CreateRouteCommand).resolves({});
+    ec2Mock.on(DeleteVpcPeeringConnectionCommand).rejects(new Error('Not now'));
+
+    // Act
+    const response = await call(`/${PEERING_ID}?deleteRoutes=true`, 'DELETE');
+
+    // Assert
+    expect(response.status).toBe(500);
+    expect(ec2Mock.commandCalls(CreateRouteCommand)[0]?.args[0].input).toEqual({
+      RouteTableId: 'rtb-0a',
+      DestinationCidrBlock: '10.1.0.0/16',
+      VpcPeeringConnectionId: PEERING_ID,
+    });
   });
 });
