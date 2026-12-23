@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 
 // DER tags of the few ASN.1 types an X.509 certificate needs
 const BOOLEAN = 0x01;
@@ -16,6 +16,7 @@ const EXPLICIT_EXTENSIONS = 0xa3;
 const SHORT_LENGTH_LIMIT = 0x80;
 const BASE_128 = 0x80;
 const X509_VERSION_3 = 2;
+const CRL_VERSION_2 = 1;
 const RSA_KEY_BITS = 2048;
 const VALID_DAYS = 365;
 const DAY_MS = 86_400_000;
@@ -57,6 +58,8 @@ function integer(value: number): Buffer {
   return tlv(INTEGER, Buffer.from([value]));
 }
 
+const SIGNATURE_ALGORITHM = tlv(SEQUENCE, oid(SHA256_WITH_RSA), tlv(NULL));
+
 function utcTime(date: Date): Buffer {
   const text = date.toISOString().replace(/[-:T]/g, '').slice(2, 14);
   return tlv(UTC_TIME, Buffer.from(`${text}Z`, 'ascii'));
@@ -69,13 +72,31 @@ function name(commonName: string): Buffer {
   );
 }
 
-/**
- * A self-signed CA certificate in PEM, built with node:crypto alone, for live tests that need a
- * CA bundle (trust stores). The private key is thrown away.
- */
-export function createTestCaCertificate(commonName: string, now = new Date()): string {
+function toPem(label: string, der: Buffer): string {
+  const lines = der.toString('base64').match(new RegExp(`.{1,${PEM_LINE_LENGTH}}`, 'g')) ?? [];
+  return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
+}
+
+/** The signed form that certificates and revocation lists share. */
+function signed(info: Buffer, privateKey: KeyObject): Buffer {
+  return tlv(
+    SEQUENCE,
+    info,
+    SIGNATURE_ALGORITHM,
+    tlv(BIT_STRING, Buffer.from([0]), sign('sha256', info, privateKey)),
+  );
+}
+
+export interface TestCa {
+  commonName: string;
+  /** PEM */
+  certificate: string;
+  privateKey: KeyObject;
+}
+
+/** A self-signed CA, built with node:crypto alone, for tests that need a CA bundle. */
+export function createTestCa(commonName: string, now = new Date()): TestCa {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: RSA_KEY_BITS });
-  const signatureAlgorithm = tlv(SEQUENCE, oid(SHA256_WITH_RSA), tlv(NULL));
   const caExtension = tlv(
     SEQUENCE,
     oid(BASIC_CONSTRAINTS),
@@ -86,20 +107,35 @@ export function createTestCaCertificate(commonName: string, now = new Date()): s
     SEQUENCE,
     tlv(EXPLICIT_VERSION, integer(X509_VERSION_3)),
     integer(1),
-    signatureAlgorithm,
+    SIGNATURE_ALGORITHM,
     name(commonName),
     tlv(SEQUENCE, utcTime(now), utcTime(new Date(now.getTime() + VALID_DAYS * DAY_MS))),
     name(commonName),
     publicKey.export({ type: 'spki', format: 'der' }),
     tlv(EXPLICIT_EXTENSIONS, tlv(SEQUENCE, caExtension)),
   );
-  const signature = sign('sha256', certificateInfo, privateKey);
-  const certificate = tlv(
+  return {
+    commonName,
+    certificate: toPem('CERTIFICATE', signed(certificateInfo, privateKey)),
+    privateKey,
+  };
+}
+
+/** The PEM revocation list of a test CA, with the serial numbers (below 128) it revokes. */
+export function createTestRevocationList(
+  ca: TestCa,
+  revokedSerials: number[],
+  now = new Date(),
+): string {
+  const revoked = revokedSerials.map((serial) => tlv(SEQUENCE, integer(serial), utcTime(now)));
+  const listInfo = tlv(
     SEQUENCE,
-    certificateInfo,
-    signatureAlgorithm,
-    tlv(BIT_STRING, Buffer.from([0]), signature),
+    integer(CRL_VERSION_2),
+    SIGNATURE_ALGORITHM,
+    name(ca.commonName),
+    utcTime(now),
+    utcTime(new Date(now.getTime() + VALID_DAYS * DAY_MS)),
+    ...(revoked.length > 0 ? [tlv(SEQUENCE, ...revoked)] : []),
   );
-  const lines = certificate.toString('base64').match(new RegExp(`.{1,${PEM_LINE_LENGTH}}`, 'g'));
-  return `-----BEGIN CERTIFICATE-----\n${(lines ?? []).join('\n')}\n-----END CERTIFICATE-----\n`;
+  return toPem('X509 CRL', signed(listInfo, ca.privateKey));
 }

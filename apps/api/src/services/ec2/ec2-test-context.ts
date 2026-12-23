@@ -6,6 +6,7 @@ import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balanci
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import { Hono } from 'hono';
@@ -29,6 +30,7 @@ export function createTestContext(): Ec2Context {
   const sns = new SNSClient({ region: TEST_REGION });
   const lambda = new LambdaClient({ region: TEST_REGION });
   const wafv2 = new WAFV2Client({ region: TEST_REGION });
+  const s3 = new S3Client({ region: TEST_REGION });
   return {
     ec2: () => ec2,
     elbv2: () => elbv2,
@@ -40,6 +42,7 @@ export function createTestContext(): Ec2Context {
     sns: () => sns,
     lambda: () => lambda,
     wafv2: () => wafv2,
+    s3: () => s3,
     apiHost: '127.0.0.1',
   };
 }

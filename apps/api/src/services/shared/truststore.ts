@@ -1,5 +1,6 @@
 import { X509Certificate } from 'node:crypto';
-import { GetObjectCommand, type S3Client } from '@aws-sdk/client-s3';
+import type { S3Client } from '@aws-sdk/client-s3';
+import { readS3Text } from './s3-text.js';
 
 /** API Gateway's own limits for a mutual TLS truststore. */
 const MAX_TRUSTSTORE_BYTES = 1024 * 1024;
@@ -7,10 +8,11 @@ const MAX_TRUSTSTORE_CERTIFICATES = 1000;
 const PEM_CERTIFICATE_BLOCK = /-----BEGIN CERTIFICATE-----([^-]*)-----END CERTIFICATE-----/g;
 const BASE64_BODY = /^[A-Za-z0-9+/=\s]+$/;
 const S3_URI = /^s3:\/\/([^/]+)\/(.+)$/;
-const NOT_FOUND_ERRORS = new Set(['NoSuchKey', 'NoSuchBucket', 'NotFound', 'NoSuchVersion']);
+/** What the messages call it; Elastic Load Balancing says "CA bundle". */
+const DEFAULT_LABEL = 'truststore';
 
 /**
- * A truststore that API Gateway cannot use. The name is the error code the forms look for, so
+ * A truststore that API Gateway or a trust store cannot use. The name is the error code the forms look for, so
  * they show the message on the Truststore URI field.
  */
 export class InvalidTruststoreError extends Error {
@@ -23,19 +25,19 @@ export class InvalidTruststoreError extends Error {
  * them. A malformed certificate can stall the emulator when a client connects, so a truststore
  * is only used when every block is the base64 of a certificate that node:crypto parses.
  */
-export function parseTruststore(text: string): X509Certificate[] {
+export function parseTruststore(text: string, label = DEFAULT_LABEL): X509Certificate[] {
   if (text.replace(PEM_CERTIFICATE_BLOCK, '').trim() !== '') {
     throw new InvalidTruststoreError(
-      'The truststore must hold only PEM certificates (-----BEGIN CERTIFICATE----- blocks).',
+      `The ${label} must hold only PEM certificates (-----BEGIN CERTIFICATE----- blocks).`,
     );
   }
   const blocks = [...text.matchAll(PEM_CERTIFICATE_BLOCK)];
   if (blocks.length === 0) {
-    throw new InvalidTruststoreError('The truststore holds no PEM certificates.');
+    throw new InvalidTruststoreError(`The ${label} holds no PEM certificates.`);
   }
   if (blocks.length > MAX_TRUSTSTORE_CERTIFICATES) {
     throw new InvalidTruststoreError(
-      `A truststore can hold up to ${MAX_TRUSTSTORE_CERTIFICATES} certificates.`,
+      `A ${label} can hold up to ${MAX_TRUSTSTORE_CERTIFICATES} certificates.`,
     );
   }
   return blocks.map(([block, body = ''], index) => {
@@ -43,7 +45,7 @@ export function parseTruststore(text: string): X509Certificate[] {
     // A block with extra bytes after the certificate parses too, so compare the DER
     if (certificate?.raw.toString('base64') !== body.replace(/\s/g, '')) {
       throw new InvalidTruststoreError(
-        `Certificate ${index + 1} of the truststore is not a valid PEM certificate.`,
+        `Certificate ${index + 1} of the ${label} is not a valid PEM certificate.`,
       );
     }
     return certificate;
@@ -58,33 +60,29 @@ function tryParse(block: string): X509Certificate | null {
   }
 }
 
-/** Reads the truststore from S3 and checks it, before a custom domain name uses it. */
+/**
+ * Reads the truststore from S3 and checks it, before a custom domain name or a trust store uses
+ * it. Answers the version that was checked, when the bucket keeps versions.
+ */
 export async function checkTruststore(
   s3: S3Client,
   truststoreUri: string,
   truststoreVersion: string | null | undefined,
-): Promise<void> {
+  label = DEFAULT_LABEL,
+): Promise<string | undefined> {
   const [, bucket, key] = S3_URI.exec(truststoreUri) ?? [];
   if (!bucket || !key) throw new InvalidTruststoreError('Enter an S3 URI such as s3://bucket/key.');
-  let text: string;
-  try {
-    const object = await s3.send(
-      new GetObjectCommand({ Bucket: bucket, Key: key, VersionId: truststoreVersion || undefined }),
-    );
-    if ((object.ContentLength ?? 0) > MAX_TRUSTSTORE_BYTES) {
-      object.Body?.transformToWebStream()
-        .cancel()
-        .catch(() => undefined);
-      throw new InvalidTruststoreError('A truststore can be up to 1 MB.');
-    }
-    text = (await object.Body?.transformToString()) ?? '';
-  } catch (error) {
-    if (error instanceof InvalidTruststoreError) throw error;
-    const name = (error as { name?: string }).name ?? '';
-    if (NOT_FOUND_ERRORS.has(name)) {
-      throw new InvalidTruststoreError(`The truststore ${truststoreUri} does not exist.`);
-    }
-    throw error;
+  const object = await readS3Text(
+    s3,
+    { bucket, key, versionId: truststoreVersion ?? undefined },
+    MAX_TRUSTSTORE_BYTES,
+  );
+  if (object.status === 'too-large') {
+    throw new InvalidTruststoreError(`A ${label} can be up to 1 MB.`);
   }
-  parseTruststore(text);
+  if (object.status === 'missing') {
+    throw new InvalidTruststoreError(`The ${label} ${truststoreUri} does not exist.`);
+  }
+  parseTruststore(object.text, label);
+  return object.versionId;
 }

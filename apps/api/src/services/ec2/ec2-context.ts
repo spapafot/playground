@@ -6,6 +6,7 @@ import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-ba
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
+import type { S3Client } from '@aws-sdk/client-s3';
 import type { SNSClient } from '@aws-sdk/client-sns';
 import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { Hono } from 'hono';
@@ -33,6 +34,8 @@ export interface Ec2Context {
   lambda: () => LambdaClient;
   /** For the web ACL that protects an Application Load Balancer. */
   wafv2: () => WAFV2Client;
+  /** For the CA bundles and revocation lists of trust stores. */
+  s3: () => S3Client;
   /** The address the API listens on; in a container it is not a loopback one. */
   apiHost: string;
 }

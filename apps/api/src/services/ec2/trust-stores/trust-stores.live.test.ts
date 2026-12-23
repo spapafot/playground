@@ -1,15 +1,18 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
-import { createTestCaCertificate } from './test-ca-certificate.js';
-import type { TrustStoreSummary } from './trust-stores-service.js';
+import { createTestCa, createTestRevocationList } from './test-ca-certificate.js';
+import type { TrustStoreRevocationSummary, TrustStoreSummary } from './trust-stores-service.js';
 
 const NAME_PREFIX = 'lc-ec2-lb';
 const BUNDLE_KEY = 'ca/bundle.pem';
 const GARBAGE_KEY = 'ca/garbage.pem';
+const REVOCATION_LIST_KEY = 'crl/revoked clients.pem';
 const STATE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
 
 const app = liveApp();
+const ca = createTestCa(`${NAME_PREFIX}-test-ca`);
+const revocationList = createTestRevocationList(ca, [7, 9]);
 const bucket = uniqueName(NAME_PREFIX);
 const trustStoreName = uniqueName(NAME_PREFIX).slice(0, 32);
 let bucketCreated = false;
@@ -59,8 +62,9 @@ describeLive('EC2 trust stores against the emulator', () => {
     });
     expect(created.status).toBe(201);
     bucketCreated = true;
-    await upload(BUNDLE_KEY, createTestCaCertificate(`${NAME_PREFIX}-test-ca`));
+    await upload(BUNDLE_KEY, ca.certificate);
     await upload(GARBAGE_KEY, 'not a certificate');
+    await upload(REVOCATION_LIST_KEY, revocationList);
   });
 
   afterAll(async () => {
@@ -106,6 +110,50 @@ describeLive('EC2 trust stores against the emulator', () => {
 
     expect(updated.status).toBe(204);
     expect(await associations.json()).toEqual({ associations: [] });
+  });
+
+  it('should download the CA bundle', async () => {
+    const response = await send(`/${trustStoreName}/ca-bundle`);
+
+    expect(await response.json()).toEqual({
+      caBundle: { fileName: `${trustStoreName}-ca-bundle.pem`, content: ca.certificate },
+    });
+  });
+
+  it('should add, count, download and remove a revocation list', async () => {
+    const path = `/${trustStoreName}/revocations`;
+    const s3Uri = `s3://${bucket}/${REVOCATION_LIST_KEY}`;
+    const added = await send(path, 'POST', { s3Uri });
+    const { revocation } = (await added.json()) as { revocation: TrustStoreRevocationSummary };
+    const { totalRevokedEntries } = await getTrustStore();
+    const listed: unknown = await (await send(path)).json();
+    const content: unknown = await (
+      await send(`${path}/${revocation.revocationId}/content`)
+    ).json();
+    const removed = await send(`${path}/${revocation.revocationId}`, 'DELETE');
+    const missing = await send(`${path}/${revocation.revocationId}`, 'DELETE');
+
+    expect(added.status).toBe(201);
+    expect(revocation).toMatchObject({ type: 'CRL', numberOfRevokedEntries: 2 });
+    expect(totalRevokedEntries).toBe(2);
+    expect(listed).toEqual({ revocations: [revocation] });
+    expect(content).toMatchObject({ revocationList: { content: revocationList } });
+    expect([removed.status, missing.status]).toEqual([204, 404]);
+  });
+
+  it('should create a trust store with its revocation lists', async () => {
+    const name = `${trustStoreName.slice(0, 28)}-crl`;
+    const created = await send('', 'POST', {
+      name,
+      s3Uri: `s3://${bucket}/${BUNDLE_KEY}`,
+      revocations: [{ s3Uri: `s3://${bucket}/${REVOCATION_LIST_KEY}` }],
+    });
+    const listed: unknown = await (await send(`/${name}/revocations`)).json();
+    const deleted = await send(`/${name}`, 'DELETE');
+
+    expect(created.status).toBe(201);
+    expect(listed).toMatchObject({ revocations: [{ numberOfRevokedEntries: 2 }] });
+    expect(deleted.status).toBe(204);
   });
 
   it('should delete the trust store', async () => {

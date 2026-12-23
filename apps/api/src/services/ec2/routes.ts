@@ -13,6 +13,7 @@ import { createLoadBalancersRoutes } from './load-balancers/routes.js';
 import { createNetworkInterfacesRoutes } from './network-interfaces/routes.js';
 import { createNetworkRoutes } from './network/routes.js';
 import { createPlacementGroupsRoutes } from './placement-groups/routes.js';
+import { createS3BucketsRoutes } from './s3-buckets/routes.js';
 import { createSecurityGroupsRoutes } from './security-groups/routes.js';
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSnapshotsRoutes } from './snapshots/routes.js';
@@ -40,6 +41,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: Ec2AreaRo
   ['load-balancers', createLoadBalancersRoutes],
   ['target-groups', createTargetGroupsRoutes],
   ['trust-stores', createTrustStoresRoutes],
+  ['s3-buckets', createS3BucketsRoutes],
   ['auto-scaling-groups', createAutoScalingGroupsRoutes],
   ['settings', createSettingsRoutes],
   ['dashboard', createDashboardRoutes],
