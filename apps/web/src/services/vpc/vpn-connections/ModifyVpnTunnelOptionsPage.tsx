@@ -7,9 +7,9 @@ import { EditResourceForm } from '../components/EditResourceForm';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { vpnConnectionPaths } from '../vpc-paths';
 import {
+  changedTunnelSettings,
   hasTunnelErrors,
   toTunnelDraft,
-  toTunnelSettings,
   type TunnelDraft,
   validateTunnel,
 } from './tunnel-form';
@@ -22,6 +22,8 @@ import { useUpdateVpnTunnel, useVpnConnection } from './vpn-connections-queries'
 interface EditedTunnel {
   outsideIpAddress: string;
   tunnelNumber: number;
+  /** The options before the edit. */
+  saved: TunnelDraft;
   draft: TunnelDraft;
 }
 
@@ -34,10 +36,12 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
     const index = tunnels.findIndex((tunnel) => tunnel.outsideIpAddress === address);
     const tunnel = tunnels[index];
     if (!tunnel) return;
+    const saved = toTunnelDraft(tunnel.settings);
     setEdited({
       outsideIpAddress: tunnel.outsideIpAddress,
       tunnelNumber: index + 1,
-      draft: toTunnelDraft(tunnel.settings),
+      saved,
+      draft: saved,
     });
   }
 
@@ -50,7 +54,7 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
           ? {
               connectionId,
               outsideIpAddress: edited.outsideIpAddress,
-              settings: toTunnelSettings(edited.draft),
+              settings: changedTunnelSettings(edited.saved, edited.draft),
             }
           : null
       }
@@ -79,6 +83,7 @@ function TunnelOptionsForm({ connection }: { connection: VpnConnectionDetail }) 
               tunnelNumber={edited.tunnelNumber}
               draft={edited.draft}
               insideIpVersion={insideIpVersion}
+              isSaved
               errors={showErrors ? errors : {}}
               onChange={(draft) => setEdited({ ...edited, draft })}
             />

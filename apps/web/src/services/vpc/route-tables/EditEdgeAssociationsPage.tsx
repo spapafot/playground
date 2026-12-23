@@ -76,14 +76,15 @@ interface EdgeAssociationsFormProps {
 
 function EdgeAssociationsForm({ routeTable, gateways }: EdgeAssociationsFormProps) {
   const { routeTableId } = routeTable;
-  const [selectedIds, setSelectedIds] = useState(() =>
+  const [previousIds] = useState(() =>
     routeTable.edgeAssociations.map(({ gatewayId }) => gatewayId),
   );
+  const [selectedIds, setSelectedIds] = useState(previousIds);
   return (
     <EditResourceForm
       flashId={`vpc-edge-associations-${routeTableId}`}
       update={useSaveEdgeAssociations(routeTableId)}
-      toInput={() => selectedIds}
+      toInput={() => ({ gatewayIds: selectedIds, previousGatewayIds: previousIds })}
       successText={`You have successfully updated edge associations for ${routeTableId}.`}
       failureHeader="Failed to update edge associations"
       returnPath={vpcPaths.routeTable(routeTableId, 'edge-associations')}

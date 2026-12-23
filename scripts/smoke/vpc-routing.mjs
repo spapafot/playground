@@ -445,8 +445,11 @@ async function cleanUp() {
   }
   if (created.routeTableId && created.mainId) {
     await api('POST', `/vpc/route-tables/${created.mainId}/main`).catch(() => {});
-    await api('PUT', `/vpc/route-tables/${created.routeTableId}/subnet-associations`, {
+    const path = `/vpc/route-tables/${created.routeTableId}`;
+    const table = await api('GET', path).catch(() => null);
+    await api('PUT', `${path}/subnet-associations`, {
       subnetIds: [],
+      previousSubnetIds: table?.routeTable.subnetAssociations.map(({ subnetId }) => subnetId) ?? [],
     }).catch(() => {});
     await api('DELETE', `/vpc/route-tables/${created.routeTableId}`).catch(() => {});
   }

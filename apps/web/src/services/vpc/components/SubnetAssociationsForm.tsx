@@ -12,7 +12,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { FormActions } from '../../../components/FormActions';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { formatValue } from '../../ec2/ec2-format';
-import type { SubnetSummary } from '../subnets/subnet-types';
+import type { SaveSubnetAssociationsInput, SubnetSummary } from '../subnets/subnet-types';
 import { useVpcSubnets } from '../subnets/subnets-queries';
 
 const SUBNET_COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
@@ -41,7 +41,7 @@ interface SubnetAssociationsFormProps {
   /** Associated subnets that cannot be cleared here. */
   lockedIds?: readonly string[];
   isSaving: boolean;
-  onSave: (subnetIds: string[]) => void;
+  onSave: (input: SaveSubnetAssociationsInput) => void;
   onCancel: () => void;
 }
 
@@ -56,7 +56,9 @@ export function SubnetAssociationsForm({
   onCancel,
 }: SubnetAssociationsFormProps) {
   const subnets = useVpcSubnets(vpcId ?? undefined);
-  const [selectedIds, setSelectedIds] = useState<string[]>([...associatedIds]);
+  // What the page showed when it opened: a reload in the background can bring another list
+  const [previousIds] = useState<string[]>([...associatedIds]);
+  const [selectedIds, setSelectedIds] = useState(previousIds);
   const collection = useCollection(subnets.data ?? [], {
     filtering: {
       empty: <EmptyState title="No subnets" description="This VPC has no subnets." />,
@@ -70,7 +72,7 @@ export function SubnetAssociationsForm({
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    onSave(selectedIds);
+    onSave({ subnetIds: selectedIds, previousSubnetIds: previousIds });
   }
 
   return (

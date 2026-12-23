@@ -23,7 +23,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 ## Route propagation
 
 - Route tables: the action "Edit route propagation" and the details tab "Route propagation" with the columns Virtual private gateway and Propagation ("Yes" or "No"), and the button "Edit route propagation".
-- **Edit route propagation:** one checkbox "Enable" for the virtual private gateway of the VPC. Without a gateway the page says "This VPC has no virtual private gateway." with a link to the list.
+- **Edit route propagation:** one checkbox "Enable" for the virtual private gateway of the VPC, and one for each gateway that left the VPC while its propagation stayed on. Without a gateway the page says "This VPC has no virtual private gateway." with a link to the list.
 
 ## Site-to-Site VPN connections
 
@@ -40,7 +40,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
   - The inside block is a /30 of `169.254.0.0/16` without the seven blocks AWS keeps, and different for both tunnels. A connection with IPv6 inside its tunnels has a /126 of `fd00::/8`.
   - A pre-shared key has 8 to 64 letters, digits, periods and underscores and does not start with 0.
   - Each list needs a value. The phase 2 lifetime is less than the phase 1 lifetime, and the rekey margin is up to half of the phase 2 lifetime.
-- **Modify VPN tunnel options:** "VPN tunnel outside IP address" selects the tunnel, then its options show with the saved values.
+- **Modify VPN tunnel options:** "VPN tunnel outside IP address" selects the tunnel, then its options show with the saved values. Only the changed ones are saved: EC2 keeps the others. An empty inside block or pre-shared key keeps the current one.
 - **Modify VPN tunnel certificate:** a dialog with the same tunnel picker and the button "Modify certificate". It gives the AWS side of the tunnel a new certificate, and is disabled while the tunnels use pre-shared keys.
 - **Modify VPN connection options:** both network CIDRs.
 - **Edit static routes:** the prefixes of the connection, saved together.

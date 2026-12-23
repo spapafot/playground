@@ -7,15 +7,17 @@ import {
 } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
 import { useVpcMutation } from '../vpc-mutations';
 import { invalidateAfterDelete, invalidateVpcAreas, vpcQueryKeys } from '../vpc-query-keys';
 import { routeTablesApi } from './route-tables-api';
 import type {
   CreateRouteTableInput,
-  RouteInput,
   RouteTableDetail,
   RouteTableSummary,
   RouteTargets,
+  SaveGatewaysInput,
+  SaveRoutesInput,
 } from './route-table-types';
 
 const AREA_KEY = vpcQueryKeys.area('route-tables');
@@ -63,40 +65,30 @@ export function useCreateRouteTable(): UseMutationResult<
 }
 
 /** Routes decide the subnets' internet access and the resource map's connections. */
-export function useSaveRoutes(
-  routeTableId: string,
-): UseMutationResult<void, ApiError, RouteInput[]> {
-  const queryClient = useQueryClient();
-  return useMutation<void, ApiError, RouteInput[]>({
-    mutationFn: (routes) => routeTablesApi.saveRoutes(routeTableId, routes),
-    // A failed save may have applied part of the changes, so refresh either way
-    onSettled: () => invalidateVpcAreas(queryClient, ['route-tables', 'subnets', 'vpcs']),
-  });
+export function useSaveRoutes(routeTableId: string) {
+  return useVpcMutation<void, SaveRoutesInput>(
+    (input) => routeTablesApi.saveRoutes(routeTableId, input),
+    { vpc: ['route-tables', 'subnets', 'vpcs'] },
+  );
 }
 
-export function useSaveSubnetAssociations(
-  routeTableId: string,
-): UseMutationResult<void, ApiError, string[]> {
-  const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string[]>({
-    mutationFn: (subnetIds) => routeTablesApi.saveSubnetAssociations(routeTableId, subnetIds),
-    onSettled: () => invalidateVpcAreas(queryClient, ['route-tables', 'subnets', 'vpcs']),
-  });
+export function useSaveSubnetAssociations(routeTableId: string) {
+  return useVpcMutation<void, SaveSubnetAssociationsInput>(
+    (input) => routeTablesApi.saveSubnetAssociations(routeTableId, input),
+    { vpc: ['route-tables', 'subnets', 'vpcs'] },
+  );
 }
 
-export function useSaveEdgeAssociations(
-  routeTableId: string,
-): UseMutationResult<void, ApiError, string[]> {
-  const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string[]>({
-    mutationFn: (gatewayIds) => routeTablesApi.saveEdgeAssociations(routeTableId, gatewayIds),
-    onSettled: () => invalidateVpcAreas(queryClient, ['route-tables']),
-  });
+export function useSaveEdgeAssociations(routeTableId: string) {
+  return useVpcMutation<void, SaveGatewaysInput>(
+    (input) => routeTablesApi.saveEdgeAssociations(routeTableId, input),
+    { vpc: ['route-tables'] },
+  );
 }
 
 export function useSaveRoutePropagation(routeTableId: string) {
-  return useVpcMutation<void, string[]>(
-    (gatewayIds) => routeTablesApi.saveRoutePropagation(routeTableId, gatewayIds),
+  return useVpcMutation<void, SaveGatewaysInput>(
+    (input) => routeTablesApi.saveRoutePropagation(routeTableId, input),
     { vpc: ['route-tables', 'subnets', 'vpcs'] },
   );
 }

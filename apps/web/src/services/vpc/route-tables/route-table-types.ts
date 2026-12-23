@@ -82,6 +82,20 @@ export interface RouteInput {
   targetId: string;
 }
 
+/**
+ * The edits below send the whole wanted list and the one that the page showed when it opened: the
+ * API refuses the save when the list changed in between.
+ */
+export interface SaveRoutesInput {
+  routes: RouteInput[];
+  previousRoutes: RouteInput[];
+}
+
+export interface SaveGatewaysInput {
+  gatewayIds: string[];
+  previousGatewayIds: string[];
+}
+
 export interface RouteTargetOption {
   id: string;
   name: string | null;

@@ -185,6 +185,7 @@ describe('Edit inbound rules', () => {
     expect(getRequestBodies(fetchMock, 'PUT', `${ACLS_API}/${ACL_ID}/rules/inbound`)).toEqual([
       {
         rules: [HTTP_RULE, { ...HTTP_RULE, ruleNumber: 200, portRange: { from: 1024, to: 2048 } }],
+        previousRules: [HTTP_RULE],
       },
     ]);
   });
@@ -211,8 +212,31 @@ describe('Edit subnet associations of a network ACL', () => {
     // Assert
     expect(await screen.findByText(/The subnets of network ACL .* were updated/)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${ACLS_API}/${ACL_ID}/subnet-associations`)).toEqual(
-      [{ subnetIds: [SUBNET_ID] }],
+      [{ subnetIds: [SUBNET_ID], previousSubnetIds: [OTHER_SUBNET_ID] }],
     );
+  });
+
+  it('should show why a save was refused after the subnets changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = `The subnet associations of ${ACL_ID} changed since you opened this page.`;
+    mockApi({
+      ...SUBNETS_ROUTE,
+      [`${ACLS_API}/${ACL_ID}`]: { body: { networkAcl: networkAcl() } },
+      [`PUT ${ACLS_API}/${ACL_ID}/subnet-associations`]: {
+        status: 409,
+        body: errorBody('CHANGED_SINCE_OPENED', message),
+      },
+    });
+    renderApp(`/vpc/network-acls/${ACL_ID}/edit-subnet-associations`);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: `Select ${SUBNET_ID}` }));
+    await user.click(screen.getByRole('button', { name: 'Save associations' }));
+
+    // Assert
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Save associations' })).toBeVisible();
   });
 
   it('should not let the default ACL clear its own subnets', async () => {

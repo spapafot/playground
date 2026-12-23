@@ -93,13 +93,17 @@ describeLive('Route targets and edge associations', () => {
     const { body } = await live.send<{ targets: RouteTargets }>(
       `vpc/route-tables/${routeTableId}/targets`,
     );
-    const saved = await live.send(`vpc/route-tables/${routeTableId}/routes`, 'PUT', { routes });
+    const saved = await live.send(`vpc/route-tables/${routeTableId}/routes`, 'PUT', {
+      routes,
+      previousRoutes: [],
+    });
     const read = await getRouteTable(routeTableId);
     const associations = await live.send<{ associations: Array<{ resourceId: string }> }>(
       `vpc/managed-prefix-lists/${prefixListId}/associations`,
     );
     const cleared = await live.send(`vpc/route-tables/${routeTableId}/routes`, 'PUT', {
       routes: [],
+      previousRoutes: routes,
     });
 
     // Assert
@@ -119,8 +123,12 @@ describeLive('Route targets and edge associations', () => {
     const firstTableId = await createRouteTable(vpcId);
     const secondTableId = await createRouteTable(vpcId);
     const gatewayId = await createInternetGateway(vpcId);
-    const saveEdges = (routeTableId: string, gatewayIds: string[]) =>
-      live.send(`vpc/route-tables/${routeTableId}/edge-associations`, 'PUT', { gatewayIds });
+    const saveEdges = async (routeTableId: string, gatewayIds: string[]) => {
+      const { edgeAssociations } = await getRouteTable(routeTableId);
+      const previousGatewayIds = edgeAssociations.map((association) => association.gatewayId);
+      const body = { gatewayIds, previousGatewayIds };
+      return live.send(`vpc/route-tables/${routeTableId}/edge-associations`, 'PUT', body);
+    };
 
     // Act
     const associated = await saveEdges(firstTableId, [gatewayId]);

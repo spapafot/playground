@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  changedTunnelSettings,
   DEFAULT_TUNNEL,
   toTunnelDraft,
   toTunnelSettings,
@@ -113,5 +114,34 @@ describe('toTunnelSettings', () => {
       activityLog: { logGroupArn: `${LOG_GROUP_ARN}:*`, outputFormat: 'json' },
     });
     expect(activityLog.logGroupArn).toBe(LOG_GROUP_ARN);
+  });
+});
+
+describe('changedTunnelSettings', () => {
+  it('should hold nothing when nothing changed', () => {
+    expect(changedTunnelSettings(draft(), draft())).toEqual({});
+  });
+
+  it('should hold the changed options only, a log that goes off as null', () => {
+    const saved = draft({
+      insideCidr: '169.254.10.0/30',
+      bgpLog: { isEnabled: true, logGroupArn: LOG_GROUP_ARN, outputFormat: 'json' },
+    });
+
+    const changed = changedTunnelSettings(saved, {
+      ...saved,
+      ikeVersions: ['ikev2'],
+      bgpLog: { ...saved.bgpLog, isEnabled: false },
+    });
+
+    expect(changed).toEqual({ ikeVersions: ['ikev2'], bgpLog: null });
+  });
+
+  it('should keep the saved block and key when their fields are emptied', () => {
+    const saved = draft({ insideCidr: '169.254.10.0/30', preSharedKey: 'example_key_1' });
+
+    const settings = changedTunnelSettings(saved, { ...saved, insideCidr: '', preSharedKey: '' });
+
+    expect(Object.values(settings).every((value) => value === undefined)).toBe(true);
   });
 });

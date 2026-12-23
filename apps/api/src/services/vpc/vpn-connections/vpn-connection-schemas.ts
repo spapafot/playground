@@ -68,6 +68,8 @@ export const networkCidrsSchema = z.object({
 
 export const staticRoutesSchema = z.object({
   cidrBlocks: z.array(ipv4CidrSchema).max(MAX_STATIC_ROUTES),
+  /** The prefixes that the page showed when it opened. */
+  previousCidrBlocks: z.array(z.string()),
 });
 
 export const createVpnConnectionSchema = networkCidrsSchema.partial().extend({

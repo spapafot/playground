@@ -77,6 +77,17 @@ const ruleSchema = z
     message: 'ICMP rules take a type and code, and no other rule does',
   });
 
+/** A rule that EC2 answered. Its values can break the rules above, for example without ports. */
+const savedRuleSchema = z.object({
+  ruleNumber: z.int(),
+  protocol: z.string(),
+  action: z.enum(['allow', 'deny']),
+  cidrBlock: z.string().nullable(),
+  ipv6CidrBlock: z.string().nullable(),
+  portRange: z.object({ from: z.int(), to: z.int() }).nullable(),
+  icmp: z.object({ type: z.int(), code: z.int() }).nullable(),
+});
+
 const rulesSchema = z.object({
   rules: z
     .array(ruleSchema)
@@ -85,11 +96,18 @@ const rulesSchema = z.object({
       (rules) => new Set(rules.map((rule) => rule.ruleNumber)).size === rules.length,
       'Each rule needs its own number',
     ),
+  previousRules: z.array(savedRuleSchema),
 });
 
-const associationsSchema = z.object({ subnetIds: z.array(subnetIdSchema) });
+const associationsSchema = z.object({
+  subnetIds: z.array(subnetIdSchema),
+  previousSubnetIds: z.array(z.string()),
+});
 
-/** /api/vpc/network-acls. The two PUT routes take the whole wanted state and save the difference. */
+/**
+ * /api/vpc/network-acls. The two PUT routes take the whole wanted state, and the one that the page
+ * showed when it opened, and save the difference.
+ */
 export function createNetworkAclsRoutes(context: VpcContext) {
   return new Hono()
     .get('/', validate('query', listQuery), async (request) =>
@@ -114,8 +132,8 @@ export function createNetworkAclsRoutes(context: VpcContext) {
       validate('json', rulesSchema),
       async (request) => {
         const { networkAclId, direction } = request.req.valid('param');
-        const { rules } = request.req.valid('json');
-        await saveRules(context.ec2(), networkAclId, direction, rules);
+        const { rules, previousRules } = request.req.valid('json');
+        await saveRules(context.ec2(), networkAclId, direction, rules, previousRules);
         return request.body(null, HTTP_NO_CONTENT);
       },
     )
@@ -124,11 +142,9 @@ export function createNetworkAclsRoutes(context: VpcContext) {
       validate('param', aclParam),
       validate('json', associationsSchema),
       async (request) => {
-        await saveSubnetAssociations(
-          context.ec2(),
-          request.req.valid('param').networkAclId,
-          request.req.valid('json').subnetIds,
-        );
+        const { networkAclId } = request.req.valid('param');
+        const { subnetIds, previousSubnetIds } = request.req.valid('json');
+        await saveSubnetAssociations(context.ec2(), networkAclId, subnetIds, previousSubnetIds);
         return request.body(null, HTTP_NO_CONTENT);
       },
     )

@@ -102,6 +102,13 @@ export interface CreateVpnConnectionInput extends VpnConnectionSettings {
   tags: Ec2Tag[];
 }
 
+export interface SaveStaticRoutesInput {
+  connectionId: string;
+  cidrBlocks: string[];
+  /** What the page showed when it opened: the API refuses the save when the routes changed. */
+  previousCidrBlocks: string[];
+}
+
 const summaries = createResourceApi<VpnConnectionSummary, CreateVpnConnectionInput>({
   segment: 'vpn-connections',
   singular: 'vpnConnection',
@@ -117,11 +124,8 @@ export const vpnConnectionsApi = {
   getConfiguration: async (connectionId: string): Promise<string> =>
     (await request<{ configuration: string }>(`${pathOf(connectionId)}/configuration`))
       .configuration,
-  saveStaticRoutes: (input: { connectionId: string; cidrBlocks: string[] }) =>
-    request<void>(`${pathOf(input.connectionId)}/static-routes`, {
-      method: 'PUT',
-      body: { cidrBlocks: input.cidrBlocks },
-    }),
+  saveStaticRoutes: ({ connectionId, ...body }: SaveStaticRoutesInput) =>
+    request<void>(`${pathOf(connectionId)}/static-routes`, { method: 'PUT', body }),
   updateNetworkCidrs: ({ connectionId, ...cidrs }: VpnNetworkCidrs & { connectionId: string }) =>
     request<void>(`${pathOf(connectionId)}/options`, { method: 'PUT', body: cidrs }),
   renewTunnelCertificate: (input: { connectionId: string; outsideIpAddress: string }) =>

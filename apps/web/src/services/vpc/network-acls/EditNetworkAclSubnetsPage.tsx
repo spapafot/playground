@@ -4,6 +4,7 @@ import { formatValue } from '../../ec2/ec2-format';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { SubnetAssociationsForm } from '../components/SubnetAssociationsForm';
 import { useFormFlash } from '../components/use-form-flash';
+import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
 import { networkAclPaths } from '../vpc-paths';
 import { EDIT_SUBNETS_PAGE } from './network-acl-pages';
 import { useNetworkAcl, useSaveNetworkAclSubnets } from './network-acls-queries';
@@ -17,8 +18,8 @@ export function EditNetworkAclSubnetsPage() {
   const save = useSaveNetworkAclSubnets(networkAclId);
   const detailsPath = networkAclPaths.details(networkAclId, EDIT_SUBNETS_PAGE.tab);
 
-  function saveSubnets(subnetIds: string[]): void {
-    save.mutate(subnetIds, {
+  function saveSubnets(input: SaveSubnetAssociationsInput): void {
+    save.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(`The subnets of network ACL ${networkAclId} were updated.`);
         navigate(detailsPath);

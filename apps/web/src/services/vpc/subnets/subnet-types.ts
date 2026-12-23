@@ -103,3 +103,13 @@ export interface CreateCidrReservationInput {
   cidrBlock: string;
   description?: string;
 }
+
+/**
+ * "Edit subnet associations" of a route table or a network ACL: the subnets it ends up with, and
+ * the ones that the page showed when it opened. The API refuses the save when they differ from
+ * the ones it has now.
+ */
+export interface SaveSubnetAssociationsInput {
+  subnetIds: string[];
+  previousSubnetIds: string[];
+}

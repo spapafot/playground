@@ -177,6 +177,11 @@ describe('PUT /api/vpc/network-acls/:networkAclId/rules/:direction', () => {
         { ...HTTP_RULE, ruleNumber: 110, action: 'deny' },
         { ruleNumber: 200, protocol: '-1', action: 'allow', ipv6CidrBlock: '::/0' },
       ],
+      previousRules: [
+        HTTP_RULE,
+        { ...HTTP_RULE, ruleNumber: 110 },
+        { ...HTTP_RULE, ruleNumber: 120 },
+      ],
     });
 
     // Assert
@@ -207,7 +212,10 @@ describe('PUT /api/vpc/network-acls/:networkAclId/rules/:direction', () => {
     ['both address families', { ...HTTP_RULE, ipv6CidrBlock: '::/0' }],
   ])('should refuse %s', async (_case, rule) => {
     // Act
-    const { status } = await call(`/${ACL_ID}/rules/inbound`, 'PUT', { rules: [rule] });
+    const { status } = await call(`/${ACL_ID}/rules/inbound`, 'PUT', {
+      rules: [rule],
+      previousRules: [],
+    });
 
     // Assert
     expect(status).toBe(400);
@@ -218,10 +226,68 @@ describe('PUT /api/vpc/network-acls/:networkAclId/rules/:direction', () => {
     // Act
     const { status } = await call(`/${ACL_ID}/rules/outbound`, 'PUT', {
       rules: [HTTP_RULE, HTTP_RULE],
+      previousRules: [],
     });
 
     // Assert
     expect(status).toBe(400);
+  });
+
+  it.each([
+    ['added', [entry(), entry({ RuleNumber: 110 })]],
+    ['changed', [entry({ PortRange: { From: 443, To: 443 } })]],
+  ])('should answer 409 when a rule was %s after the page opened', async (_change, entries) => {
+    // Arrange
+    ec2Mock
+      .on(DescribeNetworkAclsCommand)
+      .resolves({ NetworkAcls: [acl({ Entries: [...entries, DENY_REST] })] });
+
+    // Act
+    const { status, body } = await call(`/${ACL_ID}/rules/inbound`, 'PUT', {
+      rules: [],
+      previousRules: [HTTP_RULE],
+    });
+
+    // Assert
+    expect(status).toBe(409);
+    expect(body).toMatchObject({
+      error: {
+        code: 'CHANGED_SINCE_OPENED',
+        message: expect.stringContaining(`The inbound rules of ${ACL_ID} changed`) as string,
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteNetworkAclEntryCommand)).toHaveLength(0);
+  });
+
+  it('should put the rules back when a later change fails', async () => {
+    // Arrange
+    ec2Mock.on(DescribeNetworkAclsCommand).resolves({
+      NetworkAcls: [acl({ Entries: [entry(), entry({ RuleNumber: 110 }), DENY_REST] })],
+    });
+    const limit = Object.assign(new Error('too many rules'), {
+      name: 'NetworkAclEntryLimitExceeded',
+      $metadata: { httpStatusCode: 400 },
+    });
+    ec2Mock.on(CreateNetworkAclEntryCommand, { RuleNumber: 200 }).rejects(limit);
+
+    // Act
+    const { status } = await call(`/${ACL_ID}/rules/inbound`, 'PUT', {
+      rules: [
+        { ...HTTP_RULE, action: 'deny' },
+        { ...HTTP_RULE, ruleNumber: 200 },
+      ],
+      previousRules: [HTTP_RULE, { ...HTTP_RULE, ruleNumber: 110 }],
+    });
+
+    // Assert
+    expect(status).toBe(400);
+    expect(ec2Mock.commandCalls(CreateNetworkAclEntryCommand).at(-1)?.args[0].input).toMatchObject({
+      RuleNumber: 110,
+      RuleAction: 'allow',
+    });
+    expect(ec2Mock.commandCalls(ReplaceNetworkAclEntryCommand).at(-1)?.args[0].input).toMatchObject(
+      { RuleNumber: 100, RuleAction: 'allow', PortRange: { From: 80, To: 80 } },
+    );
   });
 });
 
@@ -247,6 +313,7 @@ describe('PUT /api/vpc/network-acls/:networkAclId/subnet-associations', () => {
     // Act
     const { status } = await call(`/${ACL_ID}/subnet-associations`, 'PUT', {
       subnetIds: ['subnet-0bbb'],
+      previousSubnetIds: ['subnet-0aaa'],
     });
 
     // Assert
@@ -265,6 +332,7 @@ describe('PUT /api/vpc/network-acls/:networkAclId/subnet-associations', () => {
     // Act
     const { status } = await call(`/${DEFAULT_ACL_ID}/subnet-associations`, 'PUT', {
       subnetIds: [],
+      previousSubnetIds: ['subnet-0bbb'],
     });
 
     // Assert
@@ -279,11 +347,49 @@ describe('PUT /api/vpc/network-acls/:networkAclId/subnet-associations', () => {
     // Act
     const { status } = await call(`/${ACL_ID}/subnet-associations`, 'PUT', {
       subnetIds: ['subnet-0bbb', 'subnet-0eee'],
+      previousSubnetIds: ['subnet-0aaa'],
     });
 
     // Assert
     expect(status).toBe(400);
     expect(ec2Mock.commandCalls(ReplaceNetworkAclAssociationCommand)).toHaveLength(0);
+  });
+
+  it('should answer 409 when a subnet joined the ACL after the page opened', async () => {
+    // Arrange
+    mockAcls(custom);
+
+    // Act
+    const { status } = await call(`/${ACL_ID}/subnet-associations`, 'PUT', {
+      subnetIds: ['subnet-0bbb'],
+      previousSubnetIds: [],
+    });
+
+    // Assert
+    expect(status).toBe(409);
+    expect(ec2Mock.commandCalls(ReplaceNetworkAclAssociationCommand)).toHaveLength(0);
+  });
+
+  it('should move a subnet back when a later move fails', async () => {
+    // Arrange
+    mockAcls(custom);
+    ec2Mock
+      .on(ReplaceNetworkAclAssociationCommand)
+      .resolves({ NewAssociationId: 'aclassoc-0moved' });
+    ec2Mock
+      .on(ReplaceNetworkAclAssociationCommand, { AssociationId: 'aclassoc-subnet-0aaa' })
+      .rejects(new Error('failed'));
+
+    // Act
+    await call(`/${ACL_ID}/subnet-associations`, 'PUT', {
+      subnetIds: ['subnet-0bbb'],
+      previousSubnetIds: ['subnet-0aaa'],
+    });
+
+    // Assert
+    expect(ec2Mock.commandCalls(ReplaceNetworkAclAssociationCommand).at(-1)?.args[0].input).toEqual(
+      { AssociationId: 'aclassoc-0moved', NetworkAclId: DEFAULT_ACL_ID },
+    );
   });
 });
 

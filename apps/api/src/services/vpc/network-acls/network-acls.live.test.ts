@@ -61,7 +61,10 @@ describeLive('Network ACLs against the emulator', () => {
     const path = `vpc/network-acls/${networkAclId}/rules/inbound`;
 
     // Act
-    const first = await live.send(path, 'PUT', { rules: [rule({}), PING, GRE] });
+    const first = await live.send(path, 'PUT', {
+      rules: [rule({}), PING, GRE],
+      previousRules: [],
+    });
 
     // Assert
     expect(first.status).toBe(204);
@@ -70,7 +73,10 @@ describeLive('Network ACLs against the emulator', () => {
     // Act: one changed, one removed, one new
     const changed = rule({ action: 'deny', portRange: { from: 1024, to: 65_535 } });
     const added = rule({ ruleNumber: 130, cidrBlock: null, ipv6CidrBlock: '::/0' });
-    const second = await live.send(path, 'PUT', { rules: [changed, PING, added] });
+    const second = await live.send(path, 'PUT', {
+      rules: [changed, PING, added],
+      previousRules: [rule({}), PING, GRE],
+    });
 
     // Assert
     expect(second.status).toBe(204);
@@ -90,12 +96,17 @@ describeLive('Network ACLs against the emulator', () => {
     const associations = `vpc/network-acls/${networkAclId}/subnet-associations`;
 
     // Act and assert: both join
-    expect((await live.send(associations, 'PUT', { subnetIds })).status).toBe(204);
+    const joined = await live.send(associations, 'PUT', { subnetIds, previousSubnetIds: [] });
+    expect(joined.status).toBe(204);
     expect((await readAcl(networkAclId)).subnetIds.sort()).toEqual([...subnetIds].sort());
     expect((await live.send(`vpc/network-acls/${networkAclId}`, 'DELETE')).status).toBe(409);
 
     // Act and assert: one leaves through the ACL, the other from the subnet's side
-    expect((await live.send(associations, 'PUT', { subnetIds: [subnetIds[0]] })).status).toBe(204);
+    const left = await live.send(associations, 'PUT', {
+      subnetIds: [subnetIds[0]],
+      previousSubnetIds: subnetIds,
+    });
+    expect(left.status).toBe(204);
     expect((await readAcl(networkAclId)).subnetIds).toEqual([subnetIds[0]]);
     const list = await live.send<{ networkAcls: NetworkAclSummary[] }>(
       `vpc/network-acls?vpcId=${vpcId}`,

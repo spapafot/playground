@@ -56,7 +56,8 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
   const reportError = useReportError();
   const targets = useRouteTargets(routeTable.routeTableId);
   const save = useSaveRoutes(routeTable.routeTableId);
-  const [drafts, setDrafts] = useState<RouteDraft[]>(() => routeTable.routes.map(toRouteDraft));
+  const [savedDrafts] = useState(() => routeTable.routes.map(toRouteDraft));
+  const [drafts, setDrafts] = useState<RouteDraft[]>(savedDrafts);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateRouteDrafts(drafts);
   const detailsPath = vpcPaths.routeTable(routeTable.routeTableId);
@@ -74,7 +75,8 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasRouteErrors(errors)) return;
-    save.mutate(toRouteInputs(drafts), {
+    const input = { routes: toRouteInputs(drafts), previousRoutes: toRouteInputs(savedDrafts) };
+    save.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',

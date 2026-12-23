@@ -104,6 +104,14 @@ const OTHER_TABLE: RouteTable = {
   Routes: [],
 };
 
+/** The routes of TABLE that Edit routes can change, as the page sends them. */
+const EDITABLE_ROUTES = [
+  { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
+  { destination: '10.1.0.0/16', targetType: 'nat-gateway', targetId: 'nat-0a' },
+  { destination: '::/0', targetType: 'network-interface', targetId: 'eni-0a' },
+  { destination: '10.2.0.0/16', targetType: 'instance', targetId: 'i-0a' },
+];
+
 function routes() {
   return createRouteTablesRoutes(createTestContext());
 }
@@ -302,8 +310,11 @@ describe('DELETE /api/vpc/route-tables/:routeTableId', () => {
 });
 
 describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
-  function save(body: unknown) {
-    return callRoutes(routes(), `/${TABLE_ID}/routes`, 'PUT', body);
+  function save(body: object) {
+    return callRoutes(routes(), `/${TABLE_ID}/routes`, 'PUT', {
+      previousRoutes: EDITABLE_ROUTES,
+      ...body,
+    });
   }
 
   beforeEach(() => {
@@ -386,6 +397,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
     // Act
     const response = await callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', {
       routes: [{ destination: '10.9.0.0/16', targetType, targetId }],
+      previousRoutes: [],
     });
 
     // Assert
@@ -403,6 +415,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
     const saveTo = (targetType: string, targetId: string) =>
       callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', {
         routes: [{ destination: 'pl-0abc', targetType, targetId }],
+        previousRoutes: [],
       });
 
     // Act
@@ -432,11 +445,71 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
     ]);
 
     // Act
-    const response = await callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', { routes: [] });
+    const response = await callRoutes(routes(), `/${OTHER_ID}/routes`, 'PUT', {
+      routes: [],
+      previousRoutes: [],
+    });
 
     // Assert
     expect(response.status).toBe(204);
     expect(ec2Mock.commandCalls(DeleteRouteCommand)).toHaveLength(0);
+  });
+
+  it('should answer 409 and save nothing when a route was added after the page opened', async () => {
+    // Act
+    const response = await save({ routes: [], previousRoutes: EDITABLE_ROUTES.slice(1) });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'CHANGED_SINCE_OPENED',
+          message: expect.stringContaining(`The routes of ${TABLE_ID} changed`) as string,
+        },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteRouteCommand)).toHaveLength(0);
+  });
+
+  it('should put the routes back when a later change fails', async () => {
+    // Arrange
+    ec2Mock
+      .on(CreateRouteCommand, { DestinationCidrBlock: '10.4.0.0/16' })
+      .rejects(emulatorError('InvalidInstanceID.NotFound', 'no such instance'));
+
+    // Act
+    const response = await save({
+      routes: [
+        { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
+        { destination: '10.1.0.0/16', targetType: 'network-interface', targetId: 'eni-0b' },
+        { destination: '::/0', targetType: 'network-interface', targetId: 'eni-0a' },
+        { destination: '10.3.0.0/16', targetType: 'internet-gateway', targetId: 'igw-0a' },
+        { destination: '10.4.0.0/16', targetType: 'instance', targetId: 'i-0f' },
+      ],
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 404,
+      body: { error: { message: 'no such instance' } },
+    });
+    const key = (DestinationCidrBlock: string) => ({
+      RouteTableId: TABLE_ID,
+      DestinationCidrBlock,
+    });
+    expect(ec2Mock.commandCalls(DeleteRouteCommand).map(({ args }) => args[0].input)).toEqual([
+      key('10.2.0.0/16'),
+      key('10.3.0.0/16'),
+    ]);
+    expect(ec2Mock.commandCalls(ReplaceRouteCommand).at(-1)?.args[0].input).toEqual({
+      ...key('10.1.0.0/16'),
+      NatGatewayId: 'nat-0a',
+    });
+    expect(ec2Mock.commandCalls(CreateRouteCommand).at(-1)?.args[0].input).toEqual({
+      ...key('10.2.0.0/16'),
+      InstanceId: 'i-0a',
+    });
   });
 
   it('should answer 400 for a repeated destination before calling the emulator', async () => {
@@ -483,6 +556,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/subnet-associations', () => {
     // Act
     const response = await callRoutes(routes(), `/${TABLE_ID}/subnet-associations`, 'PUT', {
       subnetIds: ['subnet-02', 'subnet-03'],
+      previousSubnetIds: ['subnet-01'],
     });
 
     // Assert
@@ -504,11 +578,53 @@ describe('PUT /api/vpc/route-tables/:routeTableId/subnet-associations', () => {
     // Act
     const response = await callRoutes(routes(), `/${TABLE_ID}/subnet-associations`, 'PUT', {
       subnetIds: ['subnet-0f'],
+      previousSubnetIds: ['subnet-01'],
     });
 
     // Assert
     expect(response.status).toBe(400);
     expect(ec2Mock.commandCalls(AssociateRouteTableCommand)).toHaveLength(0);
+  });
+
+  it('should answer 409 when a subnet joined the table after the page opened', async () => {
+    // Act
+    const response = await callRoutes(routes(), `/${TABLE_ID}/subnet-associations`, 'PUT', {
+      subnetIds: ['subnet-03'],
+      previousSubnetIds: [],
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
+    expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)).toHaveLength(0);
+  });
+
+  it('should put the associations back when a later change fails', async () => {
+    // Arrange
+    ec2Mock
+      .on(AssociateRouteTableCommand, { SubnetId: 'subnet-03' })
+      .rejects(emulatorError('InvalidSubnetID.NotFound', 'no such subnet'));
+    ec2Mock
+      .on(ReplaceRouteTableAssociationCommand)
+      .resolves({ NewAssociationId: 'rtbassoc-0moved' });
+
+    // Act
+    const response = await callRoutes(routes(), `/${TABLE_ID}/subnet-associations`, 'PUT', {
+      subnetIds: ['subnet-02', 'subnet-03'],
+      previousSubnetIds: ['subnet-01'],
+    });
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(ec2Mock.commandCalls(ReplaceRouteTableAssociationCommand).at(-1)?.args[0].input).toEqual(
+      { AssociationId: 'rtbassoc-0moved', RouteTableId: OTHER_ID },
+    );
+    expect(ec2Mock.commandCalls(AssociateRouteTableCommand).at(-1)?.args[0].input).toEqual({
+      RouteTableId: TABLE_ID,
+      SubnetId: 'subnet-01',
+    });
   });
 });
 
@@ -561,6 +677,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/edge-associations', () => {
     // Act
     const response = await callRoutes(routes(), `/${TABLE_ID}/edge-associations`, 'PUT', {
       gatewayIds: ['igw-0a'],
+      previousGatewayIds: ['vgw-0a'],
     });
 
     // Assert
@@ -585,7 +702,10 @@ describe('PUT /api/vpc/route-tables/:routeTableId/edge-associations', () => {
     ec2Mock.on(AssociateRouteTableCommand).resolves({});
 
     // Act
-    await callRoutes(routes(), `/${TABLE_ID}/edge-associations`, 'PUT', { gatewayIds: ['igw-0a'] });
+    await callRoutes(routes(), `/${TABLE_ID}/edge-associations`, 'PUT', {
+      gatewayIds: ['igw-0a'],
+      previousGatewayIds: [],
+    });
 
     // Assert
     expect(ec2Mock.commandCalls(AssociateRouteTableCommand)[0]?.args[0].input).toEqual({
@@ -609,6 +729,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/route-propagation', () => {
     // Act
     const response = await callRoutes(routes(), `/${TABLE_ID}/route-propagation`, 'PUT', {
       gatewayIds: ['vgw-0b', 'vgw-0c'],
+      previousGatewayIds: ['vgw-0a', 'vgw-0b'],
     });
 
     // Assert
@@ -619,6 +740,59 @@ describe('PUT /api/vpc/route-tables/:routeTableId/route-propagation', () => {
     expect(
       ec2Mock.commandCalls(EnableVgwRoutePropagationCommand).map(({ args }) => args[0].input),
     ).toEqual([{ RouteTableId: TABLE_ID, GatewayId: 'vgw-0c' }]);
+  });
+
+  it.each([
+    ['edge-associations', 'The edge associations of', DisassociateRouteTableCommand],
+    ['route-propagation', 'The route propagation of', DisableVgwRoutePropagationCommand],
+  ] as const)(
+    'should answer 409 for %s that changed after the page opened',
+    async (path, subject, write) => {
+      // Arrange
+      mockTables([
+        {
+          ...TABLE,
+          Associations: [{ GatewayId: 'vgw-0a', RouteTableAssociationId: 'rtbassoc-0vgw' }],
+          PropagatingVgws: [{ GatewayId: 'vgw-0a' }],
+        },
+      ]);
+
+      // Act
+      const response = await callRoutes(routes(), `/${TABLE_ID}/${path}`, 'PUT', {
+        gatewayIds: [],
+        previousGatewayIds: [],
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { message: expect.stringContaining(subject) as string } },
+      });
+      expect(ec2Mock.commandCalls(write as typeof DisassociateRouteTableCommand)).toHaveLength(0);
+    },
+  );
+
+  it('should turn the propagation back on when a later gateway fails', async () => {
+    // Arrange
+    mockTables([{ ...TABLE, PropagatingVgws: [{ GatewayId: 'vgw-0a' }] }]);
+    ec2Mock.on(DisableVgwRoutePropagationCommand).resolves({});
+    ec2Mock.on(EnableVgwRoutePropagationCommand).resolves({});
+    ec2Mock
+      .on(EnableVgwRoutePropagationCommand, { GatewayId: 'vgw-0c' })
+      .rejects(emulatorError('Gateway.NotAttached', 'not attached'));
+
+    // Act
+    const response = await callRoutes(routes(), `/${TABLE_ID}/route-propagation`, 'PUT', {
+      gatewayIds: ['vgw-0c'],
+      previousGatewayIds: ['vgw-0a'],
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(ec2Mock.commandCalls(EnableVgwRoutePropagationCommand).at(-1)?.args[0].input).toEqual({
+      RouteTableId: TABLE_ID,
+      GatewayId: 'vgw-0a',
+    });
   });
 });
 

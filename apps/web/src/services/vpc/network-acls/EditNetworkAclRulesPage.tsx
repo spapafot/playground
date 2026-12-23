@@ -21,6 +21,7 @@ import {
   formatRulePorts,
   formatRuleProtocol,
   isDraftValid,
+  isFinalRule,
   NETWORK_ACL_RULE_TYPES,
   type NetworkAclRuleDraft,
   newDraft,
@@ -82,9 +83,13 @@ function RulesForm({ networkAcl, direction }: RulesFormProps) {
   const navigate = useNavigate();
   const flash = useFormFlash(`vpc-edit-network-acl-${direction}`);
   const save = useSaveNetworkAclRules(networkAcl.networkAclId, direction);
-  const [drafts, setDrafts] = useState<NetworkAclRuleDraft[]>(() =>
-    toDrafts(direction === 'inbound' ? networkAcl.inboundRules : networkAcl.outboundRules),
+  // What the page showed when it opened: a reload in the background can bring other rules
+  const [previousRules] = useState(() =>
+    (direction === 'inbound' ? networkAcl.inboundRules : networkAcl.outboundRules).filter(
+      (rule) => !isFinalRule(rule),
+    ),
   );
+  const [drafts, setDrafts] = useState<NetworkAclRuleDraft[]>(() => toDrafts(previousRules));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const detailsPath = networkAclPaths.details(
     networkAcl.networkAclId,
@@ -108,7 +113,8 @@ function RulesForm({ networkAcl, direction }: RulesFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (!drafts.every((draft) => isDraftValid(errorsOf(draft)))) return;
-    save.mutate(drafts.map(toRule), {
+    const input = { rules: drafts.map(toRule), previousRules };
+    save.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(
           `The ${direction} rules of network ACL ${networkAcl.networkAclId} were updated.`,

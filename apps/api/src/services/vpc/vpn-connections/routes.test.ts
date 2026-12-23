@@ -269,6 +269,60 @@ describe('POST /api/vpc/vpn-connections', () => {
     });
   });
 
+  it('should refuse the settings of an existing customer gateway and delete nothing', async () => {
+    // Arrange
+    ec2Mock.on(DescribeCustomerGatewaysCommand).resolves({
+      CustomerGateways: [
+        {
+          CustomerGatewayId: CUSTOMER_GATEWAY_ID,
+          IpAddress: '198.51.100.7',
+          BgpAsn: '65000',
+          Type: 'ipsec.1',
+          State: 'available',
+        },
+      ],
+    });
+    ec2Mock.on(CreateCustomerGatewayCommand).resolves({
+      CustomerGateway: { CustomerGatewayId: CUSTOMER_GATEWAY_ID },
+    });
+
+    // Act
+    const response = await call('/', 'POST', {
+      ...CREATE_INPUT,
+      customerGateway: { ipAddress: '198.51.100.7', bgpAsn: 65000 },
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CustomerGatewayAlreadyExists' } },
+    });
+    expect(ec2Mock.commandCalls(CreateVpnConnectionCommand)).toHaveLength(0);
+    expect(ec2Mock.commandCalls(DeleteCustomerGatewayCommand)).toHaveLength(0);
+  });
+
+  it('should keep a new customer gateway when only reading the new connection fails', async () => {
+    // Arrange
+    ec2Mock.on(CreateCustomerGatewayCommand).resolves({
+      CustomerGateway: { CustomerGatewayId: 'cgw-0new' },
+    });
+    ec2Mock
+      .on(CreateVpnConnectionCommand)
+      .resolves({ VpnConnection: { VpnConnectionId: CONNECTION_ID } });
+    ec2Mock.on(DescribeVpnConnectionsCommand).rejects(new Error('timeout'));
+
+    // Act
+    const response = await call('/', 'POST', {
+      ...CREATE_INPUT,
+      customerGateway: { ipAddress: '198.51.100.8', bgpAsn: 65000 },
+      staticRoutes: [],
+    });
+
+    // Assert
+    expect(response.status).toBe(500);
+    expect(ec2Mock.commandCalls(DeleteCustomerGatewayCommand)).toHaveLength(0);
+  });
+
   it('should delete the connection when a static route fails', async () => {
     // Arrange
     ec2Mock
@@ -324,6 +378,7 @@ describe('changes of a VPN connection', () => {
     // Act
     const response = await call(`/${CONNECTION_ID}/static-routes`, 'PUT', {
       cidrBlocks: ['192.168.1.0/24', '192.168.2.0/24'],
+      previousCidrBlocks: ['192.168.0.0/24', '192.168.1.0/24'],
     });
 
     // Assert
@@ -334,6 +389,42 @@ describe('changes of a VPN connection', () => {
     expect(deleted.map(({ args }) => args[0].input.DestinationCidrBlock)).toEqual([
       '192.168.0.0/24',
     ]);
+  });
+
+  it('should answer 409 when a static route was added after the page opened', async () => {
+    // Act
+    const response = await call(`/${CONNECTION_ID}/static-routes`, 'PUT', {
+      cidrBlocks: ['192.168.2.0/24'],
+      previousCidrBlocks: [],
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
+    expect(ec2Mock.commandCalls(DeleteVpnConnectionRouteCommand)).toHaveLength(0);
+  });
+
+  it('should take a new static route back when a later change fails', async () => {
+    // Arrange
+    ec2Mock.on(CreateVpnConnectionRouteCommand).resolves({});
+    ec2Mock
+      .on(DeleteVpnConnectionRouteCommand, { DestinationCidrBlock: '192.168.0.0/24' })
+      .rejects(new Error('failed'));
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}/static-routes`, 'PUT', {
+      cidrBlocks: ['192.168.2.0/24'],
+      previousCidrBlocks: ['192.168.0.0/24'],
+    });
+
+    // Assert
+    expect(response.status).toBe(500);
+    expect(ec2Mock.commandCalls(DeleteVpnConnectionRouteCommand).at(-1)?.args[0].input).toEqual({
+      VpnConnectionId: CONNECTION_ID,
+      DestinationCidrBlock: '192.168.2.0/24',
+    });
   });
 
   it('should change the network CIDRs of the inside IP version', async () => {
@@ -410,6 +501,15 @@ describe('changes of a VPN connection', () => {
     // Assert
     const [change] = ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand);
     expect(change?.args[0].input.TunnelOptions?.LogOptions).toBeUndefined();
+  });
+
+  it('should not call EC2 for a tunnel without a changed option', async () => {
+    // Act
+    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', {});
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand)).toHaveLength(0);
   });
 
   it('should renew the certificate of one tunnel', async () => {

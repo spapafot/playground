@@ -1,4 +1,5 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -81,6 +82,9 @@ describe('EditRoutesPage', () => {
           { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
           { destination: '192.168.0.0/16', targetType: 'instance', targetId: 'i-0a' },
         ],
+        previousRoutes: [
+          { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
+        ],
       },
     ]);
   });
@@ -118,7 +122,51 @@ describe('EditRoutesPage', () => {
 
     // Assert
     await screen.findByText(`Updated routes for ${TABLE_ID} successfully.`);
-    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/routes`)).toEqual([{ routes: [] }]);
+    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/routes`)).toEqual([
+      {
+        routes: [],
+        previousRoutes: [
+          { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
+        ],
+      },
+    ]);
+  });
+});
+
+describe('EditRoutesPage when the routes change elsewhere', () => {
+  it('should send the routes that it showed first, also after a reload in the background', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const routes = [route(), IGW_ROUTE];
+    const fetchMock = mockApi({
+      [TABLE_API]: () => ({ body: { routeTable: routeTable({ routes: [...routes] }) } }),
+      [`${TABLE_API}/targets`]: { body: { targets: TARGETS } },
+      '/api/vpc/managed-prefix-lists': { body: { prefixLists: [] } },
+      [`PUT ${TABLE_API}/routes`]: { status: 204 },
+    });
+    renderApp(vpcPaths.editRoutes(TABLE_ID));
+    await screen.findByRole('combobox', { name: 'Route 2 destination' });
+
+    // Act
+    routes.push({ ...IGW_ROUTE, destination: '10.8.0.0/16' });
+    const loads = () => getRequestBodies(fetchMock, 'GET', TABLE_API).length;
+    const loadsBefore = loads();
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(loads()).toBeGreaterThan(loadsBefore));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`Updated routes for ${TABLE_ID} successfully.`);
+    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/routes`)).toEqual([
+      {
+        routes: [],
+        previousRoutes: [
+          { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
+        ],
+      },
+    ]);
   });
 });
 
@@ -149,6 +197,9 @@ describe('EditRoutesPage with other destinations and targets', () => {
         routes: [
           { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
           { destination: 'pl-0aaa', targetType: 'peering-connection', targetId: 'pcx-0a' },
+        ],
+        previousRoutes: [
+          { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: 'igw-0a' },
         ],
       },
     ]);
@@ -192,7 +243,7 @@ describe('EditEdgeAssociationsPage', () => {
       await screen.findByText(`You have successfully updated edge associations for ${TABLE_ID}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/edge-associations`)).toEqual([
-      { gatewayIds: ['vgw-0a'] },
+      { gatewayIds: ['vgw-0a'], previousGatewayIds: ['igw-0old'] },
     ]);
   });
 });
@@ -229,7 +280,28 @@ describe('EditRoutePropagationPage', () => {
       await screen.findByText(`You have successfully updated route propagation for ${TABLE_ID}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/route-propagation`)).toEqual([
-      { gatewayIds: ['vgw-0a'] },
+      { gatewayIds: ['vgw-0a'], previousGatewayIds: [] },
+    ]);
+  });
+
+  it('should keep the propagation of a gateway that left the VPC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [TABLE_API]: { body: { routeTable: routeTable({ propagatingGatewayIds: ['vgw-0old'] }) } },
+      [GATEWAYS_API]: { body: { virtualPrivateGateways: [GATEWAY] } },
+      [`PUT ${TABLE_API}/route-propagation`]: { status: 204 },
+    });
+    renderApp(vpcPaths.editRoutePropagation(TABLE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: /vgw-0a/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`You have successfully updated route propagation for ${TABLE_ID}.`);
+    expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/route-propagation`)).toEqual([
+      { gatewayIds: ['vgw-0old', 'vgw-0a'], previousGatewayIds: ['vgw-0old'] },
     ]);
   });
 
@@ -288,7 +360,7 @@ describe('EditSubnetAssociationsPage', () => {
       await screen.findByText(`You have successfully updated subnet associations for ${TABLE_ID}.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/subnet-associations`)).toEqual([
-      { subnetIds: ['subnet-0a', 'subnet-0b'] },
+      { subnetIds: ['subnet-0a', 'subnet-0b'], previousSubnetIds: ['subnet-0a'] },
     ]);
   });
 
@@ -313,7 +385,7 @@ describe('EditSubnetAssociationsPage', () => {
     expect(within(selected.closest('div') ?? document.body).queryByText('subnet-0a')).toBeNull();
     await screen.findByText(`You have successfully updated subnet associations for ${TABLE_ID}.`);
     expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API}/subnet-associations`)).toEqual([
-      { subnetIds: [] },
+      { subnetIds: [], previousSubnetIds: ['subnet-0a'] },
     ]);
   });
 });

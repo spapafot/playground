@@ -69,7 +69,10 @@ describeLive('VPN (live)', () => {
     ).body;
     const tablePath = `vpc/route-tables/${routeTables[0]?.routeTableId}`;
     const gatewayIds = [virtualPrivateGateway.virtualPrivateGatewayId];
-    const enabled = await live.send(`${tablePath}/route-propagation`, 'PUT', { gatewayIds });
+    const enabled = await live.send(`${tablePath}/route-propagation`, 'PUT', {
+      gatewayIds,
+      previousGatewayIds: [],
+    });
     expect(enabled.status).toBe(204);
     expect((await live.send(tablePath)).body).toMatchObject({
       routeTable: { propagatingGatewayIds: gatewayIds },
@@ -125,6 +128,7 @@ describeLive('VPN (live)', () => {
 
     const routes = await live.send(`${connectionPath}/static-routes`, 'PUT', {
       cidrBlocks: ['192.168.20.0/24'],
+      previousCidrBlocks: ['192.168.10.0/24'],
     });
     const options = await live.send(`${connectionPath}/options`, 'PUT', {
       localNetworkCidr: '192.168.0.0/16',

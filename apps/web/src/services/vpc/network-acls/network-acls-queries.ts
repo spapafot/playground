@@ -1,13 +1,14 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
 import { useVpcDeletion, useVpcMutation } from '../vpc-mutations';
 import { type VpcQueryArea, vpcQueryKeys } from '../vpc-query-keys';
 import {
-  type NetworkAclRule,
   type NetworkAclRuleDirection,
   networkAclsApi,
   type NetworkAclSummary,
+  type SaveNetworkAclRulesInput,
 } from './network-acls-api';
 
 /** Subnets show their ACL. */
@@ -37,15 +38,15 @@ export function useDeleteNetworkAcl() {
 }
 
 export function useSaveNetworkAclRules(networkAclId: string, direction: NetworkAclRuleDirection) {
-  return useVpcMutation<void, readonly NetworkAclRule[]>(
-    (rules) => networkAclsApi.saveRules(networkAclId, direction, rules),
+  return useVpcMutation<void, SaveNetworkAclRulesInput>(
+    (input) => networkAclsApi.saveRules(networkAclId, direction, input),
     CHANGED_AREAS,
   );
 }
 
 export function useSaveNetworkAclSubnets(networkAclId: string) {
-  return useVpcMutation<void, readonly string[]>(
-    (subnetIds) => networkAclsApi.saveSubnetAssociations(networkAclId, subnetIds),
+  return useVpcMutation<void, SaveSubnetAssociationsInput>(
+    (input) => networkAclsApi.saveSubnetAssociations(networkAclId, input),
     CHANGED_AREAS,
   );
 }

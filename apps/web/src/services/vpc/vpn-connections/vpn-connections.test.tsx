@@ -359,7 +359,7 @@ describe('changes of a VPN connection', () => {
       await screen.findByText(`The static routes of VPN connection ${CONNECTION_ID} were updated.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTION_API}/static-routes`)).toEqual([
-      { cidrBlocks: ['192.168.0.0/24'] },
+      { cidrBlocks: ['192.168.0.0/24'], previousCidrBlocks: ['192.168.0.0/24'] },
     ]);
   });
 
@@ -389,7 +389,7 @@ describe('changes of a VPN connection', () => {
     ]);
   });
 
-  it('should save the options of the selected tunnel only', async () => {
+  it('should save only the changed options of the selected tunnel', async () => {
     // Arrange
     const user = userEvent.setup();
     const tunnelApi = `${CONNECTION_API}/tunnels/${SECOND_TUNNEL_ADDRESS}`;
@@ -417,13 +417,9 @@ describe('changes of a VPN connection', () => {
         `Tunnel ${SECOND_TUNNEL_ADDRESS} of VPN connection ${CONNECTION_ID} was updated.`,
       ),
     ).toBeInTheDocument();
-    const [body] = getRequestBodies(fetchMock, 'PUT', tunnelApi);
-    expect(body).toMatchObject({
-      insideCidr: '169.254.11.0/30',
-      preSharedKey: PRE_SHARED_KEY,
-      phase2LifetimeSeconds: 1800,
-      startupAction: 'start',
-    });
+    expect(getRequestBodies(fetchMock, 'PUT', tunnelApi)).toEqual([
+      { phase2LifetimeSeconds: 1800, startupAction: 'start' },
+    ]);
   });
 
   it('should ask for a log group and save the activity log of a tunnel', async () => {
@@ -454,10 +450,7 @@ describe('changes of a VPN connection', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', tunnelApi)).toEqual([
-        expect.objectContaining({
-          activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' },
-          bgpLog: null,
-        }),
+        { activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'text' } },
       ]),
     );
   });

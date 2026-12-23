@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { SubnetAssociationsForm } from '../components/SubnetAssociationsForm';
+import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
 import { formatIdWithName } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
 import { useRouteTable, useSaveSubnetAssociations } from './route-tables-queries';
@@ -20,8 +21,8 @@ export function EditSubnetAssociationsPage() {
   const save = useSaveSubnetAssociations(routeTableId);
   const detailsPath = vpcPaths.routeTable(routeTableId, 'subnet-associations');
 
-  function saveSubnets(subnetIds: string[]): void {
-    save.mutate(subnetIds, {
+  function saveSubnets(input: SaveSubnetAssociationsInput): void {
+    save.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',

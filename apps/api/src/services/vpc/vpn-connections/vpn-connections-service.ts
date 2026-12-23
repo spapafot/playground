@@ -19,6 +19,8 @@ import {
   deleteCustomerGateway,
   listCustomerGateways,
 } from '../customer-gateways/customer-gateways-service.js';
+import { applyAllOrNothing } from '../all-or-nothing.js';
+import { assertUnchanged } from '../stale-edits.js';
 import { notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import {
@@ -271,7 +273,10 @@ async function startConnection(
   return connectionId;
 }
 
-/** A new customer gateway goes again when the connection fails, so nothing is left behind. */
+/**
+ * A new customer gateway goes again when the connection fails, so nothing is left behind.
+ * createCustomerGateway refuses the settings of an existing gateway, so only a new one can go.
+ */
 export async function createVpnConnection(
   client: EC2Client,
   input: CreateVpnConnectionInput,
@@ -279,18 +284,22 @@ export async function createVpnConnection(
   const { customerGateway, target } = input;
   if ('id' in customerGateway) {
     await assertNoConnectionBetween(client, target, customerGateway.id);
-    return getVpnConnection(client, await startConnection(client, input, customerGateway.id));
+    const connectionId = await startConnection(client, input, customerGateway.id);
+    return getVpnConnection(client, connectionId);
   }
   const { customerGatewayId } = await createCustomerGateway(client, {
     ...customerGateway,
     tags: [],
   });
+  let connectionId: string;
   try {
-    return await getVpnConnection(client, await startConnection(client, input, customerGatewayId));
+    connectionId = await startConnection(client, input, customerGatewayId);
   } catch (error) {
     await cleanUpQuietly(() => deleteCustomerGateway(client, customerGatewayId));
     throw error;
   }
+  // Outside the try: the connection runs now, so a failed read must not take its gateway away
+  return getVpnConnection(client, connectionId);
 }
 
 async function addStaticRoute(client: EC2Client, connectionId: string, cidr: string) {
@@ -302,25 +311,37 @@ async function addStaticRoute(client: EC2Client, connectionId: string, cidr: str
   );
 }
 
+async function removeStaticRoute(client: EC2Client, connectionId: string, cidr: string) {
+  await client.send(
+    new DeleteVpnConnectionRouteCommand({
+      VpnConnectionId: connectionId,
+      DestinationCidrBlock: cidr,
+    }),
+  );
+}
+
 /** Edit static routes: the listed prefixes stay or join, the others go. */
 export async function saveStaticRoutes(
   client: EC2Client,
   connectionId: string,
   cidrBlocks: readonly string[],
+  previousCidrBlocks: readonly string[],
 ): Promise<void> {
   const { staticRoutes } = await getVpnConnection(client, connectionId);
   const current = staticRoutes.map((route) => route.destinationCidrBlock);
-  for (const cidr of cidrBlocks.filter((block) => !current.includes(block))) {
-    await addStaticRoute(client, connectionId, cidr);
-  }
-  for (const cidr of current.filter((block) => !cidrBlocks.includes(block))) {
-    await client.send(
-      new DeleteVpnConnectionRouteCommand({
-        VpnConnectionId: connectionId,
-        DestinationCidrBlock: cidr,
-      }),
-    );
-  }
+  assertUnchanged(`The static routes of ${connectionId}`, current, previousCidrBlocks);
+  const joining = cidrBlocks.filter((block) => !current.includes(block));
+  const leaving = current.filter((block) => !cidrBlocks.includes(block));
+  await applyAllOrNothing([
+    ...joining.map((cidr) => async () => {
+      await addStaticRoute(client, connectionId, cidr);
+      return () => removeStaticRoute(client, connectionId, cidr);
+    }),
+    ...leaving.map((cidr) => async () => {
+      await removeStaticRoute(client, connectionId, cidr);
+      return () => addStaticRoute(client, connectionId, cidr);
+    }),
+  ]);
 }
 
 export async function updateNetworkCidrs(
@@ -354,6 +375,7 @@ async function describeConnectionOfTunnel(
   return connection;
 }
 
+/** EC2 keeps every option that `settings` leaves out. */
 export async function updateTunnel(
   client: EC2Client,
   connectionId: string,
@@ -361,6 +383,7 @@ export async function updateTunnel(
   settings: TunnelSettings,
 ): Promise<void> {
   const connection = await describeConnectionOfTunnel(client, connectionId, outsideIpAddress);
+  if (Object.values(settings).every((value) => value === undefined)) return;
   await client.send(
     new ModifyVpnTunnelOptionsCommand({
       VpnConnectionId: connectionId,

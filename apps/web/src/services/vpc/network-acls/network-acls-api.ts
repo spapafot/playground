@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type { Ec2Tag } from '../../ec2/shared/ec2-shared-types';
+import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
 
 export type NetworkAclRuleDirection = 'inbound' | 'outbound';
 
@@ -32,6 +33,12 @@ export interface CreateNetworkAclInput {
   vpcId: string;
   name?: string;
   tags: Ec2Tag[];
+}
+
+/** The API refuses the save when the rules are no longer the ones that the page showed. */
+export interface SaveNetworkAclRulesInput {
+  rules: NetworkAclRule[];
+  previousRules: NetworkAclRule[];
 }
 
 const NETWORK_ACLS_API_PATH = '/vpc/network-acls';
@@ -67,18 +74,15 @@ export const networkAclsApi = {
   saveRules: (
     networkAclId: string,
     direction: NetworkAclRuleDirection,
-    rules: readonly NetworkAclRule[],
+    input: SaveNetworkAclRulesInput,
   ): Promise<void> =>
-    request<void>(`${aclPath(networkAclId)}/rules/${direction}`, {
-      method: 'PUT',
-      body: { rules },
-    }),
+    request<void>(`${aclPath(networkAclId)}/rules/${direction}`, { method: 'PUT', body: input }),
 
-  saveSubnetAssociations: (networkAclId: string, subnetIds: readonly string[]): Promise<void> =>
-    request<void>(`${aclPath(networkAclId)}/subnet-associations`, {
-      method: 'PUT',
-      body: { subnetIds },
-    }),
+  saveSubnetAssociations: (
+    networkAclId: string,
+    input: SaveSubnetAssociationsInput,
+  ): Promise<void> =>
+    request<void>(`${aclPath(networkAclId)}/subnet-associations`, { method: 'PUT', body: input }),
 
   setSubnetNetworkAcl: (subnetId: string, networkAclId: string): Promise<void> =>
     request<void>(`/vpc/subnets/${encodeURIComponent(subnetId)}/network-acl`, {

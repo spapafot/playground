@@ -60,11 +60,9 @@ export function createVpnConnectionsRoutes(context: VpcContext) {
       validate('param', connectionParam),
       validate('json', staticRoutesSchema),
       async (request) => {
-        await saveStaticRoutes(
-          context.ec2(),
-          request.req.valid('param').connectionId,
-          request.req.valid('json').cidrBlocks,
-        );
+        const { connectionId } = request.req.valid('param');
+        const { cidrBlocks, previousCidrBlocks } = request.req.valid('json');
+        await saveStaticRoutes(context.ec2(), connectionId, cidrBlocks, previousCidrBlocks);
         return request.body(null, HTTP_NO_CONTENT);
       },
     )

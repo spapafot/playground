@@ -14,16 +14,17 @@ import { useSaveStaticRoutes, useVpnConnection } from './vpn-connections-queries
 
 function StaticRoutesForm({ connection }: { connection: VpnConnectionDetail }) {
   const { vpnConnectionId: connectionId, staticRoutes } = connection;
-  const [prefixes, setPrefixes] = useState(() =>
+  const [previousCidrBlocks] = useState(() =>
     staticRoutes.map((route) => route.destinationCidrBlock),
   );
+  const [prefixes, setPrefixes] = useState(previousCidrBlocks);
   return (
     <EditResourceForm
       flashId={`vpc-vpn-static-routes-${connectionId}`}
       update={useSaveStaticRoutes()}
       toInput={() => {
         const cidrBlocks = toStaticRoutes(prefixes);
-        return cidrBlocks && { connectionId, cidrBlocks };
+        return cidrBlocks && { connectionId, cidrBlocks, previousCidrBlocks };
       }}
       successText={`The static routes of VPN connection ${connectionId} were updated.`}
       failureHeader={`Failed to update the static routes of ${connectionId}`}

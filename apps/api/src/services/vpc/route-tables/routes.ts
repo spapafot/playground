@@ -106,6 +106,13 @@ const saveRoutesSchema = z.object({
         new Set(routes.map((route) => destinationKey(route.destination))).size === routes.length,
       { message: 'Each destination can have only one route' },
     ),
+  previousRoutes: z.array(
+    z.object({
+      destination: z.string(),
+      targetType: z.enum(EDITABLE_TARGET_TYPES),
+      targetId: z.string(),
+    }),
+  ),
 });
 
 const associationsSchema = z.object({
@@ -115,6 +122,7 @@ const associationsSchema = z.object({
     .refine((subnetIds) => new Set(subnetIds).size === subnetIds.length, {
       message: 'Each subnet can be listed once',
     }),
+  previousSubnetIds: z.array(z.string()),
 });
 
 const edgeAssociationsSchema = z.object({
@@ -124,6 +132,7 @@ const edgeAssociationsSchema = z.object({
     .refine((gatewayIds) => new Set(gatewayIds).size === gatewayIds.length, {
       message: 'Each gateway can be listed once',
     }),
+  previousGatewayIds: z.array(z.string()),
 });
 
 const propagationSchema = z.object({
@@ -133,10 +142,12 @@ const propagationSchema = z.object({
     .refine((gatewayIds) => new Set(gatewayIds).size === gatewayIds.length, {
       message: 'Each gateway can be listed once',
     }),
+  previousGatewayIds: z.array(z.string()),
 });
 
 /**
  * /api/vpc/route-tables: list, details, create, delete, routes, associations, propagation, main.
+ * The PUT routes take the whole wanted list and the one that the page showed when it opened.
  */
 export function createRouteTablesRoutes(context: VpcContext) {
   return new Hono()
@@ -164,11 +175,9 @@ export function createRouteTablesRoutes(context: VpcContext) {
       validate('param', routeTableParam),
       validate('json', saveRoutesSchema),
       async (request) => {
-        await saveRoutes(
-          context.ec2(),
-          request.req.valid('param').routeTableId,
-          request.req.valid('json').routes,
-        );
+        const { routeTableId } = request.req.valid('param');
+        const { routes, previousRoutes } = request.req.valid('json');
+        await saveRoutes(context.ec2(), routeTableId, routes, previousRoutes);
         return request.body(null, 204);
       },
     )
@@ -177,11 +186,9 @@ export function createRouteTablesRoutes(context: VpcContext) {
       validate('param', routeTableParam),
       validate('json', associationsSchema),
       async (request) => {
-        await saveSubnetAssociations(
-          context.ec2(),
-          request.req.valid('param').routeTableId,
-          request.req.valid('json').subnetIds,
-        );
+        const { routeTableId } = request.req.valid('param');
+        const { subnetIds, previousSubnetIds } = request.req.valid('json');
+        await saveSubnetAssociations(context.ec2(), routeTableId, subnetIds, previousSubnetIds);
         return request.body(null, 204);
       },
     )
@@ -191,11 +198,8 @@ export function createRouteTablesRoutes(context: VpcContext) {
       validate('json', edgeAssociationsSchema),
       async (request) => {
         const { routeTableId } = request.req.valid('param');
-        await saveEdgeAssociations(
-          context.ec2(),
-          routeTableId,
-          request.req.valid('json').gatewayIds,
-        );
+        const { gatewayIds, previousGatewayIds } = request.req.valid('json');
+        await saveEdgeAssociations(context.ec2(), routeTableId, gatewayIds, previousGatewayIds);
         return request.body(null, 204);
       },
     )
@@ -205,11 +209,8 @@ export function createRouteTablesRoutes(context: VpcContext) {
       validate('json', propagationSchema),
       async (request) => {
         const { routeTableId } = request.req.valid('param');
-        await saveRoutePropagation(
-          context.ec2(),
-          routeTableId,
-          request.req.valid('json').gatewayIds,
-        );
+        const { gatewayIds, previousGatewayIds } = request.req.valid('json');
+        await saveRoutePropagation(context.ec2(), routeTableId, gatewayIds, previousGatewayIds);
         return request.body(null, 204);
       },
     )

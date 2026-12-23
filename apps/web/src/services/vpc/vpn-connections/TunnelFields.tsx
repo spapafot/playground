@@ -22,15 +22,17 @@ import {
 import type { InsideIpVersion } from './vpn-connections-api';
 
 const VISIBLE_TOKENS = 4;
+const PRE_SHARED_KEY_CONSTRAINT =
+  '8 to 64 letters, digits, periods and underscores, not starting with 0.';
 const INSIDE_CIDR_TEXTS = {
   ipv4: {
     label: 'Inside IPv4 CIDR',
-    constraint: 'A /30 block of 169.254.0.0/16. Leave it empty to let AWS choose one.',
+    constraint: 'A /30 block of 169.254.0.0/16.',
     placeholder: '169.254.10.0/30',
   },
   ipv6: {
     label: 'Inside IPv6 CIDR',
-    constraint: 'A /126 block of fd00::/8. Leave it empty to let AWS choose one.',
+    constraint: 'A /126 block of fd00::/8.',
     placeholder: 'fd00:10::/126',
   },
 } as const;
@@ -96,6 +98,8 @@ interface TunnelFieldsProps {
   tunnelNumber: number;
   draft: TunnelDraft;
   insideIpVersion?: InsideIpVersion;
+  /** The tunnel exists, so EC2 keeps the value of a field that is empty. */
+  isSaved?: boolean;
   /** Empty before the first submit. */
   errors: TunnelErrors;
   onChange: (draft: TunnelDraft) => void;
@@ -106,16 +110,20 @@ export function TunnelFields({
   tunnelNumber,
   draft,
   insideIpVersion = 'ipv4',
+  isSaved = false,
   errors,
   onChange,
 }: TunnelFieldsProps) {
   const update = (changes: Partial<TunnelDraft>) => onChange({ ...draft, ...changes });
   const insideCidr = INSIDE_CIDR_TEXTS[insideIpVersion];
+  const emptyText = isSaved
+    ? 'Leave it empty to keep the current one.'
+    : 'Leave it empty to let AWS choose one.';
   return (
     <SpaceBetween size="l">
       <FormField
         label={`${insideCidr.label} for tunnel ${tunnelNumber}`}
-        constraintText={insideCidr.constraint}
+        constraintText={`${insideCidr.constraint} ${emptyText}`}
         errorText={errors.insideCidr}
       >
         <Input
@@ -126,7 +134,7 @@ export function TunnelFields({
       </FormField>
       <FormField
         label={`Pre-shared key for tunnel ${tunnelNumber}`}
-        constraintText="8 to 64 letters, digits, periods and underscores, not starting with 0. Leave it empty to let AWS create one."
+        constraintText={`${PRE_SHARED_KEY_CONSTRAINT} ${emptyText}`}
         errorText={errors.preSharedKey}
       >
         <Input
