@@ -37,6 +37,7 @@ function PoliciesTable({ policies }: { policies: ServiceScalingPolicy[] }) {
       items={policies}
       trackBy="policyName"
       resizableColumns
+      wrapLines
       header={<Header counter={`(${policies.length})`}>Scaling policies</Header>}
       columnDefinitions={[
         {

@@ -13,20 +13,27 @@ import {
   type RepositoryTabId,
 } from '../ecr-paths';
 import { useRepository } from '../ecr-queries';
+import { LifecyclePolicyTab } from '../lifecycle/LifecyclePolicyTab';
 import { ImagesTab } from './ImagesTab';
 import { PermissionsTab } from './PermissionsTab';
 import { RepositoryNotFound } from './RepositoryNotFound';
 import { RepositoryTagsTab } from './RepositoryTagsTab';
 import { SummaryTab } from './SummaryTab';
 
-const TAB_IDS: readonly RepositoryTabId[] = ['summary', 'images', 'permissions', 'tags'];
+const TAB_IDS: readonly RepositoryTabId[] = [
+  'summary',
+  'images',
+  'lifecycle',
+  'permissions',
+  'tags',
+];
 
 function readTab(searchParams: URLSearchParams): RepositoryTabId {
   const tab = searchParams.get(REPOSITORY_TAB_SEARCH_PARAM);
   return TAB_IDS.find((id) => id === tab) ?? DEFAULT_REPOSITORY_TAB;
 }
 
-/** The repository page: the console's tabs, without Lifecycle policy (out of scope). */
+/** The repository page, with the console's tabs. */
 export function RepositoryPage() {
   const { name = '' } = useParams();
   const [searchParams] = useSearchParams();
@@ -62,6 +69,11 @@ export function RepositoryPage() {
             content: <SummaryTab repository={repository} onRefresh={() => void refetch()} />,
           },
           { id: 'images', label: 'Images', content: <ImagesTab repository={repository} /> },
+          {
+            id: 'lifecycle',
+            label: 'Lifecycle policy',
+            content: <LifecyclePolicyTab repositoryName={repository.name} />,
+          },
           {
             id: 'permissions',
             label: 'Permissions',

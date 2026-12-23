@@ -18,6 +18,8 @@ import {
 import { ecrPaths } from '../ecr-paths';
 import { usePolicy, useRepositoryTags } from '../ecr-queries';
 import type { RepositorySummary } from '../ecr-types';
+import { formatRuleCount, lifecycleRulesOf } from '../lifecycle/lifecycle-model';
+import { useLifecyclePolicy } from '../lifecycle/lifecycle-queries';
 import { PullCountsContainer } from './PullCountsContainer';
 
 interface SummaryTabProps {
@@ -28,15 +30,26 @@ interface SummaryTabProps {
 function ConfigurationContainer({ repositoryName }: { repositoryName: string }) {
   const policy = usePolicy(repositoryName);
   const tags = useRepositoryTags(repositoryName);
+  const lifecyclePolicy = useLifecyclePolicy(repositoryName);
   const statements = policy.data === undefined ? null : countPolicyStatements(policy.data);
   const tagCount = tags.data === undefined ? null : Object.keys(tags.data).length;
 
   return (
     <Container header={<Header variant="h2">Configuration</Header>}>
-      {/* The console's Lifecycle policy row is left out: lifecycle policies are out of scope */}
       <KeyValuePairs
         columns={3}
         items={[
+          {
+            label: 'Lifecycle policy',
+            value:
+              lifecyclePolicy.data === undefined ? (
+                EMPTY_VALUE
+              ) : (
+                <RouterLink href={ecrPaths.repository(repositoryName, 'lifecycle')}>
+                  {formatRuleCount(lifecycleRulesOf(lifecyclePolicy.data).length)}
+                </RouterLink>
+              ),
+          },
           {
             label: 'Permissions',
             value:

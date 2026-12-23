@@ -4,6 +4,7 @@ import { validate } from '../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../shared/metrics-query.js';
 import { spoolToTemporaryFile } from '../shared/temporary-file.js';
 import type { EcrService } from './ecr-service.js';
+import { policyTextSchema } from './policy-text.js';
 
 const MIN_REPOSITORY_NAME_LENGTH = 2;
 const MAX_REPOSITORY_NAME_LENGTH = 256;
@@ -60,24 +61,9 @@ const importQuerySchema = z.object({
   tag: z.string().regex(IMAGE_TAG_PATTERN, 'Not a valid image tag').optional(),
 });
 
-const policySchema = z.object({
-  policy: z
-    .string()
-    .min(1)
-    .max(MAX_POLICY_LENGTH)
-    .refine(isJsonObject, { message: 'The policy must be a JSON object' }),
-});
+const policySchema = z.object({ policy: policyTextSchema(MAX_POLICY_LENGTH) });
 
 const tagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
-
-function isJsonObject(text: string): boolean {
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-  } catch {
-    return false;
-  }
-}
 
 function mediaTypeOf(contentType: string | undefined): string {
   return (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';

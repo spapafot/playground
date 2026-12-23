@@ -31,6 +31,7 @@ function pageRoutes(extra: Parameters<typeof mockApi>[0] = {}) {
     [repositoryApiUrl(NAME)]: { body: { repository } },
     [repositoryApiUrl(NAME, '/images')]: { body: { images: [tagged, untagged] } },
     [repositoryApiUrl(NAME, '/policy')]: { body: { policy: POLICY } },
+    [repositoryApiUrl(NAME, '/lifecycle-policy')]: { body: { policy: '{"rules":[{},{}]}' } },
     [repositoryApiUrl(NAME, '/tags')]: { body: { tags: { env: 'dev', team: 'web' } } },
     [pullCountsUrl(3, 60)]: {
       body: {
@@ -167,7 +168,10 @@ describe('RepositoryPage', () => {
         `${PAGE_PATH}?tab=tags`,
       );
       expect(screen.getByRole('region', { name: `${NAME} pull counts` })).toBeInTheDocument();
-      expect(screen.queryByText('Lifecycle policy')).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: '2 rules' })).toHaveAttribute(
+        'href',
+        `${PAGE_PATH}?tab=lifecycle`,
+      );
       expect(screen.queryByText('Scan frequency')).not.toBeInTheDocument();
     });
   });

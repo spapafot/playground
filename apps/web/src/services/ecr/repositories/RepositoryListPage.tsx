@@ -22,7 +22,7 @@ import { DeleteRepositoryModal } from './DeleteRepositoryModal';
 
 // The dialogs hold the repository's name: the refreshed list drops the row of a deleted one
 type OpenModal = { kind: 'push-commands' | 'delete'; repositoryName: string } | null;
-type ActionId = 'edit' | 'permissions' | 'tags';
+type ActionId = 'edit' | 'lifecycle' | 'permissions' | 'tags';
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<RepositorySummary>[] = [
   {
@@ -108,8 +108,7 @@ export function RepositoryListPage() {
   function runAction(actionId: ActionId): void {
     if (!selected) return;
     if (actionId === 'edit') navigate(ecrPaths.editRepository(selected.name));
-    if (actionId === 'permissions') navigate(ecrPaths.repository(selected.name, 'permissions'));
-    if (actionId === 'tags') navigate(ecrPaths.repository(selected.name, 'tags'));
+    else navigate(ecrPaths.repository(selected.name, actionId));
   }
 
   return (
@@ -161,6 +160,7 @@ export function RepositoryListPage() {
                   disabled={!selected}
                   items={[
                     { id: 'edit', text: 'Edit' },
+                    { id: 'lifecycle', text: 'Lifecycle policy' },
                     { id: 'permissions', text: 'Permissions' },
                     { id: 'tags', text: 'Repository tags' },
                   ]}

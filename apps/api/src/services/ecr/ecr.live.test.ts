@@ -1,9 +1,11 @@
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import { describeLive, emulatorHost, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { ImageDetail, ImageSummary, RepositorySummary } from './ecr-service.js';
+import type { LifecyclePreview } from './lifecycle/lifecycle-service.js';
 import { ociImageArchive } from './test-archives.js';
 
 const NAME_PREFIX = 'lc-ecr';
+const PREVIEW_WAIT = { timeout: 15_000, interval: 250 };
 
 const app = liveApp();
 const createdRepositories: string[] = [];
@@ -44,6 +46,47 @@ afterAll(async () => {
 });
 
 describeLive('ECR against the emulator', () => {
+  it('should store a lifecycle policy and preview the images it would expire', async () => {
+    // Arrange
+    const name = uniqueName(NAME_PREFIX);
+    await createRepository({ name, tagMutability: 'MUTABLE' });
+    for (const tag of ['v1', 'v2']) {
+      const imported = await importArchive(name, ociImageArchive({ layers: [tag] }).archive, tag);
+      expect(imported.status).toBe(201);
+    }
+    const policyPath = repositoryPath(name, '/lifecycle-policy');
+    const policy = JSON.stringify({
+      rules: [
+        {
+          rulePriority: 1,
+          selection: { tagStatus: 'any', countType: 'imageCountMoreThan', countNumber: 1 },
+          action: { type: 'expire' },
+        },
+      ],
+    });
+
+    // Act
+    const put = await sendJson(policyPath, 'PUT', { policy });
+    const read = (await (await app.request(policyPath)).json()) as { policy: string };
+    const started = await app.request(`${policyPath}/preview`, { method: 'POST' });
+
+    // Assert
+    expect(put.status).toBe(204);
+    expect(JSON.parse(read.policy)).toEqual(JSON.parse(policy));
+    expect(started.status).toBe(204);
+    await vi.waitFor(async () => {
+      const { preview } = (await (await app.request(`${policyPath}/preview`)).json()) as {
+        preview: LifecyclePreview;
+      };
+      expect(preview.status).toBe('COMPLETE');
+      expect(preview.images).toHaveLength(1);
+      expect(preview.images[0]).toMatchObject({ tags: ['v1'], rulePriority: 1 });
+    }, PREVIEW_WAIT);
+
+    expect((await app.request(policyPath, { method: 'DELETE' })).status).toBe(204);
+    expect(await (await app.request(policyPath)).json()).toEqual({ policy: null });
+  });
+
   it('should create, read, list, change and delete a namespaced repository', async () => {
     // Arrange
     const name = `${uniqueName(NAME_PREFIX)}/app`;

@@ -3,7 +3,7 @@ export const ECR_BASE_PATH = '/ecr';
 const REPOSITORIES_PATH = `${ECR_BASE_PATH}/private-registry/repositories`;
 export const REPOSITORY_TAB_SEARCH_PARAM = 'tab';
 
-export type RepositoryTabId = 'summary' | 'images' | 'permissions' | 'tags';
+export type RepositoryTabId = 'summary' | 'images' | 'lifecycle' | 'permissions' | 'tags';
 export const DEFAULT_REPOSITORY_TAB: RepositoryTabId = 'images';
 
 // Repository names can hold "/" (namespaces), so each name is one URL-encoded path segment

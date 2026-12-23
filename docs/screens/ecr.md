@@ -1,6 +1,6 @@
 # Amazon ECR screen specs
 
-Amazon Elastic Container Registry, private repositories (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Public registry, scanning, lifecycle policies, replication, pull through cache and the other "Features & Settings" pages are out of scope. `docs/service-coverage/ecr.md` records what is built.
+Amazon Elastic Container Registry, private repositories (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Public registry, scanning, replication, pull through cache and the other "Features & Settings" pages are out of scope. `docs/service-coverage/ecr.md` records what is built.
 
 ## Captures
 
@@ -20,7 +20,7 @@ Built without a capture (from console conventions):
 - The push commands modal (the console's "Push commands for `<repository>`"); Playground's version also differs on purpose, see "View push commands" below.
 - The Delete repository and Delete images dialogs.
 - The items of the list's "Actions" dropdown.
-- The Permissions and Repository tags tabs, the Edit repository page and the image details page.
+- The Lifecycle policy, Permissions and Repository tags tabs, the Edit repository page and the image details page.
 - Every empty state, and the list and Images tab with no rows.
 
 ## Shared chrome
@@ -39,13 +39,13 @@ Built without a capture (from console conventions):
 
 Repository names can hold `/` (namespaces), so each name is one URL-encoded path segment, as CloudWatch log group names are.
 
-| Route                                                     | Page                                                                       |
-| --------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `/ecr/private-registry/repositories`                      | Private repositories list                                                  |
-| `/ecr/private-registry/repositories/create`               | Create private repository (registered before `:name`)                      |
-| `/ecr/private-registry/repositories/:name`                | Repository page; `?tab=images` (default), `summary`, `permissions`, `tags` |
-| `/ecr/private-registry/repositories/:name/edit`           | Edit repository (built without a capture)                                  |
-| `/ecr/private-registry/repositories/:name/images/:digest` | Image details (built without a capture)                                    |
+| Route                                                     | Page                                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `/ecr/private-registry/repositories`                      | Private repositories list                                                               |
+| `/ecr/private-registry/repositories/create`               | Create private repository (registered before `:name`)                                   |
+| `/ecr/private-registry/repositories/:name`                | Repository page; `?tab=images` (default), `summary`, `lifecycle`, `permissions`, `tags` |
+| `/ecr/private-registry/repositories/:name/edit`           | Edit repository (built without a capture)                                               |
+| `/ecr/private-registry/repositories/:name/images/:digest` | Image details (built without a capture)                                                 |
 
 The console opens a repository on its Images tab: the Images capture was taken first, right after the list, and both tabs share one URL. Playground keeps the tab in `?tab=` so a tab can be linked.
 
@@ -54,7 +54,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
 - **Header:** "Private repositories" with the counter "(6)". No "Info" link.
 - **Actions, in order:** refresh icon button (aria label "refresh repositories"), "View push commands", "Delete", "Actions" (dropdown), "Create repository" (primary).
   - Selection is single (radio buttons). "View push commands", "Delete" and "Actions" need a selected repository.
-  - "Actions" items were not in the DOM. Playground lists what it builds (convention): "Edit", "Permissions", "Repository tags".
+  - "Actions" items were not in the DOM. Playground lists what it builds (convention): "Edit", "Lifecycle policy", "Permissions", "Repository tags".
 - **Filter:** text filter, placeholder "Find repositories".
 - **No pagination and no preferences** in the capture; Playground leaves them out too.
 - **Layout:** the URI wraps onto a second line; the date stays on one line (Playground gives the column a fixed width).
@@ -70,7 +70,7 @@ The console opens a repository on its Images tab: the Images capture was taken f
 ## Repository page
 
 - **Title:** `<repository>`, no header actions.
-- **Tabs (captured):** "Summary", "Images", "Lifecycle policy", "Permissions", "Repository tags". Playground shows Summary, Images, Permissions and Repository tags; Lifecycle policy is out of scope.
+- **Tabs (captured):** "Summary", "Images", "Lifecycle policy", "Permissions", "Repository tags".
 - **Not found (convention):** "Repository not found", "The repository `<repository>` does not exist in this Region.", "Go to Repositories".
 
 ### Images tab
@@ -92,8 +92,16 @@ The console opens a repository on its Images tab: the Images capture was taken f
 - **"Repository details"** container with a refresh icon button ("refresh repository") and "Edit".
   - "Repository name", "Created at", "Repository ARN" (`arn:aws:ecr:<region>:<account>:repository/<repository>`), "Repository URI", "Tag mutability" ("Mutable"), "Tag mutability exclusions" ("-"), "Encryption type" ("AES-256"), "Scan frequency" ("Scan on push").
   - Three columns: name, created at, ARN; URI, tag mutability, exclusions; encryption type, scan frequency. Playground leaves out "Scan frequency" (scanning is out of scope). Exclusions are listed comma separated.
-- **"Configuration"** container: "Lifecycle policy" ("2 rules"), "Permissions" ("1 statement"), "AWS tags" ("2 repository tags"). Playground shows Permissions and AWS tags as links to their tabs; "No statements" and "No repository tags" when empty (convention). No Lifecycle policy row.
+- **"Configuration"** container: "Lifecycle policy" ("2 rules"), "Permissions" ("1 statement"), "AWS tags" ("2 repository tags"). Each is a link to its tab; "No rules", "No statements" and "No repository tags" when empty (convention).
 - **"Pull counts"** container with "Info", the console's time range control "1h 3h 12h 1d 3d 1w Custom" and "UTC timezone", and one widget "`<repository>` pull counts" with the series "Repository pull count". The empty widget reads "No data available." / "Try adjusting the dashboard time range." Playground uses `MetricChart` and `MetricTimeRangeControl` (no "Custom", no "Investigate with AI", no "Explore related"), reading `AWS/ECR` `RepositoryPullCount` (Sum).
+
+### Lifecycle policy tab (built without a capture)
+
+- Info alert: "The emulator stores lifecycle policies but does not run them, so no image expires. Use Preview to see which images a policy selects."
+- Table "Lifecycle policy rules (<n>)" with refresh, "Delete", "Edit", "Edit JSON", "Preview" and "Create rule" (primary). Selection is single. Columns: "Priority", "Rule description", "Image status" ("Any", "Untagged", "Tagged (prefix matching): dev, test", "Tagged (wildcard matching): dev-*"), "Match criteria" ("14 days since pushed", "More than 5"), "Rule action" ("Expire"). Empty state: "No lifecycle policy", "This repository has no lifecycle policy.", "Create rule".
+- "Create lifecycle rule" / "Edit lifecycle rule" dialog: "Rule priority" (a whole number of 1 or more, used once; a new rule gets the next number), "Rule description - optional", "Image status", "Tag prefixes" or "Tag patterns" (comma separated, up to 4 wildcards each) for the tagged choices, "Match criteria" ("Since image pushed", "Image count more than") and "Days" or "Image count" (1 or more). A rule for images of any status must have the highest number.
+- "Edit JSON" edits the whole policy. Deleting the last rule deletes the policy.
+- "Preview" runs the saved policy and shows "Images matching lifecycle rules (<n>)" under the rules: "Image tags" (link), "Image digest", "Created at", "Action", "Rule priority". It goes away when the policy changes.
 
 ### Permissions tab (built without a capture)
 
@@ -169,7 +177,7 @@ Probe resources were named `lc-ecr-probe-*` and deleted; the probe logged docker
   - `PutImage` with a missing layer is `LayersNotFoundException`. `BatchDeleteImage` deletes by tag or digest and reports missing ones as `failures` (`ImageNotFound`). A missing image in DescribeImages is `ImageNotFoundException`.
 - **Policies and tags:** `SetRepositoryPolicy` stores the policy re-formatted (pretty-printed with spaces around colons, and a one-item list such as `"Action": ["ecr:BatchGetImage"]` written as a plain string), refuses invalid JSON (`InvalidParameterException`), and `GetRepositoryPolicy` on none is `RepositoryPolicyNotFoundException`. Tags round-trip through `ListTagsForResource`, `TagResource` and `UntagResource`.
 - **Recorded only (out of scope):**
-  - Lifecycle policies store and preview (`StartLifecyclePolicyPreview` then `GetLifecyclePolicyPreview` COMPLETE); no image expired within the probe.
+  - Lifecycle policies store and preview (`StartLifecyclePolicyPreview`, then `GetLifecyclePolicyPreview` until COMPLETE), but are never run. The text needs at least 100 characters, so the API pads a shorter one with spaces. Only `imageCountMoreThan` and `sinceImagePushed` pass the validation: `sinceImagePulled` and the archive transition are refused.
   - `StartImageScan` runs: a `FROM scratch` image ends `FAILED` "UnsupportedImageError"; images with an OS were not tried.
   - `PutReplicationConfiguration`, `DescribeRegistry`, `GetRegistryScanningConfiguration` (BASIC), `DescribePullThroughCacheRules` and `ecr-public describe-repositories` answer.
 - **AWS CLI:** the emulator refuses any other credentials ("Sign the request with the emulator credentials") and the CLI needs its CA (`--ca-bundle`): without it, "certificate verify failed: self-signed certificate". The emulator's `config` file names the CA by its path inside the container, so the command passes `--ca-bundle` with the host path.
