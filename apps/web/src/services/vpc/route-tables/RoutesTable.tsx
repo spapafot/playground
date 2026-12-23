@@ -79,17 +79,20 @@ export function RoutesTable({ routeTable }: { routeTable: RouteTableSummary }) {
           // As captured: the IP version select sits next to "Edit routes", the filter below
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Select
-                ariaLabel="IP version"
-                inlineLabelText="IP version"
-                options={IP_VERSION_OPTIONS}
-                selectedOption={
-                  IP_VERSION_OPTIONS.find((option) => option.value === ipVersion) ?? null
-                }
-                onChange={({ detail }) =>
-                  setIpVersion((detail.selectedOption.value as IpVersion) ?? 'both')
-                }
-              />
+              {/* Keeps the label inside the select on one line */}
+              <div style={{ minWidth: 160 }}>
+                <Select
+                  ariaLabel="IP version"
+                  inlineLabelText="IP version"
+                  options={IP_VERSION_OPTIONS}
+                  selectedOption={
+                    IP_VERSION_OPTIONS.find((option) => option.value === ipVersion) ?? null
+                  }
+                  onChange={({ detail }) =>
+                    setIpVersion((detail.selectedOption.value as IpVersion) ?? 'both')
+                  }
+                />
+              </div>
               <Button onClick={() => navigate(vpcPaths.editRoutes(routeTable.routeTableId))}>
                 Edit routes
               </Button>
