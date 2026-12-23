@@ -4,7 +4,6 @@ import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
@@ -17,6 +16,7 @@ import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect
 import { VpcSelect } from '../components/VpcSelect';
 import { ec2Paths } from '../ec2-paths';
 import { useSecurityGroupOptions } from '../shared/network-queries';
+import { ElbNameField } from './ElbNameField';
 import type { LoadBalancerScheme } from './load-balancer-types';
 import { ZoneSubnetsField, type ZoneSubnets } from './ZoneSubnetsField';
 
@@ -65,25 +65,24 @@ export function LoadBalancerNameField({
   value,
   onChange,
   errorText,
+  takenError,
 }: {
   value: string;
   onChange: (value: string) => void;
   errorText?: string;
+  takenError?: string;
 }) {
   return (
-    <FormField
+    <ElbNameField
       label="Load balancer name"
       controlId="load-balancer-name"
       description="Name must be unique within your AWS account and can't be changed after the load balancer is created."
       constraintText={nameConstraint(value)}
+      value={value}
+      onChange={onChange}
       errorText={errorText}
-    >
-      <Input
-        controlId="load-balancer-name"
-        value={value}
-        onChange={({ detail }) => onChange(detail.value)}
-      />
-    </FormField>
+      takenError={takenError}
+    />
   );
 }
 

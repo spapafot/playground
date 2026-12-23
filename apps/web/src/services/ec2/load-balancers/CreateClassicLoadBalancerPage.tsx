@@ -32,6 +32,7 @@ import {
   type ClassicListenerErrors,
 } from './classic-listener-draft';
 import { ClassicListenerFields } from './ClassicListenerFields';
+import { isNameTaken, takenNameError } from './ElbNameField';
 import { fromTagDrafts } from './ElbTags';
 import { InstancePickerModal, InstanceTable } from './InstancePicker';
 import { hasMessages } from './listener-draft';
@@ -168,7 +169,9 @@ export function CreateClassicLoadBalancerPage() {
           notify({ type: 'success', content: `Successfully created load balancer: ${name}` });
           navigate(ec2Paths.loadBalancer(name, { classic: true }));
         },
-        onError: (error) => reportError(error, 'Failed to create load balancer'),
+        onError: (error) => {
+          if (!isNameTaken(error)) reportError(error, 'Failed to create load balancer');
+        },
       },
     );
   }
@@ -209,6 +212,7 @@ export function CreateClassicLoadBalancerPage() {
                   value={name}
                   onChange={setName}
                   errorText={hasSubmitted ? nameError : undefined}
+                  takenError={takenNameError(create, name)}
                 />
                 <SchemeField value={scheme} onChange={setScheme} />
               </SpaceBetween>

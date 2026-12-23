@@ -171,6 +171,48 @@ describe('Create Application Load Balancer', () => {
   });
 });
 
+describe('Create a load balancer with a taken name', () => {
+  const MESSAGE = "A load balancer named 'web' already exists. Enter another name.";
+  const taken = {
+    status: 409,
+    body: { error: { code: 'DuplicateLoadBalancerName', message: MESSAGE } },
+  };
+
+  it.each([
+    ['Network', ec2Paths.createNetworkLoadBalancer, loadBalancingUrls.loadBalancers],
+    ['Classic', ec2Paths.createClassicLoadBalancer, loadBalancingUrls.classicCreate],
+  ])('should say it at the name field of the %s form', async (_type, path, url) => {
+    // Arrange
+    const user = userEvent.setup();
+    mockFormApi({ [`POST ${url}`]: taken });
+    renderApp(path);
+    const nameField = await screen.findByLabelText('Load balancer name');
+    await user.type(nameField, 'web');
+    await screen.findByRole('checkbox', { name: /us-east-1a/ });
+    await checkZones(user, 'us-east-1a');
+    await screen.findByRole('button', { name: /Remove default/ });
+    if (url === loadBalancingUrls.loadBalancers) {
+      await user.click(screen.getByLabelText('Protocol'));
+      await user.click(await screen.findByRole('option', { name: 'UDP' }));
+      await chooseTargetGroup(user, 'udp-tg');
+    }
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    await waitFor(() => expect(nameField).toHaveAccessibleDescription(new RegExp(MESSAGE)));
+    expect(nameField).toHaveFocus();
+    expect(screen.queryByText('Failed to create load balancer')).not.toBeInTheDocument();
+
+    // Act
+    await user.type(nameField, '2');
+
+    // Assert
+    expect(nameField).not.toHaveAccessibleDescription(new RegExp(MESSAGE));
+  });
+});
+
 describe('Create a dualstack or protected Application Load Balancer', () => {
   const subnetsUrl = `/api/ec2/network/subnets?vpcId=${VPC_ID}`;
 

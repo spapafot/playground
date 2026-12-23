@@ -27,6 +27,7 @@ import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, toIsoTime, toTags } from '../ec2-mappers.js';
 import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import type { LoadBalancerSummary, LoadBalancerZone } from './load-balancers-service.js';
+import { assertNameIsFree, LOAD_BALANCER_NAME } from './load-balancing-helpers.js';
 
 /** Classic's API only has CreateLoadBalancer's Scheme "internal"; leaving it out is internet-facing. */
 const INTERNAL_SCHEME = 'internal';
@@ -302,7 +303,6 @@ export function createClassicLoadBalancersService(
     );
   }
 
-  /** CreateLoadBalancer, then the health check, attributes and instances the form sets. */
   /** Imports the certificates of the listeners one inside the other, so a failure drops all. */
   async function withListeners<Result>(
     inputs: readonly ClassicListenerInput[],
@@ -316,9 +316,11 @@ export function createClassicLoadBalancersService(
     );
   }
 
+  /** CreateLoadBalancer, then the health check, attributes and instances the form sets. */
   async function createLoadBalancer(
     input: CreateClassicLoadBalancerInput,
   ): Promise<ClassicLoadBalancerDetail> {
+    await assertNameIsFree(LOAD_BALANCER_NAME, input.name, describe);
     return withListeners(input.listeners, async (listeners) => {
       await getClient().send(
         new CreateLoadBalancerCommand({

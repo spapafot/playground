@@ -16,6 +16,7 @@ import { validateTags, type TagDraft } from '../../../utils/tags';
 import { ec2Paths } from '../ec2-paths';
 import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
 import { useTargetGroups } from '../target-groups/target-groups-queries';
+import { isNameTaken, takenNameError } from './ElbNameField';
 import { fromTagDrafts } from './ElbTags';
 import {
   emptyListenerDraft,
@@ -319,7 +320,9 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
           notify({ type: 'success', content: `Successfully created load balancer: ${name}` });
           navigate(ec2Paths.loadBalancer(name));
         },
-        onError: (error) => reportError(error, 'Failed to create load balancer'),
+        onError: (error) => {
+          if (!isNameTaken(error)) reportError(error, 'Failed to create load balancer');
+        },
       },
     );
   }
@@ -370,6 +373,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                 value={name}
                 onChange={setName}
                 errorText={hasSubmitted ? nameError : undefined}
+                takenError={takenNameError(create, name)}
               />
               {config.hasScheme && (
                 <SchemeField

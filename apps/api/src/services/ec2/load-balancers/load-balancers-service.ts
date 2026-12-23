@@ -20,8 +20,10 @@ import { createClassicLoadBalancersService } from './classic-load-balancers-serv
 import { createListenersService, type ListenerInput } from './listeners-service.js';
 import { getLoadBalancerMetrics } from './load-balancer-metrics.js';
 import {
+  assertNameIsFree,
   getElbv2Tags,
   type KeyValueAttribute,
+  LOAD_BALANCER_NAME,
   LoadBalancingRequestError,
   setElbv2Tags,
   toElbv2Tags,
@@ -179,7 +181,17 @@ export function createLoadBalancersService(clients: Ec2Context) {
     return toLoadBalancerSummary(await findLoadBalancer(name));
   }
 
+  /** Undoes a create, so the form can be sent again under the same name. */
+  async function removeNewLoadBalancer(arn: string, hasWebAcl: boolean): Promise<void> {
+    // The emulator keeps the association of a deleted load balancer, see deleteWithoutWebAcl
+    if (hasWebAcl) await associateWebAcl(clients.wafv2(), arn, null).catch(() => undefined);
+    await getClient()
+      .send(new DeleteLoadBalancerCommand({ LoadBalancerArn: arn }))
+      .catch(() => undefined);
+  }
+
   async function createLoadBalancer(input: CreateLoadBalancerInput): Promise<LoadBalancerSummary> {
+    await assertNameIsFree(LOAD_BALANCER_NAME, input.name, findLoadBalancer);
     const response = await getClient().send(
       new CreateLoadBalancerCommand({
         Name: input.name,
@@ -202,10 +214,7 @@ export function createLoadBalancersService(clients: Ec2Context) {
       }
       if (input.webAclArn) await associateWebAcl(clients.wafv2(), arn, input.webAclArn);
     } catch (error) {
-      // The form can be sent again under the same name; the first error is the one to show
-      await getClient()
-        .send(new DeleteLoadBalancerCommand({ LoadBalancerArn: arn }))
-        .catch(() => undefined);
+      await removeNewLoadBalancer(arn, Boolean(input.webAclArn));
       throw error;
     }
     return toLoadBalancerSummary(loadBalancer ?? {});

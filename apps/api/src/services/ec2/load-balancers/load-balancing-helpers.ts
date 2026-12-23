@@ -5,9 +5,11 @@ import {
   RemoveTagsCommand,
   type Tag,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { toApiError } from '../../../emulator/errors.js';
 import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 
 const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
 
 /**
  * An error shaped like an SDK service error, so toApiError maps it by name: a name ending in
@@ -21,6 +23,34 @@ export class LoadBalancingRequestError extends Error {
     this.name = name;
   }
 }
+
+/**
+ * Answers 409 when a resource has the name already. The create operations return an existing load
+ * balancer or target group when its settings match, so the caller could change it, or delete it
+ * in a clean-up, as if it were new.
+ */
+export async function assertNameIsFree(
+  resource: { label: string; errorName: string },
+  name: string,
+  find: (name: string) => Promise<unknown>,
+): Promise<void> {
+  try {
+    await find(name);
+  } catch (error) {
+    if (toApiError(error).status === HTTP_NOT_FOUND) return;
+    throw error;
+  }
+  throw new LoadBalancingRequestError(
+    resource.errorName,
+    `A ${resource.label} named '${name}' already exists. Enter another name.`,
+  );
+}
+
+/** Application, Network and Gateway Load Balancers share their names; Classic ones have their own. */
+export const LOAD_BALANCER_NAME = {
+  label: 'load balancer',
+  errorName: 'DuplicateLoadBalancerName',
+} as const;
 
 /** The last "/" segment of an ARN: the ID of a listener or rule. */
 export function arnId(arn: string): string {

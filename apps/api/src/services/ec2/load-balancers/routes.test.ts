@@ -18,6 +18,7 @@ import {
   CreateLoadBalancerCommand,
   CreateRuleCommand,
   DeleteListenerCommand,
+  DeleteLoadBalancerCommand,
   DescribeListenersCommand,
   DescribeLoadBalancersCommand,
   DescribeRulesCommand,
@@ -92,6 +93,10 @@ beforeEach(() => {
   elbv2Mock.reset();
   classicMock.reset();
   ec2Mock.reset();
+  // Every create looks its name up first
+  elbv2Mock
+    .on(DescribeLoadBalancersCommand)
+    .rejects(elbv2Error('LoadBalancerNotFoundException', 'Load balancers not found'));
 });
 
 describe('load balancer routes', () => {
@@ -248,6 +253,52 @@ describe('load balancer routes', () => {
       // Assert
       expect(response.status).toBe(409);
     });
+
+    // The emulator answers CreateLoadBalancer with the existing load balancer when the settings
+    // match, so the listener would go to that one and a clean-up would delete it
+    it.each([
+      ['application', 'accepted'],
+      ['application', 'refused'],
+      ['network', 'accepted'],
+      ['network', 'refused'],
+      ['gateway', 'refused'],
+    ])(
+      'should leave an existing %s load balancer alone when its new listener would be %s',
+      async (type, listenerResult) => {
+        // Arrange
+        elbv2Mock.on(DescribeLoadBalancersCommand).resolves({ LoadBalancers: [application()] });
+        elbv2Mock.on(CreateLoadBalancerCommand).resolves({ LoadBalancers: [application()] });
+        const listener = elbv2Mock.on(CreateListenerCommand);
+        if (listenerResult === 'accepted') listener.resolves({ Listeners: [{}] });
+        else listener.rejects(elbv2Error('DuplicateListenerException', 'The port is taken'));
+
+        // Act
+        const response = await callRoutes(routes, '/', 'POST', {
+          name: 'web',
+          type,
+          subnetIds: [SUBNET_A, SUBNET_B],
+          listeners: [
+            type === 'gateway'
+              ? { action: FORWARD }
+              : { protocol: type === 'network' ? 'TCP' : 'HTTP', port: 80, action: FORWARD },
+          ],
+        });
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 409,
+          body: {
+            error: {
+              code: 'DuplicateLoadBalancerName',
+              message: "A load balancer named 'web' already exists. Enter another name.",
+            },
+          },
+        });
+        expect(elbv2Mock.commandCalls(CreateLoadBalancerCommand)).toHaveLength(0);
+        expect(elbv2Mock.commandCalls(CreateListenerCommand)).toHaveLength(0);
+        expect(elbv2Mock.commandCalls(DeleteLoadBalancerCommand)).toHaveLength(0);
+      },
+    );
   });
 
   describe('Application, Network and Gateway load balancer routes', () => {
@@ -484,9 +535,10 @@ describe('load balancer routes', () => {
       classicMock.on(ConfigureHealthCheckCommand).resolves({});
       classicMock.on(ModifyClassicAttributesCommand).resolves({});
       classicMock.on(RegisterInstancesWithLoadBalancerCommand).resolves({});
-      classicMock.on(DescribeClassicCommand).resolves({
-        LoadBalancerDescriptions: [{ LoadBalancerName: 'old', Scheme: 'internal' }],
-      });
+      classicMock
+        .on(DescribeClassicCommand)
+        .rejectsOnce(classicError('AccessPointNotFoundException', 'There is no such load balancer'))
+        .resolves({ LoadBalancerDescriptions: [{ LoadBalancerName: 'old', Scheme: 'internal' }] });
 
       // Act
       const response = await callRoutes(routes, '/classic', 'POST', classicBody);
@@ -524,6 +576,28 @@ describe('load balancer routes', () => {
       expect(
         classicMock.commandCalls(RegisterInstancesWithLoadBalancerCommand)[0]?.args[0].input,
       ).toEqual({ LoadBalancerName: 'old', Instances: [{ InstanceId: 'i-00000000000000023' }] });
+    });
+
+    it('should leave an existing Classic Load Balancer alone when its name is typed again', async () => {
+      // Arrange
+      classicMock.on(DescribeClassicCommand).resolves({
+        LoadBalancerDescriptions: [{ LoadBalancerName: 'old', Scheme: 'internal' }],
+      });
+      classicMock.on(CreateClassicCommand).resolves({ DNSName: '127.0.0.1:35649' });
+      classicMock
+        .on(ConfigureHealthCheckCommand)
+        .rejects(classicError('ValidationError', 'HealthCheck is not valid'));
+
+      // Act
+      const response = await callRoutes(routes, '/classic', 'POST', classicBody);
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'DuplicateLoadBalancerName' } },
+      });
+      expect(classicMock.commandCalls(CreateClassicCommand)).toHaveLength(0);
+      expect(classicMock.commandCalls(DeleteClassicCommand)).toHaveLength(0);
     });
 
     it('should refuse a health check timeout that is not less than the interval', async () => {

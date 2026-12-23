@@ -201,9 +201,13 @@ describe('load balancer settings routes', () => {
     it('should delete the new load balancer again when its web ACL is refused', async () => {
       // Arrange
       elbv2Mock
+        .on(DescribeLoadBalancersCommand)
+        .rejects(refusal('LoadBalancerNotFoundException', 'Not found'));
+      elbv2Mock
         .on(CreateLoadBalancerCommand)
         .resolves({ LoadBalancers: [{ LoadBalancerArn: ALB_ARN, Type: 'application' }] });
       elbv2Mock.on(DeleteLoadBalancerCommand).resolves({});
+      wafMock.on(DisassociateWebACLCommand).resolves({});
       wafMock.on(AssociateWebACLCommand).rejects(
         new WAFV2ServiceException({
           name: 'WAFNonexistentItemException',
@@ -223,9 +227,12 @@ describe('load balancer settings routes', () => {
 
       // Assert
       expect(response.status).toBe(404);
-      expect(elbv2Mock.commandCalls(DeleteLoadBalancerCommand)[0]?.args[0].input).toEqual({
-        LoadBalancerArn: ALB_ARN,
-      });
+      // An association that outlives its load balancer can never be removed
+      const [disassociation] = wafMock.commandCalls(DisassociateWebACLCommand);
+      const [deletion] = elbv2Mock.commandCalls(DeleteLoadBalancerCommand);
+      expect(disassociation?.args[0].input).toEqual({ ResourceArn: ALB_ARN });
+      expect(deletion?.args[0].input).toEqual({ LoadBalancerArn: ALB_ARN });
+      expect(disassociation?.calledBefore(deletion as never)).toBe(true);
     });
 
     it('should refuse a web ACL for a Network Load Balancer', async () => {

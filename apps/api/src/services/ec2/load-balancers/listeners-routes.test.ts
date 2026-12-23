@@ -310,6 +310,7 @@ describe('listeners', () => {
 
   it('should delete a new load balancer when one of its listeners is refused', async () => {
     // Arrange
+    elbv2Mock.on(DescribeLoadBalancersCommand).rejects(elbError('LoadBalancerNotFoundException'));
     elbv2Mock
       .on(CreateLoadBalancerCommand)
       .resolves({ LoadBalancers: [{ LoadBalancerArn: ALB_ARN, LoadBalancerName: 'web' }] });
