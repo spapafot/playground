@@ -3,30 +3,24 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import {
-  ALB_REQUEST_COUNT_METRIC,
   type AutoScalingGroupsServiceOptions,
   createAutoScalingGroupsService,
-  TARGET_TRACKING_METRIC_TYPES,
 } from './auto-scaling-groups-service.js';
+import {
+  arnSchema,
+  groupParam,
+  groupTagsSchema,
+  launchTemplateIdSchema,
+  launchTemplateVersionSchema,
+  nameSchema,
+  subnetIdsSchema,
+  wholeNumberSchema,
+} from './group-schemas.js';
+import { createGroupInstancesRoutes } from './instance-routes.js';
+import { createScalingRoutes, targetTrackingSchema } from './scaling-routes.js';
+import { createGroupSettingsRoutes, notificationSchema } from './settings-routes.js';
 
-// Auto Scaling limits: names up to 255 characters, 50 tags (keys 128, values 256 characters)
-const MAX_NAME_LENGTH = 255;
-const MAX_TAG_COUNT = 50;
-const MAX_TAG_KEY_LENGTH = 128;
-const MAX_TAG_VALUE_LENGTH = 256;
-const LAUNCH_TEMPLATE_ID_PATTERN = /^lt-[0-9a-f]+$/;
-const SUBNET_ID_PATTERN = /^subnet-[0-9a-f]+$/;
-/** $Default, $Latest or a version number. */
-const LAUNCH_TEMPLATE_VERSION_PATTERN = /^(\$Default|\$Latest|[1-9][0-9]*)$/;
-
-const groupNameSchema = z.string().min(1).max(MAX_NAME_LENGTH);
-const groupParam = z.object({ autoScalingGroupName: groupNameSchema });
-const launchTemplateIdSchema = z
-  .string()
-  .regex(LAUNCH_TEMPLATE_ID_PATTERN, 'Expected a launch template ID such as lt-0123abcd');
 const launchTemplateParam = z.object({ launchTemplateId: launchTemplateIdSchema });
-const arnSchema = z.string().startsWith('arn:', 'Expected an ARN');
-const capacitySchema = z.number().int().min(0);
 
 interface GroupSize {
   minSize: number;
@@ -52,55 +46,32 @@ function checkGroupSize(size: GroupSize, context: z.RefinementCtx): void {
 }
 
 const groupSizeShape = {
-  minSize: capacitySchema,
-  maxSize: capacitySchema,
-  desiredCapacity: capacitySchema,
+  minSize: wholeNumberSchema,
+  maxSize: wholeNumberSchema,
+  desiredCapacity: wholeNumberSchema,
 };
 const groupSizeSchema = z.object(groupSizeShape).superRefine(checkGroupSize);
 
-const targetTrackingSchema = z
-  .object({
-    policyName: z.string().min(1).max(MAX_NAME_LENGTH),
-    metricType: z.enum(TARGET_TRACKING_METRIC_TYPES),
-    targetValue: z.number().positive(),
-    instanceWarmup: z.number().int().min(0).optional(),
-    disableScaleIn: z.boolean(),
-    targetGroupArn: arnSchema.optional(),
-  })
-  .refine((policy) => policy.metricType !== ALB_REQUEST_COUNT_METRIC || policy.targetGroupArn, {
-    path: ['targetGroupArn'],
-    message: 'Choose the target group of the Application Load Balancer',
-  });
-
-const tagSchema = z.object({
-  key: z.string().min(1).max(MAX_TAG_KEY_LENGTH),
-  value: z.string().max(MAX_TAG_VALUE_LENGTH),
-  propagateAtLaunch: z.boolean(),
-});
-
 const createGroupSchema = z
   .object({
-    name: groupNameSchema,
+    name: nameSchema,
     launchTemplateId: launchTemplateIdSchema,
-    launchTemplateVersion: z
-      .string()
-      .regex(LAUNCH_TEMPLATE_VERSION_PATTERN, 'Expected $Default, $Latest or a version number'),
-    subnetIds: z
-      .array(z.string().regex(SUBNET_ID_PATTERN, 'Expected a subnet ID'))
-      .min(1, 'Choose at least one subnet'),
+    launchTemplateVersion: launchTemplateVersionSchema,
+    subnetIds: subnetIdsSchema,
     targetGroupArns: z.array(arnSchema),
     healthCheckType: z.enum(['EC2', 'ELB']),
-    healthCheckGracePeriod: z.number().int().min(0),
+    healthCheckGracePeriod: wholeNumberSchema,
     ...groupSizeShape,
-    tags: z.array(tagSchema).max(MAX_TAG_COUNT),
+    tags: groupTagsSchema,
     scalingPolicy: targetTrackingSchema.optional(),
+    notifications: z.array(notificationSchema).optional(),
   })
   .superRefine(checkGroupSize);
 
 /**
- * Auto Scaling groups with their activities and scaling policies, plus the launch template and
- * target group lookups of the create wizard. The lookups sit under /options so that no group
- * name can shadow them.
+ * Auto Scaling groups with their activities, plus the launch template and target group lookups
+ * of the create wizard. The lookups sit under /options so that no group name can shadow them.
+ * The settings, scaling and instance routes of a group have files of their own.
  */
 export function createAutoScalingGroupsRoutes(
   clients: Ec2Context,
@@ -163,26 +134,7 @@ export function createAutoScalingGroupsRoutes(
         ),
       }),
     )
-    .get('/:autoScalingGroupName/policies', validate('param', groupParam), async (context) =>
-      context.json({
-        policies: await service.listScalingPolicies(
-          context.req.valid('param').autoScalingGroupName,
-        ),
-      }),
-    )
-    .post(
-      '/:autoScalingGroupName/policies',
-      validate('param', groupParam),
-      validate('json', targetTrackingSchema),
-      async (context) =>
-        context.json(
-          {
-            policy: await service.createScalingPolicy(
-              context.req.valid('param').autoScalingGroupName,
-              context.req.valid('json'),
-            ),
-          },
-          201,
-        ),
-    );
+    .route('/', createGroupSettingsRoutes(clients))
+    .route('/', createScalingRoutes(clients))
+    .route('/', createGroupInstancesRoutes(clients));
 }

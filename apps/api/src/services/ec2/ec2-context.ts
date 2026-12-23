@@ -5,6 +5,7 @@ import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import type { SNSClient } from '@aws-sdk/client-sns';
 import type { Hono } from 'hono';
 
 /**
@@ -24,6 +25,8 @@ export interface Ec2Context {
   cloudWatch: () => CloudWatchClient;
   /** For certificates imported in a listener form. */
   acm: () => ACMClient;
+  /** For the topics of Auto Scaling notifications. */
+  sns: () => SNSClient;
   /** The address the API listens on; in a container it is not a loopback one. */
   apiHost: string;
 }

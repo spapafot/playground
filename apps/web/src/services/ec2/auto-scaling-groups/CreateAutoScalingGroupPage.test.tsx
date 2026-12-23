@@ -192,6 +192,7 @@ describe('CreateAutoScalingGroupPage', () => {
         maxSize: 2,
         tags: [{ key: 'team', value: 'web', propagateAtLaunch: false }],
         scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
           policyName: 'Target Tracking Policy',
           metricType: 'ALBRequestCountPerTarget',
           targetValue: 100,

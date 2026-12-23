@@ -1,0 +1,230 @@
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { validate } from '../../../validation.js';
+import type { Ec2Context } from '../ec2-context.js';
+import {
+  arnSchema,
+  enabledSchema,
+  groupParam,
+  nameSchema,
+  wholeNumberSchema,
+} from './group-schemas.js';
+import {
+  ADJUSTMENT_TYPES,
+  ALB_REQUEST_COUNT_METRIC,
+  createScalingPoliciesService,
+  METRIC_AGGREGATION_TYPES,
+  TARGET_TRACKING_METRIC_TYPES,
+} from './scaling-policies-service.js';
+import { createScheduledActionsService } from './scheduled-actions-service.js';
+
+/** Auto Scaling takes up to 20 step adjustments per policy. */
+const MAX_STEP_ADJUSTMENTS = 20;
+const MAX_ALARM_NAME_LENGTH = 255;
+
+const policyParam = groupParam.extend({ policyName: nameSchema });
+const scheduledActionParam = groupParam.extend({ scheduledActionName: nameSchema });
+
+export const targetTrackingSchema = z
+  .object({
+    policyType: z.literal('TargetTrackingScaling'),
+    policyName: nameSchema,
+    metricType: z.enum(TARGET_TRACKING_METRIC_TYPES),
+    targetValue: z.number().positive(),
+    instanceWarmup: wholeNumberSchema.optional(),
+    disableScaleIn: z.boolean(),
+    targetGroupArn: arnSchema.optional(),
+  })
+  .refine((policy) => policy.metricType !== ALB_REQUEST_COUNT_METRIC || policy.targetGroupArn, {
+    path: ['targetGroupArn'],
+    message: 'Choose the target group of the Application Load Balancer',
+  });
+
+const alarmPolicyShape = {
+  policyName: nameSchema,
+  alarmName: z.string().min(1).max(MAX_ALARM_NAME_LENGTH).optional(),
+  adjustmentType: z.enum(ADJUSTMENT_TYPES),
+  minAdjustmentMagnitude: z.number().int().min(1).optional(),
+};
+
+const simplePolicySchema = z.object({
+  policyType: z.literal('SimpleScaling'),
+  ...alarmPolicyShape,
+  scalingAdjustment: z.number().int(),
+  cooldown: wholeNumberSchema.optional(),
+});
+
+const stepPolicySchema = z.object({
+  policyType: z.literal('StepScaling'),
+  ...alarmPolicyShape,
+  metricAggregationType: z.enum(METRIC_AGGREGATION_TYPES),
+  steps: z
+    .array(
+      z.object({
+        lowerBound: z.number().optional(),
+        upperBound: z.number().optional(),
+        adjustment: z.number().int(),
+      }),
+    )
+    .min(1)
+    .max(MAX_STEP_ADJUSTMENTS),
+  instanceWarmup: wholeNumberSchema.optional(),
+});
+
+const scalingPolicySchema = z.discriminatedUnion('policyType', [
+  targetTrackingSchema,
+  simplePolicySchema,
+  stepPolicySchema,
+]);
+
+const executePolicySchema = z.object({
+  metricValue: z.number().optional(),
+  breachThreshold: z.number().optional(),
+  honorCooldown: z.boolean().optional(),
+});
+
+const scheduledActionSchema = z
+  .object({
+    name: nameSchema,
+    minSize: wholeNumberSchema.optional(),
+    maxSize: wholeNumberSchema.optional(),
+    desiredCapacity: wholeNumberSchema.optional(),
+    recurrence: z.string().min(1).max(MAX_ALARM_NAME_LENGTH).optional(),
+    timeZone: z.string().min(1).optional(),
+    startTime: z.iso.datetime().optional(),
+    endTime: z.iso.datetime().optional(),
+  })
+  .refine(
+    (action) =>
+      action.minSize !== undefined ||
+      action.maxSize !== undefined ||
+      action.desiredCapacity !== undefined,
+    { path: ['desiredCapacity'], message: 'Enter at least one of the sizes' },
+  )
+  .refine((action) => action.recurrence !== undefined || action.startTime !== undefined, {
+    path: ['startTime'],
+    message: 'An action that runs once needs a start time',
+  });
+
+/** Dynamic scaling policies and scheduled actions of a group. */
+export function createScalingRoutes(clients: Ec2Context) {
+  const policies = createScalingPoliciesService(clients);
+  const scheduledActions = createScheduledActionsService(clients.autoScaling);
+  return new Hono()
+    .get('/options/alarms', async (context) =>
+      context.json({ alarms: await policies.listAlarmOptions() }),
+    )
+    .get('/:autoScalingGroupName/policies', validate('param', groupParam), async (context) =>
+      context.json({
+        policies: await policies.listScalingPolicies(
+          context.req.valid('param').autoScalingGroupName,
+        ),
+      }),
+    )
+    .post(
+      '/:autoScalingGroupName/policies',
+      validate('param', groupParam),
+      validate('json', scalingPolicySchema),
+      async (context) =>
+        context.json(
+          {
+            policy: await policies.createScalingPolicy(
+              context.req.valid('param').autoScalingGroupName,
+              context.req.valid('json'),
+            ),
+          },
+          201,
+        ),
+    )
+    .put(
+      '/:autoScalingGroupName/policies/:policyName',
+      validate('param', policyParam),
+      validate('json', scalingPolicySchema),
+      async (context) => {
+        const { autoScalingGroupName, policyName } = context.req.valid('param');
+        return context.json({
+          policy: await policies.updateScalingPolicy(autoScalingGroupName, {
+            ...context.req.valid('json'),
+            policyName,
+          }),
+        });
+      },
+    )
+    .put(
+      '/:autoScalingGroupName/policies/:policyName/enabled',
+      validate('param', policyParam),
+      validate('json', enabledSchema),
+      async (context) => {
+        const { autoScalingGroupName, policyName } = context.req.valid('param');
+        await policies.setPolicyEnabled(
+          autoScalingGroupName,
+          policyName,
+          context.req.valid('json').enabled,
+        );
+        return context.body(null, 204);
+      },
+    )
+    .post(
+      '/:autoScalingGroupName/policies/:policyName/execute',
+      validate('param', policyParam),
+      validate('json', executePolicySchema),
+      async (context) => {
+        const { autoScalingGroupName, policyName } = context.req.valid('param');
+        await policies.executePolicy(autoScalingGroupName, policyName, context.req.valid('json'));
+        return context.body(null, 204);
+      },
+    )
+    .delete(
+      '/:autoScalingGroupName/policies/:policyName',
+      validate('param', policyParam),
+      async (context) => {
+        const { autoScalingGroupName, policyName } = context.req.valid('param');
+        await policies.deleteScalingPolicy(autoScalingGroupName, policyName);
+        return context.body(null, 204);
+      },
+    )
+    .get(
+      '/:autoScalingGroupName/scheduled-actions',
+      validate('param', groupParam),
+      async (context) =>
+        context.json({
+          scheduledActions: await scheduledActions.listScheduledActions(
+            context.req.valid('param').autoScalingGroupName,
+          ),
+        }),
+    )
+    .post(
+      '/:autoScalingGroupName/scheduled-actions',
+      validate('param', groupParam),
+      validate('json', scheduledActionSchema),
+      async (context) => {
+        await scheduledActions.createScheduledAction(
+          context.req.valid('param').autoScalingGroupName,
+          context.req.valid('json'),
+        );
+        return context.body(null, 201);
+      },
+    )
+    .put(
+      '/:autoScalingGroupName/scheduled-actions/:scheduledActionName',
+      validate('param', scheduledActionParam),
+      validate('json', scheduledActionSchema),
+      async (context) => {
+        const { autoScalingGroupName, scheduledActionName } = context.req.valid('param');
+        await scheduledActions.updateScheduledAction(autoScalingGroupName, {
+          ...context.req.valid('json'),
+          name: scheduledActionName,
+        });
+        return context.body(null, 204);
+      },
+    )
+    .delete(
+      '/:autoScalingGroupName/scheduled-actions/:scheduledActionName',
+      validate('param', scheduledActionParam),
+      async (context) => {
+        const { autoScalingGroupName, scheduledActionName } = context.req.valid('param');
+        await scheduledActions.deleteScheduledAction(autoScalingGroupName, scheduledActionName);
+        return context.body(null, 204);
+      },
+    );
+}

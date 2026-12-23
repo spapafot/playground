@@ -5,6 +5,7 @@ import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { SNSClient } from '@aws-sdk/client-sns';
 import type { ServiceModule } from '../service-module.js';
 import type { Ec2Context } from './ec2-context.js';
 import { countActiveInstances } from './instance-count.js';
@@ -35,6 +36,7 @@ export const ec2Module: ServiceModule = {
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
       acm: clients.provider('ec2-acm', (baseConfig) => new ACMClient(baseConfig)),
+      sns: clients.provider('ec2-sns', (baseConfig) => new SNSClient(baseConfig)),
       apiHost: config.apiHost,
     };
     return {

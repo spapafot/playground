@@ -56,6 +56,7 @@ describe('CreateScalingPolicyPage', () => {
     expect(await screen.findByRole('heading', { name: GROUP_NAME, level: 1 })).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', POLICIES_PATH)).toEqual([
       {
+        policyType: 'TargetTrackingScaling',
         policyName: 'Target Tracking Policy',
         metricType: 'ASGAverageNetworkOut',
         targetValue: 1000000,

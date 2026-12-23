@@ -131,6 +131,7 @@ export type TargetTrackingMetricType =
   | 'ALBRequestCountPerTarget';
 
 export interface TargetTrackingPolicyInput {
+  policyType: 'TargetTrackingScaling';
   policyName: string;
   metricType: TargetTrackingMetricType;
   targetValue: number;

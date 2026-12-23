@@ -1,0 +1,252 @@
+import {
+  AttachInstancesCommand,
+  AutoScalingClient,
+  DescribeLifecycleHooksCommand,
+  DescribeWarmPoolCommand,
+  DetachInstancesCommand,
+  EnterStandbyCommand,
+  PutLifecycleHookCommand,
+  PutWarmPoolCommand,
+  SetInstanceProtectionCommand,
+  StartInstanceRefreshCommand,
+} from '@aws-sdk/client-auto-scaling';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../ec2-test-context.js';
+import { createGroupInstancesRoutes } from './instance-routes.js';
+
+const GROUP_NAME = 'web';
+const INSTANCE_ID = 'i-0000000000000000e';
+const TEMPLATE_ID = 'lt-0000000000000012d';
+
+const autoScalingMock = mockClient(AutoScalingClient);
+const routes = createGroupInstancesRoutes(createTestContext());
+
+beforeEach(() => {
+  autoScalingMock.reset();
+  autoScalingMock.onAnyCommand().resolves({});
+});
+
+describe('Auto Scaling instance routes', () => {
+  describe('instances', () => {
+    it('should attach instances to the group', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/instances/attach`, 'POST', {
+        instanceIds: [INSTANCE_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(autoScalingMock.commandCalls(AttachInstancesCommand)[0]?.args[0].input).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        InstanceIds: [INSTANCE_ID],
+      });
+    });
+
+    it('should say whether detached and standby instances are replaced', async () => {
+      // Act
+      await callRoutes(routes, `/${GROUP_NAME}/instances/detach`, 'POST', {
+        instanceIds: [INSTANCE_ID],
+        decrementDesiredCapacity: false,
+      });
+      await callRoutes(routes, `/${GROUP_NAME}/instances/enter-standby`, 'POST', {
+        instanceIds: [INSTANCE_ID],
+        decrementDesiredCapacity: true,
+      });
+
+      // Assert
+      expect(
+        autoScalingMock.commandCalls(DetachInstancesCommand)[0]?.args[0].input
+          .ShouldDecrementDesiredCapacity,
+      ).toBe(false);
+      expect(
+        autoScalingMock.commandCalls(EnterStandbyCommand)[0]?.args[0].input
+          .ShouldDecrementDesiredCapacity,
+      ).toBe(true);
+    });
+
+    it('should set the scale-in protection', async () => {
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${GROUP_NAME}/instances/scale-in-protection`,
+        'PUT',
+        { instanceIds: [INSTANCE_ID], protected: true },
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(autoScalingMock.commandCalls(SetInstanceProtectionCommand)[0]?.args[0].input).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        InstanceIds: [INSTANCE_ID],
+        ProtectedFromScaleIn: true,
+      });
+    });
+
+    it('should refuse a call without instances', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/instances/attach`, 'POST', {
+        instanceIds: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('instance refreshes', () => {
+    const PREFERENCES = {
+      minHealthyPercentage: 90,
+      maxHealthyPercentage: 120,
+      skipMatching: true,
+      autoRollback: false,
+    };
+
+    it('should start a refresh with another launch template version', async () => {
+      // Arrange
+      autoScalingMock.on(StartInstanceRefreshCommand).resolves({ InstanceRefreshId: 'refresh-1' });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/instance-refreshes`, 'POST', {
+        ...PREFERENCES,
+        launchTemplate: { launchTemplateId: TEMPLATE_ID, version: '2' },
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { instanceRefreshId: 'refresh-1' } });
+      expect(
+        autoScalingMock.commandCalls(StartInstanceRefreshCommand)[0]?.args[0].input,
+      ).toMatchObject({
+        Strategy: 'Rolling',
+        DesiredConfiguration: { LaunchTemplate: { LaunchTemplateId: TEMPLATE_ID, Version: '2' } },
+        Preferences: {
+          MinHealthyPercentage: 90,
+          MaxHealthyPercentage: 120,
+          SkipMatching: true,
+          AutoRollback: false,
+        },
+      });
+    });
+
+    it('should refuse percentages more than 100 apart', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/instance-refreshes`, 'POST', {
+        ...PREFERENCES,
+        minHealthyPercentage: 50,
+        maxHealthyPercentage: 200,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('lifecycle hooks', () => {
+    const HOOK = {
+      name: 'warm-up',
+      transition: 'autoscaling:EC2_INSTANCE_LAUNCHING',
+      heartbeatTimeout: 60,
+      defaultResult: 'CONTINUE',
+    };
+
+    it('should not overwrite a hook of the same name on create', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeLifecycleHooksCommand)
+        .resolves({ LifecycleHooks: [{ LifecycleHookName: 'warm-up' }] });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/lifecycle-hooks`, 'POST', HOOK);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(autoScalingMock.commandCalls(PutLifecycleHookCommand)).toHaveLength(0);
+    });
+
+    it('should refuse a heartbeat timeout below 30 seconds', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/lifecycle-hooks`, 'POST', {
+        ...HOOK,
+        heartbeatTimeout: 29,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+    });
+  });
+
+  describe('warm pool', () => {
+    it('should answer null for a group without one', async () => {
+      // Arrange
+      autoScalingMock.on(DescribeWarmPoolCommand).resolves({ Instances: [] });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`);
+
+      // Assert
+      expect(response.body).toEqual({ warmPool: null });
+    });
+
+    it('should list the instances of every page', async () => {
+      // Arrange
+      const configuration = { MinSize: 1, PoolState: 'Stopped' as const };
+      autoScalingMock
+        .on(DescribeWarmPoolCommand)
+        .resolvesOnce({
+          WarmPoolConfiguration: configuration,
+          Instances: [
+            {
+              InstanceId: INSTANCE_ID,
+              LifecycleState: 'Warmed:Stopped',
+              AvailabilityZone: 'us-east-1a',
+              HealthStatus: 'Healthy',
+              ProtectedFromScaleIn: false,
+            },
+          ],
+          NextToken: 'next',
+        })
+        .resolves({ WarmPoolConfiguration: configuration, Instances: [] });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`);
+
+      // Assert
+      expect(response.body).toEqual({
+        warmPool: {
+          minSize: 1,
+          maxPreparedCapacity: null,
+          poolState: 'Stopped',
+          reuseOnScaleIn: false,
+          status: null,
+          instances: [
+            {
+              instanceId: INSTANCE_ID,
+              lifecycleState: 'Warmed:Stopped',
+              availabilityZone: 'us-east-1a',
+              instanceType: null,
+            },
+          ],
+        },
+      });
+    });
+
+    it('should fall back to the group maximum without a prepared capacity', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'PUT', {
+        minSize: 0,
+        poolState: 'Running',
+        reuseOnScaleIn: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(autoScalingMock.commandCalls(PutWarmPoolCommand)[0]?.args[0].input).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        MinSize: 0,
+        MaxGroupPreparedCapacity: -1,
+        PoolState: 'Running',
+        InstanceReusePolicy: { ReuseOnScaleIn: true },
+      });
+    });
+  });
+});

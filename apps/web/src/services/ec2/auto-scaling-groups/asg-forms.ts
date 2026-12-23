@@ -132,6 +132,7 @@ export function validateTargetTracking(
 /** Call after validateTargetTracking found no errors. */
 export function toTargetTrackingInput(draft: TargetTrackingDraft): TargetTrackingPolicyInput {
   return {
+    policyType: 'TargetTrackingScaling',
     policyName: draft.policyName.trim(),
     metricType: draft.metricType,
     targetValue: parsePositiveNumber(draft.targetValue) ?? 0,

@@ -28,8 +28,8 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
-import { albResourceLabel } from './auto-scaling-groups-service.js';
 import { createAutoScalingGroupsRoutes } from './routes.js';
+import { albResourceLabel } from './target-group-options.js';
 
 const GROUP_NAME = 'lc-ec2-asg-web';
 const TEMPLATE_ID = 'lt-0000000000000012d';
@@ -272,11 +272,14 @@ describe('EC2 Auto Scaling groups routes', () => {
       // Arrange
       autoScalingMock.on(CreateAutoScalingGroupCommand).resolves({});
       autoScalingMock.on(PutScalingPolicyCommand).resolves({ PolicyARN: 'arn:policy' });
-      autoScalingMock.on(DescribePoliciesCommand).resolves({
-        ScalingPolicies: [
-          { PolicyName: 'Target Tracking Policy', PolicyType: 'TargetTrackingScaling' },
-        ],
-      });
+      autoScalingMock
+        .on(DescribePoliciesCommand)
+        .resolvesOnce({ ScalingPolicies: [] })
+        .resolves({
+          ScalingPolicies: [
+            { PolicyName: 'Target Tracking Policy', PolicyType: 'TargetTrackingScaling' },
+          ],
+        });
       autoScalingMock
         .on(DescribeAutoScalingGroupsCommand)
         .resolves({ AutoScalingGroups: [group({ Instances: [] })] });
@@ -288,6 +291,7 @@ describe('EC2 Auto Scaling groups routes', () => {
       const response = await callRoutes(routes, '/', 'POST', {
         ...validBody,
         scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
           policyName: 'Target Tracking Policy',
           metricType: 'ALBRequestCountPerTarget',
           targetValue: 1000,
@@ -316,6 +320,35 @@ describe('EC2 Auto Scaling groups routes', () => {
       });
     });
 
+    it('should delete the new group when its scaling policy is refused', async () => {
+      // Arrange
+      autoScalingMock.on(CreateAutoScalingGroupCommand).resolves({});
+      autoScalingMock.on(DeleteAutoScalingGroupCommand).resolves({});
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [] });
+      autoScalingMock
+        .on(PutScalingPolicyCommand)
+        .rejects(autoScalingError('ValidationError', 'Bad target value'));
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group({ Instances: [] })] });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        ...validBody,
+        scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
+          policyName: 'cpu',
+          metricType: 'ASGAverageCPUUtilization',
+          targetValue: 50,
+          disableScaleIn: false,
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(autoScalingMock.commandCalls(DeleteAutoScalingGroupCommand)).toHaveLength(1);
+    });
+
     it('should refuse a desired capacity outside the min and max', async () => {
       // Act
       const response = await callRoutes(routes, '/', 'POST', {
@@ -340,6 +373,7 @@ describe('EC2 Auto Scaling groups routes', () => {
       const response = await callRoutes(routes, '/', 'POST', {
         ...validBody,
         scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
           policyName: 'p',
           metricType: 'ALBRequestCountPerTarget',
           targetValue: 10,
@@ -574,6 +608,9 @@ describe('EC2 Auto Scaling groups routes', () => {
             },
             adjustmentType: null,
             scalingAdjustment: null,
+            minAdjustmentMagnitude: null,
+            metricAggregationType: null,
+            steps: [],
             cooldown: null,
             alarmNames: ['TargetTracking-high'],
           },
@@ -583,6 +620,7 @@ describe('EC2 Auto Scaling groups routes', () => {
 
     it('should refuse the request count metric for a target group without an ALB', async () => {
       // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [] });
       elbv2Mock.on(DescribeTargetGroupsCommand).resolves({
         TargetGroups: [
           { TargetGroupArn: TARGET_GROUP_ARN, TargetGroupName: 'tg', LoadBalancerArns: [] },
@@ -591,6 +629,7 @@ describe('EC2 Auto Scaling groups routes', () => {
 
       // Act
       const response = await callRoutes(routes, `/${GROUP_NAME}/policies`, 'POST', {
+        policyType: 'TargetTrackingScaling',
         policyName: 'requests',
         metricType: 'ALBRequestCountPerTarget',
         targetValue: 100,
