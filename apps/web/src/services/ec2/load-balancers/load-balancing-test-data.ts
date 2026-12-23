@@ -155,7 +155,15 @@ export function createRule(overrides: Partial<RuleSummary> = {}): RuleSummary {
     name: null,
     priority: '10',
     isDefault: false,
-    conditions: [{ field: 'path-pattern', values: ['/api/*'], queryStrings: [], headerName: null }],
+    conditions: [
+      {
+        field: 'path-pattern',
+        values: ['/api/*'],
+        queryStrings: [],
+        headerName: null,
+        isRegex: false,
+      },
+    ],
     actions: listener.defaultActions,
     ...overrides,
   };

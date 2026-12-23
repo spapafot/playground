@@ -259,6 +259,36 @@ describeLive('EC2 listeners against the emulator', () => {
     expect(afterSwap[0]?.name).toBe('last');
   });
 
+  it('should route by a regular expression and keep it on an edit', async () => {
+    const [listener] = await listListeners();
+    const rulesPath = `${LISTENERS}/${listener?.listenerId}/rules`;
+    const { url } = await readJson<{ url: string }>(
+      await send(`/load-balancers/elbv2/${albName}/url`),
+    );
+    const { rule } = await readJson<{ rule: RuleSummary }>(
+      await send(rulesPath, 'POST', {
+        priority: 40,
+        conditions: [{ field: 'path-pattern', values: ['^/v[0-9]+/items$'], isRegex: true }],
+        action: { ...OK_RESPONSE, messageBody: 'by regex' },
+      }),
+      201,
+    );
+    const matching = await requestUrl(`${url}/v12/items`);
+    const other = await requestUrl(`${url}/vx/items`);
+    const renamed = await send(`${rulesPath}/${rule.ruleId}`, 'PATCH', { name: 'versions' });
+    const { rules } = await readJson<{ rules: RuleSummary[] }>(await send(rulesPath));
+    const deleted = await send(`${rulesPath}/${rule.ruleId}`, 'DELETE');
+
+    expect(matching.body).toBe('by regex');
+    expect(other.body).not.toBe('by regex');
+    expect(renamed.status).toBe(204);
+    expect(rules.find((entry) => entry.ruleId === rule.ruleId)).toMatchObject({
+      name: 'versions',
+      conditions: [{ field: 'path-pattern', values: ['^/v[0-9]+/items$'], isRegex: true }],
+    });
+    expect(deleted.status).toBe(204);
+  });
+
   it('should serve HTTPS with an imported certificate, then drop TLS again', async () => {
     const certificate = createTestDomainCertificate(domainName);
     const sniCertificate = createTestDomainCertificate(`sni.${domainName}`);

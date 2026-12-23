@@ -287,7 +287,13 @@ describeLive('EC2 load balancers against the emulator', () => {
     expect(rule.status).toBe(201);
     expect(rules.map((entry) => entry.priority)).toEqual(['10', 'default']);
     expect(rules[0]?.conditions).toEqual([
-      { field: 'path-pattern', values: ['/api/*'], queryStrings: [], headerName: null },
+      {
+        field: 'path-pattern',
+        values: ['/api/*'],
+        queryStrings: [],
+        headerName: null,
+        isRegex: false,
+      },
     ]);
     expect(deletedRule.status).toBe(204);
     expect(deletedListener.status).toBe(204);

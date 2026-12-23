@@ -94,7 +94,8 @@ export function describeCondition(condition: RuleCondition): string {
     condition.field === 'query-string'
       ? condition.queryStrings.map(({ key, value }) => (key ? `${key}=${value}` : value))
       : condition.values;
-  return `${label} is ${values.join(' or ')}`;
+  const verb = condition.isRegex ? 'matches the regular expression' : 'is';
+  return `${label} ${verb} ${values.join(' or ')}`;
 }
 
 export interface AttributeDefinition {

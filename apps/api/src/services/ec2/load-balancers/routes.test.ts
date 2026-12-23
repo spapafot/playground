@@ -394,6 +394,7 @@ describe('load balancer routes', () => {
                 values: ['/api/*'],
                 queryStrings: [],
                 headerName: null,
+                isRegex: false,
               },
             ],
             actions: [

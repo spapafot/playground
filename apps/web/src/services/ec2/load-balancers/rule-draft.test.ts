@@ -72,7 +72,13 @@ describe('toRuleInput', () => {
     const rule = createRule({
       name: 'canary',
       conditions: [
-        { field: 'http-header', values: ['*Chrome*'], queryStrings: [], headerName: 'User-Agent' },
+        {
+          field: 'http-header',
+          values: ['*Chrome*'],
+          queryStrings: [],
+          headerName: 'User-Agent',
+          isRegex: false,
+        },
         {
           field: 'query-string',
           values: ['version=2', 'beta'],
@@ -81,6 +87,7 @@ describe('toRuleInput', () => {
             { key: null, value: 'beta' },
           ],
           headerName: null,
+          isRegex: false,
         },
       ],
     });

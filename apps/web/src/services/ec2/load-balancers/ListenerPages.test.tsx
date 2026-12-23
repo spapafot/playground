@@ -336,6 +336,38 @@ describe('Listener rules', () => {
     ]);
   });
 
+  it('should show a regular expression and keep it when another value is added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const [condition] = createRule().conditions;
+    const regexCondition = { ...condition!, values: ['^/v[0-9]+$'], isRegex: true };
+    const fetchMock = mockListenerApi({
+      [`${LISTENER_URL}/rules`]: {
+        body: { rules: [createRule({ conditions: [regexCondition] }), createDefaultRule()] },
+      },
+    });
+    renderApp(ec2Paths.loadBalancer('web', { listenerId: LISTENER_ID }));
+    const row = (await screen.findByRole('radio', { name: 'Select rule 10' })).closest('tr')!;
+    expect(row).toHaveTextContent('Path pattern matches the regular expression ^/v[0-9]+$');
+    await user.click(within(row).getByRole('radio'));
+    await user.click(screen.getByRole('button', { name: 'Edit rule' }));
+
+    // Act
+    expect(await screen.findByLabelText('Path value 1')).toHaveValue('^/v[0-9]+$');
+    expect(screen.getByRole('radio', { name: 'Regex matching' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Add Path value' }));
+    setValue('Path value 2', '^/beta/');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully saved the rule.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', `${LISTENER_URL}/rules/${RULE_ID}`)).toEqual([
+      {
+        conditions: [{ field: 'path-pattern', values: ['^/v[0-9]+$', '^/beta/'], isRegex: true }],
+      },
+    ]);
+  });
+
   it('should send only the priorities that changed', async () => {
     // Arrange
     const user = userEvent.setup();

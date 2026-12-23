@@ -9,6 +9,7 @@ import {
   DescribeLoadBalancersCommand,
   DescribeRulesCommand,
   DescribeTagsCommand,
+  DescribeTargetGroupsCommand,
   ElasticLoadBalancingV2Client,
   ElasticLoadBalancingV2ServiceException,
   ModifyListenerCommand,
@@ -379,6 +380,47 @@ describe('listeners', () => {
       expect(rules.body).toMatchObject({ rules: [{ actions }] });
     });
 
+    it('should keep the client secret of the sign-in to itself', async () => {
+      // Arrange
+      const clientSecret = 'not-for-the-browser';
+      const secretSignIn = {
+        ...signIn,
+        AuthenticateOidcConfig: {
+          Issuer: 'https://idp.example.com',
+          AuthorizationEndpoint: 'https://idp.example.com/authorize',
+          TokenEndpoint: 'https://idp.example.com/token',
+          UserInfoEndpoint: 'https://idp.example.com/userinfo',
+          ClientId: 'web',
+          ClientSecret: clientSecret,
+        },
+      };
+      elbv2Mock.on(DescribeListenersCommand).resolves({
+        Listeners: [{ ListenerArn: LISTENER_ARN, DefaultActions: [secretSignIn, forward] }],
+      });
+      elbv2Mock.on(DescribeRulesCommand).resolves({
+        Rules: [{ RuleArn: RULE_ARN, Priority: '10', Actions: [secretSignIn, forward] }],
+      });
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [] });
+      elbv2Mock.on(ModifyListenerCommand).resolves({
+        Listeners: [{ ListenerArn: LISTENER_ARN, DefaultActions: [secretSignIn, forward] }],
+      });
+
+      // Act
+      const responses = [
+        await callRoutes(routes, LISTENERS),
+        await callRoutes(routes, `${LISTENER}/rules`),
+        await callRoutes(routes, '/elbv2/web/resource-map'),
+        await callRoutes(routes, LISTENER, 'PATCH', { port: 8080 }),
+      ];
+
+      // Assert
+      expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200]);
+      for (const { body } of responses) {
+        expect(JSON.stringify(body)).toContain('authenticate-oidc');
+        expect(JSON.stringify(body)).not.toContain(clientSecret);
+      }
+    });
+
     it.each([
       ['listener', LISTENER, { protocol: 'HTTP', port: 8080, action: FORWARD }],
       [
@@ -479,6 +521,37 @@ describe('listener rules', () => {
         },
       ],
     });
+  });
+
+  it('should read and write the regular expressions of a condition', async () => {
+    // Arrange
+    const path = { Field: 'path-pattern', PathPatternConfig: { RegexValues: ['^/v[0-9]+$'] } };
+    const host = { Field: 'host-header', HostHeaderConfig: { RegexValues: ['^api[.]'] } };
+    const header = {
+      Field: 'http-header',
+      HttpHeaderConfig: { HttpHeaderName: 'X-Env', RegexValues: ['^t.st$'] },
+    };
+    elbv2Mock.on(DescribeRulesCommand).resolves({
+      Rules: [{ RuleArn: RULE_ARN, Priority: '10', Conditions: [path, host, header] }],
+    });
+    const conditions = [
+      { field: 'path-pattern', values: ['^/v[0-9]+$'], isRegex: true },
+      { field: 'host-header', values: ['^api[.]'], isRegex: true },
+      { field: 'http-header', headerName: 'X-Env', values: ['^t.st$'], isRegex: true },
+    ];
+
+    // Act
+    const read = await callRoutes(routes, `${LISTENER}/rules`);
+    const written = await callRoutes(routes, `${LISTENER}/rules/c4c03042`, 'PATCH', { conditions });
+
+    // Assert
+    expect(read.body).toMatchObject({ rules: [{ conditions }] });
+    expect(written.status).toBe(204);
+    expect(elbv2Mock.commandCalls(ModifyRuleCommand)[0]?.args[0].input.Conditions).toEqual([
+      path,
+      host,
+      header,
+    ]);
   });
 
   it.each([

@@ -91,6 +91,8 @@ export interface RuleCondition {
   /** The pairs of a query-string condition, apart. */
   queryStrings: Array<{ key: string | null; value: string }>;
   headerName: string | null;
+  /** Whether the values are regular expressions, not text with wildcards. */
+  isRegex: boolean;
 }
 
 export interface RuleSummary {
@@ -261,11 +263,9 @@ export interface CreateClassicLoadBalancerInput {
 }
 
 export type RuleConditionInput =
-  | {
-      field: 'path-pattern' | 'host-header' | 'http-request-method' | 'source-ip';
-      values: string[];
-    }
-  | { field: 'http-header'; headerName: string; values: string[] }
+  | { field: 'path-pattern' | 'host-header'; values: string[]; isRegex?: boolean }
+  | { field: 'http-request-method' | 'source-ip'; values: string[] }
+  | { field: 'http-header'; headerName: string; values: string[]; isRegex?: boolean }
   | { field: 'query-string'; queryStrings: Array<{ key?: string; value: string }> };
 
 export interface RuleInput {

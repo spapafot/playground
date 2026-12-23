@@ -221,6 +221,7 @@ const ruleConditionSchema = z.discriminatedUnion('field', [
   z.object({
     field: z.enum(['path-pattern', 'host-header']),
     values: conditionValues(conditionText),
+    isRegex: z.boolean().optional(),
   }),
   z.object({
     field: z.literal('http-request-method'),
@@ -245,6 +246,7 @@ const ruleConditionSchema = z.discriminatedUnion('field', [
       .max(MAX_HEADER_NAME_LENGTH)
       .regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/, 'Expected an HTTP header name'),
     values: conditionValues(conditionText),
+    isRegex: z.boolean().optional(),
   }),
   z.object({
     field: z.literal('query-string'),

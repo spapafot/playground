@@ -84,14 +84,14 @@ export interface RuleConditionSummary {
   queryStrings: QueryStringPair[];
   /** The header name of an http-header condition. */
   headerName: string | null;
+  /** Whether the values are regular expressions, not text with wildcards. */
+  isRegex: boolean;
 }
 
 export type RuleConditionInput =
-  | {
-      field: 'path-pattern' | 'host-header' | 'http-request-method' | 'source-ip';
-      values: string[];
-    }
-  | { field: 'http-header'; headerName: string; values: string[] }
+  | { field: 'path-pattern' | 'host-header'; values: string[]; isRegex?: boolean }
+  | { field: 'http-request-method' | 'source-ip'; values: string[] }
+  | { field: 'http-header'; headerName: string; values: string[]; isRegex?: boolean }
   | { field: 'query-string'; queryStrings: Array<{ key?: string; value: string }> };
 
 export interface RuleSummary {
@@ -227,6 +227,13 @@ export function toRuleCondition(condition: RuleCondition): RuleConditionSummary 
     key: pair.Key ?? null,
     value: pair.Value ?? '',
   }));
+  const regexValues =
+    condition.PathPatternConfig?.RegexValues ??
+    condition.HostHeaderConfig?.RegexValues ??
+    condition.HttpHeaderConfig?.RegexValues ??
+    condition.RegexValues ??
+    [];
+  const isRegex = regexValues.length > 0;
   const values =
     condition.PathPatternConfig?.Values ??
     condition.HostHeaderConfig?.Values ??
@@ -238,18 +245,24 @@ export function toRuleCondition(condition: RuleCondition): RuleConditionSummary 
       : (condition.Values ?? []));
   return {
     field: condition.Field ?? '',
-    values,
+    values: isRegex ? regexValues : values,
     queryStrings,
     headerName: condition.HttpHeaderConfig?.HttpHeaderName ?? null,
+    isRegex,
   };
+}
+
+/** A condition has text with wildcards or regular expressions, never both. */
+function toSdkValues(values: string[], isRegex: boolean | undefined) {
+  return isRegex ? { RegexValues: values } : { Values: values };
 }
 
 export function toSdkCondition(input: RuleConditionInput): RuleCondition {
   switch (input.field) {
     case 'path-pattern':
-      return { Field: input.field, PathPatternConfig: { Values: input.values } };
+      return { Field: input.field, PathPatternConfig: toSdkValues(input.values, input.isRegex) };
     case 'host-header':
-      return { Field: input.field, HostHeaderConfig: { Values: input.values } };
+      return { Field: input.field, HostHeaderConfig: toSdkValues(input.values, input.isRegex) };
     case 'http-request-method':
       return { Field: input.field, HttpRequestMethodConfig: { Values: input.values } };
     case 'source-ip':
@@ -257,7 +270,10 @@ export function toSdkCondition(input: RuleConditionInput): RuleCondition {
     case 'http-header':
       return {
         Field: input.field,
-        HttpHeaderConfig: { HttpHeaderName: input.headerName, Values: input.values },
+        HttpHeaderConfig: {
+          HttpHeaderName: input.headerName,
+          ...toSdkValues(input.values, input.isRegex),
+        },
       };
     case 'query-string':
       return {

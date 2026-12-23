@@ -5,6 +5,7 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
+import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import {
@@ -18,6 +19,11 @@ import {
   type ConditionField,
   type ConditionValueDraft,
 } from './rule-draft';
+
+const VALUE_MATCHING = 'value';
+const REGEX_MATCHING = 'regex';
+const REGEX_PLACEHOLDER = '^/api/v[0-9]+$';
+const REGEX_CONSTRAINT = 'A regular expression of up to 128 characters.';
 
 function replaceAt<Item>(items: readonly Item[], index: number, next: Item): Item[] {
   return items.map((item, other) => (other === index ? next : item));
@@ -79,7 +85,26 @@ function ConditionEditor({
           />
         </FormField>
       )}
-      <FormField label={`${type.label} is`} constraintText={type.constraint}>
+      {type.hasRegex && (
+        <FormField label="Match pattern type">
+          <RadioGroup
+            ariaLabel={`Match pattern type of condition ${index + 1}, ${type.label}`}
+            direction="horizontal"
+            value={condition.isRegex ? REGEX_MATCHING : VALUE_MATCHING}
+            items={[
+              { value: VALUE_MATCHING, label: 'Value matching' },
+              { value: REGEX_MATCHING, label: 'Regex matching' },
+            ]}
+            onChange={({ detail }) =>
+              onChange({ ...condition, isRegex: detail.value === REGEX_MATCHING })
+            }
+          />
+        </FormField>
+      )}
+      <FormField
+        label={condition.isRegex ? `${type.label} matches` : `${type.label} is`}
+        constraintText={condition.isRegex ? REGEX_CONSTRAINT : type.constraint}
+      >
         <SpaceBetween size="xs">
           {condition.values.map((value, valueIndex) => (
             <FormField key={valueIndex} errorText={errors?.values[valueIndex]}>
@@ -94,7 +119,7 @@ function ConditionEditor({
                 )}
                 <Input
                   ariaLabel={`${type.label} value ${valueIndex + 1}`}
-                  placeholder={type.placeholder}
+                  placeholder={condition.isRegex ? REGEX_PLACEHOLDER : type.placeholder}
                   value={value.value}
                   onChange={({ detail }) => changeValue(valueIndex, { value: detail.value })}
                 />

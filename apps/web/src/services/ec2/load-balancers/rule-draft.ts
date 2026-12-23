@@ -31,6 +31,8 @@ interface ConditionType {
   label: string;
   /** Whether a rule can have the condition more than once. */
   repeats: boolean;
+  /** Whether the values can be regular expressions. */
+  hasRegex: boolean;
   placeholder: string;
   constraint: string;
 }
@@ -40,6 +42,7 @@ export const CONDITION_TYPES: readonly ConditionType[] = [
     field: 'host-header',
     label: 'Host header',
     repeats: false,
+    hasRegex: true,
     placeholder: '*.example.com',
     constraint: 'Up to 128 characters. Use * and ? as wildcards.',
   },
@@ -47,6 +50,7 @@ export const CONDITION_TYPES: readonly ConditionType[] = [
     field: 'path-pattern',
     label: 'Path',
     repeats: false,
+    hasRegex: true,
     placeholder: '/api/*',
     constraint: 'Up to 128 characters, and case-sensitive. Use * and ? as wildcards.',
   },
@@ -54,6 +58,7 @@ export const CONDITION_TYPES: readonly ConditionType[] = [
     field: 'http-header',
     label: 'HTTP header',
     repeats: true,
+    hasRegex: true,
     placeholder: '*Chrome*',
     constraint: 'Up to 128 characters. Use * and ? as wildcards.',
   },
@@ -61,6 +66,7 @@ export const CONDITION_TYPES: readonly ConditionType[] = [
     field: 'http-request-method',
     label: 'HTTP request method',
     repeats: false,
+    hasRegex: false,
     placeholder: 'GET',
     constraint: 'Capital letters, - and _.',
   },
@@ -68,6 +74,7 @@ export const CONDITION_TYPES: readonly ConditionType[] = [
     field: 'query-string',
     label: 'Query string',
     repeats: true,
+    hasRegex: false,
     placeholder: 'value',
     constraint: 'Up to 128 characters. Use * and ? as wildcards. The key is optional.',
   },
@@ -75,6 +82,7 @@ export const CONDITION_TYPES: readonly ConditionType[] = [
     field: 'source-ip',
     label: 'Source IP',
     repeats: false,
+    hasRegex: false,
     placeholder: '192.0.2.0/24',
     constraint: 'A CIDR block such as 192.0.2.0/24.',
   },
@@ -95,6 +103,7 @@ export interface ConditionValueDraft {
 export interface ConditionDraft {
   field: ConditionField;
   headerName: string;
+  isRegex: boolean;
   values: ConditionValueDraft[];
 }
 
@@ -120,7 +129,7 @@ export interface RuleErrors {
 }
 
 export function emptyCondition(field: ConditionField): ConditionDraft {
-  return { field, headerName: '', values: [{ key: '', value: '' }] };
+  return { field, headerName: '', isRegex: false, values: [{ key: '', value: '' }] };
 }
 
 export function emptyRuleDraft(): RuleDraft {
@@ -146,6 +155,7 @@ export function toRuleDraft(rule: RuleSummary): RuleDraft {
             {
               field: condition.field,
               headerName: condition.headerName ?? '',
+              isRegex: condition.isRegex,
               values:
                 condition.field === 'query-string'
                   ? condition.queryStrings.map(({ key, value }) => ({ key: key ?? '', value }))
@@ -233,9 +243,15 @@ export function validateRule(
   };
 }
 
-function toConditionInput({ field, headerName, values }: ConditionDraft): RuleConditionInput {
+function toConditionInput({
+  field,
+  headerName,
+  isRegex,
+  values,
+}: ConditionDraft): RuleConditionInput {
   const texts = values.map(({ value }) => value.trim());
-  if (field === 'http-header') return { field, headerName, values: texts };
+  const regexOption = isRegex ? { isRegex } : {};
+  if (field === 'http-header') return { field, headerName, values: texts, ...regexOption };
   if (field === 'query-string') {
     return {
       field,
@@ -244,6 +260,9 @@ function toConditionInput({ field, headerName, values }: ConditionDraft): RuleCo
         value: value.trim(),
       })),
     };
+  }
+  if (field === 'path-pattern' || field === 'host-header') {
+    return { field, values: texts, ...regexOption };
   }
   return { field, values: texts };
 }
