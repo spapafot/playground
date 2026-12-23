@@ -502,7 +502,7 @@ describe('PUT /api/vpc/subnets/:subnetId/route-table', () => {
     expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)).toHaveLength(0);
   });
 
-  it('should answer 400 for a route table of another VPC', async () => {
+  it('should answer 400 for a route table that is deleted or in another VPC', async () => {
     // Arrange
     arrange([MAIN_TABLE]);
 
@@ -512,7 +512,12 @@ describe('PUT /api/vpc/subnets/:subnetId/route-table', () => {
     // Assert
     expect(response).toMatchObject({
       status: 400,
-      body: { error: { code: 'InvalidParameterValue' } },
+      body: {
+        error: {
+          code: 'InvalidParameterValue',
+          message: `The subnet's VPC ${SUBNET.VpcId} has no route table ${OTHER_TABLE_ID}.`,
+        },
+      },
     });
   });
 });

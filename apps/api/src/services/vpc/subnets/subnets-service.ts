@@ -393,7 +393,7 @@ export function planRouteTableChange(
   if (!target || target.VpcId !== vpcId) {
     throw new VpcRequestError(
       'InvalidParameterValue',
-      `The route table ${routeTableId} is not in the subnet's VPC ${vpcId}.`,
+      `The subnet's VPC ${vpcId} has no route table ${routeTableId}.`,
       HTTP_BAD_REQUEST,
     );
   }
