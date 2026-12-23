@@ -27,16 +27,23 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 
 ## Site-to-Site VPN connections
 
-- **List:** H1 "Site-to-Site VPN connections", columns Name, VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type. Actions: "Download configuration", "Edit static routes" (only with static routing on a virtual private gateway), "Modify VPN connection options", "Modify VPN tunnel options", "Manage tags", "Delete VPN connection".
+- **List:** H1 "Site-to-Site VPN connections", columns Name, VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type. Actions: "Download configuration", "Edit static routes" (only with static routing on a virtual private gateway), "Modify VPN connection options", "Modify VPN tunnel options", "Modify VPN tunnel certificate", "Manage tags", "Delete VPN connection".
 - **Create VPN connection:**
-  - "Name - optional", "Target gateway type" ("Virtual private gateway", "Transit gateway"), the gateway, "Customer gateway" ("Existing", "New"). "Existing" has "Customer gateway ID"; "New" has "IP address", "Certificate ARN - optional" and "BGP ASN".
-  - "Routing options": "Dynamic (requires BGP)", "Static". Static on a virtual private gateway shows "Static IP prefixes - optional", one CIDR block per line item.
+  - "Name - optional", "Virtual private gateway", "Customer gateway" ("Existing", "New"). "Existing" has "Customer gateway ID"; "New" has the fields of Create customer gateway. A new customer gateway is deleted again when the connection fails.
+  - "Routing options": "Dynamic (requires BGP)", "Static". Static shows "Static IP prefixes", one CIDR block per row, with "Add static route" and "Remove".
   - "Local IPv4 network CIDR - optional", "Remote IPv4 network CIDR - optional", both `0.0.0.0/0` when empty.
-  - "Tunnel 1 options - optional" and "Tunnel 2 options - optional", closed: "Inside IPv4 CIDR for tunnel `<n>`", "Pre-shared key for tunnel `<n>`", "DPD timeout action", "Startup action".
-  - Rules: the inside block is a /30 of `169.254.0.0/16` without the seven blocks AWS keeps, and different for both tunnels. A pre-shared key has 8 to 64 letters, digits, periods and underscores and does not start with 0. An empty field lets EC2 choose.
+  - "Tunnel 1 options - optional" and "Tunnel 2 options - optional", closed until opened or until a field inside has an error. The fields are the ones of "Tunnel options" below, filled with the defaults of EC2.
   - One connection per pair of gateways: a second one is refused with the ID of the first.
+- **Tunnel options:** "Inside IPv4 CIDR for tunnel `<n>`" and "Pre-shared key for tunnel `<n>`" (AWS chooses an empty one), the lists "Phase 1 / Phase 2 encryption algorithms", "Phase 1 / Phase 2 integrity algorithms", "Phase 1 / Phase 2 DH group numbers" and "IKE versions", the numbers "Phase 1 lifetime (seconds)", "Phase 2 lifetime (seconds)", "Rekey margin time (seconds)", "Rekey fuzz (percentage)", "Replay window size (packets)" and "DPD timeout (seconds)", then "DPD timeout action", "Startup action" and "Tunnel endpoint lifecycle control" ("Enable").
+  - The inside block is a /30 of `169.254.0.0/16` without the seven blocks AWS keeps, and different for both tunnels. A connection with IPv6 inside its tunnels has a /126 of `fd00::/8`.
+  - A pre-shared key has 8 to 64 letters, digits, periods and underscores and does not start with 0.
+  - Each list needs a value. The phase 2 lifetime is less than the phase 1 lifetime, and the rekey margin is up to half of the phase 2 lifetime.
+- **Modify VPN tunnel options:** "VPN tunnel outside IP address" selects the tunnel, then its options show with the saved values.
+- **Modify VPN tunnel certificate:** a dialog with the same tunnel picker and the button "Modify certificate". It gives the AWS side of the tunnel a new certificate, and is disabled while the tunnels use pre-shared keys.
+- **Modify VPN connection options:** both network CIDRs.
+- **Edit static routes:** the prefixes of the connection, saved together.
 - **Details:** VPN ID, State, Virtual private gateway, Transit gateway, Customer gateway, Customer gateway address, Routing, Type, Local IPv4 network CIDR, Remote IPv4 network CIDR, Tunnel inside IP version, Acceleration enabled, Category.
-  - "Tunnel details": Tunnel number, Outside IP address, Inside IPv4 CIDR, Status, Last status change, Details, Pre-shared key (hidden until "Show"), DPD timeout action, Startup action.
+  - "Tunnel details": the table "Tunnel state" with Tunnel number, Outside IP address, Inside CIDR, Status, Last status change, Certificate ARN, Details. Below it one closed section per tunnel, "Tunnel `<n>` options", with every option. The pre-shared key is hidden until "Show".
   - "Static routes" (static routing only): IP prefixes, Source, State, with "Edit static routes".
   - "Tags".
 - **Download configuration** saves the XML file of the connection, with the pre-shared keys. The vendor choice of the console is left out.
@@ -49,5 +56,7 @@ Customer gateways, virtual private gateways and Site-to-Site VPN connections, wi
 - Tunnels stay "Down": nothing negotiates them, so no traffic flows through a connection.
 - Route propagation is stored, but no route of a connection reaches the route table.
 - A released attachment stays listed as "detached". Playground reads the current one only.
-- Deleted customer gateways, virtual private gateways and VPN connections stay listed.
-- `ModifyVpnConnection` (another target gateway) and the device sample configurations answer 501.
+- Deleted customer gateways, virtual private gateways and VPN connections stay listed. A deleted connection also keeps the inside CIDR blocks of its tunnels, so a new connection cannot take them.
+- The certificate actions work with the ARN of a certificate that does not exist in ACM.
+- A VPN connection on a transit gateway creates no transit gateway attachment, and the transit gateway can be deleted while the connection exists.
+- `ReplaceVpnTunnel`, `ModifyVpnConnection` (another target gateway) and the device sample configurations answer 501.

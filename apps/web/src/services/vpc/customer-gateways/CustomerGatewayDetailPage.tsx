@@ -9,6 +9,7 @@ import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { GatewayVpnConnectionsTab } from '../vpn-connections/GatewayVpnConnectionsTab';
 import { customerGatewayPaths } from '../vpc-paths';
 import { customerGatewayActions } from './customer-gateway-actions';
 import { useCustomerGateway } from './customer-gateways-queries';
@@ -45,6 +46,11 @@ export function CustomerGatewayDetailPage() {
           <DetailTabs
             ariaLabel="Customer gateway details tabs"
             tabs={[
+              {
+                id: 'vpn-connections',
+                label: 'Site-to-Site VPN connections',
+                content: <GatewayVpnConnectionsTab gatewayKey="customerGatewayId" gatewayId={id} />,
+              },
               {
                 id: 'tags',
                 label: 'Tags',

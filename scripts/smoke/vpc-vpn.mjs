@@ -3,8 +3,9 @@
 // Usage: node scripts/smoke/vpc-vpn.mjs [screenshot directory]
 //
 // It creates a VPC in 10.190.0.0/16-10.199.0.0/16 through the API. From the pages it creates a
-// customer gateway and a virtual private gateway, attaches the second one to the VPC, turns route
-// propagation on, and then detaches and deletes both.
+// customer gateway and a virtual private gateway, attaches the second one to the VPC and turns route
+// propagation on. It then runs a VPN connection between them through its forms, and deletes all
+// three.
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 const FIRST_SECOND_OCTET = 190;
@@ -17,7 +18,12 @@ const vpcCidr = `10.${FIRST_SECOND_OCTET + Math.floor(Math.random() * OCTET_COUN
 const customerAddress = `198.51.100.${1 + Math.floor(Math.random() * MAX_HOST)}`;
 
 /** What the walk created, so clean-up deletes it even when a step fails. */
-const created = { vpcId: null, customerGatewayId: null, virtualPrivateGatewayId: null };
+const created = {
+  vpcId: null,
+  customerGatewayId: null,
+  virtualPrivateGatewayId: null,
+  vpnConnectionId: null,
+};
 
 function idFromUrl(page) {
   return new URL(page.url()).pathname.split('/').pop();
@@ -83,6 +89,76 @@ async function enablePropagation(tools) {
   log(`Turned route propagation on in ${routeTableId}`);
 }
 
+async function createVpnConnection(tools) {
+  const { page, log, openPage, screenshot, expectText, chooseOption } = tools;
+  await openPage('/vpc/vpn-connections/create');
+  await page.getByRole('textbox', { name: 'Name' }).fill(`${prefix}-vpn`);
+  await chooseOption(/^Virtual private gateway/, new RegExp(created.virtualPrivateGatewayId));
+  await chooseOption(/^Customer gateway ID/, new RegExp(created.customerGatewayId));
+  await page.getByRole('radio', { name: 'Static' }).check();
+  await page.getByRole('button', { name: 'Add static route' }).click();
+  await page.getByRole('textbox', { name: /Static IP prefix 1/ }).fill('192.168.10.0/24');
+  await screenshot('create-vpn-connection');
+  await page.getByRole('button', { name: /Tunnel 1 options/ }).click();
+  await page.getByRole('textbox', { name: 'Pre-shared key for tunnel 1' }).fill('example_key_1');
+  await screenshot('create-vpn-connection-tunnel');
+  await page.getByRole('button', { name: 'Create VPN connection', exact: true }).click();
+  await expectText(/VPN connection vpn-\w+ was created\./);
+  created.vpnConnectionId = idFromUrl(page);
+  await page.getByText('Available', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: /Tunnel 1 options/ }).click();
+  await screenshot('vpn-connection-details');
+  log(`Created ${created.vpnConnectionId}`);
+}
+
+async function changeVpnConnection(tools) {
+  const { page, log, screenshot, expectText, chooseOption } = tools;
+  await chooseAction(tools, 'Modify VPN tunnel options');
+  await chooseOption(/^VPN tunnel outside IP address/, /tunnel 2/);
+  await chooseOption(/^DPD timeout action/, /Restart/);
+  await screenshot('modify-vpn-tunnel-options');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectText(/Tunnel [\d.]+ of VPN connection vpn-\w+ was updated\./);
+
+  await chooseAction(tools, 'Modify VPN connection options');
+  await page.getByRole('textbox', { name: /^Remote IPv4 network CIDR/ }).fill(vpcCidr);
+  await screenshot('modify-vpn-connection-options');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectText(/The options of VPN connection vpn-\w+ were updated\./);
+  await page.getByText(vpcCidr, { exact: true }).waitFor();
+
+  await chooseAction(tools, 'Edit static routes');
+  await page.getByRole('button', { name: 'Add static route' }).click();
+  await page.getByRole('textbox', { name: /Static IP prefix 2/ }).fill('192.168.20.0/24');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectText(/The static routes of VPN connection vpn-\w+ were updated\./);
+  await page.getByRole('rowheader', { name: '192.168.20.0/24' }).waitFor();
+  await screenshot('vpn-static-routes');
+
+  const download = page.waitForEvent('download');
+  await chooseAction(tools, 'Download configuration');
+  const fileName = (await download).suggestedFilename();
+  if (fileName !== `${created.vpnConnectionId}.xml`) {
+    throw new Error(`Unexpected configuration file ${fileName}`);
+  }
+  log(`Changed ${created.vpnConnectionId} and downloaded its configuration`);
+}
+
+async function deleteVpnConnection(tools) {
+  const { page, log, openPage, screenshot, expectText, confirmDeletion } = tools;
+  await openPage(`/vpc/customer-gateways/${created.customerGatewayId}`);
+  await page.getByRole('link', { name: created.vpnConnectionId }).click();
+  await page.getByRole('heading', { level: 1, name: created.vpnConnectionId }).waitFor();
+  await openPage('/vpc/vpn-connections');
+  await page.getByRole('searchbox').fill(created.vpnConnectionId);
+  await page.getByRole('radio', { name: `Select ${created.vpnConnectionId}` }).check();
+  await screenshot('vpn-connections');
+  await chooseAction(tools, 'Delete VPN connection');
+  await confirmDeletion();
+  await expectText(`VPN connection ${created.vpnConnectionId} was deleted.`);
+  log(`Deleted ${created.vpnConnectionId}`);
+}
+
 async function removeGateways(tools) {
   const { page, log, openPage, screenshot, expectText, confirmDeletion } = tools;
   await openPage('/vpc/virtual-private-gateways');
@@ -109,7 +185,10 @@ async function removeGateways(tools) {
 }
 
 async function cleanUp() {
-  // Delete VPC detaches the gateway. A gateway that the walk deleted takes a second delete
+  // The connection holds both gateways, and Delete VPC detaches the virtual private one
+  if (created.vpnConnectionId) {
+    await api('DELETE', `/vpc/vpn-connections/${created.vpnConnectionId}`);
+  }
   if (created.vpcId) await api('DELETE', `/vpc/vpcs/${created.vpcId}`);
   for (const [segment, id] of [
     ['virtual-private-gateways', created.virtualPrivateGatewayId],
@@ -121,13 +200,20 @@ async function cleanUp() {
 
 await runSmoke({
   name: 'vpc-vpn',
-  warmUpPaths: ['/vpc/customer-gateways/create', '/vpc/virtual-private-gateways/create'],
+  warmUpPaths: [
+    '/vpc/customer-gateways/create',
+    '/vpc/virtual-private-gateways/create',
+    '/vpc/vpn-connections/create',
+  ],
   async walk(tools) {
     const response = await api('POST', '/vpc/vpcs', { name: prefix, cidrBlock: vpcCidr });
     created.vpcId = (await response.json()).vpc.vpcId;
     await createCustomerGateway(tools);
     await createVirtualPrivateGateway(tools);
     await enablePropagation(tools);
+    await createVpnConnection(tools);
+    await changeVpnConnection(tools);
+    await deleteVpnConnection(tools);
     await removeGateways(tools);
   },
   cleanUp,

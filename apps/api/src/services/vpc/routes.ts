@@ -14,6 +14,7 @@ import { createPrefixListsRoutes } from './prefix-lists/routes.js';
 import { createRouteTablesRoutes } from './route-tables/routes.js';
 import { createSubnetsRoutes } from './subnets/routes.js';
 import { createVirtualPrivateGatewaysRoutes } from './virtual-private-gateways/routes.js';
+import { createVpnConnectionsRoutes } from './vpn-connections/routes.js';
 import type { VpcAreaRoutes, VpcContext } from './vpc-context.js';
 import { createVpcWorkflowsRoutes } from './vpc-workflows/routes.js';
 import { createVpcsRoutes } from './vpcs/routes.js';
@@ -36,6 +37,7 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: VpcAreaRo
   ['endpoints', createEndpointsRoutes],
   ['customer-gateways', createCustomerGatewaysRoutes],
   ['virtual-private-gateways', createVirtualPrivateGatewaysRoutes],
+  ['vpn-connections', createVpnConnectionsRoutes],
   ['flow-logs', createFlowLogsRoutes],
   ['service-roles', createServiceRolesRoutes],
 ];

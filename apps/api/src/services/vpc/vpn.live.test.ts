@@ -4,12 +4,17 @@ import type { CustomerGatewaySummary } from './customer-gateways/customer-gatewa
 import type { RouteTableDetail } from './route-tables/route-tables-service.js';
 import type { VirtualPrivateGatewaySummary } from './virtual-private-gateways/virtual-private-gateways-service.js';
 import { createLiveVpcContext } from './vpc-live-context.js';
+import type { VpnConnectionDetail } from './vpn-connections/vpn-connections-service.js';
 
 interface GatewayBody {
   virtualPrivateGateway: VirtualPrivateGatewaySummary;
 }
 
-describeLive('VPN gateways (live)', () => {
+interface ConnectionBody {
+  vpnConnection: VpnConnectionDetail;
+}
+
+describeLive('VPN (live)', () => {
   const live = createLiveVpcContext('vpn');
 
   async function createCustomerGateway(body: Record<string, unknown>) {
@@ -75,5 +80,116 @@ describeLive('VPN gateways (live)', () => {
     expect((await live.send(`${gatewayPath}/attachment`, 'DELETE')).status).toBe(204);
     expect(await readGateway()).toMatchObject({ vpcId: null, attachmentState: 'detached' });
     expect((await live.send(gatewayPath, 'DELETE')).status).toBe(204);
+  });
+
+  it('should run a VPN connection from creation to deletion', async () => {
+    const gateway = await live.send<GatewayBody>('vpc/virtual-private-gateways', 'POST', {
+      name: live.name(),
+    });
+    const { virtualPrivateGatewayId } = gateway.body.virtualPrivateGateway;
+    live.onCleanup(() =>
+      live.send(`vpc/virtual-private-gateways/${virtualPrivateGatewayId}`, 'DELETE'),
+    );
+    // The block is new for each run: a deleted connection keeps its blocks in the emulator
+    const randomBelow = (limit: number) => Math.floor(Math.random() * limit);
+    const insideCidr = `169.254.${10 + randomBelow(150)}.${4 * randomBelow(64)}/30`;
+    const input = {
+      name: live.name(),
+      target: { virtualPrivateGatewayId },
+      customerGateway: { ipAddress: `203.0.113.${(Date.now() % 250) + 1}`, bgpAsn: 65020 },
+      staticRoutesOnly: true,
+      staticRoutes: ['192.168.10.0/24'],
+      tunnels: [{ insideCidr, preSharedKey: 'example_key_1' }],
+    };
+
+    const created = await live.send<ConnectionBody>('vpc/vpn-connections', 'POST', input);
+    expect(created.status).toBe(201);
+    const { vpnConnectionId, customerGatewayId } = created.body.vpnConnection;
+    const connectionPath = `vpc/vpn-connections/${vpnConnectionId}`;
+    // Clean-up runs in reverse order: the connection goes before its gateway
+    live.onCleanup(() => live.send(`vpc/customer-gateways/${customerGatewayId}`, 'DELETE'));
+    live.onCleanup(() => live.send(connectionPath, 'DELETE'));
+    const readConnection = async () =>
+      (await live.send<ConnectionBody>(connectionPath)).body.vpnConnection;
+    expect(created.body.vpnConnection.tunnels).toHaveLength(2);
+    expect(created.body.vpnConnection.tunnels[0]).toMatchObject({
+      status: 'DOWN',
+      settings: { insideCidr, preSharedKey: 'example_key_1' },
+    });
+
+    const duplicate = await live.send('vpc/vpn-connections', 'POST', {
+      ...input,
+      customerGateway: { id: customerGatewayId },
+    });
+    expect(duplicate.status).toBe(409);
+
+    const routes = await live.send(`${connectionPath}/static-routes`, 'PUT', {
+      cidrBlocks: ['192.168.20.0/24'],
+    });
+    const options = await live.send(`${connectionPath}/options`, 'PUT', {
+      localNetworkCidr: '192.168.0.0/16',
+      remoteNetworkCidr: '10.0.0.0/8',
+    });
+    const outsideIpAddress = created.body.vpnConnection.tunnels[1]?.outsideIpAddress;
+    const tunnel = await live.send(`${connectionPath}/tunnels/${outsideIpAddress}`, 'PUT', {
+      dpdTimeoutAction: 'restart',
+      phase1DhGroupNumbers: [20],
+    });
+    expect([routes.status, options.status, tunnel.status]).toEqual([204, 204, 204]);
+    const changed = await readConnection();
+    expect(changed.staticRoutes.map((route) => route.destinationCidrBlock)).toEqual([
+      '192.168.20.0/24',
+    ]);
+    expect(changed).toMatchObject({
+      localNetworkCidr: '192.168.0.0/16',
+      remoteNetworkCidr: '10.0.0.0/8',
+    });
+    expect(changed.tunnels[1]?.settings).toMatchObject({
+      dpdTimeoutAction: 'restart',
+      phase1DhGroupNumbers: [20],
+    });
+
+    const file = await live.send<{ configuration: string }>(`${connectionPath}/configuration`);
+    expect(file.body.configuration).toContain(vpnConnectionId);
+    const gatewayInUse = await live.send(`vpc/customer-gateways/${customerGatewayId}`, 'DELETE');
+    expect(gatewayInUse.status).toBe(409);
+    expect((await live.send(connectionPath, 'DELETE')).status).toBe(204);
+    expect((await live.send('vpc/vpn-connections/vpn-0123abcd')).status).toBe(404);
+  });
+
+  it('should renew the certificate of a tunnel', async () => {
+    const gateway = await live.send<GatewayBody>('vpc/virtual-private-gateways', 'POST', {
+      name: live.name(),
+    });
+    const { virtualPrivateGatewayId } = gateway.body.virtualPrivateGateway;
+    live.onCleanup(() =>
+      live.send(`vpc/virtual-private-gateways/${virtualPrivateGatewayId}`, 'DELETE'),
+    );
+    const certificateId = `00000000-0000-0000-0000-${String(Date.now()).padStart(12, '0')}`;
+    const created = await live.send<ConnectionBody>('vpc/vpn-connections', 'POST', {
+      target: { virtualPrivateGatewayId },
+      customerGateway: {
+        bgpAsn: 65021,
+        certificateArn: `arn:aws:acm:us-east-1:000000000000:certificate/${certificateId}`,
+      },
+      staticRoutesOnly: false,
+    });
+    const { vpnConnectionId, customerGatewayId, tunnels } = created.body.vpnConnection;
+    const connectionPath = `vpc/vpn-connections/${vpnConnectionId}`;
+    live.onCleanup(() => live.send(`vpc/customer-gateways/${customerGatewayId}`, 'DELETE'));
+    live.onCleanup(() => live.send(connectionPath, 'DELETE'));
+    expect(created.body.vpnConnection.usesCertificate).toBe(true);
+    const [first, second] = tunnels;
+
+    const renewed = await live.send(
+      `${connectionPath}/tunnels/${first?.outsideIpAddress}/certificate`,
+      'POST',
+    );
+
+    expect(renewed.status).toBe(204);
+    const after = (await live.send<ConnectionBody>(connectionPath)).body.vpnConnection.tunnels;
+    expect(after[0]?.certificateArn).toMatch(/^arn:aws:acm:/);
+    expect(after[0]?.certificateArn).not.toBe(first?.certificateArn);
+    expect(after[1]?.certificateArn).toBe(second?.certificateArn);
   });
 });

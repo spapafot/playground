@@ -10,6 +10,7 @@ import { ResourceActions } from '../components/ResourceActions';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { TagsTab } from '../components/TagsTab';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { GatewayVpnConnectionsTab } from '../vpn-connections/GatewayVpnConnectionsTab';
 import { virtualPrivateGatewayPaths } from '../vpc-paths';
 import { useVirtualPrivateGatewayActions } from './virtual-private-gateway-actions';
 import { useVirtualPrivateGateway } from './virtual-private-gateways-queries';
@@ -48,6 +49,13 @@ export function VirtualPrivateGatewayDetailPage() {
           <DetailTabs
             ariaLabel="Virtual private gateway details tabs"
             tabs={[
+              {
+                id: 'vpn-connections',
+                label: 'Site-to-Site VPN connections',
+                content: (
+                  <GatewayVpnConnectionsTab gatewayKey="virtualPrivateGatewayId" gatewayId={id} />
+                ),
+              },
               {
                 id: 'tags',
                 label: 'Tags',

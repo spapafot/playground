@@ -21,6 +21,7 @@ import {
   networkAclPaths,
   peeringConnectionPaths,
   virtualPrivateGatewayPaths,
+  vpnConnectionPaths,
   vpcPaths,
 } from '../vpc-paths';
 import type { VpcDashboardResources } from './dashboard-api';
@@ -65,6 +66,11 @@ const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; hr
     key: 'virtualPrivateGateways',
     title: 'Virtual Private Gateways',
     href: virtualPrivateGatewayPaths.list,
+  },
+  {
+    key: 'vpnConnections',
+    title: 'Site-to-Site VPN Connections',
+    href: vpnConnectionPaths.list,
   },
   { key: 'runningInstances', title: 'Running Instances', href: RUNNING_INSTANCES_PATH },
 ];

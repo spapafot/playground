@@ -17,6 +17,7 @@ import { prefixListsRoutes } from './prefix-lists/prefix-lists-routes';
 import { routeTablesRoutes } from './route-tables/route-tables-routes';
 import { subnetsRoutes } from './subnets/subnets-routes';
 import { virtualPrivateGatewaysRoutes } from './virtual-private-gateways/virtual-private-gateways-routes';
+import { vpnConnectionsRoutes } from './vpn-connections/vpn-connections-routes';
 import { VpcFilterSlot } from './vpc-filter/VpcFilterSlot';
 import {
   customerGatewayPaths,
@@ -28,6 +29,7 @@ import {
   peeringConnectionPaths,
   prefixListPaths,
   virtualPrivateGatewayPaths,
+  vpnConnectionPaths,
   VPC_BASE_PATH,
   vpcPaths,
 } from './vpc-paths';
@@ -82,6 +84,7 @@ const VPC_NAV_ITEMS: ServiceDefinition['navItems'] = [
     items: [
       { type: 'link', text: 'Customer gateways', href: customerGatewayPaths.list },
       { type: 'link', text: 'Virtual private gateways', href: virtualPrivateGatewayPaths.list },
+      { type: 'link', text: 'Site-to-Site VPN connections', href: vpnConnectionPaths.list },
     ],
   },
 ];
@@ -118,6 +121,7 @@ export const vpcService: ServiceDefinition = {
     ...endpointsRoutes,
     ...customerGatewaysRoutes,
     ...virtualPrivateGatewaysRoutes,
+    ...vpnConnectionsRoutes,
     ...flowLogsRoutes,
   ],
 };

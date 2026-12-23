@@ -24,6 +24,7 @@ const RESOURCES: VpcDashboardResources = {
   securityGroups: 6,
   customerGateways: 13,
   virtualPrivateGateways: 14,
+  vpnConnections: 15,
   runningInstances: 7,
 };
 
@@ -82,6 +83,10 @@ describe('VpcDashboardPage', () => {
       'href',
       '/ec2/security-groups',
     );
+    expect(screen.getByRole('link', { name: '15 Site-to-Site VPN Connections' })).toHaveAttribute(
+      'href',
+      '/vpc/vpn-connections',
+    );
     expect(screen.getByRole('link', { name: '7 Running Instances' })).toHaveAttribute(
       'href',
       '/ec2/instances?state=running',
@@ -97,7 +102,7 @@ describe('VpcDashboardPage', () => {
 
     // Assert
     expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
-    expect(screen.queryByText('Site-to-Site VPN Connections')).not.toBeInTheDocument();
+    expect(screen.queryByText('Endpoint Services')).not.toBeInTheDocument();
   });
 
   it('should open Create VPC from the dashboard button', async () => {

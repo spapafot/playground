@@ -17,6 +17,7 @@ export interface VpcDashboardResources {
   securityGroups: number;
   customerGateways: number;
   virtualPrivateGateways: number;
+  vpnConnections: number;
   runningInstances: number;
 }
 

@@ -136,6 +136,12 @@ Static segments are registered before the ID parameters.
 | `/vpc/virtual-private-gateways/create`                            | Create virtual private gateway                                                                               |
 | `/vpc/virtual-private-gateways/:virtualPrivateGatewayId`          | Virtual private gateway details                                                                              |
 | `/vpc/virtual-private-gateways/:virtualPrivateGatewayId/attach`   | Attach to VPC                                                                                                |
+| `/vpc/vpn-connections`                                            | Site-to-Site VPN connections (`vpc-vpn.md`)                                                                  |
+| `/vpc/vpn-connections/create`                                     | Create VPN connection                                                                                        |
+| `/vpc/vpn-connections/:vpnConnectionId`                           | VPN connection details                                                                                       |
+| `/vpc/vpn-connections/:vpnConnectionId/edit-static-routes`        | Edit static routes                                                                                           |
+| `/vpc/vpn-connections/:vpnConnectionId/modify-options`            | Modify VPN connection options                                                                                |
+| `/vpc/vpn-connections/:vpnConnectionId/modify-tunnel-options`     | Modify VPN tunnel options                                                                                    |
 
 ## VPC dashboard (01)
 

@@ -171,4 +171,5 @@ export const virtualPrivateGatewayPaths = resourcePaths(
   'virtual-private-gateways',
   'virtualPrivateGatewayId',
 );
+export const vpnConnectionPaths = resourcePaths('vpn-connections', 'vpnConnectionId');
 export const endpointPaths = resourcePaths('endpoints', 'endpointId');

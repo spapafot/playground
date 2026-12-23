@@ -1,6 +1,7 @@
 import {
   DescribeAddressesCommand,
   DescribeCustomerGatewaysCommand,
+  DescribeVpnConnectionsCommand,
   DescribeVpnGatewaysCommand,
   type EC2Client,
   paginateDescribeDhcpOptions,
@@ -83,11 +84,13 @@ const COUNTERS = {
       paginateDescribeSecurityGroups({ client }, {}),
       (page) => page.SecurityGroups?.length,
     ),
-  // These two describe calls have no pages either
+  // These three describe calls have no pages either
   customerGateways: async (client: EC2Client) =>
     countLive((await client.send(new DescribeCustomerGatewaysCommand({}))).CustomerGateways),
   virtualPrivateGateways: async (client: EC2Client) =>
     countLive((await client.send(new DescribeVpnGatewaysCommand({}))).VpnGateways),
+  vpnConnections: async (client: EC2Client) =>
+    countLive((await client.send(new DescribeVpnConnectionsCommand({}))).VpnConnections),
   runningInstances: (client: EC2Client) =>
     countPages(
       paginateDescribeInstances(

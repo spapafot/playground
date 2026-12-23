@@ -83,6 +83,7 @@ describe('vpcModule', () => {
       'endpoints',
       'customer-gateways',
       'virtual-private-gateways',
+      'vpn-connections',
       'flow-logs',
       'service-roles',
     ]);

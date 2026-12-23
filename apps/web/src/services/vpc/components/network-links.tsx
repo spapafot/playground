@@ -4,6 +4,7 @@ import {
   dhcpOptionSetPaths,
   encryptionControlPaths,
   networkAclPaths,
+  type ResourcePaths,
   virtualPrivateGatewayPaths,
   vpcPaths,
 } from '../vpc-paths';
@@ -39,6 +40,17 @@ export function SubnetLink({ subnetId }: SubnetLinkProps) {
 export function NetworkAclLink({ networkAclId }: { networkAclId: string | null | undefined }) {
   if (!networkAclId) return <>{MISSING_VALUE}</>;
   return <RouterLink href={networkAclPaths.details(networkAclId)}>{networkAclId}</RouterLink>;
+}
+
+interface ResourceLinkProps {
+  paths: ResourcePaths;
+  id: string | null | undefined;
+}
+
+/** The ID of a resource of any area as a link to its details page, or "-". */
+export function ResourceLink({ paths, id }: ResourceLinkProps) {
+  if (!id) return <>{MISSING_VALUE}</>;
+  return <RouterLink href={paths.details(id)}>{id}</RouterLink>;
 }
 
 /** A virtual private gateway ID as a link to its page. */

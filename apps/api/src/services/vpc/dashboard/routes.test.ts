@@ -1,6 +1,7 @@
 import {
   DescribeAddressesCommand,
   DescribeCustomerGatewaysCommand,
+  DescribeVpnConnectionsCommand,
   DescribeVpnGatewaysCommand,
   DescribeDhcpOptionsCommand,
   DescribeEgressOnlyInternetGatewaysCommand,
@@ -78,6 +79,12 @@ describe('GET /api/vpc/dashboard', () => {
         { CustomerGatewayId: 'cgw-2', State: 'deleted' },
       ],
     });
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({
+      VpnConnections: [
+        { VpnConnectionId: 'vpn-1', State: 'available' },
+        { VpnConnectionId: 'vpn-2', State: 'deleted' },
+      ],
+    });
     ec2Mock.on(DescribeVpnGatewaysCommand).resolves({
       VpnGateways: [{ VpnGatewayId: 'vgw-1', State: 'available' }],
     });
@@ -108,6 +115,7 @@ describe('GET /api/vpc/dashboard', () => {
           securityGroups: 2,
           customerGateways: 1,
           virtualPrivateGateways: 1,
+          vpnConnections: 1,
           runningInstances: 2,
         },
       },

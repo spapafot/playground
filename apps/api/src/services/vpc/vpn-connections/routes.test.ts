@@ -1,0 +1,359 @@
+import {
+  CreateCustomerGatewayCommand,
+  CreateVpnConnectionCommand,
+  CreateVpnConnectionRouteCommand,
+  DeleteCustomerGatewayCommand,
+  DeleteVpnConnectionCommand,
+  DeleteVpnConnectionRouteCommand,
+  DescribeCustomerGatewaysCommand,
+  DescribeVpnConnectionsCommand,
+  EC2Client,
+  ModifyVpnConnectionOptionsCommand,
+  ModifyVpnTunnelCertificateCommand,
+  ModifyVpnTunnelOptionsCommand,
+  type VpnConnection,
+} from '@aws-sdk/client-ec2';
+import { mockClient } from 'aws-sdk-client-mock';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { callRoutes, createTestContext } from '../vpc-test-context.js';
+import { createVpnConnectionsRoutes } from './routes.js';
+
+const ec2Mock = mockClient(EC2Client);
+const CONNECTION_ID = 'vpn-0abc';
+const CUSTOMER_GATEWAY_ID = 'cgw-0abc';
+const VIRTUAL_GATEWAY_ID = 'vgw-0abc';
+const TUNNEL_ADDRESS = '203.0.113.1';
+const PRE_SHARED_KEY = 'example_key_1';
+
+function connection(overrides: Partial<VpnConnection> = {}): VpnConnection {
+  return {
+    VpnConnectionId: CONNECTION_ID,
+    State: 'available',
+    Type: 'ipsec.1',
+    Category: 'VPN',
+    CustomerGatewayId: CUSTOMER_GATEWAY_ID,
+    VpnGatewayId: VIRTUAL_GATEWAY_ID,
+    CustomerGatewayConfiguration: '<vpn_connection/>',
+    Options: {
+      StaticRoutesOnly: true,
+      TunnelInsideIpVersion: 'ipv4',
+      LocalIpv4NetworkCidr: '0.0.0.0/0',
+      RemoteIpv4NetworkCidr: '10.0.0.0/16',
+      TunnelOptions: [
+        {
+          OutsideIpAddress: TUNNEL_ADDRESS,
+          TunnelInsideCidr: '169.254.10.0/30',
+          PreSharedKey: PRE_SHARED_KEY,
+          IkeVersions: [{ Value: 'ikev2' }],
+          StartupAction: 'add',
+        },
+      ],
+    },
+    Routes: [
+      { DestinationCidrBlock: '192.168.0.0/24', State: 'available' },
+      { DestinationCidrBlock: '192.168.9.0/24', State: 'deleted' },
+    ],
+    VgwTelemetry: [
+      { OutsideIpAddress: TUNNEL_ADDRESS, Status: 'DOWN', StatusMessage: 'IPSEC IS DOWN' },
+    ],
+    ...overrides,
+  };
+}
+
+const CREATE_INPUT = {
+  target: { virtualPrivateGatewayId: VIRTUAL_GATEWAY_ID },
+  customerGateway: { id: CUSTOMER_GATEWAY_ID },
+  staticRoutesOnly: true,
+  staticRoutes: ['192.168.0.0/24'],
+};
+
+function call(path: string, method?: string, body?: unknown) {
+  return callRoutes(createVpnConnectionsRoutes(createTestContext()), path, method, body);
+}
+
+beforeEach(() => {
+  ec2Mock.reset();
+  ec2Mock.on(DescribeCustomerGatewaysCommand).resolves({
+    CustomerGateways: [
+      { CustomerGatewayId: CUSTOMER_GATEWAY_ID, IpAddress: '198.51.100.7', State: 'available' },
+    ],
+  });
+  ec2Mock.on(DescribeVpnConnectionsCommand).resolves({ VpnConnections: [connection()] });
+});
+
+describe('/api/vpc/vpn-connections', () => {
+  it('should list connections with the customer address and without the pre-shared keys', async () => {
+    // Act
+    const response = await call('/');
+
+    // Assert
+    expect(response.body).toMatchObject({
+      vpnConnections: [
+        {
+          vpnConnectionId: CONNECTION_ID,
+          customerGatewayAddress: '198.51.100.7',
+          virtualPrivateGatewayId: VIRTUAL_GATEWAY_ID,
+          transitGatewayId: null,
+          staticRoutesOnly: true,
+        },
+      ],
+    });
+    expect(JSON.stringify(response.body)).not.toContain(PRE_SHARED_KEY);
+  });
+
+  it('should describe the tunnels with their status and leave out deleted routes', async () => {
+    // Act
+    const response = await call(`/${CONNECTION_ID}`);
+
+    // Assert
+    expect(response.body).toMatchObject({
+      vpnConnection: {
+        remoteNetworkCidr: '10.0.0.0/16',
+        tunnels: [
+          {
+            outsideIpAddress: TUNNEL_ADDRESS,
+            status: 'DOWN',
+            statusMessage: 'IPSEC IS DOWN',
+            settings: {
+              insideCidr: '169.254.10.0/30',
+              preSharedKey: PRE_SHARED_KEY,
+              ikeVersions: ['ikev2'],
+              startupAction: 'add',
+            },
+          },
+        ],
+        staticRoutes: [{ destinationCidrBlock: '192.168.0.0/24', state: 'available' }],
+      },
+    });
+  });
+
+  it('should answer 404 for a missing connection', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({ VpnConnections: [] });
+
+    // Act
+    const responses = await Promise.all([
+      call(`/${CONNECTION_ID}`),
+      call(`/${CONNECTION_ID}`, 'DELETE'),
+    ]);
+
+    // Assert
+    expect(responses.map(({ status }) => status)).toEqual([404, 404]);
+    expect(ec2Mock.commandCalls(DeleteVpnConnectionCommand)).toHaveLength(0);
+  });
+
+  it('should answer the configuration file, and refuse when the connection has none', async () => {
+    // Arrange
+    ec2Mock
+      .on(DescribeVpnConnectionsCommand)
+      .resolvesOnce({ VpnConnections: [connection()] })
+      .resolves({
+        VpnConnections: [connection({ CustomerGatewayConfiguration: undefined, State: 'deleted' })],
+      });
+
+    // Act
+    const found = await call(`/${CONNECTION_ID}/configuration`);
+    const missing = await call(`/${CONNECTION_ID}/configuration`);
+
+    // Assert
+    expect(found.body).toEqual({ configuration: '<vpn_connection/>' });
+    expect(missing.status).toBe(409);
+  });
+});
+
+describe('POST /api/vpc/vpn-connections', () => {
+  it('should create the connection with its tunnel options and static routes', async () => {
+    // Arrange
+    ec2Mock
+      .on(DescribeVpnConnectionsCommand)
+      .resolvesOnce({ VpnConnections: [connection({ State: 'deleted' })] })
+      .resolves({ VpnConnections: [connection()] });
+    ec2Mock.on(CreateVpnConnectionCommand).resolves({ VpnConnection: connection() });
+    ec2Mock.on(CreateVpnConnectionRouteCommand).resolves({});
+
+    // Act
+    const response = await call('/', 'POST', {
+      ...CREATE_INPUT,
+      name: 'office',
+      tunnels: [{ insideCidr: '169.254.10.0/30', phase1DhGroupNumbers: [14, 20] }, {}],
+    });
+
+    // Assert
+    expect(response.status).toBe(201);
+    expect(ec2Mock.commandCalls(CreateVpnConnectionCommand)[0]?.args[0].input).toMatchObject({
+      Type: 'ipsec.1',
+      CustomerGatewayId: CUSTOMER_GATEWAY_ID,
+      VpnGatewayId: VIRTUAL_GATEWAY_ID,
+      Options: {
+        StaticRoutesOnly: true,
+        TunnelInsideIpVersion: 'ipv4',
+        TunnelOptions: [
+          {
+            TunnelInsideCidr: '169.254.10.0/30',
+            Phase1DHGroupNumbers: [{ Value: 14 }, { Value: 20 }],
+          },
+          {},
+        ],
+      },
+      TagSpecifications: [
+        { ResourceType: 'vpn-connection', Tags: [{ Key: 'Name', Value: 'office' }] },
+      ],
+    });
+    expect(ec2Mock.commandCalls(CreateVpnConnectionRouteCommand)[0]?.args[0].input).toEqual({
+      VpnConnectionId: CONNECTION_ID,
+      DestinationCidrBlock: '192.168.0.0/24',
+    });
+  });
+
+  it('should refuse a second connection between the same gateways', async () => {
+    // Act
+    const response = await call('/', 'POST', CREATE_INPUT);
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(JSON.stringify(response.body)).toContain(CONNECTION_ID);
+    expect(ec2Mock.commandCalls(CreateVpnConnectionCommand)).toHaveLength(0);
+  });
+
+  it('should delete a new customer gateway when the connection fails', async () => {
+    // Arrange
+    ec2Mock.on(DescribeCustomerGatewaysCommand).resolves({ CustomerGateways: [] });
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({ VpnConnections: [] });
+    ec2Mock.on(CreateCustomerGatewayCommand).resolves({
+      CustomerGateway: { CustomerGatewayId: 'cgw-0new', State: 'available' },
+    });
+    ec2Mock.on(CreateVpnConnectionCommand).rejects(new Error('boom'));
+    ec2Mock.on(DeleteCustomerGatewayCommand).resolves({});
+
+    // Act
+    const response = await call('/', 'POST', {
+      ...CREATE_INPUT,
+      customerGateway: { ipAddress: '198.51.100.8', bgpAsn: 65010 },
+    });
+
+    // Assert
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(ec2Mock.commandCalls(DeleteCustomerGatewayCommand)[0]?.args[0].input).toEqual({
+      CustomerGatewayId: 'cgw-0new',
+    });
+  });
+
+  it('should delete the connection when a static route fails', async () => {
+    // Arrange
+    ec2Mock
+      .on(DescribeVpnConnectionsCommand)
+      .resolvesOnce({ VpnConnections: [] })
+      .resolves({ VpnConnections: [connection()] });
+    ec2Mock.on(CreateVpnConnectionCommand).resolves({ VpnConnection: connection() });
+    ec2Mock.on(CreateVpnConnectionRouteCommand).rejects(new Error('boom'));
+    ec2Mock.on(DeleteVpnConnectionCommand).resolves({});
+
+    // Act
+    const response = await call('/', 'POST', CREATE_INPUT);
+
+    // Assert
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(ec2Mock.commandCalls(DeleteVpnConnectionCommand)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a key that starts with 0', { preSharedKey: '0example_key' }],
+    ['a short key', { preSharedKey: 'short' }],
+    ['an unknown algorithm', { phase1EncryptionAlgorithms: ['DES'] }],
+  ])('should refuse %s', async (_label, tunnel) => {
+    // Act
+    const response = await call('/', 'POST', { ...CREATE_INPUT, tunnels: [tunnel] });
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('changes of a VPN connection', () => {
+  it('should add and delete only the static routes that changed', async () => {
+    // Arrange
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({
+      VpnConnections: [
+        connection({
+          Routes: [
+            { DestinationCidrBlock: '192.168.0.0/24', State: 'available' },
+            { DestinationCidrBlock: '192.168.1.0/24', State: 'available' },
+          ],
+        }),
+      ],
+    });
+    ec2Mock.on(CreateVpnConnectionRouteCommand).resolves({});
+    ec2Mock.on(DeleteVpnConnectionRouteCommand).resolves({});
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}/static-routes`, 'PUT', {
+      cidrBlocks: ['192.168.1.0/24', '192.168.2.0/24'],
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    const added = ec2Mock.commandCalls(CreateVpnConnectionRouteCommand);
+    const deleted = ec2Mock.commandCalls(DeleteVpnConnectionRouteCommand);
+    expect(added.map(({ args }) => args[0].input.DestinationCidrBlock)).toEqual(['192.168.2.0/24']);
+    expect(deleted.map(({ args }) => args[0].input.DestinationCidrBlock)).toEqual([
+      '192.168.0.0/24',
+    ]);
+  });
+
+  it('should change the network CIDRs of the inside IP version', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpnConnectionOptionsCommand).resolves({});
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}/options`, 'PUT', {
+      localNetworkCidr: '192.168.0.0/16',
+      remoteNetworkCidr: '10.1.0.0/16',
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyVpnConnectionOptionsCommand)[0]?.args[0].input).toEqual({
+      VpnConnectionId: CONNECTION_ID,
+      LocalIpv4NetworkCidr: '192.168.0.0/16',
+      RemoteIpv4NetworkCidr: '10.1.0.0/16',
+    });
+  });
+
+  it('should change the options of one tunnel and answer 404 for an unknown one', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
+
+    // Act
+    const changed = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PUT', {
+      startupAction: 'start',
+    });
+    const unknown = await call(`/${CONNECTION_ID}/tunnels/203.0.113.9`, 'PUT', {
+      startupAction: 'start',
+    });
+
+    // Assert
+    expect([changed.status, unknown.status]).toEqual([204, 404]);
+    const calls = ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.args[0].input).toMatchObject({
+      VpnTunnelOutsideIpAddress: TUNNEL_ADDRESS,
+      TunnelOptions: { StartupAction: 'start' },
+    });
+  });
+
+  it('should renew the certificate of one tunnel', async () => {
+    // Arrange
+    ec2Mock.on(ModifyVpnTunnelCertificateCommand).resolves({});
+
+    // Act
+    const renewed = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}/certificate`, 'POST');
+    const unknown = await call(`/${CONNECTION_ID}/tunnels/203.0.113.9/certificate`, 'POST');
+
+    // Assert
+    expect([renewed.status, unknown.status]).toEqual([204, 404]);
+    expect(ec2Mock.commandCalls(ModifyVpnTunnelCertificateCommand)[0]?.args[0].input).toEqual({
+      VpnConnectionId: CONNECTION_ID,
+      VpnTunnelOutsideIpAddress: TUNNEL_ADDRESS,
+    });
+  });
+});

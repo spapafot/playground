@@ -21,6 +21,7 @@ export const VPC_QUERY_AREAS = [
   'endpoints',
   'customer-gateways',
   'virtual-private-gateways',
+  'vpn-connections',
   'flow-logs',
 ] as const;
 export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];
