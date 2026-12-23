@@ -14,6 +14,7 @@ const names = {
   albGroup: `lc-ec2s-${suffix}-alb`,
   optimizedGroup: `lc-ec2s-${suffix}-opt`,
   refusedGroup: `lc-ec2s-${suffix}-bad`,
+  permissionGroup: `lc-ec2s-${suffix}-fn2`,
   alb: `lc-ec2s-${suffix}-app`,
   nlb: `lc-ec2s-${suffix}-net`,
 };
@@ -101,6 +102,7 @@ describeLive('EC2 target types against the emulator', () => {
       names.albGroup,
       names.optimizedGroup,
       names.refusedGroup,
+      names.permissionGroup,
     ]) {
       await send(`/target-groups/${name}`, 'DELETE');
     }
@@ -180,6 +182,33 @@ describeLive('EC2 target types against the emulator', () => {
     expect([turnedOn.status, turnedOff.status]).toEqual([204, 204]);
     expect(on.targetGroup.healthCheck).toMatchObject({ enabled: true, path: '/health' });
     expect(off.targetGroup.healthCheck.enabled).toBe(false);
+  });
+
+  it('should take the permission of a function back with its target group', async () => {
+    const targets = [{ id: functionArn }];
+    const register = () =>
+      send(`/target-groups/${names.permissionGroup}/targets`, 'POST', { targets });
+    const statementsOfGroup = async () =>
+      (await lambda.functionStatementIds(names.function)).filter((statementId) =>
+        statementId.includes(names.permissionGroup),
+      );
+    await createGroup({ name: names.permissionGroup, targetType: 'lambda', targets });
+    const created = await statementsOfGroup();
+
+    await send(`/target-groups/${names.permissionGroup}/targets/deregister`, 'POST', { targets });
+    const deregistered = await statementsOfGroup();
+    const registeredAgain = await register();
+    const again = await statementsOfGroup();
+    const deleted = await send(`/target-groups/${names.permissionGroup}`, 'DELETE');
+
+    expect(created).toHaveLength(1);
+    expect(deregistered).toEqual([]);
+    expect(registeredAgain.status).toBe(204);
+    expect(again).toEqual(created);
+    expect(deleted.status).toBe(204);
+    expect(await statementsOfGroup()).toEqual([]);
+    // The other target group of the function keeps its own
+    expect(await lambda.functionStatementIds(names.function)).toHaveLength(1);
   });
 
   it('should store the port of the target optimizer', async () => {

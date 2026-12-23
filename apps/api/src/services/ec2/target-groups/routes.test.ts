@@ -356,6 +356,47 @@ describe('target group routes', () => {
       });
     });
 
+    it.each([
+      { action: 'deregistered', path: '/web-tg/targets/deregister', method: 'POST' },
+      { action: 'deleted with its group', path: '/web-tg', method: 'DELETE' },
+    ])('should take the permission back when the function is $action', async (testCase) => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(DescribeTargetHealthCommand).resolves({
+        TargetHealthDescriptions: [{ Target: { Id: FUNCTION_ARN } }],
+      });
+      elbv2Mock.on(DeregisterTargetsCommand).resolves({});
+      elbv2Mock.on(DeleteTargetGroupCommand).resolves({});
+      // A function that was deleted meanwhile must not fail the request
+      lambdaMock.on(RemovePermissionCommand).rejects(new Error('Function not found'));
+      const body = testCase.method === 'POST' ? { targets: [{ id: FUNCTION_ARN }] } : undefined;
+
+      // Act
+      const response = await callRoutes(routes, testCase.path, testCase.method, body);
+
+      // Assert
+      expect(response.status).toBe(204);
+      const revoked = lambdaMock.commandCalls(RemovePermissionCommand);
+      expect(revoked.map((call) => call.args[0].input)).toEqual([
+        { FunctionName: FUNCTION_ARN, StatementId: 'AWS-ALB_Invoke-targetgroup-web-tg-c11b0633' },
+      ]);
+    });
+
+    it('should keep the permission when the target group cannot be deleted', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(DescribeTargetHealthCommand).resolves({
+        TargetHealthDescriptions: [{ Target: { Id: FUNCTION_ARN } }],
+      });
+      elbv2Mock.on(DeleteTargetGroupCommand).rejects(elbError('ResourceInUse', 'It is in use'));
+
+      // Act
+      await callRoutes(routes, '/web-tg', 'DELETE');
+
+      // Assert
+      expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(0);
+    });
+
     it('should turn the health checks on without a protocol or port', async () => {
       // Arrange
       elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });

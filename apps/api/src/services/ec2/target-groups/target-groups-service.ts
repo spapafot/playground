@@ -232,12 +232,21 @@ export function createTargetGroupsService(
         new RegisterTargetsCommand({ TargetGroupArn: groupArn, Targets: toSdkTargets(targets) }),
       );
     } catch (error) {
-      // The failed register is what the user needs to read, not a failed clean-up
-      await Promise.allSettled(
-        granted.map((functionArn) => revokeTargetInvoke(clients.lambda(), functionArn, groupArn)),
-      );
+      await revokeInvoke(granted, groupArn);
       throw error;
     }
+  }
+
+  /**
+   * Takes the permission of this target group off the functions it no longer has. It is a clean-up:
+   * a failure, for example of a function that was deleted, is not what the user needs to read.
+   */
+  async function revokeInvoke(functionArns: readonly string[], groupArn: string): Promise<void> {
+    await Promise.allSettled(
+      functionArns.map((functionArn) =>
+        revokeTargetInvoke(clients.lambda(), functionArn, groupArn),
+      ),
+    );
   }
 
   /**
@@ -276,16 +285,25 @@ export function createTargetGroupsService(
   }
 
   async function deleteTargetGroup(name: string): Promise<void> {
-    await getClient().send(
-      new DeleteTargetGroupCommand({ TargetGroupArn: await targetGroupArn(name) }),
+    const group = await findTargetGroup(name);
+    const groupArn = group.TargetGroupArn ?? '';
+    const functions = group.TargetType === 'lambda' ? await describeTargets(groupArn) : [];
+    await getClient().send(new DeleteTargetGroupCommand({ TargetGroupArn: groupArn }));
+    await revokeInvoke(
+      functions.map((target) => target.id),
+      groupArn,
     );
   }
 
-  async function listTargets(name: string): Promise<RegisteredTarget[]> {
+  async function describeTargets(groupArn: string): Promise<RegisteredTarget[]> {
     const response = await getClient().send(
-      new DescribeTargetHealthCommand({ TargetGroupArn: await targetGroupArn(name) }),
+      new DescribeTargetHealthCommand({ TargetGroupArn: groupArn }),
     );
     return (response.TargetHealthDescriptions ?? []).map(toRegisteredTarget);
+  }
+
+  async function listTargets(name: string): Promise<RegisteredTarget[]> {
+    return describeTargets(await targetGroupArn(name));
   }
 
   async function registerTargets(name: string, targets: TargetInput[]): Promise<void> {
@@ -293,12 +311,17 @@ export function createTargetGroupsService(
   }
 
   async function deregisterTargets(name: string, targets: TargetInput[]): Promise<void> {
+    const group = await findTargetGroup(name);
+    const groupArn = group.TargetGroupArn ?? '';
     await getClient().send(
-      new DeregisterTargetsCommand({
-        TargetGroupArn: await targetGroupArn(name),
-        Targets: toSdkTargets(targets),
-      }),
+      new DeregisterTargetsCommand({ TargetGroupArn: groupArn, Targets: toSdkTargets(targets) }),
     );
+    if (group.TargetType === 'lambda') {
+      await revokeInvoke(
+        targets.map((target) => target.id),
+        groupArn,
+      );
+    }
   }
 
   /** ModifyTargetGroup keeps what is left out, and checks the times against the current ones. */
