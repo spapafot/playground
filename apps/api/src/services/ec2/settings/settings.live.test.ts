@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, emulatorAvailable, liveApp } from '../../../test/live-emulator.js';
-import type { CreditSpecificationSummary, DataProtectionSettings } from './settings-service.js';
+import type {
+  AllowedImagesSettings,
+  CreditSpecificationSummary,
+  DataProtectionSettings,
+} from './settings-service.js';
 
 const app = liveApp();
 const HTTP_NO_CONTENT = 204;
@@ -8,6 +12,8 @@ const HTTP_NO_CONTENT = 204;
 // These settings are account-wide and the emulator is shared: every test restores them
 let original: DataProtectionSettings | undefined;
 let originalSerialConsole: boolean | undefined;
+let originalAllowedImages: AllowedImagesSettings | undefined;
+let originalVisibility: string | undefined;
 
 function put(path: string, body: unknown) {
   return app.request(`/api/ec2/settings${path}`, {
@@ -29,10 +35,23 @@ async function getSerialConsole(): Promise<boolean> {
     .serialConsoleAccess.enabled;
 }
 
+async function getAllowedImages(): Promise<AllowedImagesSettings> {
+  const response = await app.request('/api/ec2/settings/allowed-images');
+  return ((await response.json()) as { allowedImages: AllowedImagesSettings }).allowedImages;
+}
+
+async function getVisibility(): Promise<string> {
+  const response = await app.request('/api/ec2/settings/managed-resource-visibility');
+  return ((await response.json()) as { managedResourceVisibility: { defaultVisibility: string } })
+    .managedResourceVisibility.defaultVisibility;
+}
+
 beforeAll(async () => {
   if (!emulatorAvailable) return;
   original = await getDataProtection();
   originalSerialConsole = await getSerialConsole();
+  originalAllowedImages = await getAllowedImages();
+  originalVisibility = await getVisibility();
 });
 
 afterAll(async () => {
@@ -47,6 +66,10 @@ afterAll(async () => {
   await put('/instance-metadata-defaults', original.instanceMetadataDefaults);
   if (originalSerialConsole !== undefined) {
     await put('/serial-console', { enabled: originalSerialConsole });
+  }
+  if (originalAllowedImages) await put('/allowed-images', originalAllowedImages);
+  if (originalVisibility) {
+    await put('/managed-resource-visibility', { defaultVisibility: originalVisibility });
   }
 });
 
@@ -132,5 +155,43 @@ describeLive('EC2 settings against the emulator', () => {
       't3a',
       't4g',
     ]);
+  });
+
+  it('should keep the Allowed AMIs state and criteria', async () => {
+    // Arrange: every AMI but the own ones would be refused if the emulator enforced this
+    const imageCriteria = [
+      { ImageProviders: ['none'] },
+      { ImageNames: ['al2023-*'], DeprecationTimeCondition: { MaximumDaysSinceDeprecated: 0 } },
+    ];
+
+    // Act
+    const audited = await put('/allowed-images', { state: 'audit-mode', imageCriteria });
+    const inAudit = await getAllowedImages();
+    const refused = await put('/allowed-images', {
+      state: 'enabled',
+      imageCriteria: [{ ImageProviders: ['nobody'] }],
+    });
+    const afterRefusal = await getAllowedImages();
+    await put('/allowed-images', { state: 'disabled', imageCriteria: [] });
+    const disabled = await getAllowedImages();
+
+    // Assert
+    expect(audited.status).toBe(HTTP_NO_CONTENT);
+    expect(inAudit).toEqual({ state: 'audit-mode', imageCriteria });
+    expect(refused.status).toBe(400);
+    expect(afterRefusal).toEqual(inAudit);
+    expect(disabled).toEqual({ state: 'disabled', imageCriteria: [] });
+  });
+
+  it('should hide and show managed resources by default', async () => {
+    // Act
+    const hide = await put('/managed-resource-visibility', { defaultVisibility: 'hidden' });
+    const hidden = await getVisibility();
+    await put('/managed-resource-visibility', { defaultVisibility: 'visible' });
+
+    // Assert
+    expect(hide.status).toBe(HTTP_NO_CONTENT);
+    expect(hidden).toBe('hidden');
+    expect(await getVisibility()).toBe('visible');
   });
 });

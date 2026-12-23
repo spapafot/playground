@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { Ec2Context } from '../ec2-context.js';
 import {
+  ALLOWED_IMAGES_STATES,
   BURSTABLE_FAMILIES,
   CPU_CREDIT_OPTIONS,
   ENABLED_STATES,
   HTTP_TOKENS_STATES,
+  RESOURCE_VISIBILITIES,
   SNAPSHOT_BLOCK_STATES,
   createSettingsService,
 } from './settings-service.js';
@@ -28,6 +30,42 @@ const metadataDefaultsSchema = z.object({
   httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT).nullable(),
   instanceMetadataTags: z.enum(ENABLED_STATES).nullable(),
 });
+
+// The limits of ReplaceImageCriteriaInAllowedImagesSettings
+const MAX_IMAGE_CRITERIA = 10;
+const MAX_IMAGE_PROVIDERS = 200;
+const MAX_CRITERION_VALUES = 50;
+
+const textSchema = z.string().min(1);
+const daysSchema = z.number().int().min(0);
+// Strict, so a misspelled criterion is refused instead of being dropped without a word
+const imageCriterionSchema = z
+  .strictObject({
+    ImageProviders: z.array(textSchema).max(MAX_IMAGE_PROVIDERS).optional(),
+    MarketplaceProductCodes: z.array(textSchema).max(MAX_CRITERION_VALUES).optional(),
+    ImageNames: z.array(textSchema).max(MAX_CRITERION_VALUES).optional(),
+    CreationDateCondition: z.strictObject({ MaximumDaysSinceCreated: daysSchema }).optional(),
+    DeprecationTimeCondition: z.strictObject({ MaximumDaysSinceDeprecated: daysSchema }).optional(),
+    ImageWatermarks: z
+      .array(
+        z.strictObject({
+          WatermarkKey: textSchema.optional(),
+          SourceImageRegion: textSchema.optional(),
+          MaximumDaysSinceSourceImageCreated: daysSchema.optional(),
+          MaximumDaysSinceWatermarkCreated: daysSchema.optional(),
+        }),
+      )
+      .max(MAX_CRITERION_VALUES)
+      .optional(),
+  })
+  .refine((criterion) => Object.keys(criterion).length > 0, {
+    message: 'Each criterion needs at least one condition',
+  });
+const allowedImagesSchema = z.object({
+  state: z.enum(ALLOWED_IMAGES_STATES),
+  imageCriteria: z.array(imageCriterionSchema).max(MAX_IMAGE_CRITERIA),
+});
+const visibilitySchema = z.object({ defaultVisibility: z.enum(RESOURCE_VISIBILITIES) });
 
 const familyParam = z.object({ instanceFamily: z.enum(BURSTABLE_FAMILIES) });
 const creditSchema = z.object({ cpuCredits: z.enum(CPU_CREDIT_OPTIONS) });
@@ -63,6 +101,25 @@ export function createSettingsRoutes(clients: Ec2Context) {
         return context.body(null, HTTP_NO_CONTENT);
       },
     )
+    .get('/allowed-images', async (context) =>
+      context.json({ allowedImages: await service.getAllowedImages() }),
+    )
+    .put('/allowed-images', validate('json', allowedImagesSchema), async (context) => {
+      const { state, imageCriteria } = context.req.valid('json');
+      await service.setAllowedImages(state, imageCriteria);
+      return context.body(null, HTTP_NO_CONTENT);
+    })
+    .get('/managed-resource-visibility', async (context) =>
+      context.json({
+        managedResourceVisibility: {
+          defaultVisibility: await service.getManagedResourceVisibility(),
+        },
+      }),
+    )
+    .put('/managed-resource-visibility', validate('json', visibilitySchema), async (context) => {
+      await service.setManagedResourceVisibility(context.req.valid('json').defaultVisibility);
+      return context.body(null, HTTP_NO_CONTENT);
+    })
     .get('/serial-console', async (context) =>
       context.json({ serialConsoleAccess: { enabled: await service.getSerialConsoleAccess() } }),
     )

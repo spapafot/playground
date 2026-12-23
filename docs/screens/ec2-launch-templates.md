@@ -114,7 +114,7 @@ Playground keeps that grid with the widgets it can fill: left 8 columns with Res
 
 - Container, header h2 `Account attributes`, refresh icon button `Refresh account attributes`.
 - h4 `Default VPC` and the VPC ID under it, or "-" without a default VPC. The console makes the heading an external link to the VPC console; Playground has no VPC console, so it is plain text.
-- h4 `Settings`, then underlined links, each to its Settings tab (`/ec2/settings?tab=<tab>`): `Data protection and security` (`data-protection`) · `Zones` (`zones`) · `EC2 Serial Console` (`serial-console`) · `Default credit specification` (`credit-specification`). The console's `Zones` link opens EC2 Global View; Playground links its own Settings page, which has a Zones tab. Left out: `Allowed AMIs`, `Managed resources` and `EC2 console preferences`, which Playground's Settings page does not have.
+- h4 `Settings`, then underlined links, each to its Settings tab (`/ec2/settings?tab=<tab>`): `Data protection and security` (`data-protection`) · `Allowed AMIs` (`allowed-images`) · `Managed resources` (`managed-resources`) · `Zones` (`zones`) · `EC2 Serial Console` (`serial-console`) · `Default credit specification` (`credit-specification`). The console's `Zones` link opens EC2 Global View; Playground links its own Settings page, which has a Zones tab. Left out: `EC2 console preferences`, which Playground's Settings page does not have.
 
 ### Left out
 

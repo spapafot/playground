@@ -1,17 +1,23 @@
 import {
+  DisableAllowedImagesSettingsCommand,
   DisableEbsEncryptionByDefaultCommand,
   DisableSnapshotBlockPublicAccessCommand,
   EC2Client,
+  EnableAllowedImagesSettingsCommand,
   EnableEbsEncryptionByDefaultCommand,
   EnableImageBlockPublicAccessCommand,
   EnableSnapshotBlockPublicAccessCommand,
+  GetAllowedImagesSettingsCommand,
   GetDefaultCreditSpecificationCommand,
   GetEbsEncryptionByDefaultCommand,
   GetImageBlockPublicAccessStateCommand,
   GetInstanceMetadataDefaultsCommand,
+  GetManagedResourceVisibilityCommand,
   GetSnapshotBlockPublicAccessStateCommand,
   ModifyDefaultCreditSpecificationCommand,
   ModifyInstanceMetadataDefaultsCommand,
+  ModifyManagedResourceVisibilityCommand,
+  ReplaceImageCriteriaInAllowedImagesSettingsCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -189,6 +195,107 @@ describe('EC2 settings routes', () => {
       expect(
         ec2Mock.commandCalls(ModifyDefaultCreditSpecificationCommand)[0]?.args[0].input,
       ).toEqual({ InstanceFamily: 't3', CpuCredits: 'standard' });
+    });
+  });
+
+  describe('/allowed-images', () => {
+    it('should answer the state and the criteria as EC2 writes them', async () => {
+      // Arrange
+      ec2Mock
+        .on(GetAllowedImagesSettingsCommand)
+        .resolves({ State: 'audit-mode', ImageCriteria: [{ ImageProviders: ['amazon'] }] });
+
+      // Act
+      const response = await callRoutes(routes, '/allowed-images');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: {
+          allowedImages: {
+            state: 'audit-mode',
+            imageCriteria: [{ ImageProviders: ['amazon'] }],
+          },
+        },
+      });
+    });
+
+    it('should replace the criteria before it enables the setting', async () => {
+      // Arrange
+      ec2Mock.on(ReplaceImageCriteriaInAllowedImagesSettingsCommand).resolves({});
+      ec2Mock.on(EnableAllowedImagesSettingsCommand).resolves({});
+      const imageCriteria = [
+        { ImageNames: ['al2023-*'], CreationDateCondition: { MaximumDaysSinceCreated: 300 } },
+      ];
+
+      // Act
+      const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        state: 'enabled',
+        imageCriteria,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.calls().map((call) => call.args[0].input)).toEqual([
+        { ImageCriteria: imageCriteria },
+        { AllowedImagesSettingsState: 'enabled' },
+      ]);
+    });
+
+    it('should disable the setting and keep the criteria', async () => {
+      // Arrange
+      ec2Mock.on(ReplaceImageCriteriaInAllowedImagesSettingsCommand).resolves({});
+      ec2Mock.on(DisableAllowedImagesSettingsCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        state: 'disabled',
+        imageCriteria: [{ ImageProviders: ['none'] }],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DisableAllowedImagesSettingsCommand)).toHaveLength(1);
+      expect(ec2Mock.commandCalls(EnableAllowedImagesSettingsCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      ['an empty criterion', [{}]],
+      ['an unknown condition', [{ ImageOwners: ['amazon'] }]],
+      ['a negative age', [{ CreationDateCondition: { MaximumDaysSinceCreated: -1 } }]],
+    ])('should refuse %s', async (_name, imageCriteria) => {
+      // Act
+      const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        state: 'enabled',
+        imageCriteria,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+  });
+
+  describe('/managed-resource-visibility', () => {
+    it('should answer and change the default visibility', async () => {
+      // Arrange
+      ec2Mock
+        .on(GetManagedResourceVisibilityCommand)
+        .resolves({ Visibility: { DefaultVisibility: 'hidden' } });
+      ec2Mock.on(ModifyManagedResourceVisibilityCommand).resolves({});
+
+      // Act
+      const current = await callRoutes(routes, '/managed-resource-visibility');
+      const changed = await callRoutes(routes, '/managed-resource-visibility', 'PUT', {
+        defaultVisibility: 'visible',
+      });
+
+      // Assert
+      expect(current.body).toEqual({ managedResourceVisibility: { defaultVisibility: 'hidden' } });
+      expect(changed.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyManagedResourceVisibilityCommand)[0]?.args[0].input,
+      ).toEqual({ DefaultVisibility: 'visible' });
     });
   });
 });

@@ -37,6 +37,16 @@ function mockSettingsApi() {
       },
     },
     'PUT /api/ec2/settings/credit-specifications/t3': { status: 204 },
+    '/api/ec2/settings/allowed-images': {
+      body: {
+        allowedImages: { state: 'audit-mode', imageCriteria: [{ ImageProviders: ['amazon'] }] },
+      },
+    },
+    'PUT /api/ec2/settings/allowed-images': { status: 204 },
+    '/api/ec2/settings/managed-resource-visibility': {
+      body: { managedResourceVisibility: { defaultVisibility: 'visible' } },
+    },
+    'PUT /api/ec2/settings/managed-resource-visibility': { status: 204 },
   });
 }
 
@@ -206,5 +216,56 @@ describe('Ec2SettingsPage', () => {
     expect(
       getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/credit-specifications/t3'),
     ).toEqual([{ cpuCredits: 'standard' }]);
+  });
+
+  it('should enable Allowed AMIs with criteria typed as JSON', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(settingsPath('allowed-images'));
+
+    // Act
+    expect(await screen.findByText('Audit mode')).toBeInTheDocument();
+    expect(screen.getByText(/does not enforce it/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Manage Allowed AMIs' }));
+    const dialog = screen.getByRole('dialog');
+    const update = within(dialog).getByRole('button', { name: 'Update' });
+    const editor = within(dialog).getByLabelText('AMI criteria');
+    fireEvent.change(editor, { target: { value: '{"ImageCriteria": "amazon"}' } });
+    expect(update).toBeDisabled();
+    fireEvent.change(editor, {
+      target: { value: '{"ImageCriteria": [{"ImageProviders": ["none"]}]}' },
+    });
+    await user.click(within(dialog).getByRole('radio', { name: /^Enabled/ }));
+    await user.click(update);
+
+    // Assert
+    expect(await screen.findByText('Successfully updated Allowed AMIs.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/allowed-images')).toEqual([
+      { state: 'enabled', imageCriteria: [{ ImageProviders: ['none'] }] },
+    ]);
+  });
+
+  it('should hide managed resources by default', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi();
+    renderApp(settingsPath('managed-resources'));
+
+    // Act
+    await user.click(
+      await screen.findByRole('button', { name: 'Modify managed resource visibility' }),
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: /^Hidden/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Modify visibility' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated managed resource visibility.'),
+    ).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/managed-resource-visibility'),
+    ).toEqual([{ defaultVisibility: 'hidden' }]);
   });
 });

@@ -49,9 +49,11 @@ const COUNTERS: ReadonlyArray<{ key: keyof ResourceCounts; label: string; href: 
   { key: 'volumes', label: 'Volumes', href: ec2Paths.volumes },
 ];
 
-/** The Settings tabs Playground has; Allowed AMIs, Managed resources and preferences are not. */
+/** The Settings tabs of the console's list; its console preferences are left out. */
 const SETTINGS_LINKS: ReadonlyArray<{ label: string; tab: SettingsTab }> = [
   { label: 'Data protection and security', tab: 'data-protection' },
+  { label: 'Allowed AMIs', tab: 'allowed-images' },
+  { label: 'Managed resources', tab: 'managed-resources' },
   { label: 'Zones', tab: 'zones' },
   { label: 'EC2 Serial Console', tab: 'serial-console' },
   { label: 'Default credit specification', tab: 'credit-specification' },

@@ -242,6 +242,8 @@ describe('Ec2DashboardPage', () => {
       expect(screen.getByRole('heading', { name: 'Default VPC' })).toBeInTheDocument();
       for (const [label, tab] of [
         ['Data protection and security', 'data-protection'],
+        ['Allowed AMIs', 'allowed-images'],
+        ['Managed resources', 'managed-resources'],
         ['Zones', 'zones'],
         ['EC2 Serial Console', 'serial-console'],
         ['Default credit specification', 'credit-specification'],

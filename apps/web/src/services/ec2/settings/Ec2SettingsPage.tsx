@@ -4,7 +4,9 @@ import Tabs from '@cloudscape-design/components/tabs';
 import { useSearchParams } from 'react-router-dom';
 
 import { CreditSpecificationTab, SerialConsoleTab, ZonesTab } from './AccountSettingsTabs';
+import { AllowedImagesTab } from './AllowedImagesTab';
 import { DataProtectionTab } from './DataProtectionTab';
+import { ManagedResourcesTab } from './ManagedResourcesTab';
 import {
   isSettingsTab,
   SETTINGS_TAB_SEARCH_PARAM,
@@ -14,8 +16,7 @@ import {
 
 /**
  * EC2 Settings: the captured Data protection and security tab, plus the tabs whose data the
- * emulator really keeps. Allowed AMIs, Managed resources, Auto Scaling groups and EC2 console
- * preferences are left out (docs/screens/ec2-ebs-images.md). `?tab=` opens one tab, so the
+ * emulator keeps. Auto Scaling groups and EC2 console preferences are left out (docs/screens/ec2-ebs-images.md). `?tab=` opens one tab, so the
  * Dashboard can link to it.
  */
 export function Ec2SettingsPage() {
@@ -37,6 +38,12 @@ export function Ec2SettingsPage() {
             id: 'data-protection',
             label: 'Data protection and security',
             content: <DataProtectionTab />,
+          },
+          { id: 'allowed-images', label: 'Allowed AMIs', content: <AllowedImagesTab /> },
+          {
+            id: 'managed-resources',
+            label: 'Managed resources',
+            content: <ManagedResourcesTab />,
           },
           { id: 'zones', label: 'Zones', content: <ZonesTab /> },
           {

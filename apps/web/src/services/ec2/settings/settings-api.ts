@@ -1,9 +1,11 @@
 import { request } from '../../../api/client';
 import type {
+  AllowedImagesSettings,
   CpuCredits,
   CreditSpecificationSummary,
   DataProtectionSettings,
   InstanceMetadataDefaults,
+  ResourceVisibility,
   SnapshotBlockState,
   ZoneSummary,
 } from './settings-types';
@@ -31,6 +33,22 @@ export const settingsApi = {
 
   setInstanceMetadataDefaults: (defaults: InstanceMetadataDefaults) =>
     put('/instance-metadata-defaults', defaults),
+
+  getAllowedImages: async (): Promise<AllowedImagesSettings> =>
+    (await request<{ allowedImages: AllowedImagesSettings }>(`${SETTINGS_API_PATH}/allowed-images`))
+      .allowedImages,
+
+  setAllowedImages: (settings: AllowedImagesSettings) => put('/allowed-images', settings),
+
+  getManagedResourceVisibility: async (): Promise<ResourceVisibility> =>
+    (
+      await request<{ managedResourceVisibility: { defaultVisibility: ResourceVisibility } }>(
+        `${SETTINGS_API_PATH}/managed-resource-visibility`,
+      )
+    ).managedResourceVisibility.defaultVisibility,
+
+  setManagedResourceVisibility: (defaultVisibility: ResourceVisibility) =>
+    put('/managed-resource-visibility', { defaultVisibility }),
 
   getSerialConsoleAccess: async (): Promise<boolean> =>
     (

@@ -21,6 +21,15 @@ export interface DataProtectionSettings {
   instanceMetadataDefaults: InstanceMetadataDefaults;
 }
 
+export type AllowedImagesState = 'disabled' | 'audit-mode' | 'enabled';
+export type ResourceVisibility = 'hidden' | 'visible';
+
+export interface AllowedImagesSettings {
+  state: AllowedImagesState;
+  /** The API's own JSON, for example { "ImageProviders": ["amazon"] }. */
+  imageCriteria: Record<string, unknown>[];
+}
+
 export interface ZoneSummary {
   zoneName: string;
   zoneId: string | null;
