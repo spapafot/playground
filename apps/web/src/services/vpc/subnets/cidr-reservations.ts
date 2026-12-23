@@ -21,10 +21,6 @@ export const RESERVATION_TYPES: ReadonlyArray<{
   },
 ];
 
-/** EC2 limits most descriptions to 255 characters. */
-export const MAX_DESCRIPTION_LENGTH = 255;
-export const DESCRIPTION_ERROR = 'The description can be up to 255 characters long.';
-
 export const IPV4_FORMAT_ERROR = 'Enter an IPv4 CIDR block such as 10.0.0.16/28.';
 export const IPV6_FORMAT_ERROR = 'Enter an IPv6 CIDR block such as 2001:db8::/80.';
 

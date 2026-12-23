@@ -9,9 +9,7 @@ import { AMAZON_SIDE_ASN_ERROR, parseAmazonSideAsn } from '../components/amazon-
 import { CidrListEditor } from '../components/CidrListEditor';
 import { OptionCheckboxes } from '../components/OptionCheckboxes';
 import {
-  DESCRIPTION_ERROR,
   MAX_CIDR_BLOCKS,
-  MAX_DESCRIPTION_LENGTH,
   TRANSIT_GATEWAY_OPTIONS,
   type TransitGatewayDraft,
   validateTransitGatewayCidrs,
@@ -21,21 +19,6 @@ interface TransitGatewayFieldsProps {
   draft: TransitGatewayDraft;
   showErrors: boolean;
   onChange: (changes: Partial<TransitGatewayDraft>) => void;
-}
-
-export function DescriptionField({ draft, showErrors, onChange }: TransitGatewayFieldsProps) {
-  const isTooLong = draft.description.length > MAX_DESCRIPTION_LENGTH;
-  return (
-    <FormField
-      label="Description - optional"
-      errorText={showErrors && isTooLong ? DESCRIPTION_ERROR : undefined}
-    >
-      <Input
-        value={draft.description}
-        onChange={({ detail }) => onChange({ description: detail.value })}
-      />
-    </FormField>
-  );
 }
 
 interface TransitGatewaySectionsProps extends TransitGatewayFieldsProps {

@@ -1,13 +1,14 @@
 import { useState } from 'react';
 
 import { CreateResourceForm } from '../components/CreateResourceForm';
+import { DescriptionField } from '../components/DescriptionField';
 import { transitGatewayPaths } from '../vpc-paths';
 import {
   NEW_TRANSIT_GATEWAY,
   toTransitGatewaySettings,
   type TransitGatewayDraft,
 } from './transit-gateway-form';
-import { DescriptionField, TransitGatewaySections } from './TransitGatewayFields';
+import { TransitGatewaySections } from './TransitGatewayFields';
 import { useCreateTransitGateway } from './transit-gateways-queries';
 
 export function CreateTransitGatewayPage() {
@@ -32,7 +33,13 @@ export function CreateTransitGatewayPage() {
         />
       )}
     >
-      {(showErrors) => <DescriptionField draft={draft} showErrors={showErrors} onChange={update} />}
+      {(showErrors) => (
+        <DescriptionField
+          value={draft.description}
+          showErrors={showErrors}
+          onChange={(description) => update({ description })}
+        />
+      )}
     </CreateResourceForm>
   );
 }

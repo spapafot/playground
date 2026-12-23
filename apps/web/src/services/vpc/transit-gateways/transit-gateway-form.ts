@@ -6,6 +6,7 @@ import {
   type Ipv4Cidr,
   parseIpv4Cidr,
 } from '../components/cidr';
+import { isDescriptionValid } from '../components/DescriptionField';
 import type { OptionItem } from '../components/OptionCheckboxes';
 import { normalizeIpv6Cidr, parseIpv6Cidr } from '../components/ipv6-cidr';
 import type {
@@ -16,8 +17,6 @@ import type {
 } from './transit-gateways-api';
 
 export const MAX_CIDR_BLOCKS = 5;
-export const MAX_DESCRIPTION_LENGTH = 255;
-export const DESCRIPTION_ERROR = `Enter up to ${MAX_DESCRIPTION_LENGTH} characters.`;
 const MAX_IPV4_PREFIX = 24;
 const MAX_IPV6_PREFIX = 64;
 const LINK_LOCAL: Ipv4Cidr = { address: 0xa9fe0000, prefix: 16 };
@@ -126,7 +125,7 @@ export function toTransitGatewaySettings(
 ): TransitGatewaySettings | null {
   const amazonSideAsn = parseAmazonSideAsn(draft.amazonSideAsn);
   if (amazonSideAsn === null && draft.amazonSideAsn.trim() !== '') return null;
-  if (draft.description.length > MAX_DESCRIPTION_LENGTH) return null;
+  if (!isDescriptionValid(draft.description)) return null;
   if (validateTransitGatewayCidrs(draft.cidrBlocks).some(Boolean)) return null;
   return {
     ...draft.options,

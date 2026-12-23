@@ -10,16 +10,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { AddBlockForm, BlocksTable } from '../components/BlocksTable';
+import { DescriptionField, isDescriptionValid } from '../components/DescriptionField';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { useFormFlash } from '../components/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
-import {
-  DESCRIPTION_ERROR,
-  type IpVersion,
-  MAX_DESCRIPTION_LENGTH,
-  RESERVATION_TYPES,
-  reservationCidrError,
-} from './cidr-reservations';
+import { type IpVersion, RESERVATION_TYPES, reservationCidrError } from './cidr-reservations';
 import { RESERVATION_COLUMNS, RESERVATION_TABLES } from './CidrReservationsTab';
 import {
   useCidrReservations,
@@ -54,12 +49,10 @@ function AddReservationForm({
   const [description, setDescription] = useState('');
   const [showErrors, setShowErrors] = useState(false);
   const cidrError = reservationCidrError(ipVersion, cidrBlock, subnetCidr, reservations);
-  const descriptionError =
-    description.trim().length > MAX_DESCRIPTION_LENGTH ? DESCRIPTION_ERROR : undefined;
 
   function submit(): void {
     setShowErrors(true);
-    if (cidrError || descriptionError || create.isPending) return;
+    if (cidrError || !isDescriptionValid(description) || create.isPending) return;
     create.mutate(
       {
         reservationType,
@@ -102,12 +95,7 @@ function AddReservationForm({
         >
           <Input value={cidrBlock} onChange={({ detail }) => setCidrBlock(detail.value)} />
         </FormField>
-        <FormField
-          label="Description - optional"
-          errorText={showErrors ? descriptionError : undefined}
-        >
-          <Input value={description} onChange={({ detail }) => setDescription(detail.value)} />
-        </FormField>
+        <DescriptionField value={description} showErrors={showErrors} onChange={setDescription} />
       </ColumnLayout>
     </AddBlockForm>
   );

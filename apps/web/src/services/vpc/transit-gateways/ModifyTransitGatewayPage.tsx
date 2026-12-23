@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { isGone } from '../components/gone-resource';
 import { LookupSelect } from '../components/LookupSelect';
@@ -19,7 +20,7 @@ import {
   toTransitGatewaySettings,
   type TransitGatewayDraft,
 } from './transit-gateway-form';
-import { DescriptionField, TransitGatewaySections } from './TransitGatewayFields';
+import { TransitGatewaySections } from './TransitGatewayFields';
 import type { TransitGatewaySummary, UpdateTransitGatewayInput } from './transit-gateways-api';
 import { useTransitGateway, useUpdateTransitGateway } from './transit-gateways-queries';
 
@@ -109,7 +110,11 @@ function ModifyForm({ gateway }: { gateway: TransitGatewaySummary }) {
     >
       {(showErrors) => [
         <Container key="details" header={<Header variant="h2">Transit gateway {id}</Header>}>
-          <DescriptionField draft={draft} showErrors={showErrors} onChange={update} />
+          <DescriptionField
+            value={draft.description}
+            showErrors={showErrors}
+            onChange={(description) => update({ description })}
+          />
         </Container>,
         <TransitGatewaySections
           key="sections"
