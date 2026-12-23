@@ -334,6 +334,26 @@ describe('ECS service load balancing', () => {
     expect(elbv2Mock.commandCalls(DeleteLoadBalancerCommand)).toHaveLength(0);
   });
 
+  it('should answer 409 and keep the listener whose port is taken', async () => {
+    // Arrange: ELB answers a repeated create with the listener that exists
+    mockExistingLoadBalancer([TARGET_GROUP]);
+    ecsMock.on(CreateServiceCommand).rejects(ecsError('InvalidParameterException', 'No.'));
+
+    // Act
+    const response = await callRoute(routes(), SERVICES_PATH, 'POST', {
+      ...CREATE_BODY,
+      loadBalancing: { ...EXISTING_EVERYTHING, listener: { kind: 'new', port: LISTENER.Port } },
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { message: 'The load balancer front already has a listener on port 80.' } },
+    });
+    expect(elbv2Mock.commandCalls(CreateListenerCommand)).toHaveLength(0);
+    expect(elbv2Mock.commandCalls(DeleteListenerCommand)).toHaveLength(0);
+  });
+
   it('should use an existing target group without creating anything', async () => {
     // Arrange
     mockExistingService();

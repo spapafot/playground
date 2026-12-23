@@ -18,7 +18,7 @@ What the cluster, service and task pages show or set up in other services: logs,
 - "Container": every TCP port of the task definition as `<container> <port>:<port>`, the first one chosen. "Health check grace period": 0 (default) to 2147483647 seconds.
 - A warning, "The load balancer can't reach the tasks", when no chosen security group has an inbound rule for the container port.
 - "Create a new load balancer" (default): "Load balancer name". It is internet-facing, in one subnet for each Availability Zone of the chosen subnets, with the security groups of the service. An Application Load Balancer needs two zones. "Use an existing load balancer": "Load balancer", those of the chosen type in the VPC.
-- "Create new listener" (default): "Listener port" (80). "Use an existing listener": "Existing listener" (`HTTP:80`), only with an existing load balancer.
+- "Create new listener" (default): "Listener port" (80). A port that a listener of the load balancer has shows "The load balancer already has a listener on port <port>.", and the API answers 409 for it before it creates the listener. "Use an existing listener": "Existing listener" (`HTTP:80`), only with an existing load balancer.
 - "Create new target group" (default): "Target group name", and for an Application Load Balancer "Health check path" ("/"). On an existing listener also "Path pattern" and "Evaluation order", the rule that sends traffic to the group. A Network Load Balancer listener has no rules, so there only "Use an existing target group" works.
 - "Use an existing target group": groups with target type IP in the VPC and with the listener's protocol. On an existing listener only the groups of that load balancer, otherwise those that no other load balancer uses.
 - When the service is refused, the load balancer, listener, rule and target group made for it are deleted again. Deleting a service keeps them, as they are ordinary EC2 resources.
@@ -134,6 +134,7 @@ What the cluster, service and task pages show or set up in other services: logs,
   - `FilterLogEvents` answers a page token as long as it answered events, so "Load more" can lead to an empty page.
   - A program the emulator does not provide leaves the container `RUNNING` with the reason "This emulator performs a container's declared program itself and provides no program named ...". The task's Containers table shows it.
 - **Load balancing:**
+  - `CreateListener` with the settings of a listener that exists answers that listener, so Playground looks the port up first. Without that, taking back a refused service would delete it.
   - The tasks register in the target group once they run, and are healthy about five seconds later. The load balancer answers on `127.0.0.1` and a port of its own, which `DNSName` holds, not on the listener port.
   - `UpdateService` takes a new `loadBalancers` list, or an empty one to remove them, and starts a deployment for either.
   - ECS refuses a container that is not in the task definition, a target group that no load balancer uses, and the target type `instance`.

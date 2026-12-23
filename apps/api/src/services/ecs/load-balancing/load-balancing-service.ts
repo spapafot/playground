@@ -111,10 +111,22 @@ export async function prepareLoadBalancing(
     onFailure(() => loadBalancers.deleteLoadBalancer(loadBalancer.name));
   }
 
+  /** A repeated create answers the existing listener, which an undo would then delete. */
+  async function requireFreePort(port: number): Promise<void> {
+    const listeners = await loadBalancers.listListeners(input.loadBalancer.name);
+    if (listeners.some((listener) => listener.port === port)) {
+      throw conflict(
+        'DuplicateListenerException',
+        `The load balancer ${input.loadBalancer.name} already has a listener on port ${port}.`,
+      );
+    }
+  }
+
   async function connectListener(targetGroupArn: string): Promise<void> {
     const { listener, targetGroup } = input;
     const loadBalancerName = input.loadBalancer.name;
     if (listener.kind === 'new') {
+      if (input.loadBalancer.kind === 'existing') await requireFreePort(listener.port);
       const created = await loadBalancers.addListener(loadBalancerName, {
         protocol,
         port: listener.port,

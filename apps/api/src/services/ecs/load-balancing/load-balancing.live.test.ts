@@ -132,6 +132,27 @@ describeLive('ECS load balancing (live)', () => {
 
       // Assert
       expect(updated.service.loadBalancers).toEqual([]);
+
+      // Act: a service that ECS would refuse, with a listener that exists with the same settings
+      const repeated = await send(
+        `${fixture.clusterPath}/services`,
+        'POST',
+        serviceInput(
+          'refused',
+          newLoadBalancing({
+            containerName: 'missing',
+            loadBalancer: { kind: 'existing', name: loadBalancerName },
+            targetGroup: { kind: 'existing', name: targetGroupName },
+          }),
+        ),
+      );
+
+      // Assert
+      const { listeners } = await sendOk<{ listeners: { port: number }[] }>(
+        `/api/ec2/load-balancers/elbv2/${loadBalancerName}/listeners`,
+      );
+      expect(listeners).toEqual([expect.objectContaining({ port: LISTENER_PORT })]);
+      expect(repeated.status).toBe(409);
     },
     SLOW_TEST_TIMEOUT_MS,
   );
