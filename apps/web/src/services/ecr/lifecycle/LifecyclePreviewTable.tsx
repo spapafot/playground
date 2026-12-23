@@ -14,8 +14,21 @@ import { useLifecyclePreview, type LifecyclePreviewImage } from './lifecycle-que
 const PREVIEW_COMPLETE = 'COMPLETE';
 const PREVIEW_IN_PROGRESS = 'IN_PROGRESS';
 
+const DESCRIPTION = 'What the saved policy selects now. A preview changes no image.';
+const SEVERAL_TAGS_NOTE =
+  'The emulator selects an image that matches any of its prefixes or patterns. AWS needs a match with all of them.';
+
+interface LifecyclePreviewTableProps {
+  repositoryName: string;
+  /** A rule names more than one prefix or pattern. */
+  hasRuleWithSeveralTags: boolean;
+}
+
 /** The images that the stored policy would expire. */
-export function LifecyclePreviewTable({ repositoryName }: { repositoryName: string }) {
+export function LifecyclePreviewTable({
+  repositoryName,
+  hasRuleWithSeveralTags,
+}: LifecyclePreviewTableProps) {
   const { data: preview, error, isPending, refetch } = useLifecyclePreview(repositoryName);
   const images = preview?.images ?? [];
   const isRunning = isPending || preview?.status === PREVIEW_IN_PROGRESS;
@@ -37,7 +50,7 @@ export function LifecyclePreviewTable({ repositoryName }: { repositoryName: stri
       header={
         <Header
           counter={isRunning ? undefined : `(${images.length})`}
-          description="What the saved policy selects now. A preview changes no image."
+          description={hasRuleWithSeveralTags ? `${DESCRIPTION} ${SEVERAL_TAGS_NOTE}` : DESCRIPTION}
         >
           Images matching lifecycle rules
         </Header>

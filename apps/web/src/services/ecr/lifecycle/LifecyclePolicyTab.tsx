@@ -13,6 +13,7 @@ import {
   formatImageStatus,
   formatLifecycleAction,
   formatLifecycleCount,
+  hasSeveralTags,
   lifecycleRulesOf,
   toLifecyclePolicyText,
   type LifecycleRule,
@@ -160,7 +161,10 @@ export function LifecyclePolicyTab({ repositoryName }: { repositoryName: string 
         )}
       />
       {previewedPolicy !== null && previewedPolicy === policy && (
-        <LifecyclePreviewTable repositoryName={repositoryName} />
+        <LifecyclePreviewTable
+          repositoryName={repositoryName}
+          hasRuleWithSeveralTags={rules.some(hasSeveralTags)}
+        />
       )}
       {openModal?.kind === 'rule' && (
         <LifecycleRuleModal

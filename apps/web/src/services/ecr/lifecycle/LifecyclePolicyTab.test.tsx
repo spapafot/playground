@@ -235,3 +235,23 @@ describe('LifecyclePolicyTab', () => {
     );
   });
 });
+    expect(screen.queryByText(/any of its prefixes or patterns/)).not.toBeInTheDocument();
+  });
+
+  it('should say at the preview how a rule with two prefixes selects images', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const selection = { ...COUNT_RULE.selection, tagStatus: 'tagged', tagPrefixList: ['a', 'b'] };
+    mockApi(
+      routes([{ ...COUNT_RULE, selection }], {
+        [`${POLICY_API_PATH}/preview`]: { body: { preview: { status: 'COMPLETE', images: [] } } },
+      }),
+    );
+    openTab();
+    await screen.findByText('More than 5');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+
+    // Assert
+    expect(await screen.findByText(/any of its prefixes or patterns/)).toBeInTheDocument();

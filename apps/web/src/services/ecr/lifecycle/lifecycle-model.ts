@@ -179,6 +179,11 @@ export function toLifecycleRule(values: LifecycleRuleValues): LifecycleRule {
   };
 }
 
+/** AWS selects an image that matches all the tags of such a rule, the emulator one of them. */
+export function hasSeveralTags({ selection }: LifecycleRule): boolean {
+  return (selection.tagPatternList ?? selection.tagPrefixList ?? []).length > 1;
+}
+
 /** "Tagged (prefix matching): v, release". */
 export function formatImageStatus(rule: LifecycleRule): string {
   const label = IMAGE_STATUS_LABELS[imageStatusOf(rule)];
