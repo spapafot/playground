@@ -14,6 +14,8 @@ export interface VolumeTypeLimits {
   maxSizeGiB: number;
   /** Provisioned IOPS; null where the type has none (gp2 derives them from the size). */
   iops: Range | null;
+  /** The provisioned IOPS grow with the size; null where the type has none. */
+  maxIopsPerGiB: number | null;
   /** MiB/s; gp3 only. */
   throughput: Range | null;
   /** io1 and io2 can be attached to several instances. */
@@ -27,6 +29,8 @@ export const DEFAULT_SIZE_GIB = 100;
 const GP2_IOPS_PER_GIB = 3;
 const GP2_MIN_IOPS = 100;
 const GP2_MAX_IOPS = 16_000;
+/** MiB/s of a gp3 volume. */
+const MAX_THROUGHPUT_PER_IOPS = 0.25;
 
 /** EBS limits per type: gp3 as captured, the others from the EBS documentation. */
 export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
@@ -36,6 +40,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 1,
     maxSizeGiB: 65_536,
     iops: { min: 3000, max: 80_000, default: 3000 },
+    maxIopsPerGiB: 500,
     throughput: { min: 125, max: 2000, default: 125 },
     supportsMultiAttach: false,
   },
@@ -45,6 +50,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 1,
     maxSizeGiB: 16_384,
     iops: null,
+    maxIopsPerGiB: null,
     throughput: null,
     supportsMultiAttach: false,
   },
@@ -54,6 +60,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 4,
     maxSizeGiB: 16_384,
     iops: { min: 100, max: 64_000, default: 3000 },
+    maxIopsPerGiB: 50,
     throughput: null,
     supportsMultiAttach: true,
   },
@@ -63,6 +70,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 4,
     maxSizeGiB: 65_536,
     iops: { min: 100, max: 256_000, default: 3000 },
+    maxIopsPerGiB: 1000,
     throughput: null,
     supportsMultiAttach: true,
   },
@@ -72,6 +80,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 125,
     maxSizeGiB: 16_384,
     iops: null,
+    maxIopsPerGiB: null,
     throughput: null,
     supportsMultiAttach: false,
   },
@@ -81,6 +90,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 125,
     maxSizeGiB: 16_384,
     iops: null,
+    maxIopsPerGiB: null,
     throughput: null,
     supportsMultiAttach: false,
   },
@@ -90,6 +100,7 @@ export const VOLUME_TYPE_LIMITS: readonly VolumeTypeLimits[] = [
     minSizeGiB: 1,
     maxSizeGiB: 1024,
     iops: null,
+    maxIopsPerGiB: null,
     throughput: null,
     supportsMultiAttach: false,
   },
@@ -112,6 +123,18 @@ export function volumeTypeLabel(volumeType: string | null | undefined): string {
 
 export function gp2Iops(sizeGiB: number): number {
   return Math.min(GP2_MAX_IOPS, Math.max(GP2_MIN_IOPS, GP2_IOPS_PER_GIB * sizeGiB));
+}
+
+/** The most IOPS of a volume of this size. The minimum of the type is there at every size. */
+function maxIops(limits: VolumeTypeLimits, sizeGiB: number): number {
+  if (!limits.iops || limits.maxIopsPerGiB === null) return 0;
+  return Math.min(limits.iops.max, Math.max(limits.iops.min, limits.maxIopsPerGiB * sizeGiB));
+}
+
+function tooManyIops(limits: VolumeTypeLimits, sizeGiB: number): string {
+  const most = maxIops(limits, sizeGiB);
+  const reason = most === limits.iops?.min ? '' : ` (${limits.maxIopsPerGiB} per GiB)`;
+  return `A volume of ${sizeGiB} GiB can have at most ${most} IOPS${reason}.`;
 }
 
 export function sizeConstraint(limits: VolumeTypeLimits): string {
@@ -174,7 +197,7 @@ export function changeVolumeType(
   return {
     volumeType,
     size: String(fittedSize),
-    iops: String(limits.iops?.default ?? ''),
+    iops: limits.iops ? String(Math.min(limits.iops.default, maxIops(limits, fittedSize))) : '',
     throughput: String(limits.throughput?.default ?? ''),
   };
 }
@@ -194,6 +217,7 @@ export function validateVolumeSettings(
 ): VolumeSettingsErrors {
   const limits = limitsOf(draft.volumeType);
   const errors: VolumeSettingsErrors = {};
+  const size = Number(draft.size);
   const minSize = Math.max(limits.minSizeGiB, options.minSizeGiB ?? 0);
   if (!wholeNumberIn(draft.size, minSize, limits.maxSizeGiB)) {
     errors.size =
@@ -205,12 +229,21 @@ export function validateVolumeSettings(
   }
   if (limits.iops && !wholeNumberIn(draft.iops, limits.iops.min, limits.iops.max)) {
     errors.iops = `Enter IOPS from ${limits.iops.min} to ${limits.iops.max}.`;
+  } else if (limits.iops && !errors.size && Number(draft.iops) > maxIops(limits, size)) {
+    errors.iops = tooManyIops(limits, size);
   }
   if (
     limits.throughput &&
     !wholeNumberIn(draft.throughput, limits.throughput.min, limits.throughput.max)
   ) {
     errors.throughput = `Enter a throughput from ${limits.throughput.min} to ${limits.throughput.max} MiB/s.`;
+  } else if (
+    limits.throughput &&
+    !errors.iops &&
+    Number(draft.throughput) > Number(draft.iops) * MAX_THROUGHPUT_PER_IOPS
+  ) {
+    const maxThroughput = Math.floor(Number(draft.iops) * MAX_THROUGHPUT_PER_IOPS);
+    errors.throughput = `With ${draft.iops} IOPS, the throughput can be at most ${maxThroughput} MiB/s (${MAX_THROUGHPUT_PER_IOPS} per IOPS).`;
   }
   return errors;
 }

@@ -6,6 +6,9 @@ import { useState } from 'react';
 
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
 
+/** Longer names are cut unless the lines wrap, so that they push no column out of view. */
+export const TEXT_COLUMN_MAX_WIDTH = 300;
+
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
 /** The scope select beside the filter, stacked on narrow screens. */

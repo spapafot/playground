@@ -89,6 +89,7 @@ describe('Manage auto-enabled I/O', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Manage auto-enabled I/O' }));
 
     // Act
+    expect(await dialog.findByText(/the setting has no effect here/)).toBeInTheDocument();
     await user.click(await dialog.findByRole('checkbox', { name: 'Auto-enable volume I/O' }));
     await user.click(dialog.getByRole('button', { name: 'Save changes' }));
 

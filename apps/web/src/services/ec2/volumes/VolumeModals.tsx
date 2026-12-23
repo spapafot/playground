@@ -179,6 +179,10 @@ function AutoEnabledIoForm({
           EBS stops I/O to a volume when its data may be inconsistent. With auto-enabled I/O, it
           turns I/O of {resourceTitle(volume.volumeId, volume.name)} on again by itself.
         </Box>
+        <Alert type="info">
+          The emulator stores this setting, but it never stops the I/O of a volume, so the setting
+          has no effect here.
+        </Alert>
         <Toggle checked={isEnabled} onChange={({ detail }) => setIsEnabled(detail.checked)}>
           Auto-enable volume I/O
         </Toggle>

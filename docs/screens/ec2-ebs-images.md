@@ -28,6 +28,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - Header buttons in order: refresh (aria "Refresh volumes"), `Recycle Bin` (opens the bin with the volumes), `Actions`, primary `Create volume`. `Saved filter sets` is left out.
 - PropertyFilter, placeholder `Search`. Pagination and Preferences (page size, wrap lines, column visibility).
 - Multi selection. Columns, in the captured order: Name, Volume ID, Type, Size, IOPS, Throughput, Owner ID, Snapshot ID, Source volume ID, Created, Availability Zone, Volume state, Alarm status, Attached resources, Status check, Initialization state, Encryption, KMS key ID, KMS key alias, Fast snapshot restored, Multi-Attach enabled, Managed, Operator.
+  - A long name is cut at 300 pixels; `Wrap lines` in Preferences shows all of it (convention).
   - Visible by default: Name to Throughput, Snapshot ID, Created, Availability Zone, Volume state, Attached resources, Status check, Encryption. The others are in Preferences (convention).
   - Formats (convention): Size `8 GiB`; IOPS and Throughput numbers or `-`; Created `2026/11/14 19:57 GMT+2`; Volume state with `Ec2StateIndicator` (`Available`, `In-use`, `Creating`); Encryption `Encrypted` / `Not encrypted`; Fast snapshot restored and Multi-Attach enabled `Yes` / `No`; Managed `true` / `false`; Status check `Okay` / `Warning` / `Impaired` / `Insufficient data` from DescribeVolumeStatus.
   - Attached resources: `<instance id> (<name>): <device> (<attachment state>)`, one line per attachment, the instance ID a link; without a Name tag `<instance id>: <device> (<state>)`.
@@ -72,7 +73,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - Container `Tags - optional` + Info: "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs."; "No tags associated with the resource."; `Add new tag`; "You can add up to 50 tags." (`TagsEditor`).
 - The `Snapshot summary` container is left out (Data Lifecycle Manager).
 - Buttons `Cancel` / `Create volume`. Flash (convention): `Successfully created volume <id>.`; the page returns to the list.
-- Errors (convention): "Enter a size from <min> to <max> GiB.", "Enter IOPS from <min> to <max>.", "Enter a throughput from 125 to 2000 MiB/s.", "Choose an Availability Zone."
+- Errors (convention): "Enter a size from <min> to <max> GiB.", "Enter IOPS from <min> to <max>.", "Enter a throughput from 125 to 2000 MiB/s.", "A volume of <n> GiB can have at most <n> IOPS (<ratio> per GiB)." (gp3 500, io1 50, io2 1000; a small gp3 volume can have 3000, and its message names no ratio), "With <n> IOPS, the throughput can be at most <n> MiB/s (0.25 per IOPS).", "Choose an Availability Zone."
 
 ## Modify volume (`/ec2/volumes/:volumeId/modify`, convention)
 
@@ -97,7 +98,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 
 ## Manage auto-enabled I/O (built without a capture)
 
-- Modal with the toggle `Auto-enable volume I/O`, "EBS stops I/O to a volume when its data may be inconsistent. With auto-enabled I/O, it turns I/O of <volume> on again by itself." `Cancel` / `Save changes`. Flash `Successfully updated auto-enabled I/O of volume <id>.`
+- Modal with the toggle `Auto-enable volume I/O`, "EBS stops I/O to a volume when its data may be inconsistent. With auto-enabled I/O, it turns I/O of <volume> on again by itself.", and the note "The emulator stores this setting, but it never stops the I/O of a volume, so the setting has no effect here." `Cancel` / `Save changes`. Flash `Successfully updated auto-enabled I/O of volume <id>.`
 
 ## Volume detail (`/ec2/volumes/:volumeId`, convention)
 
@@ -237,7 +238,7 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
   - Amazon AMIs: ModifyImageAttribute and DeregisterImage answer `AuthFailure` ("Not authorized for images").
   - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute). DisableImage and Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), so those actions are left out.
   - DeregisterImage with `DeleteAssociatedSnapshots` returns a result per snapshot and deletes them; without it the snapshots stay. Deregistering again gives `InvalidAMIID.Malformed` (400, not NotFound); DescribeImages of the ID gives `InvalidAMIID.NotFound`.
-- **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit are accepted, so Playground checks the ranges itself.
+- **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit, and more IOPS or throughput than the size allows, are accepted, so Playground checks them itself.
 - **CreateVolume from a snapshot:** works for your own snapshots; the size must be at least the snapshot's. The snapshots of public AMIs answer `InvalidSnapshot.NotFound`, so only own snapshots are offered.
 - **CopyVolumes:** the copy is gp2 unless a type is sent, so Playground always sends one. The size must be at least the source's.
 - **AutoEnableIO** is stored and read back. The emulator never stops the I/O of a volume.

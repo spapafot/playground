@@ -23,6 +23,7 @@ import { formatGiB, formatListDate, formatValue, MISSING_VALUE } from '../ec2-fo
 import { ec2Paths } from '../ec2-paths';
 import {
   ListPreferences,
+  TEXT_COLUMN_MAX_WIDTH,
   SCOPE_FILTER_GRID,
   useListPreferences,
   type ColumnOption,
@@ -47,7 +48,13 @@ const SCOPE_OPTIONS: Array<{ value: SnapshotScope; label: string }> = [
 type Column = TableProps.ColumnDefinition<SnapshotSummary> & { id: string; header: string };
 
 const COLUMNS: Column[] = [
-  { id: 'name', header: 'Name', cell: (item) => formatValue(item.name), sortingField: 'name' },
+  {
+    id: 'name',
+    header: 'Name',
+    cell: (item) => formatValue(item.name),
+    sortingField: 'name',
+    maxWidth: TEXT_COLUMN_MAX_WIDTH,
+  },
   {
     id: 'snapshotId',
     header: 'Snapshot ID',
@@ -74,6 +81,7 @@ const COLUMNS: Column[] = [
     header: 'Description',
     cell: (item) => formatValue(item.description),
     sortingField: 'description',
+    maxWidth: TEXT_COLUMN_MAX_WIDTH,
   },
   {
     id: 'storageTier',
