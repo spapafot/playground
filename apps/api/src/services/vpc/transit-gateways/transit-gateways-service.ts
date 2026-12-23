@@ -13,7 +13,7 @@ import { type ListEdit, pendingEdit } from '../list-edits.js';
 import { notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
-import { isSupported, toSupportValue } from './support-values.js';
+import { isSupported, toSupportChange } from './support-values.js';
 
 const GONE_STATES: ReadonlySet<string | undefined> = new Set(['deleting', 'deleted']);
 
@@ -53,11 +53,15 @@ export interface CreateTransitGatewayInput extends TransitGatewayOptions {
   tags: Ec2Tag[];
 }
 
-export interface UpdateTransitGatewayInput extends Omit<TransitGatewayOptions, 'cidrBlocks'> {
-  cidrBlocks: ListEdit;
-  description: string;
-  amazonSideAsn: number;
-  encryptionSupport: boolean;
+/** The settings to change. EC2 keeps the ones that are left out. */
+export interface UpdateTransitGatewayInput extends Partial<
+  Omit<TransitGatewayOptions, 'cidrBlocks'>
+> {
+  cidrBlocks?: ListEdit;
+  description?: string;
+  /** EC2 refuses it while the gateway has attachments. */
+  amazonSideAsn?: number;
+  encryptionSupport?: boolean;
   /** Which table is the default when its option is on. EC2 keeps its choice without one. */
   associationDefaultRouteTableId?: string;
   propagationDefaultRouteTableId?: string;
@@ -87,13 +91,13 @@ function toSummary(gateway: TransitGateway): TransitGatewaySummary {
   };
 }
 
-function toOptionValues(options: Omit<TransitGatewayOptions, 'cidrBlocks'>) {
+function toOptionValues(options: Partial<Omit<TransitGatewayOptions, 'cidrBlocks'>>) {
   return {
-    DnsSupport: toSupportValue(options.dnsSupport),
-    VpnEcmpSupport: toSupportValue(options.vpnEcmpSupport),
-    SecurityGroupReferencingSupport: toSupportValue(options.securityGroupReferencing),
-    DefaultRouteTableAssociation: toSupportValue(options.defaultRouteTableAssociation),
-    DefaultRouteTablePropagation: toSupportValue(options.defaultRouteTablePropagation),
+    DnsSupport: toSupportChange(options.dnsSupport),
+    VpnEcmpSupport: toSupportChange(options.vpnEcmpSupport),
+    SecurityGroupReferencingSupport: toSupportChange(options.securityGroupReferencing),
+    DefaultRouteTableAssociation: toSupportChange(options.defaultRouteTableAssociation),
+    DefaultRouteTablePropagation: toSupportChange(options.defaultRouteTablePropagation),
   };
 }
 
@@ -161,7 +165,7 @@ export async function updateTransitGateway(
         EncryptionSupport:
           input.encryptionSupport === isEncrypted
             ? undefined
-            : toSupportValue(input.encryptionSupport),
+            : toSupportChange(input.encryptionSupport),
       },
     }),
   );

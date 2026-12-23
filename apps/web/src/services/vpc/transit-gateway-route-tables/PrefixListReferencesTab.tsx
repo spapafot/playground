@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import type { ResourceQuery } from '../../../components/ResourceTable';
 import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { COLUMN_WIDTHS } from '../components/column-widths';
 import { EntriesTable } from '../components/EntriesTable';
 import { LookupSelect } from '../components/LookupSelect';
@@ -116,10 +117,18 @@ function CreateDialog({ routeTable, onDismiss }: DialogProps) {
 
 function ModifyDialog({ routeTable, reference, onDismiss }: ReferenceDialogProps) {
   const { prefixListId, attachment } = reference;
-  const [target, setTarget] = useState({
+  const [opened] = useState({
     isBlackhole: attachment === null,
     attachmentId: attachment?.attachmentId ?? null,
   });
+  const [target, setTarget] = useState(opened);
+
+  function toInput() {
+    if (isTargetMissing(target)) return null;
+    const isSame = toTarget(target) === toTarget(opened);
+    return isSame ? UNCHANGED : { prefixListId, target: toTarget(target) };
+  }
+
   return (
     <ActionDialog
       title="Modify prefix list reference"
@@ -127,7 +136,7 @@ function ModifyDialog({ routeTable, reference, onDismiss }: ReferenceDialogProps
       action={useRouteTableEntryChange((input: PrefixListReferenceInput) =>
         routeTablesApi.updateReference(routeTable.routeTableId, input),
       )}
-      toInput={() => (isTargetMissing(target) ? null : { prefixListId, target: toTarget(target) })}
+      toInput={toInput}
       successText={`The reference to ${prefixListId} was modified.`}
       failureHeader="Failed to modify the prefix list reference"
       onDismiss={onDismiss}

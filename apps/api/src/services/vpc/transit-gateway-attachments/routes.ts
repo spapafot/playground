@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
@@ -39,7 +40,10 @@ const createSchema = optionsSchema.extend({
   tags: tagsSchema.default([]),
 });
 
-const updateSchema = optionsSchema.extend({ subnetIds: listEditSchema(subnetIdSchema) });
+const updateSchema = changesSchema({
+  ...optionsSchema.shape,
+  subnetIds: listEditSchema(subnetIdSchema),
+});
 
 /** /api/vpc/transit-gateway-attachments: list, details, and create, modify, delete for VPCs. */
 export function createTransitGatewayAttachmentsRoutes(context: VpcContext) {
@@ -68,7 +72,7 @@ export function createTransitGatewayAttachmentsRoutes(context: VpcContext) {
         ),
       }),
     )
-    .put(
+    .patch(
       '/:attachmentId',
       validate('param', attachmentParam),
       validate('json', updateSchema),

@@ -14,8 +14,9 @@ export interface VpcAttachmentSettings extends AttachmentOptions {
   subnetIds: string[];
 }
 
-export interface UpdateVpcAttachmentInput extends AttachmentOptions {
-  subnetIds: ListEdit;
+/** The settings to change. The API keeps the ones that are left out. */
+export interface UpdateVpcAttachmentInput extends Partial<AttachmentOptions> {
+  subnetIds?: ListEdit;
 }
 
 /** Mirrors TransitGatewayAttachmentSummary of /api/vpc/transit-gateway-attachments. */
@@ -58,5 +59,5 @@ export const attachmentsApi = {
     (await request<{ transitGatewayAttachment: TransitGatewayAttachmentDetail }>(pathOf(id)))
       .transitGatewayAttachment,
   update: (id: string, input: UpdateVpcAttachmentInput): Promise<void> =>
-    request<void>(pathOf(id), { method: 'PUT', body: input }),
+    request<void>(pathOf(id), { method: 'PATCH', body: input }),
 };

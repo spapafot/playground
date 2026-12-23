@@ -111,7 +111,7 @@ describe('/api/vpc/transit-gateway-attachments', () => {
     ec2Mock.on(ModifyTransitGatewayVpcAttachmentCommand).resolves({});
 
     // Act
-    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', {
+    const response = await call(`/${ATTACHMENT_ID}`, 'PATCH', {
       ...SETTINGS,
       subnetIds: { add: ['subnet-0b', 'subnet-0c'], remove: ['subnet-0a'] },
     });
@@ -128,12 +128,43 @@ describe('/api/vpc/transit-gateway-attachments', () => {
     });
   });
 
+  it('should send only the settings it gets', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+    ec2Mock.on(ModifyTransitGatewayVpcAttachmentCommand).resolves({});
+
+    // Act
+    await call(`/${ATTACHMENT_ID}`, 'PATCH', { applianceModeSupport: true });
+
+    // Assert
+    expect(
+      ec2Mock.commandCalls(ModifyTransitGatewayVpcAttachmentCommand)[0]?.args[0].input,
+    ).toEqual({
+      TransitGatewayAttachmentId: ATTACHMENT_ID,
+      Options: { ApplianceModeSupport: 'enable' },
+    });
+  });
+
+  it('should send nothing when the subnets were changed the same way elsewhere', async () => {
+    // Arrange
+    mockAttachment(VPC_ATTACHMENT);
+
+    // Act
+    const response = await call(`/${ATTACHMENT_ID}`, 'PATCH', {
+      subnetIds: { add: ['subnet-0b'], remove: ['subnet-0c'] },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyTransitGatewayVpcAttachmentCommand)).toHaveLength(0);
+  });
+
   it('should refuse to keep an attachment without a subnet', async () => {
     // Arrange
     mockAttachment(VPC_ATTACHMENT);
 
     // Act
-    const response = await call(`/${ATTACHMENT_ID}`, 'PUT', {
+    const response = await call(`/${ATTACHMENT_ID}`, 'PATCH', {
       ...SETTINGS,
       subnetIds: { add: [], remove: ['subnet-0a', 'subnet-0b'] },
     });

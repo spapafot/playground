@@ -120,8 +120,8 @@ describe('/api/vpc/transit-gateways', () => {
     };
 
     // Act
-    const unchanged = await call(`/${GATEWAY_ID}`, 'PUT', { ...input, encryptionSupport: false });
-    const encrypted = await call(`/${GATEWAY_ID}`, 'PUT', { ...input, encryptionSupport: true });
+    const unchanged = await call(`/${GATEWAY_ID}`, 'PATCH', { ...input, encryptionSupport: false });
+    const encrypted = await call(`/${GATEWAY_ID}`, 'PATCH', { ...input, encryptionSupport: true });
 
     // Assert
     expect([unchanged.status, encrypted.status]).toEqual([204, 204]);
@@ -139,6 +139,22 @@ describe('/api/vpc/transit-gateways', () => {
     });
     expect(first?.Options?.EncryptionSupport).toBeUndefined();
     expect(second?.Options?.EncryptionSupport).toBe('enable');
+  });
+
+  it('should send only the settings it gets, so the ASN of a gateway in use stays out', async () => {
+    // Arrange
+    ec2Mock.on(DescribeTransitGatewaysCommand).resolves({ TransitGateways: [GATEWAY] });
+    ec2Mock.on(ModifyTransitGatewayCommand).resolves({});
+
+    // Act
+    const response = await call(`/${GATEWAY_ID}`, 'PATCH', { dnsSupport: false });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(ec2Mock.commandCalls(ModifyTransitGatewayCommand)[0]?.args[0].input).toEqual({
+      TransitGatewayId: GATEWAY_ID,
+      Options: { DnsSupport: 'disable' },
+    });
   });
 
   it('should keep a transit gateway that a VPN connection uses', async () => {

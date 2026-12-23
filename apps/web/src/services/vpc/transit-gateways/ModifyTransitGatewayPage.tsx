@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changedValues, orUnchanged } from '../components/changed-values';
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { isGone } from '../components/gone-resource';
@@ -66,47 +67,69 @@ function DefaultRouteTableField({
   );
 }
 
+interface ModifyDraft extends TransitGatewayDraft {
+  associationTableId: string | null;
+  propagationTableId: string | null;
+  isEncrypted: boolean;
+}
+
+function toModifyDraft(gateway: TransitGatewaySummary): ModifyDraft {
+  return {
+    ...toTransitGatewayDraft(gateway),
+    associationTableId: gateway.associationDefaultRouteTableId,
+    propagationTableId: gateway.propagationDefaultRouteTableId,
+    isEncrypted: gateway.encryptionState?.startsWith('enabl') ?? false,
+  };
+}
+
+/** The settings of a draft, or null while a field is invalid. */
+function toModifySettings(draft: ModifyDraft) {
+  const settings = toTransitGatewaySettings(draft);
+  const { associationTableId, propagationTableId, isEncrypted } = draft;
+  const { defaultRouteTableAssociation, defaultRouteTablePropagation } = draft.options;
+  if (settings?.amazonSideAsn === undefined) return null;
+  if (defaultRouteTableAssociation && !associationTableId) return null;
+  if (defaultRouteTablePropagation && !propagationTableId) return null;
+  return {
+    ...settings,
+    encryptionSupport: isEncrypted,
+    associationDefaultRouteTableId:
+      (defaultRouteTableAssociation && associationTableId) || undefined,
+    propagationDefaultRouteTableId:
+      (defaultRouteTablePropagation && propagationTableId) || undefined,
+  };
+}
+
+/** EC2 refuses a new ASN while the gateway has attachments, so only what changed is sent. */
+function toChanges(opened: ModifyDraft, draft: ModifyDraft): UpdateTransitGatewayInput | null {
+  const next = toModifySettings(draft);
+  if (!next) return null;
+  const { cidrBlocks, ...changes } = changedValues(toModifySettings(opened) ?? {}, next);
+  return {
+    ...changes,
+    ...(cidrBlocks && { cidrBlocks: toListEdit(opened.cidrBlocks, cidrBlocks) }),
+    // A new default table does nothing while its option is off
+    ...(changes.associationDefaultRouteTableId && { defaultRouteTableAssociation: true }),
+    ...(changes.propagationDefaultRouteTableId && { defaultRouteTablePropagation: true }),
+  };
+}
+
 function ModifyForm({ gateway }: { gateway: TransitGatewaySummary }) {
   const { transitGatewayId: id } = gateway;
-  const [previousCidrBlocks] = useState(gateway.cidrBlocks);
-  const [draft, setDraft] = useState(() => toTransitGatewayDraft(gateway));
-  const [associationTableId, setAssociationTableId] = useState(
-    gateway.associationDefaultRouteTableId,
-  );
-  const [propagationTableId, setPropagationTableId] = useState(
-    gateway.propagationDefaultRouteTableId,
-  );
-  const [isEncrypted, setIsEncrypted] = useState(
-    gateway.encryptionState?.startsWith('enabl') ?? false,
-  );
+  const [opened] = useState(() => toModifyDraft(gateway));
+  const [draft, setDraft] = useState(opened);
   const { defaultRouteTableAssociation, defaultRouteTablePropagation } = draft.options;
-  const update = (changes: Partial<TransitGatewayDraft>) =>
+  const update = (changes: Partial<ModifyDraft>) =>
     setDraft((current) => ({ ...current, ...changes }));
-
-  function toInput(): UpdateTransitGatewayInput | null {
-    const settings = toTransitGatewaySettings(draft);
-    if (settings?.amazonSideAsn === undefined) return null;
-    if (defaultRouteTableAssociation && !associationTableId) return null;
-    if (defaultRouteTablePropagation && !propagationTableId) return null;
-    return {
-      ...settings,
-      amazonSideAsn: settings.amazonSideAsn,
-      cidrBlocks: toListEdit(previousCidrBlocks, settings.cidrBlocks),
-      encryptionSupport: isEncrypted,
-      ...(defaultRouteTableAssociation && associationTableId
-        ? { associationDefaultRouteTableId: associationTableId }
-        : {}),
-      ...(defaultRouteTablePropagation && propagationTableId
-        ? { propagationDefaultRouteTableId: propagationTableId }
-        : {}),
-    };
-  }
 
   return (
     <EditResourceForm
       flashId={`vpc-modify-${id}`}
       update={useUpdateTransitGateway(id)}
-      toInput={toInput}
+      toInput={() => {
+        const changes = toChanges(opened, draft);
+        return changes && orUnchanged(changes);
+      }}
       successText={`Transit gateway ${id} was modified.`}
       failureHeader={`Failed to modify ${id}`}
       returnPath={transitGatewayPaths.details(id)}
@@ -131,24 +154,24 @@ function ModifyForm({ gateway }: { gateway: TransitGatewaySummary }) {
               <DefaultRouteTableField
                 kind="association"
                 transitGatewayId={id}
-                routeTableId={associationTableId}
+                routeTableId={draft.associationTableId}
                 showErrors={showErrors}
-                onChange={setAssociationTableId}
+                onChange={(associationTableId) => update({ associationTableId })}
               />
             )}
             {defaultRouteTablePropagation && (
               <DefaultRouteTableField
                 kind="propagation"
                 transitGatewayId={id}
-                routeTableId={propagationTableId}
+                routeTableId={draft.propagationTableId}
                 showErrors={showErrors}
-                onChange={setPropagationTableId}
+                onChange={(propagationTableId) => update({ propagationTableId })}
               />
             )}
             <Checkbox
-              checked={isEncrypted}
+              checked={draft.isEncrypted}
               description="Encrypt the traffic between the VPCs of the transit gateway."
-              onChange={({ detail }) => setIsEncrypted(detail.checked)}
+              onChange={({ detail }) => update({ isEncrypted: detail.checked })}
             >
               Encryption support
             </Checkbox>

@@ -143,7 +143,7 @@ describe('Modify transit gateway attachment', () => {
     const fetchMock = mockApi({
       ...SUBNET_MOCKS,
       [ATTACHMENT_API]: { body: { transitGatewayAttachment: attachmentDetail() } },
-      [`PUT ${ATTACHMENT_API}`]: { status: 204 },
+      [`PATCH ${ATTACHMENT_API}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify`);
     expect(await screen.findByRole('checkbox', { name: 'Select us-east-1a' })).toBeChecked();
@@ -157,14 +157,8 @@ describe('Modify transit gateway attachment', () => {
     expect(
       await screen.findByText(`Transit gateway attachment ${ATTACHMENT_ID} was modified.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', ATTACHMENT_API)).toEqual([
-      {
-        subnetIds: { add: ['subnet-0bbb'], remove: [] },
-        dnsSupport: false,
-        securityGroupReferencing: false,
-        ipv6Support: false,
-        applianceModeSupport: true,
-      },
+    expect(getRequestBodies(fetchMock, 'PATCH', ATTACHMENT_API)).toEqual([
+      { subnetIds: { add: ['subnet-0bbb'], remove: [] }, dnsSupport: false },
     ]);
   });
 });

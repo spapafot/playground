@@ -11,7 +11,7 @@ Left out: Connect and peering attachments, multicast, policy tables, metering an
   - "Amazon side Autonomous System Number (ASN) - optional": 64512 when empty, otherwise from 64512 to 65534 or from 4200000000 to 4294967294.
   - Checkboxes, all selected at first except the second: "DNS support", "Security Group Referencing support", "VPN ECMP support", "Default route table association", "Default route table propagation".
   - CIDR blocks: up to five, one per row, with "Add CIDR" and "Remove". An IPv4 block is /24 or larger, an IPv6 block /64 or larger, and no block is in `169.254.0.0/16`.
-- **Modify transit gateway** (`/modify`): the same fields without the name, with the saved values. The ASN is required.
+- **Modify transit gateway** (`/modify`): the same fields without the name, with the saved values. The ASN is required. EC2 refuses another ASN while the gateway has attachments; the other settings can still change.
   - "Default association route table" and "Default propagation route table" choose the table while their checkbox is selected.
   - "Encryption support" encrypts the traffic between the VPCs of the gateway.
 - **Details:** Transit gateway ID, State, Owner ID, Description, Amazon side ASN, DNS support, Security Group Referencing support, VPN ECMP support, Default route table association, Association route table ID, Default route table propagation, Propagation route table ID, Transit gateway CIDR blocks, Encryption support, Creation time. Tabs "Attachments", "Site-to-Site VPN connections" and "Tags".

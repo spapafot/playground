@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
@@ -46,13 +47,14 @@ const createSchema = optionsSchema.extend({
   tags: tagsSchema.default([]),
 });
 
-const updateSchema = optionsSchema.extend({
+const updateSchema = changesSchema({
+  ...optionsSchema.shape,
   cidrBlocks: listEditSchema(cidrBlockSchema),
   description: z.string().max(MAX_DESCRIPTION_LENGTH),
   amazonSideAsn: asnSchema,
   encryptionSupport: z.boolean(),
-  associationDefaultRouteTableId: transitGatewayRouteTableIdSchema.optional(),
-  propagationDefaultRouteTableId: transitGatewayRouteTableIdSchema.optional(),
+  associationDefaultRouteTableId: transitGatewayRouteTableIdSchema,
+  propagationDefaultRouteTableId: transitGatewayRouteTableIdSchema,
 });
 
 /** /api/vpc/transit-gateways: list, details, create, modify, delete. */
@@ -75,7 +77,7 @@ export function createTransitGatewaysRoutes(context: VpcContext) {
         ),
       }),
     )
-    .put(
+    .patch(
       '/:gatewayId',
       validate('param', gatewayParam),
       validate('json', updateSchema),

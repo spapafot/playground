@@ -8,6 +8,7 @@ import { useState } from 'react';
 import type { ResourceQuery } from '../../../components/ResourceTable';
 import { formatStateLabel, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { COLUMN_WIDTHS } from '../components/column-widths';
 import { EntriesTable } from '../components/EntriesTable';
 import { RouteStatus } from '../route-tables/route-display';
@@ -106,10 +107,18 @@ function CreateDialog({ routeTable, onDismiss }: DialogProps) {
 
 function ReplaceDialog({ routeTable, route, onDismiss }: RouteDialogProps) {
   const { destination, attachments } = route;
-  const [target, setTarget] = useState({
+  const [opened] = useState({
     isBlackhole: attachments.length === 0,
     attachmentId: attachments[0]?.attachmentId ?? null,
   });
+  const [target, setTarget] = useState(opened);
+
+  function toInput() {
+    if (isTargetMissing(target)) return null;
+    const isSame = toTarget(target) === toTarget(opened);
+    return isSame ? UNCHANGED : { destination, target: toTarget(target) };
+  }
+
   return (
     <ActionDialog
       title="Replace static route"
@@ -117,7 +126,7 @@ function ReplaceDialog({ routeTable, route, onDismiss }: RouteDialogProps) {
       action={useRouteTableEntryChange((input: StaticRouteInput) =>
         routeTablesApi.replaceRoute(routeTable.routeTableId, input),
       )}
-      toInput={() => (isTargetMissing(target) ? null : { destination, target: toTarget(target) })}
+      toInput={toInput}
       successText={`The static route for ${destination} was replaced.`}
       failureHeader="Failed to replace the static route"
       onDismiss={onDismiss}

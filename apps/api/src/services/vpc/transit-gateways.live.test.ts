@@ -95,7 +95,7 @@ describeLive('transit gateways (live)', () => {
       cidrBlocks: ['10.99.0.0/24'],
     });
 
-    const updated = await live.send(`vpc/transit-gateways/${id}`, 'PUT', {
+    const updated = await live.send(`vpc/transit-gateways/${id}`, 'PATCH', {
       ...OPTIONS,
       description: 'changed',
       amazonSideAsn: 64555,
@@ -127,7 +127,7 @@ describeLive('transit gateways (live)', () => {
     const attachmentId = await createAttachment(id, vpcId, [first]);
     const attachmentPath = `vpc/transit-gateway-attachments/${attachmentId}`;
 
-    const updated = await live.send(attachmentPath, 'PUT', {
+    const updated = await live.send(attachmentPath, 'PATCH', {
       ...ATTACHMENT_SETTINGS,
       applianceModeSupport: true,
       subnetIds: { add: [second, third], remove: [first] },

@@ -10,7 +10,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../../ec2/ec2-mappers.js';
 import { editedList, type ListEdit, pendingEdit } from '../list-edits.js';
-import { isSupported, toSupportValue } from '../transit-gateways/support-values.js';
+import { isSupported, toSupportChange } from '../transit-gateways/support-values.js';
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -68,12 +68,12 @@ function toSummary(attachment: TransitGatewayAttachment): TransitGatewayAttachme
   };
 }
 
-function toOptionValues(settings: Omit<VpcAttachmentSettings, 'subnetIds'>) {
+function toOptionValues(settings: Partial<Omit<VpcAttachmentSettings, 'subnetIds'>>) {
   return {
-    DnsSupport: toSupportValue(settings.dnsSupport),
-    SecurityGroupReferencingSupport: toSupportValue(settings.securityGroupReferencing),
-    Ipv6Support: toSupportValue(settings.ipv6Support),
-    ApplianceModeSupport: toSupportValue(settings.applianceModeSupport),
+    DnsSupport: toSupportChange(settings.dnsSupport),
+    SecurityGroupReferencingSupport: toSupportChange(settings.securityGroupReferencing),
+    Ipv6Support: toSupportChange(settings.ipv6Support),
+    ApplianceModeSupport: toSupportChange(settings.applianceModeSupport),
   };
 }
 
@@ -177,8 +177,11 @@ export async function createVpcAttachment(
   return getTransitGatewayAttachment(client, attachmentId);
 }
 
-export interface UpdateVpcAttachmentInput extends Omit<VpcAttachmentSettings, 'subnetIds'> {
-  subnetIds: ListEdit;
+/** The settings to change. EC2 keeps the ones that are left out. */
+export interface UpdateVpcAttachmentInput extends Partial<
+  Omit<VpcAttachmentSettings, 'subnetIds'>
+> {
+  subnetIds?: ListEdit;
 }
 
 export async function updateVpcAttachment(
@@ -191,6 +194,8 @@ export async function updateVpcAttachment(
     throw invalidInputError('An attachment needs at least one subnet.');
   }
   const subnets = pendingEdit(current.subnetIds, subnetIds);
+  // Another user made the same change already; EC2 refuses a request without one
+  if (!subnets.add && !subnets.remove && Object.keys(options).length === 0) return;
   await client.send(
     new ModifyTransitGatewayVpcAttachmentCommand({
       TransitGatewayAttachmentId: attachmentId,

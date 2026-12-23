@@ -133,7 +133,7 @@ describe('Modify transit gateway', () => {
     const fetchMock = mockApi({
       [GATEWAY_API]: { body: { transitGateway: transitGateway() } },
       [ROUTE_TABLES_API]: { body: { transitGatewayRouteTables: [routeTable(), otherTable] } },
-      [`PUT ${GATEWAY_API}`]: { status: 204 },
+      [`PATCH ${GATEWAY_API}`]: { status: 204 },
     });
     renderApp(`${DETAILS_PATH}/modify`);
     await user.click(
@@ -155,18 +155,10 @@ describe('Modify transit gateway', () => {
     expect(
       await screen.findByText(`Transit gateway ${TRANSIT_GATEWAY_ID} was modified.`),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', GATEWAY_API)).toEqual([
+    expect(getRequestBodies(fetchMock, 'PATCH', GATEWAY_API)).toEqual([
       {
-        description: 'Main hub',
-        amazonSideAsn: 64512,
-        dnsSupport: true,
-        securityGroupReferencing: false,
-        vpnEcmpSupport: true,
-        defaultRouteTableAssociation: true,
-        associationDefaultRouteTableId: ROUTE_TABLE_ID,
         defaultRouteTablePropagation: true,
         propagationDefaultRouteTableId: ROUTE_TABLE_ID,
-        cidrBlocks: { add: [], remove: [] },
         encryptionSupport: true,
       },
     ]);

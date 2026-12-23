@@ -42,10 +42,12 @@ export interface CreateTransitGatewayInput extends TransitGatewaySettings {
   tags: Ec2Tag[];
 }
 
-export interface UpdateTransitGatewayInput extends Omit<TransitGatewaySettings, 'cidrBlocks'> {
-  cidrBlocks: ListEdit;
-  amazonSideAsn: number;
-  encryptionSupport: boolean;
+/** The settings to change. The API keeps the ones that are left out. */
+export interface UpdateTransitGatewayInput extends Partial<
+  Omit<TransitGatewaySettings, 'cidrBlocks'>
+> {
+  cidrBlocks?: ListEdit;
+  encryptionSupport?: boolean;
   associationDefaultRouteTableId?: string;
   propagationDefaultRouteTableId?: string;
 }
@@ -59,5 +61,5 @@ const resourceApi = createResourceApi<TransitGatewaySummary, CreateTransitGatewa
 export const transitGatewaysApi = {
   ...resourceApi,
   update: (id: string, input: UpdateTransitGatewayInput): Promise<void> =>
-    request<void>(resourceApi.pathOf(id), { method: 'PUT', body: input }),
+    request<void>(resourceApi.pathOf(id), { method: 'PATCH', body: input }),
 };
