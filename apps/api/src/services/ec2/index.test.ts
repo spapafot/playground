@@ -61,6 +61,9 @@ describe('ec2Module', () => {
       'ec2-autoscaling',
       'ec2-iam',
       'ec2-cloudwatch',
+      'ec2-rds',
+      'ec2-lambda',
+      'ec2-ecs',
     ]);
   });
 
