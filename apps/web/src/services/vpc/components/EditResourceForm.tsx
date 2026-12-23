@@ -6,14 +6,17 @@ import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
+import { UNCHANGED, type Unchanged } from './changed-values';
 import { useFormFlash } from './use-form-flash';
 
 interface EditResourceFormProps<Input> {
   /** Groups the messages of the form, so a success replaces an earlier failure. */
   flashId: string;
   update: UseMutationResult<unknown, ApiError, Input>;
-  /** The change to save, or null while a field is invalid. */
-  toInput: () => Input | null;
+  /**
+   * The change to save, null while a field is invalid, or UNCHANGED when there is nothing to save.
+   */
+  toInput: () => Input | null | Unchanged;
   successText: string;
   failureHeader: string;
   /** The page that opens when the form closes. */
@@ -43,6 +46,10 @@ export function EditResourceForm<Input>({
     setHasSubmitted(true);
     const input = toInput();
     if (input === null || update.isPending) return;
+    if (input === UNCHANGED) {
+      navigate(returnPath);
+      return;
+    }
     update.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(successText);

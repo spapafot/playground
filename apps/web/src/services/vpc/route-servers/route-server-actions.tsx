@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { getGoneReason, getNotAvailableReason } from '../components/gone-resource';
 import { manageTagsAction, type ResourceAction } from '../components/ResourceActions';
 import { routeServersApi, type RouteServerSummary } from './route-servers-api';
@@ -17,7 +18,8 @@ interface RouteServerDialogProps {
 
 function ModifyDialog({ routeServer, onDismiss }: RouteServerDialogProps) {
   const { routeServerId } = routeServer;
-  const [duration, setDuration] = useState(routeServer.persistRoutesDuration);
+  const [openedDuration] = useState(routeServer.persistRoutesDuration);
+  const [duration, setDuration] = useState(openedDuration);
   return (
     <ActionDialog
       title={MODIFY_TITLE}
@@ -25,7 +27,9 @@ function ModifyDialog({ routeServer, onDismiss }: RouteServerDialogProps) {
       action={useRouteServerChange((change: { persistRoutesDuration: number | null }) =>
         routeServersApi.updatePersistRoutes(routeServerId, change),
       )}
-      toInput={() => ({ persistRoutesDuration: duration })}
+      toInput={() =>
+        duration === openedDuration ? UNCHANGED : { persistRoutesDuration: duration }
+      }
       successText={`Route server ${routeServerId} was modified.`}
       failureHeader={`Failed to modify ${routeServerId}`}
       onDismiss={onDismiss}

@@ -6,14 +6,18 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { UNCHANGED, type Unchanged } from './changed-values';
 import { useFormFlash } from './use-form-flash';
 
 interface ActionDialogProps<Input> {
   title: string;
   confirmLabel: string;
   action: UseMutationResult<unknown, ApiError, Input>;
-  /** What the action is called with, or null while a field of the dialog is invalid. */
-  toInput: () => Input | null;
+  /**
+   * What the action is called with, null while a field of the dialog is invalid, or UNCHANGED
+   * when there is nothing to save.
+   */
+  toInput: () => Input | null | Unchanged;
   successText: string;
   failureHeader: string;
   onDismiss: () => void;
@@ -42,6 +46,10 @@ export function ActionDialog<Input>({
     setHasConfirmed(true);
     const input = toInput();
     if (input === null || action.isPending) return;
+    if (input === UNCHANGED) {
+      onDismiss();
+      return;
+    }
     action.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(successText);

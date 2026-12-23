@@ -68,12 +68,10 @@ export function useInlineNameEdit<Resource extends NamedResource>(
   );
   return {
     submitEdit: async (resource, _column, value) => {
+      // Undefined when the edit is confirmed without a change
+      if (value === undefined) return;
       try {
-        await saveName.mutateAsync({
-          resourceId: getId(resource),
-          // Undefined when the edit is confirmed without a change
-          name: String(value ?? resource.name ?? ''),
-        });
+        await saveName.mutateAsync({ resourceId: getId(resource), name: String(value) });
       } catch (error) {
         if (error instanceof ApiError) reportError(error, 'Failed to save the name');
         throw error;

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
@@ -82,20 +83,14 @@ const createSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-const updateSchema = z
-  .strictObject({
-    routeTableIds: listEditSchema(routeTableIdSchema).optional(),
-    subnetIds: listEditSchema(subnetIdSchema).optional(),
-    securityGroupIds: listEditSchema(securityGroupIdSchema).optional(),
-    policy: z
-      .object({ document: policySchema.nullable(), previous: z.string().nullable() })
-      .optional(),
-    privateDnsEnabled: z.boolean().optional(),
-    preserveClientIp: z.boolean().optional(),
-  })
-  .refine((input) => Object.values(input).some((value) => value !== undefined), {
-    message: 'Expected at least one setting to change',
-  });
+const updateSchema = changesSchema({
+  routeTableIds: listEditSchema(routeTableIdSchema),
+  subnetIds: listEditSchema(subnetIdSchema),
+  securityGroupIds: listEditSchema(securityGroupIdSchema),
+  policy: z.object({ document: policySchema.nullable(), previous: z.string().nullable() }),
+  privateDnsEnabled: z.boolean(),
+  preserveClientIp: z.boolean(),
+});
 
 /** /api/vpc/endpoints: VPC and Instance Connect endpoints, and the services to connect to. */
 export function createEndpointsRoutes(context: VpcContext) {

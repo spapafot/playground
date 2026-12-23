@@ -40,11 +40,12 @@ function EndpointSettingModal({
 }: EndpointSettingModalProps) {
   const flash = useFormFlash(`vpc-endpoint-setting-${endpointId}`);
   const update = useUpdateEndpoint(endpointId);
-  const [isChecked, setIsChecked] = useState(isOn);
+  const [wasOn] = useState(isOn);
+  const [isChecked, setIsChecked] = useState(wasOn);
   const error = isChecked ? enableError : undefined;
 
   function save(): void {
-    if (isChecked === isOn) {
+    if (isChecked === wasOn) {
       onDismiss();
       return;
     }

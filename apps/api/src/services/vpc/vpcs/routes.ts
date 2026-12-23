@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import type { VpcContext } from '../vpc-context.js';
 import { dhcpOptionsIdSchema, vpcCidrAssociationIdSchema, vpcIdSchema } from '../vpc-ids.js';
 import { ENCRYPTION_CONTROL_CHOICES } from '../encryption-controls/encryption-controls-service.js';
@@ -29,17 +30,13 @@ const createVpcSchema = z.object({
   tags: otherTagsSchema.default([]),
 });
 
-const settingsSchema = z
-  .object({
-    dnsResolution: z.boolean().optional(),
-    dnsHostnames: z.boolean().optional(),
-    networkAddressUsageMetrics: z.boolean().optional(),
-    // "default" is EC2's word for no option set
-    dhcpOptionsId: z.union([dhcpOptionsIdSchema, z.literal('default')]).optional(),
-  })
-  .refine((settings) => Object.values(settings).some((value) => value !== undefined), {
-    message: 'Send at least one setting',
-  });
+const settingsSchema = changesSchema({
+  dnsResolution: z.boolean(),
+  dnsHostnames: z.boolean(),
+  networkAddressUsageMetrics: z.boolean(),
+  // "default" is EC2's word for no option set
+  dhcpOptionsId: z.union([dhcpOptionsIdSchema, z.literal('default')]),
+});
 
 const cidrBlockParamSchema = vpcParamSchema.extend({
   associationId: vpcCidrAssociationIdSchema,

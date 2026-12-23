@@ -32,7 +32,8 @@ function RouteTableForm({ subnet }: { subnet: SubnetSummary }) {
   const reportError = useReportError();
   const routeTables = useRouteTables(subnet.vpcId ?? undefined);
   const save = useSetSubnetRouteTable(subnet.subnetId);
-  const [routeTableId, setRouteTableId] = useState<string | null>(subnet.routeTableId);
+  const [openedId] = useState(subnet.routeTableId);
+  const [routeTableId, setRouteTableId] = useState(openedId);
   const detailsPath = vpcPaths.subnet(subnet.subnetId);
   const options: SelectProps.Option[] = (routeTables.data ?? []).map((table) => ({
     value: table.routeTableId,
@@ -44,7 +45,7 @@ function RouteTableForm({ subnet }: { subnet: SubnetSummary }) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!routeTableId) return;
-    if (routeTableId === subnet.routeTableId) {
+    if (routeTableId === openedId) {
       navigate(detailsPath);
       return;
     }

@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
+import { UNCHANGED, type Unchanged } from '../components/changed-values';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { useFormFlash } from '../components/use-form-flash';
 import { endpointPaths } from '../vpc-paths';
@@ -45,8 +46,8 @@ interface ManageEndpointFormProps {
   page: EndpointPage;
   /** In running text and plural, for example "route tables". */
   settingLabel: string;
-  /** The change to save, or null while the form has errors. */
-  toInput: () => UpdateEndpointInput | null;
+  /** The change to save, null while the form has errors, or UNCHANGED. */
+  toInput: () => UpdateEndpointInput | null | Unchanged;
   children: ReactNode;
 }
 
@@ -66,7 +67,11 @@ export function ManageEndpointForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     const input = toInput();
-    if (!input || update.isPending) return;
+    if (input === null || update.isPending) return;
+    if (input === UNCHANGED) {
+      close();
+      return;
+    }
     update.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(`The ${settingLabel} of endpoint ${endpointId} were updated.`);

@@ -25,14 +25,15 @@ function NetworkAclForm({ subnet }: { subnet: SubnetSummary }) {
   const flash = useFormFlash('vpc-edit-subnet-network-acl');
   const networkAcls = useNetworkAcls(subnet.vpcId ?? undefined);
   const save = useSetSubnetNetworkAcl(subnet.subnetId);
-  const [networkAclId, setNetworkAclId] = useState<string | null>(subnet.networkAclId);
+  const [openedId] = useState(subnet.networkAclId);
+  const [networkAclId, setNetworkAclId] = useState(openedId);
   const detailsPath = vpcPaths.subnet(subnet.subnetId, 'network-acl');
   const chosen = networkAcls.data?.find((acl) => acl.networkAclId === networkAclId);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!networkAclId) return;
-    if (networkAclId === subnet.networkAclId) {
+    if (networkAclId === openedId) {
       navigate(detailsPath);
       return;
     }

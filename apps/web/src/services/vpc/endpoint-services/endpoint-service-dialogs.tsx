@@ -7,6 +7,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { toListEdit } from '../components/list-edit';
 import {
   getAddressTypesError,
@@ -39,12 +40,13 @@ function useSettingDialog({ service: { serviceId }, onDismiss }: ServiceDialogPr
 }
 
 export function AcceptanceDialog(props: ServiceDialogProps) {
-  const [isRequired, setIsRequired] = useState(props.service.acceptanceRequired);
+  const [wasRequired] = useState(props.service.acceptanceRequired);
+  const [isRequired, setIsRequired] = useState(wasRequired);
   return (
     <ActionDialog
       {...useSettingDialog(props)}
       title="Modify endpoint acceptance setting"
-      toInput={() => ({ acceptanceRequired: isRequired })}
+      toInput={() => (isRequired === wasRequired ? UNCHANGED : { acceptanceRequired: isRequired })}
     >
       <AcceptanceField isRequired={isRequired} onChange={setIsRequired} />
     </ActionDialog>
@@ -52,21 +54,17 @@ export function AcceptanceDialog(props: ServiceDialogProps) {
 }
 
 export function PrivateDnsDialog(props: ServiceDialogProps) {
-  const { privateDnsName } = props.service;
-  const [draft, setDraft] = useState({
-    isEnabled: privateDnsName !== null,
-    name: privateDnsName ?? '',
-  });
+  const [openedName] = useState(props.service.privateDnsName);
+  const [draft, setDraft] = useState({ isEnabled: openedName !== null, name: openedName ?? '' });
+
+  function toInput() {
+    if (getPrivateDnsError(draft)) return null;
+    const privateDnsName = draft.isEnabled ? draft.name.trim() : null;
+    return privateDnsName === openedName ? UNCHANGED : { privateDnsName };
+  }
+
   return (
-    <ActionDialog
-      {...useSettingDialog(props)}
-      title="Modify private DNS name"
-      toInput={() =>
-        getPrivateDnsError(draft)
-          ? null
-          : { privateDnsName: draft.isEnabled ? draft.name.trim() : null }
-      }
-    >
+    <ActionDialog {...useSettingDialog(props)} title="Modify private DNS name" toInput={toInput}>
       {(showErrors) => (
         <PrivateDnsFields value={draft} showErrors={showErrors} onChange={setDraft} />
       )}

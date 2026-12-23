@@ -13,6 +13,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedValues } from '../components/changed-values';
 import { isMissingResource } from '../components/missing-resource';
 import { NO_DHCP_OPTION_SET } from '../components/network-links';
 import { DhcpOptionSetField } from '../dhcp-option-sets/DhcpOptionSetField';
@@ -37,19 +38,6 @@ function currentSettings(vpc: VpcDetail): VpcSettings {
   };
 }
 
-/** Only the settings that change; the API sends one call for each. */
-export function changedSettings(current: VpcSettings, next: VpcSettings): VpcSettingsInput {
-  const keys = [
-    'dnsResolution',
-    'dnsHostnames',
-    'networkAddressUsageMetrics',
-    'dhcpOptionsId',
-  ] as const;
-  return Object.fromEntries(
-    keys.filter((key) => current[key] !== next[key]).map((key) => [key, next[key]]),
-  );
-}
-
 interface SettingsFormProps {
   vpc: VpcDetail;
 }
@@ -59,7 +47,8 @@ function SettingsForm({ vpc }: SettingsFormProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateSettings = useUpdateVpcSettings();
-  const [settings, setSettings] = useState<VpcSettings>(() => currentSettings(vpc));
+  const [opened] = useState(() => currentSettings(vpc));
+  const [settings, setSettings] = useState(opened);
   const detailsPath = vpcPaths.vpc(vpc.vpcId);
 
   function setResolution(dnsResolution: boolean): void {
@@ -73,7 +62,7 @@ function SettingsForm({ vpc }: SettingsFormProps) {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    const changes = changedSettings(currentSettings(vpc), settings);
+    const changes: VpcSettingsInput = changedValues(opened, settings);
     const done = () => {
       notify({
         type: 'success',

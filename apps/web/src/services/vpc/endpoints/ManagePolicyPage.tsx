@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { UNCHANGED } from '../components/changed-values';
 import { NEW_POLICY_TEXT, type PolicyDraft, validatePolicy } from './endpoint-form';
 import { formatPolicy, isFullAccessPolicy } from './endpoint-format';
 import { MANAGE_POLICY } from './endpoint-pages';
@@ -9,10 +10,11 @@ import { PolicyContainer } from './PolicyContainer';
 
 function PolicyForm({ endpoint }: { endpoint: EndpointSummary }) {
   const [policyDocument] = useState(endpoint.policyDocument);
-  const [policy, setPolicy] = useState<PolicyDraft>(() => ({
+  const [opened] = useState<PolicyDraft>(() => ({
     isCustom: !isFullAccessPolicy(policyDocument),
     text: policyDocument === null ? NEW_POLICY_TEXT : formatPolicy(policyDocument),
   }));
+  const [policy, setPolicy] = useState(opened);
   const [showErrors, setShowErrors] = useState(false);
   const error = validatePolicy(policy);
   return (
@@ -23,8 +25,11 @@ function PolicyForm({ endpoint }: { endpoint: EndpointSummary }) {
       toInput={() => {
         setShowErrors(true);
         if (error) return null;
-        const document = policy.isCustom ? policy.text : null;
-        return { policy: { document, previous: policyDocument } };
+        const toDocument = ({ isCustom, text }: PolicyDraft) => (isCustom ? text : null);
+        const document = toDocument(policy);
+        return document === toDocument(opened)
+          ? UNCHANGED
+          : { policy: { document, previous: policyDocument } };
       }}
     >
       <PolicyContainer

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import { listEditSchema } from '../list-edits.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
@@ -44,16 +45,12 @@ const createSchema = z.object({
   tags: tagsSchema.default([]),
 });
 
-const updateSchema = z
-  .strictObject({
-    loadBalancerArns: listEditSchema(loadBalancerArnSchema).optional(),
-    acceptanceRequired: z.boolean().optional(),
-    privateDnsName: privateDnsNameSchema.nullable().optional(),
-    supportedIpAddressTypes: listEditSchema(addressTypeSchema).optional(),
-  })
-  .refine((input) => Object.values(input).some((value) => value !== undefined), {
-    message: 'Expected at least one setting to change',
-  });
+const updateSchema = changesSchema({
+  loadBalancerArns: listEditSchema(loadBalancerArnSchema),
+  acceptanceRequired: z.boolean(),
+  privateDnsName: privateDnsNameSchema.nullable(),
+  supportedIpAddressTypes: listEditSchema(addressTypeSchema),
+});
 
 const answerSchema = z.object({ answer: z.enum(['accept', 'reject']) });
 

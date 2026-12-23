@@ -16,6 +16,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { formatValue } from '../../ec2/ec2-format';
+import { changedValues } from '../components/changed-values';
 import { isMissingResource } from '../components/missing-resource';
 import { vpcPaths } from '../vpc-paths';
 import { useUpdateSubnetSettings, useVpcSubnet } from './subnets-queries';
@@ -30,14 +31,6 @@ interface SettingsDraft {
   enableResourceNameDnsAAAARecord: boolean;
 }
 
-const SWITCHES = [
-  'mapPublicIpOnLaunch',
-  'enableResourceNameDnsARecord',
-  'assignIpv6AddressOnCreation',
-  'enableDns64',
-  'enableResourceNameDnsAAAARecord',
-] as const;
-
 function draftOf(subnet: SubnetSummary): SettingsDraft {
   return {
     mapPublicIpOnLaunch: subnet.mapPublicIpOnLaunch,
@@ -47,17 +40,6 @@ function draftOf(subnet: SubnetSummary): SettingsDraft {
     enableDns64: subnet.enableDns64,
     enableResourceNameDnsAAAARecord: subnet.enableResourceNameDnsAAAARecord,
   };
-}
-
-/** Only the settings that differ from the subnet's: each one is its own API call. */
-export function changedSettings(subnet: SubnetSummary, draft: SettingsDraft): SubnetSettingsInput {
-  const current = draftOf(subnet);
-  const changes: SubnetSettingsInput = {};
-  if (draft.hostnameType !== current.hostnameType) changes.hostnameType = draft.hostnameType;
-  for (const setting of SWITCHES) {
-    if (draft[setting] !== current[setting]) changes[setting] = draft[setting];
-  }
-  return changes;
 }
 
 /**
@@ -82,7 +64,8 @@ function SettingsForm({ subnet }: SettingsFormProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const save = useUpdateSubnetSettings(subnet.subnetId);
-  const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(subnet));
+  const [opened] = useState(() => draftOf(subnet));
+  const [draft, setDraft] = useState(opened);
   const detailsPath = vpcPaths.subnet(subnet.subnetId);
   const showsIpv6 = hasIpv6Settings(subnet);
 
@@ -92,7 +75,7 @@ function SettingsForm({ subnet }: SettingsFormProps) {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    const changes = changedSettings(subnet, draft);
+    const changes: SubnetSettingsInput = changedValues(opened, draft);
     if (Object.keys(changes).length === 0) {
       navigate(detailsPath);
       return;

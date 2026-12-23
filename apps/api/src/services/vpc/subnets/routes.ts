@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import type { VpcContext } from '../vpc-context.js';
 import {
   cidrReservationIdSchema,
@@ -58,18 +59,14 @@ const createSchema = z.object({
   subnets: z.array(newSubnetSchema).min(1).max(MAX_SUBNETS_PER_REQUEST),
 });
 
-const settingsSchema = z
-  .object({
-    mapPublicIpOnLaunch: z.boolean().optional(),
-    hostnameType: z.enum(['ip-name', 'resource-name']).optional(),
-    enableResourceNameDnsARecord: z.boolean().optional(),
-    assignIpv6AddressOnCreation: z.boolean().optional(),
-    enableDns64: z.boolean().optional(),
-    enableResourceNameDnsAAAARecord: z.boolean().optional(),
-  })
-  .refine((settings) => Object.values(settings).some((value) => value !== undefined), {
-    message: 'Change at least one setting',
-  });
+const settingsSchema = changesSchema({
+  mapPublicIpOnLaunch: z.boolean(),
+  hostnameType: z.enum(['ip-name', 'resource-name']),
+  enableResourceNameDnsARecord: z.boolean(),
+  assignIpv6AddressOnCreation: z.boolean(),
+  enableDns64: z.boolean(),
+  enableResourceNameDnsAAAARecord: z.boolean(),
+});
 
 const routeTableSchema = z.object({ routeTableId: routeTableIdSchema });
 const networkAclSchema = z.object({ networkAclId: networkAclIdSchema });
