@@ -131,10 +131,7 @@ export async function listClientVpnEndpoints(
   return endpoints.map(toClientVpnEndpointSummary);
 }
 
-async function describeEndpoint(
-  client: EC2Client,
-  endpointId: string,
-): Promise<ClientVpnEndpointSummary> {
+async function describeEndpoint(client: EC2Client, endpointId: string): Promise<ClientVpnEndpoint> {
   const { ClientVpnEndpoints } = await client.send(
     new DescribeClientVpnEndpointsCommand({ ClientVpnEndpointIds: [endpointId] }),
   );
@@ -142,21 +139,30 @@ async function describeEndpoint(
   if (!endpoint) {
     throw notFoundError('InvalidClientVpnEndpointId.NotFound', 'Client VPN endpoint', endpointId);
   }
-  return toClientVpnEndpointSummary(endpoint);
+  return endpoint;
 }
 
 /**
- * One endpoint. The VPC's default security group, which the first target network applies, shows
- * only on the target network, so it is read from there.
+ * The VPC's default security group, which the first target network applies, shows only on the
+ * target network, so it is read from there.
  */
+async function withAppliedGroups(
+  client: EC2Client,
+  endpoint: ClientVpnEndpointSummary,
+): Promise<ClientVpnEndpointSummary> {
+  if (endpoint.state !== AVAILABLE || endpoint.securityGroupIds.length > 0) return endpoint;
+  const [network] = await listTargetNetworks(client, endpoint.clientVpnEndpointId);
+  return { ...endpoint, securityGroupIds: network?.securityGroupIds ?? [] };
+}
+
 export async function getClientVpnEndpoint(
   client: EC2Client,
   endpointId: string,
 ): Promise<ClientVpnEndpointSummary> {
-  const endpoint = await describeEndpoint(client, endpointId);
-  if (endpoint.state !== AVAILABLE || endpoint.securityGroupIds.length > 0) return endpoint;
-  const [network] = await listTargetNetworks(client, endpointId);
-  return { ...endpoint, securityGroupIds: network?.securityGroupIds ?? [] };
+  return withAppliedGroups(
+    client,
+    toClientVpnEndpointSummary(await describeEndpoint(client, endpointId)),
+  );
 }
 
 /** The settings both calls take in the same form. */
@@ -232,7 +238,7 @@ export async function createClientVpnEndpoint(
     }),
   );
   if (!endpointId) throw new Error('CreateClientVpnEndpoint returned no endpoint.');
-  return describeEndpoint(client, endpointId);
+  return toClientVpnEndpointSummary(await describeEndpoint(client, endpointId));
 }
 
 /** The emulator moves an endpoint away from its target networks, and keeps the old groups. */
@@ -268,7 +274,8 @@ export async function modifyClientVpnEndpoint(
   endpointId: string,
   input: ModifyClientVpnEndpointInput,
 ): Promise<void> {
-  const endpoint = await describeEndpoint(client, endpointId);
+  const saved = await describeEndpoint(client, endpointId);
+  const endpoint = await withAppliedGroups(client, toClientVpnEndpointSummary(saved));
   const { previousDnsServers, ...shown } = input;
   assertUnchanged(`The DNS servers of ${endpointId}`, endpoint.dnsServers, previousDnsServers);
   const securityGroupIds = editedList(endpoint.securityGroupIds, input.securityGroupIds);
@@ -278,10 +285,18 @@ export async function modifyClientVpnEndpoint(
   }
   await assertCanUseVpc(client, endpoint, settings);
   const { dnsServers } = settings;
+  const sharedInput = toSharedInput(settings);
   await client.send(
     new ModifyClientVpnEndpointCommand({
-      ...toSharedInput(settings),
+      ...sharedInput,
       ClientVpnEndpointId: endpointId,
+      ConnectionLogOptions: {
+        ...sharedInput.ConnectionLogOptions,
+        // The page does not show it, and EC2 turns it off when the call leaves it out
+        IncludeAuthorizationPolicyContext: settings.connectionLog
+          ? saved.ConnectionLogOptions?.IncludeAuthorizationPolicyContext
+          : undefined,
+      },
       DnsServers:
         dnsServers.length > 0
           ? { Enabled: true, CustomDnsServers: dnsServers }

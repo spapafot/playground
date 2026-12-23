@@ -420,6 +420,43 @@ describe('PUT /:endpointId', () => {
     });
   });
 
+  it('should keep the authorization context of the connection log', async () => {
+    const connectionLog = { logGroupName: '/vpn/clients', logStreamName: null };
+    mockEndpoint({
+      ConnectionLogOptions: {
+        Enabled: true,
+        CloudwatchLogGroup: '/vpn/clients',
+        IncludeAuthorizationPolicyContext: true,
+      },
+    });
+
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', { ...EDIT, connectionLog });
+
+    expect(sentInput(ModifyClientVpnEndpointCommand)).toMatchObject({
+      ConnectionLogOptions: {
+        CloudwatchLogGroup: '/vpn/clients',
+        IncludeAuthorizationPolicyContext: true,
+      },
+    });
+  });
+
+  it('should add a group to the default one that the first target network applied', async () => {
+    mockEndpoint({ Status: { Code: 'available' }, VpcId: VPC_ID });
+    ec2Mock.on(DescribeClientVpnTargetNetworksCommand).resolves({
+      ClientVpnTargetNetworks: [{ AssociationId: ASSOCIATION_ID, SecurityGroups: ['sg-0d'] }],
+    });
+
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PUT', {
+      ...EDIT,
+      vpcId: VPC_ID,
+      securityGroupIds: { add: [GROUP_ID], remove: [] },
+    });
+
+    expect(sentInput(ModifyClientVpnEndpointCommand)).toMatchObject({
+      SecurityGroupIds: ['sg-0d', GROUP_ID],
+    });
+  });
+
   it('should answer 409 when the DNS servers changed after the page opened', async () => {
     mockEndpoint({ DnsServers: ['10.60.0.2'] });
 
