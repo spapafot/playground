@@ -74,6 +74,32 @@ describe('Recycle Bin resources', () => {
     expect(await screen.findByText('No snapshots in the Recycle Bin')).toBeInTheDocument();
   });
 
+  it('should say in the dialog that a snapshot has left the bin and refresh the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message =
+      'snap-0a is no longer in the Recycle Bin. It was recovered or deleted permanently.';
+    let resources = [RECYCLED_SNAPSHOT];
+    mockApi({
+      [SNAPSHOTS_URL]: () => ({ body: { resources } }),
+      'POST /api/ec2/recycle-bin/resources/EBS_SNAPSHOT/snap-0a/restore': () => {
+        resources = [];
+        return { status: 404, body: errorBody('RecycledResourceNotFound', message) };
+      },
+    });
+    renderApp(ec2Paths.recycleBin);
+    await user.click(await screen.findByRole('radio', { name: 'Select snap-0a' }));
+    await user.click(screen.getByRole('button', { name: 'Recover' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Recover snapshot' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Recover' }));
+
+    // Assert
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+    expect(await screen.findByText('No snapshots in the Recycle Bin')).toBeInTheDocument();
+  });
+
   it('should show the resources of the type in the address and of another type', async () => {
     // Arrange
     const user = userEvent.setup();

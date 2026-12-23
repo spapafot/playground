@@ -4,6 +4,7 @@ import {
   ListSnapshotsInRecycleBinCommand,
   ListVolumesInRecycleBinCommand,
   RestoreVolumeFromRecycleBinCommand,
+  EC2ServiceException,
 } from '@aws-sdk/client-ec2';
 import {
   CreateRuleCommand,
@@ -272,6 +273,27 @@ describe('recycled resource routes', () => {
       { resources: [{ ...empty, resourceId: 'ami-1', resourceType: 'EC2_IMAGE', name: 'web' }] },
       { resources: [{ ...empty, resourceId: 'vol-2', resourceType: 'EBS_VOLUME', sizeGiB: 8 }] },
     ]);
+  });
+
+  it('should say that a resource has left the bin when it cannot be restored', async () => {
+    // Arrange
+    ec2Mock.on(RestoreVolumeFromRecycleBinCommand).rejects(
+      new EC2ServiceException({
+        name: 'InvalidVolumeID.Malformed',
+        message: "The volume ID 'vol-0abc' is malformed",
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const response = await callRoutes(routes, '/resources/EBS_VOLUME/vol-0abc/restore', 'POST');
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      error: { message: expect.stringContaining('vol-0abc is no longer in the Recycle Bin.') },
+    });
   });
 
   it('should restore a volume', async () => {

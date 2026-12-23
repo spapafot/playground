@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { describeFailure, useNotifications } from '../../../shell/notifications';
 import { FormModal } from '../components/FormModal';
 import { formatGiB, formatListDate, formatValue } from '../ec2-format';
 import {
@@ -106,6 +106,8 @@ const ID_COLUMN: ResourceColumn = {
   id: 'resourceId',
   header: 'Resource ID',
   cell: (item) => item.resourceId,
+  // An ID stays on one line
+  minWidth: 230,
   sortingField: 'resourceId',
   isRowHeader: true,
 };
@@ -132,7 +134,12 @@ const DATE_COLUMNS: ResourceColumn[] = [
 const RESOURCE_COLUMNS: Record<RecycleBinResourceType, ResourceColumn[]> = {
   EBS_SNAPSHOT: [
     ID_COLUMN,
-    { id: 'volumeId', header: 'Volume ID', cell: (item) => formatValue(item.volumeId) },
+    {
+      id: 'volumeId',
+      header: 'Volume ID',
+      cell: (item) => formatValue(item.volumeId),
+      minWidth: 230,
+    },
     DESCRIPTION_COLUMN,
     ...DATE_COLUMNS,
   ],
@@ -167,7 +174,6 @@ function RecoverModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const restore = useRestoreResource();
   const { singular, plural } = RESOURCE_TYPES[resource.resourceType];
   return (
@@ -175,6 +181,11 @@ function RecoverModal({
       header={`Recover ${singular}`}
       saveLabel="Recover"
       saving={restore.isPending}
+      error={
+        restore.error
+          ? describeFailure(restore.error, `Failed to recover the ${singular}`)
+          : undefined
+      }
       onDismiss={onDismiss}
       onSave={() =>
         restore.mutate(resource, {
@@ -182,7 +193,6 @@ function RecoverModal({
             notify({ type: 'success', content: `Successfully recovered ${resource.resourceId}.` });
             onDismiss();
           },
-          onError: (error) => reportError(error, `Failed to recover the ${singular}`),
         })
       }
     >

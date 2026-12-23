@@ -86,7 +86,8 @@ export function useRestoreResource(): UseMutationResult<void, ApiError, Recycled
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, RecycledResource>({
     mutationFn: recycleBinApi.restoreResource,
-    onSuccess: (_result, { resourceType }) =>
+    // Also after a failure: the resource can have left the bin elsewhere
+    onSettled: (_result, _error, { resourceType }) =>
       invalidateEc2Areas(queryClient, ['recycle-bin', AREA_OF_TYPE[resourceType]]),
   });
 }

@@ -148,4 +148,16 @@ describeLive('Recycle Bin against the emulator', () => {
     expect(detail.volume.tags).toEqual([TAG]);
     expect(await findRecycledVolume(volumeId)()).toBeUndefined();
   });
+
+  it.each([
+    ['EBS_SNAPSHOT', 'snap-0000000000000ffff'],
+    ['EC2_IMAGE', 'ami-0000000000000ffff'],
+    ['EBS_VOLUME', 'vol-0000000000000ffff'],
+  ])('should say that a resource of type %s is not in the bin', async (type, resourceId) => {
+    const response = await send(`/recycle-bin/resources/${type}/${resourceId}/restore`, 'POST');
+    const { error } = (await response.json()) as { error: { message: string } };
+
+    expect(response.status).toBe(404);
+    expect(error.message).toContain(`${resourceId} is no longer in the Recycle Bin.`);
+  });
 });

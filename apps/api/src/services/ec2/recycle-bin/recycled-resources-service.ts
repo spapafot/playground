@@ -68,6 +68,25 @@ const READ_PAGE: Record<RecycleBinResourceType, ReadPage> = {
   },
 };
 
+const HTTP_BAD_REQUEST = 400;
+
+/** The emulator calls the ID of a resource that is not in the bin malformed. */
+function isNotInBin(error: unknown): boolean {
+  return error instanceof Error && error.name.endsWith('.Malformed');
+}
+
+/** Shaped like an SDK error: a name ending in NotFound becomes a 404. */
+class ResourceNotInRecycleBinError extends Error {
+  override readonly name = 'RecycledResourceNotFound';
+  readonly $metadata = { httpStatusCode: HTTP_BAD_REQUEST };
+
+  constructor(resourceId: string) {
+    super(
+      `${resourceId} is no longer in the Recycle Bin. It was recovered or deleted permanently.`,
+    );
+  }
+}
+
 export function createRecycledResourcesService({ ec2 }: Pick<Ec2Context, 'ec2'>) {
   async function listResources(resourceType: RecycleBinResourceType): Promise<RecycledResource[]> {
     const resources: RecycledResource[] = [];
@@ -95,12 +114,16 @@ export function createRecycledResourcesService({ ec2 }: Pick<Ec2Context, 'ec2'>)
     resourceType: RecycleBinResourceType,
     resourceId: string,
   ): Promise<void> {
-    if (resourceType === 'EBS_SNAPSHOT') {
-      await ec2().send(new RestoreSnapshotFromRecycleBinCommand({ SnapshotId: resourceId }));
-    } else if (resourceType === 'EC2_IMAGE') {
-      await ec2().send(new RestoreImageFromRecycleBinCommand({ ImageId: resourceId }));
-    } else {
-      await ec2().send(new RestoreVolumeFromRecycleBinCommand({ VolumeId: resourceId }));
+    try {
+      if (resourceType === 'EBS_SNAPSHOT') {
+        await ec2().send(new RestoreSnapshotFromRecycleBinCommand({ SnapshotId: resourceId }));
+      } else if (resourceType === 'EC2_IMAGE') {
+        await ec2().send(new RestoreImageFromRecycleBinCommand({ ImageId: resourceId }));
+      } else {
+        await ec2().send(new RestoreVolumeFromRecycleBinCommand({ VolumeId: resourceId }));
+      }
+    } catch (error) {
+      throw isNotInBin(error) ? new ResourceNotInRecycleBinError(resourceId) : error;
     }
   }
 
