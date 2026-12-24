@@ -117,7 +117,7 @@ describe('InstanceTypeListPage', () => {
       'c5a.x',
     );
     await user.click(await screen.findByRole('option', { name: /c5a\.xlarge/ }));
-    expect((await screen.findAllByText('1 matches')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^1 match/)).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Download list CSV' }));
 
