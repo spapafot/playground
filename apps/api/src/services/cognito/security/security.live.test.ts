@@ -162,13 +162,12 @@ describeLive('Cognito user pool security (live)', () => {
     const logGroupName = `/aws/vendedlogs/${uniqueName(PREFIX)}`;
     const arn = `arn:aws:logs:us-east-1:000000000000:log-group:${logGroupName}`;
     await getLogs().send(new CreateLogGroupCommand({ logGroupName }));
-    const path = `user-pools/${poolId}/log-delivery`;
+    const path = `user-pools/${poolId}/user-activity-logs`;
     const destination = { type: 'LOG_GROUP', arn };
 
     try {
       // Act
-      await save('PATCH', path, { userActivity: destination });
-      await save('PATCH', path, { messageDelivery: destination });
+      await save('PUT', path, { destination });
       await save('PUT', `user-pools/${poolId}/threat-protection`, { standardAuthMode: 'AUDIT' });
       await signIn('198.51.100.1');
       const { events = [] } = await getLogs().send(new FilterLogEventsCommand({ logGroupName }));
@@ -176,13 +175,11 @@ describeLive('Cognito user pool security (live)', () => {
       // Assert
       expect(await call('GET', path)).toEqual({
         status: 200,
-        body: { logDelivery: { userActivity: destination, messageDelivery: destination } },
+        body: { userActivityLogs: { destination } },
       });
       expect(events.map((event) => event.message).join()).toContain('USER_AUTH_EVENTS');
-      await save('PATCH', path, { userActivity: null, messageDelivery: null });
-      expect((await call('GET', path)).body).toEqual({
-        logDelivery: { userActivity: null, messageDelivery: null },
-      });
+      await save('PUT', path, { destination: null });
+      expect((await call('GET', path)).body).toEqual({ userActivityLogs: { destination: null } });
     } finally {
       await getLogs().send(new DeleteLogGroupCommand({ logGroupName }));
     }

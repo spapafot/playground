@@ -13,18 +13,8 @@ export interface LogDestination {
   arn: string;
 }
 
-/** Null for logs that the user pool does not send. */
-export interface LogDelivery {
-  /** Sign-ins and other events that threat protection evaluates. */
-  userActivity: LogDestination | null;
-  /** Email and SMS messages that could not be delivered. Only a log group can take these. */
-  messageDelivery: LogDestination | null;
-}
-
-const EVENT_SOURCES: Record<keyof LogDelivery, EventSourceName> = {
-  userActivity: 'userAuthEvents',
-  messageDelivery: 'userNotification',
-};
+/** The sign-ins and other events that threat protection evaluates. */
+const USER_ACTIVITY: EventSourceName = 'userAuthEvents';
 
 function toDestination(configuration: LogConfigurationType | undefined): LogDestination | null {
   const logGroupArn = configuration?.CloudWatchLogsConfiguration?.LogGroupArn;
@@ -35,13 +25,10 @@ function toDestination(configuration: LogConfigurationType | undefined): LogDest
   return streamArn ? { type: 'FIREHOSE_STREAM', arn: streamArn } : null;
 }
 
-function toConfiguration(
-  source: keyof LogDelivery,
-  { type, arn }: LogDestination,
-): LogConfigurationType {
+function toConfiguration({ type, arn }: LogDestination): LogConfigurationType {
   return {
-    EventSource: EVENT_SOURCES[source],
-    LogLevel: source === 'userActivity' ? 'INFO' : 'ERROR',
+    EventSource: USER_ACTIVITY,
+    LogLevel: 'INFO',
     ...(type === 'LOG_GROUP' && { CloudWatchLogsConfiguration: { LogGroupArn: arn } }),
     ...(type === 'S3_BUCKET' && { S3Configuration: { BucketArn: arn } }),
     ...(type === 'FIREHOSE_STREAM' && { FirehoseConfiguration: { StreamArn: arn } }),
@@ -58,37 +45,32 @@ async function readConfigurations(
   return delivery?.LogConfigurations ?? [];
 }
 
-export async function getLogDelivery(
+/** Null while the user pool does not export its user activity. */
+export async function getUserActivityLogDestination(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
-): Promise<LogDelivery> {
+): Promise<LogDestination | null> {
   const configurations = await readConfigurations(client, userPoolId);
-  const find = (source: keyof LogDelivery) =>
-    toDestination(configurations.find(({ EventSource }) => EventSource === EVENT_SOURCES[source]));
-  return { userActivity: find('userActivity'), messageDelivery: find('messageDelivery') };
+  return toDestination(configurations.find(({ EventSource }) => EventSource === USER_ACTIVITY));
 }
 
-/** SetLogDeliveryConfiguration replaces the list, so the logs that did not change go along. */
-export async function updateLogDelivery(
+/**
+ * SetLogDeliveryConfiguration replaces the list, so the other logs go along: the console does not
+ * show the ones about undelivered messages, but the CLI can set them.
+ */
+export async function setUserActivityLogDestination(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
-  changes: Partial<LogDelivery>,
+  destination: LogDestination | null,
 ): Promise<void> {
-  const changed = (Object.keys(EVENT_SOURCES) as (keyof LogDelivery)[]).filter(
-    (source) => changes[source] !== undefined,
-  );
-  const changedSources = changed.map((source) => EVENT_SOURCES[source]);
-  const kept = (await readConfigurations(client, userPoolId)).filter(
-    ({ EventSource }) => EventSource === undefined || !changedSources.includes(EventSource),
-  );
-  const configurations = changed.flatMap((source) => {
-    const destination = changes[source];
-    return destination ? [toConfiguration(source, destination)] : [];
-  });
+  const configurations = await readConfigurations(client, userPoolId);
   await client.send(
     new SetLogDeliveryConfigurationCommand({
       UserPoolId: userPoolId,
-      LogConfigurations: [...kept, ...configurations],
+      LogConfigurations: [
+        ...configurations.filter(({ EventSource }) => EventSource !== USER_ACTIVITY),
+        ...(destination ? [toConfiguration(destination)] : []),
+      ],
     }),
   );
 }

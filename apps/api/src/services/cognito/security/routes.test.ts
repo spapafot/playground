@@ -114,22 +114,28 @@ describe('PUT /encryption', () => {
   });
 });
 
-describe('PATCH /log-delivery', () => {
+describe('PUT /user-activity-logs', () => {
   const messageLogs: LogConfigurationType = {
     EventSource: 'userNotification',
     LogLevel: 'ERROR',
     CloudWatchLogsConfiguration: { LogGroupArn: LOG_GROUP_ARN },
   };
 
-  it('should keep the logs that the request does not name', async () => {
+  it('should keep the logs about messages, which the console does not show', async () => {
     cognitoMock.on(GetLogDeliveryConfigurationCommand).resolves({
-      LogDeliveryConfiguration: { UserPoolId: POOL_ID, LogConfigurations: [messageLogs] },
+      LogDeliveryConfiguration: {
+        UserPoolId: POOL_ID,
+        LogConfigurations: [
+          messageLogs,
+          { ...messageLogs, EventSource: 'userAuthEvents', LogLevel: 'INFO' },
+        ],
+      },
     });
     cognitoMock.on(SetLogDeliveryConfigurationCommand).resolves({});
+    const destination = { type: 'S3_BUCKET', arn: 'arn:aws:s3:::lc-cog-logs' };
 
-    const bucket = { type: 'S3_BUCKET', arn: 'arn:aws:s3:::lc-cog-logs' };
-    await send('PATCH', 'log-delivery', { userActivity: bucket });
-    await send('PATCH', 'log-delivery', { messageDelivery: null });
+    await send('PUT', 'user-activity-logs', { destination });
+    await send('PUT', 'user-activity-logs', { destination: null });
 
     const sent = cognitoMock.commandCalls(SetLogDeliveryConfigurationCommand);
     expect(sent.map((call) => call.args[0].input.LogConfigurations)).toEqual([
@@ -138,17 +144,11 @@ describe('PATCH /log-delivery', () => {
         {
           EventSource: 'userAuthEvents',
           LogLevel: 'INFO',
-          S3Configuration: { BucketArn: bucket.arn },
+          S3Configuration: { BucketArn: destination.arn },
         },
       ],
-      [],
+      [messageLogs],
     ]);
-  });
-
-  it('should refuse a bucket for the logs about messages, which Cognito does not support', async () => {
-    const messageDelivery = { type: 'S3_BUCKET', arn: 'arn:aws:s3:::lc-cog-logs' };
-
-    expect(await send('PATCH', 'log-delivery', { messageDelivery })).toBe(HTTP_BAD_REQUEST);
   });
 });
 

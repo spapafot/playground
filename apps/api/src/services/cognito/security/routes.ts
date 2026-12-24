@@ -5,7 +5,6 @@ import { validate } from '../../../validation.js';
 import { listWebAcls } from '../../ec2/load-balancers/web-acls.js';
 import type { CognitoContext } from '../cognito-context.js';
 import { appClientIdSchema, poolParamSchema } from '../cognito-params.js';
-import { getLogDelivery, updateLogDelivery } from './log-delivery-service.js';
 import {
   getPoolWebAcl,
   setEncryptionKey,
@@ -18,9 +17,14 @@ import {
   getRiskSettings,
   updateRiskSettings,
 } from './risk-settings-service.js';
+import {
+  getUserActivityLogDestination,
+  setUserActivityLogDestination,
+} from './user-activity-logs-service.js';
 
 const HTTP_NO_CONTENT = 204;
 const POOL_PATH = '/user-pools/:poolId';
+const ACTIVITY_LOGS_PATH = `${POOL_PATH}/user-activity-logs`;
 const POOL_RISK_PATH = `${POOL_PATH}/risk-settings`;
 const CLIENT_RISK_PATH = `${POOL_PATH}/app-clients/:clientId/risk-settings`;
 
@@ -111,28 +115,21 @@ const modesSchema = z
   })
   .partial();
 
-const logGroupSchema = z.object({
-  type: z.literal('LOG_GROUP'),
-  arn: arnSchema('logs', 'arn:aws:logs:<region>:<account id>:log-group:<name>'),
+const logDestinationSchema = z.object({
+  destination: z
+    .discriminatedUnion('type', [
+      z.object({
+        type: z.literal('LOG_GROUP'),
+        arn: arnSchema('logs', 'arn:aws:logs:<region>:<account id>:log-group:<name>'),
+      }),
+      z.object({ type: z.literal('S3_BUCKET'), arn: arnSchema('s3', 'arn:aws:s3:::<bucket>') }),
+      z.object({
+        type: z.literal('FIREHOSE_STREAM'),
+        arn: arnSchema('firehose', 'arn:aws:firehose:<region>:<account id>:deliverystream/<name>'),
+      }),
+    ])
+    .nullable(),
 });
-const logDeliverySchema = z
-  .object({
-    userActivity: z
-      .discriminatedUnion('type', [
-        logGroupSchema,
-        z.object({ type: z.literal('S3_BUCKET'), arn: arnSchema('s3', 'arn:aws:s3:::<bucket>') }),
-        z.object({
-          type: z.literal('FIREHOSE_STREAM'),
-          arn: arnSchema(
-            'firehose',
-            'arn:aws:firehose:<region>:<account id>:deliverystream/<name>',
-          ),
-        }),
-      ])
-      .nullable(),
-    messageDelivery: logGroupSchema.nullable(),
-  })
-  .partial();
 
 const encryptionSchema = z.discriminatedUnion('keyType', [
   z.object({ keyType: z.literal('AWS_OWNED_KEY') }),
@@ -204,12 +201,15 @@ export function createSecurityRoutes(context: CognitoContext): Hono {
       await clearClientRiskSettings(context.cognito(), { userPoolId: poolId, clientId });
       return c.body(null, HTTP_NO_CONTENT);
     })
-    .get(`${POOL_PATH}/log-delivery`, param, async (c) =>
-      c.json({ logDelivery: await getLogDelivery(context.cognito(), c.req.valid('param').poolId) }),
-    )
-    .patch(`${POOL_PATH}/log-delivery`, param, validate('json', logDeliverySchema), async (c) => {
+    .get(ACTIVITY_LOGS_PATH, param, async (c) => {
       const { poolId } = c.req.valid('param');
-      await updateLogDelivery(context.cognito(), poolId, c.req.valid('json'));
+      const destination = await getUserActivityLogDestination(context.cognito(), poolId);
+      return c.json({ userActivityLogs: { destination } });
+    })
+    .put(ACTIVITY_LOGS_PATH, param, validate('json', logDestinationSchema), async (c) => {
+      const { poolId } = c.req.valid('param');
+      const { destination } = c.req.valid('json');
+      await setUserActivityLogDestination(context.cognito(), poolId, destination);
       return c.body(null, HTTP_NO_CONTENT);
     })
     .put(`${POOL_PATH}/encryption`, param, validate('json', encryptionSchema), async (c) => {
