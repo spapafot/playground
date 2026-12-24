@@ -15,10 +15,10 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useFollowLink } from '../../../components/RouterLink';
 import { useSplitPanel } from '../../../shell/split-panel';
 import { downloadTextFile } from '../../../utils/download-text-file';
-import { toCsv } from '../../cloudwatch/logs/logs-export';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatElapsedTime } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { toCsvFile } from '../shared/csv-file';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { NO_BILLING_TEXT } from '../shared/no-billing';
 import {
@@ -44,7 +44,7 @@ const CSV_FILE_NAME = 'instance-types.csv';
 
 /** Every column, shown or not, because the file is for further review. */
 function downloadCsv(rows: readonly InstanceTypeRow[]): void {
-  const csv = toCsv(
+  const csv = toCsvFile(
     INSTANCE_TYPE_COLUMNS.map((column) => column.header),
     rows.map((row) => INSTANCE_TYPE_COLUMNS.map((column) => String(column.cell(row)))),
   );

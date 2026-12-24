@@ -1,5 +1,5 @@
 import { formatValue } from '../ec2-format';
-import { toCsvLine } from './csv-line';
+import { toCsvFile, toCsvText } from '../shared/csv-file';
 import {
   formatIpVersion,
   formatPortRange,
@@ -35,20 +35,16 @@ const RULE_COLUMNS = [
   'Description',
 ];
 
-function toCsv(columns: readonly string[], rows: readonly string[][]): string {
-  return [columns, ...rows].map(toCsvLine).join('\r\n');
-}
-
 /** The table's columns, one line per group. */
 export function toGroupsCsv(groups: readonly SecurityGroupSummary[]): string {
-  return toCsv(
+  return toCsvFile(
     GROUP_COLUMNS,
     groups.map((group) => [
-      formatValue(group.name),
+      toCsvText(group.name),
       group.groupId,
-      group.groupName,
+      toCsvText(group.groupName),
       formatValue(group.vpcId),
-      group.description,
+      toCsvText(group.description),
       formatValue(group.ownerId),
       permissionEntriesLabel(group.inboundRuleCount),
       permissionEntriesLabel(group.outboundRuleCount),
@@ -67,17 +63,17 @@ export function toRulesCsv(
     const outbound = groupRules.filter((rule) => rule.direction === 'outbound');
     return [...inbound, ...outbound].map((rule) => [
       group.groupId,
-      group.groupName,
+      toCsvText(group.groupName),
       rule.direction === 'inbound' ? 'Inbound' : 'Outbound',
-      formatValue(rule.name),
+      toCsvText(rule.name),
       rule.ruleId,
       formatIpVersion(rule),
       ruleTypeOf(rule).label,
       formatProtocol(rule),
       formatPortRange(rule),
       formatRuleSource(rule),
-      formatValue(rule.description),
+      toCsvText(rule.description),
     ]);
   });
-  return toCsv(RULE_COLUMNS, rows);
+  return toCsvFile(RULE_COLUMNS, rows);
 }
