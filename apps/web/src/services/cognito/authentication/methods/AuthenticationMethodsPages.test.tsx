@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { cognitoApiUrls, TEST_POOL_ID } from '../../cognito-test-data';
+import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import {
   authenticationApiUrls,
   createSmsConfiguration,
@@ -150,8 +150,6 @@ describe('EditEmailPage', () => {
         sendingAccount: 'DEVELOPER',
         fromEmailAddress: 'noreply@example.com',
         fromSenderName: 'Example App',
-        replyToEmailAddress: null,
-        configurationSet: null,
       },
     ]);
   });
@@ -171,7 +169,25 @@ describe('EditEmailPage', () => {
     ).toHaveLength(0);
   });
 
-  it('should keep only the reply-to address for Cognito email', async () => {
+  it('should send only the changed Amazon SES setting', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({ emailConfiguration: SES_EMAIL }),
+      ...saveMock('email-configuration'),
+    });
+    renderApp(editPagePath('email'));
+    const senderName = await screen.findByRole('textbox', { name: 'FROM sender name - optional' });
+    await user.clear(senderName);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toEqual([{ fromSenderName: null }]);
+  });
+
+  it('should switch to Cognito email without the Amazon SES settings', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       ...poolMocks({ emailConfiguration: SES_EMAIL }),
@@ -185,7 +201,7 @@ describe('EditEmailPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
-    ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT', replyToEmailAddress: 'help@example.com' }]);
+    ).toEqual([{ sendingAccount: 'COGNITO_DEFAULT' }]);
   });
 });
 
@@ -256,15 +272,46 @@ describe('EditSmsPage', () => {
       },
     });
     renderApp(editPagePath('sms'));
+    const externalId = await screen.findByRole('textbox', { name: 'External ID' });
+    await user.clear(externalId);
+    await user.type(externalId, 'other');
 
     await user.click(await screen.findByRole('button', { name: 'Save changes' }));
 
-    expect(
-      await screen.findByText(
-        'Role does not have a trust relationship allowing Cognito to assume the role',
-      ),
-    ).toBeVisible();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Role does not have a trust relationship allowing Cognito to assume the role',
+    );
+    expect(externalId).toHaveValue('other');
     expect(screen.getByRole('heading', { level: 1, name: 'Edit SMS configuration' })).toBeVisible();
+  });
+
+  it('should keep the Region and the missing external ID of a pool made elsewhere', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({
+        smsConfiguration: {
+          ...createSmsConfiguration(),
+          externalId: null,
+          snsRegion: 'eu-west-1',
+        },
+      }),
+      ...saveMock('sms-configuration'),
+      [authenticationApiUrls.iamRoles]: {
+        body: { roles: [{ roleName: 'other', arn: 'arn:aws:iam::000000000000:role/other' }] },
+      },
+    });
+    renderApp(editPagePath('sms'));
+    expect(await screen.findByRole('textbox', { name: 'External ID' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: /SNS Region/ })).toHaveTextContent('eu-west-1');
+    await user.click(screen.getByRole('button', { name: /Existing IAM role/ }));
+    await user.click(await screen.findByRole('option', { name: /other/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
+    ).toEqual([{ role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/other' } }]);
   });
 });
 
@@ -293,17 +340,81 @@ describe('EditPasswordPolicyPage', () => {
     ).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('password-policy')),
-    ).toEqual([
-      {
-        minimumLength: 12,
-        requireNumbers: true,
-        requireSymbols: false,
-        requireUppercase: true,
-        requireLowercase: true,
-        temporaryPasswordValidityDays: 7,
-        passwordHistorySize: 5,
+    ).toEqual([{ minimumLength: 12, requireSymbols: false, passwordHistorySize: 5 }]);
+  });
+
+  it('should open with a policy that was changed since the last page', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let reads = 0;
+    const policy = createUserPoolDetail().passwordPolicy;
+    mockApi({
+      ...poolMocks(),
+      [cognitoApiUrls.userPool()]: () => {
+        reads += 1;
+        const passwordPolicy = { ...policy, minimumLength: reads === 1 ? 8 : 20 };
+        return { body: { userPool: createUserPoolDetail({ passwordPolicy }) } };
       },
-    ]);
+    });
+    renderApp(METHODS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Edit password policy' }));
+
+    // Assert
+    expect(await screen.findByRole('spinbutton', { name: 'Password minimum length' })).toHaveValue(
+      20,
+    );
+  });
+
+  it('should not send a setting that was changed elsewhere while the form was open', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const policy = createUserPoolDetail().passwordPolicy;
+    let saves = 0;
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      [cognitoApiUrls.userPool()]: () => {
+        const passwordPolicy = { ...policy, requireNumbers: saves === 0 };
+        return { body: { userPool: createUserPoolDetail({ passwordPolicy }) } };
+      },
+      [`PUT ${authenticationApiUrls.setting('password-policy')}`]: () => {
+        saves += 1;
+        return saves === 1
+          ? { status: 500, body: errorBody('InternalError', 'Boom') }
+          : { status: 204 };
+      },
+    });
+    renderApp(editPagePath('passwordPolicy'));
+    const minimumLength = await screen.findByRole('spinbutton', {
+      name: 'Password minimum length',
+    });
+    await user.clear(minimumLength);
+    await user.type(minimumLength, '12');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Boom');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('password-policy')),
+    ).toEqual([{ minimumLength: 12 }, { minimumLength: 12 }]);
+  });
+
+  it('should close without a request when nothing was changed', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(poolMocks());
+    renderApp(editPagePath('passwordPolicy'));
+
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('password-policy')),
+    ).toHaveLength(0);
   });
 
   it('should refuse a minimum length outside 6 to 99', async () => {
@@ -376,6 +487,26 @@ describe('EditPasskeyPage', () => {
         userVerification: 'preferred',
         relyingPartyId: 'lc-cog-auth.auth.us-east-1.amazoncognito.com',
       },
+    ]);
+  });
+
+  it('should not take the prefix domain that the pool uses already for a change', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks(
+        { domain: 'lc-cog-auth' },
+        { webAuthn: { relyingPartyId: null, userVerification: 'preferred' } },
+      ),
+      ...saveMock('passkey'),
+    });
+    renderApp(editPagePath('passkey'));
+    await user.click(await screen.findByRole('radio', { name: /Required/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('passkey'))).toEqual([
+      { userVerification: 'required' },
     ]);
   });
 });

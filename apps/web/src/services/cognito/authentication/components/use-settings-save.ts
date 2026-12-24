@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { type FailureMessage, useNotifications } from '../../../../shell/notifications';
 import { usePoolSettingMutation } from '../authentication-queries';
 
 interface SettingsSaveOptions {
@@ -11,20 +12,31 @@ interface SettingsSaveOptions {
   failureHeader: string;
 }
 
+interface SettingsSave<Value> {
+  /** Undefined when the user changed nothing: the form then closes without a request. */
+  submit: (value: Value | undefined) => void;
+  isSaving: boolean;
+  /** Why the last save was refused, for the SettingsForm. */
+  failure: FailureMessage | undefined;
+}
+
 /**
- * Saves a form's section, then returns to the section page with a green flash. A failure stays
- * on the form and shows the emulator's message in a red flash.
+ * Saves a form's section, then returns to the section page with a green flash. A refused save
+ * stays on the form, with the emulator's message above the buttons.
  */
 export function useSettingsSave<Value>(
   save: (poolId: string, value: Value) => Promise<void>,
   { poolId, returnPath, successMessage, failureHeader }: SettingsSaveOptions,
-): { submit: (value: Value) => void; isSaving: boolean } {
+): SettingsSave<Value> {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const mutation = usePoolSettingMutation(save);
 
-  function submit(value: Value): void {
+  function submit(value: Value | undefined): void {
+    if (value === undefined) {
+      navigate(returnPath);
+      return;
+    }
     mutation.mutate(
       { poolId, value },
       {
@@ -32,10 +44,13 @@ export function useSettingsSave<Value>(
           notify({ type: 'success', content: successMessage });
           navigate(returnPath);
         },
-        onError: (error) => reportError(error, failureHeader),
       },
     );
   }
 
-  return { submit, isSaving: mutation.isPending };
+  return {
+    submit,
+    isSaving: mutation.isPending,
+    failure: dialogFailure(mutation.error, failureHeader),
+  };
 }

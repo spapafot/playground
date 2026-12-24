@@ -4,7 +4,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { FormEvent, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
+import type { FailureMessage } from '../../../../shell/notifications';
 
 interface SettingsFormProps {
   title: string;
@@ -12,6 +14,8 @@ interface SettingsFormProps {
   /** Where "Cancel" goes: the section page the form came from. */
   cancelPath: string;
   isSubmitting: boolean;
+  /** Why the last save was refused, shown above the buttons. */
+  failure?: FailureMessage;
   submitLabel?: string;
   onSubmit: () => void;
   children: ReactNode;
@@ -26,6 +30,7 @@ export function SettingsForm({
   description,
   cancelPath,
   isSubmitting,
+  failure,
   submitLabel = 'Save changes',
   onSubmit,
   children,
@@ -53,7 +58,10 @@ export function SettingsForm({
           />
         }
       >
-        <SpaceBetween size="l">{children}</SpaceBetween>
+        <SpaceBetween size="l">
+          <SpaceBetween size="l">{children}</SpaceBetween>
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );

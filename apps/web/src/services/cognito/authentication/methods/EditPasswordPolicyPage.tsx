@@ -8,11 +8,13 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { RouterLink } from '../../../../components/RouterLink';
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
+import type { PasswordPolicySettings } from '../authentication-types';
 import { parseWholeNumber, validateWholeNumberInRange } from '../authentication-validation';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import { PASSWORD_REQUIREMENTS, type PasswordRequirementKey } from './methods-format';
@@ -109,7 +111,7 @@ function PasswordPolicyForm({ pool }: { pool: UserPoolDetail }) {
     String(policy.passwordHistorySize ?? DEFAULT_PASSWORD_HISTORY),
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setPasswordPolicy, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setPasswordPolicy, {
     poolId: pool.id,
     returnPath,
     successMessage: `Password policy for user pool ${pool.name} updated.`,
@@ -132,12 +134,14 @@ function PasswordPolicyForm({ pool }: { pool: UserPoolDetail }) {
   function onSubmit(): void {
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== undefined)) return;
-    submit({
-      minimumLength: parseWholeNumber(minimumLength) ?? MIN_PASSWORD_LENGTH,
-      ...requirements,
-      temporaryPasswordValidityDays: parseWholeNumber(temporaryDays) ?? 0,
-      passwordHistorySize: preventReuse ? parseWholeNumber(historySize) : null,
-    });
+    submit(
+      changesSince<PasswordPolicySettings>(policy, {
+        minimumLength: parseWholeNumber(minimumLength) ?? MIN_PASSWORD_LENGTH,
+        ...requirements,
+        temporaryPasswordValidityDays: parseWholeNumber(temporaryDays) ?? 0,
+        passwordHistorySize: preventReuse ? parseWholeNumber(historySize) : null,
+      }),
+    );
   }
 
   return (
@@ -145,6 +149,7 @@ function PasswordPolicyForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit password policy"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Password policy</Header>}>
@@ -205,8 +210,8 @@ function PasswordPolicyForm({ pool }: { pool: UserPoolDetail }) {
 export function EditPasswordPolicyPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <PasswordPolicyForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }

@@ -8,15 +8,17 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { REGION_OPTION } from '../authentication-format';
 import { useIamRoleOptions } from '../authentication-queries';
 import type { SmsSettings } from '../authentication-types';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
+import { formatRegion } from './methods-format';
 
 type RoleChoice = 'new' | 'existing';
 
@@ -40,22 +42,32 @@ interface SmsFormErrors {
   externalId?: string;
 }
 
+/** A role from elsewhere can work without an external ID. A role made here trusts Cognito with one. */
 function validateSmsForm(
   roleChoice: RoleChoice,
   roleName: string,
   roleArn: string | null,
   externalId: string,
+  isExternalIdOptional: boolean,
 ): SmsFormErrors {
+  const isMissingByChoice =
+    isExternalIdOptional && roleChoice === 'existing' && externalId.trim() === '';
   return {
     roleName:
       roleChoice === 'new' && !ROLE_NAME_PATTERN.test(roleName.trim())
         ? 'Up to 64 letters, numbers and the characters + = , . @ - _.'
         : undefined,
     roleArn: roleChoice === 'existing' && !roleArn ? 'Choose an IAM role.' : undefined,
-    externalId: EXTERNAL_ID_PATTERN.test(externalId.trim())
-      ? undefined
-      : 'Enter 2 to 1224 letters, numbers and the characters + = , . @ : / - _.',
+    externalId:
+      isMissingByChoice || EXTERNAL_ID_PATTERN.test(externalId.trim())
+        ? undefined
+        : 'Enter 2 to 1224 letters, numbers and the characters + = , . @ : / - _.',
   };
+}
+
+/** A pool made elsewhere can send its messages from another Region. */
+function toRegionOption(region: string): SelectProps.Option {
+  return { value: region, label: formatRegion(region) };
 }
 
 function roleListStatus(isPending: boolean, hasError: boolean): 'loading' | 'error' | 'finished' {
@@ -108,15 +120,25 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
   const [roleChoice, setRoleChoice] = useState<RoleChoice>(current ? 'existing' : 'new');
   const [roleName, setRoleName] = useState(() => defaultSmsRoleName(pool.name));
   const [roleArn, setRoleArn] = useState<string | null>(current?.snsCallerArn ?? null);
-  const [externalId, setExternalId] = useState(() => current?.externalId ?? crypto.randomUUID());
+  const [externalId, setExternalId] = useState(() =>
+    current ? (current.externalId ?? '') : crypto.randomUUID(),
+  );
+  const storedRegion = current?.snsRegion ?? REGION_OPTION.value;
+  const [snsRegion, setSnsRegion] = useState(storedRegion);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setSms, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setSms, {
     poolId: pool.id,
     returnPath,
     successMessage: `SMS configuration for user pool ${pool.name} updated.`,
     failureHeader: 'Failed to update the SMS configuration',
   });
-  const errors = validateSmsForm(roleChoice, roleName, roleArn, externalId);
+  const errors = validateSmsForm(
+    roleChoice,
+    roleName,
+    roleArn,
+    externalId,
+    current !== null && current.externalId === null,
+  );
   const shownErrors: SmsFormErrors = hasSubmitted ? errors : {};
 
   function onSubmit(): void {
@@ -126,7 +148,17 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
       roleChoice === 'new'
         ? { type: 'new', name: roleName.trim() }
         : { type: 'existing', arn: roleArn ?? '' };
-    submit({ role, externalId: externalId.trim(), snsRegion: REGION_OPTION.value });
+    const settings: SmsSettings = { role, externalId: externalId.trim(), snsRegion };
+    if (!current) {
+      submit(settings);
+      return;
+    }
+    const loaded: SmsSettings = {
+      role: { type: 'existing', arn: current.snsCallerArn },
+      externalId: current.externalId ?? '',
+      snsRegion: storedRegion,
+    };
+    submit(changesSince(loaded, settings));
   }
 
   return (
@@ -134,6 +166,7 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit SMS configuration"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">SMS</Header>}>
@@ -177,9 +210,11 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
           </FormField>
           <FormField label="SNS Region">
             <Select
-              selectedOption={REGION_OPTION}
-              options={[REGION_OPTION]}
-              onChange={() => undefined}
+              selectedOption={toRegionOption(snsRegion)}
+              options={[...new Set([REGION_OPTION.value, storedRegion])].map(toRegionOption)}
+              onChange={({ detail }) =>
+                setSnsRegion(detail.selectedOption.value ?? REGION_OPTION.value)
+              }
             />
           </FormField>
         </SpaceBetween>
@@ -191,6 +226,6 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
 export function EditSmsPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>{(pool) => <SmsForm pool={pool} />}</PoolSettingsContent>
+    <OpenedPoolSettings poolId={poolId}>{(pool) => <SmsForm pool={pool} />}</OpenedPoolSettings>
   );
 }

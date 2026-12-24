@@ -8,12 +8,13 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { RouterLink } from '../../../../components/RouterLink';
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { prefixDomainHost } from '../authentication-format';
-import type { MfaConfigDetail, UserVerification } from '../authentication-types';
-import { PoolAndMfaContent } from '../components/PoolSettingsContent';
+import type { MfaConfigDetail, PasskeySettings, UserVerification } from '../authentication-types';
+import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import {
@@ -50,7 +51,7 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
     current?.kind === 'third-party' ? current.relyingPartyId : '',
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setPasskey, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setPasskey, {
     poolId: pool.id,
     returnPath,
     successMessage: `Passkey settings for user pool ${pool.name} updated.`,
@@ -63,7 +64,17 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
     setHasSubmitted(true);
     if (relyingPartyError) return;
     const id = domainChoice === 'prefix' && prefixHost ? prefixHost : relyingPartyId.trim();
-    submit({ userVerification, relyingPartyId: id });
+    const settings: PasskeySettings = { userVerification, relyingPartyId: id };
+    if (!mfaConfig.webAuthn) {
+      submit(settings);
+      return;
+    }
+    // Without a relying party ID of its own, the pool uses its prefix domain already
+    const loaded: PasskeySettings = {
+      userVerification: mfaConfig.webAuthn.userVerification,
+      relyingPartyId: mfaConfig.webAuthn.relyingPartyId ?? prefixHost ?? '',
+    };
+    submit(changesSince(loaded, settings));
   }
 
   return (
@@ -71,6 +82,7 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
       title="Edit passkey"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Passkey</Header>}>
@@ -150,8 +162,8 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
 export function EditPasskeyPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolAndMfaContent poolId={poolId}>
+    <OpenedPoolAndMfaSettings poolId={poolId}>
       {(pool, mfaConfig) => <PasskeyForm pool={pool} mfaConfig={mfaConfig} />}
-    </PoolAndMfaContent>
+    </OpenedPoolAndMfaSettings>
   );
 }

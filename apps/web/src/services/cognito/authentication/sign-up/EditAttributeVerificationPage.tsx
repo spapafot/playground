@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { RouterLink } from '../../../../components/RouterLink';
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
@@ -18,8 +19,8 @@ import {
   attributesToVerifyOption,
   VERIFIABLE_ATTRIBUTE_LABELS,
 } from '../authentication-format';
-import type { VerifiableAttribute } from '../authentication-types';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import type { AttributeVerificationSettings, VerifiableAttribute } from '../authentication-types';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import { isVerifiableAttribute } from './sign-up-format';
@@ -44,25 +45,39 @@ function AttributeVerificationForm({ pool }: { pool: UserPoolDetail }) {
   );
   const [keepOriginal, setKeepOriginal] = useState(keptAttributes.length > 0);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setAttributeVerification, {
-    poolId: pool.id,
-    returnPath,
-    successMessage: `Attribute verification for user pool ${pool.name} updated.`,
-    failureHeader: 'Failed to update attribute verification',
-  });
+  const { submit, isSaving, failure } = useSettingsSave(
+    authenticationApi.setAttributeVerification,
+    {
+      poolId: pool.id,
+      returnPath,
+      successMessage: `Attribute verification for user pool ${pool.name} updated.`,
+      failureHeader: 'Failed to update attribute verification',
+    },
+  );
   const verified = autoVerify ? ATTRIBUTES_BY_VERIFY_OPTION[verifyOption] : [];
   // Only attributes that Cognito verifies can keep their original value until verified
-  const kept = keptAttributes.filter((attribute) => verified.includes(attribute));
+  const kept = verified.filter((attribute) => keptAttributes.includes(attribute));
   const keptError =
     autoVerify && keepOriginal && kept.length === 0 ? 'Choose at least one attribute.' : undefined;
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (keptError) return;
-    submit({
-      attributesToVerify: verified,
-      attributesRequireVerificationBeforeUpdate: autoVerify && keepOriginal ? kept : [],
-    });
+    const loadedVerified = currentOption ? ATTRIBUTES_BY_VERIFY_OPTION[currentOption] : [];
+    submit(
+      changesSince<AttributeVerificationSettings>(
+        {
+          attributesToVerify: loadedVerified,
+          attributesRequireVerificationBeforeUpdate: loadedVerified.filter((attribute) =>
+            pool.attributesRequireVerificationBeforeUpdate.includes(attribute),
+          ),
+        },
+        {
+          attributesToVerify: verified,
+          attributesRequireVerificationBeforeUpdate: autoVerify && keepOriginal ? kept : [],
+        },
+      ),
+    );
   }
 
   function toggleKept(attribute: VerifiableAttribute, checked: boolean): void {
@@ -76,6 +91,7 @@ function AttributeVerificationForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit attribute verification and user account confirmation"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container
@@ -156,8 +172,8 @@ function AttributeVerificationForm({ pool }: { pool: UserPoolDetail }) {
 export function EditAttributeVerificationPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>
+    <OpenedPoolSettings poolId={poolId}>
       {(pool) => <AttributeVerificationForm pool={pool} />}
-    </PoolSettingsContent>
+    </OpenedPoolSettings>
   );
 }

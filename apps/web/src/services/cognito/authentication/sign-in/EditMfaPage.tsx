@@ -7,13 +7,14 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { RouterLink } from '../../../../components/RouterLink';
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { MfaConfiguration, UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { MFA_ENFORCEMENT_LABELS } from '../authentication-format';
-import type { MfaConfigDetail } from '../authentication-types';
+import type { MfaConfigDetail, MfaSettings } from '../authentication-types';
 import { OptionCheckbox } from '../components/OptionCheckbox';
-import { PoolAndMfaContent } from '../components/PoolSettingsContent';
+import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 
@@ -57,7 +58,7 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
   const [authenticatorApps, setAuthenticatorApps] = useState(mfaConfig.authenticatorAppsEnabled);
   const [email, setEmail] = useState(mfaConfig.emailEnabled);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setMfa, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setMfa, {
     poolId: pool.id,
     returnPath,
     successMessage: `Multi-factor authentication for user pool ${pool.name} updated.`,
@@ -70,7 +71,17 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
   function onSubmit(): void {
     setHasSubmitted(true);
     if (methodsError) return;
-    submit({ enforcement, authenticatorApps, email });
+    const loaded: MfaSettings = {
+      enforcement: mfaConfig.mfaConfiguration,
+      authenticatorApps: mfaConfig.authenticatorAppsEnabled,
+      email: mfaConfig.emailEnabled,
+    };
+    // Without MFA the form does not show the methods, so they stay as they are
+    const edited: MfaSettings =
+      enforcement === 'OFF'
+        ? { ...loaded, enforcement }
+        : { enforcement, authenticatorApps, email };
+    submit(changesSince(loaded, edited));
   }
 
   return (
@@ -78,6 +89,7 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
       title="Edit multi-factor authentication"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Multi-factor authentication</Header>}>
@@ -130,8 +142,8 @@ function MfaForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConf
 export function EditMfaPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolAndMfaContent poolId={poolId}>
+    <OpenedPoolAndMfaSettings poolId={poolId}>
       {(pool, mfaConfig) => <MfaForm pool={pool} mfaConfig={mfaConfig} />}
-    </PoolAndMfaContent>
+    </OpenedPoolAndMfaSettings>
   );
 }

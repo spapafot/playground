@@ -116,9 +116,7 @@ describe('EditAttributeVerificationPage', () => {
     ).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('attribute-verification')),
-    ).toEqual([
-      { attributesToVerify: ['email'], attributesRequireVerificationBeforeUpdate: ['email'] },
-    ]);
+    ).toEqual([{ attributesRequireVerificationBeforeUpdate: ['email'] }]);
   });
 
   it('should verify phone numbers or email once SMS is configured', async () => {
@@ -139,12 +137,7 @@ describe('EditAttributeVerificationPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Sign-up/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('attribute-verification')),
-    ).toEqual([
-      {
-        attributesToVerify: ['email', 'phone_number'],
-        attributesRequireVerificationBeforeUpdate: [],
-      },
-    ]);
+    ).toEqual([{ attributesToVerify: ['email', 'phone_number'] }]);
   });
 
   it('should turn off Cognito-assisted verification', async () => {
@@ -160,7 +153,7 @@ describe('EditAttributeVerificationPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Sign-up/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('attribute-verification')),
-    ).toEqual([{ attributesToVerify: [], attributesRequireVerificationBeforeUpdate: [] }]);
+    ).toEqual([{ attributesToVerify: [] }]);
   });
 });
 

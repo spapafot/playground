@@ -8,13 +8,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
 import { parseFromAddress, REGION_OPTION } from '../authentication-format';
 import type { EmailSettings } from '../authentication-types';
 import { optionalText, validateEmailAddress } from '../authentication-validation';
-import { PoolSettingsContent } from '../components/PoolSettingsContent';
+import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import { EMAIL_PROVIDER_LABELS } from './methods-format';
@@ -43,16 +44,15 @@ function validateConfigurationSet(value: string): string | undefined {
 function EmailForm({ pool }: { pool: UserPoolDetail }) {
   const email = pool.emailConfiguration;
   const from = parseFromAddress(email.from, email.sourceArn);
+  const storedFromAddress = email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '';
   const returnPath = cognitoPaths.section(pool.id, 'authenticationMethods');
   const [sendingAccount, setSendingAccount] = useState<SendingAccount>(email.sendingAccount);
-  const [fromAddress, setFromAddress] = useState(
-    email.sendingAccount === 'DEVELOPER' ? (from.address ?? '') : '',
-  );
+  const [fromAddress, setFromAddress] = useState(storedFromAddress);
   const [senderName, setSenderName] = useState(from.senderName ?? '');
   const [replyTo, setReplyTo] = useState(email.replyToEmailAddress ?? '');
   const [configurationSet, setConfigurationSet] = useState(email.configurationSet ?? '');
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const { submit, isSaving } = useSettingsSave(authenticationApi.setEmail, {
+  const { submit, isSaving, failure } = useSettingsSave(authenticationApi.setEmail, {
     poolId: pool.id,
     returnPath,
     successMessage: `Email configuration for user pool ${pool.name} updated.`,
@@ -68,22 +68,29 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
   };
   const shownErrors: EmailFormErrors = hasSubmitted ? errors : {};
 
-  function toSettings(): EmailSettings {
-    const replyToEmailAddress = optionalText(replyTo);
-    if (!isSes) return { sendingAccount: 'COGNITO_DEFAULT', replyToEmailAddress };
-    return {
-      sendingAccount: 'DEVELOPER',
-      fromEmailAddress: fromAddress.trim(),
-      fromSenderName: optionalText(senderName),
-      replyToEmailAddress,
-      configurationSet: optionalText(configurationSet),
+  function toChanges(): Partial<EmailSettings> | undefined {
+    const loaded: Partial<EmailSettings> = {
+      sendingAccount: email.sendingAccount,
+      replyToEmailAddress: email.replyToEmailAddress,
+      fromEmailAddress: storedFromAddress,
+      fromSenderName: from.senderName,
+      configurationSet: email.configurationSet,
     };
+    return changesSince(loaded, {
+      sendingAccount,
+      replyToEmailAddress: optionalText(replyTo),
+      ...(isSes && {
+        fromEmailAddress: fromAddress.trim(),
+        fromSenderName: optionalText(senderName),
+        configurationSet: optionalText(configurationSet),
+      }),
+    });
   }
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== undefined)) return;
-    submit(toSettings());
+    submit(toChanges());
   }
 
   return (
@@ -91,6 +98,7 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
       title="Edit email"
       cancelPath={returnPath}
       isSubmitting={isSaving}
+      failure={failure}
       onSubmit={onSubmit}
     >
       <Container header={<Header variant="h2">Email</Header>}>
@@ -181,6 +189,6 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
 export function EditEmailPage() {
   const { poolId = '' } = useParams();
   return (
-    <PoolSettingsContent poolId={poolId}>{(pool) => <EmailForm pool={pool} />}</PoolSettingsContent>
+    <OpenedPoolSettings poolId={poolId}>{(pool) => <EmailForm pool={pool} />}</OpenedPoolSettings>
   );
 }

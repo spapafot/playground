@@ -19,15 +19,17 @@ export interface MfaConfigDetail {
   } | null;
 }
 
-export type EmailSettings =
-  | { sendingAccount: 'COGNITO_DEFAULT'; replyToEmailAddress: string | null }
-  | {
-      sendingAccount: 'DEVELOPER';
-      fromEmailAddress: string;
-      fromSenderName: string | null;
-      replyToEmailAddress: string | null;
-      configurationSet: string | null;
-    };
+/**
+ * The settings of a form. Its save sends a Partial of them: what the user changed. The API keeps
+ * the rest.
+ */
+export interface EmailSettings {
+  sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  fromEmailAddress: string;
+  fromSenderName: string | null;
+  replyToEmailAddress: string | null;
+  configurationSet: string | null;
+}
 
 export interface SmsSettings {
   role: { type: 'existing'; arn: string } | { type: 'new'; name: string };
@@ -52,6 +54,12 @@ export interface PasskeySettings {
 
 export type FirstAuthFactor = 'PASSWORD' | 'EMAIL_OTP' | 'SMS_OTP' | 'WEB_AUTHN';
 
+export interface SignInFactorsChange {
+  allowedFirstAuthFactors: FirstAuthFactor[];
+  /** The factors that the form was opened with; others that the pool has stay. */
+  loaded: FirstAuthFactor[];
+}
+
 export interface MfaSettings {
   enforcement: MfaConfiguration;
   authenticatorApps: boolean;
@@ -60,11 +68,6 @@ export interface MfaSettings {
 
 export type DeviceTrackingMode = 'off' | 'always' | 'opt-in';
 
-export interface DeviceTrackingSettings {
-  mode: DeviceTrackingMode;
-  challengeRequiredOnNewDevice: boolean;
-}
-
 export type RecoveryDeliveryMethod =
   'email-only' | 'sms-only' | 'email-then-sms' | 'sms-then-email';
 
@@ -72,7 +75,8 @@ export type AccountRecoverySettings =
   { enabled: false } | { enabled: true; deliveryMethod: RecoveryDeliveryMethod };
 
 export type AcrLevel = '1' | '2' | '3' | '4';
-export type AcrLevelValues = Partial<Record<AcrLevel, string>>;
+/** The changed levels; null puts one back to its default value. */
+export type AcrLevelChanges = Partial<Record<AcrLevel, string | null>>;
 
 export type VerifiableAttribute = 'email' | 'phone_number';
 
@@ -95,10 +99,10 @@ export type VerificationType = 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';
 
 export interface VerificationMessageSettings {
   defaultEmailOption: VerificationType;
-  emailSubject: string | null;
-  emailMessage: string | null;
-  emailSubjectByLink: string | null;
-  emailMessageByLink: string | null;
+  emailSubject: string;
+  emailMessage: string;
+  emailSubjectByLink: string;
+  emailMessageByLink: string;
   smsMessage: string;
 }
 
