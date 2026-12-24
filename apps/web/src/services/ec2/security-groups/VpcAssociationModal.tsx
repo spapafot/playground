@@ -26,7 +26,7 @@ const CHANGE_TEXT: Record<
   },
   disassociate: {
     header: 'Disassociate VPC',
-    description: 'No network interface in the VPC can still use the security group.',
+    description: 'Network interfaces in the VPC must not use the security group any more.',
     empty: 'No associated VPCs',
     started: 'Started disassociating',
     preposition: 'from',
