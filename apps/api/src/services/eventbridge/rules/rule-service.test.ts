@@ -4,10 +4,13 @@ import {
   EventBridgeClient,
   ListEventBusesCommand,
   ListRulesCommand,
+  ListTagsForResourceCommand,
   ListTargetsByRuleCommand,
   PutRuleCommand,
   PutTargetsCommand,
   RemoveTargetsCommand,
+  TagResourceCommand,
+  UntagResourceCommand,
 } from '@aws-sdk/client-eventbridge';
 import {
   AddPermissionCommand,
@@ -340,6 +343,68 @@ describe('EventBridge rule service', () => {
         }),
       ],
     );
+  });
+
+  it('should save only what changed since the rule was opened', async () => {
+    // Arrange
+    const opened = {
+      description: 'Before',
+      state: 'ENABLED' as const,
+      eventPattern: '{"source":["orders"]}',
+      targets: [{ id: 'Target1', arn: FUNCTION_ARN }],
+      tags: { team: 'checkout' },
+    };
+    eventBridgeMock.on(DescribeRuleCommand).resolves({
+      Name: 'order-created',
+      Arn: RULE_ARN,
+      Description: 'Changed elsewhere',
+      State: 'ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS',
+      EventPattern: '{"source":["orders"]}',
+      ScheduleExpression: 'rate(1 day)',
+      RoleArn: 'arn:aws:iam::000000000000:role/rule',
+    });
+    eventBridgeMock.on(PutRuleCommand).resolves({ RuleArn: RULE_ARN });
+    eventBridgeMock.on(ListTargetsByRuleCommand).resolves({
+      Targets: [
+        { Id: 'Target1', Arn: FUNCTION_ARN, Input: '{"a":1}' },
+        { Id: 'Target2', Arn: `${FUNCTION_ARN}-elsewhere` },
+      ],
+    });
+    eventBridgeMock.on(ListTagsForResourceCommand).resolves({
+      Tags: [
+        { Key: 'team', Value: 'checkout' },
+        { Key: 'elsewhere', Value: 'yes' },
+        { Key: 'aws:cloudformation:stack-name', Value: 'orders' },
+      ],
+    });
+    eventBridgeMock.on(TagResourceCommand).resolves({});
+
+    // Act
+    await updateRule(
+      context,
+      'orders-bus',
+      'order-created',
+      { ...opened, eventPattern: '{"source":["stock"]}', tags: { team: 'orders' } },
+      opened,
+    );
+
+    // Assert
+    expect(eventBridgeMock.commandCalls(PutRuleCommand)[0]?.args[0].input).toEqual({
+      Name: 'order-created',
+      EventBusName: 'orders-bus',
+      Description: 'Changed elsewhere',
+      State: 'ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS',
+      EventPattern: '{"source":["stock"]}',
+      ScheduleExpression: 'rate(1 day)',
+      RoleArn: 'arn:aws:iam::000000000000:role/rule',
+      Tags: undefined,
+    });
+    expect(eventBridgeMock.commandCalls(PutTargetsCommand)).toHaveLength(0);
+    expect(eventBridgeMock.commandCalls(RemoveTargetsCommand)).toHaveLength(0);
+    expect(eventBridgeMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
+    expect(eventBridgeMock.commandCalls(TagResourceCommand)[0]?.args[0].input.Tags).toEqual([
+      { Key: 'team', Value: 'orders' },
+    ]);
   });
 
   it('should put the rule and its targets back when a target of an update is refused', async () => {

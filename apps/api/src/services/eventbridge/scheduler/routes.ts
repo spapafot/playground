@@ -122,10 +122,6 @@ export const createSchedulerRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       return context.body(null, 204);
     })
     .put('/schedule-groups/:name/tags', validate('json', replaceTagsSchema), async (context) => {
-      await setScheduleGroupTags(
-        eventbridge,
-        context.req.param('name'),
-        context.req.valid('json').tags,
-      );
+      await setScheduleGroupTags(eventbridge, context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     });

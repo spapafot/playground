@@ -1,9 +1,11 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useEffect, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useReportError } from '../../../shell/notifications';
 import { useWizardSteps, WIZARD_I18N_STRINGS } from '../components/use-wizard-steps';
@@ -37,12 +39,16 @@ interface RuleWizardProps {
   mode: RuleWizardMode;
   initialValues: RuleWizardValues;
   initialStepIndex?: number;
+  /** The tags of the rule to edit, to show those of AWS next to the editable ones. */
+  storedTags?: Readonly<Record<string, string>>;
   isSubmitting: boolean;
   rejectedName?: RejectedName | null;
   /** Called with values that passed every step's validation, once their roles exist. */
   onSubmit: (values: RuleWizardValues) => void;
   onCancel: () => void;
 }
+
+const NO_TAGS = {};
 
 function buildStepTitles(mode: RuleWizardMode, values: RuleWizardValues): string[] {
   return [
@@ -58,6 +64,7 @@ export function RuleWizard({
   mode,
   initialValues,
   initialStepIndex = STEP_INDEX.ruleDetail,
+  storedTags = NO_TAGS,
   isSubmitting,
   rejectedName = null,
   onSubmit,
@@ -170,12 +177,15 @@ export function RuleWizard({
             </Header>
           }
         >
-          <TagsEditor
-            tags={values.tags}
-            keyErrors={tagKeyErrors}
-            empty="No tags associated with this resource."
-            onChange={(tags) => change({ tags })}
-          />
+          <SpaceBetween size="l">
+            <ReservedTags tags={storedTags} />
+            <TagsEditor
+              tags={values.tags}
+              keyErrors={tagKeyErrors}
+              empty="No tags associated with this resource."
+              onChange={(tags) => change({ tags })}
+            />
+          </SpaceBetween>
         </Container>
       ),
     },

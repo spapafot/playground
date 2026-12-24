@@ -75,7 +75,8 @@ export function ManageTagsModal({
       header="Manage tags"
       saveLabel="Save"
       saving={mutation.isPending}
-      error={dialogFailure(mutation.error, 'Failed to update tags')}
+      // The failure of an earlier dialog is still in the mutation
+      error={hasSubmitted ? dialogFailure(mutation.error, 'Failed to update tags') : undefined}
       onSave={save}
       onDismiss={onDismiss}
     >

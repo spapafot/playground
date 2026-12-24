@@ -4,6 +4,7 @@ import {
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-eventbridge';
+import { saveTags, type TagsChange } from '../shared/save-tags.js';
 import type { EventBridgeContext } from './eventbridge-context.js';
 
 export const PAGE_SIZE = 100;
@@ -44,23 +45,20 @@ export async function getTags(
   return tagsToRecord(response.Tags);
 }
 
-/** Replaces the resource's tags with the given set. */
+/** Saves what the user changed in the resource's tags. */
 export async function setTags(
   context: EventBridgeContext,
   resourceArn: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
-  const currentTags = await getTags(context, resourceArn);
-  const removedKeys = Object.keys(currentTags).filter((key) => !(key in tags));
-
-  if (removedKeys.length > 0) {
-    await context
-      .eventbridge()
-      .send(new UntagResourceCommand({ ResourceARN: resourceArn, TagKeys: removedKeys }));
-  }
-  if (Object.keys(tags).length > 0) {
-    await context
-      .eventbridge()
-      .send(new TagResourceCommand({ ResourceARN: resourceArn, Tags: recordToTags(tags) }));
-  }
+  await saveTags(await getTags(context, resourceArn), change, {
+    remove: (keys) =>
+      context
+        .eventbridge()
+        .send(new UntagResourceCommand({ ResourceARN: resourceArn, TagKeys: keys })),
+    set: (tags) =>
+      context
+        .eventbridge()
+        .send(new TagResourceCommand({ ResourceARN: resourceArn, Tags: recordToTags(tags) })),
+  });
 }

@@ -11,6 +11,7 @@ import type {
   RuleDetail,
   RuleInput,
   RuleSummary,
+  TagsChange,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -55,9 +56,8 @@ export const eventbridgeApi = {
   deleteEventBus: (eventBusName: string): Promise<void> =>
     request<void>(eventBusPath(eventBusName), { method: 'DELETE' }),
 
-  /** Replaces the whole tag set; an empty object removes every tag. */
-  setEventBusTags: (eventBusName: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${eventBusPath(eventBusName)}/tags`, { method: 'PUT', body: { tags } }),
+  setEventBusTags: (eventBusName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${eventBusPath(eventBusName)}/tags`, { method: 'PUT', body: change }),
 
   listRules: async (eventBusName: string): Promise<RuleSummary[]> => {
     const body = await request<{ rules: RuleSummary[] }>(`${eventBusPath(eventBusName)}/rules`);
@@ -72,12 +72,17 @@ export const eventbridgeApi = {
   createRule: (eventBusName: string, input: CreateRuleInput): Promise<CreatedRule> =>
     request<CreatedRule>(`${eventBusPath(eventBusName)}/rules`, { method: 'POST', body: input }),
 
+  /** Saves what changed since `loaded`, the rule as the form was opened with it. */
   updateRule: (
     eventBusName: string,
     ruleName: string,
     input: RuleInput,
+    loaded: RuleInput,
   ): Promise<{ arn: string }> =>
-    request<{ arn: string }>(rulePath(eventBusName, ruleName), { method: 'PUT', body: input }),
+    request<{ arn: string }>(rulePath(eventBusName, ruleName), {
+      method: 'PUT',
+      body: { ...input, loaded },
+    }),
 
   /** Removes the rule's targets first, which the emulator requires. */
   deleteRule: (eventBusName: string, ruleName: string): Promise<void> =>
@@ -89,12 +94,8 @@ export const eventbridgeApi = {
   disableRule: (eventBusName: string, ruleName: string): Promise<void> =>
     request<void>(`${rulePath(eventBusName, ruleName)}/disable`, { method: 'POST' }),
 
-  setRuleTags: (
-    eventBusName: string,
-    ruleName: string,
-    tags: Record<string, string>,
-  ): Promise<void> =>
-    request<void>(`${rulePath(eventBusName, ruleName)}/tags`, { method: 'PUT', body: { tags } }),
+  setRuleTags: (eventBusName: string, ruleName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${rulePath(eventBusName, ruleName)}/tags`, { method: 'PUT', body: change }),
 
   putEvents: (entries: EventEntryInput[]): Promise<PutEventsResult> =>
     request<PutEventsResult>(`${EVENTBRIDGE_API_PATH}/events`, {

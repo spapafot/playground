@@ -2,7 +2,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { EVENTBRIDGE_API_PATH } from '../eventbridge-test-data';
 import type { RegistryDetail, SchemaDetail, SchemaSummary } from './schema-types';
@@ -150,6 +157,42 @@ describe('Schemas page', () => {
   });
 });
 
+describe('Edit registry', () => {
+  it('should send the changes and keep the dialog open when they are refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSchemaApi({
+      [`PUT ${ORDERS_API_PATH}`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'Too many tags.'),
+      },
+    });
+    renderApp(eventbridgePaths.schemas('orders'));
+    await user.click(await screen.findByRole('button', { name: 'Edit registry' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const description = dialog.getByRole('textbox', { name: /Description/ });
+    await user.clear(description);
+    await user.type(description, 'Orders');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Edit registry orders', {
+      header: 'Failed to save registry',
+      message: 'Too many tags.',
+    });
+    expect(description).toHaveValue('Orders');
+    expect(getRequestBodies(fetchMock, 'PUT', ORDERS_API_PATH)).toEqual([
+      {
+        description: 'Orders',
+        tags: { team: 'orders' },
+        loaded: { description: 'Order events', tags: { team: 'orders' } },
+      },
+    ]);
+  });
+});
+
 describe('Create schema', () => {
   it('should create a schema from the schema discovered in an example event', async () => {
     // Arrange
@@ -220,7 +263,52 @@ describe('Edit schema', () => {
     // Assert
     await screen.findByText('Schema orders@OrderPlaced was saved as version 2.');
     expect(getRequestBodies(fetchMock, 'PUT', ORDER_SCHEMA_API_PATH)).toEqual([
-      { description: 'Orders that were placed' },
+      {
+        description: 'Orders that were placed',
+        loaded: { version: '2', description: 'Placed orders' },
+      },
+    ]);
+  });
+
+  it('should keep the typed definition when a version was added elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = createSchemaDetail({ version: '3', description: 'Changed elsewhere' });
+    const fetchMock = mockSchemaApi(
+      changedElsewhere({
+        read: `GET ${ORDER_SCHEMA_API_PATH}`,
+        save: `PUT ${ORDER_SCHEMA_API_PATH}`,
+        before: { schema: createSchemaDetail() },
+        after: { schema: elsewhere },
+        saved: { status: 200, body: { version: '4' } },
+      }),
+    );
+    renderApp(eventbridgePaths.editSchema('orders', 'orders@OrderPlaced'));
+    const definition = await screen.findByRole('textbox', { name: 'Schema' });
+    fireEvent.change(definition, { target: { value: '{"openapi":"3.0.1"}' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(definition).toHaveValue('{"openapi":"3.0.1"}');
+    expect(screen.getByRole('textbox', { name: /Description/ })).toHaveValue('Changed elsewhere');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Schema orders@OrderPlaced was saved as version 4.');
+    expect(getRequestBodies(fetchMock, 'PUT', ORDER_SCHEMA_API_PATH)).toEqual([
+      {
+        description: 'Placed orders',
+        type: 'OpenApi3',
+        content: '{"openapi":"3.0.1"}',
+        loaded: { version: '2', description: 'Placed orders' },
+      },
+      {
+        description: 'Changed elsewhere',
+        type: 'OpenApi3',
+        content: '{"openapi":"3.0.1"}',
+        loaded: { version: '3', description: 'Changed elsewhere' },
+      },
     ]);
   });
 });

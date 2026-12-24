@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { TagsChange } from '../eventbridge-types';
 import type { CreatePipeInput, PipeDetail, PipeInput, PipeSummary } from './pipe-types';
 
 const PIPES_PATH = '/eventbridge/pipes';
@@ -30,6 +31,6 @@ export const pipesApi = {
 
   deletePipe: (name: string): Promise<void> => request<void>(pipePath(name), { method: 'DELETE' }),
 
-  setTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${pipePath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (name: string, change: TagsChange): Promise<void> =>
+    request<void>(`${pipePath(name)}/tags`, { method: 'PUT', body: change }),
 };

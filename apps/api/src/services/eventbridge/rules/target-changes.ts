@@ -1,11 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Target } from '@aws-sdk/client-eventbridge';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { mergeTarget } from '../targets/merge-target.js';
 import {
   type RuleTargetInput,
   type RuleTargetWithId,
   toRuleTarget,
   toSdkTarget,
+  toTargetSettings,
 } from './rule-target.js';
 
 const TARGET_ID_PREFIX = 'Target';
@@ -35,8 +37,50 @@ export function assignTargetIds(
   });
 }
 
-/** Works out which targets PutTargets must write and which IDs RemoveTargets must drop. */
-export function diffTargets(current: Target[], desired: RuleTargetInput[]): TargetChanges {
+/**
+ * The targets to end up with: what the user changed since `loaded`, on top of the current ones.
+ * A target is the opened one when both its ID and its ARN are the same: an ID is given out again
+ * once its target is gone, so another target can have it by now.
+ */
+function applyTargetEdits(
+  current: Target[],
+  edited: RuleTargetInput[],
+  loaded: RuleTargetWithId[],
+): RuleTargetInput[] {
+  const loadedById = new Map(loaded.map((target) => [target.id, target]));
+  const isOpened = ({ id, arn }: RuleTargetWithId) => loadedById.get(id)?.arn === arn;
+  const currentTargets = current.map(toTargetSettings);
+  const editedById = new Map(edited.map((target) => [target.id, target]));
+
+  const kept = currentTargets.flatMap((target) => {
+    const opened = loadedById.get(target.id);
+    if (!opened || !isOpened(target)) return [target];
+    const change = editedById.get(target.id);
+    if (!change) return [];
+    // The settings of another target don't fit the new one
+    if (change.arn !== target.arn) return [change];
+    return [mergeEdit(target, change, opened, { nested: ['ecsTask', 'http'] })];
+  });
+  const added = edited.flatMap((target) => {
+    const opened = target.id === undefined ? undefined : loadedById.get(target.id);
+    if (!opened) return [target];
+    const isStored = currentTargets.some((stored) => stored.id === target.id && isOpened(stored));
+    // Removed elsewhere: only a target that the user edited comes back, under a new ID
+    return isStored || isDeepStrictEqual(target, opened) ? [] : [{ ...target, id: undefined }];
+  });
+  return [...kept, ...added];
+}
+
+/**
+ * Works out which targets PutTargets must write and which IDs RemoveTargets must drop. Without
+ * `loaded`, the desired targets replace the current ones.
+ */
+export function diffTargets(
+  current: Target[],
+  edited: RuleTargetInput[],
+  loaded?: RuleTargetWithId[],
+): TargetChanges {
+  const desired = loaded ? applyTargetEdits(current, edited, loaded) : edited;
   const currentById = new Map(current.map((target) => [target.Id ?? '', target]));
   // New targets must not take the ID of a target that is about to be removed
   const withIds = assignTargetIds(desired, currentById.keys());

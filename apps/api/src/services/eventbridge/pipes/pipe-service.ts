@@ -13,7 +13,7 @@ import {
   UntagResourceCommand,
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
-import { diffTags } from '../../shared/tags.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
@@ -219,18 +219,15 @@ export async function deletePipe(context: EventBridgeContext, name: string): Pro
   await context.pipes().send(new DeletePipeCommand({ Name: name }));
 }
 
-/** Replaces the pipe's tags with the given set. */
+/** Saves what the user changed in the pipe's tags. */
 export async function setPipeTags(
   context: EventBridgeContext,
   name: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
   const { Arn: resourceArn, Tags: currentTags = {} } = await describePipe(context, name);
-  const { removedKeys, changedTags } = diffTags(currentTags, tags);
-  if (removedKeys.length > 0) {
-    await context.pipes().send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
-  }
-  if (Object.keys(changedTags).length > 0) {
-    await context.pipes().send(new TagResourceCommand({ resourceArn, tags: changedTags }));
-  }
+  await saveTags(currentTags, change, {
+    remove: (tagKeys) => context.pipes().send(new UntagResourceCommand({ resourceArn, tagKeys })),
+    set: (tags) => context.pipes().send(new TagResourceCommand({ resourceArn, tags })),
+  });
 }

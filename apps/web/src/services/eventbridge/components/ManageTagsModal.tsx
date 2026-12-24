@@ -1,61 +1,72 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import type { ApiError } from '../../../api/client';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { fromTagMap, toTagMap } from '../../../utils/tags';
+import { useNotifications } from '../../../shell/notifications';
+import { editableTags, fromTagMap, hasTagChanges, toTagMap } from '../../../utils/tags';
 import { hasTagErrors, toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
+import type { TagsChange } from '../eventbridge-types';
 
 interface ManageTagsModalProps {
   tags: Readonly<Record<string, string>>;
-  isSaving: boolean;
-  /** Called with the complete new tag set. */
-  onSave: (tags: Record<string, string>) => void;
+  saving: UseMutationResult<void, ApiError, TagsChange>;
+  successMessage: string;
   onDismiss: () => void;
 }
 
-/** "Manage tags" dialog of the bus and rule Tags tabs. Mount it only while it is open. */
-export function ManageTagsModal({ tags, isSaving, onSave, onDismiss }: ManageTagsModalProps) {
-  const [drafts, setDrafts] = useState(() => fromTagMap(tags));
+/** The "Manage tags" dialog of the Tags tabs. Mount it only while it is open. */
+export function ManageTagsModal({ tags, saving, successMessage, onDismiss }: ManageTagsModalProps) {
+  const { notify } = useNotifications();
+  // The page reads the tags again meanwhile, and a tag added elsewhere is not one to remove
+  const [loaded] = useState(tags);
+  const [drafts, setDrafts] = useState(() => fromTagMap(editableTags(tags)));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateEventBridgeTags(drafts);
 
   function save(): void {
     setHasSubmitted(true);
-    if (!hasTagErrors(errors)) {
-      onSave(toTagMap(drafts));
+    if (hasTagErrors(errors)) return;
+    const edited = toTagMap(drafts);
+    if (!hasTagChanges(loaded, edited)) {
+      onDismiss();
+      return;
     }
+    saving.mutate(
+      { tags: edited, loaded },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: successMessage });
+          onDismiss();
+        },
+      },
+    );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saving={saving.isPending}
+      // The failure of an earlier dialog is still in the mutation
+      error={hasSubmitted ? dialogFailure(saving.error, 'Failed to save tags') : undefined}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSaving} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <TagsEditor
-        tags={drafts}
-        keyErrors={hasSubmitted ? toKeyErrors(errors) : {}}
-        empty="No tags associated with this resource."
-        onChange={setDrafts}
-      />
-    </Modal>
+      <SpaceBetween size="l">
+        <ReservedTags tags={loaded} />
+        <TagsEditor
+          tags={drafts}
+          keyErrors={hasSubmitted ? toKeyErrors(errors) : {}}
+          empty="No tags associated with this resource."
+          onChange={setDrafts}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }

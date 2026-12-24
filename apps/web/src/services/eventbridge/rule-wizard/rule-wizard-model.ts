@@ -1,4 +1,4 @@
-import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
+import { editableTags, fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import { prettyPrintJson } from '../eventbridge-format';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
@@ -148,7 +148,7 @@ export function valuesFromRule(
       ? parseScheduleExpression(rule.scheduleExpression)
       : {}),
     targets: rule.targets.length > 0 ? rule.targets.map(targetToDraft) : [createEmptyTarget()],
-    tags: fromTagMap(rule.tags),
+    tags: fromTagMap(editableTags(rule.tags)),
   };
 }
 
@@ -261,7 +261,7 @@ export function isStepValid(
   }
 }
 
-/** The request body of PUT /rules/:rule; tags are the complete new set. */
+/** The rule's settings as the wizard shows them; tags are the complete set. */
 export function buildRuleInput(values: RuleWizardValues): RuleInput {
   const description = values.description.trim();
   const input: RuleInput = {
@@ -276,6 +276,15 @@ export function buildRuleInput(values: RuleWizardValues): RuleInput {
     input.scheduleExpression = buildScheduleExpression(values);
   }
   return input;
+}
+
+/**
+ * What the wizard would send for an untouched rule: the API saves the difference from it. The
+ * empty row that a rule without targets starts with is not a target.
+ */
+export function buildLoadedRule(initialValues: RuleWizardValues): RuleInput {
+  const targets = initialValues.targets.filter(({ id }) => id !== undefined);
+  return buildRuleInput({ ...initialValues, targets });
 }
 
 /** The request body of POST /rules; empty tags are left out. */

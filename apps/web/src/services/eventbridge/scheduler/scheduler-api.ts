@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { RuleState } from '../eventbridge-types';
+import type { RuleState, TagsChange } from '../eventbridge-types';
 import type {
   CreateScheduleGroupInput,
   CreateScheduleInput,
@@ -57,6 +57,6 @@ export const schedulerApi = {
   deleteGroup: (name: string): Promise<void> =>
     request<void>(groupPath(name), { method: 'DELETE' }),
 
-  setGroupTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setGroupTags: (name: string, change: TagsChange): Promise<void> =>
+    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: change }),
 };

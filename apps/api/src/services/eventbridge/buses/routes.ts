@@ -93,6 +93,6 @@ export const createBusRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       return context.body(null, 204);
     })
     .put('/buses/:bus/tags', validate('json', replaceTagsSchema), async (context) => {
-      await setEventBusTags(eventbridge, context.req.param('bus'), context.req.valid('json').tags);
+      await setEventBusTags(eventbridge, context.req.param('bus'), context.req.valid('json'));
       return context.body(null, 204);
     });

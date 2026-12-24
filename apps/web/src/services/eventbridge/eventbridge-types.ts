@@ -4,6 +4,12 @@ import type { LogLevel } from './components/logging-draft';
 import type { DeliverySettings } from './targets/delivery-settings';
 import type { EcsTask } from './targets/ecs-task-model';
 
+/** The tags of a form, and those that it was opened with: only the difference is saved. */
+export interface TagsChange {
+  tags: Record<string, string>;
+  loaded: Record<string, string>;
+}
+
 export type RuleState = 'ENABLED' | 'DISABLED';
 export type RuleType = 'Standard' | 'Scheduled';
 export type TargetKind =

@@ -4,32 +4,19 @@ import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { TagsTable } from '../../../components/TagsTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import type { TagsChange } from '../eventbridge-types';
 import { ManageTagsModal } from './ManageTagsModal';
 
 interface ManagedTagsProps {
   /** Names the resource in the success message, for example "pipe orders". */
   resourceLabel: string;
   tags: Readonly<Record<string, string>>;
-  /** Saves the complete new tag set. */
-  saving: Pick<UseMutationResult<void, ApiError, Record<string, string>>, 'mutate' | 'isPending'>;
+  saving: UseMutationResult<void, ApiError, TagsChange>;
 }
 
 /** The Tags tab: the table and its "Manage tags" dialog. */
 export function ManagedTags({ resourceLabel, tags, saving }: ManagedTagsProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const [isManaging, setIsManaging] = useState(false);
-
-  function save(changedTags: Record<string, string>): void {
-    saving.mutate(changedTags, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Tags for ${resourceLabel} were saved.` });
-        setIsManaging(false);
-      },
-      onError: (error) => reportError(error, 'Failed to save tags'),
-    });
-  }
 
   return (
     <>
@@ -41,8 +28,8 @@ export function ManagedTags({ resourceLabel, tags, saving }: ManagedTagsProps) {
       {isManaging && (
         <ManageTagsModal
           tags={tags}
-          isSaving={saving.isPending}
-          onSave={save}
+          saving={saving}
+          successMessage={`Tags for ${resourceLabel} were saved.`}
           onDismiss={() => setIsManaging(false)}
         />
       )}

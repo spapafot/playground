@@ -1,13 +1,16 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { buildUpdateSchemaInput, type SchemaFormValues } from './schema-form-model';
 import { SchemaForm } from './SchemaForm';
 import type { SchemaDetail, SchemaType } from './schema-types';
-import { useSchema, useUpdateSchema } from './schemas-queries';
+import { schemaKeys, useSchema, useUpdateSchema } from './schemas-queries';
 
 function toFormValues(schema: SchemaDetail): SchemaFormValues {
   return {
@@ -29,11 +32,16 @@ function EditSchemaForm({ schema }: { schema: SchemaDetail }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateSchema = useUpdateSchema(schema.registryName, schema.name);
-  const [initialValues] = useState(() => toFormValues(schema));
+  const schemaKey = schemaKeys.schemaVersion(schema.registryName, schema.name);
+  const form = useEditForm(schemaKey, schema, toFormValues);
   const openDetails = () => navigate(eventbridgePaths.schema(schema.registryName, schema.name));
 
-  function save(values: SchemaFormValues): void {
-    updateSchema.mutate(buildUpdateSchemaInput(values, initialValues), {
+  function save(): void {
+    if (isSameValue(form.values, form.opened)) {
+      openDetails();
+      return;
+    }
+    updateSchema.mutate(buildUpdateSchemaInput(form.values, form.opened, form.state), {
       onSuccess: ({ version }) => {
         notify({
           type: 'success',
@@ -41,15 +49,19 @@ function EditSchemaForm({ schema }: { schema: SchemaDetail }) {
         });
         openDetails();
       },
-      onError: (error) => reportError(error, 'Failed to save schema'),
+      onError: (error) => {
+        if (!form.reloadAfter(error)) reportError(error, 'Failed to save schema');
+      },
     });
   }
 
   return (
     <SchemaForm
       mode="edit"
-      initialValues={initialValues}
-      nextVersion={nextVersionOf(schema)}
+      values={form.values}
+      onChange={form.change}
+      nextVersion={nextVersionOf(form.state)}
+      notice={form.hasChanged && <ChangedFieldsAlert setting="The schema" />}
       isSaving={updateSchema.isPending}
       onSubmit={save}
       onCancel={openDetails}
@@ -62,7 +74,8 @@ export function EditSchemaPage() {
   const query = useSchema(registry, schemaName, undefined);
 
   // The form brings its own heading
-  if (query.data) return <EditSchemaForm schema={query.data} />;
+  const schema = freshData(query);
+  if (schema) return <EditSchemaForm schema={schema} />;
   return (
     <ResourcePage
       resourceType="schema"

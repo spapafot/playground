@@ -26,6 +26,7 @@ import type {
   RuleRef,
   RuleState,
   RuleSummary,
+  TagsChange,
   TestEventPatternInput,
 } from './eventbridge-types';
 
@@ -164,10 +165,10 @@ export function useDeleteEventBus(): UseMutationResult<void, ApiError, string> {
 
 export function useSetEventBusTags(
   eventBusName: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => eventbridgeApi.setEventBusTags(eventBusName, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => eventbridgeApi.setEventBusTags(eventBusName, change),
     onSuccess: () => invalidateEventBridge(queryClient),
   });
 }
@@ -186,13 +187,19 @@ export function useCreateRule(): UseMutationResult<CreatedRule, ApiError, RuleCr
   });
 }
 
+export interface RuleEdit {
+  input: RuleInput;
+  loaded: RuleInput;
+}
+
 export function useUpdateRule(
   eventBusName: string,
   ruleName: string,
-): UseMutationResult<{ arn: string }, ApiError, RuleInput> {
+): UseMutationResult<{ arn: string }, ApiError, RuleEdit> {
   const queryClient = useQueryClient();
-  return useMutation<{ arn: string }, ApiError, RuleInput>({
-    mutationFn: (input) => eventbridgeApi.updateRule(eventBusName, ruleName, input),
+  return useMutation<{ arn: string }, ApiError, RuleEdit>({
+    mutationFn: ({ input, loaded }) =>
+      eventbridgeApi.updateRule(eventBusName, ruleName, input, loaded),
     // Also after a failure: the rule may have been saved before its targets failed
     onSettled: () => invalidateEventBridge(queryClient),
   });
@@ -201,10 +208,10 @@ export function useUpdateRule(
 export function useSetRuleTags(
   eventBusName: string,
   ruleName: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => eventbridgeApi.setRuleTags(eventBusName, ruleName, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => eventbridgeApi.setRuleTags(eventBusName, ruleName, change),
     onSuccess: () => invalidateEventBridge(queryClient),
   });
 }

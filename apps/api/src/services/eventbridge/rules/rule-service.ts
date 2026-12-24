@@ -11,6 +11,8 @@ import {
   type Rule,
   type Target,
 } from '@aws-sdk/client-eventbridge';
+import { mergeEdit } from '../../shared/merge-edit.js';
+import type { TagsChange } from '../../shared/save-tags.js';
 import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
 import { DEFAULT_EVENT_BUS_NAME, listEventBuses } from '../buses/bus-service.js';
 import {
@@ -22,7 +24,13 @@ import {
   setTags,
 } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
-import { type RuleTarget, type RuleTargetInput, toRuleTarget, toSdkTarget } from './rule-target.js';
+import {
+  type RuleTarget,
+  type RuleTargetInput,
+  type RuleTargetWithId,
+  toRuleTarget,
+  toSdkTarget,
+} from './rule-target.js';
 import { grantTargetAccess, revokeTargetAccess } from './target-access.js';
 import { assignTargetIds, diffTargets, type TargetChanges } from './target-changes.js';
 
@@ -60,10 +68,25 @@ export interface CreateRuleInput extends RuleInput {
   name: string;
 }
 
+/** A rule as the page was opened with it. */
+export interface LoadedRule extends RuleInput {
+  targets: RuleTargetWithId[];
+}
+
+/** What PutRule sets. The console has one word for both kinds of enabled rules. */
+type RuleSettings = Pick<RuleInput, 'description' | 'eventPattern' | 'scheduleExpression'> & {
+  state?: Rule['State'];
+};
+
 export interface CreatedRule {
   arn: string;
   /** Set when the rule was created but its targets could not be added. */
   targetError: string | null;
+}
+
+// ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS also runs the rule
+function toRuleState(state: Rule['State']): RuleState {
+  return state === 'DISABLED' ? 'DISABLED' : 'ENABLED';
 }
 
 export function toRuleSummary(rule: Rule): RuleSummary {
@@ -71,8 +94,7 @@ export function toRuleSummary(rule: Rule): RuleSummary {
     name: rule.Name ?? '',
     arn: rule.Arn ?? '',
     eventBusName: rule.EventBusName ?? DEFAULT_EVENT_BUS_NAME,
-    // ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS also runs the rule
-    state: rule.State === 'DISABLED' ? 'DISABLED' : 'ENABLED',
+    state: toRuleState(rule.State),
     type: rule.ScheduleExpression ? 'Scheduled' : 'Standard',
     description: emptyToNull(rule.Description),
     scheduleExpression: emptyToNull(rule.ScheduleExpression),
@@ -225,7 +247,7 @@ async function putRule(
   context: EventBridgeContext,
   eventBusName: string,
   ruleName: string,
-  input: RuleInput,
+  input: RuleSettings,
   extra: { tags?: Record<string, string>; roleArn?: string } = {},
 ): Promise<string> {
   const { tags, roleArn } = extra;
@@ -317,12 +339,40 @@ function restoreTargetsOnFailure(
   );
 }
 
-/** Replaces the rule and its targets. When a step fails, the rule is as it was before. */
+function ruleSettings({
+  description,
+  state,
+  eventPattern,
+  scheduleExpression,
+}: RuleInput): RuleSettings {
+  return { description, state, eventPattern, scheduleExpression };
+}
+
+/**
+ * The edits since `loaded` on top of the stored rule, as PutRule replaces all of it. A rule with
+ * both a pattern and a schedule keeps the one that the form doesn't show.
+ */
+function mergeRuleSettings(current: Rule, edited: RuleInput, loaded?: RuleInput): RuleSettings {
+  const stored: RuleSettings = {
+    description: current.Description,
+    state: toRuleState(current.State),
+    eventPattern: current.EventPattern,
+    scheduleExpression: current.ScheduleExpression,
+  };
+  const merged = mergeEdit(stored, ruleSettings(edited), loaded && ruleSettings(loaded));
+  return { ...merged, state: merged.state === stored.state ? current.State : merged.state };
+}
+
+/**
+ * Saves what changed since `loaded` in the rule, its targets and its tags. Without `loaded`, the
+ * edited rule replaces the stored one. When a step fails, the rule is as it was before.
+ */
 export async function updateRule(
   context: EventBridgeContext,
   eventBusName: string,
   ruleName: string,
-  input: RuleInput,
+  edited: RuleInput,
+  loaded?: LoadedRule,
 ): Promise<string> {
   // Without this check PutRule would create the rule instead of failing
   const current: Rule = {
@@ -330,21 +380,20 @@ export async function updateRule(
     Name: ruleName,
   };
   const currentTargets = await listTargets(context, eventBusName, ruleName);
-  const changes = diffTargets(currentTargets, input.targets);
+  const settings = mergeRuleSettings(current, edited, loaded);
+  const changes = diffTargets(currentTargets, edited.targets, loaded?.targets);
 
   return withRollback(async (onFailure) => {
-    const arn = await putRule(context, eventBusName, ruleName, input, { roleArn: current.RoleArn });
+    const arn = await putRule(context, eventBusName, ruleName, settings, {
+      roleArn: current.RoleArn,
+    });
     onFailure(() => restoreRule(context, eventBusName, current));
 
     // Registered first: a call that fails can have changed some of the targets
     restoreTargetsOnFailure(context, eventBusName, current, currentTargets, changes, onFailure);
     await removeTargets(context, eventBusName, ruleName, changes.toRemove);
     await putTargets(context, eventBusName, ruleName, arn, changes.toPut);
-    if (input.tags) {
-      const currentTags = await getTags(context, arn);
-      onFailure(() => setTags(context, arn, currentTags));
-      await setTags(context, arn, input.tags);
-    }
+    if (edited.tags) await setTags(context, arn, { tags: edited.tags, loaded: loaded?.tags });
     return arn;
   });
 }
@@ -405,8 +454,8 @@ export async function setRuleTags(
   context: EventBridgeContext,
   eventBusName: string,
   ruleName: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
   const rule = await describeRule(context, eventBusName, ruleName);
-  await setTags(context, rule.Arn ?? '', tags);
+  await setTags(context, rule.Arn ?? '', change);
 }

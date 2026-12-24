@@ -103,6 +103,6 @@ export const createPipeRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       return context.body(null, 204);
     })
     .put(`${PIPE_PATH}/tags`, validate('json', replaceTagsSchema), async (context) => {
-      await setPipeTags(eventbridge, context.req.param('name'), context.req.valid('json').tags);
+      await setPipeTags(eventbridge, context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     });

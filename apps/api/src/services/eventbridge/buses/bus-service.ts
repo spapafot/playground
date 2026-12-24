@@ -9,6 +9,7 @@ import {
   UpdateEventBusCommand,
 } from '@aws-sdk/client-eventbridge';
 import { addQueuePolicyStatement, queueSendStatement } from '../../shared/resource-policy.js';
+import type { TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull, getTags, PAGE_SIZE, recordToTags, setTags } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import {
@@ -197,8 +198,8 @@ export async function deleteEventBus(context: EventBridgeContext, name: string):
 export async function setEventBusTags(
   context: EventBridgeContext,
   name: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
   const eventBus = await describeEventBus(context, name);
-  await setTags(context, eventBus.Arn ?? '', tags);
+  await setTags(context, eventBus.Arn ?? '', change);
 }

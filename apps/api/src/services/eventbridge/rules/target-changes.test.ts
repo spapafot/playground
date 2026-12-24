@@ -61,6 +61,68 @@ describe('diffTargets', () => {
     expect(changes.toPut).toEqual([]);
   });
 
+  describe('since the rule was opened', () => {
+    const opened = [
+      { id: 'Target1', arn: QUEUE_ARN, maximumRetryAttempts: 3 },
+      { id: 'Target2', arn: `${QUEUE_ARN}-two` },
+    ];
+
+    it('should keep the changes that were made elsewhere', () => {
+      // Arrange
+      const current: Target[] = [
+        {
+          Id: 'Target1',
+          Arn: QUEUE_ARN,
+          Input: '{"a":1}',
+          RetryPolicy: { MaximumRetryAttempts: 3 },
+        },
+        { Id: 'Target2', Arn: `${QUEUE_ARN}-two` },
+        { Id: 'Target3', Arn: `${QUEUE_ARN}-elsewhere` },
+      ];
+
+      // Act: one setting of the first target, and the second target removed
+      const changes = diffTargets(
+        current,
+        [{ id: 'Target1', arn: QUEUE_ARN, maximumRetryAttempts: 5 }],
+        opened,
+      );
+
+      // Assert
+      expect(changes.toRemove).toEqual(['Target2']);
+      expect(changes.toPut).toHaveLength(1);
+      expect(changes.toPut[0]).toMatchObject({
+        Id: 'Target1',
+        Input: '{"a":1}',
+        RetryPolicy: { MaximumRetryAttempts: 5 },
+      });
+    });
+
+    it('should not bring back an untouched target that was removed elsewhere', () => {
+      const current: Target[] = [{ Id: 'Target2', Arn: `${QUEUE_ARN}-two` }];
+
+      const changes = diffTargets(current, opened, opened);
+
+      expect(changes).toEqual({ toPut: [], toRemove: [] });
+    });
+
+    it('should leave the target alone that got the ID of an opened one meanwhile', () => {
+      // Arrange
+      const current: Target[] = [
+        { Id: 'Target1', Arn: `${QUEUE_ARN}-elsewhere` },
+        { Id: 'Target2', Arn: `${QUEUE_ARN}-two` },
+      ];
+      const edited = [{ ...opened[0]!, maximumRetryAttempts: 5 }, opened[1]!];
+
+      // Act
+      const { toPut, toRemove } = diffTargets(current, edited, opened);
+
+      // Assert: the edited target comes back under an ID of its own
+      expect(toRemove).toEqual([]);
+      expect(toPut).toHaveLength(1);
+      expect(toPut[0]).toMatchObject({ Id: 'Target3', Arn: QUEUE_ARN });
+    });
+  });
+
   describe('of an ECS target with a capacity provider strategy', () => {
     const clusterArn = `arn:aws:ecs:${REGION}:${ACCOUNT_ID}:cluster/orders`;
     const current: Target = {

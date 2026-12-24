@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import type { TagsChange } from '../eventbridge-types';
 import { useRefreshingMutation } from '../use-refreshing-mutation';
 import { isPipeInTransition } from './pipe-state';
 import type { PipeDetail, PipeInput, PipeSummary } from './pipe-types';
@@ -60,7 +61,7 @@ export function useDeletePipe() {
 
 export function useSetPipeTags(name: string) {
   return useRefreshingMutation(
-    (tags: Record<string, string>) => pipesApi.setTags(name, tags),
+    (change: TagsChange) => pipesApi.setTags(name, change),
     pipeKeys.all,
   );
 }

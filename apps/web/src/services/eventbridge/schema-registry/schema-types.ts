@@ -43,10 +43,13 @@ export interface SchemaDetail {
   tags: Record<string, string>;
 }
 
-export interface CreateRegistryInput {
-  name: string;
+export interface RegistrySettings {
   description?: string;
   tags?: Record<string, string>;
+}
+
+export interface CreateRegistryInput extends RegistrySettings {
+  name: string;
 }
 
 export interface CreateSchemaInput {
@@ -60,6 +63,8 @@ export interface UpdateSchemaInput {
   description?: string;
   type?: SchemaType;
   content?: string;
+  /** What the edit started from: the description is a difference, and the content a new version. */
+  loaded: { version: string; description?: string };
 }
 
 export interface CodeBindingStatus {

@@ -1,7 +1,7 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { RuleState } from '../eventbridge-types';
+import type { RuleState, TagsChange } from '../eventbridge-types';
 import { useRefreshingMutation } from '../use-refreshing-mutation';
 import { schedulerApi } from './scheduler-api';
 import type {
@@ -85,7 +85,7 @@ export function useDeleteScheduleGroup() {
 
 export function useSetScheduleGroupTags(name: string) {
   return useRefreshingMutation(
-    (tags: Record<string, string>) => schedulerApi.setGroupTags(name, tags),
+    (change: TagsChange) => schedulerApi.setGroupTags(name, change),
     schedulerKeys.groups,
   );
 }
