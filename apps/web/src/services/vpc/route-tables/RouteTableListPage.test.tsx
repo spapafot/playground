@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
 import {
   MAIN_ID,
@@ -104,6 +110,32 @@ describe('RouteTableListPage', () => {
     expect(
       getRequestBodies(fetchMock, 'POST', `${ROUTE_TABLES_API}/${TABLE_ID}/main`),
     ).toHaveLength(1);
+  });
+
+  it('should show in the dialog why a table was not set as main', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = `The route table ${TABLE_ID} does not exist.`;
+    mockApi({
+      [ROUTE_TABLES_API]: { body: { routeTables: [MAIN_TABLE, routeTable()] } },
+      [`POST ${ROUTE_TABLES_API}/${TABLE_ID}/main`]: {
+        status: 404,
+        body: errorBody('InvalidRouteTableID.NotFound', message),
+      },
+    });
+    renderApp(vpcPaths.routeTables);
+    await user.click(await screen.findByRole('radio', { name: `Select ${TABLE_ID}` }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Set main route table' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Set main route table' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'OK' }));
+
+    // Assert
+    expect(await dialog.findByText('Failed to set the main route table')).toBeInTheDocument();
+    expect(dialog.getByText(message)).toBeInTheDocument();
+    expect(screen.getAllByText(message)).toHaveLength(1);
   });
 
   it('should delete a table and keep the message after its row is gone', async () => {

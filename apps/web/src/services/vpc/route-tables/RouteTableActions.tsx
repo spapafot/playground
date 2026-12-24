@@ -1,15 +1,14 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import type { ButtonDropdownProps } from '@cloudscape-design/components/button-dropdown';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { ActionDialog } from '../components/ActionDialog';
 import { VpcManageTagsModal } from '../components/VpcManageTagsModal';
 import { vpcPaths } from '../vpc-paths';
 import type { RouteTableSummary } from './route-table-types';
@@ -27,44 +26,19 @@ interface SetMainModalProps {
   onDismiss: () => void;
 }
 
-function SetMainModal({ routeTable, onDismiss }: SetMainModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const setMain = useSetMainRouteTable();
-
-  function confirm(): void {
-    setMain.mutate(routeTable.routeTableId, {
-      onSuccess: () =>
-        notify({
-          type: 'success',
-          content: `${routeTable.routeTableId} is now the main route table for ${routeTable.vpcId ?? 'its VPC'}.`,
-        }),
-      onError: (error) => reportError(error, 'Failed to set the main route table'),
-      onSettled: onDismiss,
-    });
-  }
-
+function SetMainModal({ routeTable: { routeTableId, vpcId }, onDismiss }: SetMainModalProps) {
   return (
-    <Modal
-      visible
-      header="Set main route table"
-      closeAriaLabel="Close dialog"
+    <ActionDialog
+      title="Set main route table"
+      confirmLabel="OK"
+      action={useSetMainRouteTable()}
+      toInput={() => routeTableId}
+      successText={`${routeTableId} is now the main route table for ${vpcId ?? 'its VPC'}.`}
+      failureHeader="Failed to set the main route table"
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setMain.isPending} onClick={confirm}>
-              OK
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      {`Are you sure that you want to set ${routeTable.routeTableId} as the main route table for VPC ${routeTable.vpcId ?? '-'}? Subnets that are not explicitly associated with a route table use the main route table.`}
-    </Modal>
+      {`Are you sure that you want to set ${routeTableId} as the main route table for VPC ${vpcId ?? '-'}? Subnets that are not explicitly associated with a route table use the main route table.`}
+    </ActionDialog>
   );
 }
 
