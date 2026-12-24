@@ -2,7 +2,7 @@ import DatePicker from '@cloudscape-design/components/date-picker';
 import FormField from '@cloudscape-design/components/form-field';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import TimeInput from '@cloudscape-design/components/time-input';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { DATE_LOCALE } from '../utils/date-locale';
 import type { DateTimeValue } from './date-time-value';
@@ -26,6 +26,9 @@ export function DateTimeField({
   constraintText,
   errorText,
 }: DateTimeFieldProps) {
+  // A FormField gives its ID and its label to every control in it, so the time gets its own ID here
+  // and both controls refuse the label: "Start: date" and "Start: time" instead of twice "Start"
+  const timeControlId = useId();
   return (
     <FormField
       label={label}
@@ -39,16 +42,19 @@ export function DateTimeField({
           value={value.date}
           placeholder="YYYY/MM/DD"
           ariaLabel={`${label}: date`}
+          ariaLabelledby=""
           openCalendarAriaLabel={(selected) =>
             `Choose a date for ${label}${selected ? `, selected date is ${selected}` : ''}`
           }
           onChange={({ detail }) => onChange({ ...value, date: detail.value })}
         />
         <TimeInput
+          controlId={timeControlId}
           value={value.time}
           format="hh:mm:ss"
           placeholder="hh:mm:ss"
           ariaLabel={`${label}: time`}
+          ariaLabelledby=""
           onChange={({ detail }) => onChange({ ...value, time: detail.value })}
         />
       </SpaceBetween>
