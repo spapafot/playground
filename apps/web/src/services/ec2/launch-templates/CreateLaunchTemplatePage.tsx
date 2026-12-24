@@ -18,6 +18,7 @@ import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
 import { CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
+import type { ImageSummary } from '../images/images-types';
 import {
   createLaunchDraft,
   draftFromTemplateData,
@@ -28,6 +29,7 @@ import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
 import { useLaunchForm } from '../launch/use-launch-form';
+import { missingImageText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
 import type {
@@ -63,50 +65,61 @@ export function CreateLaunchTemplatePage() {
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
   });
-  const { images, setDraft, selectImage } = form;
+  const { setDraft, selectImage } = form;
+  const linkedImage = useLaunchImage(imageIdParam);
   const appliedImageParam = useRef(false);
   const instanceData = useInstanceTemplateData(fromInstanceId);
   const [isInstanceApplied, setIsInstanceApplied] = useState(false);
   const [loadedSource, setLoadedSource] = useState<SettingsSource>();
 
-  // ?imageId= ("Create Template with AMI") once the AMIs are known
+  // ?imageId= ("Create Template with AMI") once the AMI is known
   useEffect(() => {
-    if (appliedImageParam.current || !imageIdParam || !images.data) return;
+    if (appliedImageParam.current || !linkedImage.image) return;
     appliedImageParam.current = true;
-    const image = images.data.find((item) => item.imageId === imageIdParam);
-    if (image) selectImage(image);
-  }, [imageIdParam, images.data, selectImage]);
+    selectImage(linkedImage.image);
+  }, [linkedImage.image, selectImage]);
 
   const applyData = useCallback(
-    (data: LaunchTemplateData): LaunchSettingsInput => {
-      const image = images.data?.find((item) => item.imageId === data.imageId);
+    (data: LaunchTemplateData, image: ImageSummary | undefined): LaunchSettingsInput => {
       const base = draftFromTemplateData(data, 'template', image);
       setDraft(base);
       return toLaunchSettings(base);
     },
-    [images.data, setDraft],
+    [setDraft],
   );
   const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) =>
+    (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) =>
       setLoadedSource({
         launchTemplateId: version.launchTemplateId,
         version: String(version.versionNumber),
-        settings: applyData(version.data),
+        settings: applyData(version.data, image),
       }),
     [applyData],
   );
 
-  // "Create template from instance" waits for the AMIs, which tell the root volume from the others
+  // "Create template from instance" waits for the AMI, which tells the root volume from the others
+  const { image: copiedImage, isReady: isCopiedImageReady } = useLaunchImage(
+    instanceData.data?.imageId,
+  );
   useEffect(() => {
-    if (isInstanceApplied || !instanceData.data || !images.data) return;
-    setLoadedSource({ instanceId: fromInstanceId, settings: applyData(instanceData.data) });
+    if (isInstanceApplied || !instanceData.data || !isCopiedImageReady) return;
+    setLoadedSource({
+      instanceId: fromInstanceId,
+      settings: applyData(instanceData.data, copiedImage),
+    });
     setIsInstanceApplied(true);
-  }, [isInstanceApplied, instanceData.data, images.data, applyData, fromInstanceId]);
+  }, [
+    isInstanceApplied,
+    instanceData.data,
+    copiedImage,
+    isCopiedImageReady,
+    applyData,
+    fromInstanceId,
+  ]);
 
   const { source, setSource } = useSourceTemplate(
     { launchTemplateId: null, version: null },
     applyVersion,
-    images.data !== undefined,
   );
 
   const request = templateRequestOf(form, new Date());
@@ -149,8 +162,7 @@ export function CreateLaunchTemplatePage() {
     );
   }
 
-  const isWaitingForInstance =
-    fromInstanceId !== '' && !isInstanceApplied && !instanceData.error && !images.error;
+  const isWaitingForInstance = fromInstanceId !== '' && !isInstanceApplied && !instanceData.error;
   if (isWaitingForInstance) return <LoadingState text="Loading the settings of the instance" />;
 
   return (
@@ -251,6 +263,11 @@ export function CreateLaunchTemplatePage() {
               form={form}
               errors={errors}
               autoScalingGuidance={autoScalingGuidance}
+              imageProblem={
+                form.draft.imageId === null
+                  ? missingImageText(imageIdParam, linkedImage.error)
+                  : null
+              }
             />
             <div className="lc-ec2-launch-summary">
               <SummaryPanel

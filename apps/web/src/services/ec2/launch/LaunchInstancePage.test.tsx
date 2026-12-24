@@ -13,7 +13,7 @@ import {
   allTrafficOut,
   createGroup,
 } from '../security-groups/security-group-test-data';
-import { armImage } from '../volumes/ebs-test-data';
+import { armImage, image } from '../volumes/ebs-test-data';
 import {
   AL2023_TITLE,
   DEFAULT_GROUP_ID,
@@ -483,6 +483,99 @@ describe('LaunchInstancePage', () => {
         ),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+    });
+  });
+
+  describe('with an AMI that is not public', () => {
+    const OWN_IMAGE_ID = 'ami-0000000000000009a';
+    const ownImage = image({
+      imageId: OWN_IMAGE_ID,
+      name: 'web-server-golden',
+      description: null,
+      ownerAlias: null,
+      public: false,
+      rootDeviceName: '/dev/sda1',
+      blockDevices: [{ ...image().blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 20 }],
+    });
+
+    it('should launch the own AMI of the link and show its name', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        launchFormRoutes({
+          [`/api/ec2/images/${OWN_IMAGE_ID}`]: { body: { image: ownImage } },
+          [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
+        }),
+      );
+      renderApp(ec2Paths.launchInstance({ imageId: OWN_IMAGE_ID }));
+
+      // Act
+      expect(await screen.findAllByText('web-server-golden')).not.toHaveLength(0);
+      await chooseKeyPair(user, 'deploy');
+      await launch(user);
+
+      // Assert
+      await screen.findByText(/Successfully initiated launch/);
+      expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            imageId: OWN_IMAGE_ID,
+            rootVolume: expect.objectContaining({
+              deviceName: '/dev/sda1',
+              sizeGiB: 20,
+            }) as unknown,
+          }) as unknown,
+        }),
+      ]);
+    });
+
+    it('should say that the AMI of the link is missing and choose no other one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        launchFormRoutes({
+          [`/api/ec2/images/${OWN_IMAGE_ID}`]: {
+            status: 404,
+            body: errorBody('InvalidAMIID.NotFound', 'The image id does not exist'),
+          },
+        }),
+      );
+      renderApp(ec2Paths.launchInstance({ imageId: OWN_IMAGE_ID }));
+
+      // Act
+      expect(
+        await screen.findByText(
+          `The AMI ${OWN_IMAGE_ID} does not exist in this Region, or you have no permission to use it. Select another AMI.`,
+        ),
+      ).toBeInTheDocument();
+      await chooseKeyPair(user, 'deploy');
+      await launch(user);
+
+      // Assert
+      expect(screen.getByText('Select an AMI.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+    });
+
+    it('should size the root volume of a copied instance after its own AMI', async () => {
+      // Arrange
+      mockApi(
+        launchFormRoutes({
+          [`/api/ec2/images/${OWN_IMAGE_ID}`]: { body: { image: ownImage } },
+          [`/api/ec2/instances/${INSTANCE_ID}`]: {
+            body: { instance: createInstanceDetail({ vpcId: VPC_ID }) },
+          },
+          [launchApiUrls.instanceData(INSTANCE_ID)]: {
+            body: { data: { ...INSTANCE_DATA, imageId: OWN_IMAGE_ID } },
+          },
+        }),
+      );
+
+      // Act
+      renderApp(ec2Paths.launchInstance({ fromInstanceId: INSTANCE_ID }));
+
+      // Assert
+      expect(await screen.findAllByText(/^web-server-golden/)).not.toHaveLength(0);
+      expect(screen.getByText('1 volume(s) - 20 GiB')).toBeInTheDocument();
     });
   });
 

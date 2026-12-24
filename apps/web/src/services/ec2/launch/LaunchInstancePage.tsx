@@ -48,6 +48,7 @@ import { SourceTemplateFields } from './SourceTemplateFields';
 import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useLaunchForm } from './use-launch-form';
+import { missingImageText, useLaunchImage } from './use-launch-image';
 import { useSourceTemplate } from './use-source-template';
 import { usePresetInstanceType } from './use-preset-instance-type';
 
@@ -138,16 +139,13 @@ export function LaunchInstancePage() {
   const [loaded, setLoaded] = useState<{ source: SettingsSource; draft: LaunchDraft } | null>(null);
   const appliedDefaultImage = useRef(false);
 
-  const imageOf = useCallback(
-    (imageId: string | null): ImageSummary | undefined =>
-      images.data?.find((image) => image.imageId === imageId),
-    [images.data],
-  );
+  const linkedImage = useLaunchImage(imageIdParam);
+  const copiedImage = useLaunchImage(pendingInstance?.data.imageId);
 
   // Each chosen version refills the form; its settings are what the overrides compare with
   const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) => {
-      const base = draftFromTemplateData(version.data, 'launch', imageOf(version.data.imageId));
+    (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) => {
+      const base = draftFromTemplateData(version.data, 'launch', image);
       setDraft((current) => ({ ...base, vpcId: current.vpcId }));
       setLoaded({
         source: {
@@ -159,7 +157,7 @@ export function LaunchInstancePage() {
       });
       setTemplateData(version.data);
     },
-    [imageOf, setDraft],
+    [setDraft],
   );
   const { source, setSource } = useSourceTemplate(
     {
@@ -167,7 +165,6 @@ export function LaunchInstancePage() {
       version: searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.version),
     },
     applyVersion,
-    images.data !== undefined,
   );
 
   const onInstanceReady = useCallback((data: LaunchTemplateData, vpcId: string | null) => {
@@ -178,25 +175,33 @@ export function LaunchInstancePage() {
     setIsPrefilled(true);
   }, []);
 
-  // "Launch more like this" waits for the AMIs, which size the root volume
+  // "Launch more like this" waits for the AMI, which sizes the root volume
   useEffect(() => {
-    if (!pendingInstance || !fromInstanceId || !images.data || isPrefilled) return;
+    if (!pendingInstance || !fromInstanceId || !copiedImage.isReady || isPrefilled) return;
     const { data, vpcId } = pendingInstance;
-    const base = { ...draftFromTemplateData(data, 'launch', imageOf(data.imageId)), vpcId };
+    const base = { ...draftFromTemplateData(data, 'launch', copiedImage.image), vpcId };
     setDraft(base);
     setLoaded({
       source: { instanceId: fromInstanceId, settings: toLaunchSettings(base) },
       draft: base,
     });
     setIsPrefilled(true);
-  }, [pendingInstance, fromInstanceId, images.data, isPrefilled, imageOf, setDraft]);
+  }, [
+    pendingInstance,
+    fromInstanceId,
+    copiedImage.isReady,
+    copiedImage.image,
+    isPrefilled,
+    setDraft,
+  ]);
 
   // The AMI of ?imageId=, or the console's default, once the AMIs are known
   useEffect(() => {
     if (isFromTemplate || fromInstanceId) return;
-    if (appliedDefaultImage.current || products.length === 0 || !isTypeReady) return;
+    if (appliedDefaultImage.current || !isTypeReady || !linkedImage.isReady) return;
+    if (!imageIdParam && products.length === 0) return;
     appliedDefaultImage.current = true;
-    const image = imageOf(imageIdParam) ?? defaultImageOf(products);
+    const image = imageIdParam ? linkedImage.image : defaultImageOf(products);
     if (presetType) update({ instanceType: presetType.instanceType });
     if (image) selectImage(imageForType(products, image, presetType));
   }, [
@@ -204,7 +209,8 @@ export function LaunchInstancePage() {
     fromInstanceId,
     products,
     imageIdParam,
-    imageOf,
+    linkedImage.isReady,
+    linkedImage.image,
     selectImage,
     isTypeReady,
     presetType,
@@ -278,7 +284,7 @@ export function LaunchInstancePage() {
     setHasSubmitted(false);
     setCount(DEFAULT_COUNT);
     setDraft((current) => ({
-      ...(loaded?.draft ?? createLaunchDraft('launch', imageOf(current.imageId))),
+      ...(loaded?.draft ?? createLaunchDraft('launch', form.image)),
       vpcId: current.vpcId,
     }));
   }
@@ -375,6 +381,11 @@ export function LaunchInstancePage() {
             <ImageSection
               {...sectionProps}
               products={products}
+              image={form.image}
+              problem={
+                form.imageProblem ??
+                (draft.imageId === null ? missingImageText(imageIdParam, linkedImage.error) : null)
+              }
               loading={images.isPending}
               error={images.error}
               onRetry={() => void images.refetch()}

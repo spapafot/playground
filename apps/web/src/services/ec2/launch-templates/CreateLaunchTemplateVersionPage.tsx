@@ -17,6 +17,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
+import type { ImageSummary } from '../images/images-types';
 import {
   createLaunchDraft,
   draftFromTemplateData,
@@ -52,11 +53,10 @@ export function CreateLaunchTemplateVersionPage() {
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
   });
-  const { images, setDraft } = form;
+  const { setDraft } = form;
 
   const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) => {
-      const image = images.data?.find((item) => item.imageId === version.data.imageId);
+    (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) => {
       const base = draftFromTemplateData(version.data, 'template', image);
       setDraft(base);
       setLoadedSource({
@@ -65,12 +65,11 @@ export function CreateLaunchTemplateVersionPage() {
         settings: toLaunchSettings(base),
       });
     },
-    [images.data, setDraft],
+    [setDraft],
   );
   const { source, setSource, template } = useSourceTemplate(
     { launchTemplateId, version: searchParams.get(CREATE_VERSION_SEARCH_PARAMS.sourceVersion) },
     applyVersion,
-    images.data !== undefined,
   );
 
   if (template.isPending) return <LoadingState text="Loading launch template" />;

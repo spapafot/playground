@@ -50,10 +50,14 @@ export function useAmiProducts(scope: ImageScope) {
   return { images, products };
 }
 
-export function useImage(imageId: string): UseQueryResult<ImageSummary, ApiError> {
+export function useImage(
+  imageId: string,
+  options: { enabled?: boolean } = {},
+): UseQueryResult<ImageSummary, ApiError> {
   return useQuery<ImageSummary, ApiError>({
     queryKey: imageQueryKeys.detail(imageId),
     queryFn: () => imagesApi.getImage(imageId),
+    enabled: options.enabled,
     refetchInterval: (query) =>
       query.state.data && isImagePending(query.state.data) ? POLL_INTERVAL_MS : false,
   });

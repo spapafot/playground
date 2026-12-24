@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -15,7 +16,7 @@ import { useState } from 'react';
 import type { ApiError } from '../../../api/client';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import type { AmiProduct } from '../images/ami-catalog';
+import { groupAmiProducts, type AmiProduct } from '../images/ami-catalog';
 import type { ImageSummary } from '../images/images-types';
 import { BrowseAmisModal } from './BrowseAmisModal';
 import {
@@ -28,6 +29,7 @@ import {
   toProductOption,
   usernameOf,
   variantFor,
+  type ImageChoice,
   type QuickStartFamily,
 } from './image-choices';
 import { DONT_INCLUDE_LABEL, type LaunchSectionProps } from './launch-fields';
@@ -48,6 +50,10 @@ const DETAIL_LAYOUT = [
 
 interface ImageSectionProps extends Omit<LaunchSectionProps, 'onChange'> {
   products: readonly AmiProduct[];
+  /** The chosen AMI, which can be one that the products do not have: an own or a shared one. */
+  image: ImageSummary | undefined;
+  /** Why an AMI that the form should start with is not there. */
+  problem: string | null;
   loading: boolean;
   error: ApiError | null;
   onRetry: () => void;
@@ -59,17 +65,15 @@ interface ImageSectionProps extends Omit<LaunchSectionProps, 'onChange'> {
 
 function ImageDetails({
   products,
-  imageId,
+  choice: { product, variant },
   onSelectImage,
 }: {
   products: readonly AmiProduct[];
-  imageId: string;
+  choice: ImageChoice;
   onSelectImage: (image: ImageSummary) => void;
 }) {
-  const choice = findImageChoice(products, imageId);
-  if (!choice) return null;
-  const { product, variant } = choice;
-  const family = familyOf(product);
+  // An own AMI belongs to no tile, whatever its name says
+  const family = products.includes(product) ? familyOf(product) : null;
   const listed = family ? quickStartProducts(products, family) : [];
   const options = (listed.includes(product) ? listed : [product, ...listed]).map((item) =>
     toProductOption(
@@ -150,6 +154,8 @@ export function ImageSection({
   draft,
   errors,
   products,
+  image,
+  problem,
   loading,
   error,
   onRetry,
@@ -161,8 +167,10 @@ export function ImageSection({
   const [recentImageIds] = useState(readRecentImageIds);
   const [activeTab, setActiveTab] = useState(QUICK_START_TAB);
   const allowsNone = mode === 'template' && !autoScalingGuidance;
-  const choice = findImageChoice(products, draft.imageId);
-  const selectedFamily = familyOf(choice?.product);
+  const listedChoice = findImageChoice(products, draft.imageId);
+  const choice =
+    listedChoice ?? (image && findImageChoice(groupAmiProducts([image]), image.imageId));
+  const selectedFamily = familyOf(listedChoice?.product);
   const recentImages = recentImageIds.flatMap((imageId) => {
     const recent = findImageChoice(products, imageId);
     return recent ? [recent] : [];
@@ -184,8 +192,8 @@ export function ImageSection({
             onSelectImage(null);
             return;
           }
-          const image = defaultImageOf(products, detail.value as QuickStartFamily);
-          if (image) onSelectImage(image);
+          const next = defaultImageOf(products, detail.value as QuickStartFamily);
+          if (next) onSelectImage(next);
         }}
       />
       {/* The page wraps the sections in a <form>; without formAction="none" this would launch */}
@@ -267,12 +275,9 @@ export function ImageSection({
             onChange={({ detail }) => setActiveTab(detail.activeTabId)}
           />
           {loading && <Box color="text-status-inactive">Loading AMIs</Box>}
-          {draft.imageId && (
-            <ImageDetails
-              products={products}
-              imageId={draft.imageId}
-              onSelectImage={onSelectImage}
-            />
+          {problem && <Alert type="warning">{problem}</Alert>}
+          {choice && (
+            <ImageDetails products={products} choice={choice} onSelectImage={onSelectImage} />
           )}
           {errors.imageId && <Box color="text-status-error">{errors.imageId}</Box>}
         </SpaceBetween>
@@ -284,8 +289,8 @@ export function ImageSection({
           selectedImageId={draft.imageId}
           initialSearch={search}
           onDismiss={() => setIsBrowsing(false)}
-          onSelect={(image) => {
-            onSelectImage(image);
+          onSelect={(next) => {
+            onSelectImage(next);
             setIsBrowsing(false);
           }}
         />

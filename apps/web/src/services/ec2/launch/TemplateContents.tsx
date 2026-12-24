@@ -16,10 +16,17 @@ interface TemplateContentsProps {
   /** Empty until the first submit. */
   errors: LaunchDraftErrors;
   autoScalingGuidance: boolean;
+  /** Why the AMI of the link that opened the form is not chosen. */
+  imageProblem?: string | null;
 }
 
 /** "Launch template contents": the launch sections in template mode. */
-export function TemplateContents({ form, errors, autoScalingGuidance }: TemplateContentsProps) {
+export function TemplateContents({
+  form,
+  errors,
+  autoScalingGuidance,
+  imageProblem = null,
+}: TemplateContentsProps) {
   const sectionProps = {
     mode: 'template' as const,
     draft: form.draft,
@@ -38,6 +45,8 @@ export function TemplateContents({ form, errors, autoScalingGuidance }: Template
       <ImageSection
         {...sectionProps}
         products={form.products}
+        image={form.image}
+        problem={form.imageProblem ?? imageProblem}
         loading={form.images.isPending}
         error={form.images.error}
         onRetry={() => void form.images.refetch()}

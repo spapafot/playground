@@ -14,7 +14,7 @@ import {
   launchFormRoutes,
   launchTemplate,
 } from '../launch/launch-test-data';
-import { snapshot } from '../volumes/ebs-test-data';
+import { image, snapshot } from '../volumes/ebs-test-data';
 import { launchTemplatePaths } from './launch-template-paths';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -73,6 +73,45 @@ describe('CreateLaunchTemplatePage', () => {
         tags: [],
       },
     ]);
+  });
+
+  it.each([
+    ['choose the own AMI of the link', 200, 'ami-0000000000000009a'],
+    ['say that the AMI of the link is missing', 404, undefined],
+  ])('should %s', async (_name, status, chosenId) => {
+    // Arrange
+    const user = userEvent.setup();
+    const imageId = 'ami-0000000000000009a';
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        [`/api/ec2/images/${imageId}`]: {
+          status,
+          body:
+            status === 200
+              ? { image: image({ imageId, name: 'web-server-golden', public: false }) }
+              : errorBody('InvalidAMIID.NotFound', 'The image id does not exist'),
+        },
+        [`POST ${launchApiUrls.templates}`]: {
+          status: 201,
+          body: { launchTemplate: CREATED_TEMPLATE },
+        },
+      }),
+    );
+    renderApp(ec2Paths.createLaunchTemplate({ imageId }));
+    await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+    const expectedText = chosenId ? 'web-server-golden' : /^The AMI ami-0000000000000009a does not/;
+    expect(await screen.findAllByText(expectedText)).not.toHaveLength(0);
+    await chooseInstanceType(user, 't3.small');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    await screen.findByText(`Successfully created web-servers (${TEMPLATE_ID}).`);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.templates) as Array<{
+      data: { imageId?: string };
+    }>;
+    expect(body?.data.imageId).toBe(chosenId);
   });
 
   it('should start from the settings of the instance it was opened for', async () => {

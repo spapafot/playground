@@ -115,7 +115,6 @@ export function CreateSpotFleetPage() {
       version: searchParams.get('version'),
     },
     keepTemplate,
-    true,
   );
   const { images, products } = useAmiProducts('public');
   const instanceTypes = useInstanceTypes();

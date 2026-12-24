@@ -21,6 +21,7 @@ import {
 } from './launch-draft';
 import { defaultRootVolume, fitRootVolume, hasEbsRoot, storageSummary } from './launch-volumes';
 import type { SummaryValues } from './SummaryPanel';
+import { missingImageText, useLaunchImage } from './use-launch-image';
 
 function typeOf(
   instanceTypes: readonly InstanceTypeSummary[] | undefined,
@@ -64,7 +65,7 @@ export function useLaunchForm(
     enabled: draft.reservationChoice === 'target',
   });
   const dedicatedHosts = useDedicatedHosts({ enabled: draft.tenancy === HOST_TENANCY });
-  const image = images.data?.find((item) => item.imageId === draft.imageId);
+  const { image, error: imageError } = useLaunchImage(draft.imageId);
   const subnet = subnets.data?.find((item) => item.subnetId === draft.subnetId);
   const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
   // The template forms have no VPC field: groups go to the subnet's VPC or the default one
@@ -163,6 +164,8 @@ export function useLaunchForm(
     update,
     selectImage,
     image,
+    /** Why the chosen AMI, such as the one of a template, is not there. */
+    imageProblem: missingImageText(draft.imageId, imageError),
     images,
     products,
     instanceTypes,
