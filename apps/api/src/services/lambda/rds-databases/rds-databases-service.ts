@@ -5,7 +5,8 @@ import {
   paginateDescribeSecurityGroups,
   type SecurityGroup,
 } from '@aws-sdk/client-ec2';
-import { UpdateFunctionConfigurationCommand } from '@aws-sdk/client-lambda';
+import { UpdateFunctionConfigurationCommand, type VpcConfig } from '@aws-sdk/client-lambda';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { apiError, getConfiguration, waitUntilReady } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import { grantVpcAccess } from '../role-permissions.js';
@@ -20,6 +21,7 @@ import {
 // The console's names for the pair of security groups a connection adds
 const FUNCTION_GROUP_PREFIX = 'lambda-rds-';
 const DATABASE_GROUP_PREFIX = 'rds-lambda-';
+const LEFTOVER_TEXT = 'The database was not connected.';
 
 /** True when the group accepts traffic from one of the function's groups. */
 function acceptsFunction(group: SecurityGroup, functionGroupIds: Set<string>): boolean {
@@ -148,9 +150,23 @@ async function createConnectionGroups(
   }
 }
 
+/** Lambda replaces the VPC settings as a whole. */
+async function updateFunctionVpc(
+  context: LambdaContext,
+  functionName: string,
+  vpcConfig: VpcConfig,
+): Promise<void> {
+  await context
+    .lambda()
+    .send(
+      new UpdateFunctionConfigurationCommand({ FunctionName: functionName, VpcConfig: vpcConfig }),
+    );
+}
+
 /**
  * The console's "Connect to RDS database": joins the function to the database's VPC, and adds a
- * pair of security groups that lets the function reach the database's port.
+ * pair of security groups that lets the function reach the database's port. When the database
+ * refuses its group, the function gets its former VPC settings back.
  */
 export async function connectDatabase(
   context: LambdaContext,
@@ -169,25 +185,30 @@ export async function connectDatabase(
     );
   }
   await grantVpcAccess(context, functionName);
-  const groups = await createConnectionGroups(context, functionName, database, vpcId);
-  try {
-    await context.lambda().send(
-      new UpdateFunctionConfigurationCommand({
-        FunctionName: functionName,
-        VpcConfig: {
-          SubnetIds: isInVpc ? functionVpc?.SubnetIds : subnetIds,
-          SecurityGroupIds: [...(functionVpc?.SecurityGroupIds ?? []), groups.functionGroupId],
-        },
-      }),
+  return withReportedRollback(LEFTOVER_TEXT, async (onFailure) => {
+    const groups = await createConnectionGroups(context, functionName, database, vpcId);
+    onFailure(() =>
+      deleteSecurityGroups(context, [groups.databaseGroupId, groups.functionGroupId]),
     );
-  } catch (error) {
-    await deleteSecurityGroups(context, [groups.databaseGroupId, groups.functionGroupId]);
-    throw error;
-  }
-  await setDatabaseSecurityGroups(context, database, [
-    ...database.securityGroupIds,
-    groups.databaseGroupId,
-  ]);
-  await waitUntilReady(context, functionName);
-  return database;
+    await updateFunctionVpc(context, functionName, {
+      SubnetIds: isInVpc ? functionVpc?.SubnetIds : subnetIds,
+      SecurityGroupIds: [...(functionVpc?.SecurityGroupIds ?? []), groups.functionGroupId],
+      Ipv6AllowedForDualStack: functionVpc?.Ipv6AllowedForDualStack,
+    });
+    onFailure(async () => {
+      await waitUntilReady(context, functionName);
+      await updateFunctionVpc(context, functionName, {
+        SubnetIds: functionVpc?.SubnetIds ?? [],
+        SecurityGroupIds: functionVpc?.SecurityGroupIds ?? [],
+        Ipv6AllowedForDualStack: functionVpc?.Ipv6AllowedForDualStack,
+      });
+      await waitUntilReady(context, functionName);
+    }, `The function still has the security group ${groups.functionGroupId}.`);
+    await setDatabaseSecurityGroups(context, database, [
+      ...database.securityGroupIds,
+      groups.databaseGroupId,
+    ]);
+    await waitUntilReady(context, functionName);
+    return database;
+  });
 }

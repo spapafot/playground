@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import {
+  errorBody,
+  expectErrorInDialog,
   getRequestBodies,
   mockApi,
   refuseOnceAsChanged,
@@ -166,6 +168,35 @@ describe('MicroVM images', () => {
         buildRole: { type: 'create' },
         tags: {},
       },
+    ]);
+  });
+
+  it('should send only the tags of the user and show a refused save in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tagsUrl = `/api/lambda/resource-tags/${encodeURIComponent(IMAGE_ARN)}`;
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [tagsUrl]: { body: { tags: { team: 'vm', 'aws:x': '1' } } },
+      [`PUT ${tagsUrl}`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'The tag is not valid.'),
+      },
+    });
+    renderApp(`/lambda/microvm-images/${IMAGE}?tab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+
+    // Act
+    await user.type(screen.getByRole('textbox', { name: /value/i }), '2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Manage tags', {
+      header: 'Failed to update the tags',
+      message: 'The tag is not valid.',
+    });
+    expect(getRequestBodies(fetchMock, 'PUT', tagsUrl)).toEqual([
+      { tags: { team: 'vm2' }, loaded: { team: 'vm' } },
     ]);
   });
 

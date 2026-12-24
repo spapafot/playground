@@ -1,24 +1,35 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
-import { EditFunctionForm } from '../components/EditFunctionForm';
-import { QueryState } from '../components/QueryState';
+import { changedFields } from '../../../utils/changed-fields';
+import { editableTags, fromTagMap, toTagMap, validateTags } from '../../../utils/tags';
+import { EditFunctionForm, type UnchangedInput } from '../components/EditFunctionForm';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
-import { useFunctionTags, useSetFunctionTags, type TagMap } from './function-tags-api';
+import {
+  useFunctionTags,
+  useSetFunctionTags,
+  type SaveTagsInput,
+  type TagMap,
+} from './function-tags-api';
 
 function TagsForm({ functionName, tags }: { functionName: string; tags: TagMap }) {
   const mutation = useSetFunctionTags(functionName);
-  const [drafts, setDrafts] = useState(fromTagMap(tags));
+  const loaded = editableTags(tags);
+  const [drafts, setDrafts] = useState(fromTagMap(loaded));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const keyErrors = validateTags(drafts);
 
-  function getInput(): TagMap | undefined {
+  function getInput(): SaveTagsInput | UnchangedInput | undefined {
     setIsSubmitted(true);
-    return keyErrors.every((error) => error === null) ? toTagMap(drafts) : undefined;
+    if (keyErrors.some((error) => error !== null)) return undefined;
+    const changes = changedFields({ tags: loaded }, { tags: toTagMap(drafts) });
+    return changes.tags ? { tags: changes.tags, loaded } : {};
   }
 
   return (
@@ -39,11 +50,14 @@ function TagsForm({ functionName, tags }: { functionName: string; tags: TagMap }
           </Header>
         }
       >
-        <TagsEditor
-          tags={drafts}
-          onChange={setDrafts}
-          keyErrors={isSubmitted ? keyErrors : undefined}
-        />
+        <SpaceBetween size="l">
+          <ReservedTags tags={tags} />
+          <TagsEditor
+            tags={drafts}
+            onChange={setDrafts}
+            keyErrors={isSubmitted ? keyErrors : undefined}
+          />
+        </SpaceBetween>
       </Container>
     </EditFunctionForm>
   );
@@ -53,8 +67,8 @@ export function ManageTagsPage() {
   const { name: functionName = '' } = useParams();
   const query = useFunctionTags(functionName);
   return (
-    <QueryState query={query} resourceLabel="tags">
+    <FormQueryState query={query} resourceLabel="tags">
       {(tags) => <TagsForm functionName={functionName} tags={tags} />}
-    </QueryState>
+    </FormQueryState>
   );
 }

@@ -333,7 +333,31 @@ describe('Tags', () => {
     // Assert
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toEqual([
-      { tags: { team: 'orders', stage: 'test' } },
+      { tags: { team: 'orders', stage: 'test' }, loaded: { team: 'orders' } },
+    ]);
+  });
+
+  it('should show the tags of AWS for reading and save the others', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const awsTag = { 'aws:cloudformation:stack-name': 'shop' };
+    const fetchMock = mockApi({
+      ...apiRoutes(),
+      [TAGS_URL]: { body: { tags: { ...awsTag, team: 'orders' } } },
+      [`PUT ${TAGS_URL}`]: { status: 204 },
+    });
+    renderApp(`${BASE_PATH}?tab=configure&subtab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    expect(await screen.findByText('aws:cloudformation:stack-name')).toBeVisible();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Remove/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_URL)).toEqual([
+      { tags: {}, loaded: { team: 'orders' } },
     ]);
   });
 
