@@ -80,6 +80,13 @@ describeLive('Lambda capacity providers against the emulator', () => {
         targetCpuUtilization: TARGET_CPU,
       });
       const updated = await getProvider(name);
+      // Lambda takes the scaling as a whole: one change keeps the rest
+      await live.expectOk(`/lambda/capacity-providers/${name}`, 'PATCH', {
+        maxVCpuCount: 2 * MAX_VCPUS,
+      });
+      const enlarged = await getProvider(name);
+      await live.expectOk(`/lambda/capacity-providers/${name}`, 'PATCH', { maxVCpuCount: null });
+      const unlimited = await getProvider(name);
       await live.expectOk(`/lambda/capacity-providers/${name}`, 'DELETE');
       const { capacityProviders } = await live.expectOk<{ capacityProviders: CapacityProvider[] }>(
         '/lambda/capacity-providers',
@@ -91,6 +98,12 @@ describeLive('Lambda capacity providers against the emulator', () => {
         maxVCpuCount: MAX_VCPUS,
         targetCpuUtilization: TARGET_CPU,
       });
+      expect(enlarged).toEqual({
+        ...updated,
+        maxVCpuCount: 2 * MAX_VCPUS,
+        lastModified: enlarged.lastModified,
+      });
+      expect(unlimited).toMatchObject({ maxVCpuCount: null, targetCpuUtilization: TARGET_CPU });
       expect(capacityProviders.map((provider) => provider.name)).not.toContain(name);
     },
     LIVE_TEST_TIMEOUT_MS,
