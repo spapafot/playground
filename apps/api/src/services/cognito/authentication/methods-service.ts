@@ -86,9 +86,14 @@ function parseFrom(from: string | undefined): { address?: string; senderName?: s
   return { address: from?.trim() || undefined };
 }
 
+/** The address or the domain of an SES identity. */
+function identityOf(identityArn: string | undefined): string | undefined {
+  return identityArn?.split(':identity/')[1]?.toLowerCase();
+}
+
 /** A verified domain covers its addresses and those of its subdomains. */
 function coversAddress(identityArn: string | undefined, address: string): boolean {
-  const identity = identityArn?.split(':identity/')[1]?.toLowerCase();
+  const identity = identityOf(identityArn);
   if (!identity) return false;
   const [, domain = ''] = address.toLowerCase().split('@');
   return (
@@ -119,8 +124,9 @@ export function toEmailConfiguration(
   }
   if (settings.fromEmailAddress !== undefined || settings.fromSenderName !== undefined) {
     const stored = parseFrom(current.From);
-    const address = settings.fromEmailAddress ?? stored.address;
-    if (address === undefined) {
+    // Without a From of its own, the pool sends from the address of its identity
+    const address = settings.fromEmailAddress ?? stored.address ?? identityOf(current.SourceArn);
+    if (!address?.includes('@')) {
       throw new CognitoSettingsRequestError(
         'InvalidParameterException',
         'A sender name needs a FROM email address.',

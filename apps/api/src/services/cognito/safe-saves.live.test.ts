@@ -135,10 +135,8 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
   }
 
   async function readMfa(poolId: string): Promise<GetUserPoolMfaConfigResponse> {
-    const { $metadata: _metadata, ...config } = await client.send(
-      new GetUserPoolMfaConfigCommand({ UserPoolId: poolId }),
-    );
-    return config;
+    const output = await client.send(new GetUserPoolMfaConfigCommand({ UserPoolId: poolId }));
+    return { ...output, $metadata: undefined } as GetUserPoolMfaConfigResponse;
   }
 
   beforeAll(() => {
@@ -300,15 +298,23 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       const newCss = '.banner-customizable { background-color: blue; }';
 
       // Act and Assert
-      const refused = await app.request(`/api/cognito/user-pools/${poolId}/managed-login/ui-customization`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ css: newCss, loaded: '' }),
-      });
+      const refused = await app.request(
+        `/api/cognito/user-pools/${poolId}/managed-login/ui-customization`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ css: newCss, loaded: '' }),
+        },
+      );
       expect(refused.status).toBe(409);
       expect((await read())?.CSS).toBe(css);
 
-      await save('PUT', `${poolId}/managed-login/ui-customization`, { css: newCss, loaded: css }, 200);
+      await save(
+        'PUT',
+        `${poolId}/managed-login/ui-customization`,
+        { css: newCss, loaded: css },
+        200,
+      );
       expect(await read()).toMatchObject({ CSS: newCss, ImageUrl: before?.ImageUrl });
       expect(before?.ImageUrl).toEqual(expect.any(String));
     });
