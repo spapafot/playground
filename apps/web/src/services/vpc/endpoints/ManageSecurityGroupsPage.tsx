@@ -4,7 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
 
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
-import { toListEdit } from '../components/list-edit';
+import { toListEditInput } from '../components/list-edit';
 import { MANAGE_SECURITY_GROUPS } from './endpoint-pages';
 import type { EndpointSummary } from './endpoints-api';
 import { ManageEndpointForm, ManageEndpointPage } from './ManageEndpointPage';
@@ -24,7 +24,8 @@ function SecurityGroupsForm({ endpoint }: { endpoint: EndpointSummary }) {
       settingLabel="security groups"
       toInput={() => {
         setShowErrors(true);
-        return error ? null : { securityGroupIds: toListEdit(previousIds, groupIds) };
+        if (error) return null;
+        return toListEditInput(previousIds, groupIds, (edit) => ({ securityGroupIds: edit }));
       }}
     >
       <Container header={<Header variant="h2">Security groups</Header>}>

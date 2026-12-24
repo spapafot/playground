@@ -14,6 +14,7 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
+import { isSameValue } from '../components/changed-values';
 import { useFormFlash } from '../components/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { formatYesNo } from '../vpc-format';
@@ -75,6 +76,10 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
     setHasSubmitted(true);
     if (hasRouteErrors(errors)) return;
     const input = { routes: toRouteInputs(drafts), previousRoutes: toRouteInputs(savedDrafts) };
+    if (isSameValue(input.routes, input.previousRoutes)) {
+      navigate(detailsPath);
+      return;
+    }
     save.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(`Updated routes for ${routeTable.routeTableId} successfully.`);

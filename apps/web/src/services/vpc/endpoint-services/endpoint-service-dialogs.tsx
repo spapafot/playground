@@ -9,7 +9,7 @@ import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
 import { ActionDialog } from '../components/ActionDialog';
 import { UNCHANGED } from '../components/changed-values';
 import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
-import { toListEdit } from '../components/list-edit';
+import { toListEditInput } from '../components/list-edit';
 import {
   getAddressTypesError,
   getPrivateDnsError,
@@ -91,7 +91,9 @@ export function AddressTypesDialog(props: ServiceDialogProps) {
       {...useSettingDialog(props)}
       title="Modify supported IP address types"
       toInput={() =>
-        errorText ? null : { supportedIpAddressTypes: toListEdit(previousTypes, values) }
+        errorText
+          ? null
+          : toListEditInput(previousTypes, values, (edit) => ({ supportedIpAddressTypes: edit }))
       }
     >
       {(showErrors) => (

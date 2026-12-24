@@ -52,7 +52,7 @@ export function EditSubnetAssociationsPage() {
           }}
           isSaving={save.isPending}
           onSave={saveSubnets}
-          onCancel={() => navigate(detailsPath)}
+          onClose={() => navigate(detailsPath)}
         />
       )}
     </ResourceDetailLayout>

@@ -49,7 +49,7 @@ export function EditNetworkAclSubnetsPage() {
           lockedIds={acl.isDefault ? acl.subnetIds : []}
           isSaving={save.isPending}
           onSave={saveSubnets}
-          onCancel={() => navigate(detailsPath)}
+          onClose={() => navigate(detailsPath)}
         />
       )}
     </ResourceDetailLayout>

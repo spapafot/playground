@@ -24,6 +24,7 @@ const LIST_PATH = '/vpc/client-vpn-endpoints';
 const DETAILS_PATH = `${LIST_PATH}/${ENDPOINT_ID}`;
 const ASSOCIATION_ID = 'cvpn-assoc-0aaa';
 const GROUP_ID = 'sg-0aaa';
+const OTHER_GROUP_ID = 'sg-0staff';
 const SERVER_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/server';
 const SAML_ARN = 'arn:aws:iam::000000000000:saml-provider/corp';
 const HANDLER_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:AWSClientVPN-check';
@@ -71,6 +72,7 @@ const GROUPS = {
   body: {
     securityGroups: [
       { groupId: GROUP_ID, groupName: 'clients', description: 'Clients', vpcId: VPC_ID },
+      { groupId: OTHER_GROUP_ID, groupName: 'staff', description: 'Staff', vpcId: VPC_ID },
     ],
   },
 };
@@ -489,7 +491,7 @@ describe('Client VPN endpoint details', () => {
     ).toBeInTheDocument();
   });
 
-  it('should apply other security groups', async () => {
+  it('should apply another security group and send only the change', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
@@ -500,9 +502,36 @@ describe('Client VPN endpoint details', () => {
     });
     renderApp(`${DETAILS_PATH}?tab=security-groups`);
     expect(await screen.findByRole('link', { name: GROUP_ID })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Apply security groups' }));
+    const dialog = within(await screen.findByRole('dialog'));
 
     // Act
+    await user.click(dialog.getByRole('button', { name: /^Security group IDs/ }));
+    await user.click(await dialog.findByRole('option', { name: new RegExp(OTHER_GROUP_ID) }));
+    await user.click(dialog.getByRole('button', { name: 'Apply security groups' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`The security groups were applied to ${ENDPOINT_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${ENDPOINT_API}/security-groups`)).toEqual([
+      { securityGroupIds: { add: [OTHER_GROUP_ID], remove: [] } },
+    ]);
+  });
+
+  it('should close the security groups without a request or message when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...LOOKUPS,
+      ...mockEndpoint(AVAILABLE_ENDPOINT),
+      [NETWORKS_API]: { body: { targetNetworks: [TARGET_NETWORK] } },
+    });
+    renderApp(`${DETAILS_PATH}?tab=security-groups`);
+    expect(await screen.findByRole('link', { name: GROUP_ID })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Apply security groups' }));
+
+    // Act
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', {
         name: 'Apply security groups',
@@ -510,12 +539,9 @@ describe('Client VPN endpoint details', () => {
     );
 
     // Assert
-    expect(
-      await screen.findByText(`The security groups were applied to ${ENDPOINT_ID}.`),
-    ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${ENDPOINT_API}/security-groups`)).toEqual([
-      { securityGroupIds: { add: [], remove: [] } },
-    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'PUT', `${ENDPOINT_API}/security-groups`)).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Dismiss notification' })).toBeNull();
   });
 
   it('should not apply security groups before there is a VPC', async () => {

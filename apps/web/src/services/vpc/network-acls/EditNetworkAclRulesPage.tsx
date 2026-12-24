@@ -13,6 +13,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
+import { isSameValue } from '../components/changed-values';
 import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { useFormFlash } from '../components/use-form-flash';
@@ -89,7 +90,8 @@ function RulesForm({ networkAcl, direction }: RulesFormProps) {
       (rule) => !isFinalRule(rule),
     ),
   );
-  const [drafts, setDrafts] = useState<NetworkAclRuleDraft[]>(() => toDrafts(previousRules));
+  const [openedDrafts] = useState(() => toDrafts(previousRules));
+  const [drafts, setDrafts] = useState<NetworkAclRuleDraft[]>(openedDrafts);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const detailsPath = networkAclPaths.details(
     networkAcl.networkAclId,
@@ -113,7 +115,12 @@ function RulesForm({ networkAcl, direction }: RulesFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (!drafts.every((draft) => isDraftValid(errorsOf(draft)))) return;
-    const input = { rules: drafts.map(toRule), previousRules };
+    const rules = drafts.map(toRule);
+    if (isSameValue(rules, openedDrafts.map(toRule))) {
+      navigate(detailsPath);
+      return;
+    }
+    const input = { rules, previousRules };
     save.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(

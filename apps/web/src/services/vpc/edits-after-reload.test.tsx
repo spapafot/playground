@@ -11,15 +11,26 @@ import {
 } from './encryption-controls/encryption-control-test-data';
 import {
   endpointService,
+  FREE_NLB_ARN,
+  LOAD_BALANCERS,
   SERVICE_ID,
   SERVICES_API,
 } from './endpoint-services/endpoint-service-test-data';
 import {
   createEndpoint,
+  createGatewayEndpoint,
   ENDPOINT_ID,
   ENDPOINTS_API,
   FULL_ACCESS_POLICY,
+  LOOKUP_MOCKS,
 } from './endpoints/endpoint-test-data';
+import {
+  ROUTE_TABLES_API,
+  routeTable,
+  route,
+  TABLE_ID,
+  TARGETS,
+} from './route-tables/route-table-test-data';
 import { LIST_ID, prefixList } from './prefix-lists/prefix-list-test-data';
 import { createSubnet, SUBNET_ID, SUBNETS_API } from './subnets/subnet-test-data';
 import {
@@ -49,6 +60,8 @@ import {
   vpnConnection,
 } from './vpn-connections/vpn-connection-test-data';
 
+const TABLE_API = `${ROUTE_TABLES_API}/${TABLE_ID}`;
+const ENDPOINT_API = `${ENDPOINTS_API}/${ENDPOINT_ID}`;
 const PREFIX_LIST_API = `/api/vpc/managed-prefix-lists/${LIST_ID}`;
 const MIRROR_RULE = {
   ruleId: 'tmfr-0aaa',
@@ -322,6 +335,130 @@ const SINGLE_SETTINGS: EditCase[] = [
   },
 ];
 
+/** Edits of a list: saved unchanged, they must not send an edit that adds and removes nothing. */
+const LISTS: EditCase[] = [
+  {
+    name: 'Edit routes',
+    path: vpcPaths.editRoutes(TABLE_ID),
+    api: TABLE_API,
+    opened: { routeTable: routeTable() },
+    later: { routeTable: routeTable({ routes: [route()] }) },
+    otherMocks: {
+      [`${TABLE_API}/targets`]: { body: { targets: TARGETS } },
+      '/api/vpc/managed-prefix-lists': { body: { prefixLists: [] } },
+    },
+    saveLabel: 'Save changes',
+    method: 'PUT',
+    saveApi: `${TABLE_API}/routes`,
+  },
+  {
+    name: 'Edit subnet associations',
+    path: vpcPaths.editSubnetAssociations(TABLE_ID),
+    api: TABLE_API,
+    opened: { routeTable: routeTable() },
+    later: { routeTable: routeTable({ subnetAssociations: [] }) },
+    otherMocks: {
+      [`${SUBNETS_API}?vpcId=vpc-0app`]: { body: { subnets: [createSubnet()] } },
+    },
+    saveLabel: 'Save associations',
+    method: 'PUT',
+    saveApi: `${TABLE_API}/subnet-associations`,
+  },
+  {
+    name: 'Edit edge associations',
+    path: vpcPaths.editEdgeAssociations(TABLE_ID),
+    api: TABLE_API,
+    opened: { routeTable: routeTable() },
+    later: { routeTable: routeTable({ routes: [route()] }) },
+    otherMocks: {
+      [ROUTE_TABLES_API]: { body: { routeTables: [routeTable()] } },
+      [`${TABLE_API}/targets`]: { body: { targets: TARGETS } },
+    },
+    saveLabel: 'Save changes',
+    method: 'PUT',
+    saveApi: `${TABLE_API}/edge-associations`,
+  },
+  {
+    name: 'Edit route propagation',
+    path: vpcPaths.editRoutePropagation(TABLE_ID),
+    api: TABLE_API,
+    opened: { routeTable: routeTable({ propagatingGatewayIds: ['vgw-0a'] }) },
+    later: { routeTable: routeTable({ propagatingGatewayIds: [] }) },
+    otherMocks: {
+      '/api/vpc/virtual-private-gateways': { body: { virtualPrivateGateways: [] } },
+    },
+    saveLabel: 'Save changes',
+    method: 'PUT',
+    saveApi: `${TABLE_API}/route-propagation`,
+  },
+  {
+    name: 'Edit static routes',
+    path: `/vpc/vpn-connections/${CONNECTION_ID}/edit-static-routes`,
+    api: CONNECTION_API,
+    opened: { vpnConnection: vpnConnection() },
+    later: { vpnConnection: vpnConnection({ staticRoutes: [] }) },
+    saveLabel: 'Save changes',
+    method: 'PUT',
+    saveApi: `${CONNECTION_API}/static-routes`,
+  },
+  {
+    name: 'Manage route tables',
+    path: `/vpc/endpoints/${ENDPOINT_ID}/manage-route-tables`,
+    api: ENDPOINT_API,
+    opened: { endpoint: createGatewayEndpoint({ endpointId: ENDPOINT_ID }) },
+    later: { endpoint: createGatewayEndpoint({ endpointId: ENDPOINT_ID, routeTableIds: [] }) },
+    otherMocks: LOOKUP_MOCKS,
+    saveLabel: 'Save changes',
+    method: 'PATCH',
+    saveApi: ENDPOINT_API,
+  },
+  {
+    name: 'Manage subnets',
+    path: `/vpc/endpoints/${ENDPOINT_ID}/manage-subnets`,
+    api: ENDPOINT_API,
+    opened: { endpoint: createEndpoint() },
+    later: { endpoint: createEndpoint({ subnetIds: [] }) },
+    otherMocks: LOOKUP_MOCKS,
+    saveLabel: 'Save changes',
+    method: 'PATCH',
+    saveApi: ENDPOINT_API,
+  },
+  {
+    name: 'Manage security groups',
+    path: `/vpc/endpoints/${ENDPOINT_ID}/manage-security-groups`,
+    api: ENDPOINT_API,
+    opened: { endpoint: createEndpoint() },
+    later: { endpoint: createEndpoint({ securityGroupIds: [] }) },
+    otherMocks: LOOKUP_MOCKS,
+    saveLabel: 'Save changes',
+    method: 'PATCH',
+    saveApi: ENDPOINT_API,
+  },
+  {
+    name: 'Associate or disassociate load balancers',
+    path: `/vpc/endpoint-services/${SERVICE_ID}/load-balancers`,
+    api: `${SERVICES_API}/${SERVICE_ID}`,
+    opened: { endpointService: endpointService() },
+    later: { endpointService: endpointService({ loadBalancerArns: [FREE_NLB_ARN] }) },
+    otherMocks: { [`${SERVICES_API}/load-balancers`]: { body: { loadBalancers: LOAD_BALANCERS } } },
+    saveLabel: 'Save changes',
+    method: 'PATCH',
+    saveApi: `${SERVICES_API}/${SERVICE_ID}`,
+  },
+  {
+    name: 'Modify supported IP address types',
+    path: '/vpc/endpoint-services',
+    api: SERVICES_API,
+    opened: { endpointServices: [endpointService()] },
+    later: { endpointServices: [endpointService({ supportedIpAddressTypes: ['ipv4', 'ipv6'] })] },
+    otherMocks: { [`${SERVICES_API}/load-balancers`]: { body: { loadBalancers: LOAD_BALANCERS } } },
+    open: openAction(SERVICE_ID, 'Actions', 'Modify supported IP address types'),
+    saveLabel: 'Save changes',
+    method: 'PATCH',
+    saveApi: `${SERVICES_API}/${SERVICE_ID}`,
+  },
+];
+
 const getScope = (editCase: EditCase) =>
   editCase.open && screen.queryByRole('dialog') ? within(screen.getByRole('dialog')) : screen;
 
@@ -366,8 +503,8 @@ describe('edits of a resource that someone else changed after the page opened', 
     );
   });
 
-  it.each<EditCase>([...CHANGES, ...SINGLE_SETTINGS])(
-    'should close without a request when the user changed nothing: $name',
+  it.each<EditCase>([...CHANGES, ...SINGLE_SETTINGS, ...LISTS])(
+    'should close without a request or message when the user changed nothing: $name',
     async (editCase) => {
       // Arrange
       const user = userEvent.setup();
@@ -381,6 +518,7 @@ describe('edits of a resource that someone else changed after the page opened', 
         expect(screen.queryByRole('button', { name: editCase.saveLabel })).not.toBeInTheDocument(),
       );
       expect(getRequestBodies(fetchMock, editCase.method, editCase.saveApi)).toEqual([]);
+      expect(screen.queryByRole('button', { name: 'Dismiss notification' })).toBeNull();
     },
   );
 });

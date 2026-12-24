@@ -2,7 +2,8 @@
 export const UNCHANGED = Symbol('unchanged');
 export type Unchanged = typeof UNCHANGED;
 
-function isSameValue(left: unknown, right: unknown): boolean {
+/** Whether two inputs are equal, which have their fields and entries in the same order. */
+export function isSameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 

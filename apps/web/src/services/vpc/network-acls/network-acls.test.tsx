@@ -192,6 +192,36 @@ describe('Edit inbound rules', () => {
   });
 });
 
+describe('Edit pages of a network ACL', () => {
+  it.each([
+    ['edit-inbound-rules', 'Save changes', 'rules/inbound'],
+    ['edit-subnet-associations', 'Save associations', 'subnet-associations'],
+  ])(
+    'should close %s without a request or message when nothing changed',
+    async (page, saveLabel, saveApi) => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        ...SUBNETS_ROUTE,
+        [`${ACLS_API}/${ACL_ID}`]: {
+          body: { networkAcl: networkAcl({ subnetIds: [OTHER_SUBNET_ID] }) },
+        },
+      });
+      renderApp(`/vpc/network-acls/${ACL_ID}/${page}`);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: saveLabel }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: saveLabel })).not.toBeInTheDocument(),
+      );
+      expect(getRequestBodies(fetchMock, 'PUT', `${ACLS_API}/${ACL_ID}/${saveApi}`)).toEqual([]);
+      expect(screen.queryByRole('button', { name: 'Dismiss notification' })).toBeNull();
+    },
+  );
+});
+
 describe('Edit subnet associations of a network ACL', () => {
   it('should send the picked subnets', async () => {
     // Arrange

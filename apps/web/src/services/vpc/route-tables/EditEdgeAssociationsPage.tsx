@@ -5,7 +5,9 @@ import { useParams } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { formatValue } from '../../ec2/ec2-format';
+import { UNCHANGED } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { hasSameEntries } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
 import { formatIdWithName } from '../vpc-format';
@@ -84,7 +86,11 @@ function EdgeAssociationsForm({ routeTable, gateways }: EdgeAssociationsFormProp
     <EditResourceForm
       flashId={`vpc-edge-associations-${routeTableId}`}
       update={useSaveEdgeAssociations(routeTableId)}
-      toInput={() => ({ gatewayIds: selectedIds, previousGatewayIds: previousIds })}
+      toInput={() =>
+        hasSameEntries(previousIds, selectedIds)
+          ? UNCHANGED
+          : { gatewayIds: selectedIds, previousGatewayIds: previousIds }
+      }
       successText={`You have successfully updated edge associations for ${routeTableId}.`}
       failureHeader="Failed to update edge associations"
       returnPath={vpcPaths.routeTable(routeTableId, 'edge-associations')}

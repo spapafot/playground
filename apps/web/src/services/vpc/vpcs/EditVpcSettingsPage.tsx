@@ -62,18 +62,17 @@ function SettingsForm({ vpc }: SettingsFormProps) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     const changes: VpcSettingsInput = changedValues(opened, settings);
-    const done = () => {
-      flash.reportSuccess(`You have successfully modified the settings for ${vpc.vpcId}.`);
-      navigate(detailsPath);
-    };
     if (Object.keys(changes).length === 0) {
-      done();
+      navigate(detailsPath);
       return;
     }
     updateSettings.mutate(
       { vpcId: vpc.vpcId, settings: changes },
       {
-        onSuccess: done,
+        onSuccess: () => {
+          flash.reportSuccess(`You have successfully modified the settings for ${vpc.vpcId}.`);
+          navigate(detailsPath);
+        },
         onError: (error) =>
           flash.reportFailure(error, `Failed to modify the settings for ${vpc.vpcId}`),
       },

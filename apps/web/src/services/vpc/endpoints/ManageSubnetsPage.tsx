@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { toListEdit } from '../components/list-edit';
+import { toListEditInput } from '../components/list-edit';
 import type { SubnetChoice } from './endpoint-form';
 import { MANAGE_SUBNETS } from './endpoint-pages';
 import type { EndpointSummary } from './endpoints-api';
@@ -23,7 +23,7 @@ function SubnetsForm({ endpoint }: { endpoint: EndpointSummary }) {
         setShowErrors(true);
         if (error) return null;
         const subnetIds = choices.map((choice) => choice.subnetId);
-        return { subnetIds: toListEdit(previousIds, subnetIds) };
+        return toListEditInput(previousIds, subnetIds, (edit) => ({ subnetIds: edit }));
       }}
     >
       <ZoneSubnetsTable

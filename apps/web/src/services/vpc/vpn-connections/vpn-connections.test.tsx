@@ -444,10 +444,12 @@ describe('changes of a VPN connection', () => {
     await user.click(await screen.findByRole('button', { name: 'Add static route' }));
 
     // Act
-    await user.type(screen.getByRole('textbox', { name: /Static IP prefix 2/ }), '192.168.0.0/24');
+    const added = screen.getByRole('textbox', { name: /Static IP prefix 2/ });
+    await user.type(added, '192.168.0.0/24');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('This prefix is already in the list.')).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: /^Remove Static IP prefix/ })[1]!);
+    await user.clear(added);
+    await user.type(added, '192.168.1.0/24');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert
@@ -455,7 +457,10 @@ describe('changes of a VPN connection', () => {
       await screen.findByText(`The static routes of VPN connection ${CONNECTION_ID} were updated.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTION_API}/static-routes`)).toEqual([
-      { cidrBlocks: ['192.168.0.0/24'], previousCidrBlocks: ['192.168.0.0/24'] },
+      {
+        cidrBlocks: ['192.168.0.0/24', '192.168.1.0/24'],
+        previousCidrBlocks: ['192.168.0.0/24'],
+      },
     ]);
   });
 

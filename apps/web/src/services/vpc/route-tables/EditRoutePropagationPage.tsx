@@ -8,8 +8,10 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { RouterLink } from '../../../components/RouterLink';
+import { UNCHANGED } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
+import { hasSameEntries } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import type { VirtualPrivateGatewaySummary } from '../virtual-private-gateways/virtual-private-gateways-api';
 import { useVirtualPrivateGateways } from '../virtual-private-gateways/virtual-private-gateways-queries';
@@ -58,7 +60,11 @@ function PropagationForm({ routeTable, gateways }: PropagationFormProps) {
     <EditResourceForm
       flashId={`vpc-route-propagation-${routeTableId}`}
       update={useSaveRoutePropagation(routeTableId)}
-      toInput={() => ({ gatewayIds: enabledIds, previousGatewayIds: previousIds })}
+      toInput={() =>
+        hasSameEntries(previousIds, enabledIds)
+          ? UNCHANGED
+          : { gatewayIds: enabledIds, previousGatewayIds: previousIds }
+      }
       successText={`You have successfully updated route propagation for ${routeTableId}.`}
       failureHeader="Failed to update route propagation"
       returnPath={vpcPaths.routeTable(routeTableId, 'route-propagation')}

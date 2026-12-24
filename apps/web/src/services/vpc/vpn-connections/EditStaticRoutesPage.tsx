@@ -4,7 +4,9 @@ import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { UNCHANGED } from '../components/changed-values';
 import { EditResourceForm } from '../components/EditResourceForm';
+import { hasSameEntries } from '../components/list-edit';
 import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
 import { vpnConnectionPaths } from '../vpc-paths';
 import { StaticPrefixesEditor } from './StaticPrefixesEditor';
@@ -26,7 +28,10 @@ function StaticRoutesForm({ connection }: { connection: VpnConnectionDetail }) {
       update={useSaveStaticRoutes()}
       toInput={() => {
         const cidrBlocks = toStaticRoutes(prefixes);
-        return cidrBlocks && { connectionId, cidrBlocks, previousCidrBlocks };
+        if (!cidrBlocks) return null;
+        return hasSameEntries(previousCidrBlocks, cidrBlocks)
+          ? UNCHANGED
+          : { connectionId, cidrBlocks, previousCidrBlocks };
       }}
       successText={`The static routes of VPN connection ${connectionId} were updated.`}
       failureHeader={`Failed to update the static routes of ${connectionId}`}

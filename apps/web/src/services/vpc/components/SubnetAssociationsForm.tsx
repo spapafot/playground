@@ -14,6 +14,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { formatValue } from '../../ec2/ec2-format';
 import type { SaveSubnetAssociationsInput, SubnetSummary } from '../subnets/subnet-types';
 import { useVpcSubnets } from '../subnets/subnets-queries';
+import { hasSameEntries } from './list-edit';
 
 const SUBNET_COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
   { id: 'name', header: 'Name', cell: (subnet) => formatValue(subnet.name), sortingField: 'name' },
@@ -42,7 +43,8 @@ interface SubnetAssociationsFormProps {
   lockedIds?: readonly string[];
   isSaving: boolean;
   onSave: (input: SaveSubnetAssociationsInput) => void;
-  onCancel: () => void;
+  /** Cancel, or a save without a change. */
+  onClose: () => void;
 }
 
 /** "Edit subnet associations" of a route table or a network ACL: the VPC's subnets to pick. */
@@ -53,7 +55,7 @@ export function SubnetAssociationsForm({
   lockedIds = [],
   isSaving,
   onSave,
-  onCancel,
+  onClose,
 }: SubnetAssociationsFormProps) {
   const subnets = useVpcSubnets(vpcId ?? undefined);
   // What the page showed when it opened: a reload in the background can bring another list
@@ -72,6 +74,10 @@ export function SubnetAssociationsForm({
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    if (hasSameEntries(previousIds, selectedIds)) {
+      onClose();
+      return;
+    }
     onSave({ subnetIds: selectedIds, previousSubnetIds: previousIds });
   }
 
@@ -83,7 +89,7 @@ export function SubnetAssociationsForm({
             submitLabel="Save associations"
             isSubmitting={isSaving}
             isSubmitDisabled={subnets.isPending}
-            onCancel={onCancel}
+            onCancel={onClose}
           />
         }
       >
