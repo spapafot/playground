@@ -88,11 +88,21 @@ describe('monthsRemaining', () => {
 
 describe('what the selection allows', () => {
   it('should modify active Reserved Instances with the same terms and end date', () => {
-    expect(modifyBlocker([createReservedInstances(), zonal])).toBeNull();
-    expect(modifyBlocker([retired])).toContain('active');
+    expect(modifyBlocker([createReservedInstances(), zonal], [])).toBeNull();
+    expect(modifyBlocker([retired], [])).toContain('active');
     expect(
-      modifyBlocker([createReservedInstances(), createReservedInstances({ end: '2032-01-01' })]),
+      modifyBlocker(
+        [createReservedInstances(), createReservedInstances({ end: '2032-01-01' })],
+        [],
+      ),
     ).toContain('end date');
+  });
+
+  it('should not modify Reserved Instances while one of them is listed', () => {
+    const selected = [zonal, createReservedInstances()];
+
+    expect(modifyBlocker(selected, [createListing()])).toContain('Cancel the listing first');
+    expect(modifyBlocker(selected, [createListing({ status: 'cancelled' })])).toBeNull();
   });
 
   it('should exchange active Convertible Reserved Instances', () => {

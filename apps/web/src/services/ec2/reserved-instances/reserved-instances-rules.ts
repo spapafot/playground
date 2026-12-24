@@ -91,8 +91,15 @@ function termsKey(reserved: ReservedInstances): string {
 }
 
 /** Why the selected Reserved Instances cannot be changed together, or null when they can. */
-export function modifyBlocker(selected: readonly ReservedInstances[]): string | null {
+export function modifyBlocker(
+  selected: readonly ReservedInstances[],
+  listings: readonly MarketplaceListing[],
+): string | null {
   if (!selected.every(isActive)) return 'Only active Reserved Instances can be modified.';
+  // A modification replaces the purchase, and the listing would stay with the retired one
+  if (selected.some((item) => activeListingOf(item, listings))) {
+    return 'Reserved Instances with an active listing cannot be modified. Cancel the listing first.';
+  }
   if (new Set(selected.map(termsKey)).size > 1) {
     return 'Only Reserved Instances with the same type, terms and end date can be modified together.';
   }

@@ -79,7 +79,12 @@ export function useReservedInstancesActions(selected: readonly ReservedInstances
 
   return {
     items: [
-      item('modify', 'Modify Reserved Instances', hasSelection, modifyBlocker(selected)),
+      item(
+        'modify',
+        'Modify Reserved Instances',
+        hasSelection,
+        modifyBlocker(selected, listings.data ?? []),
+      ),
       item(
         'sell',
         'Sell Reserved Instances',
