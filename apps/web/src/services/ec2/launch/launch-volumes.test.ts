@@ -127,6 +127,26 @@ describe('launch-volumes', () => {
       ]);
     });
 
+    it('should show the type that EC2 uses when the template stores none', () => {
+      // Arrange
+      const devices = [
+        blockDevice({ deviceName: '/dev/xvda', volumeSizeGiB: 12 }),
+        blockDevice({ deviceName: '/dev/sdf', volumeSizeGiB: 5 }),
+      ];
+      const gp2Image = {
+        ...image(),
+        blockDevices: [{ ...image().blockDevices[0]!, volumeType: 'gp2' }],
+      };
+
+      // Act
+      const volumes = volumesFromTemplate(devices, gp2Image);
+
+      // Assert
+      expect(volumes.rootVolume).toMatchObject({ volumeType: 'gp2', iops: '' });
+      expect(volumes.additionalVolumes).toMatchObject([{ volumeType: 'gp2', iops: '' }]);
+      expect(volumesFromTemplate(devices, image()).rootVolume?.volumeType).toBe('gp3');
+    });
+
     it('should have no root volume when the template leaves it to the AMI', () => {
       // Act
       const volumes = volumesFromTemplate(

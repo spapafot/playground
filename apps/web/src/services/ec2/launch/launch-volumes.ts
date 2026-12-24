@@ -55,8 +55,9 @@ function isRootVolumeType(value: string | null | undefined): value is RootVolume
   return ROOT_VOLUME_TYPES.includes(value as RootVolumeType);
 }
 
-function volumeTypeOf(value: string | null | undefined): VolumeTypeName {
-  return VOLUME_TYPE_LIMITS.find((limits) => limits.value === value)?.value ?? 'gp3';
+/** EC2 creates a gp2 volume when a mapping names no type. */
+function dataVolumeTypeOf(value: string | null): VolumeTypeName {
+  return VOLUME_TYPE_LIMITS.find((limits) => limits.value === value)?.value ?? 'gp2';
 }
 
 function rootDeviceOf(image: ImageSummary | undefined): ImageBlockDevice | undefined {
@@ -85,10 +86,16 @@ export function hasEbsRoot(image: ImageSummary | undefined): boolean {
   return !image || image.rootDeviceType !== 'instance-store';
 }
 
+/** The type of the AMI's root volume, which a mapping without a type takes. */
+function rootVolumeTypeOf(image: ImageSummary | undefined): RootVolumeType {
+  const volumeType = rootDeviceOf(image)?.volumeType;
+  return isRootVolumeType(volumeType) ? volumeType : 'gp3';
+}
+
 /** The AMI's root volume as the console proposes it: its size and type, 3000 IOPS on gp3. */
 export function defaultRootVolume(image: ImageSummary | undefined): RootVolumeDraft {
   const device = rootDeviceOf(image);
-  const volumeType = isRootVolumeType(device?.volumeType) ? device.volumeType : 'gp3';
+  const volumeType = rootVolumeTypeOf(image);
   const limits = limitsOf(volumeType);
   return {
     sourceIndex: null,
@@ -195,7 +202,7 @@ export function volumesFromTemplate(
     .map((device, sourceIndex) => ({ ...device, sourceIndex }))
     .filter((device) => device.isEbs);
   const root = volumes.find((device) => rootDevices.includes(device.deviceName ?? ''));
-  const rootType = isRootVolumeType(root?.volumeType) ? root.volumeType : 'gp3';
+  const rootType = isRootVolumeType(root?.volumeType) ? root.volumeType : rootVolumeTypeOf(image);
   return {
     rootVolume: root
       ? {
@@ -208,7 +215,7 @@ export function volumesFromTemplate(
     additionalVolumes: volumes
       .filter((device) => device !== root)
       .map((device) => ({
-        ...draftFromBlockDevice(device, volumeTypeOf(device.volumeType)),
+        ...draftFromBlockDevice(device, dataVolumeTypeOf(device.volumeType)),
         id: crypto.randomUUID(),
         sourceIndex: device.sourceIndex,
         deviceName: device.deviceName ?? '',
