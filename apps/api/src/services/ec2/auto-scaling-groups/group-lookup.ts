@@ -2,6 +2,9 @@ import {
   type AutoScalingClient,
   type AutoScalingGroup,
   DescribeAutoScalingGroupsCommand,
+  DescribeWarmPoolCommand,
+  type Instance,
+  type WarmPoolConfiguration,
 } from '@aws-sdk/client-auto-scaling';
 
 const HTTP_BAD_REQUEST = 400;
@@ -48,4 +51,23 @@ export async function describeGroup(
     );
   }
   return group;
+}
+
+/** The group does not list the instances of its warm pool. No configuration: it has no pool. */
+export async function describeWarmPool(
+  client: AutoScalingClient,
+  groupName: string,
+): Promise<{ configuration?: WarmPoolConfiguration; instances: Instance[] }> {
+  const instances: Instance[] = [];
+  let configuration: WarmPoolConfiguration | undefined;
+  let nextToken: string | undefined;
+  do {
+    const response = await client.send(
+      new DescribeWarmPoolCommand({ AutoScalingGroupName: groupName, NextToken: nextToken }),
+    );
+    configuration = response.WarmPoolConfiguration;
+    instances.push(...(response.Instances ?? []));
+    nextToken = response.NextToken;
+  } while (nextToken);
+  return { configuration, instances };
 }

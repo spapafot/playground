@@ -85,7 +85,7 @@ const warmPoolChangesSchema = warmPoolSchema.partial().extend({
 export function createGroupInstancesRoutes(clients: Ec2Context) {
   const instances = createGroupInstancesService(clients.autoScaling);
   const refreshes = createInstanceRefreshService(clients.autoScaling);
-  const lifecycle = createLifecycleService(clients.autoScaling);
+  const lifecycle = createLifecycleService(clients);
   return new Hono()
     .post(
       '/:autoScalingGroupName/instances/attach',

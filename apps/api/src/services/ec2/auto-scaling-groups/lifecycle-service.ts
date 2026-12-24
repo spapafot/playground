@@ -1,15 +1,14 @@
 import {
-  type AutoScalingClient,
   DeleteLifecycleHookCommand,
   DeleteWarmPoolCommand,
   DescribeLifecycleHooksCommand,
-  DescribeWarmPoolCommand,
-  type Instance,
   type LifecycleHook,
   PutLifecycleHookCommand,
   PutWarmPoolCommand,
 } from '@aws-sdk/client-auto-scaling';
-import { AutoScalingRequestError } from './group-lookup.js';
+import type { Ec2Context } from '../ec2-context.js';
+import { withSharedVolumesKept } from '../instances/shared-volumes.js';
+import { AutoScalingRequestError, describeWarmPool } from './group-lookup.js';
 
 /** What a warm pool without its own prepared capacity takes: the maximum size of the group. */
 const GROUP_MAX_SIZE = -1;
@@ -80,7 +79,9 @@ export interface WarmPoolChanges extends Partial<Omit<WarmPoolInput, 'maxPrepare
 }
 
 /** Lifecycle hooks and the warm pool of a group. */
-export function createLifecycleService(getClient: () => AutoScalingClient) {
+export function createLifecycleService(clients: Ec2Context) {
+  const getClient = clients.autoScaling;
+
   async function listLifecycleHooks(groupName: string): Promise<LifecycleHookSummary[]> {
     const response = await getClient().send(
       new DescribeLifecycleHooksCommand({ AutoScalingGroupName: groupName }),
@@ -141,17 +142,7 @@ export function createLifecycleService(getClient: () => AutoScalingClient) {
 
   /** null for a group without a warm pool. */
   async function getWarmPool(groupName: string): Promise<WarmPoolSummary | null> {
-    const instances: Instance[] = [];
-    let configuration;
-    let nextToken: string | undefined;
-    do {
-      const response = await getClient().send(
-        new DescribeWarmPoolCommand({ AutoScalingGroupName: groupName, NextToken: nextToken }),
-      );
-      configuration = response.WarmPoolConfiguration;
-      instances.push(...(response.Instances ?? []));
-      nextToken = response.NextToken;
-    } while (nextToken);
+    const { configuration, instances } = await describeWarmPool(getClient(), groupName);
     if (!configuration) return null;
     const maxPrepared = configuration.MaxGroupPreparedCapacity;
     return {
@@ -206,8 +197,14 @@ export function createLifecycleService(getClient: () => AutoScalingClient) {
 
   /** ForceDelete also terminates the instances of the pool; without it a filled pool stays. */
   async function deleteWarmPool(groupName: string): Promise<void> {
-    await getClient().send(
-      new DeleteWarmPoolCommand({ AutoScalingGroupName: groupName, ForceDelete: true }),
+    const { instances } = await describeWarmPool(getClient(), groupName);
+    await withSharedVolumesKept(
+      clients.ec2(),
+      instances.flatMap((instance) => instance.InstanceId ?? []),
+      () =>
+        getClient().send(
+          new DeleteWarmPoolCommand({ AutoScalingGroupName: groupName, ForceDelete: true }),
+        ),
     );
   }
 
