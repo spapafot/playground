@@ -135,6 +135,25 @@ describe('Directory bucket lifecycle rules', () => {
     expect(await screen.findByText('90 days after object creation')).toBeInTheDocument();
   });
 
+  it('should keep the focus on the Actions menu while a rule is saved', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [DETAIL_PATH]: { body: { bucket: BUCKET } },
+      [LIFECYCLE_PATH]: { body: { rules: [LOGS_RULE] } },
+      [`PUT ${LIFECYCLE_PATH}`]: () => new Promise(() => {}),
+    });
+    renderApp(`/s3/directory-buckets/${NAME}?tab=management`);
+    await user.click(await screen.findByRole('radio', { name: 'Select logs' }));
+    const actions = screen.getByRole('button', { name: 'Actions' });
+    await user.click(actions);
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Disable' }));
+
+    await waitFor(() => expect(actions).toHaveAttribute('aria-disabled', 'true'));
+    expect(actions).toBeEnabled();
+    expect(actions).toHaveFocus();
+  });
+
   it('should disable the selected rule and delete it after the confirmation', async () => {
     const user = userEvent.setup();
     const fetchMock = mockRules([LOGS_RULE, UPLOADS_RULE]);

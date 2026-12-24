@@ -82,7 +82,9 @@ export function LifecycleRulesTable({ bucketName }: { bucketName: string }) {
           Delete
         </Button>
         <ButtonDropdown
-          disabled={!selected || changeRules.isPending}
+          disabled={!selected}
+          // Unlike a disabled button, a loading one keeps the keyboard focus
+          loading={changeRules.isPending}
           items={[
             { id: 'enable', text: 'Enable', disabled: selected?.isEnabled },
             { id: 'disable', text: 'Disable', disabled: !selected?.isEnabled },

@@ -289,7 +289,9 @@ export function DefaultKeyPolicyView({
           <Header variant="h3">Key deletion</Header>
           <Checkbox
             checked={policy.allowAdministratorsToDelete}
-            disabled={!editable || putPolicy.isPending}
+            disabled={!editable}
+            // A checkbox that is disabled for the time of a save loses the keyboard focus
+            readOnly={putPolicy.isPending}
             onChange={({ detail }) => void save({ allowAdministratorsToDelete: detail.checked })}
           >
             Allow key administrators to delete this key.

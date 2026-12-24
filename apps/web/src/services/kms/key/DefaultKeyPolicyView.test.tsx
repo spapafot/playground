@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -120,6 +120,36 @@ describe('Key policy default view', () => {
     // Assert
     await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`);
     expect(sentStatements(fetchMock)[1]?.Action).not.toContain('kms:ScheduleKeyDeletion');
+  });
+
+  it('should keep the focus on the deletion checkbox while it saves once', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let answer = () => {};
+    const fetchMock = mockApi({
+      ...keyRoutes(),
+      [POLICY_URL]: { body: { policy: consolePolicy } },
+      [`PUT ${POLICY_URL}`]: () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ status: 204 });
+        }),
+    });
+    renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+    const deletion = await screen.findByRole('checkbox', {
+      name: 'Allow key administrators to delete this key.',
+    });
+
+    // Act
+    await user.click(deletion);
+    await waitFor(() => expect(deletion).toHaveAttribute('aria-disabled', 'true'));
+    await user.click(deletion);
+
+    // Assert
+    expect(deletion).toBeEnabled();
+    expect(deletion).toHaveFocus();
+    answer();
+    await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`);
+    expect(getRequestBodies(fetchMock, 'PUT', POLICY_URL)).toHaveLength(1);
   });
 
   describe('when the policy changed since the page read it', () => {
