@@ -165,8 +165,13 @@ async function runPushCommands(page) {
   for (const [index, command] of commands.entries()) {
     log(`Running step ${index + 1}: ${labels[index]}`);
     // A step can hold several lines; each one runs as its own command
-    for (const line of command.split('\n').filter(Boolean)) {
-      runShell(line);
+    const outputs = command
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => runShell(line));
+    // A failed login would only show at the pull, with an error that names another cause
+    if (index === 0 && !outputs.join('\n').includes('Login Succeeded')) {
+      throw new Error('docker login did not succeed');
     }
   }
   log('Login, build, import and pull all succeeded');

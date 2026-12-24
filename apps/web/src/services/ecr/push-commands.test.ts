@@ -37,14 +37,18 @@ describe('buildPushCommands', () => {
     );
   });
 
-  it('should set and then remove the variables in PowerShell', () => {
+  it('should log in through cmd in PowerShell, whose own pipe can add a byte order mark', () => {
     // Act
     const { login } = commandsFor('windows');
 
     // Assert
-    expect(login).toMatch(/^\$env:AWS_CONFIG_FILE = 'C:\/My Repo\/\.emulator\/9297\/config'; /);
-    expect(login).toContain("--ca-bundle 'C:/My Repo/.emulator/9297/ca.pem' | docker login");
-    expect(login).toMatch(/; Remove-Item Env:AWS_CONFIG_FILE, Env:AWS_SHARED_CREDENTIALS_FILE$/);
+    expect(login).toBe(
+      'cmd /c \'set "AWS_CONFIG_FILE=C:/My Repo/.emulator/9297/config" && ' +
+        'set "AWS_SHARED_CREDENTIALS_FILE=C:/My Repo/.emulator/9297/emulator_credentials" && ' +
+        'aws ecr get-login-password --region us-east-1 --endpoint-url https://127.0.0.1:9297 ' +
+        '--ca-bundle "C:/My Repo/.emulator/9297/ca.pem" ' +
+        "| docker login --username AWS --password-stdin 127.0.0.1:9297'",
+    );
   });
 
   it('should save the image and import it through Playground instead of docker push', () => {
