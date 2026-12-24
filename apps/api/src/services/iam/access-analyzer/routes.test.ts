@@ -10,6 +10,7 @@ import {
   ListFindingsCommand,
   TagResourceCommand,
   UntagResourceCommand,
+  UpdateArchiveRuleCommand,
 } from '@aws-sdk/client-accessanalyzer';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -258,6 +259,62 @@ describe('Access Analyzer routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(analyzerMock.commandCalls(DeleteArchiveRuleCommand)).toHaveLength(1);
+    });
+
+    describe('when a rule is edited', () => {
+      const filter = { resourceType: { eq: ['AWS::IAM::Role'] } };
+      const opened = [{ key: 'resourceType', operator: 'eq', values: ['AWS::IAM::Role'] }];
+      const criteria = [{ key: 'isPublic', operator: 'eq', values: ['true'] }];
+      const updatedFilters = () =>
+        analyzerMock
+          .commandCalls(UpdateArchiveRuleCommand)
+          .map((sentCall) => sentCall.args[0].input.filter);
+
+      beforeEach(() => {
+        mockAnalyzer();
+        analyzerMock.on(UpdateArchiveRuleCommand).resolves({});
+        analyzerMock.on(GetArchiveRuleCommand).resolves({
+          archiveRule: { ruleName: 'roles', filter, createdAt: CREATED, updatedAt: CREATED },
+        });
+      });
+
+      it('should save the criteria that were made from the current ones', async () => {
+        const response = await callRoute(routes(), `${RULES_PATH}/roles`, 'PUT', {
+          criteria,
+          loaded: { criteria: opened },
+        });
+
+        expect(response.status).toBe(204);
+        expect(updatedFilters()).toEqual([{ isPublic: { eq: ['true'] } }]);
+      });
+
+      it('should refuse to replace criteria that somebody else changed', async () => {
+        const response = await callRoute(routes(), `${RULES_PATH}/roles`, 'PUT', {
+          criteria,
+          loaded: { criteria: [{ key: 'error', operator: 'exists', values: ['true'] }] },
+        });
+
+        expect(response).toMatchObject({
+          status: 409,
+          body: { error: { code: 'ChangedSinceOpened' } },
+        });
+        expect(updatedFilters()).toEqual([]);
+      });
+
+      it('should bring the old criteria back when the findings cannot be archived', async () => {
+        // Arrange
+        analyzerMock.on(ApplyArchiveRuleCommand).rejects(iamError('ThrottlingException', 429));
+
+        // Act
+        const response = await callRoute(routes(), `${RULES_PATH}/roles`, 'PUT', {
+          criteria,
+          archiveActiveFindings: true,
+        });
+
+        // Assert
+        expect(response.status).toBe(429);
+        expect(updatedFilters()).toEqual([{ isPublic: { eq: ['true'] } }, filter]);
+      });
     });
 
     it('should refuse a property that findings do not have', async () => {

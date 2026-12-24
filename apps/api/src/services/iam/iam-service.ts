@@ -63,14 +63,10 @@ export function createIamService(getClient: () => IAMClient, getSts: () => STSCl
       return permissions.detachPolicy(kind, name, policyArn);
     },
     getInlinePolicy: permissions.getInlinePolicy,
-    putInlinePolicy: async (
-      kind: PrincipalKind,
-      name: string,
-      policyName: string,
-      document: string,
-    ) => {
+    putInlinePolicy: async (...args: Parameters<typeof permissions.putInlinePolicy>) => {
+      const [kind, name] = args;
       await guard.assertPrincipalChangeable(kind, name);
-      return permissions.putInlinePolicy(kind, name, policyName, document);
+      return permissions.putInlinePolicy(...args);
     },
     deleteInlinePolicy: async (kind: PrincipalKind, name: string, policyName: string) => {
       await guard.assertPrincipalChangeable(kind, name);
@@ -81,9 +77,9 @@ export function createIamService(getClient: () => IAMClient, getSts: () => STSCl
     getRole: roles.getRole,
     createRole: roles.createRole,
     updateRole: roles.updateRole,
-    updateTrustPolicy: async (roleName: string, document: string) => {
-      await guard.assertRoleChangeable(roleName);
-      return roles.updateTrustPolicy(roleName, document);
+    updateTrustPolicy: async (...args: Parameters<typeof roles.updateTrustPolicy>) => {
+      await guard.assertRoleChangeable(args[0]);
+      return roles.updateTrustPolicy(...args);
     },
     setRoleTags: roles.setRoleTags,
     revokeSessions: async (roleName: string, now?: Date) => {

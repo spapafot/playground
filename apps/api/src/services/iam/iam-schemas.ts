@@ -48,5 +48,9 @@ export const inlinePolicySchema = z.object({
   policyName: entityName(MAX_POLICY_NAME_LENGTH),
   document: policyDocument,
 });
-export const tagsBodySchema = z.object({ tags: tagsSchema });
+export const tagsBodySchema = z.object({
+  tags: tagsSchema,
+  /** The tags that the dialog was opened with. They are only compared. */
+  loaded: z.record(z.string(), z.string()).optional(),
+});
 export const policyArnsBodySchema = z.object({ policyArns: policyArns.min(1) });

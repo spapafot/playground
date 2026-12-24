@@ -18,7 +18,9 @@ import {
   UpdateArchiveRuleCommand,
 } from '@aws-sdk/client-accessanalyzer';
 import { createAnalyzer, deleteAnalyzer, listAnalyzers } from '../../shared/access-analyzer.js';
-import { diffTags } from '../../shared/tags.js';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { expectEntity } from '../iam-common.js';
 import type { IamContext } from '../iam-context.js';
 
@@ -174,20 +176,14 @@ export async function deleteAccountAnalyzer(context: AnalyzerClients, name: stri
 export async function setAnalyzerTags(
   context: AnalyzerClients,
   name: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
-  const analyzer = await getAnalyzer(context, name);
-  const { removedKeys, changedTags } = diffTags(analyzer.tags, tags);
-  if (removedKeys.length > 0) {
-    await context
-      .accessAnalyzer()
-      .send(new UntagResourceCommand({ resourceArn: analyzer.arn, tagKeys: removedKeys }));
-  }
-  if (Object.keys(changedTags).length > 0) {
-    await context
-      .accessAnalyzer()
-      .send(new TagResourceCommand({ resourceArn: analyzer.arn, tags: changedTags }));
-  }
+  const { arn: resourceArn, tags: current } = await getAnalyzer(context, name);
+  const client = context.accessAnalyzer();
+  await saveTags(current, change, {
+    remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceArn, tagKeys })),
+    set: (tags) => client.send(new TagResourceCommand({ resourceArn, tags })),
+  });
 }
 
 // Findings
@@ -260,15 +256,23 @@ export async function listArchiveRules(
   return rules;
 }
 
+async function getSdkArchiveRule(
+  context: AnalyzerClients,
+  analyzerName: string,
+  ruleName: string,
+): Promise<ArchiveRuleSummary> {
+  const response = await context
+    .accessAnalyzer()
+    .send(new GetArchiveRuleCommand({ analyzerName, ruleName }));
+  return expectEntity(response.archiveRule, 'archive rule');
+}
+
 export async function getArchiveRule(
   context: AnalyzerClients,
   analyzerName: string,
   ruleName: string,
 ): Promise<ArchiveRule> {
-  const response = await context
-    .accessAnalyzer()
-    .send(new GetArchiveRuleCommand({ analyzerName, ruleName }));
-  return toArchiveRule(expectEntity(response.archiveRule, 'archive rule'));
+  return toArchiveRule(await getSdkArchiveRule(context, analyzerName, ruleName));
 }
 
 /** Archives the analyzer's active findings that match the rule. */
@@ -305,18 +309,30 @@ export async function createArchiveRule(
   return getArchiveRule(context, analyzerName, input.ruleName);
 }
 
+/**
+ * UpdateArchiveRule replaces all criteria, so a save from other ones than `loaded` is refused. The
+ * rule gets its old criteria back when it can't be applied to the active findings.
+ */
 export async function updateArchiveRule(
   context: AnalyzerClients,
   analyzerName: string,
   ruleName: string,
   input: { criteria: ArchiveRuleCriterion[]; archiveActiveFindings: boolean },
+  loaded?: { criteria: ArchiveRuleCriterion[] },
 ): Promise<void> {
-  await context
-    .accessAnalyzer()
-    .send(
-      new UpdateArchiveRuleCommand({ analyzerName, ruleName, filter: toFilter(input.criteria) }),
-    );
-  if (input.archiveActiveFindings) await applyArchiveRule(context, analyzerName, ruleName);
+  const current = await getSdkArchiveRule(context, analyzerName, ruleName);
+  const { criteria } = toArchiveRule(current);
+  assertLoadedState(`The archive rule ${ruleName}`, loaded, { criteria });
+  const setFilter = (filter: Record<string, Criterion>) =>
+    context.accessAnalyzer().send(new UpdateArchiveRuleCommand({ analyzerName, ruleName, filter }));
+  await withReportedRollback(
+    `The archive rule ${ruleName} was saved with the new criteria.`,
+    async (onFailure) => {
+      await setFilter(toFilter(input.criteria));
+      onFailure(() => setFilter(current.filter ?? {}));
+      if (input.archiveActiveFindings) await applyArchiveRule(context, analyzerName, ruleName);
+    },
+  );
 }
 
 export async function deleteArchiveRule(

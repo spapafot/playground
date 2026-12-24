@@ -136,6 +136,63 @@ describe('IAM account settings routes', () => {
       });
     });
 
+    describe('when the policy changed since the page was opened', () => {
+      it('should keep the settings that the user left alone', async () => {
+        // Arrange: meanwhile the policy asks for longer passwords and numbers
+        iamMock.on(GetAccountPasswordPolicyCommand).resolves({
+          PasswordPolicy: {
+            MinimumPasswordLength: 16,
+            RequireNumbers: true,
+            RequireSymbols: true,
+            ExpirePasswords: true,
+            MaxPasswordAge: 30,
+            HardExpiry: true,
+          },
+        });
+        iamMock.on(UpdateAccountPasswordPolicyCommand).resolves({});
+
+        // Act
+        const response = await callRoute(routes(), '/password-policy', 'PUT', {
+          ...CUSTOM_POLICY,
+          passwordReusePrevention: 10,
+          loaded: CUSTOM_POLICY,
+        });
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(iamMock.commandCalls(UpdateAccountPasswordPolicyCommand)[0]?.args[0].input).toEqual({
+          MinimumPasswordLength: 16,
+          RequireUppercaseCharacters: false,
+          RequireLowercaseCharacters: false,
+          RequireNumbers: true,
+          RequireSymbols: true,
+          MaxPasswordAge: 30,
+          HardExpiry: true,
+          AllowUsersToChangePassword: false,
+          PasswordReusePrevention: 10,
+        });
+      });
+
+      it('should refuse a save over a policy that was made or removed meanwhile', async () => {
+        // Arrange
+        iamMock.on(GetAccountPasswordPolicyCommand).resolvesOnce({
+          PasswordPolicy: { MinimumPasswordLength: 16 },
+        });
+        iamMock.on(UpdateAccountPasswordPolicyCommand).resolves({});
+        const save = (loaded: unknown) =>
+          callRoute(routes(), '/password-policy', 'PUT', { ...CUSTOM_POLICY, loaded });
+
+        // Act
+        const made = await save(null);
+        iamMock.on(GetAccountPasswordPolicyCommand).rejects(iamError('NoSuchEntityException', 404));
+        const removed = await save({ ...CUSTOM_POLICY, minimumPasswordLength: 8 });
+
+        // Assert
+        expect([made.status, removed.status]).toEqual([409, 409]);
+        expect(iamMock.commandCalls(UpdateAccountPasswordPolicyCommand)).toHaveLength(0);
+      });
+    });
+
     it('should leave out the expiry and reuse settings when they are turned off', async () => {
       iamMock.on(UpdateAccountPasswordPolicyCommand).resolves({});
 
