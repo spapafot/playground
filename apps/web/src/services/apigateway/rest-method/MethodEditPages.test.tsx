@@ -2,7 +2,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   createMockMethod,
   createRestApiDetail,
@@ -90,19 +95,29 @@ describe('Edit method request page', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/method-request`)).toEqual([
       {
-        authorizationType: 'COGNITO_USER_POOLS',
-        authorizerId: 'cog001',
-        authorizationScopes: ['email'],
-        apiKeyRequired: false,
-        requestValidator: 'BODY_AND_PARAMETERS',
-        operationName: '',
-        requestParameters: {
-          'method.request.path.petId': true,
-          'method.request.querystring.expand': true,
+        authorization: {
+          authorizationType: 'COGNITO_USER_POOLS',
+          authorizerId: 'cog001',
+          authorizationScopes: ['email'],
         },
-        requestModels: {},
+        requestValidator: 'BODY_AND_PARAMETERS',
+        requestParameters: { 'method.request.querystring.expand': true },
       },
     ]);
+  });
+
+  it('should send nothing when the method request is saved without a change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi();
+    renderApp(`${METHOD_PAGE}/edit-method-request`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('tab', { name: 'Method request' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/method-request`)).toEqual([]);
   });
 
   it('should refuse a query string name with a space', async () => {
@@ -153,13 +168,74 @@ describe('Edit integration request page', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/integration-request`)).toEqual([
       {
-        integration: { type: 'mock' },
         timeoutInMillis: 5000,
-        passthroughBehavior: 'WHEN_NO_MATCH',
-        contentHandling: null,
         requestParameters: { 'integration.request.header.x-source': "'console'" },
         requestTemplates: { 'application/json': '{"statusCode": 201}' },
       },
+    ]);
+  });
+
+  it('should keep the typed URL after a change made elsewhere, then save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const httpMethod = (uri: string) => {
+      const { integration } = createMockMethod();
+      return createRestMethodDetail(
+        createMockMethod({
+          integration: integration && {
+            ...integration,
+            type: 'HTTP',
+            kind: 'http',
+            httpMethod: 'GET',
+            uri,
+            credentials: 'arn:aws:iam::000000000000:role/backend',
+          },
+        }),
+      );
+    };
+    let method = httpMethod('https://example.com/pets');
+    const fetchMock = mockApi({
+      [API_PATH]: { body: { restApi } },
+      [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
+      [METHOD_API_PATH]: () => ({ body: { method } }),
+      [`PUT ${METHOD_API_PATH}/integration-request`]: refuseOnceAsChanged(
+        () => {
+          method = httpMethod('https://example.com/elsewhere');
+        },
+        { body: { method } },
+      ),
+    });
+    renderApp(`${METHOD_PAGE}/edit-integration-request`);
+    const url = await screen.findByRole('textbox', { name: 'Endpoint URL' });
+
+    // Act
+    fireEvent.change(url, { target: { value: 'https://example.com/mine' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/example\.com\/elsewhere/)).toBeInTheDocument();
+    expect(url).toHaveValue('https://example.com/mine');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the integration request of GET /pets/{petId}.'),
+    ).toBeInTheDocument();
+    const loaded = {
+      kind: 'http',
+      proxy: false,
+      httpMethod: 'GET',
+      uri: 'https://example.com/pets',
+      connectionId: null,
+      credentials: 'arn:aws:iam::000000000000:role/backend',
+    };
+    const integration = {
+      type: 'http',
+      method: 'GET',
+      url: 'https://example.com/mine',
+      proxy: false,
+    };
+    expect(getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/integration-request`)).toEqual([
+      { integration, loaded },
+      { integration, loaded: { ...loaded, uri: 'https://example.com/elsewhere' } },
     ]);
   });
 
@@ -256,9 +332,7 @@ describe('Response form pages', () => {
     ).toEqual([
       {
         selectionPattern: '2\\d{2}',
-        contentHandling: null,
         headerMappings: { 'X-Mock': "'yes'" },
-        templates: {},
       },
     ]);
   });

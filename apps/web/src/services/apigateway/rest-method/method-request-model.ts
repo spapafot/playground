@@ -1,6 +1,12 @@
 import type { RequestValidatorKind, RestMethodDetail } from '../apigateway-types';
 import type { RestAuthorizer } from '../rest-authorizers/rest-authorizers-types';
-import type { AuthorizationType, MethodRequestInput } from './rest-method-types';
+import { changedFields } from '../../../utils/changed-fields';
+import { definedChanges, mapChanges } from '../map-changes';
+import type {
+  AuthorizationType,
+  MethodRequestInput,
+  UpdateMethodRequestInput,
+} from './rest-method-types';
 
 const METHOD_REQUEST_PREFIX = 'method.request.';
 const AUTHORIZER_PREFIX = 'authorizer:';
@@ -208,6 +214,29 @@ export function buildMethodRequestInput(
       values.requestBody.map((row) => [row.contentType.trim(), row.model]),
     ),
   };
+}
+
+/** What the user changed since the form was opened, or null when that is nothing. */
+export function methodRequestChanges(
+  opened: MethodRequestInput,
+  edited: MethodRequestInput,
+): UpdateMethodRequestInput | null {
+  const authorizationOf = (input: MethodRequestInput) => ({
+    authorizationType: input.authorizationType,
+    authorizerId: input.authorizerId,
+    authorizationScopes: input.authorizationScopes,
+  });
+  const settingsOf = (input: MethodRequestInput) => ({
+    authorization: authorizationOf(input),
+    apiKeyRequired: input.apiKeyRequired,
+    requestValidator: input.requestValidator,
+    operationName: input.operationName,
+  });
+  return definedChanges<UpdateMethodRequestInput>({
+    ...changedFields(settingsOf(opened), settingsOf(edited)),
+    requestParameters: mapChanges(opened.requestParameters, edited.requestParameters),
+    requestModels: mapChanges(opened.requestModels, edited.requestModels),
+  });
 }
 
 /** "Lambda", "Cognito" or the type, for the Authorization select and the settings. */

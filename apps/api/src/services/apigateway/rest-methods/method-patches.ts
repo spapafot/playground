@@ -1,18 +1,27 @@
-import type { PatchOperation } from '@aws-sdk/client-api-gateway';
+import type { IntegrationResponse, PatchOperation } from '@aws-sdk/client-api-gateway';
 
 const RESPONSE_HEADER_PREFIX = 'method.response.header.';
 const COGNITO_AUTHORIZATION = 'COGNITO_USER_POOLS';
 const AUTHORIZER_TYPES = new Set(['CUSTOM', COGNITO_AUTHORIZATION]);
 
-export interface MethodRequestInput {
+/** What a form changed in a map: a value for a new or changed key, null for a removed one. */
+export type MapChanges<Value> = Record<string, Value | null>;
+
+/** Belong together: an authorizer fits one type, and only Cognito has scopes. */
+export interface MethodAuthorization {
   authorizationType: 'NONE' | 'AWS_IAM' | 'CUSTOM' | 'COGNITO_USER_POOLS';
   authorizerId: string | null;
   authorizationScopes: string[];
-  apiKeyRequired: boolean;
-  requestValidatorId: string | null;
-  operationName: string;
-  requestParameters: Record<string, boolean>;
-  requestModels: Record<string, string>;
+}
+
+/** Only the settings that change. */
+export interface MethodRequestInput {
+  authorization?: MethodAuthorization;
+  apiKeyRequired?: boolean;
+  requestValidatorId?: string | null;
+  operationName?: string;
+  requestParameters?: MapChanges<boolean>;
+  requestModels?: MapChanges<string>;
 }
 
 export interface CurrentMethodRequest {
@@ -31,34 +40,39 @@ export function escapePatchKey(key: string): string {
   return key.replace(/~/g, '~0').replace(/\//g, '~1');
 }
 
-/** add, replace and remove operations that turn one string map into another. */
-export function diffMapPatches(
+/** The operations that make the changes in a stored map; the keys they do not name stay. */
+export function mapPatches<Value extends string | boolean>(
   basePath: string,
-  current: Record<string, string>,
-  wanted: Record<string, string>,
+  current: Record<string, Value> = {},
+  changes: MapChanges<Value> = {},
 ): PatchOperation[] {
-  const operations: PatchOperation[] = [];
-  for (const key of Object.keys(current)) {
-    if (!(key in wanted)) {
-      operations.push({ op: 'remove', path: `${basePath}/${escapePatchKey(key)}` });
-    }
-  }
-  for (const [key, value] of Object.entries(wanted)) {
-    if (!(key in current)) {
-      operations.push({ op: 'add', path: `${basePath}/${escapePatchKey(key)}`, value });
-    } else if (current[key] !== value) {
-      operations.push({ op: 'replace', path: `${basePath}/${escapePatchKey(key)}`, value });
-    }
-  }
-  return operations;
+  return Object.entries(changes).flatMap(([key, value]): PatchOperation[] => {
+    const path = `${basePath}/${escapePatchKey(key)}`;
+    if (value === null) return key in current ? [{ op: 'remove', path }] : [];
+    if (current[key] === value) return [];
+    return [{ op: key in current ? 'replace' : 'add', path, value: String(value) }];
+  });
 }
 
-function booleanMapAsStrings(map: Record<string, boolean>): Record<string, string> {
-  return Object.fromEntries(Object.entries(map).map(([key, value]) => [key, String(value)]));
+/** The stored map with the changes, for a call that replaces the whole map. */
+export function withMapChanges<Value>(
+  current: Record<string, Value> = {},
+  changes: MapChanges<Value> = {},
+): Record<string, Value> {
+  return Object.fromEntries(
+    Object.entries({ ...current, ...changes }).filter(
+      (entry): entry is [string, Value] => entry[1] !== null,
+    ),
+  );
 }
 
-function replaceWhenChanged(path: string, current: string, wanted: string): PatchOperation[] {
-  return current === wanted ? [] : [{ op: 'replace', path, value: wanted }];
+/** Nothing for a setting that the input leaves out. */
+export function replaceWhenChanged(
+  path: string,
+  current: string,
+  wanted: string | undefined,
+): PatchOperation[] {
+  return wanted === undefined || current === wanted ? [] : [{ op: 'replace', path, value: wanted }];
 }
 
 function scopePatches(current: string[], wanted: string[]): PatchOperation[] {
@@ -76,46 +90,48 @@ function scopePatches(current: string[], wanted: string[]): PatchOperation[] {
   ];
 }
 
-/**
- * The UpdateMethod operations that save the console's Edit method request form. Only Cognito
- * authorization keeps OAuth scopes, and only an authorizer type keeps an authorizer.
- */
-export function methodRequestPatches(
+/** Only Cognito keeps OAuth scopes, and only an authorizer type keeps an authorizer. */
+function authorizationPatches(
   current: CurrentMethodRequest,
-  wanted: MethodRequestInput,
+  { authorizationType, authorizerId, authorizationScopes }: MethodAuthorization,
 ): PatchOperation[] {
-  const usesAuthorizer = AUTHORIZER_TYPES.has(wanted.authorizationType);
-  const wantedScopes =
-    wanted.authorizationType === COGNITO_AUTHORIZATION ? wanted.authorizationScopes : [];
+  const usesAuthorizer = AUTHORIZER_TYPES.has(authorizationType);
+  const usesScopes = authorizationType === COGNITO_AUTHORIZATION;
   return [
     ...replaceWhenChanged(
       '/authorizationType',
       current.authorizationType ?? 'NONE',
-      wanted.authorizationType,
+      authorizationType,
     ),
     ...replaceWhenChanged(
       '/authorizerId',
       current.authorizerId ?? '',
-      usesAuthorizer ? (wanted.authorizerId ?? '') : '',
+      usesAuthorizer ? (authorizerId ?? '') : '',
     ),
-    ...scopePatches(current.authorizationScopes ?? [], wantedScopes),
+    ...scopePatches(current.authorizationScopes ?? [], usesScopes ? authorizationScopes : []),
+  ];
+}
+
+/** The UpdateMethod operations that save the console's Edit method request form. */
+export function methodRequestPatches(
+  current: CurrentMethodRequest,
+  wanted: MethodRequestInput,
+): PatchOperation[] {
+  return [
+    ...(wanted.authorization ? authorizationPatches(current, wanted.authorization) : []),
     ...replaceWhenChanged(
       '/apiKeyRequired',
       String(current.apiKeyRequired ?? false),
-      String(wanted.apiKeyRequired),
+      wanted.apiKeyRequired?.toString(),
     ),
     ...replaceWhenChanged(
       '/requestValidatorId',
       current.requestValidatorId ?? '',
-      wanted.requestValidatorId ?? '',
+      wanted.requestValidatorId === null ? '' : wanted.requestValidatorId,
     ),
     ...replaceWhenChanged('/operationName', current.operationName ?? '', wanted.operationName),
-    ...diffMapPatches(
-      '/requestParameters',
-      booleanMapAsStrings(current.requestParameters ?? {}),
-      booleanMapAsStrings(wanted.requestParameters),
-    ),
-    ...diffMapPatches('/requestModels', current.requestModels ?? {}, wanted.requestModels),
+    ...mapPatches('/requestParameters', current.requestParameters, wanted.requestParameters),
+    ...mapPatches('/requestModels', current.requestModels, wanted.requestModels),
   ];
 }
 
@@ -133,20 +149,66 @@ export interface MethodResponseInput {
   models: Record<string, string>;
 }
 
+/** Only the headers and models that change. */
+export interface UpdateMethodResponseInput {
+  headers?: MapChanges<boolean>;
+  models?: MapChanges<string>;
+}
+
 /** The UpdateMethodResponse operations that save the Edit method response form. */
 export function methodResponsePatches(
   current: {
     responseParameters?: Record<string, boolean>;
     responseModels?: Record<string, string>;
   },
-  wanted: MethodResponseInput,
+  wanted: UpdateMethodResponseInput,
 ): PatchOperation[] {
   return [
-    ...diffMapPatches(
+    ...mapPatches(
       '/responseParameters',
-      booleanMapAsStrings(current.responseParameters ?? {}),
-      booleanMapAsStrings(toResponseHeaderParameters(wanted.headers)),
+      current.responseParameters,
+      toResponseHeaderParameters(wanted.headers ?? {}),
     ),
-    ...diffMapPatches('/responseModels', current.responseModels ?? {}, wanted.models),
+    ...mapPatches('/responseModels', current.responseModels, wanted.models),
+  ];
+}
+
+export type ContentHandling = 'CONVERT_TO_TEXT' | 'CONVERT_TO_BINARY';
+
+/** Passthrough (null) is stored as no content handling. */
+export function contentHandlingPatches(
+  current: string | undefined,
+  wanted: ContentHandling | null | undefined,
+): PatchOperation[] {
+  if (wanted !== null) return replaceWhenChanged('/contentHandling', current ?? '', wanted);
+  return current ? [{ op: 'remove', path: '/contentHandling' }] : [];
+}
+
+/** Only the settings that change. */
+export interface UpdateIntegrationResponseInput {
+  selectionPattern?: string;
+  contentHandling?: ContentHandling | null;
+  headerMappings?: MapChanges<string>;
+  templates?: MapChanges<string>;
+}
+
+/** The UpdateIntegrationResponse operations that save the Edit integration response form. */
+export function integrationResponsePatches(
+  current: IntegrationResponse,
+  wanted: UpdateIntegrationResponseInput,
+): PatchOperation[] {
+  return [
+    ...replaceWhenChanged(
+      '/selectionPattern',
+      current.selectionPattern ?? '',
+      wanted.selectionPattern,
+    ),
+    ...contentHandlingPatches(current.contentHandling, wanted.contentHandling),
+    ...mapPatches(
+      '/responseParameters',
+      current.responseParameters,
+      toResponseHeaderParameters(wanted.headerMappings ?? {}),
+    ),
+    ...mapPatches('/responseTemplates', current.responseTemplates, wanted.templates),
   ];
 }

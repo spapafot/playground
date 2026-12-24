@@ -20,6 +20,7 @@ import {
   formatAuthorizerType,
   hasMethodRequestErrors,
   isCognitoAuthorization,
+  methodRequestChanges,
   type MethodRequestValues,
   methodRequestValuesFrom,
   REQUEST_VALIDATOR_OPTIONS,
@@ -66,7 +67,8 @@ function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
   const flash = useFormFlash('apigateway-rest-method-edit-method-request-form');
   const authorizers = useRestAuthorizers(methodKey.apiId);
   const save = useUpdateMethodRequest(methodKey);
-  const [values, setValues] = useState<MethodRequestValues>(() => methodRequestValuesFrom(method));
+  const [opened] = useState<MethodRequestValues>(() => methodRequestValuesFrom(method));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const authorizerList = authorizers.data ?? [];
   const errors = validateMethodRequest(values, authorizerList);
@@ -82,7 +84,15 @@ function EditMethodRequestForm({ methodKey, method, path }: LoadedMethod) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasMethodRequestErrors(errors)) return;
-    save.mutate(buildMethodRequestInput(values, authorizerList), {
+    const changes = methodRequestChanges(
+      buildMethodRequestInput(opened, authorizerList),
+      buildMethodRequestInput(values, authorizerList),
+    );
+    if (!changes) {
+      navigate(returnHref);
+      return;
+    }
+    save.mutate(changes, {
       onSuccess: () => {
         flash.reportSuccess(
           `Successfully updated the method request of ${methodKey.httpMethod} ${path}.`,

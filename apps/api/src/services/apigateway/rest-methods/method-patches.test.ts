@@ -1,21 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  diffMapPatches,
   escapePatchKey,
+  mapPatches,
+  type MethodAuthorization,
   type MethodRequestInput,
   methodRequestPatches,
   methodResponsePatches,
 } from './method-patches.js';
 
-const OPEN_METHOD: MethodRequestInput = {
+const NO_AUTHORIZATION: MethodAuthorization = {
   authorizationType: 'NONE',
   authorizerId: null,
   authorizationScopes: [],
-  apiKeyRequired: false,
-  requestValidatorId: null,
-  operationName: '',
-  requestParameters: {},
-  requestModels: {},
 };
 
 describe('escapePatchKey', () => {
@@ -25,14 +21,17 @@ describe('escapePatchKey', () => {
   });
 });
 
-describe('diffMapPatches', () => {
-  it('should remove missing keys, add new ones and replace changed values', () => {
+describe('mapPatches', () => {
+  it('should add, replace and remove only the named keys', () => {
     // Arrange
-    const current = { 'text/plain': 'Error', 'application/json': 'Empty' };
-    const wanted = { 'application/json': 'Pet', 'application/xml': 'Empty' };
+    const current = { 'text/plain': 'Error', 'application/json': 'Empty', 'text/csv': 'Table' };
 
     // Act
-    const operations = diffMapPatches('/requestModels', current, wanted);
+    const operations = mapPatches('/requestModels', current, {
+      'text/plain': null,
+      'application/json': 'Pet',
+      'application/xml': 'Empty',
+    });
 
     // Assert
     expect(operations).toEqual([
@@ -42,23 +41,26 @@ describe('diffMapPatches', () => {
     ]);
   });
 
-  it('should answer no operations for equal maps', () => {
-    expect(diffMapPatches('/x', { a: '1' }, { a: '1' })).toEqual([]);
+  it('should answer no operations for changes that are stored already', () => {
+    expect(mapPatches('/x', { a: '1' }, { a: '1', gone: null })).toEqual([]);
   });
 });
 
 describe('methodRequestPatches', () => {
   it('should answer no operations when nothing changed', () => {
-    expect(methodRequestPatches({ authorizationType: 'NONE' }, OPEN_METHOD)).toEqual([]);
+    expect(
+      methodRequestPatches({ authorizationType: 'NONE' }, { authorization: NO_AUTHORIZATION }),
+    ).toEqual([]);
   });
 
   it('should set a Cognito authorizer with its scopes, the API key and a validator', () => {
     // Arrange
     const wanted: MethodRequestInput = {
-      ...OPEN_METHOD,
-      authorizationType: 'COGNITO_USER_POOLS',
-      authorizerId: 'auth1',
-      authorizationScopes: ['email'],
+      authorization: {
+        authorizationType: 'COGNITO_USER_POOLS',
+        authorizerId: 'auth1',
+        authorizationScopes: ['email'],
+      },
       apiKeyRequired: true,
       requestValidatorId: 'val1',
       operationName: 'ListPets',
@@ -87,7 +89,10 @@ describe('methodRequestPatches', () => {
       requestValidatorId: 'val1',
     };
     // The form may still hold the old authorizer; NONE must not keep it
-    const wanted = { ...OPEN_METHOD, authorizerId: 'auth1', authorizationScopes: ['email'] };
+    const wanted = {
+      authorization: { ...NO_AUTHORIZATION, authorizerId: 'auth1', authorizationScopes: ['email'] },
+      requestValidatorId: null,
+    };
 
     // Act
     const operations = methodRequestPatches(current, wanted);
@@ -102,6 +107,22 @@ describe('methodRequestPatches', () => {
     ]);
   });
 
+  it('should leave settings alone that the input does not name', () => {
+    // Arrange
+    const current = {
+      authorizationType: 'AWS_IAM',
+      apiKeyRequired: true,
+      requestValidatorId: 'val1',
+      operationName: 'ListPets',
+    };
+
+    // Act
+    const operations = methodRequestPatches(current, { operationName: 'Pets' });
+
+    // Assert
+    expect(operations).toEqual([{ op: 'replace', path: '/operationName', value: 'Pets' }]);
+  });
+
   it('should add, flip and remove request parameters', () => {
     // Arrange
     const current = {
@@ -111,8 +132,8 @@ describe('methodRequestPatches', () => {
       },
     };
     const wanted = {
-      ...OPEN_METHOD,
       requestParameters: {
+        'method.request.header.X-Old': null,
         'method.request.querystring.q': true,
         'method.request.path.id': true,
       },
@@ -140,8 +161,8 @@ describe('methodResponsePatches', () => {
 
     // Act
     const operations = methodResponsePatches(current, {
-      headers: { 'Access-Control-Allow-Origin': true },
-      models: {},
+      headers: { 'X-Old': null, 'Access-Control-Allow-Origin': true },
+      models: { 'application/json': null },
     });
 
     // Assert

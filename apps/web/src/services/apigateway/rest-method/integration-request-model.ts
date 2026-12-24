@@ -1,4 +1,6 @@
-import type { RestMethodDetail } from '../apigateway-types';
+import { changedFields } from '../../../utils/changed-fields';
+import type { RestIntegrationSummary, RestMethodDetail } from '../apigateway-types';
+import { definedChanges, mapChanges } from '../map-changes';
 import {
   buildIntegrationInput,
   type IntegrationFormErrors,
@@ -9,8 +11,10 @@ import {
 } from './integration-form-model';
 import type {
   ContentHandling,
+  IntegrationBackend,
   IntegrationRequestInput,
   PassthroughBehavior,
+  UpdateIntegrationRequestInput,
 } from './rest-method-types';
 
 const INTEGRATION_REQUEST_PREFIX = 'integration.request.';
@@ -167,6 +171,10 @@ export function hasIntegrationRequestErrors(errors: IntegrationRequestErrors): b
   );
 }
 
+function templatesOf({ templates }: IntegrationRequestValues): Record<string, string> {
+  return Object.fromEntries(templates.map((row) => [row.contentType.trim(), row.template]));
+}
+
 export function buildIntegrationRequestInput(
   values: IntegrationRequestValues,
 ): IntegrationRequestInput {
@@ -177,15 +185,51 @@ export function buildIntegrationRequestInput(
         row.mappedFrom.trim();
     }
   }
-  const proxy = isProxyChoice(values);
   return {
     integration: buildIntegrationInput(values),
     timeoutInMillis: Number(values.timeoutMs),
     passthroughBehavior: values.passthroughBehavior,
     contentHandling: values.contentHandling === 'PASSTHROUGH' ? null : values.contentHandling,
     requestParameters,
-    requestTemplates: proxy
-      ? {}
-      : Object.fromEntries(values.templates.map((row) => [row.contentType.trim(), row.template])),
+    requestTemplates: isProxyChoice(values) ? {} : templatesOf(values),
   };
+}
+
+export function integrationBackendOf({
+  kind,
+  proxy,
+  httpMethod,
+  uri,
+  connectionId,
+  credentials,
+}: RestIntegrationSummary): IntegrationBackend {
+  return { kind, proxy, httpMethod, uri, connectionId, credentials };
+}
+
+/**
+ * What the user changed since the form was opened, or null when that is nothing. A method without
+ * an integration takes everything, as the form then opens with values that are not stored.
+ */
+export function integrationRequestChanges(
+  method: RestMethodDetail,
+  values: IntegrationRequestValues,
+): UpdateIntegrationRequestInput | null {
+  const edited = buildIntegrationRequestInput(values);
+  if (!method.integration) return edited;
+  const openedValues = integrationRequestValuesFrom(method);
+  const opened = buildIntegrationRequestInput(openedValues);
+  const settingsOf = (input: IntegrationRequestInput) => ({
+    integration: input.integration,
+    timeoutInMillis: input.timeoutInMillis,
+    passthroughBehavior: input.passthroughBehavior,
+    contentHandling: input.contentHandling,
+  });
+  return definedChanges<UpdateIntegrationRequestInput>({
+    ...changedFields(settingsOf(opened), settingsOf(edited)),
+    requestParameters: mapChanges(opened.requestParameters, edited.requestParameters),
+    // The form hides the templates of a proxy integration, so they stay as they are
+    requestTemplates: isProxyChoice(values)
+      ? undefined
+      : mapChanges(templatesOf(openedValues), templatesOf(values)),
+  });
 }

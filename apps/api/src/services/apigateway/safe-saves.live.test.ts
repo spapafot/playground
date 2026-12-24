@@ -1,6 +1,13 @@
 import {
   CreateDomainNameCommand as CreateRestDomainNameCommand,
+  CreateRestApiCommand,
+  DeleteRestApiCommand,
   GetDomainNameCommand as GetRestDomainNameCommand,
+  GetMethodCommand,
+  PutIntegrationCommand,
+  PutIntegrationResponseCommand,
+  PutMethodCommand,
+  PutMethodResponseCommand,
 } from '@aws-sdk/client-api-gateway';
 import {
   CreateApiCommand,
@@ -27,6 +34,7 @@ import {
   restSdkClient,
   sendJson,
 } from './apigateway-live-helpers.js';
+import type { RestMethodDetail } from './rest-apis/rest-api-mappers.js';
 
 const API = '/api/apigateway';
 const NEWER_POLICY = 'SecurityPolicy_TLS13_1_3_2025_09';
@@ -233,5 +241,105 @@ describeLive('saves that keep what the user did not change, against the emulator
     expect(remaining.Items?.map((item) => item.IntegrationId)).toEqual([shared.IntegrationId]);
     const route = await client.send(new GetRouteCommand({ ApiId, RouteId: second.RouteId }));
     expect(route.Target).toBe(Target);
+  });
+
+  it('should keep the settings of a REST method that the forms do not show', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const { id: restApiId = '', rootResourceId: resourceId = '' } = await client.send(
+      new CreateRestApiCommand({ name: uniqueName(LIVE_NAME_PREFIX) }),
+    );
+    cleanups.push(() => client.send(new DeleteRestApiCommand({ restApiId })));
+    const key = { restApiId, resourceId, httpMethod: 'POST' };
+    const header = 'method.request.header.x-page';
+    await client.send(
+      new PutMethodCommand({
+        ...key,
+        authorizationType: 'AWS_IAM',
+        operationName: 'CreatePet',
+        requestParameters: { [header]: true },
+      }),
+    );
+    await client.send(
+      new PutIntegrationCommand({
+        ...key,
+        type: 'HTTP',
+        integrationHttpMethod: 'POST',
+        uri: 'https://example.com/pets',
+        credentials: 'arn:aws:iam::000000000000:role/backend',
+        cacheNamespace: 'pets',
+        cacheKeyParameters: [header],
+        tlsConfig: { insecureSkipVerification: true },
+        timeoutInMillis: 5000,
+        requestTemplates: { 'application/json': '{}', 'text/xml': '<pet/>' },
+      }),
+    );
+    await client.send(new PutMethodResponseCommand({ ...key, statusCode: '200' }));
+    await client.send(
+      new PutIntegrationResponseCommand({
+        ...key,
+        statusCode: '200',
+        responseTemplates: { 'application/json': '{}', 'text/xml': '<ok/>' },
+      }),
+    );
+    const read = () => client.send(new GetMethodCommand(key));
+    const before = await read();
+    const path = `${API}/rest-apis/${restApiId}/resources/${resourceId}/methods/POST`;
+    const { method } = await readJson<{ method: RestMethodDetail }>(await app.request(path), 200);
+    const saveUrl = (url: string, proxy: boolean) =>
+      sendJson(`${path}/integration-request`, 'PUT', {
+        integration: { type: 'http', method: 'POST', url, proxy },
+        loaded: method.integration,
+      });
+
+    // Act
+    await expectStatus(
+      await sendJson(`${path}/method-request`, 'PUT', { apiKeyRequired: true }),
+      200,
+    );
+    await expectStatus(
+      await sendJson(`${path}/integration-responses/200`, 'PUT', {
+        templates: { 'application/json': '{"new": true}' },
+      }),
+      200,
+    );
+    await expectStatus(await saveUrl('https://example.com/new', false), 200);
+    const changedInPlace = await read();
+    await expectStatus(await saveUrl('https://example.com/newer', false), 409);
+    await expectStatus(
+      await sendJson(`${path}/integration-request`, 'PUT', {
+        integration: {
+          type: 'http',
+          method: 'POST',
+          url: 'https://example.com/new',
+          proxy: true,
+        },
+      }),
+      200,
+    );
+    const turnedIntoProxy = await read();
+
+    // Assert
+    const { integrationResponses, ...integration } = before.methodIntegration ?? {};
+    expect(changedInPlace).toEqual({
+      ...before,
+      apiKeyRequired: true,
+      methodIntegration: {
+        ...integration,
+        uri: 'https://example.com/new',
+        integrationResponses: {
+          '200': {
+            ...integrationResponses?.['200'],
+            responseTemplates: { 'application/json': '{"new": true}', 'text/xml': '<ok/>' },
+          },
+        },
+      },
+      $metadata: changedInPlace.$metadata,
+    });
+    expect(turnedIntoProxy.methodIntegration).toEqual({
+      ...integration,
+      type: 'HTTP_PROXY',
+      uri: 'https://example.com/new',
+    });
   });
 });

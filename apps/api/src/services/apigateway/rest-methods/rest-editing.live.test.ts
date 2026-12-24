@@ -26,15 +26,9 @@ const AUTHORIZER_SOURCE = `export const handler = async (event) => {
   };
 };
 `;
-const OPEN_METHOD_REQUEST = {
-  authorizationType: 'NONE',
-  authorizerId: null,
-  authorizationScopes: [],
-  apiKeyRequired: false,
+const REQUIRED_NAME = {
   requestValidator: 'PARAMETERS',
-  operationName: '',
   requestParameters: { 'method.request.querystring.name': true },
-  requestModels: {},
 };
 
 describeLive('REST API method editing against the emulator', () => {
@@ -84,14 +78,11 @@ describeLive('REST API method editing against the emulator', () => {
       201,
     );
     await expectStatus(
-      await sendJson(`${methodPath('GET')}/method-request`, 'PUT', OPEN_METHOD_REQUEST),
+      await sendJson(`${methodPath('GET')}/method-request`, 'PUT', REQUIRED_NAME),
       200,
     );
     await expectStatus(
       await sendJson(`${methodPath('GET')}/integration-responses/200`, 'PUT', {
-        selectionPattern: '',
-        contentHandling: null,
-        headerMappings: {},
         templates: { 'application/json': `{"greeting": "hello $input.params('name')"}` },
       }),
       200,
@@ -119,12 +110,8 @@ describeLive('REST API method editing against the emulator', () => {
     // Act
     const { method } = await readJson<{ method: RestMethodDetail }>(
       await sendJson(`${methodPath('GET')}/integration-request`, 'PUT', {
-        integration: { type: 'mock' },
         timeoutInMillis: 10000,
         passthroughBehavior: 'WHEN_NO_TEMPLATES',
-        contentHandling: null,
-        requestParameters: {},
-        requestTemplates: { 'application/json': '{"statusCode": 200}' },
       }),
       200,
     );
@@ -216,9 +203,11 @@ describeLive('REST API method editing against the emulator', () => {
     );
     await expectStatus(
       await sendJson(`${methodPath('GET')}/method-request`, 'PUT', {
-        ...OPEN_METHOD_REQUEST,
-        authorizationType: 'CUSTOM',
-        authorizerId: authorizer.id,
+        authorization: {
+          authorizationType: 'CUSTOM',
+          authorizerId: authorizer.id,
+          authorizationScopes: [],
+        },
       }),
       200,
     );
@@ -303,9 +292,7 @@ describeLive('REST API method editing against the emulator', () => {
       );
       await expectStatus(
         await sendJson(`${methodPath('POST')}/method-request`, 'PUT', {
-          ...OPEN_METHOD_REQUEST,
           requestValidator: 'BODY',
-          requestParameters: {},
           requestModels: { 'application/json': 'Order' },
         }),
         200,

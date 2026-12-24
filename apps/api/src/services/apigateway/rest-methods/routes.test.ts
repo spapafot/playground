@@ -6,9 +6,7 @@ import { createRestMethodRoutes, REST_METHOD_BASE_PATH } from './routes.js';
 const METHOD_PATH = '/rest-apis/r1/resources/res1/methods/GET';
 const HTTP_NO_CONTENT = 204;
 const VALID_METHOD_REQUEST = {
-  authorizationType: 'NONE',
-  authorizerId: null,
-  authorizationScopes: [],
+  authorization: { authorizationType: 'NONE', authorizerId: null, authorizationScopes: [] },
   apiKeyRequired: true,
   requestValidator: 'NONE',
   operationName: '',
