@@ -7,8 +7,11 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { ApiError } from '../../../../api/client';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
+import { useNotifications } from '../../../../shell/notifications';
+import { isSameValue } from '../../../../utils/changed-fields';
+import type { OpenedSavedQuery } from './saved-queries-api';
 import { useSaveQuery } from './saved-queries-queries';
 import {
   joinSavedQueryName,
@@ -18,17 +21,12 @@ import {
 
 const HTTP_CONFLICT = 409;
 
-export interface SavedQueryRef {
-  id: string;
-  name: string;
-}
-
 interface SaveQueryModalProps {
   queryText: string;
   logGroupNames: string[];
-  /** The saved query the tab came from; "Save query" replaces it. */
-  savedQuery: SavedQueryRef | null;
-  onSaved: (savedQuery: SavedQueryRef) => void;
+  /** The saved query the tab came from; "Save query" saves the changes to it. */
+  savedQuery: OpenedSavedQuery | null;
+  onSaved: (savedQuery: OpenedSavedQuery) => void;
   onDismiss: () => void;
 }
 
@@ -51,30 +49,35 @@ export function SaveQueryModal({
   const [nameError, setNameError] = useState<string | null>(null);
   const saveQuery = useSaveQuery();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const failure =
+    saveQuery.error?.status === HTTP_CONFLICT
+      ? undefined
+      : dialogFailure(saveQuery.error, 'Failed to save query');
 
   function save(asNew: boolean): void {
     const error = validateSavedQueryName(folder, name);
     setNameError(error);
     if (error) return;
-    const fullName = joinSavedQueryName(folder, name);
+    const input = {
+      name: joinSavedQueryName(folder, name),
+      queryString: queryText,
+      logGroupNames,
+    };
+    const opened = asNew ? null : savedQuery;
+    if (opened && isSameValue({ id: opened.id, ...input }, opened)) {
+      onDismiss();
+      return;
+    }
     saveQuery.mutate(
-      {
-        id: asNew ? null : (savedQuery?.id ?? null),
-        input: { name: fullName, queryString: queryText, logGroupNames },
-      },
+      { input, opened },
       {
         onSuccess: (id) => {
-          notify({ type: 'success', content: `Query ${fullName} was saved.` });
-          onSaved({ id, name: fullName });
+          notify({ type: 'success', content: `Query ${input.name} was saved.` });
+          onSaved({ id, ...input });
           onDismiss();
         },
         onError: (saveError) => {
-          if (saveError instanceof ApiError && saveError.status === HTTP_CONFLICT) {
-            setNameError(saveError.message);
-            return;
-          }
-          reportError(saveError, 'Failed to save query');
+          if (saveError.status === HTTP_CONFLICT) setNameError(saveError.message);
         },
       },
     );
@@ -131,6 +134,7 @@ export function SaveQueryModal({
             >
               <Box variant="span">{describeLogGroups(logGroupNames)}</Box>
             </FormField>
+            {failure && <DialogError error={failure} />}
           </SpaceBetween>
         </Form>
       </form>

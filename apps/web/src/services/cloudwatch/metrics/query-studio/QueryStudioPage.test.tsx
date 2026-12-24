@@ -18,6 +18,8 @@ const metrics = [
   { namespace: NAMESPACE, metricName: 'Latency', dimensions: [{ name: 'Api', value: 'users' }] },
 ];
 
+const STORED_SQL = `SELECT MAX(Latency) FROM "${NAMESPACE}"`;
+
 const savedSql = {
   id: 'q-1',
   path: 'team/latency',
@@ -31,7 +33,7 @@ function definition(path = savedSql.path) {
     ...savedSql,
     path,
     arn: 'arn:aws:cloudwatch:us-east-1:000000000000:metric-data-query-definition/q-1',
-    expression: `SELECT MAX(Latency) FROM "${NAMESPACE}"`,
+    expression: STORED_SQL,
     createdAt: '2026-12-18T08:00:00.000Z',
   };
 }
@@ -173,6 +175,61 @@ describe('QueryStudioPage', () => {
     expect(body.queries[0]?.expression).toBe(`SELECT MAX(Latency) FROM "${NAMESPACE}"`);
   });
 
+  it('should save the edited expression with the one it was opened with', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const editedSql = `SELECT MIN(Latency) FROM "${NAMESPACE}"`;
+    const fetchMock = mockApi({
+      ...baseRoutes([savedSql]),
+      [`${QUERIES_URL}/q-1`]: { body: { query: definition() } },
+      [`PUT ${QUERIES_URL}/q-1`]: { body: { query: definition() } },
+    });
+    renderApp(PAGE_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Open team/latency' }));
+    const editor = await screen.findByDisplayValue(STORED_SQL);
+
+    // Act: the first save has nothing to send
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.change(editor, { target: { value: editedSql } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Query team/latency was saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${QUERIES_URL}/q-1`)).toEqual([
+      {
+        path: 'team/latency',
+        expression: editedSql,
+        type: 'SQL',
+        loaded: { path: 'team/latency', expression: STORED_SQL, type: 'SQL' },
+      },
+    ]);
+  });
+
+  it('should show why a rename failed in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...baseRoutes([savedSql]),
+      [`${QUERIES_URL}/q-1`]: {
+        status: 404,
+        body: errorBody('NOT_FOUND', 'The saved query q-1 does not exist.'),
+      },
+    });
+    renderApp(PAGE_PATH);
+    await user.click(await screen.findByRole('radio', { name: 'Select team/latency' }));
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Query name' }), '-p99');
+    await user.click(dialog.getByRole('button', { name: 'Rename' }));
+
+    // Assert
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'The saved query q-1 does not exist.',
+    );
+  });
+
   it('should rename and delete a saved query', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -206,7 +263,12 @@ describe('QueryStudioPage', () => {
 
     // Assert
     expect(getRequestBodies(fetchMock, 'PUT', `${QUERIES_URL}/q-1`)).toEqual([
-      { path: 'team/p99', expression: `SELECT MAX(Latency) FROM "${NAMESPACE}"`, type: 'SQL' },
+      {
+        path: 'team/p99',
+        expression: STORED_SQL,
+        type: 'SQL',
+        loaded: { path: 'team/latency', expression: STORED_SQL, type: 'SQL' },
+      },
     ]);
     expect(await screen.findByText('Saved query team/latency was deleted.')).toBeVisible();
     expect(await screen.findByText('No saved queries')).toBeVisible();

@@ -8,6 +8,7 @@ import {
   type QueryType,
   paginateListMetricDataQueryDefinitions,
 } from '@aws-sdk/client-cloudwatch';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { notFoundError } from '../cloudwatch-errors.js';
 
 /** Query Studio's languages, as metric data query definitions store them. */
@@ -39,6 +40,13 @@ export interface MetricQueryInput {
   path: string;
   expression: string;
   type: MetricQueryType;
+}
+
+/** A definition's settings as they are stored: the type can be one that Query Studio lacks. */
+export interface StoredMetricQuery {
+  path: string;
+  expression: string;
+  type: string;
 }
 
 function toIsoTime(date: Date | undefined): string | null {
@@ -112,15 +120,24 @@ export function createMetricQueriesService(getClient: () => CloudWatchClient) {
     return getQuery(output.Id ?? '');
   }
 
-  /** PutMetricDataQueryDefinition with an Id would create a new definition for a missing one. */
-  async function updateQuery(id: string, input: MetricQueryInput): Promise<MetricQueryDefinition> {
-    await getQuery(id);
+  /**
+   * Saves what changed since `loaded`: a rename keeps the expression that somebody else saved
+   * meanwhile. PutMetricDataQueryDefinition with an Id would create a new definition for a
+   * missing one, so the stored one is read first.
+   */
+  async function updateQuery(
+    id: string,
+    edited: MetricQueryInput,
+    loaded?: StoredMetricQuery,
+  ): Promise<MetricQueryDefinition> {
+    const { path, expression, type } = await getQuery(id);
+    const input = mergeEdit<StoredMetricQuery>({ path, expression, type }, edited, loaded);
     await getClient().send(
       new PutMetricDataQueryDefinitionCommand({
         Id: id,
         Path: input.path,
         Expression: input.expression,
-        Type: input.type,
+        Type: input.type as QueryType,
       }),
     );
     return getQuery(id);

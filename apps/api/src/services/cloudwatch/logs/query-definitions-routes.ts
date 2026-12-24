@@ -20,6 +20,15 @@ const saveQuerySchema = z.object({
   queryString: z.string().trim().min(1, 'Enter a query').max(MAX_QUERY_LENGTH),
   logGroupNames: z.array(logGroupName).max(MAX_QUERY_LOG_GROUPS).default([]),
 });
+const updateQuerySchema = saveQuerySchema.extend({
+  loaded: z
+    .object({
+      name: z.string(),
+      queryString: z.string(),
+      logGroupNames: z.array(z.string()),
+    })
+    .optional(),
+});
 
 /** Saved queries (query definitions), mounted under /logs. */
 export function createQueryDefinitionsRoutes(service: QueryDefinitionsService) {
@@ -33,8 +42,9 @@ export function createQueryDefinitionsRoutes(service: QueryDefinitionsService) {
         201,
       ),
     )
-    .put('/query-definitions/:id', validate('json', saveQuerySchema), async (context) => {
-      await service.updateSavedQuery(context.req.param('id'), context.req.valid('json'));
+    .put('/query-definitions/:id', validate('json', updateQuerySchema), async (context) => {
+      const { loaded, ...edited } = context.req.valid('json');
+      await service.updateSavedQuery(context.req.param('id'), edited, loaded);
       return context.body(null, 204);
     })
     .delete('/query-definitions/:id', async (context) => {

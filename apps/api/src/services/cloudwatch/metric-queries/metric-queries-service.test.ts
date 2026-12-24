@@ -106,6 +106,35 @@ describe('metric queries service', () => {
     ).toEqual({ Id: QUERY_ID, Path: 'team/renamed', Expression: 'm1', Type: 'METRIC_MATH' });
   });
 
+  it('should keep an expression that was saved elsewhere when a query is renamed', async () => {
+    // Arrange
+    cloudwatchMock.on(GetMetricDataQueryDefinitionCommand).resolves({
+      ...storedDefinition,
+      Path: 'team/latency',
+      Expression: 'SELECT MAX(Latency) FROM "Orders"',
+      Type: 'SQL',
+    });
+    cloudwatchMock.on(PutMetricDataQueryDefinitionCommand).resolves({ Id: QUERY_ID });
+    const loaded = {
+      path: 'team/latency',
+      expression: 'SELECT AVG(Latency) FROM "Orders"',
+      type: 'SQL' as const,
+    };
+
+    // Act
+    await service.updateQuery(QUERY_ID, { ...loaded, path: 'team/renamed' }, loaded);
+
+    // Assert
+    expect(
+      cloudwatchMock.commandCalls(PutMetricDataQueryDefinitionCommand)[0]?.args[0].input,
+    ).toEqual({
+      Id: QUERY_ID,
+      Path: 'team/renamed',
+      Expression: 'SELECT MAX(Latency) FROM "Orders"',
+      Type: 'SQL',
+    });
+  });
+
   it('should not update or delete a query that does not exist', async () => {
     // Arrange
     cloudwatchMock.on(GetMetricDataQueryDefinitionCommand).rejects(notFound());

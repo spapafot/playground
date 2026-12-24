@@ -9,10 +9,15 @@ import {
 import type { ApiError } from '../../../../api/client';
 import { metricQueriesApi } from './metric-queries-api';
 import type {
+  LoadedMetricQuery,
   MetricQueryDefinition,
   MetricQueryInput,
   MetricQuerySummary,
+  MetricQueryType,
 } from './metric-queries-types';
+
+/** Query Studio lists and edits Metrics Insights definitions only. */
+const SQL_TYPE: MetricQueryType = 'SQL';
 
 export const metricQueriesQueryKeys = {
   queries: ['cloudwatch', 'metric-queries'] as const,
@@ -53,14 +58,44 @@ export function useCreateSavedMetricQuery(): UseMutationResult<
   });
 }
 
+export interface UpdateMetricQueryVariables {
+  id: string;
+  input: MetricQueryInput;
+  /** The query as it was opened. */
+  loaded: LoadedMetricQuery;
+}
+
 export function useUpdateSavedMetricQuery(): UseMutationResult<
   MetricQueryDefinition,
   ApiError,
-  { id: string; input: MetricQueryInput }
+  UpdateMetricQueryVariables
 > {
   const invalidate = useInvalidateQueries();
-  return useMutation<MetricQueryDefinition, ApiError, { id: string; input: MetricQueryInput }>({
-    mutationFn: ({ id, input }) => metricQueriesApi.updateQuery(id, input),
+  return useMutation<MetricQueryDefinition, ApiError, UpdateMetricQueryVariables>({
+    mutationFn: ({ id, input, loaded }) => metricQueriesApi.updateQuery(id, input, loaded),
+    onSuccess: invalidate,
+  });
+}
+
+export interface RenameMetricQueryVariables {
+  id: string;
+  oldPath: string;
+  path: string;
+}
+
+/** Changes the path only: the API keeps the expression, whoever saved it last. */
+export function useRenameSavedMetricQuery(): UseMutationResult<
+  MetricQueryDefinition,
+  ApiError,
+  RenameMetricQueryVariables
+> {
+  const invalidate = useInvalidateQueries();
+  return useMutation<MetricQueryDefinition, ApiError, RenameMetricQueryVariables>({
+    mutationFn: async ({ id, oldPath, path }) => {
+      const { expression } = await metricQueriesApi.getQuery(id);
+      const loaded = { path: oldPath, expression, type: SQL_TYPE };
+      return metricQueriesApi.updateQuery(id, { ...loaded, path }, loaded);
+    },
     onSuccess: invalidate,
   });
 }

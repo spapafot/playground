@@ -32,6 +32,14 @@ async function openSaveDialog(user: ReturnType<typeof userEvent.setup>) {
   return within(await screen.findByRole('dialog', { name: 'Save query' }));
 }
 
+async function openSavedQuery(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await screen.findByText(/Welcome to Log Analytics/);
+  await user.click(screen.getByRole('button', { name: 'Saved queries' }));
+  const list = within(await screen.findByRole('dialog', { name: 'Saved queries' }));
+  await user.click(await list.findByRole('radio', { name: 'team/errors' }));
+  await user.click(list.getByRole('button', { name: 'Open in editor' }));
+}
+
 describe('Saved queries', () => {
   it('should save the query in a folder with the log group filter', async () => {
     // Arrange
@@ -102,11 +110,7 @@ describe('Saved queries', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(pageRoutes({ [`PUT ${savedQueryUrl(SAVED_ID)}`]: { status: 204 } }));
     renderApp(PAGE_PATH);
-    await screen.findByText(/Welcome to Log Analytics/);
-    await user.click(screen.getByRole('button', { name: 'Saved queries' }));
-    const list = within(await screen.findByRole('dialog', { name: 'Saved queries' }));
-    await user.click(await list.findByRole('radio', { name: 'team/errors' }));
-    await user.click(list.getByRole('button', { name: 'Open in editor' }));
+    await openSavedQuery(user);
 
     // Act
     fireEvent.change(screen.getByLabelText('Query'), { target: { value: 'fields @message' } });
@@ -117,8 +121,56 @@ describe('Saved queries', () => {
     await screen.findByText('Query team/errors was saved.');
     expect(screen.getByRole('button', { name: 'team/errors' })).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', savedQueryUrl(SAVED_ID))).toEqual([
-      { name: 'team/errors', queryString: 'fields @message', logGroupNames: [LAMBDA_GROUP_NAME] },
+      {
+        name: 'team/errors',
+        queryString: 'fields @message',
+        logGroupNames: [LAMBDA_GROUP_NAME],
+        loaded: {
+          name: 'team/errors',
+          queryString: savedQuery.queryString,
+          logGroupNames: [LAMBDA_GROUP_NAME],
+        },
+      },
     ]);
+  });
+
+  it('should send nothing when the opened query did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(pageRoutes({ [`PUT ${savedQueryUrl(SAVED_ID)}`]: { status: 204 } }));
+    renderApp(PAGE_PATH);
+    await openSavedQuery(user);
+
+    // Act
+    const dialog = await openSaveDialog(user);
+    await user.click(dialog.getByRole('button', { name: 'Save query' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog', { name: 'Save query' })).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', savedQueryUrl(SAVED_ID))).toEqual([]);
+  });
+
+  it('should show a refused save in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      pageRoutes({
+        [`PUT ${savedQueryUrl(SAVED_ID)}`]: {
+          status: 404,
+          body: errorBody('NOT_FOUND', 'The saved query does not exist.'),
+        },
+      }),
+    );
+    renderApp(PAGE_PATH);
+    await openSavedQuery(user);
+    fireEvent.change(screen.getByLabelText('Query'), { target: { value: 'fields @message' } });
+
+    // Act
+    const dialog = await openSaveDialog(user);
+    await user.click(dialog.getByRole('button', { name: 'Save query' }));
+
+    // Assert
+    expect(await dialog.findByRole('alert')).toHaveTextContent('The saved query does not exist.');
   });
 
   it('should delete a saved query after typed confirmation', async () => {

@@ -162,6 +162,43 @@ describe('lookup tables service', () => {
     expect(table.tableBody).toBe('code\nc2\n');
   });
 
+  describe('when the table changed since the form was opened', () => {
+    const loaded = { description: 'Codes', tableBody: 'code\nc1\n' };
+
+    beforeEach(() => {
+      logsMock
+        .on(DescribeLookupTablesCommand)
+        .resolves({ lookupTables: [{ ...codesTable, description: 'Codes' }] });
+      logsMock.on(UpdateLookupTableCommand).resolves({ lookupTableArn: TABLE_ARN });
+      logsMock.on(GetLookupTableCommand).resolves({ tableBody: 'code\nadded elsewhere\n' });
+    });
+
+    it('should keep the new content when only the description was edited', async () => {
+      // Act
+      await service.updateLookupTable('codes', { ...loaded, description: 'Error codes' }, loaded);
+
+      // Assert
+      expect(logsMock.commandCalls(UpdateLookupTableCommand)[0]?.args[0].input).toEqual({
+        lookupTableArn: TABLE_ARN,
+        description: 'Error codes',
+        tableBody: 'code\nadded elsewhere\n',
+      });
+    });
+
+    it('should refuse to replace content that was edited in both places', async () => {
+      // Act
+      const save = service.updateLookupTable(
+        'codes',
+        { ...loaded, tableBody: 'code\nc2\n' },
+        loaded,
+      );
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(logsMock.commandCalls(UpdateLookupTableCommand)).toHaveLength(0);
+    });
+  });
+
   it('should delete a table by its ARN', async () => {
     // Arrange
     logsMock.on(DescribeLookupTablesCommand).resolves({ lookupTables: [codesTable] });

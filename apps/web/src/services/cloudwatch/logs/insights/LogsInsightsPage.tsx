@@ -106,12 +106,12 @@ export function LogsInsightsPage() {
   }
 
   /** Puts a saved query into the open tab, which takes its name. */
-  function openSavedQuery(savedQuery: SavedQuery): void {
+  function openSavedQuery({ id, name, queryString, logGroupNames }: SavedQuery): void {
     openInQueryTab({
-      title: savedQuery.name,
-      queryText: savedQuery.queryString,
-      logGroupNames: savedQuery.logGroupNames,
-      savedQuery: { id: savedQuery.id, name: savedQuery.name },
+      title: name,
+      queryText: queryString,
+      logGroupNames,
+      savedQuery: { id, name, queryString, logGroupNames },
     });
   }
 

@@ -1,5 +1,3 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FileUpload, { type FileUploadProps } from '@cloudscape-design/components/file-upload';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
@@ -9,18 +7,23 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
-import { ApiError } from '../../../../api/client';
+import { freshData } from '../../../../api/fresh-data';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { saveFailure } from '../../../../api/use-loaded-state';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
+import { FormModal } from '../../../../components/FormModal';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
+import { isSameValue } from '../../../../utils/changed-fields';
 import {
   MAX_LOOKUP_TABLE_BYTES,
   MAX_LOOKUP_TABLE_DESCRIPTION_LENGTH,
   validateLookupTableCsv,
   validateLookupTableName,
 } from './lookup-table-csv';
-import type { LookupTable } from './lookup-tables-api';
-import { useLookupTable, useSaveLookupTable } from './lookup-tables-queries';
+import type { LookupTable, LookupTableInput } from './lookup-tables-api';
+import { lookupTableKeys, useLookupTable, useSaveLookupTable } from './lookup-tables-queries';
 
 const HTTP_CONFLICT = 409;
 const CSV_ROWS = 12;
@@ -41,6 +44,10 @@ interface FormErrors {
   tableBody?: string;
 }
 
+function tableSettings(table: LookupTable | undefined): LookupTableInput {
+  return { description: table?.description ?? '', tableBody: table?.tableBody ?? '' };
+}
+
 interface LookupTableFormProps {
   /** The table to update; a new table when absent. */
   table?: LookupTable;
@@ -51,11 +58,11 @@ interface LookupTableFormProps {
 function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
   const isNew = table === undefined;
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const saveTable = useSaveLookupTable(isNew);
   const [name, setName] = useState(table?.name ?? '');
-  const [description, setDescription] = useState(table?.description ?? '');
-  const [tableBody, setTableBody] = useState(table?.tableBody ?? '');
+  const form = useEditForm(lookupTableKeys.detail(name), table, tableSettings);
+  const { description, tableBody } = form.values;
+  const isNameTaken = isNew && saveTable.error?.status === HTTP_CONFLICT;
   const [files, setFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -67,7 +74,7 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
       setErrors((current) => ({ ...current, tableBody: 'The CSV file can be up to 10 MB.' }));
       return;
     }
-    setTableBody(await file.text());
+    form.change({ tableBody: await file.text() });
     setErrors((current) => ({ ...current, tableBody: undefined }));
   }
 
@@ -87,8 +94,12 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length > 0) return;
+    if (!isNew && isSameValue(form.values, form.opened)) {
+      onDismiss();
+      return;
+    }
     saveTable.mutate(
-      { name, input: { description, tableBody } },
+      { name, input: form.values, loaded: isNew ? undefined : form.opened },
       {
         onSuccess: () => {
           notify({
@@ -98,35 +109,26 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
           onSaved(name);
         },
         onError: (error) => {
-          if (error instanceof ApiError && error.status === HTTP_CONFLICT) {
-            setErrors({ name: error.message });
-            return;
-          }
-          reportError(error, `Failed to ${isNew ? 'create' : 'update'} lookup table`);
+          if (isNew && error.status === HTTP_CONFLICT) setErrors({ name: error.message });
+          else form.reloadAfter(error);
         },
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={isNew ? 'Create lookup table' : `Edit ${table.name}`}
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saveTable.isPending} onClick={save}>
-              {isNew ? 'Create lookup table' : 'Save changes'}
-            </Button>
-          </SpaceBetween>
-        </Box>
+      saveLabel={isNew ? 'Create lookup table' : 'Save changes'}
+      saving={saveTable.isPending}
+      error={
+        isNameTaken
+          ? undefined
+          : saveFailure(saveTable.error, `Failed to ${isNew ? 'create' : 'update'} lookup table`)
       }
+      onSave={save}
+      onDismiss={onDismiss}
     >
       <form
         onSubmit={(event) => {
@@ -154,7 +156,10 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
               constraintText="Up to 1,024 characters."
               errorText={errors.description}
             >
-              <Input value={description} onChange={({ detail }) => setDescription(detail.value)} />
+              <Input
+                value={description}
+                onChange={({ detail }) => form.change({ description: detail.value })}
+              />
             </FormField>
             <FormField
               label="CSV file"
@@ -180,17 +185,18 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
                 rows={CSV_ROWS}
                 spellcheck={false}
                 placeholder={'code,label\nE100,Timeout'}
-                onChange={({ detail }) => setTableBody(detail.value)}
+                onChange={({ detail }) => form.change({ tableBody: detail.value })}
               />
             </FormField>
+            {form.hasChanged && <ChangedFieldsAlert setting="The lookup table" />}
           </SpaceBetween>
         </Form>
       </form>
-    </Modal>
+    </FormModal>
   );
 }
 
-/** Loads the table to edit first, so the form starts from its current content. */
+/** Reads the table to edit first, so the form starts from its current content. */
 function EditLookupTable({
   name,
   onSaved,
@@ -198,7 +204,9 @@ function EditLookupTable({
 }: Omit<LookupTableFormModalProps, 'name'> & {
   name: string;
 }) {
-  const { data: table, error, refetch } = useLookupTable(name);
+  const query = useLookupTable(name);
+  const { error, refetch } = query;
+  const table = freshData(query);
   if (table) return <LookupTableForm table={table} onSaved={onSaved} onDismiss={onDismiss} />;
   return (
     <Modal visible header={`Edit ${name}`} closeAriaLabel="Close dialog" onDismiss={onDismiss}>
