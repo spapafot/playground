@@ -28,13 +28,14 @@ interface ActionDialogProps<Input> {
   children: ReactNode | ((showErrors: boolean) => ReactNode);
 }
 
-interface FailureAlertProps {
+interface Failure {
+  /** The header of the refused try: the user can change the dialog's fields after it. */
   header: string;
   error: ApiError;
 }
 
 /** What went wrong, focused so that it is seen and read out. */
-function FailureAlert({ header, error }: FailureAlertProps) {
+function FailureAlert({ header, error }: Failure) {
   const alertRef = useRef<AlertProps.Ref>(null);
   useEffect(() => alertRef.current?.focus(), [error]);
   const unsupported = isUnsupported(error);
@@ -68,7 +69,7 @@ export function ActionDialog<Input>({
 }: ActionDialogProps<Input>) {
   const flash = useFormFlash(`vpc-dialog-${title}`);
   const [hasConfirmed, setHasConfirmed] = useState(false);
-  const [failure, setFailure] = useState<ApiError | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   function confirm(): void {
     setHasConfirmed(true);
@@ -85,7 +86,7 @@ export function ActionDialog<Input>({
         onDone?.();
         onDismiss();
       },
-      onError: setFailure,
+      onError: (error) => setFailure({ header: failureHeader, error }),
     });
   }
 
@@ -109,7 +110,7 @@ export function ActionDialog<Input>({
       }
     >
       {typeof children === 'function' ? children(hasConfirmed) : children}
-      {failure && <FailureAlert header={failureHeader} error={failure} />}
+      {failure && <FailureAlert {...failure} />}
     </Modal>
   );
 }

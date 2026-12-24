@@ -533,6 +533,41 @@ describe('Propagations of a route server', () => {
     );
   });
 
+  it('should name the refused route table after another one is chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...serverMocks({ propagations: [] }),
+      [`/api/vpc/route-tables?vpcId=${VPC_ID}`]: {
+        body: {
+          routeTables: [
+            routeTable({ routeTableId: 'rtb-0aaa' }),
+            routeTable({ routeTableId: 'rtb-0bbb' }),
+          ],
+        },
+      },
+      [`PUT ${SERVER_API}/propagations/rtb-0aaa`]: {
+        status: 409,
+        body: errorBody('IncorrectState', 'It already propagates routes to rtb-0aaa.'),
+      },
+    });
+    renderApp(TAB_PATH);
+    const [enableButton] = await screen.findAllByRole('button', { name: 'Enable propagation' });
+    if (enableButton) await user.click(enableButton);
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: /^Route table/ }));
+    await user.click(await dialog.findByRole('option', { name: /rtb-0aaa/ }));
+    await user.click(dialog.getByRole('button', { name: 'Enable propagation' }));
+    await dialog.findByText('Failed to enable the propagation to rtb-0aaa');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: /^Route table/ }));
+    await user.click(await dialog.findByRole('option', { name: /rtb-0bbb/ }));
+
+    // Assert
+    expect(dialog.getByText('Failed to enable the propagation to rtb-0aaa')).toBeInTheDocument();
+  });
+
   it('should disable a propagation and keep the message', async () => {
     // Arrange
     const user = userEvent.setup();
