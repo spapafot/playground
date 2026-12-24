@@ -165,6 +165,26 @@ describe('Create Spot Fleet request', () => {
     expect(getRequestBodies(fetchMock, 'POST', FLEETS_API)).toEqual([]);
   });
 
+  it('should name a launch template of the link that does not exist', async () => {
+    // Arrange
+    mockForms({
+      [launchApiUrls.template(TEMPLATE_ID)]: {
+        status: 404,
+        body: errorBody('InvalidLaunchTemplateId.NotFound', 'Gone.'),
+      },
+    });
+
+    // Act
+    renderApp(spotRequestPaths.createFleet({ launchTemplateId: TEMPLATE_ID, version: '1' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `The launch template ${TEMPLATE_ID} does not exist in this Region. Select another one.`,
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('should keep the form and show why the fleet was refused', async () => {
     const user = userEvent.setup();
     mockForms({

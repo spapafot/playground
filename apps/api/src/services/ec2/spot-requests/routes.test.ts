@@ -517,6 +517,30 @@ describe('Spot Fleet creation', () => {
     });
   });
 
+  it('should say why an existing default role does not work for a fleet', async () => {
+    // Arrange
+    iamMock.on(GetRoleCommand).resolves({ Role: role(DEFAULT_ROLE, 'ec2.amazonaws.com') });
+
+    // Act
+    const response = await callRoutes(routes, '/fleets', 'POST', {
+      ...FLEET_INPUT,
+      iamFleetRole: undefined,
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          message: expect.stringMatching(
+            new RegExp(`^Spot Fleet cannot assume the existing role ${DEFAULT_ROLE}\\.`),
+          ) as string,
+        },
+      },
+    });
+    expect(ec2Mock.commandCalls(RequestSpotFleetCommand)).toHaveLength(0);
+  });
+
   it('should use an existing default role again', async () => {
     // Arrange
     iamMock.on(GetRoleCommand).resolves({ Role: role(DEFAULT_ROLE, 'spotfleet.amazonaws.com') });

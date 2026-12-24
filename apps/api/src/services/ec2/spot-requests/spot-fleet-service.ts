@@ -12,14 +12,20 @@ import {
   DetachRolePolicyCommand,
   GetRoleCommand,
   type IAMClient,
+  type Role,
 } from '@aws-sdk/client-iam';
-import { createServiceRole, listServiceRoles } from '../../shared/service-role.js';
+import {
+  createServiceRole,
+  listServiceRoles,
+  readServicePrincipals,
+} from '../../shared/service-role.js';
 import type { OnFailure } from '../../shared/with-rollback.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
 import { withReportedRollback } from '../reported-rollback.js';
-import { toTagSpecifications } from '../security-groups/network-security-helpers.js';
+import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 const SPOT_FLEET_PRINCIPAL = 'spotfleet.amazonaws.com';
+const HTTP_BAD_REQUEST = 400;
 /** The role the AWS console makes for a first fleet, with the AWS managed policy for it. */
 export const DEFAULT_FLEET_ROLE = 'aws-ec2-spot-fleet-tagging-role';
 /** The emulator has this one account. */
@@ -122,14 +128,27 @@ function toRequestConfig(input: CreateSpotFleetInput, roleArn: string): SpotFlee
 }
 
 export function createSpotFleetService(getEc2: () => EC2Client, getIam: () => IAMClient) {
-  async function findDefaultRole(): Promise<string | null> {
+  async function readDefaultRole(): Promise<Role | undefined> {
     try {
-      const response = await getIam().send(new GetRoleCommand({ RoleName: DEFAULT_FLEET_ROLE }));
-      return response.Role?.Arn ?? null;
+      return (await getIam().send(new GetRoleCommand({ RoleName: DEFAULT_FLEET_ROLE }))).Role;
     } catch (error) {
-      if (error instanceof Error && error.name === 'NoSuchEntityException') return null;
+      if (error instanceof Error && error.name === 'NoSuchEntityException') return undefined;
       throw error;
     }
+  }
+
+  async function findDefaultRole(): Promise<string | null> {
+    const role = await readDefaultRole();
+    if (!role) return null;
+    // EC2 would only say that the parameter IamFleetRole is invalid
+    if (!readServicePrincipals(role.AssumeRolePolicyDocument).includes(SPOT_FLEET_PRINCIPAL)) {
+      throw ec2Error(
+        'InvalidSpotFleetRequestConfig',
+        `Spot Fleet cannot assume the existing role ${DEFAULT_FLEET_ROLE}. Choose another IAM fleet role, or add ${SPOT_FLEET_PRINCIPAL} to the trust policy of this one.`,
+        HTTP_BAD_REQUEST,
+      );
+    }
+    return role.Arn ?? null;
   }
 
   async function createDefaultRole(onFailure: OnFailure): Promise<string> {
