@@ -1,12 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../../shell/notifications';
+import { dialogFailure } from '../../../../../components/dialog-failure';
+import { FormModal } from '../../../../../components/FormModal';
+import { useNotifications } from '../../../../../shell/notifications';
 import { useSetBearerTokenAuthentication } from './ingestion-queries';
 
 interface BearerTokenModalProps {
@@ -18,11 +16,15 @@ interface BearerTokenModalProps {
 /** Built without a capture: one switch, as PutBearerTokenAuthentication takes it. */
 export function BearerTokenModal({ logGroupName, isEnabled, onDismiss }: BearerTokenModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setBearerToken = useSetBearerTokenAuthentication(logGroupName);
+  const [wasEnabled] = useState(isEnabled);
   const [checked, setChecked] = useState(isEnabled);
 
   function save(): void {
+    if (checked === wasEnabled) {
+      onDismiss();
+      return;
+    }
     setBearerToken.mutate(checked, {
       onSuccess: () => {
         const state = checked ? 'turned on' : 'turned off';
@@ -30,28 +32,19 @@ export function BearerTokenModal({ logGroupName, isEnabled, onDismiss }: BearerT
           type: 'success',
           content: `Bearer token authentication ${state} for log group ${logGroupName}.`,
         });
+        onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update bearer token authentication'),
-      onSettled: onDismiss,
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit bearer token authentication"
-      closeAriaLabel="Close modal"
+      saveLabel="Save"
+      saving={setBearerToken.isPending}
+      error={dialogFailure(setBearerToken.error, 'Failed to update bearer token authentication')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button onClick={onDismiss}>Cancel</Button>
-            <Button variant="primary" loading={setBearerToken.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label="Bearer token authentication"
@@ -61,6 +54,6 @@ export function BearerTokenModal({ logGroupName, isEnabled, onDismiss }: BearerT
           {checked ? 'On' : 'Off'}
         </Toggle>
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }

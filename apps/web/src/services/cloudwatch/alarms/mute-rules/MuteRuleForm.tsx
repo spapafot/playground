@@ -8,7 +8,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useMemo, useState, type FormEvent } from 'react';
+import { type FormEvent, useId, useMemo, useState } from 'react';
 
 import { DateTimeField } from '../../../../components/DateTimeField';
 import { FormActions } from '../../../../components/FormActions';
@@ -48,6 +48,8 @@ export function MuteRuleForm({
 }: MuteRuleFormProps) {
   const alarms = useAlarms();
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  // A FormField gives its ID to every control in it
+  const durationUnitId = useId();
   const isEdit = mode === 'edit';
   const takenNames = isEdit ? [] : existingRules;
   const errors = hasSubmitted ? validateMuteRule(values, takenNames) : {};
@@ -179,9 +181,11 @@ export function MuteRuleForm({
                     type="number"
                     inputMode="numeric"
                     ariaLabel="Duration"
+                    ariaLabelledby=""
                     onChange={({ detail }) => change({ durationText: detail.value })}
                   />
                   <Select
+                    controlId={durationUnitId}
                     selectedOption={
                       DURATION_UNIT_OPTIONS.find(
                         (option) => option.value === values.durationUnit,
@@ -189,6 +193,7 @@ export function MuteRuleForm({
                     }
                     options={DURATION_UNIT_OPTIONS.map((option) => ({ ...option }))}
                     ariaLabel="Duration unit"
+                    ariaLabelledby=""
                     onChange={({ detail }) =>
                       change({ durationUnit: detail.selectedOption.value as DurationUnit })
                     }

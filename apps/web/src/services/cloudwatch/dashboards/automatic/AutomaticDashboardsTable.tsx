@@ -10,6 +10,7 @@ import { EmptyState } from '../../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
+import { matchCountText } from '../../../../utils/match-count';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { namespaceLabel } from '../../metrics/metrics-model';
 import { useMetrics } from '../../metrics/metrics-queries';
@@ -103,7 +104,7 @@ export function AutomaticDashboardsTable() {
           {...filterProps}
           filteringPlaceholder="Find automatic dashboards"
           filteringAriaLabel="Find automatic dashboards"
-          countText={`${filteredItemsCount ?? 0} ${filteredItemsCount === 1 ? 'match' : 'matches'}`}
+          countText={matchCountText(filteredItemsCount)}
         />
       }
       pagination={
