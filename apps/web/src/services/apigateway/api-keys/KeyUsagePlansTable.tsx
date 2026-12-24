@@ -1,13 +1,13 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Link from '@cloudscape-design/components/link';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { apigatewayPaths } from '../apigateway-paths';
 import {
@@ -58,30 +58,18 @@ function AddToUsagePlanModal({
           );
           onDismiss();
         },
-        onError: (error) =>
-          flash.reportFailure(error, 'Failed to add the API key to the usage plan'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Add to usage plan"
-      closeAriaLabel="Close dialog"
+      saveLabel="Add to usage plan"
+      saving={add.isPending}
+      error={dialogFailure(add.error, 'Failed to add the API key to the usage plan')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={add.isPending} onClick={save}>
-              Add to usage plan
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label="Usage plan"
@@ -99,7 +87,7 @@ function AddToUsagePlanModal({
           onChange={({ detail }) => setPlanId(detail.selectedOption.value ?? null)}
         />
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -127,34 +115,22 @@ function RemoveFromUsagePlanModal({
           );
           onDismiss();
         },
-        onError: (error) =>
-          flash.reportFailure(error, 'Failed to remove the API key from the usage plan'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Remove from usage plan"
-      closeAriaLabel="Close dialog"
+      saveLabel="Remove"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to remove the API key from the usage plan')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={remove.isPending} onClick={confirm}>
-              Remove
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Remove API key {apiKey.name} from usage plan {planName}? Callers that send the key are refused
       on the plan&apos;s stages.
-    </Modal>
+    </FormModal>
   );
 }
 

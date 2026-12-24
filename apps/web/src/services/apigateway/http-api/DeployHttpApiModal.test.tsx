@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, expectErrorInDialog, mockApi, renderApp } from '../../../test/test-utils';
 import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
 
 const api = createHttpApiDetail();
@@ -46,5 +46,32 @@ describe('DeployHttpApiModal', () => {
     expect(await dialog.findByText('dev')).toBeVisible();
     expect(dialog.queryByText('Failed to load stages')).not.toBeInTheDocument();
     expect(dialog.getByRole('button', { name: 'Deploy' })).toBeEnabled();
+  });
+
+  it('should show a refused deployment in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [API_PATH]: { body: { api } },
+      [`${API_PATH}/stages`]: { body: { stages: [devStage] } },
+      [`POST ${API_PATH}/stages/dev/deployments`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'The API has no routes.'),
+      },
+    });
+    renderApp(CORS_PATH);
+    await screen.findByText('No Origins are allowed');
+    await user.click(getHeaderDeployButton());
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByText('dev');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Deploy' }));
+
+    // Assert
+    await expectErrorInDialog('Deploy API', {
+      header: 'Failed to deploy to stage dev',
+      message: 'The API has no routes.',
+    });
   });
 });

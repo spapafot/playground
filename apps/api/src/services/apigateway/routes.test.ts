@@ -157,12 +157,11 @@ describe('API Gateway routes', () => {
       // Assert
       expect(response).toEqual({ status: 200, body: { route: { id: 'r1' } } });
       expect(stubs.httpApis.updateRoute).toHaveBeenCalledWith(API_ID, 'r1', {
-        route: undefined,
         integrationId: null,
       });
     });
 
-    it('should pass a new method and path together as the route', async () => {
+    it('should pass a new method and path', async () => {
       // Arrange
       const { routes, stubs } = createApp();
 
@@ -174,18 +173,32 @@ describe('API Gateway routes', () => {
 
       // Assert
       expect(stubs.httpApis.updateRoute).toHaveBeenCalledWith(API_ID, 'r1', {
-        route: { method: 'POST', path: '/orders' },
-        integrationId: undefined,
+        method: 'POST',
+        path: '/orders',
       });
     });
 
-    it('should answer 400 when only the method is sent', async () => {
+    it('should pass a new method alone, which keeps the path that the route has now', async () => {
       // Arrange
       const { routes, stubs } = createApp();
 
       // Act
       const response = await call(routes, `/http-apis/${API_ID}/routes/r1`, 'PATCH', {
         method: 'POST',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(stubs.httpApis.updateRoute).toHaveBeenCalledWith(API_ID, 'r1', { method: 'POST' });
+    });
+
+    it('should answer 400 for a method that does not exist', async () => {
+      // Arrange
+      const { routes, stubs } = createApp();
+
+      // Act
+      const response = await call(routes, `/http-apis/${API_ID}/routes/r1`, 'PATCH', {
+        method: 'SEND',
       });
 
       // Assert

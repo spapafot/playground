@@ -1,52 +1,19 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
+import { FormModal } from '../../../components/FormModal';
+import type { FailureMessage } from '../../../shell/notifications';
 import type { HttpRouteSettings, ThrottlingLimits } from '../apigateway-types';
 import { validateThrottling } from './route-settings-model';
-
-interface SettingsModalProps {
-  header: string;
-  saving: boolean;
-  onSave: () => void;
-  onDismiss: () => void;
-  children: ReactNode;
-}
-
-function SettingsModal({ header, saving, onSave, onDismiss, children }: SettingsModalProps) {
-  return (
-    <Modal
-      visible
-      header={header}
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saving} onClick={onSave}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
-    >
-      {children}
-    </Modal>
-  );
-}
 
 interface EditThrottlingModalProps {
   header: string;
   settings: HttpRouteSettings;
   saving: boolean;
+  error: FailureMessage | undefined;
   /** Null turns throttling off. */
   onSave: (throttling: ThrottlingLimits | null) => void;
   onDismiss: () => void;
@@ -57,6 +24,7 @@ export function EditThrottlingModal({
   header,
   settings,
   saving,
+  error,
   onSave,
   onDismiss,
 }: EditThrottlingModalProps) {
@@ -79,7 +47,14 @@ export function EditThrottlingModal({
   }
 
   return (
-    <SettingsModal header={header} saving={saving} onSave={save} onDismiss={onDismiss}>
+    <FormModal
+      header={header}
+      saveLabel="Save"
+      saving={saving}
+      error={error}
+      onSave={save}
+      onDismiss={onDismiss}
+    >
       <SpaceBetween size="l">
         <FormField label="Throttling">
           <Toggle checked={isEnabled} onChange={({ detail }) => setIsEnabled(detail.checked)}>
@@ -117,7 +92,7 @@ export function EditThrottlingModal({
           </SpaceBetween>
         )}
       </SpaceBetween>
-    </SettingsModal>
+    </FormModal>
   );
 }
 
@@ -125,6 +100,7 @@ interface EditMetricsModalProps {
   header: string;
   settings: HttpRouteSettings;
   saving: boolean;
+  error: FailureMessage | undefined;
   onSave: (detailedMetricsEnabled: boolean) => void;
   onDismiss: () => void;
 }
@@ -134,15 +110,18 @@ export function EditMetricsModal({
   header,
   settings,
   saving,
+  error,
   onSave,
   onDismiss,
 }: EditMetricsModalProps) {
   const [isEnabled, setIsEnabled] = useState(settings.detailedMetricsEnabled);
 
   return (
-    <SettingsModal
+    <FormModal
       header={header}
+      saveLabel="Save"
       saving={saving}
+      error={error}
       onSave={() => onSave(isEnabled)}
       onDismiss={onDismiss}
     >
@@ -154,6 +133,6 @@ export function EditMetricsModal({
           Enable detailed route metrics
         </Toggle>
       </FormField>
-    </SettingsModal>
+    </FormModal>
   );
 }

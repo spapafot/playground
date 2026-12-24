@@ -1,11 +1,11 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Link from '@cloudscape-design/components/link';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
@@ -50,28 +50,17 @@ function AddApiStageModal({ plan, onDismiss }: { plan: UsagePlan; onDismiss: () 
         flash.reportSuccess(`Successfully added stage ${added.stage} to usage plan ${plan.name}.`);
         onDismiss();
       },
-      onError: (error) => flash.reportFailure(error, 'Failed to add the API stage'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Add API stage"
-      closeAriaLabel="Close dialog"
+      saveLabel="Add API stage"
+      saving={add.isPending}
+      error={dialogFailure(add.error, 'Failed to add the API stage')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={add.isPending} onClick={save}>
-              Add API stage
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <ApiStageFields
         apiId={apiStage.apiId}
@@ -81,7 +70,7 @@ function AddApiStageModal({ plan, onDismiss }: { plan: UsagePlan; onDismiss: () 
         includeWebSocketApis
         onChange={setApiStage}
       />
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -107,33 +96,22 @@ function RemoveApiStageModal({
           );
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, 'Failed to remove the API stage'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Remove API stage"
-      closeAriaLabel="Close dialog"
+      saveLabel="Remove"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to remove the API stage')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={remove.isPending} onClick={confirm}>
-              Remove
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Remove {stageLabel(apiStage)} from usage plan {plan.name}? The plan&apos;s API keys no longer
       reach this stage.
-    </Modal>
+    </FormModal>
   );
 }
 

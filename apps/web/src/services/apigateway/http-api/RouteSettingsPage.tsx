@@ -14,6 +14,7 @@ import TreeView from '@cloudscape-design/components/tree-view';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
@@ -231,11 +232,11 @@ function SettingsEditor({
           flash.reportSuccess(`Successfully updated ${subject}.`);
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, `Failed to update ${subject}`),
       },
     );
   }
 
+  const error = dialogFailure(updateSettings.error, `Failed to update ${subject}`);
   const header = `Edit ${(routeKey === undefined ? TEXT[kind].defaultTitle : TEXT[kind].selectedTitle).toLowerCase()}`;
   if (kind === 'metrics') {
     return (
@@ -243,6 +244,7 @@ function SettingsEditor({
         header={header}
         settings={settings}
         saving={updateSettings.isPending}
+        error={error}
         onSave={(detailedMetricsEnabled) => save({ detailedMetricsEnabled })}
         onDismiss={onDismiss}
       />
@@ -253,6 +255,7 @@ function SettingsEditor({
       header={header}
       settings={settings}
       saving={updateSettings.isPending}
+      error={error}
       onSave={(throttling) => save({ throttling })}
       onDismiss={onDismiss}
     />

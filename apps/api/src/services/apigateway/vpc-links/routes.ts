@@ -25,7 +25,11 @@ export const createRestVpcLinkSchema = z.object({
   tags: tagsSchema.shape.tags,
 });
 
-export const updateRestVpcLinkSchema = z.object({ name, description });
+/** Only the fields that change. */
+export const updateRestVpcLinkSchema = z.object({
+  name: name.optional(),
+  description: description.optional(),
+});
 
 export const createHttpVpcLinkSchema = z.object({
   name,

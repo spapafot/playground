@@ -4,12 +4,13 @@ import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import Link from '@cloudscape-design/components/link';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteCors } from '../apigateway-queries';
@@ -53,32 +54,21 @@ function ClearCorsModal({ api, onDismiss }: { api: HttpApiDetail; onDismiss: () 
         flash.reportSuccess(`Successfully cleared the CORS configuration of ${api.name}.`);
         onDismiss();
       },
-      onError: (error) => flash.reportFailure(error, `Failed to clear the CORS configuration`),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Clear CORS configuration"
-      closeAriaLabel="Close dialog"
+      saveLabel="Clear"
+      saving={deleteCors.isPending}
+      error={dialogFailure(deleteCors.error, 'Failed to clear the CORS configuration')}
+      onSave={clear}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={deleteCors.isPending} onClick={clear}>
-              Clear
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Are you sure you want to clear the CORS configuration of <b>{api.name}</b>? API Gateway then
       adds no CORS headers to the answers of this API.
-    </Modal>
+    </FormModal>
   );
 }
 
