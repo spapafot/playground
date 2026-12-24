@@ -243,10 +243,6 @@ export function createImagesService(getClient: () => EC2Client) {
     return response.ImageId ?? '';
   }
 
-  /**
-   * Deregisters the AMI and, when asked, deletes its snapshots in the same call. Answers the
-   * result for each snapshot, so a snapshot that stayed can be reported.
-   */
   /** Null takes the deprecation back. EC2 rounds the time to the minute. */
   async function setDeprecationTime(imageId: string, deprecateAt: string | null): Promise<void> {
     if (deprecateAt === null) {
@@ -261,6 +257,10 @@ export function createImagesService(getClient: () => EC2Client) {
     );
   }
 
+  /**
+   * Deregisters the AMI and, when asked, deletes its snapshots in the same call. Answers the
+   * result for each snapshot, so a snapshot that stayed can be reported.
+   */
   async function deregisterImage(
     imageId: string,
     deleteSnapshots: boolean,
@@ -285,16 +285,15 @@ export function createImagesService(getClient: () => EC2Client) {
   }
 
   /**
-   * Makes the launch permissions the given ones, sending only what changed. `loaded` are the ones
-   * that the page showed: an account that was added elsewhere since then stays.
+   * Sends only what the user changed, compared with the permissions that the page showed: an
+   * account that was added elsewhere since then stays, and one that was removed stays away.
    */
   async function setLaunchPermissions(
     imageId: string,
     desired: LaunchPermissions,
-    loaded?: LaunchPermissions,
+    loaded: LaunchPermissions,
   ): Promise<void> {
-    const before = loaded ?? (await getLaunchPermissions(imageId));
-    const { add, remove } = diffLaunchPermissions(before, desired);
+    const { add, remove } = diffLaunchPermissions(loaded, desired);
     if (add.length === 0 && remove.length === 0) return;
     await getClient().send(
       new ModifyImageAttributeCommand({

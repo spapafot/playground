@@ -3,6 +3,8 @@ import {
   DeregisterImageCommand,
   DescribeImagesCommand,
   DescribeSnapshotsCommand,
+  type LaunchPermissionModifications,
+  ModifyImageAttributeCommand,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
@@ -155,12 +157,14 @@ describeLive('EC2 image writes against the emulator', () => {
 
   it('should share the image with an account and the public, then make it private', async () => {
     const shared = await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded: { public: false, accountIds: [] },
       public: true,
       accountIds: [SHARED_ACCOUNT],
     });
     const whileShared = await getLaunchPermissions(imageId);
     const publicImage = await getImage(imageId);
     const restored = await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded: whileShared,
       public: false,
       accountIds: [],
     });
@@ -172,27 +176,33 @@ describeLive('EC2 image writes against the emulator', () => {
     expect(await getLaunchPermissions(imageId)).toEqual({ public: false, accountIds: [] });
   });
 
-  it('should keep an account that was shared elsewhere after the page loaded', async () => {
+  it('should keep what was shared and what was revoked elsewhere after the page loaded', async () => {
     // Arrange
+    const revokedElsewhere = '222233334444';
+    const sharedElsewhere = '333344445555';
+    const changePermissions = (LaunchPermission: LaunchPermissionModifications) =>
+      getSeedClient().send(new ModifyImageAttributeCommand({ ImageId: imageId, LaunchPermission }));
+    await changePermissions({ Add: [{ UserId: revokedElsewhere }] });
     const loaded = await getLaunchPermissions(imageId);
-    await send(`/${imageId}/launch-permissions`, 'PUT', {
-      public: false,
-      accountIds: ['222233334444'],
+    await changePermissions({
+      Add: [{ UserId: sharedElsewhere }],
+      Remove: [{ UserId: revokedElsewhere }],
     });
 
     // Act
     const saved = await send(`/${imageId}/launch-permissions`, 'PUT', {
-      loaded: { ...loaded, accountIds: ['333344445555'] },
+      loaded,
       public: false,
-      accountIds: [SHARED_ACCOUNT],
+      accountIds: [revokedElsewhere, SHARED_ACCOUNT],
     });
 
     // Assert
+    expect(loaded.accountIds).toEqual([revokedElsewhere]);
     expect(saved.status).toBe(HTTP_NO_CONTENT);
     expect((await getLaunchPermissions(imageId)).accountIds.sort()).toEqual(
-      [SHARED_ACCOUNT, '222233334444'].sort(),
+      [SHARED_ACCOUNT, sharedElsewhere].sort(),
     );
-    await send(`/${imageId}/launch-permissions`, 'PUT', { public: false, accountIds: [] });
+    await changePermissions({ Remove: [{ UserId: SHARED_ACCOUNT }, { UserId: sharedElsewhere }] });
   });
 
   it('should deprecate the image at a time, refuse one in the past and take it back', async () => {

@@ -54,7 +54,7 @@ const deregisterQuery = z.object({
 
 const launchPermissionsSchema = z.object({
   /** The permissions that the page showed. */
-  loaded: z.object({ public: z.boolean(), accountIds: z.array(z.string()) }).optional(),
+  loaded: z.object({ public: z.boolean(), accountIds: z.array(z.string()) }),
   public: z.boolean(),
   accountIds: z
     .array(z.string().regex(ACCOUNT_ID_PATTERN, 'Expected a 12-digit AWS account ID'))

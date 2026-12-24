@@ -365,13 +365,11 @@ describe('EC2 images routes', () => {
 
     it('should add and remove only what changed in one call', async () => {
       // Arrange
-      ec2Mock.on(DescribeImageAttributeCommand).resolves({
-        LaunchPermissions: [{ Group: 'all' }, { UserId: SHARED_ACCOUNT }],
-      });
       ec2Mock.on(ModifyImageAttributeCommand).resolves({});
 
       // Act
       const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: true, accountIds: [SHARED_ACCOUNT] },
         public: false,
         accountIds: [OTHER_ACCOUNT],
       });
@@ -389,13 +387,11 @@ describe('EC2 images routes', () => {
 
     it('should make a private AMI public without touching its accounts', async () => {
       // Arrange
-      ec2Mock.on(DescribeImageAttributeCommand).resolves({
-        LaunchPermissions: [{ UserId: SHARED_ACCOUNT }],
-      });
       ec2Mock.on(ModifyImageAttributeCommand).resolves({});
 
       // Act
       await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
         public: true,
         accountIds: [SHARED_ACCOUNT],
       });
@@ -424,14 +420,40 @@ describe('EC2 images routes', () => {
       ).toEqual({ Add: [{ UserId: OTHER_ACCOUNT }], Remove: [{ UserId: SHARED_ACCOUNT }] });
     });
 
-    it('should send nothing when the permissions are unchanged', async () => {
+    it('should not share the AMI again with an account that was removed elsewhere', async () => {
       // Arrange
-      ec2Mock.on(DescribeImageAttributeCommand).resolves({
-        LaunchPermissions: [{ UserId: SHARED_ACCOUNT }],
-      });
+      ec2Mock.on(DescribeImageAttributeCommand).resolves({ LaunchPermissions: [] });
+      ec2Mock.on(ModifyImageAttributeCommand).resolves({});
 
       // Act
+      await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
+        public: false,
+        accountIds: [SHARED_ACCOUNT, OTHER_ACCOUNT],
+      });
+
+      // Assert
+      expect(
+        ec2Mock.commandCalls(ModifyImageAttributeCommand)[0]?.args[0].input.LaunchPermission,
+      ).toEqual({ Add: [{ UserId: OTHER_ACCOUNT }], Remove: undefined });
+    });
+
+    it('should refuse permissions without the ones that the page showed', async () => {
+      // Act
       const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        public: false,
+        accountIds: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+
+    it('should send nothing when the permissions are unchanged', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
         public: false,
         accountIds: [SHARED_ACCOUNT],
       });
@@ -447,6 +469,7 @@ describe('EC2 images routes', () => {
     ])('should reject %s', async (_case, accountIds) => {
       // Act
       const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [] },
         public: false,
         accountIds,
       });

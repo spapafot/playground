@@ -44,17 +44,19 @@ export function ManageDeprecationModal({ image, onDismiss }: ManageDeprecationMo
   const [deprecateAt, setDeprecateAt] = useState<DateTimeValue>(() =>
     fromIso(image.deprecationTime),
   );
+  const [loadedTime] = useState(() => (isEnabled ? utcToIso(deprecateAt) : null));
   const [isChecked, setIsChecked] = useState(false);
   const timeError = isEnabled ? deprecationTimeError(deprecateAt) : undefined;
 
   function save(): void {
     setIsChecked(true);
     if (timeError) return;
-    if (!isEnabled && image.deprecationTime === null) {
+    const deprecationTime = isEnabled ? utcToIso(deprecateAt) : null;
+    if (deprecationTime === loadedTime) {
       onDismiss();
       return;
     }
-    setDeprecationTime.mutate(isEnabled ? utcToIso(deprecateAt) : null, {
+    setDeprecationTime.mutate(deprecationTime, {
       onSuccess: () => {
         notify({
           type: 'success',
