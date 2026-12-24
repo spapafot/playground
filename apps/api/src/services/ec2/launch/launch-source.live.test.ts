@@ -1,4 +1,6 @@
 import {
+  CancelCapacityReservationCommand,
+  CreateCapacityReservationCommand,
   AssignIpv6AddressesCommand,
   CreateLaunchTemplateCommand,
   CreateSubnetCommand,
@@ -272,6 +274,41 @@ describeLive('EC2 launches and templates that start from a source', () => {
       '/dev/sdf',
       ROOT_DEVICE,
     ]);
+  });
+
+  it('should launch like an instance that targets a Capacity Reservation', async () => {
+    // Arrange
+    const client = getClient();
+    const { CapacityReservation: reservation } = await client.send(
+      new CreateCapacityReservationCommand({
+        InstanceType: 't3.micro',
+        InstancePlatform: 'Linux/UNIX',
+        AvailabilityZone: 'us-east-1a',
+        InstanceCount: 2,
+        InstanceMatchCriteria: 'targeted',
+      }),
+    );
+    const capacityReservationId = reservation?.CapacityReservationId;
+    const settings = {
+      imageId,
+      instanceType: 't3.micro',
+      subnetId,
+      capacityReservation: { capacityReservationId },
+    };
+    const original = await launch({ count: 1, settings });
+    const instanceId = original?.InstanceId;
+
+    try {
+      // Act
+      const copy = await launch({ count: 1, source: { instanceId, settings }, settings });
+
+      // Assert
+      expect(copy?.CapacityReservationId).toBe(capacityReservationId);
+    } finally {
+      await client.send(
+        new CancelCapacityReservationCommand({ CapacityReservationId: capacityReservationId }),
+      );
+    }
   });
 
   it('should launch a template with hibernation once the root volume is encrypted', async () => {

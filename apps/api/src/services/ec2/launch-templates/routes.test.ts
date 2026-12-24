@@ -327,6 +327,26 @@ describe('EC2 launch templates routes', () => {
       });
     });
 
+    it('should copy only the target of a Capacity Reservation', async () => {
+      // Arrange
+      ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
+        LaunchTemplateData: {
+          CapacityReservationSpecification: {
+            CapacityReservationPreference: 'open',
+            CapacityReservationTarget: { CapacityReservationId: 'cr-0a' },
+          },
+        },
+      });
+
+      // Act
+      const response = await callRoutes(routes, PATH);
+
+      // Assert
+      expect(response.body).toMatchObject({
+        data: { capacityReservationPreference: null, capacityReservationId: 'cr-0a' },
+      });
+    });
+
     it('should keep CPU options that differ from those of the instance type', async () => {
       ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
         LaunchTemplateData: {

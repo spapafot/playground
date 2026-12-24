@@ -34,6 +34,16 @@ function withoutAddresses(
   };
 }
 
+/** An instance is described with a preference next to its target, which a launch refuses. */
+function toReservationRequest(
+  specification: ResponseLaunchTemplateData['CapacityReservationSpecification'],
+): ResponseLaunchTemplateData['CapacityReservationSpecification'] {
+  const target = specification?.CapacityReservationTarget;
+  return target?.CapacityReservationId || target?.CapacityReservationResourceGroupArn
+    ? { CapacityReservationTarget: target }
+    : specification;
+}
+
 /** What a template can use again; the raw answer is refused when an instance launches from it. */
 function toReusableData(
   data: ResponseLaunchTemplateData,
@@ -55,6 +65,7 @@ function toReusableData(
       AvailabilityZoneId: undefined,
       GroupId: undefined,
     },
+    CapacityReservationSpecification: toReservationRequest(data.CapacityReservationSpecification),
     CpuOptions: hasDefaultCpus ? undefined : data.CpuOptions,
     TagSpecifications: data.TagSpecifications?.map((specification) => ({
       ...specification,
