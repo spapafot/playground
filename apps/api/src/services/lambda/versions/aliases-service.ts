@@ -31,6 +31,14 @@ export interface CreateAliasInput extends AliasInput {
   name: string;
 }
 
+/** What is left out stays as it is. */
+export interface UpdateAliasInput {
+  functionVersion?: string;
+  description?: string;
+  /** Null for an alias that points to one version only. */
+  additionalVersion?: AliasInput['additionalVersion'] | null;
+}
+
 export function toFunctionAlias(alias: AliasConfiguration): FunctionAlias {
   const weights = alias.RoutingConfig?.AdditionalVersionWeights ?? {};
   return {
@@ -45,7 +53,7 @@ export function toFunctionAlias(alias: AliasConfiguration): FunctionAlias {
   };
 }
 
-function routingConfig(additionalVersion: AliasInput['additionalVersion']) {
+function routingConfig(additionalVersion: UpdateAliasInput['additionalVersion']) {
   if (!additionalVersion) return { AdditionalVersionWeights: {} };
   return {
     AdditionalVersionWeights: { [additionalVersion.version]: additionalVersion.weight / PERCENT },
@@ -99,15 +107,16 @@ export async function updateAlias(
   context: LambdaContext,
   functionName: string,
   aliasName: string,
-  input: AliasInput,
+  input: UpdateAliasInput,
 ): Promise<FunctionAlias> {
   const alias = await context.lambda().send(
     new UpdateAliasCommand({
       FunctionName: functionName,
       Name: aliasName,
       FunctionVersion: input.functionVersion,
-      Description: input.description ?? '',
-      RoutingConfig: routingConfig(input.additionalVersion),
+      Description: input.description,
+      RoutingConfig:
+        input.additionalVersion === undefined ? undefined : routingConfig(input.additionalVersion),
     }),
   );
   return toFunctionAlias(alias);

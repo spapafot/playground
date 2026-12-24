@@ -7,9 +7,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { LoadingState } from '../../../components/LoadingState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
+import { FormQueryState } from '../components/QueryState';
 import { ResourceArnField } from '../components/ResourceArnField';
 import '../configuration/configuration.css';
 import { lambdaPaths } from '../lambda-paths';
@@ -67,11 +67,11 @@ function AsyncInvocationForm({
   function getInput(): AsyncInvocationInput | undefined {
     setIsSubmitted(true);
     if (maximumEventAgeInSeconds === null || !isDeadLetterValid) return undefined;
-    return {
+    return changedFields<Required<AsyncInvocationInput>>(settings, {
       maximumEventAgeInSeconds,
       maximumRetryAttempts: Number(retries),
       deadLetterArn: deadLetterService === 'none' ? null : deadLetterArn,
-    };
+    });
   }
 
   return (
@@ -162,16 +162,16 @@ function AsyncInvocationForm({
 export function EditAsyncInvocationPage() {
   const { name: functionName = '' } = useParams();
   const qualifier = useQualifierParam();
-  const { data, error, isPending, refetch } = useAsyncInvocation(functionName, qualifier);
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="asynchronous invocation settings"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (isPending) return <LoadingState text="Loading asynchronous invocation settings" />;
-  return <AsyncInvocationForm functionName={functionName} qualifier={qualifier} settings={data} />;
+  const query = useAsyncInvocation(functionName, qualifier);
+  return (
+    <FormQueryState query={query} resourceLabel="asynchronous invocation settings">
+      {(settings) => (
+        <AsyncInvocationForm
+          functionName={functionName}
+          qualifier={qualifier}
+          settings={settings}
+        />
+      )}
+    </FormQueryState>
+  );
 }

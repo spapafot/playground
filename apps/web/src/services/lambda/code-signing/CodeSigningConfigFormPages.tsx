@@ -13,13 +13,15 @@ import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { toTagMap, type TagDraft, validateTags } from '../../../utils/tags';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import {
   useCodeSigningConfig,
   useCreateCodeSigningConfig,
   useUpdateCodeSigningConfig,
+  type CodeSigningConfigDetail,
   type CodeSigningConfigInput,
   type CreateCodeSigningConfigInput,
   type UntrustedArtifactPolicy,
@@ -217,8 +219,38 @@ export function EditCodeSigningConfigPage() {
   const reportError = useReportError();
   const query = useCodeSigningConfig(arn);
   const updateConfig = useUpdateCodeSigningConfig(arn);
+
+  function save(config: CodeSigningConfigDetail, input: CodeSigningConfigInput): void {
+    const { description, signingProfileVersionArns, untrustedArtifactPolicy } = input;
+    const changes = changedFields<CodeSigningConfigInput>(config, {
+      description,
+      signingProfileVersionArns,
+      untrustedArtifactPolicy,
+    });
+    if (Object.keys(changes).length === 0) {
+      navigate(lambdaPaths.codeSigningConfig(arn));
+      return;
+    }
+    const loaded = changes.signingProfileVersionArns && {
+      signingProfileVersionArns: config.signingProfileVersionArns,
+    };
+    updateConfig.mutate(
+      { ...changes, loaded },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `The code signing configuration ${config.id} was updated.`,
+          });
+          navigate(lambdaPaths.codeSigningConfig(arn));
+        },
+        onError: (error) => reportError(error, 'Failed to update the code signing configuration'),
+      },
+    );
+  }
+
   return (
-    <QueryState
+    <FormQueryState
       query={query}
       resourceLabel="code signing configuration"
       notFound={{
@@ -234,24 +266,9 @@ export function EditCodeSigningConfigPage() {
           initial={config}
           withTags={false}
           isSubmitting={updateConfig.isPending}
-          onSubmit={({ description, signingProfileVersionArns, untrustedArtifactPolicy }) =>
-            updateConfig.mutate(
-              { description, signingProfileVersionArns, untrustedArtifactPolicy },
-              {
-                onSuccess: () => {
-                  notify({
-                    type: 'success',
-                    content: `The code signing configuration ${config.id} was updated.`,
-                  });
-                  navigate(lambdaPaths.codeSigningConfig(arn));
-                },
-                onError: (error) =>
-                  reportError(error, 'Failed to update the code signing configuration'),
-              },
-            )
-          }
+          onSubmit={(input) => save(config, input)}
         />
       )}
-    </QueryState>
+    </FormQueryState>
   );
 }

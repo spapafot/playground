@@ -2,14 +2,20 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   createFunctionDetail,
   createFunctionPolicy,
   functionApiUrl,
   functionPageRoutes,
 } from '../lambda-test-data';
-import type { PolicyStatement } from '../lambda-types';
+import type { EditablePermission, PolicyStatement } from '../lambda-types';
 
 const FUNCTION_NAME = 'orders-api';
 const BASE_PATH = `/lambda/functions/${FUNCTION_NAME}`;
@@ -228,7 +234,48 @@ describe('EditPermissionsPage', () => {
         principal: 'sns.amazonaws.com',
         action: 'lambda:InvokeFunction',
         sourceArn: `${TOPIC_ARN}-v2`,
+        loaded: snsStatement.editable,
       },
+    ]);
+  });
+
+  it('should keep the typed values when the statement changed elsewhere, then replace it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const statementUrl = `${STATEMENTS_URL}/sns-orders`;
+    const newEditable = {
+      ...(snsStatement.editable as EditablePermission),
+      sourceAccount: '000000000000',
+    };
+    let statement = snsStatement;
+    const fetchMock = mockApi({
+      ...policyRoutes([snsStatement]),
+      [POLICY_URL]: () => ({
+        body: { policy: createFunctionPolicy({ document: '{}', statements: [statement] }) },
+      }),
+      [`PUT ${statementUrl}`]: refuseOnceAsChanged(
+        () => {
+          statement = { ...snsStatement, editable: newEditable };
+        },
+        { body: { statement: snsStatement } },
+      ),
+    });
+    renderApp(`${BASE_PATH}/edit/permissions/sns-orders`);
+    await user.type(await screen.findByRole('textbox', { name: 'Source ARN' }), '-v2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText('The statement sns-orders changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Source ARN' })).toHaveValue(`${TOPIC_ARN}-v2`);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The statement sns-orders was updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', statementUrl)).toMatchObject([
+      { sourceArn: `${TOPIC_ARN}-v2`, loaded: snsStatement.editable },
+      { sourceArn: `${TOPIC_ARN}-v2`, loaded: newEditable },
     ]);
   });
 

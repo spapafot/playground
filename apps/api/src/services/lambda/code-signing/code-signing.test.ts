@@ -7,6 +7,7 @@ import {
   LambdaClient,
   ListFunctionsByCodeSigningConfigCommand,
   PutFunctionCodeSigningConfigCommand,
+  UpdateCodeSigningConfigCommand,
 } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -47,6 +48,7 @@ beforeEach(() => {
   lambdaMock.reset();
   lambdaMock.on(GetCodeSigningConfigCommand).resolves({ CodeSigningConfig: LAMBDA_CONFIG });
   lambdaMock.on(CreateCodeSigningConfigCommand).resolves({ CodeSigningConfig: LAMBDA_CONFIG });
+  lambdaMock.on(UpdateCodeSigningConfigCommand).resolves({ CodeSigningConfig: LAMBDA_CONFIG });
   lambdaMock.on(DeleteCodeSigningConfigCommand).resolves({});
   lambdaMock.on(DeleteFunctionCodeSigningConfigCommand).resolves({});
   lambdaMock.on(PutFunctionCodeSigningConfigCommand).resolves({});
@@ -80,6 +82,51 @@ describe('code signing configurations', () => {
       CodeSigningPolicies: { UntrustedArtifactOnDeployment: 'Enforce' },
       Tags: { team: 'orders' },
     });
+  });
+
+  it('should change only the description that was sent', async () => {
+    const response = await callRoute(routes, CONFIG_PATH, 'PUT', { description: '' });
+
+    expect(response.status).toBe(200);
+    expect(lambdaMock.commandCalls(UpdateCodeSigningConfigCommand)[0]?.args[0].input).toEqual({
+      CodeSigningConfigArn: CONFIG_ARN,
+      Description: '',
+    });
+  });
+
+  it('should not trust a profile again that was removed since the form opened', async () => {
+    // Arrange: the form showed this profile and the stored one
+    const removedElsewhere = PROFILE_ARN.replace('releases', 'removed');
+    const added = PROFILE_ARN.replace('releases', 'added');
+
+    // Act
+    await callRoute(routes, CONFIG_PATH, 'PUT', {
+      signingProfileVersionArns: [removedElsewhere, PROFILE_ARN, added],
+      loaded: { signingProfileVersionArns: [removedElsewhere, PROFILE_ARN] },
+    });
+
+    // Assert
+    expect(
+      lambdaMock.commandCalls(UpdateCodeSigningConfigCommand)[0]?.args[0].input.AllowedPublishers,
+    ).toEqual({ SigningProfileVersionArns: [PROFILE_ARN, added] });
+  });
+
+  it('should refuse an edit that would leave no profile', async () => {
+    // Arrange: the form removed the last stored profile and kept one that is gone
+    const removedElsewhere = PROFILE_ARN.replace('releases', 'removed');
+
+    // Act
+    const response = await callRoute(routes, CONFIG_PATH, 'PUT', {
+      signingProfileVersionArns: [removedElsewhere],
+      loaded: { signingProfileVersionArns: [removedElsewhere, PROFILE_ARN] },
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(lambdaMock.commandCalls(UpdateCodeSigningConfigCommand)).toHaveLength(0);
   });
 
   it.each([

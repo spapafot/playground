@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-lambda';
 import {
   addPermission,
+  type EditablePermission,
   getPolicy,
   replacePermission,
   toPolicyStatements,
@@ -266,6 +267,44 @@ describe('permissions', () => {
       SourceArn: `arn:aws:sns:${REGION}:${ACCOUNT_ID}:orders`,
       SourceAccount: undefined,
     });
+  });
+
+  it('should say that the statement is gone when the old one cannot be put back either', async () => {
+    // Arrange
+    lambdaMock.on(GetPolicyCommand).resolves(policyWith(STATEMENT));
+    lambdaMock.on(RemovePermissionCommand).resolves({});
+    lambdaMock.on(AddPermissionCommand).rejects(new Error('The provided principal was invalid.'));
+
+    // Act
+    const result = replacePermission(context, FUNCTION_NAME, 'sns-orders', NEW_FIELDS);
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      'The provided principal was invalid. Statement sns-orders is no longer in the policy, because the old one could not be put back.',
+    );
+  });
+
+  it('should refuse to replace a statement that changed since the form opened', async () => {
+    // Arrange
+    lambdaMock.on(GetPolicyCommand).resolves(policyWith(STATEMENT));
+    const { statements } = await getPolicy(context, FUNCTION_NAME);
+    const loaded = {
+      ...(statements[0]?.editable as EditablePermission),
+      sourceArn: `arn:aws:sns:${REGION}:${ACCOUNT_ID}:old-topic`,
+    };
+
+    // Act
+    const result = replacePermission(context, FUNCTION_NAME, 'sns-orders', {
+      ...NEW_FIELDS,
+      loaded,
+    });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      $metadata: { httpStatusCode: 409 },
+    });
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(0);
   });
 
   it('should answer 404 for a statement the policy does not have', async () => {

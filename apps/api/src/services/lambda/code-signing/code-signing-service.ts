@@ -10,6 +10,7 @@ import {
   PutFunctionCodeSigningConfigCommand,
   UpdateCodeSigningConfigCommand,
 } from '@aws-sdk/client-lambda';
+import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { normalizeLambdaDate } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -29,6 +30,12 @@ export interface CodeSigningConfigInput {
   description: string;
   signingProfileVersionArns: string[];
   untrustedArtifactPolicy: UntrustedArtifactPolicy;
+}
+
+/** What is left out stays as it is. */
+export interface UpdateCodeSigningConfigInput extends Partial<CodeSigningConfigInput> {
+  /** The profiles that the form showed: a profile added or removed since then stays that way. */
+  loaded?: Pick<CodeSigningConfig, 'signingProfileVersionArns'>;
 }
 
 export interface CreateCodeSigningConfigInput extends CodeSigningConfigInput {
@@ -51,11 +58,15 @@ function toCodeSigningConfig(config: LambdaCodeSigningConfig | undefined): CodeS
   };
 }
 
-function toParameters(input: CodeSigningConfigInput) {
+function toParameters(input: Partial<CodeSigningConfigInput>) {
   return {
     Description: input.description,
-    AllowedPublishers: { SigningProfileVersionArns: input.signingProfileVersionArns },
-    CodeSigningPolicies: { UntrustedArtifactOnDeployment: input.untrustedArtifactPolicy },
+    AllowedPublishers: input.signingProfileVersionArns && {
+      SigningProfileVersionArns: input.signingProfileVersionArns,
+    },
+    CodeSigningPolicies: input.untrustedArtifactPolicy && {
+      UntrustedArtifactOnDeployment: input.untrustedArtifactPolicy,
+    },
   };
 }
 
@@ -101,13 +112,26 @@ export async function createCodeSigningConfig(
 export async function updateCodeSigningConfig(
   context: LambdaContext,
   arn: string,
-  input: CodeSigningConfigInput,
+  { loaded, ...input }: UpdateCodeSigningConfigInput,
 ): Promise<CodeSigningConfig> {
-  const { CodeSigningConfig: config } = await context
-    .lambda()
-    .send(
-      new UpdateCodeSigningConfigCommand({ CodeSigningConfigArn: arn, ...toParameters(input) }),
+  let signingProfileVersionArns = input.signingProfileVersionArns;
+  if (signingProfileVersionArns && loaded) {
+    signingProfileVersionArns = applyListEdit(
+      (await getConfig(context, arn)).signingProfileVersionArns,
+      loaded.signingProfileVersionArns,
+      signingProfileVersionArns,
     );
+    // Lambda needs at least one profile
+    if (signingProfileVersionArns.length === 0) {
+      throw changedSinceOpenedError('The signing profiles');
+    }
+  }
+  const { CodeSigningConfig: config } = await context.lambda().send(
+    new UpdateCodeSigningConfigCommand({
+      CodeSigningConfigArn: arn,
+      ...toParameters({ ...input, signingProfileVersionArns }),
+    }),
+  );
   return toCodeSigningConfig(config);
 }
 

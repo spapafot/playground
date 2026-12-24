@@ -2,7 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   ACCOUNT_ID,
   createFunctionDetail,
@@ -99,7 +104,7 @@ describe('VPC settings', () => {
     // Assert
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
     expect(sentConfiguration(fetchMock)).toEqual([
-      { vpc: { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] } },
+      { vpc: { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] }, loaded: { vpc: null } },
     ]);
   });
 
@@ -116,7 +121,44 @@ describe('VPC settings', () => {
 
     // Assert
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
-    expect(sentConfiguration(fetchMock)).toEqual([{ vpc: null }]);
+    expect(sentConfiguration(fetchMock)).toEqual([{ vpc: null, loaded: { vpc: VPC } }]);
+  });
+
+  it('should keep the choice when the VPC changed elsewhere, then save it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newVpc = { ...VPC, subnetIds: ['subnet-9'] };
+    let stored = createFunctionDetail(FUNCTION_NAME, { vpc: VPC });
+    const fetchMock = mockApi({
+      ...apiRoutes(),
+      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: stored } }),
+      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
+        () => {
+          stored = { ...stored, vpc: newVpc };
+        },
+        { body: { function: stored } },
+      ),
+    });
+    renderApp(`${BASE_PATH}/edit/vpc`);
+    await user.click(await screen.findByRole('button', { name: /^VPC/ }));
+    await user.click(await screen.findByRole('option', { name: 'None' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(
+        'The VPC settings of the function changed since you opened this page',
+      ),
+    ).toBeVisible();
+    expect(screen.getByText(/It now uses vpc-1, subnet-9, sg-1\./)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { vpc: null, loaded: { vpc: VPC } },
+      { vpc: null, loaded: { vpc: newVpc } },
+    ]);
   });
 });
 
@@ -145,7 +187,29 @@ describe('File system settings', () => {
     // Assert
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
     expect(sentConfiguration(fetchMock)).toEqual([
-      { fileSystem: { arn: ACCESS_POINT_ARN, localMountPath: '/mnt/data' } },
+      {
+        fileSystem: { arn: ACCESS_POINT_ARN, localMountPath: '/mnt/data' },
+        loaded: { fileSystems: [] },
+      },
+    ]);
+  });
+
+  it('should move the mount path of an S3 Files access point, which the form cannot set', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const arn = `arn:aws:s3files:us-east-1:${ACCOUNT_ID}:file-system/fs-0123456789abcdef0/access-point/fsap-0123456789abcdef0`;
+    const fileSystems = [{ arn, localMountPath: '/mnt/data' }];
+    const fetchMock = mockApi(apiRoutes({ vpc: VPC, fileSystems }));
+    renderApp(`${BASE_PATH}/edit/file-system`);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Local mount path' }), '2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { fileSystem: { arn, localMountPath: '/mnt/data2' }, loaded: { fileSystems } },
     ]);
   });
 
@@ -175,7 +239,12 @@ describe('File system settings', () => {
     expect(
       await screen.findByText('The file system was successfully removed.'),
     ).toBeInTheDocument();
-    expect(sentConfiguration(fetchMock)).toEqual([{ fileSystem: null }]);
+    expect(sentConfiguration(fetchMock)).toEqual([
+      {
+        fileSystem: null,
+        loaded: { fileSystems: [{ arn: ACCESS_POINT_ARN, localMountPath: '/mnt/data' }] },
+      },
+    ]);
   });
 });
 
@@ -208,6 +277,24 @@ describe('Monitoring and operations tools', () => {
         },
       },
     ]);
+  });
+
+  it('should send only the changed logging field', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      apiRoutes({ logFormat: 'JSON', applicationLogLevel: 'WARN', systemLogLevel: 'DEBUG' }),
+    );
+    renderApp(`${BASE_PATH}/edit/logging`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /Application log level/ }));
+    await user.click(await screen.findByRole('option', { name: 'ERROR' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([{ logging: { applicationLogLevel: 'ERROR' } }]);
   });
 
   it('should turn on service traces', async () => {
@@ -284,7 +371,7 @@ describe('Environment variable encryption', () => {
 
     // Assert
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
-    expect(sentConfiguration(fetchMock)).toEqual([{ environment: {}, kmsKeyArn: keyArn }]);
+    expect(sentConfiguration(fetchMock)).toEqual([{ kmsKeyArn: keyArn }]);
   });
 });
 

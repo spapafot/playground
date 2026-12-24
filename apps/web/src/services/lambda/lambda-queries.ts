@@ -15,10 +15,9 @@ import type {
   ExpensiveInvocation,
   FailedInvocation,
   AddPermissionInput,
-  AliasInput,
-  CodeChanges,
   CreateAliasInput,
   CreateFunctionInput,
+  DeployCodeInput,
   EventSourceMapping,
   FunctionAlias,
   FunctionCode,
@@ -29,12 +28,14 @@ import type {
   FunctionSummary,
   FunctionUrlConfig,
   FunctionUrlInput,
+  FunctionUrlUpdate,
   InvocationResult,
   InvokeInput,
   PermissionFields,
   PolicyStatement,
   RecentInvocation,
   RoleOption,
+  UpdateAliasInput,
   UpdateConfigurationInput,
 } from './lambda-types';
 
@@ -266,9 +267,9 @@ export function useDeleteFunction(): UseMutationResult<void, ApiError, string> {
 
 export function useDeployCode(
   functionName: string,
-): UseMutationResult<FunctionDetail, ApiError, CodeChanges> {
+): UseMutationResult<FunctionDetail, ApiError, DeployCodeInput> {
   const queryClient = useQueryClient();
-  return useMutation<FunctionDetail, ApiError, CodeChanges>({
+  return useMutation<FunctionDetail, ApiError, DeployCodeInput>({
     mutationFn: (changes) => lambdaApi.deployCode(functionName, changes),
     onSuccess: async (updated) => {
       queryClient.setQueryData(lambdaQueryKeys.function(functionName), updated);
@@ -276,6 +277,9 @@ export function useDeployCode(
         queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.functions, exact: true }),
         queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.code(functionName) }),
       ]);
+    },
+    onError: async () => {
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.code(functionName) });
     },
   });
 }
@@ -289,6 +293,10 @@ export function useUpdateConfiguration(
     onSuccess: async (updated) => {
       queryClient.setQueryData(lambdaQueryKeys.function(functionName), updated);
       await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.functions, exact: true });
+    },
+    // The form reads the new state from the cache when the function was changed elsewhere
+    onError: async () => {
+      await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.function(functionName) });
     },
   });
 }
@@ -399,9 +407,9 @@ export function useCreateAlias(
 export function useUpdateAlias(
   functionName: string,
   aliasName: string,
-): UseMutationResult<FunctionAlias, ApiError, AliasInput> {
+): UseMutationResult<FunctionAlias, ApiError, UpdateAliasInput> {
   const queryClient = useQueryClient();
-  return useMutation<FunctionAlias, ApiError, AliasInput>({
+  return useMutation<FunctionAlias, ApiError, UpdateAliasInput>({
     mutationFn: (input) => lambdaApi.updateAlias(functionName, aliasName, input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.aliases(functionName) });
@@ -434,12 +442,22 @@ async function invalidateFunctionUrl(queryClient: QueryClient, functionName: str
   ]);
 }
 
-export function usePutFunctionUrl(
+export function useCreateFunctionUrl(
   functionName: string,
 ): UseMutationResult<FunctionUrlConfig, ApiError, FunctionUrlInput> {
   const queryClient = useQueryClient();
   return useMutation<FunctionUrlConfig, ApiError, FunctionUrlInput>({
-    mutationFn: (input) => lambdaApi.putFunctionUrl(functionName, input),
+    mutationFn: (input) => lambdaApi.createFunctionUrl(functionName, input),
+    onSettled: () => invalidateFunctionUrl(queryClient, functionName),
+  });
+}
+
+export function useUpdateFunctionUrl(
+  functionName: string,
+): UseMutationResult<FunctionUrlConfig, ApiError, FunctionUrlUpdate> {
+  const queryClient = useQueryClient();
+  return useMutation<FunctionUrlConfig, ApiError, FunctionUrlUpdate>({
+    mutationFn: (input) => lambdaApi.updateFunctionUrl(functionName, input),
     onSettled: () => invalidateFunctionUrl(queryClient, functionName),
   });
 }

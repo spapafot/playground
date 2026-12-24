@@ -89,6 +89,56 @@ describe('CreateCodeSigningConfigPage', () => {
   });
 });
 
+describe('EditCodeSigningConfigPage', () => {
+  const EDIT_PATH = `/lambda/code-signing-configurations/${encodeURIComponent(CONFIG_ARN)}/edit`;
+  const OTHER_PROFILE_ARN = PROFILE_ARN.replace('orders', 'releases');
+
+  it('should send only the new profiles with the ones that the form opened with', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [CONFIG_URL]: { body: { codeSigningConfig: { ...config, functionArns: [] } } },
+      [`PUT ${CONFIG_URL}`]: { body: { codeSigningConfig: config } },
+    });
+    renderApp(EDIT_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add signing profiles' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Signing profile version ARN 2' }),
+      OTHER_PROFILE_ARN,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`The code signing configuration ${CONFIG_ID} was updated.`),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', CONFIG_URL)).toEqual([
+      {
+        signingProfileVersionArns: [PROFILE_ARN, OTHER_PROFILE_ARN],
+        loaded: { signingProfileVersionArns: [PROFILE_ARN] },
+      },
+    ]);
+  });
+
+  it('should close without a request when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [CONFIG_URL]: { body: { codeSigningConfig: { ...config, functionArns: [] } } },
+    });
+    renderApp(EDIT_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: CONFIG_ID })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', CONFIG_URL)).toEqual([]);
+  });
+});
+
 describe('CodeSigningConfigDetailPage', () => {
   it('should list the profiles and the functions that use it', async () => {
     mockApi({

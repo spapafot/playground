@@ -7,11 +7,11 @@ import {
   GetFunctionUrlConfigCommand,
   UpdateFunctionUrlConfigCommand,
 } from '@aws-sdk/client-lambda';
-import { apiError, getConfiguration, isAwsError, normalizeLambdaDate } from '../lambda-common.js';
+import { getConfiguration, isAwsError, normalizeLambdaDate } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import type { z } from 'zod';
 import { getPolicy, removePermission } from '../permissions/permissions-service.js';
-import type { functionUrlCorsSchema } from './function-url-schema.js';
+import type { functionUrlCorsSchema, functionUrlUpdateSchema } from './function-url-schema.js';
 
 /**
  * A public URL needs both statements, as in the console: one for the URL and one for the
@@ -51,6 +51,8 @@ export interface FunctionUrlInput {
   cors?: FunctionUrlCors | null;
 }
 
+export type FunctionUrlUpdate = z.infer<typeof functionUrlUpdateSchema>;
+
 /** Lambda answers an empty object once CORS is turned off. */
 function isCorsEnabled(cors: Cors | undefined): cors is Cors {
   return Object.values(cors ?? {}).some(
@@ -58,16 +60,17 @@ function isCorsEnabled(cors: Cors | undefined): cors is Cors {
   );
 }
 
-function toLambdaCors(cors: FunctionUrlCors | null | undefined): Cors | undefined {
-  if (cors === undefined) return undefined;
+/** Lambda replaces the CORS settings as one, so fields that are left out come from `current`. */
+function toLambdaCors(cors: Partial<FunctionUrlCors> | null, current: Cors = {}): Cors {
   if (cors === null) return {};
   return {
-    AllowOrigins: cors.allowOrigins,
-    AllowMethods: cors.allowMethods,
-    AllowHeaders: cors.allowHeaders,
-    ExposeHeaders: cors.exposeHeaders,
-    MaxAge: cors.maxAge ?? undefined,
-    AllowCredentials: cors.allowCredentials,
+    AllowOrigins: cors.allowOrigins ?? current.AllowOrigins,
+    AllowMethods: cors.allowMethods ?? current.AllowMethods,
+    AllowHeaders: cors.allowHeaders ?? current.AllowHeaders,
+    ExposeHeaders: cors.exposeHeaders ?? current.ExposeHeaders,
+    // Null is a cleared maximum age
+    MaxAge: cors.maxAge === undefined ? current.MaxAge : (cors.maxAge ?? undefined),
+    AllowCredentials: cors.allowCredentials ?? current.AllowCredentials,
   };
 }
 
@@ -92,15 +95,19 @@ export function toFunctionUrlConfig(config: LambdaFunctionUrlConfig): FunctionUr
   };
 }
 
+async function readFunctionUrlConfig(
+  context: LambdaContext,
+  functionName: string,
+): Promise<LambdaFunctionUrlConfig> {
+  return context.lambda().send(new GetFunctionUrlConfigCommand({ FunctionName: functionName }));
+}
+
 export async function getFunctionUrlConfig(
   context: LambdaContext,
   functionName: string,
 ): Promise<FunctionUrlConfig | null> {
   try {
-    const config = await context
-      .lambda()
-      .send(new GetFunctionUrlConfigCommand({ FunctionName: functionName }));
-    return toFunctionUrlConfig(config);
+    return toFunctionUrlConfig(await readFunctionUrlConfig(context, functionName));
   } catch (error) {
     if (!isAwsError(error, 'ResourceNotFoundException')) throw error;
     await getConfiguration(context, functionName);
@@ -134,27 +141,41 @@ async function syncPublicUrlPermission(
   }
 }
 
-export async function putFunctionUrlConfig(
+/** Lambda refuses this for a function that already has a URL. */
+export async function createFunctionUrlConfig(
   context: LambdaContext,
   functionName: string,
   input: FunctionUrlInput,
 ): Promise<FunctionUrlConfig> {
-  const existing = await getFunctionUrlConfig(context, functionName);
-  const settings = {
-    FunctionName: functionName,
-    AuthType: input.authType,
-    InvokeMode: input.invokeMode,
-    Cors: toLambdaCors(input.cors),
-  };
-  if (existing) {
-    await context.lambda().send(new UpdateFunctionUrlConfigCommand(settings));
-  } else {
-    await context.lambda().send(new CreateFunctionUrlConfigCommand(settings));
-  }
+  await context.lambda().send(
+    new CreateFunctionUrlConfigCommand({
+      FunctionName: functionName,
+      AuthType: input.authType,
+      InvokeMode: input.invokeMode,
+      Cors: input.cors === undefined ? undefined : toLambdaCors(input.cors),
+    }),
+  );
   await syncPublicUrlPermission(context, functionName, input.authType);
-  const saved = await getFunctionUrlConfig(context, functionName);
-  if (!saved) throw apiError('ResourceNotFoundException', 404, 'The function URL is missing.');
-  return saved;
+  return toFunctionUrlConfig(await readFunctionUrlConfig(context, functionName));
+}
+
+/** Changes only the given settings. The public statements follow a change of the auth type. */
+export async function updateFunctionUrlConfig(
+  context: LambdaContext,
+  functionName: string,
+  input: FunctionUrlUpdate,
+): Promise<FunctionUrlConfig> {
+  const current = await readFunctionUrlConfig(context, functionName);
+  await context.lambda().send(
+    new UpdateFunctionUrlConfigCommand({
+      FunctionName: functionName,
+      AuthType: input.authType,
+      InvokeMode: input.invokeMode,
+      Cors: input.cors === undefined ? undefined : toLambdaCors(input.cors, current.Cors),
+    }),
+  );
+  if (input.authType) await syncPublicUrlPermission(context, functionName, input.authType);
+  return toFunctionUrlConfig(await readFunctionUrlConfig(context, functionName));
 }
 
 export async function deleteFunctionUrlConfig(

@@ -26,6 +26,13 @@ const configSchema = z.object({
   untrustedArtifactPolicy: z.enum(['Warn', 'Enforce']),
 });
 const createConfigSchema = configSchema.extend({ tags: tagsSchema.default({}) });
+/** Only what changes, with the list of profiles as the form opened with it. */
+const updateConfigSchema = z.object({
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+  signingProfileVersionArns: configSchema.shape.signingProfileVersionArns.optional(),
+  untrustedArtifactPolicy: configSchema.shape.untrustedArtifactPolicy.optional(),
+  loaded: z.object({ signingProfileVersionArns: z.array(z.string()) }).optional(),
+});
 const functionConfigSchema = z.object({ codeSigningConfigArn: arnSchema.nullable() });
 
 /** Code signing configurations and the one a function uses. */
@@ -44,7 +51,7 @@ export function createCodeSigningRoutes(context: LambdaContext): Hono {
     c.json({ codeSigningConfig: await getCodeSigningConfig(context, c.req.param('arn')) }),
   );
 
-  routes.put('/code-signing-configs/:arn', validate('json', configSchema), async (c) =>
+  routes.put('/code-signing-configs/:arn', validate('json', updateConfigSchema), async (c) =>
     c.json({
       codeSigningConfig: await updateCodeSigningConfig(
         context,

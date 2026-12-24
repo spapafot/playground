@@ -7,7 +7,7 @@ import { SettingsContainer } from '../components/SettingsContainer';
 import { isPythonRuntime } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import { useUpdateConfiguration } from '../lambda-queries';
-import type { FunctionDetail } from '../lambda-types';
+import type { FunctionDetail, FunctionFileSystem } from '../lambda-types';
 
 /** Configuration > File systems: one EFS access point, which the function sees as a folder. */
 export function FileSystemsSection({
@@ -21,17 +21,18 @@ export function FileSystemsSection({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateConfiguration = useUpdateConfiguration(functionName);
-  const [isRemoving, setIsRemoving] = useState(false);
+  // The file system that the dialog was opened for, so that another one is not removed instead
+  const [removing, setRemoving] = useState<FunctionFileSystem[] | null>(null);
   const fileSystem = functionDetail.fileSystems[0];
 
-  function remove(): void {
+  function remove(fileSystems: FunctionFileSystem[]): void {
     updateConfiguration.mutate(
-      { fileSystem: null },
+      { fileSystem: null, loaded: { fileSystems } },
       {
         onSuccess: () =>
           notify({ type: 'success', content: 'The file system was successfully removed.' }),
         onError: (error) => reportError(error, 'Failed to remove the file system'),
-        onSettled: () => setIsRemoving(false),
+        onSettled: () => setRemoving(null),
       },
     );
   }
@@ -48,19 +49,21 @@ export function FileSystemsSection({
         columns={2}
         editHref={readOnly ? undefined : lambdaPaths.editFileSystem(functionName)}
         editLabel={fileSystem ? 'Edit' : 'Add file system'}
-        onRemove={fileSystem && !readOnly ? () => setIsRemoving(true) : undefined}
+        onRemove={
+          fileSystem && !readOnly ? () => setRemoving(functionDetail.fileSystems) : undefined
+        }
         items={[
           { label: 'EFS access point', value: fileSystem?.arn ?? EMPTY_VALUE },
           { label: 'Local mount path', value: fileSystem?.localMountPath ?? EMPTY_VALUE },
         ]}
       />
-      {isRemoving && (
+      {removing && (
         <ConfirmModal
           title="Remove file system"
           confirmLabel="Remove"
           loading={updateConfiguration.isPending}
-          onConfirm={remove}
-          onDismiss={() => setIsRemoving(false)}
+          onConfirm={() => remove(removing)}
+          onDismiss={() => setRemoving(null)}
         >
           {functionName} can no longer reach the file system. The files in it stay.
         </ConfirmModal>

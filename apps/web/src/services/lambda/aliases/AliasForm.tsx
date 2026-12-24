@@ -10,9 +10,10 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
+import { changedFields } from '../../../utils/changed-fields';
 import { LATEST_VERSION } from '../lambda-format';
 import { useVersions } from '../lambda-queries';
-import type { AliasInput, CreateAliasInput, FunctionAlias } from '../lambda-types';
+import type { AliasInput, FunctionAlias, UpdateAliasInput } from '../lambda-types';
 import '../components/lambda-components.css';
 
 const MAX_ALIAS_NAME_LENGTH = 128;
@@ -68,6 +69,15 @@ export function toAliasInput(values: AliasFormValues): AliasInput {
   };
 }
 
+/** The fields that differ from the alias as the form opened with it. */
+export function toAliasUpdate(alias: FunctionAlias, values: AliasFormValues): UpdateAliasInput {
+  const toFields = (formValues: AliasFormValues) => {
+    const { functionVersion, additionalVersion = null } = toAliasInput(formValues);
+    return { functionVersion, description: formValues.description, additionalVersion };
+  };
+  return changedFields(toFields(initialAliasValues(alias)), toFields(values));
+}
+
 export function initialAliasValues(alias?: FunctionAlias): AliasFormValues {
   const [additionalVersion = '', weight = 0] =
     Object.entries(alias?.additionalVersionWeights ?? {})[0] ?? [];
@@ -85,7 +95,7 @@ interface AliasFormProps {
   /** Present when editing; the name cannot change then. */
   alias?: FunctionAlias;
   isSubmitting: boolean;
-  onSubmit: (input: CreateAliasInput) => void;
+  onSubmit: (values: AliasFormValues) => void;
   onCancel: () => void;
 }
 
@@ -128,7 +138,7 @@ export function AliasForm({
     event.preventDefault();
     setIsSubmitted(true);
     if (Object.keys(validateAliasForm(values, isCreate)).length > 0) return;
-    onSubmit({ name: values.name, ...toAliasInput(values) });
+    onSubmit(values);
   }
 
   const refreshButton = (

@@ -68,6 +68,7 @@ describe('code files', () => {
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', CODE_URL)).toEqual([
       {
+        loaded: { codeSha256: createFunctionCode().codeSha256 },
         files: [{ path: 'lib/util.mjs', content: '' }],
         renamedPaths: [{ from: 'index.mjs', to: 'app.mjs' }],
         deletedPaths: ['native.node'],

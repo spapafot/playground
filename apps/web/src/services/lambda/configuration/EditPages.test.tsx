@@ -44,6 +44,48 @@ describe('EditBasicSettingsPage', () => {
     ]);
   });
 
+  it('should start from the settings of now and not from those of the page before', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let memorySize = 128;
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: { ...detail, memorySize } } }),
+      [`PATCH ${CONFIGURATION_URL}`]: { body: { function: detail } },
+    });
+    renderApp(`${BASE_PATH}?tab=configure&subtab=general`);
+    const editButton = await screen.findByRole('button', { name: 'Edit' });
+    memorySize = 512;
+
+    // Act
+    await user.click(editButton);
+    const memory = await screen.findByRole('spinbutton', { name: 'Memory' });
+    expect(memory).toHaveValue(512);
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'Orders');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
+      { description: 'Orders' },
+    ]);
+  });
+
+  it('should close without a request when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(functionPageRoutes(detail));
+    renderApp(`${BASE_PATH}/edit/basic-settings`);
+    await screen.findByRole('spinbutton', { name: 'Memory' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: FUNCTION_NAME })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([]);
+  });
+
   it('should refuse memory below 128 MB', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -79,26 +121,31 @@ describe('EditBasicSettingsPage', () => {
 });
 
 describe('EditEnvironmentVariablesPage', () => {
-  it('should send the whole environment with the added variable', async () => {
+  it('should send only the added, changed and removed variables', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
-      ...functionPageRoutes(detail),
+      ...functionPageRoutes({ ...detail, environment: { STAGE: 'dev', OLD: '1', KEPT: '2' } }),
       [`PATCH ${CONFIGURATION_URL}`]: { body: { function: detail } },
     });
     renderApp(`${BASE_PATH}/edit/environment-variables`);
-    await screen.findByRole('textbox', { name: 'Key 1' });
+    const stage = await screen.findByRole('textbox', { name: 'Value 1' });
 
     // Act
+    await user.clear(stage);
+    await user.type(stage, 'prod');
+    await user.click(screen.getAllByRole('button', { name: 'Remove' })[1] as HTMLElement);
     await user.click(screen.getByRole('button', { name: 'Add environment variable' }));
-    await user.type(screen.getByRole('textbox', { name: 'Key 2' }), 'GREETING');
-    await user.type(screen.getByRole('textbox', { name: 'Value 2' }), 'hello');
+    await user.type(screen.getByRole('textbox', { name: 'Key 3' }), 'GREETING');
+    await user.type(screen.getByRole('textbox', { name: 'Value 3' }), 'hello');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
     await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
     expect(getRequestBodies(fetchMock, 'PATCH', CONFIGURATION_URL)).toEqual([
-      { environment: { STAGE: 'dev', GREETING: 'hello' } },
+      {
+        environmentChanges: { changed: { STAGE: 'prod', GREETING: 'hello' }, removedKeys: ['OLD'] },
+      },
     ]);
   });
 
@@ -243,7 +290,7 @@ describe('EditFunctionUrlPage', () => {
     const fetchMock = mockApi({
       ...functionPageRoutes(detail),
       [urlApi]: { body: { functionUrl: urlConfig } },
-      [`PUT ${urlApi}`]: { body: { functionUrl: urlConfig } },
+      [`PATCH ${urlApi}`]: { body: { functionUrl: urlConfig } },
     });
     renderApp(`${BASE_PATH}/edit/function-url`);
     await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
@@ -268,10 +315,8 @@ describe('EditFunctionUrlPage', () => {
     expect(
       await screen.findByText(`Function URL updated for function ${FUNCTION_NAME}.`),
     ).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', urlApi)).toEqual([
+    expect(getRequestBodies(fetchMock, 'PATCH', urlApi)).toEqual([
       {
-        authType: 'AWS_IAM',
-        invokeMode: 'BUFFERED',
         cors: {
           allowOrigins: ['https://a.example', 'https://b.example'],
           allowMethods: ['*'],
@@ -282,5 +327,56 @@ describe('EditFunctionUrlPage', () => {
         },
       },
     ]);
+  });
+
+  const URL_API = functionApiUrl(FUNCTION_NAME, '/url');
+  const URL_CONFIG = {
+    functionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+    authType: 'AWS_IAM',
+    invokeMode: 'BUFFERED',
+    creationTime: null,
+    lastModifiedTime: null,
+    cors: {
+      allowOrigins: ['https://a.example'],
+      allowMethods: ['*'],
+      allowHeaders: [],
+      exposeHeaders: [],
+      maxAge: 300,
+      allowCredentials: false,
+    },
+  };
+
+  it('should send only the changed setting, also inside CORS', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [URL_API]: { body: { functionUrl: URL_CONFIG } },
+      [`PATCH ${URL_API}`]: { body: { functionUrl: URL_CONFIG } },
+    });
+    renderApp(`${BASE_PATH}/edit/function-url`);
+    await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /Allow credentials/ }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Function URL updated for function ${FUNCTION_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', URL_API)).toEqual([
+      { cors: { allowCredentials: true } },
+    ]);
+  });
+
+  it('should not offer to create a URL when the read of the URL fails', async () => {
+    mockApi({
+      ...functionPageRoutes(detail),
+      [URL_API]: { status: 500, body: errorBody('ServiceException', 'The read failed.') },
+    });
+
+    renderApp(`${BASE_PATH}/edit/function-url`);
+
+    expect(await screen.findByText(/The read failed\./)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 });

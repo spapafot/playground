@@ -6,8 +6,12 @@ import type { FormEvent, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import type { LoadedState } from '../../../api/use-loaded-state';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+
+/** The request of a form without changes. */
+export type UnchangedInput = Record<string, never>;
 
 interface EditFunctionFormProps<Input> {
   functionName: string;
@@ -17,11 +21,24 @@ interface EditFunctionFormProps<Input> {
   /** Where Cancel and a successful save go. */
   backPath: string;
   mutation: UseMutationResult<unknown, ApiError, Input>;
-  /** The request to send, or undefined while the form has errors, which the caller then shows. */
-  getInput: () => Input | undefined;
+  /**
+   * The request to send, or undefined while the form has errors, which the caller then shows. An
+   * empty one means that nothing was changed: the form closes without a request.
+   */
+  getInput: () => Input | UnchangedInput | undefined;
+  /** For a request with the only value of the page: what that value was when the page opened. */
+  openedWith?: Input;
+  /** For a setting that a save replaces: takes over the new state after a change elsewhere. */
+  reloadAfter?: LoadedState<unknown>['reloadAfter'];
+  /** Why a save was refused, shown above the buttons, such as a ChangedElsewhereAlert. */
+  notice?: ReactNode;
   /** The green flash; defaults to the console's "Successfully updated the function ...". */
   successMessage?: string;
   children: ReactNode;
+}
+
+function isUnchanged(input: unknown): input is UnchangedInput {
+  return typeof input === 'object' && input !== null && Object.keys(input).length === 0;
 }
 
 /** The frame of every edit page under a function: title, Cancel and Save, and their results. */
@@ -33,6 +50,9 @@ export function EditFunctionForm<Input>({
   backPath,
   mutation,
   getInput,
+  openedWith,
+  reloadAfter,
+  notice,
   successMessage = `Successfully updated the function ${functionName}.`,
   children,
 }: EditFunctionFormProps<Input>) {
@@ -44,12 +64,19 @@ export function EditFunctionForm<Input>({
     event.preventDefault();
     const input = getInput();
     if (input === undefined) return;
+    if (isUnchanged(input) || input === openedWith) {
+      navigate(backPath);
+      return;
+    }
     mutation.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: successMessage });
         navigate(backPath);
       },
-      onError: (error) => reportError(error, `Failed to update the function ${functionName}`),
+      onError: (error) => {
+        if (reloadAfter?.(error)) return;
+        reportError(error, `Failed to update the function ${functionName}`);
+      },
     });
   }
 
@@ -69,7 +96,10 @@ export function EditFunctionForm<Input>({
           />
         }
       >
-        <SpaceBetween size="l">{children}</SpaceBetween>
+        <SpaceBetween size="l">
+          {children}
+          {notice}
+        </SpaceBetween>
       </Form>
     </form>
   );

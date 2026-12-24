@@ -8,7 +8,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { ResourceLink } from '../components/ResourceLink';
 import { lambdaPaths } from '../lambda-paths';
 import { useQualifierParam } from '../qualifier-param';
@@ -20,8 +20,8 @@ import {
   POLLER_CAPABILITIES,
   type PollerDraft,
   pollerSourceOf,
+  toPollerChanges,
   toPollerDraft,
-  toPollerUpdate,
   validatePoller,
 } from './poller-form';
 import { useEventSourceMapping, useUpdateEventSourceMapping } from './triggers-api';
@@ -56,7 +56,12 @@ function EditMappingForm({ mapping, title, backPath }: EditMappingFormProps) {
     event.preventDefault();
     setIsSubmitted(true);
     if (hasErrors(errors)) return;
-    updateMapping.mutate(toPollerUpdate(draft, capabilities), {
+    const changes = toPollerChanges(mapping, draft, capabilities);
+    if (Object.keys(changes).length === 0) {
+      navigate(backPath);
+      return;
+    }
+    updateMapping.mutate(changes, {
       onSuccess: () => {
         notify({ type: 'success', content: `The trigger ${name} was successfully updated.` });
         navigate(backPath);
@@ -99,7 +104,7 @@ export function EditTriggerPage() {
   const qualifier = useQualifierParam();
   const query = useEventSourceMapping(uuid);
   return (
-    <QueryState query={query} resourceLabel="trigger">
+    <FormQueryState query={query} resourceLabel="trigger">
       {(mapping) => (
         <EditMappingForm
           mapping={mapping}
@@ -107,7 +112,7 @@ export function EditTriggerPage() {
           backPath={lambdaPaths.configuration(functionName, 'triggers', qualifier)}
         />
       )}
-    </QueryState>
+    </FormQueryState>
   );
 }
 
@@ -116,7 +121,7 @@ export function EditEventSourceMappingPage() {
   const { uuid = '' } = useParams();
   const query = useEventSourceMapping(uuid);
   return (
-    <QueryState
+    <FormQueryState
       query={query}
       resourceLabel="event source mapping"
       notFound={{
@@ -132,6 +137,6 @@ export function EditEventSourceMappingPage() {
           backPath={lambdaPaths.eventSourceMapping(uuid)}
         />
       )}
-    </QueryState>
+    </FormQueryState>
   );
 }

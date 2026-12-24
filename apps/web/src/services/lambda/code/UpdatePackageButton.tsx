@@ -19,10 +19,16 @@ const TITLES: Record<PackageOrigin, string> = {
 interface UpdatePackageModalProps {
   functionName: string;
   origin: PackageOrigin;
+  onUpdated: () => void;
   onDismiss: () => void;
 }
 
-function UpdatePackageModal({ functionName, origin, onDismiss }: UpdatePackageModalProps) {
+function UpdatePackageModal({
+  functionName,
+  origin,
+  onUpdated,
+  onDismiss,
+}: UpdatePackageModalProps) {
   const { notify } = useNotifications();
   const updatePackage = useUpdatePackage(functionName);
   const [draft, setDraft] = useState({ ...EMPTY_PACKAGE, origin });
@@ -36,6 +42,7 @@ function UpdatePackageModal({ functionName, origin, onDismiss }: UpdatePackageMo
     updatePackage.mutate(draft, {
       onSuccess: () => {
         notify({ type: 'success', content: `Successfully updated the function ${functionName}.` });
+        onUpdated();
         onDismiss();
       },
     });
@@ -79,8 +86,14 @@ function UpdatePackageModal({ functionName, origin, onDismiss }: UpdatePackageMo
   );
 }
 
+interface UpdatePackageButtonProps {
+  functionName: string;
+  /** The function has a new package, and the code query holds it. */
+  onUpdated: () => void;
+}
+
 /** "Update" on the Code source container. */
-export function UpdatePackageButton({ functionName }: { functionName: string }) {
+export function UpdatePackageButton({ functionName, onUpdated }: UpdatePackageButtonProps) {
   const [origin, setOrigin] = useState<PackageOrigin | null>(null);
   return (
     <>
@@ -97,6 +110,7 @@ export function UpdatePackageButton({ functionName }: { functionName: string }) 
         <UpdatePackageModal
           functionName={functionName}
           origin={origin}
+          onUpdated={onUpdated}
           onDismiss={() => setOrigin(null)}
         />
       )}

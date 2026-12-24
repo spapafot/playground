@@ -8,7 +8,7 @@ import {
   RemovePermissionCommand,
   UpdateFunctionUrlConfigCommand,
 } from '@aws-sdk/client-lambda';
-import { putFunctionUrlConfig } from './function-url-service.js';
+import { createFunctionUrlConfig, updateFunctionUrlConfig } from './function-url-service.js';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -33,14 +33,14 @@ describe('function URL', () => {
       FunctionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
       AuthType: 'NONE' as const,
     };
-    lambdaMock.on(GetFunctionUrlConfigCommand).rejectsOnce(lambdaNotFound()).resolves(urlConfig);
+    lambdaMock.on(GetFunctionUrlConfigCommand).resolves(urlConfig);
     lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
     lambdaMock.on(CreateFunctionUrlConfigCommand).resolves(urlConfig);
     lambdaMock.on(GetPolicyCommand).rejects(lambdaNotFound());
     lambdaMock.on(AddPermissionCommand).resolves({});
 
     // Act
-    const saved = await putFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'NONE' });
+    const saved = await createFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'NONE' });
 
     // Assert
     expect(saved.functionUrl).toBe(urlConfig.FunctionUrl);
@@ -83,8 +83,11 @@ describe('function URL', () => {
     lambdaMock.on(GetPolicyCommand).rejects(lambdaNotFound());
 
     // Act
-    const saved = await putFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'AWS_IAM', cors });
-    await putFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'AWS_IAM', cors: null });
+    const saved = await updateFunctionUrlConfig(context, FUNCTION_NAME, {
+      authType: 'AWS_IAM',
+      cors,
+    });
+    await updateFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'AWS_IAM', cors: null });
 
     // Assert
     const updates = lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand);
@@ -122,12 +125,49 @@ describe('function URL', () => {
     });
 
     // Act
-    await putFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'AWS_IAM' });
+    await updateFunctionUrlConfig(context, FUNCTION_NAME, { authType: 'AWS_IAM' });
 
     // Assert
     const removed = lambdaMock
       .commandCalls(RemovePermissionCommand)
       .map((call) => call.args[0].input.StatementId);
     expect(removed).toEqual(['FunctionURLAllowPublicAccess', 'FunctionURLAllowInvokeAction']);
+  });
+
+  it('should keep every setting that is not in the request, also inside CORS', async () => {
+    // Arrange
+    const urlConfig = {
+      FunctionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+      AuthType: 'AWS_IAM' as const,
+      InvokeMode: 'RESPONSE_STREAM' as const,
+      Cors: {
+        AllowOrigins: ['https://set-elsewhere.example'],
+        AllowMethods: ['GET'],
+        MaxAge: 300,
+        AllowCredentials: true,
+      },
+    };
+    lambdaMock.on(GetFunctionUrlConfigCommand).resolves(urlConfig);
+    lambdaMock.on(UpdateFunctionUrlConfigCommand).resolves(urlConfig);
+
+    // Act
+    await updateFunctionUrlConfig(context, FUNCTION_NAME, {
+      cors: { allowHeaders: ['x-custom'], maxAge: null },
+    });
+
+    // Assert
+    const [update] = lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand);
+    expect(update?.args[0].input).toEqual({
+      FunctionName: FUNCTION_NAME,
+      Cors: {
+        AllowOrigins: ['https://set-elsewhere.example'],
+        AllowMethods: ['GET'],
+        AllowHeaders: ['x-custom'],
+        AllowCredentials: true,
+      },
+    });
+    // Without a new auth type, the public statements stay as they are
+    expect(lambdaMock.commandCalls(GetPolicyCommand)).toHaveLength(0);
+    expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
   });
 });

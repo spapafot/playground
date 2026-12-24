@@ -8,27 +8,35 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { FunctionPageState } from '../components/FunctionPageState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import { qualifiedFunctionName, useQualifierParam } from '../qualifier-param';
 import {
+  lambdaQueryKeys,
   useAddPolicyStatement,
   useFunction,
   useFunctionPolicy,
   useReplacePolicyStatement,
 } from '../lambda-queries';
-import type { AddPermissionInput, FunctionDetail, PermissionPrincipalType } from '../lambda-types';
+import type {
+  AddPermissionInput,
+  FunctionDetail,
+  FunctionPolicy,
+  PermissionPrincipalType,
+} from '../lambda-types';
 import {
   EMPTY_PERMISSION_FORM,
   INVOKE_ACTION,
@@ -77,6 +85,7 @@ interface PermissionStatementFormProps {
   /** An edit keeps the statement ID, because Lambda adds the statement again under it. */
   isEdit: boolean;
   isSubmitting: boolean;
+  notice?: ReactNode;
   onSubmit: (input: AddPermissionInput, onConflict: () => void) => void;
 }
 
@@ -86,6 +95,7 @@ function PermissionStatementForm({
   initialValues,
   isEdit,
   isSubmitting,
+  notice,
   onSubmit,
 }: PermissionStatementFormProps) {
   const navigate = useNavigate();
@@ -101,6 +111,7 @@ function PermissionStatementForm({
       ? 'A statement with this ID already exists. Enter another statement ID.'
       : undefined);
   const isService = values.principalType === 'service';
+  const permissionsPath = lambdaPaths.configuration(functionName, 'permissions', qualifier);
   const setField = (key: keyof PermissionFormValues) => (value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
 
@@ -108,6 +119,10 @@ function PermissionStatementForm({
     event.preventDefault();
     setIsSubmitted(true);
     if (!input) return;
+    if (isEdit && Object.keys(changedFields(initialValues, values)).length === 0) {
+      navigate(permissionsPath);
+      return;
+    }
     onSubmit(input, () => setConflictingId(input.statementId));
   }
 
@@ -119,116 +134,117 @@ function PermissionStatementForm({
           <FormActions
             submitLabel="Save"
             isSubmitting={isSubmitting}
-            onCancel={() =>
-              navigate(lambdaPaths.configuration(functionName, 'permissions', qualifier))
-            }
+            onCancel={() => navigate(permissionsPath)}
           />
         }
       >
-        <Container
-          header={
-            <Header variant="h2" info={<InfoLink topic="Policy statement" />}>
-              Policy statement
-            </Header>
-          }
-        >
-          <SpaceBetween size="l">
-            <FormField label="Statement type">
-              <RadioGroup
-                value={values.principalType}
-                items={PRINCIPAL_TYPES}
-                ariaLabel="Statement type"
-                onChange={({ detail }) =>
-                  setValues((current) => ({
-                    ...current,
-                    principalType: detail.value as PermissionPrincipalType,
-                    principal: '',
-                  }))
-                }
-              />
-            </FormField>
-            <FormField
-              label="Statement ID"
-              description="A name for this statement, unique in the function's policy."
-              constraintText="Up to 100 characters: letters, numbers, hyphens (-) and underscores (_)."
-              errorText={statementIdError}
-            >
-              <Input
-                value={values.statementId}
-                disabled={isEdit}
-                ariaLabel="Statement ID"
-                onChange={({ detail }) => setField('statementId')(detail.value)}
-              />
-            </FormField>
-            {isService ? (
-              <FormField
-                label="Principal"
-                description="The service that invokes the function."
-                errorText={shownErrors.principal}
-              >
-                <Autosuggest
-                  value={values.principal}
-                  options={SERVICE_PRINCIPALS}
-                  placeholder="sns.amazonaws.com"
-                  enteredTextLabel={(text) => `Use: "${text}"`}
-                  ariaLabel="Principal"
-                  filteringType="auto"
-                  onChange={({ detail }) => setField('principal')(detail.value)}
+        <SpaceBetween size="l">
+          <Container
+            header={
+              <Header variant="h2" info={<InfoLink topic="Policy statement" />}>
+                Policy statement
+              </Header>
+            }
+          >
+            <SpaceBetween size="l">
+              <FormField label="Statement type">
+                <RadioGroup
+                  value={values.principalType}
+                  items={PRINCIPAL_TYPES}
+                  ariaLabel="Statement type"
+                  onChange={({ detail }) =>
+                    setValues((current) => ({
+                      ...current,
+                      principalType: detail.value as PermissionPrincipalType,
+                      principal: '',
+                    }))
+                  }
                 />
               </FormField>
-            ) : (
               <FormField
-                label="Principal"
-                description="An AWS account ID, or the ARN of an IAM user or role."
-                errorText={shownErrors.principal}
+                label="Statement ID"
+                description="A name for this statement, unique in the function's policy."
+                constraintText="Up to 100 characters: letters, numbers, hyphens (-) and underscores (_)."
+                errorText={statementIdError}
               >
                 <Input
-                  value={values.principal}
-                  placeholder="000000000000"
-                  ariaLabel="Principal"
-                  onChange={({ detail }) => setField('principal')(detail.value)}
+                  value={values.statementId}
+                  disabled={isEdit}
+                  ariaLabel="Statement ID"
+                  onChange={({ detail }) => setField('statementId')(detail.value)}
                 />
               </FormField>
-            )}
-            {isService && (
-              <SpaceBetween size="l">
+              {isService ? (
                 <FormField
-                  label={<OptionalLabel text="Source ARN" />}
-                  description="The resource that invokes the function, such as an SNS topic or an EventBridge rule. Without it, any resource of the service can invoke the function."
-                  errorText={shownErrors.sourceArn}
+                  label="Principal"
+                  description="The service that invokes the function."
+                  errorText={shownErrors.principal}
                 >
-                  <Input
-                    value={values.sourceArn}
-                    placeholder="arn:aws:sns:us-east-1:000000000000:my-topic"
-                    ariaLabel="Source ARN"
-                    onChange={({ detail }) => setField('sourceArn')(detail.value)}
+                  <Autosuggest
+                    value={values.principal}
+                    options={SERVICE_PRINCIPALS}
+                    placeholder="sns.amazonaws.com"
+                    enteredTextLabel={(text) => `Use: "${text}"`}
+                    ariaLabel="Principal"
+                    filteringType="auto"
+                    onChange={({ detail }) => setField('principal')(detail.value)}
                   />
                 </FormField>
+              ) : (
                 <FormField
-                  label={<OptionalLabel text="Source account" />}
-                  description="The ID of the account that owns the source resource."
-                  errorText={shownErrors.sourceAccount}
+                  label="Principal"
+                  description="An AWS account ID, or the ARN of an IAM user or role."
+                  errorText={shownErrors.principal}
                 >
                   <Input
-                    value={values.sourceAccount}
-                    ariaLabel="Source account"
-                    onChange={({ detail }) => setField('sourceAccount')(detail.value)}
+                    value={values.principal}
+                    placeholder="000000000000"
+                    ariaLabel="Principal"
+                    onChange={({ detail }) => setField('principal')(detail.value)}
                   />
                 </FormField>
-              </SpaceBetween>
-            )}
-            <FormField label="Action">
-              {/* The only action offered, so the select is read-only and ignores changes */}
-              <Select
-                selectedOption={ACTION_OPTION}
-                options={[ACTION_OPTION]}
-                ariaLabel="Action"
-                readOnly
-                onChange={() => undefined}
-              />
-            </FormField>
-          </SpaceBetween>
-        </Container>
+              )}
+              {isService && (
+                <SpaceBetween size="l">
+                  <FormField
+                    label={<OptionalLabel text="Source ARN" />}
+                    description="The resource that invokes the function, such as an SNS topic or an EventBridge rule. Without it, any resource of the service can invoke the function."
+                    errorText={shownErrors.sourceArn}
+                  >
+                    <Input
+                      value={values.sourceArn}
+                      placeholder="arn:aws:sns:us-east-1:000000000000:my-topic"
+                      ariaLabel="Source ARN"
+                      onChange={({ detail }) => setField('sourceArn')(detail.value)}
+                    />
+                  </FormField>
+                  <FormField
+                    label={<OptionalLabel text="Source account" />}
+                    description="The ID of the account that owns the source resource."
+                    errorText={shownErrors.sourceAccount}
+                  >
+                    <Input
+                      value={values.sourceAccount}
+                      ariaLabel="Source account"
+                      onChange={({ detail }) => setField('sourceAccount')(detail.value)}
+                    />
+                  </FormField>
+                </SpaceBetween>
+              )}
+              <FormField label="Action">
+                {/* The only action offered, so the select is read-only and ignores changes */}
+                <Select
+                  selectedOption={ACTION_OPTION}
+                  options={[ACTION_OPTION]}
+                  ariaLabel="Action"
+                  readOnly
+                  onChange={() => undefined}
+                />
+              </FormField>
+            </SpaceBetween>
+          </Container>
+          {notice}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -287,30 +303,26 @@ export function AddPermissionsPage() {
 function EditPermissionsForm({
   functionDetail,
   statementId,
+  policy,
 }: {
   functionDetail: FunctionDetail;
   statementId: string;
+  policy: FunctionPolicy;
 }) {
   const { functionName } = functionDetail;
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const qualifier = useQualifierParam();
-  const policy = useFunctionPolicy(functionName, qualifier);
+  const {
+    state: { statements },
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(lambdaQueryKeys.policy(functionName, qualifier), policy);
   const replaceStatement = useReplacePolicyStatement(functionName, qualifier);
   const permissionsPath = lambdaPaths.configuration(functionName, 'permissions', qualifier);
-  const statement = policy.data?.statements.find((item) => item.sid === statementId);
-
-  if (policy.error) {
-    return (
-      <ResourceErrorAlert
-        error={policy.error}
-        resourceLabel="policy"
-        onRetry={() => void policy.refetch()}
-      />
-    );
-  }
-  if (policy.isPending) return <LoadingState text="Loading policy" />;
+  const statement = policy.statements.find((item) => item.sid === statementId);
+  const storedStatement = statements.find((item) => item.sid === statementId);
   if (!statement) {
     return (
       <NotFoundState
@@ -338,13 +350,16 @@ function EditPermissionsForm({
       sourceAccount: input.sourceAccount,
     };
     replaceStatement.mutate(
-      { statementId, fields },
+      { statementId, fields: { ...fields, loaded: storedStatement?.editable ?? undefined } },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `The statement ${statementId} was updated.` });
           navigate(permissionsPath);
         },
-        onError: (error) => reportError(error, `Failed to update the statement ${statementId}`),
+        onError: (error) => {
+          if (reloadAfter(error)) return;
+          reportError(error, `Failed to update the statement ${statementId}`);
+        },
       },
     );
   }
@@ -355,6 +370,20 @@ function EditPermissionsForm({
       title="Edit permissions"
       initialValues={permissionFormValues(statementId, statement.editable)}
       isEdit
+      notice={
+        hasChanged && (
+          <ChangedElsewhereAlert setting={`The statement ${statementId}`}>
+            {storedStatement && (
+              <>
+                It now lets {storedStatement.principal} invoke the function
+                {storedStatement.condition && ` on the condition ${storedStatement.condition}`}
+                .{' '}
+              </>
+            )}
+            Saving again replaces it with yours.
+          </ChangedElsewhereAlert>
+        )
+      }
       isSubmitting={replaceStatement.isPending}
       onSubmit={submit}
     />
@@ -364,10 +393,19 @@ function EditPermissionsForm({
 export function EditPermissionsPage() {
   const { name: functionName = '', sid: statementId = '' } = useParams();
   const query = useFunction(functionName);
+  const policyQuery = useFunctionPolicy(functionName, useQualifierParam());
   return (
     <FunctionPageState functionName={functionName} query={query}>
       {(functionDetail) => (
-        <EditPermissionsForm functionDetail={functionDetail} statementId={statementId} />
+        <FormQueryState query={policyQuery} resourceLabel="policy">
+          {(policy) => (
+            <EditPermissionsForm
+              functionDetail={functionDetail}
+              statementId={statementId}
+              policy={policy}
+            />
+          )}
+        </FormQueryState>
       )}
     </FunctionPageState>
   );

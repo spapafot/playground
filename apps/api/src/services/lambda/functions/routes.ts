@@ -5,13 +5,13 @@ import type { LambdaContext } from '../lambda-context.js';
 import { BLUEPRINTS, toBlueprintSummary } from './blueprints.js';
 import { createFunction } from './create-function.js';
 import { createFunctionSchema } from './create-function-schema.js';
-import { functionSettingsSchema } from './function-settings.js';
 import {
   deleteFunction,
   getFunction,
   listFunctions,
   updateConfiguration,
 } from './functions-service.js';
+import { settingsUpdateSchema } from './settings-update.js';
 
 /** Functions: list, create, read, delete and configuration (/functions). */
 export function createFunctionsRoutes(context: LambdaContext): Hono {
@@ -37,7 +37,7 @@ export function createFunctionsRoutes(context: LambdaContext): Hono {
 
   routes.patch(
     '/functions/:name/configuration',
-    validate('json', functionSettingsSchema),
+    validate('json', settingsUpdateSchema),
     async (c) =>
       c.json({
         function: await updateConfiguration(context, c.req.param('name'), c.req.valid('json')),

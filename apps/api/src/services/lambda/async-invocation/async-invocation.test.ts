@@ -88,6 +88,49 @@ describe('asynchronous invocation settings', () => {
     expect(lambdaMock.commandCalls(UpdateFunctionConfigurationCommand)).toHaveLength(0);
   });
 
+  it('should change only the retries that were sent', async () => {
+    // Arrange
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolves(activeConfiguration({ DeadLetterConfig: { TargetArn: QUEUE_ARN } }));
+    lambdaMock.on(GetFunctionEventInvokeConfigCommand).resolves({
+      MaximumRetryAttempts: 1,
+      MaximumEventAgeInSeconds: 120,
+    });
+
+    // Act
+    await callRoute(routes, SETTINGS_PATH, 'PUT', { maximumRetryAttempts: 0 });
+
+    // Assert
+    expect(putConfigInput()).toMatchObject({
+      MaximumRetryAttempts: 0,
+      MaximumEventAgeInSeconds: 120,
+    });
+    expect(lambdaMock.commandCalls(UpdateFunctionConfigurationCommand)).toHaveLength(0);
+  });
+
+  it('should put the dead-letter queue back when the other settings are refused', async () => {
+    // Arrange
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolves(activeConfiguration({ DeadLetterConfig: { TargetArn: TOPIC_ARN } }));
+    lambdaMock.on(PutFunctionEventInvokeConfigCommand).rejects(new Error('Refused'));
+
+    // Act
+    const response = await callRoute(routes, SETTINGS_PATH, 'PUT', {
+      maximumRetryAttempts: 0,
+      deadLetterArn: QUEUE_ARN,
+    });
+
+    // Assert
+    expect(response.body).toMatchObject({ error: { message: 'Refused' } });
+    expect(
+      lambdaMock
+        .commandCalls(UpdateFunctionConfigurationCommand)
+        .map(({ args }) => args[0].input.DeadLetterConfig?.TargetArn),
+    ).toEqual([QUEUE_ARN, TOPIC_ARN]);
+  });
+
   it('should remove the dead-letter queue with an empty ARN', async () => {
     // Arrange
     lambdaMock

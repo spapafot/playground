@@ -114,6 +114,8 @@ export interface FunctionCode {
   unavailableReason: string | null;
   /** The customer managed key that encrypts the package; null for the AWS managed key. */
   sourceKmsKeyArn: string | null;
+  /** Changes with every deployment of other code. */
+  codeSha256: string;
 }
 
 export interface InvocationReport {
@@ -167,6 +169,8 @@ export interface PermissionFields {
   action: string;
   sourceArn?: string;
   sourceAccount?: string;
+  /** For an edit: the statement as the form opened with it. */
+  loaded?: EditablePermission;
 }
 
 export interface AddPermissionInput extends PermissionFields {
@@ -307,18 +311,27 @@ export interface UpdateConfigurationInput {
   timeout?: number;
   ephemeralStorageSize?: number;
   role?: string;
-  environment?: Record<string, string>;
+  /** Only the variables that were edited; the others stay as they are now. */
+  environmentChanges?: { changed: Record<string, string>; removedKeys: string[] };
   kmsKeyArn?: string | null;
   runtime?: string;
   handler?: string;
   snapStart?: 'PublishedVersions' | 'None';
   tracingMode?: 'Active' | 'PassThrough';
-  logging?: LoggingSettings;
+  /** Only the fields that were edited. */
+  logging?: Partial<LoggingSettings>;
   /** Layer version ARNs in the order they are applied. */
   layers?: string[];
+  /** Goes behind the layers that the function has now. */
+  addedLayer?: string;
   vpc?: Omit<FunctionVpc, 'vpcId'> | null;
   fileSystem?: FunctionFileSystem | null;
   durable?: DurableSettings;
+  /**
+   * What the page was opened with, for the settings that a save replaces as a whole. The API
+   * refuses the save when they changed since.
+   */
+  loaded?: Partial<Pick<FunctionDetail, 'layers' | 'vpc' | 'fileSystems'>>;
 }
 
 export interface FileRename {
@@ -331,6 +344,11 @@ export interface CodeChanges {
   files?: FileChange[];
   renamedPaths?: FileRename[];
   deletedPaths?: string[];
+}
+
+export interface DeployCodeInput extends CodeChanges {
+  /** The package that the editor was opened with; the API refuses to deploy over another one. */
+  loaded: Pick<FunctionCode, 'codeSha256'>;
 }
 
 export interface FileChange {
@@ -364,11 +382,16 @@ export interface UpdateEventSourceMappingInput {
   parallelizationFactor?: number;
   tumblingWindowInSeconds?: number;
   onFailureDestinationArn?: string | null;
+  /** With new filters: the ones that the form opened with. */
+  loaded?: Pick<EventSourceMapping, 'filterPatterns'>;
 }
 
 export type StartingPosition = 'LATEST' | 'TRIM_HORIZON' | 'AT_TIMESTAMP';
 
-export interface CreateEventSourceMappingInput extends UpdateEventSourceMappingInput {
+export interface CreateEventSourceMappingInput extends Omit<
+  UpdateEventSourceMappingInput,
+  'loaded'
+> {
   eventSourceArn: string;
   enabled: boolean;
   startingPosition?: StartingPosition;
@@ -392,11 +415,27 @@ export interface CreateAliasInput extends AliasInput {
   name: string;
 }
 
+/** Only what changed. */
+export interface UpdateAliasInput {
+  functionVersion?: string;
+  description?: string;
+  /** Null for an alias that points to one version only. */
+  additionalVersion?: AliasInput['additionalVersion'] | null;
+}
+
 export interface FunctionUrlInput {
   authType: FunctionUrlAuthType;
   invokeMode?: FunctionUrlInvokeMode;
   /** Null turns CORS off. */
   cors?: FunctionUrlCors | null;
+}
+
+/** Only what changed. The API keeps everything that is left out, also inside CORS. */
+export interface FunctionUrlUpdate {
+  authType?: FunctionUrlAuthType;
+  invokeMode?: FunctionUrlInvokeMode;
+  /** Null turns CORS off. */
+  cors?: Partial<FunctionUrlCors> | null;
 }
 
 /** A role from the IAM module, used by the execution role pickers. */

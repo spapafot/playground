@@ -82,7 +82,7 @@ describe('EditAsyncInvocationPage', () => {
       await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_URL)).toEqual([
-      { maximumEventAgeInSeconds: 3600, maximumRetryAttempts: 2, deadLetterArn: null },
+      { maximumEventAgeInSeconds: 3600 },
     ]);
   });
 
@@ -103,7 +103,7 @@ describe('EditAsyncInvocationPage', () => {
 
     // Assert
     await screen.findByText(`Successfully updated the function ${FUNCTION_NAME}.`);
-    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_URL)).toMatchObject([
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_URL)).toEqual([
       { deadLetterArn: FAILED_ARN },
     ]);
   });

@@ -31,6 +31,11 @@ export const functionUrlCorsSchema = z.object({
 export const functionUrlSchema = z.object({
   authType: z.enum(['NONE', 'AWS_IAM']),
   invokeMode: z.enum(['BUFFERED', 'RESPONSE_STREAM']).optional(),
-  /** Null turns CORS off; left out, an existing URL keeps its settings. */
   cors: functionUrlCorsSchema.nullable().optional(),
+});
+
+/** The settings to change; everything that is left out stays, also inside CORS. */
+export const functionUrlUpdateSchema = functionUrlSchema.partial().extend({
+  /** Null turns CORS off. */
+  cors: functionUrlCorsSchema.partial().nullable().optional(),
 });

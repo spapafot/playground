@@ -176,7 +176,7 @@ describe('TriggersSection', () => {
 });
 
 describe('EditTriggerPage', () => {
-  it('should save every poller setting and go back to the triggers', async () => {
+  it('should save only the changed setting and go back to the triggers', async () => {
     // Arrange
     const user = userEvent.setup();
     const url = `${MAPPINGS_URL}/${mapping.uuid}`;
@@ -196,19 +196,7 @@ describe('EditTriggerPage', () => {
 
     // Assert
     expect(await screen.findByText('The trigger orders was successfully updated.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([
-      {
-        enabled: true,
-        batchSize: 5,
-        maximumBatchingWindowInSeconds: 0,
-        filterPatterns: [],
-        kmsKeyArn: null,
-        maximumConcurrency: null,
-        reportBatchItemFailures: false,
-        metricsEnabled: false,
-        provisionedPollers: null,
-      },
-    ]);
+    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([{ batchSize: 5 }]);
   });
 });
 

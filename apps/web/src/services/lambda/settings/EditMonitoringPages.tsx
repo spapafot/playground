@@ -9,11 +9,12 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { FunctionFormPage } from '../components/FunctionFormPage';
 import { lambdaPaths } from '../lambda-paths';
 import { useUpdateConfiguration } from '../lambda-queries';
-import type { FunctionDetail, UpdateConfigurationInput } from '../lambda-types';
+import type { FunctionDetail, LoggingSettings, UpdateConfigurationInput } from '../lambda-types';
 
 type LogFormat = 'Text' | 'JSON';
 const toOptions = (levels: string[]): SelectProps.Option[] => levels.map((value) => ({ value }));
@@ -26,19 +27,25 @@ function backPathOf(functionName: string): string {
   return lambdaPaths.function(functionName, 'configure', 'monitoringTools');
 }
 
+function toLoggingSettings(detail: FunctionDetail): LoggingSettings {
+  return {
+    logFormat: detail.logFormat === 'JSON' ? 'JSON' : 'Text',
+    applicationLogLevel: detail.applicationLogLevel ?? undefined,
+    systemLogLevel: detail.systemLogLevel ?? undefined,
+    logGroup: detail.logGroup,
+  };
+}
+
 function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   const { functionName } = functionDetail;
   const defaultLogGroup = `/aws/lambda/${functionName}`;
   const mutation = useUpdateConfiguration(functionName);
-  const [logFormat, setLogFormat] = useState<LogFormat>(
-    functionDetail.logFormat === 'JSON' ? 'JSON' : 'Text',
-  );
+  const loaded = toLoggingSettings(functionDetail);
+  const [logFormat, setLogFormat] = useState(loaded.logFormat);
   const [applicationLogLevel, setApplicationLogLevel] = useState(
-    functionDetail.applicationLogLevel ?? DEFAULT_LEVEL,
+    loaded.applicationLogLevel ?? DEFAULT_LEVEL,
   );
-  const [systemLogLevel, setSystemLogLevel] = useState(
-    functionDetail.systemLogLevel ?? DEFAULT_LEVEL,
-  );
+  const [systemLogLevel, setSystemLogLevel] = useState(loaded.systemLogLevel ?? DEFAULT_LEVEL);
   const [isCustomGroup, setIsCustomGroup] = useState(functionDetail.logGroup !== defaultLogGroup);
   const [logGroup, setLogGroup] = useState(functionDetail.logGroup);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -47,14 +54,13 @@ function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   function getInput(): UpdateConfigurationInput | undefined {
     setIsSubmitted(true);
     if (!isGroupValid) return undefined;
-    return {
-      logging: {
-        logFormat,
-        // Text logs have no levels
-        ...(logFormat === 'JSON' ? { applicationLogLevel, systemLogLevel } : {}),
-        logGroup: isCustomGroup ? logGroup : defaultLogGroup,
-      },
-    };
+    const logging = changedFields<LoggingSettings>(loaded, {
+      logFormat,
+      // Text logs have no levels
+      ...(logFormat === 'JSON' ? { applicationLogLevel, systemLogLevel } : {}),
+      logGroup: isCustomGroup ? logGroup : defaultLogGroup,
+    });
+    return Object.keys(logging).length > 0 ? { logging } : {};
   }
 
   return (
@@ -166,16 +172,17 @@ export function EditLoggingPage() {
 function MonitoringToolsForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   const { functionName } = functionDetail;
   const mutation = useUpdateConfiguration(functionName);
-  const [isTracing, setIsTracing] = useState(functionDetail.tracingMode === 'Active');
+  const wasTracing = functionDetail.tracingMode === 'Active';
+  const [isTracing, setIsTracing] = useState(wasTracing);
   return (
     <EditFunctionForm
       functionName={functionName}
       title="Edit monitoring tools"
       backPath={backPathOf(functionName)}
       mutation={mutation}
-      getInput={(): UpdateConfigurationInput => ({
-        tracingMode: isTracing ? 'Active' : 'PassThrough',
-      })}
+      getInput={(): UpdateConfigurationInput =>
+        isTracing === wasTracing ? {} : { tracingMode: isTracing ? 'Active' : 'PassThrough' }
+      }
     >
       <Container header={<Header variant="h2">AWS X-Ray</Header>}>
         <Toggle

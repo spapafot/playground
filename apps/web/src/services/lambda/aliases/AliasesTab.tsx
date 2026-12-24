@@ -73,7 +73,7 @@ export function AliasesTab({ functionName }: AliasesTabProps) {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'name' },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const selected = aliases?.find(({ name }) => name === collectionProps.selectedItems?.[0]?.name);
 
   return (
     <SpaceBetween size="m">

@@ -1,3 +1,4 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { getJsonErrorText } from '../../../utils/json';
 import type {
   CreateEventSourceMappingInput,
@@ -316,6 +317,21 @@ export function toPollerUpdate(
     }),
     ...(has.onFailureDestination && { onFailureDestinationArn: draft.onFailureArn || null }),
   };
+}
+
+/** Only the settings that differ from the mapping that the form was opened with. */
+export function toPollerChanges(
+  mapping: EventSourceMapping,
+  draft: PollerDraft,
+  has: PollerCapabilities,
+): UpdateEventSourceMappingInput {
+  const changes: UpdateEventSourceMappingInput = changedFields(
+    toPollerUpdate(toPollerDraft(mapping), has),
+    toPollerUpdate(draft, has),
+  );
+  return changes.filterPatterns
+    ? { ...changes, loaded: { filterPatterns: mapping.filterPatterns } }
+    : changes;
 }
 
 /** A new mapping leaves out what is off, because the API refuses some defaults per source. */

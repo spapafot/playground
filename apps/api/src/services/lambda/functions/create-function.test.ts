@@ -150,7 +150,6 @@ describe('creating a function with settings', () => {
     lambdaMock.on(CreateFunctionUrlConfigCommand).resolves({ AuthType: 'NONE' });
     lambdaMock
       .on(GetFunctionUrlConfigCommand)
-      .rejectsOnce(lambdaNotFound())
       .resolves({ AuthType: 'NONE', FunctionUrl: 'https://abc.lambda-url.test/' });
     lambdaMock.on(GetPolicyCommand).rejects(lambdaNotFound('No policy'));
     lambdaMock.on(AddPermissionCommand).resolves({});

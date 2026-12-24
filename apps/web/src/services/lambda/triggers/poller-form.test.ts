@@ -5,6 +5,7 @@ import {
   newPollerDraft,
   POLLER_CAPABILITIES,
   pollerSourceOf,
+  toPollerChanges,
   toPollerDraft,
   toPollerSettings,
   toPollerUpdate,
@@ -76,6 +77,26 @@ describe('toPollerUpdate', () => {
     };
 
     expect(toPollerUpdate(draft, sqs).kmsKeyArn).toBeNull();
+  });
+});
+
+describe('toPollerChanges', () => {
+  it('should send new filters with the ones that the form opened with', () => {
+    // Arrange
+    const mapping = createEventSourceMapping('orders', {
+      state: 'Disabled',
+      filterPatterns: ['{"a":[1]}'],
+    });
+    const draft = { ...toPollerDraft(mapping), filters: ['{"a":[1]}', '{"b":[2]}'] };
+
+    // Act
+    const changes = toPollerChanges(mapping, draft, POLLER_CAPABILITIES.sqs);
+
+    // Assert
+    expect(changes).toEqual({
+      filterPatterns: ['{"a":[1]}', '{"b":[2]}'],
+      loaded: { filterPatterns: ['{"a":[1]}'] },
+    });
   });
 });
 

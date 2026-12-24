@@ -3,6 +3,8 @@ import {
   GetPolicyCommand,
   RemovePermissionCommand,
 } from '@aws-sdk/client-lambda';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { apiError, getConfiguration, isAwsError } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -43,6 +45,11 @@ export interface PermissionFields {
   action: string;
   sourceArn?: string;
   sourceAccount?: string;
+}
+
+export interface ReplacePermissionInput extends PermissionFields {
+  /** The statement as the form opened with it. */
+  loaded?: EditablePermission;
 }
 
 export interface AddPermissionInput extends PermissionFields {
@@ -229,7 +236,7 @@ export async function replacePermission(
   context: LambdaContext,
   functionName: string,
   statementId: string,
-  fields: PermissionFields,
+  { loaded, ...fields }: ReplacePermissionInput,
 ): Promise<PolicyStatement> {
   const { statements } = await getPolicy(context, functionName);
   const existing = statements.find((statement) => statement.sid === statementId)?.editable;
@@ -247,17 +254,21 @@ export async function replacePermission(
       `Statement ${statementId} has settings that Add permissions cannot set. Delete it and add a new one instead.`,
     );
   }
-  await removePermission(context, functionName, statementId);
-  try {
-    return await addPermission(context, functionName, { ...fields, statementId });
-  } catch (error) {
-    await addPermission(context, functionName, {
-      statementId,
-      principal: existing.principal,
-      action: existing.action,
-      sourceArn: existing.sourceArn ?? undefined,
-      sourceAccount: existing.sourceAccount ?? undefined,
-    }).catch(() => undefined);
-    throw error;
-  }
+  assertLoadedState(`Statement ${statementId}`, loaded, existing);
+  return withReportedRollback(
+    `Statement ${statementId} is no longer in the policy, because the old one could not be put back.`,
+    async (onFailure) => {
+      await removePermission(context, functionName, statementId);
+      onFailure(() =>
+        addPermission(context, functionName, {
+          statementId,
+          principal: existing.principal,
+          action: existing.action,
+          sourceArn: existing.sourceArn ?? undefined,
+          sourceAccount: existing.sourceAccount ?? undefined,
+        }),
+      );
+      return addPermission(context, functionName, { ...fields, statementId });
+    },
+  );
 }

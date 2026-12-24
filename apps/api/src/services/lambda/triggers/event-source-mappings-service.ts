@@ -10,6 +10,7 @@ import {
   UpdateEventSourceMappingCommand,
   paginateListEventSourceMappings,
 } from '@aws-sdk/client-lambda';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { mapsToRequestedFunction } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -60,7 +61,10 @@ export interface CreateEventSourceMappingInput extends EventSourceMappingSetting
   tags?: Record<string, string>;
 }
 
-export type UpdateEventSourceMappingInput = Partial<EventSourceMappingSettings>;
+export interface UpdateEventSourceMappingInput extends Partial<EventSourceMappingSettings> {
+  /** The filters that the form showed: a filter added or removed since then stays that way. */
+  loaded?: Pick<EventSourceMapping, 'filterPatterns'>;
+}
 
 export interface EventSourceMapping {
   uuid: string;
@@ -178,7 +182,7 @@ export async function listEventSourceMappingsForSource(
 }
 
 /** Absent settings stay as they are; the empty objects are how Lambda turns one off. */
-function toSettingsParameters(settings: UpdateEventSourceMappingInput) {
+function toSettingsParameters(settings: Partial<EventSourceMappingSettings>) {
   const {
     maximumConcurrency,
     provisionedPollers,
@@ -268,14 +272,41 @@ export async function createEventSourceMapping(
   return toEventSourceMapping(created);
 }
 
+/** Lambda replaces the list, and other programs can turn on metrics that Playground doesn't show. */
+function withEventCount(
+  current: EventSourceMappingConfiguration,
+  isEnabled: boolean,
+): EventSourceMappingMetric[] {
+  const metrics = current.MetricsConfig?.Metrics ?? [];
+  const otherMetrics = metrics.filter((metric) => metric !== EVENT_COUNT_METRICS);
+  return isEnabled ? [EVENT_COUNT_METRICS, ...otherMetrics] : otherMetrics;
+}
+
 export async function updateEventSourceMapping(
   context: LambdaContext,
   uuid: string,
-  input: UpdateEventSourceMappingInput,
+  { loaded, ...settings }: UpdateEventSourceMappingInput,
 ): Promise<EventSourceMapping> {
-  const updated = await context
-    .lambda()
-    .send(new UpdateEventSourceMappingCommand({ ...toSettingsParameters(input), UUID: uuid }));
+  const current = await context.lambda().send(new GetEventSourceMappingCommand({ UUID: uuid }));
+  const { metricsEnabled, filterPatterns } = settings;
+  const newFilterPatterns =
+    filterPatterns && loaded
+      ? applyListEdit(
+          toEventSourceMapping(current).filterPatterns,
+          loaded.filterPatterns,
+          filterPatterns,
+        )
+      : filterPatterns;
+  const updated = await context.lambda().send(
+    new UpdateEventSourceMappingCommand({
+      ...toSettingsParameters({ ...settings, filterPatterns: newFilterPatterns }),
+      MetricsConfig:
+        metricsEnabled === undefined
+          ? undefined
+          : { Metrics: withEventCount(current, metricsEnabled) },
+      UUID: uuid,
+    }),
+  );
   return toEventSourceMapping(updated);
 }
 

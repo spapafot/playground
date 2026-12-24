@@ -92,7 +92,10 @@ const createEventSourceMappingSchema = settingsSchema.extend({
   tags: tagsSchema.optional(),
 });
 
-const updateEventSourceMappingSchema = settingsSchema.partial();
+const updateEventSourceMappingSchema = settingsSchema.partial().extend({
+  /** The filters as the form opened with them. */
+  loaded: z.object({ filterPatterns: z.array(z.string()) }).optional(),
+});
 
 /** Event source mappings: of one function, of one event source, or all of them. */
 export function createTriggersRoutes(context: LambdaContext): Hono {

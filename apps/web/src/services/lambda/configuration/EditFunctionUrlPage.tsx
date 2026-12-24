@@ -4,16 +4,49 @@ import Header from '@cloudscape-design/components/header';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { FunctionPageState } from '../components/FunctionPageState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
-import { useFunction, useFunctionUrl, usePutFunctionUrl } from '../lambda-queries';
-import type { FunctionDetail, FunctionUrlConfig, FunctionUrlInput } from '../lambda-types';
+import {
+  useCreateFunctionUrl,
+  useFunction,
+  useFunctionUrl,
+  useUpdateFunctionUrl,
+} from '../lambda-queries';
+import type {
+  FunctionDetail,
+  FunctionUrlConfig,
+  FunctionUrlInput,
+  FunctionUrlUpdate,
+} from '../lambda-types';
 import { hasCorsErrors, validateCors } from './function-url-cors';
 import { FunctionUrlFields } from './FunctionUrlFields';
+
+type FunctionUrlValues = Required<FunctionUrlInput>;
+
+function initialValues(existing: FunctionUrlConfig | null): FunctionUrlValues {
+  return {
+    authType: existing?.authType === 'NONE' ? 'NONE' : 'AWS_IAM',
+    invokeMode: existing?.invokeMode === 'RESPONSE_STREAM' ? 'RESPONSE_STREAM' : 'BUFFERED',
+    cors: existing?.cors ?? null,
+  };
+}
+
+/** CORS that stays on is compared field by field, because Lambda has it as one setting. */
+function toFunctionUrlUpdate(
+  existing: FunctionUrlConfig,
+  value: FunctionUrlValues,
+): FunctionUrlUpdate {
+  const changes: FunctionUrlUpdate = changedFields(initialValues(existing), value);
+  return changes.cors && existing.cors
+    ? { ...changes, cors: changedFields(existing.cors, changes.cors) }
+    : changes;
+}
 
 function FunctionUrlForm({
   functionDetail,
@@ -26,12 +59,9 @@ function FunctionUrlForm({
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const putUrl = usePutFunctionUrl(functionName);
-  const [value, setValue] = useState<Required<FunctionUrlInput>>({
-    authType: existing?.authType === 'NONE' ? 'NONE' : 'AWS_IAM',
-    invokeMode: existing?.invokeMode === 'RESPONSE_STREAM' ? 'RESPONSE_STREAM' : 'BUFFERED',
-    cors: existing?.cors ?? null,
-  });
+  const createUrl = useCreateFunctionUrl(functionName);
+  const updateUrl = useUpdateFunctionUrl(functionName);
+  const [value, setValue] = useState(() => initialValues(existing));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const corsErrors = isSubmitted ? validateCors(value.cors) : {};
   const backPath = lambdaPaths.function(functionName, 'configure', 'url');
@@ -40,7 +70,7 @@ function FunctionUrlForm({
     event.preventDefault();
     setIsSubmitted(true);
     if (hasCorsErrors(validateCors(value.cors))) return;
-    putUrl.mutate(value, {
+    const callbacks = {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -50,8 +80,15 @@ function FunctionUrlForm({
         });
         navigate(backPath);
       },
-      onError: (error) => reportError(error, 'Failed to save the function URL'),
-    });
+      onError: (error: ApiError) => reportError(error, 'Failed to save the function URL'),
+    };
+    if (!existing) {
+      createUrl.mutate(value, callbacks);
+      return;
+    }
+    const changes = toFunctionUrlUpdate(existing, value);
+    if (Object.keys(changes).length === 0) navigate(backPath);
+    else updateUrl.mutate(changes, callbacks);
   }
 
   return (
@@ -61,7 +98,7 @@ function FunctionUrlForm({
         actions={
           <FormActions
             submitLabel="Save"
-            isSubmitting={putUrl.isPending}
+            isSubmitting={createUrl.isPending || updateUrl.isPending}
             onCancel={() => navigate(backPath)}
           />
         }
@@ -81,9 +118,12 @@ function FunctionUrlForm({
 }
 
 function FunctionUrlFormLoader({ functionDetail }: { functionDetail: FunctionDetail }) {
-  const { data, isPending } = useFunctionUrl(functionDetail.functionName);
-  if (isPending) return <LoadingState text="Loading function URL" />;
-  return <FunctionUrlForm functionDetail={functionDetail} existing={data ?? null} />;
+  const query = useFunctionUrl(functionDetail.functionName);
+  return (
+    <FormQueryState query={query} resourceLabel="function URL">
+      {(existing) => <FunctionUrlForm functionDetail={functionDetail} existing={existing} />}
+    </FormQueryState>
+  );
 }
 
 /** Built without a capture: create or edit the function URL. */

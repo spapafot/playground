@@ -115,6 +115,149 @@ describe('PATCH /functions/:name/configuration', () => {
   });
 });
 
+describe('PATCH /functions/:name/configuration of a function changed elsewhere', () => {
+  const UTILS_LAYER = 'arn:aws:lambda:us-east-1:000000000000:layer:utils:1';
+  const NEW_LAYER = 'arn:aws:lambda:us-east-1:000000000000:layer:new:4';
+  const S3_ACCESS_POINT_ARN =
+    'arn:aws:s3files:us-east-1:000000000000:file-system/fs-0a1b2c3d4e5f60718/access-point/fsap-0a1b2c3d4e5f60718';
+
+  it('should change only the environment variables that the user changed', async () => {
+    // Arrange
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolves(
+        activeConfiguration({ Environment: { Variables: { OLD: '1', KEPT: '2', ADDED: '3' } } }),
+      );
+
+    // Act
+    const { input } = await saveSettings({
+      environmentChanges: { changed: { STAGE: 'prod' }, removedKeys: ['OLD'] },
+    });
+
+    // Assert
+    expect(input?.Environment).toEqual({ Variables: { KEPT: '2', ADDED: '3', STAGE: 'prod' } });
+  });
+
+  it('should add a layer to the layers that the function has now', async () => {
+    // Arrange
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolves(activeConfiguration({ Layers: [{ Arn: UTILS_LAYER, CodeSize: 10 }] }));
+
+    // Act
+    const { input } = await saveSettings({ addedLayer: NEW_LAYER });
+
+    // Assert
+    expect(input?.Layers).toEqual([UTILS_LAYER, NEW_LAYER]);
+  });
+
+  it('should keep the logging fields that the user did not change', async () => {
+    // Arrange
+    const logging = {
+      LogFormat: 'JSON',
+      ApplicationLogLevel: 'WARN',
+      SystemLogLevel: 'DEBUG',
+      LogGroup: '/apps/orders',
+    } as const;
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolves(activeConfiguration({ LoggingConfig: logging }));
+
+    // Act
+    const { input } = await saveSettings({ logging: { applicationLogLevel: 'ERROR' } });
+
+    // Assert
+    expect(input?.LoggingConfig).toEqual({ ...logging, ApplicationLogLevel: 'ERROR' });
+  });
+
+  it('should drop the log levels with the change to text logs', async () => {
+    // Arrange
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(
+      activeConfiguration({
+        LoggingConfig: { LogFormat: 'JSON', ApplicationLogLevel: 'WARN', LogGroup: '/a' },
+      }),
+    );
+
+    // Act
+    const { input } = await saveSettings({ logging: { logFormat: 'Text' } });
+
+    // Assert
+    expect(input?.LoggingConfig).toEqual({ LogFormat: 'Text', LogGroup: '/a' });
+  });
+
+  it('should keep the settings that the forms do not show', async () => {
+    // Arrange
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(
+      activeConfiguration({
+        VpcConfig: {
+          VpcId: 'vpc-1',
+          SubnetIds: ['subnet-1'],
+          SecurityGroupIds: ['sg-1'],
+          Ipv6AllowedForDualStack: true,
+        },
+        FileSystemConfigs: [
+          { Arn: S3_ACCESS_POINT_ARN, LocalMountPath: '/mnt/a', S3FilesConfig: {} },
+        ],
+      }),
+    );
+
+    // Act
+    const { input } = await saveSettings({
+      vpc: { subnetIds: ['subnet-2'], securityGroupIds: ['sg-1'] },
+      fileSystem: { arn: S3_ACCESS_POINT_ARN, localMountPath: '/mnt/b' },
+    });
+
+    // Assert
+    expect(input?.VpcConfig).toEqual({
+      SubnetIds: ['subnet-2'],
+      SecurityGroupIds: ['sg-1'],
+      Ipv6AllowedForDualStack: true,
+    });
+    expect(input?.FileSystemConfigs).toEqual([
+      { Arn: S3_ACCESS_POINT_ARN, LocalMountPath: '/mnt/b', S3FilesConfig: {} },
+    ]);
+  });
+
+  it.each([
+    ['layers', { layers: [], loaded: { layers: [] } }],
+    ['VPC', { vpc: null, loaded: { vpc: null } }],
+    ['file system', { fileSystem: null, loaded: { fileSystems: [] } }],
+  ])('should refuse to replace the %s of an older state', async (_case, settings) => {
+    // Arrange
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(
+      activeConfiguration({
+        Layers: [{ Arn: UTILS_LAYER, CodeSize: 10 }],
+        VpcConfig: { VpcId: 'vpc-1', SubnetIds: ['subnet-1'], SecurityGroupIds: ['sg-1'] },
+        FileSystemConfigs: [{ Arn: ACCESS_POINT_ARN, LocalMountPath: '/mnt/a' }],
+      }),
+    );
+
+    // Act
+    const { status, input } = await saveSettings(settings);
+
+    // Assert
+    expect(status).toBe(409);
+    expect(input).toBeUndefined();
+  });
+
+  it('should save when the page was opened with the current state', async () => {
+    // Arrange
+    lambdaMock
+      .on(GetFunctionConfigurationCommand)
+      .resolves(activeConfiguration({ Layers: [{ Arn: UTILS_LAYER, CodeSize: 10 }] }));
+
+    // Act
+    const { status, input } = await saveSettings({
+      layers: [],
+      loaded: { layers: [{ arn: UTILS_LAYER, codeSize: 10 }] },
+    });
+
+    // Assert
+    expect(status).toBe(200);
+    expect(input?.Layers).toEqual([]);
+  });
+});
+
 describe('GET /functions/:name', () => {
   it('should read the advanced settings and treat an emptied VPC as none', async () => {
     // Arrange
