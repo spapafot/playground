@@ -93,6 +93,33 @@ export function mergeFields(stored: Fields, shown: Fields, wanted: Fields): Fiel
   return merged;
 }
 
+/** EC2 reads these together: the type decides which of the others it takes, and their defaults. */
+const VOLUME_TYPE_FIELDS = ['VolumeType', 'Iops', 'Throughput'] as const;
+
+/**
+ * A stored volume with the user's changes. The form shows EC2's defaults for the type, the IOPS and
+ * the throughput that the source leaves out: a change of one sends what is shown for all three.
+ */
+function mergeVolume(
+  stored: LaunchTemplateBlockDeviceMappingRequest,
+  shown: LaunchTemplateBlockDeviceMappingRequest,
+  wanted: LaunchTemplateBlockDeviceMappingRequest,
+): LaunchTemplateBlockDeviceMappingRequest {
+  const merged: LaunchTemplateBlockDeviceMappingRequest = mergeFields(
+    stored as Fields,
+    shown as Fields,
+    wanted as Fields,
+  );
+  if (VOLUME_TYPE_FIELDS.every((name) => shown.Ebs?.[name] === wanted.Ebs?.[name])) return merged;
+  const ebs: Fields = { ...merged.Ebs };
+  for (const name of VOLUME_TYPE_FIELDS) {
+    const value = wanted.Ebs?.[name];
+    if (value === undefined) delete ebs[name];
+    else ebs[name] = value;
+  }
+  return { ...merged, Ebs: ebs };
+}
+
 /** The entries of one list as the form has them, each with its position in the stored list. */
 interface FormList<Item> {
   items: readonly Item[];
@@ -275,11 +302,7 @@ export function mergeSettings(
     { items: shownVolumes, positions: volumePositions(loaded) },
     { items: wantedVolumes, positions: volumePositions(settings) },
     (item, before, after) => {
-      const volume = mergeFields(
-        item as Fields,
-        before as Fields,
-        after as Fields,
-      ) as LaunchTemplateBlockDeviceMappingRequest;
+      const volume = mergeVolume(item, before, after);
       const isRoot = after === wantedVolumes[0] && settings.rootVolume !== undefined;
       // The snapshot of a root volume belongs to its AMI
       return isRoot && settings.imageId !== loaded.imageId
@@ -370,6 +393,28 @@ function changedMembers(
   );
 }
 
+/**
+ * The volumes of a launch from a template. Leaving one out does not remove it: without any other
+ * volume, EC2 takes the template's list. "NoDevice" says that the device stays empty.
+ */
+function withRemovedVolumes(
+  stored: RequestLaunchTemplateData,
+  merged: RequestLaunchTemplateData,
+): RequestLaunchTemplateData {
+  const kept = merged.BlockDeviceMappings ?? [];
+  const removed = (stored.BlockDeviceMappings ?? []).filter(
+    ({ DeviceName }) => !kept.some((mapping) => mapping.DeviceName === DeviceName),
+  );
+  if (removed.length === 0) return merged;
+  return {
+    ...merged,
+    BlockDeviceMappings: [
+      ...kept,
+      ...removed.map(({ DeviceName }) => ({ DeviceName, NoDevice: '' })),
+    ],
+  };
+}
+
 /** The RunInstances fields of a launch, with everything its source has and the form lacks. */
 export async function toLaunchFieldsFrom(
   client: EC2Client,
@@ -389,8 +434,6 @@ export async function toLaunchFieldsFrom(
     stored.NetworkInterfaces?.length && source.settings.primaryInterface
       ? { ...settings, primaryInterface: settings.primaryInterface ?? {} }
       : settings;
-  return changedMembers(
-    stored,
-    mergeSettings(stored, source.settings, wanted, toData),
-  ) as Partial<RunInstancesRequest>;
+  const merged = mergeSettings(stored, source.settings, wanted, toData);
+  return changedMembers(stored, withRemovedVolumes(stored, merged)) as Partial<RunInstancesRequest>;
 }

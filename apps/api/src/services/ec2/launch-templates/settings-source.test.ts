@@ -300,7 +300,10 @@ describe('toLaunchFieldsFrom', () => {
       ],
     });
     expect(removed).toEqual({
-      BlockDeviceMappings: [{ DeviceName: '/dev/xvda', Ebs: { VolumeSize: 8 } }],
+      BlockDeviceMappings: [
+        { DeviceName: '/dev/xvda', Ebs: { VolumeSize: 8 } },
+        { DeviceName: '/dev/sdf', NoDevice: '' },
+      ],
     });
   });
 

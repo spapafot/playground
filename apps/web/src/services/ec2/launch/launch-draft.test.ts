@@ -183,6 +183,12 @@ describe('launch-draft', () => {
       // Assert
       expect(kept).toEqual(['User data', 'Purchasing option']);
     });
+
+    it('should name no volumes, which the API takes out of the launch', () => {
+      const base = { additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5 }] };
+
+      expect(keptTemplateSettings({}, base)).toEqual([]);
+    });
   });
 
   describe('draftFromTemplateData', () => {

@@ -367,10 +367,12 @@ type SettingName = keyof LaunchSettingsInput;
  * template's as a whole, so a change to one of these sends all of them.
  */
 const JOINT_SETTINGS: ReadonlyArray<readonly SettingName[]> = [
-  ['rootVolume', 'additionalVolumes'],
   ['availabilityZone', 'placementGroupName', 'tenancy', 'hostId'],
   ['spot', 'reservedMarket'],
 ];
+
+/** The API takes a volume of the template out of a launch, so these can always be removed. */
+const VOLUME_SETTINGS: readonly SettingName[] = ['rootVolume', 'additionalVolumes'];
 
 /** Joint too, once one side has network interfaces: EC2 refuses them next to a subnet or groups. */
 const NETWORK_SETTINGS: readonly SettingName[] = [
@@ -633,6 +635,7 @@ export function keptTemplateSettings(
   base: LaunchSettingsInput,
 ): string[] {
   const kept = removedSettings(current, base).filter((name) => {
+    if (VOLUME_SETTINGS.includes(name)) return false;
     if (hasInterfaces(base) && NETWORK_SETTINGS.includes(name)) return false;
     const joint = JOINT_SETTINGS.find((names) => names.includes(name)) ?? [];
     // The member that holds both is sent without it

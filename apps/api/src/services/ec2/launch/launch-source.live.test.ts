@@ -12,6 +12,7 @@ import {
   DescribeLaunchTemplateVersionsCommand,
   DescribeSecurityGroupsCommand,
   DescribeSubnetsCommand,
+  DescribeVolumesCommand,
   DescribeVpcsCommand,
   EC2Client,
   type Instance,
@@ -88,6 +89,23 @@ async function waitForRunning(instanceId: string): Promise<Instance | undefined>
     if (instance?.State?.Name === 'running' || Date.now() > deadline) return instance;
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
+}
+
+/** The volumes of an instance, by device name. */
+async function readVolumes(instance: Instance | undefined) {
+  const { Volumes } = await getClient().send(
+    new DescribeVolumesCommand({
+      Filters: [{ Name: 'attachment.instance-id', Values: [instance?.InstanceId ?? ''] }],
+    }),
+  );
+  return (Volumes ?? [])
+    .map((volume) => [
+      volume.Attachments?.[0]?.Device ?? '',
+      volume.Size,
+      volume.VolumeType,
+      volume.Iops,
+    ])
+    .sort(([first], [second]) => String(first).localeCompare(String(second)));
 }
 
 async function launch(body: object): Promise<Instance | undefined> {
@@ -254,6 +272,56 @@ describeLive('EC2 launches and templates that start from a source', () => {
       '/dev/sdf',
       ROOT_DEVICE,
     ]);
+  });
+
+  it('should launch the volumes that the form shows, without the removed one', async () => {
+    // Arrange: EC2 makes a volume without a type gp2, and the root volume is the one of the AMI
+    const launchTemplateId = await createTemplate({
+      ImageId: imageId,
+      InstanceType: 't3.micro',
+      BlockDeviceMappings: [
+        { DeviceName: '/dev/sdf', Ebs: { VolumeSize: 4 } },
+        { DeviceName: '/dev/sdg', Ebs: { VolumeSize: 10, VolumeType: 'gp3' } },
+        { DeviceName: '/dev/sdh', Ebs: { VolumeSize: 5 } },
+      ],
+    });
+    const rootVolume = {
+      deviceName: ROOT_DEVICE,
+      sizeGiB: 8,
+      volumeType: 'gp3',
+      iops: 3000,
+      throughput: 125,
+      encrypted: false,
+      deleteOnTermination: true,
+    };
+    const kept = { sourceIndex: 0, deviceName: '/dev/sdf', sizeGiB: 4, volumeType: 'gp2' };
+    const changed = { ...rootVolume, sourceIndex: 1, deviceName: '/dev/sdg', sizeGiB: 10 };
+    const removed = { ...kept, sourceIndex: 2, deviceName: '/dev/sdh', sizeGiB: 5 };
+    const settings = { imageId, instanceType: 't3.micro', rootVolume };
+    const source = {
+      launchTemplateId,
+      version: '1',
+      settings: { ...settings, additionalVolumes: [kept, changed, removed] },
+    };
+
+    // Act
+    const some = await launch({
+      count: 1,
+      source,
+      settings: {
+        ...settings,
+        additionalVolumes: [kept, { ...changed, volumeType: 'io1', throughput: undefined }],
+      },
+    });
+    const none = await launch({ count: 1, source, settings });
+
+    // Assert
+    expect(await readVolumes(some)).toEqual([
+      ['/dev/sdf', 4, 'gp2', 100],
+      ['/dev/sdg', 10, 'io1', 3000],
+      [ROOT_DEVICE, 8, 'gp3', 3000],
+    ]);
+    expect(await readVolumes(none)).toEqual([[ROOT_DEVICE, 8, 'gp3', 3000]]);
   });
 
   it('should launch an instance like another one, with the settings that the form lacks', async () => {
