@@ -1,18 +1,27 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Header from '@cloudscape-design/components/header';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { ApiError, isChangedSinceOpened } from '../../../api/client';
+import { saveFailure } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { EmptyState } from '../../../components/EmptyState';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { PrincipalsTable } from '../create/PrincipalsTable';
-import { buildKeyPolicy, type DefaultKeyPolicy, type KeyPolicyChoices } from '../key-policy';
-import { usePutKeyPolicy } from '../kms-queries';
+import {
+  buildKeyPolicy,
+  type DefaultKeyPolicy,
+  type KeyPolicyChoices,
+  readDefaultKeyPolicy,
+} from '../key-policy';
+import { kmsQueryKeys, usePutKeyPolicy } from '../kms-queries';
 
+const SAVE_FAILURE_HEADER = 'Failed to update the key policy';
 const ADMINISTRATORS_HELP_URL =
   'https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html#key-policy-default-allow-administrators';
 const USERS_HELP_URL =
@@ -64,6 +73,8 @@ interface AddPrincipalsModalProps {
   role: Role;
   existingArns: readonly string[];
   isSaving: boolean;
+  /** Why the last save failed. */
+  error: ApiError | null;
   onAdd: (arns: string[]) => void;
   onDismiss: () => void;
 }
@@ -72,6 +83,7 @@ function AddPrincipalsModal({
   role,
   existingArns,
   isSaving,
+  error,
   onAdd,
   onDismiss,
 }: AddPrincipalsModalProps) {
@@ -80,39 +92,32 @@ function AddPrincipalsModal({
   const newArns = selectedArns.filter((arn) => !existingArns.includes(arn));
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={`Add ${text.title.toLowerCase()}`}
-      closeAriaLabel="Close dialog"
+      saveLabel="Add"
+      saveDisabled={newArns.length === 0}
+      saving={isSaving}
+      error={saveFailure(error, SAVE_FAILURE_HEADER)}
+      onSave={() => onAdd(newArns)}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={newArns.length === 0}
-              loading={isSaving}
-              onClick={() => onAdd(newArns)}
-            >
-              Add
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <PrincipalsTable
-        title={text.title}
-        description={text.description}
-        helpUrl={text.helpUrl}
-        helpAriaLabel={`Learn more about ${text.title.toLowerCase()}, opens in a new tab`}
-        selectedArns={[...existingArns, ...selectedArns]}
-        onChange={(arns) => setSelectedArns(arns.filter((arn) => !existingArns.includes(arn)))}
-      />
-    </Modal>
+      <SpaceBetween size="m">
+        {isChangedSinceOpened(error) && (
+          <ChangedElsewhereAlert setting="The key policy">
+            Adding again puts your selection on top of the policy that is stored now.
+          </ChangedElsewhereAlert>
+        )}
+        <PrincipalsTable
+          title={text.title}
+          description={text.description}
+          helpUrl={text.helpUrl}
+          helpAriaLabel={`Learn more about ${text.title.toLowerCase()}, opens in a new tab`}
+          selectedArns={[...existingArns, ...selectedArns]}
+          onChange={(arns) => setSelectedArns(arns.filter((arn) => !existingArns.includes(arn)))}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }
 
@@ -192,6 +197,8 @@ function PrincipalList({ role, arns, editable, isSaving, onAdd, onRemove }: Prin
 interface DefaultKeyPolicyViewProps {
   keyId: string;
   policy: DefaultKeyPolicy;
+  /** The stored text that `policy` was read from. */
+  policyText: string;
   /** False on keys pending deletion, which refuse every change. */
   editable: boolean;
 }
@@ -200,38 +207,62 @@ interface DefaultKeyPolicyViewProps {
  * The console's default view of a key policy the create wizard wrote (built without a capture).
  * Each change rewrites the policy at once, keeping its Id.
  */
-export function DefaultKeyPolicyView({ keyId, policy, editable }: DefaultKeyPolicyViewProps) {
+export function DefaultKeyPolicyView({
+  keyId,
+  policy,
+  policyText,
+  editable,
+}: DefaultKeyPolicyViewProps) {
+  const queryClient = useQueryClient();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const putPolicy = usePutKeyPolicy(keyId);
   const [addingRole, setAddingRole] = useState<Role | null>(null);
 
-  function save(changes: Partial<KeyPolicyChoices>, onSaved?: () => void): void {
+  /** False once the policy was edited away from the default: this view and its dialog are gone. */
+  function isStillDefault(): boolean {
+    const stored = queryClient.getQueryData<string>(kmsQueryKeys.policy(keyId));
+    return stored !== undefined && readDefaultKeyPolicy(stored) !== null;
+  }
+
+  // Awaits the save itself, because the callbacks of mutate are lost when this view goes away
+  async function save(
+    changes: Partial<KeyPolicyChoices>,
+    { fromDialog = false }: { fromDialog?: boolean } = {},
+  ): Promise<void> {
     const choices: KeyPolicyChoices = { ...policy, ...changes };
-    putPolicy.mutate(buildKeyPolicy(choices, policy.policyId), {
-      onSuccess: () => {
-        notify({ type: 'success', content: `Updated the key policy of ${keyId}.` });
-        onSaved?.();
-      },
-      onError: (error) => reportError(error, 'Failed to update the key policy'),
-    });
+    const newPolicy = buildKeyPolicy(choices, policy.policyId);
+    try {
+      await putPolicy.mutateAsync({ policy: newPolicy, loaded: policyText });
+      notify({ type: 'success', content: `Updated the key policy of ${keyId}.` });
+      if (fromDialog) setAddingRole(null);
+    } catch (error) {
+      if (fromDialog && isStillDefault()) return;
+      if (error instanceof ApiError) reportError(error, SAVE_FAILURE_HEADER);
+    }
+  }
+
+  function openDialog(role: Role): void {
+    putPolicy.reset();
+    setAddingRole(role);
   }
 
   function remove(role: Role, arns: string[]): void {
     if (role === 'administrators') {
-      save({ administratorArns: policy.administratorArns.filter((arn) => !arns.includes(arn)) });
+      void save({
+        administratorArns: policy.administratorArns.filter((arn) => !arns.includes(arn)),
+      });
     } else {
-      save({ userArns: policy.userArns.filter((arn) => !arns.includes(arn)) });
+      void save({ userArns: policy.userArns.filter((arn) => !arns.includes(arn)) });
     }
   }
 
   function add(role: Role, arns: string[]): void {
-    const close = () => setAddingRole(null);
-    if (role === 'administrators') {
-      save({ administratorArns: [...policy.administratorArns, ...arns] }, close);
-    } else {
-      save({ userArns: [...policy.userArns, ...arns] }, close);
-    }
+    const changes =
+      role === 'administrators'
+        ? { administratorArns: [...policy.administratorArns, ...arns] }
+        : { userArns: [...policy.userArns, ...arns] };
+    void save(changes, { fromDialog: true });
   }
 
   return (
@@ -241,7 +272,7 @@ export function DefaultKeyPolicyView({ keyId, policy, editable }: DefaultKeyPoli
         arns={policy.administratorArns}
         editable={editable}
         isSaving={putPolicy.isPending}
-        onAdd={() => setAddingRole('administrators')}
+        onAdd={() => openDialog('administrators')}
         onRemove={(arns) => remove('administrators', arns)}
       />
       {policy.administratorArns.length > 0 && (
@@ -250,7 +281,7 @@ export function DefaultKeyPolicyView({ keyId, policy, editable }: DefaultKeyPoli
           <Checkbox
             checked={policy.allowAdministratorsToDelete}
             disabled={!editable || putPolicy.isPending}
-            onChange={({ detail }) => save({ allowAdministratorsToDelete: detail.checked })}
+            onChange={({ detail }) => void save({ allowAdministratorsToDelete: detail.checked })}
           >
             Allow key administrators to delete this key.
           </Checkbox>
@@ -261,7 +292,7 @@ export function DefaultKeyPolicyView({ keyId, policy, editable }: DefaultKeyPoli
         arns={policy.userArns}
         editable={editable}
         isSaving={putPolicy.isPending}
-        onAdd={() => setAddingRole('users')}
+        onAdd={() => openDialog('users')}
         onRemove={(arns) => remove('users', arns)}
       />
       {addingRole && (
@@ -271,6 +302,7 @@ export function DefaultKeyPolicyView({ keyId, policy, editable }: DefaultKeyPoli
             addingRole === 'administrators' ? policy.administratorArns : policy.userArns
           }
           isSaving={putPolicy.isPending}
+          error={putPolicy.error}
           onAdd={(arns) => add(addingRole, arns)}
           onDismiss={() => setAddingRole(null)}
         />

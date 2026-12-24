@@ -23,7 +23,7 @@ import {
 } from '@aws-sdk/client-kms';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createKmsService, diffTags, toKeySummary, toPem } from './kms-service.js';
+import { createKmsService, toKeySummary, toPem } from './kms-service.js';
 
 const kmsMock = mockClient(KMSClient);
 const service = createKmsService({ getClient: () => new KMSClient({ region: 'us-east-1' }) });
@@ -127,16 +127,6 @@ describe('toPem', () => {
     expect(lines[1]).toHaveLength(64);
     expect(lines[2]).toBe('/'.repeat(16));
     expect(lines[3]).toBe('-----END PUBLIC KEY-----');
-  });
-});
-
-describe('diffTags', () => {
-  it('should list removed keys and only the tags that changed', () => {
-    // Act
-    const diff = diffTags({ team: 'a', env: 'dev' }, { team: 'b', owner: 'me' });
-
-    // Assert
-    expect(diff).toEqual({ removedKeys: ['env'], changedTags: { team: 'b', owner: 'me' } });
   });
 });
 
@@ -372,6 +362,57 @@ describe('createKmsService', () => {
       });
     });
 
+    it('should refuse a policy built from an older one and store nothing', async () => {
+      // Arrange
+      kmsMock.on(GetKeyPolicyCommand).resolves({ Policy: '{"Version":"2012-10-17","Id":"new"}' });
+
+      // Act
+      const save = service.putPolicy(CUSTOMER_KEY_ID, '{}', '{"Version":"2012-10-17"}');
+
+      // Assert
+      await expect(save).rejects.toMatchObject({
+        name: 'ChangedSinceOpened',
+        $metadata: { httpStatusCode: 409 },
+      });
+      expect(kmsMock.commandCalls(PutKeyPolicyCommand)).toHaveLength(0);
+    });
+
+    it('should store a policy built from the current one, whatever its layout', async () => {
+      // Arrange
+      kmsMock.on(GetKeyPolicyCommand).resolves({ Policy: '{ "Version" : "2012-10-17" }' });
+      kmsMock.on(PutKeyPolicyCommand).resolves({});
+
+      // Act
+      await service.putPolicy(CUSTOMER_KEY_ID, '{}', '{"Version":"2012-10-17"}');
+
+      // Assert
+      expect(kmsMock.commandCalls(PutKeyPolicyCommand)).toHaveLength(1);
+    });
+
+    it('should keep the tags of AWS and those that were added since the page was opened', async () => {
+      // Arrange
+      kmsMock.on(ListResourceTagsCommand).resolves({
+        Tags: [
+          { TagKey: 'team', TagValue: 'a' },
+          { TagKey: 'env', TagValue: 'dev' },
+          { TagKey: 'added', TagValue: 'later' },
+          { TagKey: 'aws:owner', TagValue: 'rds' },
+        ],
+      });
+      kmsMock.on(UntagResourceCommand).resolves({});
+
+      // Act
+      await service.putTags(
+        CUSTOMER_KEY_ID,
+        { team: 'a' },
+        { team: 'a', env: 'dev', 'aws:owner': 'rds' },
+      );
+
+      // Assert
+      expect(kmsMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.TagKeys).toEqual(['env']);
+      expect(kmsMock.commandCalls(TagResourceCommand)).toHaveLength(0);
+    });
+
     it('should untag removed keys and tag changed ones', async () => {
       // Arrange
       kmsMock.on(ListResourceTagsCommand).resolves({
@@ -457,6 +498,22 @@ describe('createKmsService', () => {
         KeyId: CUSTOMER_KEY_ID,
         RotationPeriodInDays: 180,
       });
+    });
+
+    it('should refuse a change when the rotation was changed since the page was opened', async () => {
+      // Arrange
+      kmsMock.on(GetKeyRotationStatusCommand).resolves({ KeyRotationEnabled: false });
+
+      // Act
+      const save = service.putRotation(
+        CUSTOMER_KEY_ID,
+        { enabled: true, periodInDays: 180 },
+        { enabled: true, periodInDays: 365 },
+      );
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(kmsMock.commandCalls(EnableKeyRotationCommand)).toHaveLength(0);
     });
 
     it('should disable rotation when it is turned off', async () => {

@@ -216,39 +216,44 @@ describe('KMS routes', () => {
       // Act
       const response = await routes.request(
         `/keys/${KEY_ID}/policy`,
-        json('PUT', { policy: POLICY }),
+        json('PUT', { policy: POLICY, loaded: '{}' }),
       );
 
       // Assert
       expect(response.status).toBe(204);
-      expect(service.putPolicy).toHaveBeenCalledWith(KEY_ID, POLICY);
+      expect(service.putPolicy).toHaveBeenCalledWith(KEY_ID, POLICY, '{}');
     });
 
     it('should save the tags and answer 204', async () => {
       // Act
       const response = await routes.request(
         `/keys/${KEY_ID}/tags`,
-        json('PUT', { tags: { team: 'b' } }),
+        json('PUT', { tags: { team: 'b' }, loaded: { team: 'a', 'aws:owner': 'rds' } }),
       );
 
       // Assert
       expect(response.status).toBe(204);
-      expect(service.putTags).toHaveBeenCalledWith(KEY_ID, { team: 'b' });
+      expect(service.putTags).toHaveBeenCalledWith(
+        KEY_ID,
+        { team: 'b' },
+        { team: 'a', 'aws:owner': 'rds' },
+      );
     });
 
     it('should default the rotation period to 365 days', async () => {
       // Act
       const response = await routes.request(
         `/keys/${KEY_ID}/rotation`,
-        json('PUT', { enabled: true }),
+        json('PUT', { enabled: true, loaded: { enabled: false, periodInDays: null } }),
       );
 
       // Assert
       expect(response.status).toBe(204);
-      expect(service.putRotation).toHaveBeenCalledWith(KEY_ID, {
-        enabled: true,
-        periodInDays: 365,
-      });
+      expect(service.putRotation).toHaveBeenCalledWith(
+        KEY_ID,
+        { enabled: true, periodInDays: 365 },
+        { enabled: false, periodInDays: null },
+      );
     });
 
     it.each([89, 2561, 100.5])('should refuse the rotation period %d', async (periodInDays) => {

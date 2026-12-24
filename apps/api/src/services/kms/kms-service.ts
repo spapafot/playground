@@ -35,6 +35,8 @@ import {
   type KmsServiceOptions,
   toIso,
 } from './kms-common.js';
+import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
+import { diffTags } from '../shared/tags.js';
 
 const ALIAS_PREFIX = 'alias/';
 const DEFAULT_POLICY_NAME = 'default';
@@ -105,6 +107,9 @@ export interface RotationInput {
   enabled: boolean;
   periodInDays: number;
 }
+
+/** The two settings that a rotation change writes together, as the page loaded them. */
+export type LoadedRotation = Pick<KeyRotation, 'enabled' | 'periodInDays'>;
 
 export interface CreateKeyInput {
   /** Without the "alias/" prefix. */
@@ -179,18 +184,6 @@ export function toRotationEntry(entry: RotationsListEntry): KeyRotationEntry {
     keyMaterialState: entry.KeyMaterialState ?? null,
     rotationDate: toIso(entry.RotationDate),
     rotationType: entry.RotationType ?? null,
-  };
-}
-
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): { removedKeys: string[]; changedTags: Record<string, string> } {
-  return {
-    removedKeys: Object.keys(current).filter((key) => !(key in desired)),
-    changedTags: Object.fromEntries(
-      Object.entries(desired).filter(([key, value]) => current[key] !== value),
-    ),
   };
 }
 
@@ -343,7 +336,11 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
     return response.Policy ?? '';
   }
 
-  async function putPolicy(keyId: string, policy: string): Promise<void> {
+  /** PutKeyPolicy replaces the whole policy, so it needs the one that the page loaded. */
+  async function putPolicy(keyId: string, policy: string, loaded?: string): Promise<void> {
+    if (loaded !== undefined) {
+      assertLoadedPolicy('The key policy', loaded, await getPolicy(keyId));
+    }
     await getClient().send(
       new PutKeyPolicyCommand({ KeyId: keyId, PolicyName: DEFAULT_POLICY_NAME, Policy: policy }),
     );
@@ -359,8 +356,12 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
     return tags;
   }
 
-  async function putTags(keyId: string, tags: Record<string, string>): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(await getTags(keyId), tags);
+  async function putTags(
+    keyId: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
+    const { removedKeys, changedTags } = diffTags(await getTags(keyId), tags, loaded);
     if (removedKeys.length > 0) {
       await getClient().send(new UntagResourceCommand({ KeyId: keyId, TagKeys: removedKeys }));
     }
@@ -374,22 +375,35 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
     }
   }
 
-  async function getRotation(keyId: string): Promise<KeyRotation> {
+  async function getRotationStatus(keyId: string): Promise<Omit<KeyRotation, 'rotations'>> {
     const status = await getClient().send(new GetKeyRotationStatusCommand({ KeyId: keyId }));
-    const rotations: KeyRotationEntry[] = [];
-    for await (const page of paginateListKeyRotations({ client: getClient() }, { KeyId: keyId })) {
-      rotations.push(...(page.Rotations ?? []).map(toRotationEntry));
-    }
     return {
       enabled: status.KeyRotationEnabled ?? false,
       periodInDays: status.RotationPeriodInDays ?? null,
       nextRotationDate: toIso(status.NextRotationDate),
       onDemandRotationStartDate: toIso(status.OnDemandRotationStartDate),
-      rotations,
     };
   }
 
-  async function putRotation(keyId: string, input: RotationInput): Promise<void> {
+  async function getRotation(keyId: string): Promise<KeyRotation> {
+    const status = await getRotationStatus(keyId);
+    const rotations: KeyRotationEntry[] = [];
+    for await (const page of paginateListKeyRotations({ client: getClient() }, { KeyId: keyId })) {
+      rotations.push(...(page.Rotations ?? []).map(toRotationEntry));
+    }
+    return { ...status, rotations };
+  }
+
+  /** On or off and the period go out together, so both have to be as the page loaded them. */
+  async function putRotation(
+    keyId: string,
+    input: RotationInput,
+    loaded?: LoadedRotation,
+  ): Promise<void> {
+    if (loaded) {
+      const { enabled, periodInDays } = await getRotationStatus(keyId);
+      assertLoadedState('The automatic key rotation', loaded, { enabled, periodInDays });
+    }
     if (!input.enabled) {
       await getClient().send(new DisableKeyRotationCommand({ KeyId: keyId }));
       return;
