@@ -276,7 +276,8 @@ export interface RuleChanges {
  * What saving the editor's rules takes. Kept rules that changed are modified, so their IDs stay;
  * a changed source kind (IPv4 to IPv6, CIDR to group, ...) cannot be modified in the emulator,
  * so that rule is revoked and authorized again. A new or changed rule that matches a removed one
- * takes its place, because EC2 refuses a second rule with the same target.
+ * takes its place, because EC2 refuses a second rule with the same target. EC2 itself sorts out
+ * changed rules that exchange their targets, since they go in one call.
  */
 export function planRuleChanges(
   before: readonly LoadedRule[],
@@ -290,25 +291,32 @@ export function planRuleChanges(
     return existing && sourceKindOf(existing) === sourceKindOf(rule) ? existing : undefined;
   }
 
-  const keptIds = new Set(desired.flatMap((rule) => modifiableRule(rule)?.ruleId ?? []));
+  /** The existing rule that each rule of the editor keeps, changes or takes the place of. */
+  const existingFor = new Map(desired.map((rule) => [rule, modifiableRule(rule)]));
+  const keptIds = new Set([...existingFor.values()].flatMap((rule) => rule?.ruleId ?? []));
 
-  for (const rule of desired) {
-    const existing = modifiableRule(rule);
-    if (existing && sameTarget(existing, rule)) {
-      if (!sameDescription(existing, rule)) changes.modify.push({ ruleId: existing.ruleId, rule });
-      continue;
-    }
+  function takeRemovedPlace(rule: RuleInput): boolean {
+    const existing = existingFor.get(rule);
+    if (existing && sameTarget(existing, rule)) return false;
     const match = before.find(
       (candidate) => !keptIds.has(candidate.ruleId) && sameTarget(candidate, rule),
     );
-    if (match) {
-      keptIds.add(match.ruleId);
-      if (existing) keptIds.delete(existing.ruleId);
-      if (!sameDescription(match, rule)) changes.modify.push({ ruleId: match.ruleId, rule });
-      continue;
+    if (!match) return false;
+    if (existing) keptIds.delete(existing.ruleId);
+    keptIds.add(match.ruleId);
+    existingFor.set(rule, match);
+    return true;
+  }
+
+  // The rule that takes a place gives up its own, which another rule may be waiting for
+  let hasMoved = true;
+  while (hasMoved) hasMoved = desired.some(takeRemovedPlace);
+
+  for (const [rule, existing] of existingFor) {
+    if (!existing) changes.authorize.push(rule);
+    else if (!sameTarget(existing, rule) || !sameDescription(existing, rule)) {
+      changes.modify.push({ ruleId: existing.ruleId, rule });
     }
-    if (existing) changes.modify.push({ ruleId: existing.ruleId, rule });
-    else changes.authorize.push(rule);
   }
 
   changes.revokeRuleIds = before

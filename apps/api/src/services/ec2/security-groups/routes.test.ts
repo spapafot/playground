@@ -939,6 +939,23 @@ describe('planRuleChanges', () => {
     expect(changes).toEqual({ revokeRuleIds: ['sgr-2'], modify: [], authorize: [] });
   });
 
+  it('should let a rule take the target of one that takes the place of a removed rule', () => {
+    // Arrange
+    const ruleAt = (ruleId: string, port: number) =>
+      ruleSummary({ ruleId, fromPort: port, toPort: port });
+    const current = [ruleAt('sgr-1', 1), ruleAt('sgr-2', 2), ruleAt('sgr-3', 3)];
+    const input = { ipProtocol: 'tcp', cidrIpv4: '10.0.0.0/8' };
+
+    // Act
+    const changes = planRuleChanges(current, [
+      { ...input, ruleId: 'sgr-3', fromPort: 1, toPort: 1 },
+      { ...input, ruleId: 'sgr-1', fromPort: 2, toPort: 2 },
+    ]);
+
+    // Assert
+    expect(changes).toEqual({ revokeRuleIds: ['sgr-3'], modify: [], authorize: [] });
+  });
+
   it('should treat the ports of an all-traffic rule as irrelevant', () => {
     // Arrange
     const current = [
