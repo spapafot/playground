@@ -11,6 +11,7 @@ const OWN_IMAGE_ID = 'ami-0000001003a3afb20';
 const OWN_SNAPSHOT_ID = 'snap-000000000000002d2';
 const AMAZON_IMAGE_ID = 'ami-0000000000000004c';
 const COPY_ID = 'ami-0000001003a3afb21';
+const ORGANIZATION_ARN = 'arn:aws:organizations::111122223333:organization/o-abcdefghij';
 const SHARED_ACCOUNT = '111122223333';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -60,7 +61,13 @@ function mockImagesApi() {
     },
     [`POST /api/ec2/images/${OWN_IMAGE_ID}/copy`]: { status: 201, body: { imageId: COPY_ID } },
     [`GET /api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`]: {
-      body: { launchPermissions: { public: false, accountIds: [SHARED_ACCOUNT] } },
+      body: {
+        launchPermissions: {
+          public: false,
+          accountIds: [SHARED_ACCOUNT],
+          organizationArns: [ORGANIZATION_ARN],
+        },
+      },
     },
     [`PUT /api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`]: { status: 204 },
     [`PUT /api/ec2/images/${OWN_IMAGE_ID}/deprecation`]: { status: 204 },
@@ -294,6 +301,21 @@ describe('EditAmiPermissionsPage', () => {
         accountIds: [SHARED_ACCOUNT, '444455556666'],
       },
     ]);
+  });
+
+  it('should tell which organizations can launch the AMI too', async () => {
+    // Arrange
+    mockImagesApi();
+
+    // Act
+    renderApp(ec2Paths.amiPermissions(OWN_IMAGE_ID));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `Organizations or organizational units can launch instances from this AMI too, and keep their access when you save: ${ORGANIZATION_ARN}`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should refuse an account ID that is not 12 digits', async () => {

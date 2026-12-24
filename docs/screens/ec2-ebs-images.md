@@ -166,7 +166,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 ## Edit AMI permissions (`/ec2/amis/:imageId/permissions`, convention)
 
 - h1 `Edit AMI permissions`, description "Choose who can launch instances from <ami id> (<name>)."
-- A save changes only the accounts and the public access that the user changed. An account that another client added after the page opened stays, and so do permissions for organizations, which the page does not show.
+- A save changes only the accounts and the public access that the user changed. An account that another client added after the page opened stays, and so do the permissions of organizations and organizational units. When there are any, an information alert above the containers names them: "Organizations or organizational units can launch instances from this AMI too, and keep their access when you save: <arns>".
 - Container `AMI availability`: radio `Public` ("Every AWS account can launch instances from this AMI.") / `Private` ("Only you and the accounts that you share the AMI with can launch instances from it.").
 - Container `Shared accounts (n)`, "The AWS accounts that can launch instances from this AMI.": rows `AWS account ID` (placeholder `123456789012`; "Enter a 12-digit AWS account ID without hyphens.", "This account ID is already in the list."), `Add account ID`, `Remove`, empty "This AMI is not shared with any account."
 - `Cancel` / `Save changes`: one ModifyImageAttribute with the added and removed permissions. Flash `Successfully updated the permissions of AMI <id>.`, then the AMI detail. If account-level Block public access for AMIs blocks new sharing, making an AMI public fails with the emulator's `OperationNotPermitted` error.

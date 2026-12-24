@@ -18,8 +18,8 @@ import type {
   DeletedSnapshotResult,
   ImageScope,
   ImageSummary,
-  LaunchPermissions,
   LaunchPermissionsEdit,
+  StoredLaunchPermissions,
 } from './images-types';
 
 export const imageQueryKeys = {
@@ -63,8 +63,10 @@ export function useImage(
   });
 }
 
-export function useLaunchPermissions(imageId: string): UseQueryResult<LaunchPermissions, ApiError> {
-  return useQuery<LaunchPermissions, ApiError>({
+export function useLaunchPermissions(
+  imageId: string,
+): UseQueryResult<StoredLaunchPermissions, ApiError> {
+  return useQuery<StoredLaunchPermissions, ApiError>({
     queryKey: imageQueryKeys.launchPermissions(imageId),
     queryFn: () => imagesApi.getLaunchPermissions(imageId),
   });

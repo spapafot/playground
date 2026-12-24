@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
@@ -20,7 +21,7 @@ import { ec2Paths } from '../ec2-paths';
 import { resourceTitle } from '../volumes/volume-format';
 import { accountIdError } from './ami-rules';
 import { useImage, useLaunchPermissions, useSetLaunchPermissions } from './images-queries';
-import type { ImageSummary, LaunchPermissions } from './images-types';
+import type { ImageSummary, LaunchPermissions, StoredLaunchPermissions } from './images-types';
 
 type Availability = 'public' | 'private';
 
@@ -43,7 +44,7 @@ function accountErrors(accounts: readonly AccountDraft[]): Array<string | undefi
 
 interface EditAmiPermissionsFormProps {
   image: ImageSummary;
-  permissions: LaunchPermissions;
+  permissions: StoredLaunchPermissions;
 }
 
 function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormProps) {
@@ -54,7 +55,10 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
   const [availability, setAvailability] = useState<Availability>(
     permissions.public ? 'public' : 'private',
   );
-  const [loaded] = useState(permissions);
+  const [loaded] = useState<LaunchPermissions>({
+    public: permissions.public,
+    accountIds: permissions.accountIds,
+  });
   const [accounts, setAccounts] = useState<AccountDraft[]>(() =>
     permissions.accountIds.map((accountId) => ({ accountId })),
   );
@@ -112,6 +116,12 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
         }
       >
         <SpaceBetween size="l">
+          {permissions.organizationArns.length > 0 && (
+            <Alert type="info">
+              Organizations or organizational units can launch instances from this AMI too, and keep
+              their access when you save: {permissions.organizationArns.join(', ')}
+            </Alert>
+          )}
           <Container header={<Header variant="h2">AMI availability</Header>}>
             <FormField label="AMI availability" info={<InfoLink topic="AMI availability" />}>
               <RadioGroup

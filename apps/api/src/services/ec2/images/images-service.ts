@@ -101,6 +101,11 @@ export interface LaunchPermissions {
   accountIds: string[];
 }
 
+export interface StoredLaunchPermissions extends LaunchPermissions {
+  /** Organizations and organizational units; Playground shows them and leaves them as they are. */
+  organizationArns: string[];
+}
+
 /** The outcome for one snapshot that DeregisterImage was asked to delete. */
 export interface DeletedSnapshotResult {
   snapshotId: string;
@@ -162,10 +167,15 @@ function toTagSpecifications(tags: readonly Ec2Tag[]): TagSpecification[] | unde
   ];
 }
 
-export function toLaunchPermissions(permissions: readonly LaunchPermission[]): LaunchPermissions {
+export function toLaunchPermissions(
+  permissions: readonly LaunchPermission[],
+): StoredLaunchPermissions {
   return {
     public: permissions.some((permission) => permission.Group === PUBLIC_GROUP),
     accountIds: permissions.flatMap((permission) => (permission.UserId ? [permission.UserId] : [])),
+    organizationArns: permissions.flatMap(
+      (permission) => permission.OrganizationArn ?? permission.OrganizationalUnitArn ?? [],
+    ),
   };
 }
 
@@ -277,7 +287,7 @@ export function createImagesService(getClient: () => EC2Client) {
     }));
   }
 
-  async function getLaunchPermissions(imageId: string): Promise<LaunchPermissions> {
+  async function getLaunchPermissions(imageId: string): Promise<StoredLaunchPermissions> {
     const response = await getClient().send(
       new DescribeImageAttributeCommand({ ImageId: imageId, Attribute: 'launchPermission' }),
     );

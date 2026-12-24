@@ -18,6 +18,9 @@ const IMAGE_ID = 'ami-0000000000000004c';
 const COPY_ID = 'ami-0000000000000004e';
 const INSTANCE_ID = 'i-00000000000000015';
 const SNAPSHOT_ID = 'snap-0000000000000004d';
+const ORGANIZATION_ARN = 'arn:aws:organizations::111122223333:organization/o-abcdefghij';
+const ORGANIZATIONAL_UNIT_ARN =
+  'arn:aws:organizations::111122223333:ou/o-abcdefghij/ou-abcd-12345678';
 const SHARED_ACCOUNT = '111122223333';
 const OTHER_ACCOUNT = '444455556666';
 
@@ -343,11 +346,16 @@ describe('EC2 images routes', () => {
   });
 
   describe('launch permissions', () => {
-    it('should read the public group and the shared accounts', async () => {
+    it('should read the public group, the shared accounts and the organizations', async () => {
       // Arrange
       ec2Mock.on(DescribeImageAttributeCommand).resolves({
         ImageId: IMAGE_ID,
-        LaunchPermissions: [{ Group: 'all' }, { UserId: SHARED_ACCOUNT }],
+        LaunchPermissions: [
+          { Group: 'all' },
+          { UserId: SHARED_ACCOUNT },
+          { OrganizationArn: ORGANIZATION_ARN },
+          { OrganizationalUnitArn: ORGANIZATIONAL_UNIT_ARN },
+        ],
       });
 
       // Act
@@ -355,7 +363,11 @@ describe('EC2 images routes', () => {
 
       // Assert
       expect(response.body).toEqual({
-        launchPermissions: { public: true, accountIds: [SHARED_ACCOUNT] },
+        launchPermissions: {
+          public: true,
+          accountIds: [SHARED_ACCOUNT],
+          organizationArns: [ORGANIZATION_ARN, ORGANIZATIONAL_UNIT_ARN],
+        },
       });
       expect(ec2Mock.commandCalls(DescribeImageAttributeCommand)[0]?.args[0].input).toEqual({
         ImageId: IMAGE_ID,

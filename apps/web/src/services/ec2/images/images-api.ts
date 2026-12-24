@@ -5,8 +5,8 @@ import type {
   DeletedSnapshotResult,
   ImageScope,
   ImageSummary,
-  LaunchPermissions,
   LaunchPermissionsEdit,
+  StoredLaunchPermissions,
 } from './images-types';
 
 const IMAGES_API_PATH = '/ec2/images';
@@ -52,9 +52,9 @@ export const imagesApi = {
   setDeprecationTime: (imageId: string, deprecateAt: string | null): Promise<void> =>
     request<void>(imagePath(imageId, '/deprecation'), { method: 'PUT', body: { deprecateAt } }),
 
-  getLaunchPermissions: async (imageId: string): Promise<LaunchPermissions> =>
+  getLaunchPermissions: async (imageId: string): Promise<StoredLaunchPermissions> =>
     (
-      await request<{ launchPermissions: LaunchPermissions }>(
+      await request<{ launchPermissions: StoredLaunchPermissions }>(
         imagePath(imageId, '/launch-permissions'),
       )
     ).launchPermissions,

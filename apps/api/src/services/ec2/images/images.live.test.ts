@@ -15,7 +15,11 @@ import {
   terminateTestInstance,
   waitFor,
 } from '../volumes/ebs-live-helpers.js';
-import type { DeletedSnapshotResult, ImageSummary, LaunchPermissions } from './images-service.js';
+import type {
+  DeletedSnapshotResult,
+  ImageSummary,
+  StoredLaunchPermissions,
+} from './images-service.js';
 
 const app = liveApp();
 const ACCOUNT_ID = '000000000000';
@@ -38,10 +42,11 @@ async function getImage(imageId: string): Promise<ImageSummary> {
   return ((await response.json()) as { image: ImageSummary }).image;
 }
 
-async function getLaunchPermissions(imageId: string): Promise<LaunchPermissions> {
+async function getLaunchPermissions(imageId: string): Promise<StoredLaunchPermissions> {
   const response = await send(`/${imageId}/launch-permissions`, 'GET');
   expect(response.status).toBe(200);
-  return ((await response.json()) as { launchPermissions: LaunchPermissions }).launchPermissions;
+  return ((await response.json()) as { launchPermissions: StoredLaunchPermissions })
+    .launchPermissions;
 }
 
 async function snapshotExists(snapshotId: string): Promise<boolean> {
@@ -170,10 +175,14 @@ describeLive('EC2 image writes against the emulator', () => {
     });
 
     expect(shared.status).toBe(HTTP_NO_CONTENT);
-    expect(whileShared).toEqual({ public: true, accountIds: [SHARED_ACCOUNT] });
+    expect(whileShared).toMatchObject({ public: true, accountIds: [SHARED_ACCOUNT] });
     expect(publicImage.public).toBe(true);
     expect(restored.status).toBe(HTTP_NO_CONTENT);
-    expect(await getLaunchPermissions(imageId)).toEqual({ public: false, accountIds: [] });
+    expect(await getLaunchPermissions(imageId)).toEqual({
+      public: false,
+      accountIds: [],
+      organizationArns: [],
+    });
   });
 
   it('should keep what was shared and what was revoked elsewhere after the page loaded', async () => {

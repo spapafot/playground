@@ -75,6 +75,11 @@ export interface LaunchPermissions {
   accountIds: string[];
 }
 
+export interface StoredLaunchPermissions extends LaunchPermissions {
+  /** Organizations and organizational units that may launch the AMI too; not editable here. */
+  organizationArns: string[];
+}
+
 /** The new permissions and the ones the page showed: accounts added elsewhere since then stay. */
 export interface LaunchPermissionsEdit extends LaunchPermissions {
   loaded: LaunchPermissions;
