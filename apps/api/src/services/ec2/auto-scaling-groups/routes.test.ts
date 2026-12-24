@@ -20,6 +20,7 @@ import {
   DetachVolumeCommand,
   EC2Client,
   type Instance,
+  ModifyInstanceAttributeCommand,
   TerminateInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import {
@@ -599,6 +600,48 @@ describe('EC2 Auto Scaling groups routes', () => {
       expect(ec2Mock.commandCalls(DeleteVolumeCommand).map((call) => call.args[0].input)).toEqual([
         { VolumeId: ROOT_VOLUME_ID },
       ]);
+    });
+
+    it('should keep a Multi-Attach volume that an instance outside the group uses', async () => {
+      // Arrange
+      const outsideId = 'i-0000000000000000f';
+      const device = '/dev/sdf';
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group({ Instances: group().Instances?.slice(0, 1) })] });
+      autoScalingMock.on(DeleteAutoScalingGroupCommand).resolves({});
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(ec2Instance(outsideId, 'running')))
+        .resolves(reservationsOf(ec2Instance(INSTANCE_ID, 'terminated')));
+      ec2Mock.on(DescribeVolumesCommand).resolves({
+        Volumes: [
+          {
+            VolumeId: 'vol-0000000000000000f',
+            State: 'in-use',
+            Attachments: [
+              { InstanceId: INSTANCE_ID, Device: device, DeleteOnTermination: true },
+              { InstanceId: outsideId, Device: device, DeleteOnTermination: true },
+            ],
+          },
+        ],
+      });
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyInstanceAttributeCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        {
+          InstanceId: INSTANCE_ID,
+          BlockDeviceMappings: [{ DeviceName: device, Ebs: { DeleteOnTermination: false } }],
+        },
+      ]);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
     });
 
     it('should delete an empty group without terminating anything', async () => {

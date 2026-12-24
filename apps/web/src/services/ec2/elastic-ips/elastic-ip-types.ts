@@ -1,6 +1,15 @@
 /** Mirrors of the DTOs of /api/ec2/elastic-ips. */
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 
+/** The offer to move an address to another account. */
+export interface ElasticIpTransfer {
+  accountId: string;
+  /** "pending", "accepted" or "disabled". */
+  status: string;
+  /** ISO time until which the other account can accept. */
+  expiresAt: string | null;
+}
+
 export interface ElasticIpSummary {
   allocationId: string;
   publicIp: string;
@@ -14,6 +23,11 @@ export interface ElasticIpSummary {
   privateIpAddress: string | null;
   networkBorderGroup: string | null;
   publicIpv4Pool: string | null;
+  /** The domain name of the reverse DNS record, with the trailing dot EC2 adds. */
+  reverseDnsRecord: string | null;
+  /** "PENDING" while a change of the record is being applied. */
+  reverseDnsUpdateStatus: string | null;
+  transfer: ElasticIpTransfer | null;
   tags: Ec2Tag[];
 }
 

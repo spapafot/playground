@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { cloudwatchApiUrls, createAlarm } from '../../cloudwatch/cloudwatch-test-data';
 import { ec2Paths } from '../ec2-paths';
 import {
   createInstanceDetail,
@@ -54,6 +55,39 @@ describe('InstanceDetailPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('al2023-ami-2023.6.20241121.0-kernel-6.1-x86_64')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Monitoring' })).toBeInTheDocument();
+  });
+
+  it('should show the bandwidth, prefix and ENA settings on the Networking tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detail = createInstanceDetail({ bandwidthWeighting: 'ebs-1' });
+    const instance = {
+      ...detail,
+      networkInterfaces: detail.networkInterfaces.map((networkInterface) => ({
+        ...networkInterface,
+        ipv6Prefixes: ['2001:db8:1:1::/80'],
+        enaExpress: true,
+        enaQueueCount: 4,
+      })),
+    };
+    mockApi({ [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance } } });
+    renderApp(ec2Paths.instance(INSTANCE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Networking' }));
+
+    // Assert
+    const prefix = await screen.findByRole('cell', { name: '2001:db8:1:1::/80' });
+    expect(await screen.findByText('Instance bandwidth configuration')).toBeInTheDocument();
+    expect(screen.getByText('EBS')).toBeInTheDocument();
+    const cells = [...(prefix.closest('tr')?.querySelectorAll('td, th') ?? [])];
+    expect(cells.slice(-5).map((cell) => cell.textContent)).toEqual([
+      '-',
+      '2001:db8:1:1::/80',
+      'Enabled',
+      'Disabled',
+      '4',
+    ]);
   });
 
   it('should link the VPC and subnet IDs of the summary to the VPC pages', async () => {
@@ -112,6 +146,38 @@ describe('InstanceDetailPage', () => {
     // Assert
     expect(screen.getByText('System reachability check passed')).toBeInTheDocument();
     expect(screen.getByText('Initializing')).toBeInTheDocument();
+  });
+
+  it('should list the alarms on metrics of the instance in the Status and alarms tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [instancesApiUrls.detail(INSTANCE_ID)]: { body: { instance: createInstanceDetail() } },
+      [cloudwatchApiUrls.alarms]: {
+        body: {
+          alarms: [
+            createAlarm('cpu-high', {
+              state: 'ALARM',
+              dimensions: [{ name: 'InstanceId', value: INSTANCE_ID }],
+            }),
+            createAlarm('cpu-elsewhere', { dimensions: [{ name: 'InstanceId', value: 'i-2' }] }),
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.instance(INSTANCE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Status and alarms' }));
+
+    // Assert
+    const row = (await screen.findByRole('link', { name: 'cpu-high' })).closest('tr');
+    expect(row).toHaveTextContent('In alarm');
+    expect(screen.queryByText('cpu-elsewhere')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage CloudWatch alarms' })).toHaveAttribute(
+      'href',
+      ec2Paths.manageInstanceAlarms(INSTANCE_ID),
+    );
   });
 
   it('should list the inbound and outbound rules of the instance groups', async () => {
@@ -228,7 +294,7 @@ describe('InstanceDetailPage', () => {
         body: { instance: createInstanceDetail({ state: 'stopped', statusChecks: null }) },
       },
       [`GET ${instancesApiUrls.setting(INSTANCE_ID, 'user-data')}`]: {
-        body: { userData: '#!/bin/bash\necho one' },
+        body: { userData: '#!/bin/bash\necho one', isBinary: false },
       },
       [`PUT ${instancesApiUrls.setting(INSTANCE_ID, 'user-data')}`]: { status: 204 },
     });
@@ -249,7 +315,12 @@ describe('InstanceDetailPage', () => {
     ).toBeInTheDocument();
     expect(
       getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'user-data')),
-    ).toEqual([{ userData: 'echo two' }]);
+    ).toEqual([
+      {
+        userData: 'echo two',
+        loaded: { userData: '#!/bin/bash\necho one', isBinary: false },
+      },
+    ]);
   });
 
   it('should remove the IAM role with No IAM role', async () => {
@@ -302,7 +373,7 @@ describe('InstanceDetailPage', () => {
     ).toEqual([{ instanceProfileArn: null }]);
   });
 
-  describe('Monitoring tab', () => {
+  describe('Monitoring and Storage tabs', () => {
     const NOW = new Date('2026-12-08T10:00:00.000Z');
     const HOUR_MS = 3_600_000;
 
@@ -376,6 +447,63 @@ describe('InstanceDetailPage', () => {
       await vi.waitFor(() =>
         expect(getRequestBodies(fetchMock, 'GET', metricsUrl(24, 300))).toHaveLength(1),
       );
+    });
+
+    it('should graph the volumes of the instance in the Storage tab', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const volumeId = 'vol-00000000000000156';
+      const detailUrl = instancesApiUrls.detail(INSTANCE_ID);
+      const startTime = NOW.getTime() - HOUR_MS;
+      mockApi({
+        [detailUrl]: { body: { instance: createInstanceDetail() } },
+        [`${detailUrl}/block-devices`]: {
+          body: {
+            blockDevices: [
+              {
+                deviceName: '/dev/xvda',
+                volumeId,
+                attachmentStatus: 'attached',
+                attachTime: null,
+                deleteOnTermination: true,
+                sizeGiB: 8,
+                volumeState: 'in-use',
+                volumeType: 'gp3',
+                encrypted: false,
+                kmsKeyId: null,
+              },
+            ],
+          },
+        },
+        [`${detailUrl}/volume-metrics?startTime=${startTime}&endTime=${NOW.getTime()}&period=60`]: {
+          body: {
+            volumeMetrics: [
+              {
+                volumeId,
+                metrics: [
+                  {
+                    id: 'readThroughput',
+                    label: 'VolumeReadBytes',
+                    points: [{ timestamp: '2026-12-08T09:35:00.000Z', value: 2 }],
+                  },
+                  { id: 'writeThroughput', label: 'VolumeWriteBytes', points: [] },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      renderApp(ec2Paths.instance(INSTANCE_ID));
+
+      // Act
+      await user.click(await screen.findByRole('tab', { name: 'Storage' }));
+
+      // Assert
+      const read = await screen.findByRole('region', { name: 'Read throughput (KiB/s)' });
+      expect(await within(read).findByText(volumeId)).toBeInTheDocument();
+      const write = screen.getByRole('region', { name: 'Write throughput (KiB/s)' });
+      expect(within(write).getByText('No data available.')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Write operations (Ops/s)' })).toBeInTheDocument();
     });
 
     it('should show an error with a retry when the metrics cannot be read', async () => {

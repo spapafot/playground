@@ -92,6 +92,8 @@ describe('EditAlarmPage', () => {
     expect(body).toMatchObject({
       threshold: 20,
       alarmActions: [INCIDENT_PLAN_ARN, TOPIC_ARN],
+      // What the page was filled from: the API changes only what differs from it
+      loaded: { description: 'Orders are slow', threshold: alarm.threshold },
     });
     expect(body).not.toHaveProperty('name');
     expect(body).not.toHaveProperty('description');

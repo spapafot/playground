@@ -19,6 +19,7 @@ import { creditLabel } from './settings-format';
 import { useCreditSpecifications, useSerialConsoleAccess, useZones } from './settings-queries';
 import type { CpuCredits, CreditSpecificationSummary } from './settings-types';
 import { SettingsModal } from './SettingsModal';
+import { useEditedValue } from '../shared/use-edited-value';
 
 const CREDIT_OPTIONS = [
   { value: 'standard', label: 'Standard' },
@@ -84,13 +85,14 @@ function ManageSerialConsoleModal({
   allowed: boolean;
   onDismiss: () => void;
 }) {
-  const [checked, setChecked] = useState(allowed);
+  const { value: checked, setValue: setChecked, isChanged } = useEditedValue(allowed);
   return (
     <SettingsModal
       header="Manage EC2 Serial Console access"
       sectionName="EC2 Serial Console access"
       value={checked}
       update={settingsApi.setSerialConsoleAccess}
+      isSaveDisabled={!isChanged}
       onDismiss={onDismiss}
     >
       <FormField
@@ -152,6 +154,33 @@ export function SerialConsoleTab() {
   );
 }
 
+interface CreditSpecificationChange {
+  instanceFamily: string;
+  before: string | null;
+  after: string;
+}
+
+/** One call for each changed family. A refused one puts the families before it back. */
+async function saveCreditSpecifications(
+  changes: readonly CreditSpecificationChange[],
+): Promise<void> {
+  const saved: CreditSpecificationChange[] = [];
+  try {
+    for (const change of changes) {
+      await settingsApi.setCreditSpecification(change.instanceFamily, change.after as CpuCredits);
+      saved.push(change);
+    }
+  } catch (error) {
+    for (const { instanceFamily, before } of saved.reverse()) {
+      if (!before) continue;
+      await settingsApi
+        .setCreditSpecification(instanceFamily, before as CpuCredits)
+        .catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
 function ManageCreditSpecificationsModal({
   specifications,
   onDismiss,
@@ -159,11 +188,11 @@ function ManageCreditSpecificationsModal({
   specifications: readonly CreditSpecificationSummary[];
   onDismiss: () => void;
 }) {
+  const [loaded] = useState(specifications);
   const [draft, setDraft] = useState<Record<string, string>>(() =>
-    Object.fromEntries(specifications.map((item) => [item.instanceFamily, item.cpuCredits ?? ''])),
+    Object.fromEntries(loaded.map((item) => [item.instanceFamily, item.cpuCredits ?? ''])),
   );
-  // Only the changed families are sent, one call each
-  const changed = specifications.filter((item) => draft[item.instanceFamily] !== item.cpuCredits);
+  const changed = loaded.filter((item) => draft[item.instanceFamily] !== item.cpuCredits);
 
   return (
     <SettingsModal
@@ -171,18 +200,15 @@ function ManageCreditSpecificationsModal({
       sectionName="the default credit specification"
       value={changed.map((item) => ({
         instanceFamily: item.instanceFamily,
-        cpuCredits: draft[item.instanceFamily] as CpuCredits,
+        before: item.cpuCredits,
+        after: draft[item.instanceFamily] ?? '',
       }))}
-      update={async (changes) => {
-        for (const change of changes) {
-          await settingsApi.setCreditSpecification(change.instanceFamily, change.cpuCredits);
-        }
-      }}
+      update={saveCreditSpecifications}
       isSaveDisabled={changed.length === 0}
       onDismiss={onDismiss}
     >
       <SpaceBetween size="m">
-        {specifications.map((item) => {
+        {loaded.map((item) => {
           const controlId = `credit-${item.instanceFamily}`;
           return (
             <FormField key={item.instanceFamily} label={item.instanceFamily} controlId={controlId}>

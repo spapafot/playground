@@ -8,6 +8,7 @@ import { KeyPairSection } from './KeyPairSection';
 import type { LaunchDraftErrors } from './launch-draft';
 import { ResourceTagsSection } from './NameAndTagsSection';
 import { NetworkSection } from './NetworkSection';
+import { SourceSettingsNote } from './SourceSettingsNote';
 import { StorageSection } from './StorageSection';
 import type { LaunchForm } from './use-launch-form';
 
@@ -16,10 +17,17 @@ interface TemplateContentsProps {
   /** Empty until the first submit. */
   errors: LaunchDraftErrors;
   autoScalingGuidance: boolean;
+  /** Why the AMI of the link that opened the form is not chosen. */
+  imageProblem?: string | null;
 }
 
 /** "Launch template contents": the launch sections in template mode. */
-export function TemplateContents({ form, errors, autoScalingGuidance }: TemplateContentsProps) {
+export function TemplateContents({
+  form,
+  errors,
+  autoScalingGuidance,
+  imageProblem = null,
+}: TemplateContentsProps) {
   const sectionProps = {
     mode: 'template' as const,
     draft: form.draft,
@@ -35,9 +43,16 @@ export function TemplateContents({ form, errors, autoScalingGuidance }: Template
           the field not being included in the launch template.
         </Box>
       </div>
+      <SourceSettingsNote
+        draft={form.draft}
+        primarySubnetId={form.primarySubnetId}
+        isTemplateLaunch={false}
+      />
       <ImageSection
         {...sectionProps}
         products={form.products}
+        image={form.image}
+        problem={form.imageProblem ?? imageProblem}
         loading={form.images.isPending}
         error={form.images.error}
         onRetry={() => void form.images.refetch()}
@@ -59,12 +74,20 @@ export function TemplateContents({ form, errors, autoScalingGuidance }: Template
         {...sectionProps}
         wizardGroupName={form.wizardGroupName}
         vpcId={form.groupVpcId}
+        image={form.image}
+        primarySubnetId={form.primarySubnetId}
+        subnetZone={form.subnetZone}
+        instanceType={form.selectedType}
         autoScalingGuidance={autoScalingGuidance}
       />
       <StorageSection {...sectionProps} image={form.image} />
       <ResourceTagsSection {...sectionProps} />
-      <AdvancedDetailsSection {...sectionProps} autoScalingGuidance={autoScalingGuidance} />
-      {errors.settings && <Box color="text-status-error">{errors.settings}</Box>}
+      <AdvancedDetailsSection
+        {...sectionProps}
+        instanceType={form.selectedType}
+        platform={form.image?.platformDetails ?? null}
+        autoScalingGuidance={autoScalingGuidance}
+      />
     </SpaceBetween>
   );
 }

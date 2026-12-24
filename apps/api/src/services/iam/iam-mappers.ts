@@ -2,6 +2,7 @@ import type {
   AccessKeyMetadata,
   AttachedPolicy as SdkAttachedPolicy,
   Group,
+  InstanceProfile,
   Policy,
   PolicyVersion as SdkPolicyVersion,
   Role,
@@ -47,6 +48,8 @@ export interface RoleDetail extends RoleSummary {
   tags: Record<string, string>;
   /** The managed policy that sets the role's maximum permissions, or null. */
   permissionsBoundaryArn: string | null;
+  /** The instance profiles that give the role to EC2 instances. */
+  instanceProfileArns: string[];
 }
 
 export interface PolicySummary {
@@ -281,12 +284,16 @@ export function toRoleSummary(role: Role): RoleSummary {
   };
 }
 
-export function toRoleDetail(role: Role): RoleDetail {
+export function toRoleDetail(
+  role: Role,
+  instanceProfiles: readonly InstanceProfile[] = [],
+): RoleDetail {
   return {
     ...toRoleSummary(role),
     trustPolicy: decodePolicyDocument(role.AssumeRolePolicyDocument),
     tags: toTagMap(role.Tags),
     permissionsBoundaryArn: role.PermissionsBoundary?.PermissionsBoundaryArn ?? null,
+    instanceProfileArns: instanceProfiles.map((profile) => profile.Arn ?? ''),
   };
 }
 

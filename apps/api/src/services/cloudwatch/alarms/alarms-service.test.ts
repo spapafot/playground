@@ -880,6 +880,115 @@ describe('alarms service', () => {
       });
     });
 
+    it('should put only the changes of the page on top of an alarm that changed since', async () => {
+      // Arrange: the page showed the settings below, then everything but the threshold changed
+      const STOP_ARN = 'arn:aws:automate:us-east-1:ec2:stop';
+      const loaded: MetricAlarmSettings = { ...settings, alarmActions: [TOPIC_ARN, STOP_ARN] };
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({
+        MetricAlarms: [
+          {
+            ...describedAlarm,
+            AlarmDescription: 'Changed elsewhere',
+            Unit: 'Seconds',
+            Period: 60,
+            EvaluationPeriods: 5,
+            DatapointsToAlarm: 4,
+            TreatMissingData: 'ignore',
+            AlarmActions: [TOPIC_ARN],
+            OKActions: [TOPIC_ARN],
+          },
+        ],
+      });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.updateAlarm(ALARM_NAME, { ...loaded, threshold: 99 }, loaded);
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input).toMatchObject({
+        AlarmDescription: 'Changed elsewhere',
+        Threshold: 99,
+        Statistic: 'Average',
+        Unit: 'Seconds',
+        Period: 60,
+        EvaluationPeriods: 5,
+        DatapointsToAlarm: 4,
+        TreatMissingData: 'ignore',
+        AlarmActions: [TOPIC_ARN],
+        OKActions: [TOPIC_ARN],
+      });
+    });
+
+    it('should change one action and leave the actions that were added elsewhere', async () => {
+      // Arrange
+      const added = `${TOPIC_ARN}-added`;
+      const replacement = `${TOPIC_ARN}-new`;
+      cloudwatchMock.on(DescribeAlarmsCommand).resolves({
+        MetricAlarms: [{ ...describedAlarm, AlarmActions: [TOPIC_ARN, added] }],
+      });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.updateAlarm(
+        ALARM_NAME,
+        { ...editSettings, alarmActions: [replacement] },
+        editSettings,
+      );
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input).toMatchObject({
+        AlarmActions: [added, replacement],
+      });
+    });
+
+    it.each([
+      ['metric', { metricName: 'Errors' }, undefined],
+      ['threshold', { threshold: 11 }, 'Seconds'],
+    ])('should handle the unit when the %s changes', async (_name, change, unit) => {
+      // Arrange: an alarm on another metric with the old unit would never get data
+      cloudwatchMock
+        .on(DescribeAlarmsCommand)
+        .resolves({ MetricAlarms: [{ ...describedAlarm, Unit: 'Seconds' }] });
+      cloudwatchMock.on(PutMetricAlarmCommand).resolves({});
+
+      // Act
+      await service.updateAlarm(ALARM_NAME, { ...editSettings, ...change }, editSettings);
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)[0]?.args[0].input.Unit).toBe(unit);
+    });
+
+    it.each([
+      [
+        'its condition',
+        { ComparisonOperator: 'GreaterThanUpperThreshold' as const, Threshold: undefined },
+        { threshold: 11 },
+      ],
+      ['its periods', { EvaluationPeriods: 9, DatapointsToAlarm: 9 }, { evaluationPeriods: 4 }],
+    ])(
+      'should save nothing when the change no longer fits %s',
+      async (_name, elsewhere, change) => {
+        // Arrange
+        cloudwatchMock
+          .on(DescribeAlarmsCommand)
+          .resolves({ MetricAlarms: [{ ...describedAlarm, ...elsewhere }] });
+
+        // Act
+        const update = service.updateAlarm(
+          ALARM_NAME,
+          { ...editSettings, ...change },
+          editSettings,
+        );
+
+        // Assert
+        await expect(update).rejects.toMatchObject({
+          name: 'ChangedSinceOpened',
+          $metadata: { httpStatusCode: 409 },
+        });
+        expect(cloudwatchMock.commandCalls(PutMetricAlarmCommand)).toHaveLength(0);
+      },
+    );
+
     it('should answer 404 for a composite alarm of that name', async () => {
       cloudwatchMock.on(DescribeAlarmsCommand).resolves({ CompositeAlarms: [describedComposite] });
 

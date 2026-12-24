@@ -12,6 +12,8 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import './dashboard.css';
 import { VpcLink } from '../../vpc/components/network-links';
+import { capacityReservationPaths } from '../capacity-reservations/capacity-reservations-paths';
+import { dedicatedHostPaths } from '../dedicated-hosts/dedicated-hosts-paths';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../instances/instance-columns';
@@ -21,15 +23,22 @@ import { settingsPath, type SettingsTab } from '../settings/settings-paths';
 import { useAvailabilityZones } from '../shared/network-queries';
 import { useAccountAttributes, useResourceCounts } from './dashboard-queries';
 import type { ResourceCounts } from './dashboard-types';
+import { InstanceAlarmsContainer } from './InstanceAlarmsContainer';
 
 const RUNNING_INSTANCES_PATH = filteredListPath(ec2Paths.instances, {
   [INSTANCE_STATE_FILTER_KEY]: 'running',
 });
 
-/** The captured counters in their order; Capacity Reservations and Dedicated Hosts are left out. */
+/** The captured counters in their order. */
 const COUNTERS: ReadonlyArray<{ key: keyof ResourceCounts; label: string; href: string }> = [
   { key: 'runningInstances', label: 'Instances (running)', href: RUNNING_INSTANCES_PATH },
   { key: 'autoScalingGroups', label: 'Auto Scaling Groups', href: ec2Paths.autoScalingGroups },
+  {
+    key: 'capacityReservations',
+    label: 'Capacity Reservations',
+    href: capacityReservationPaths.list,
+  },
+  { key: 'dedicatedHosts', label: 'Dedicated Hosts', href: dedicatedHostPaths.list },
   { key: 'elasticIps', label: 'Elastic IPs', href: ec2Paths.elasticIps },
   { key: 'instances', label: 'Instances', href: ec2Paths.instances },
   { key: 'keyPairs', label: 'Key pairs', href: ec2Paths.keyPairs },
@@ -40,9 +49,11 @@ const COUNTERS: ReadonlyArray<{ key: keyof ResourceCounts; label: string; href: 
   { key: 'volumes', label: 'Volumes', href: ec2Paths.volumes },
 ];
 
-/** The Settings tabs Playground has; Allowed AMIs, Managed resources and preferences are not. */
+/** The Settings tabs of the console's list; its console preferences are left out. */
 const SETTINGS_LINKS: ReadonlyArray<{ label: string; tab: SettingsTab }> = [
   { label: 'Data protection and security', tab: 'data-protection' },
+  { label: 'Allowed AMIs', tab: 'allowed-images' },
+  { label: 'Managed resources', tab: 'managed-resources' },
   { label: 'Zones', tab: 'zones' },
   { label: 'EC2 Serial Console', tab: 'serial-console' },
   { label: 'Default credit specification', tab: 'credit-specification' },
@@ -223,7 +234,10 @@ export function Ec2DashboardPage() {
             { colspan: { default: 12, xs: 6 } },
           ]}
         >
-          <LaunchInstanceContainer />
+          <SpaceBetween size="l">
+            <LaunchInstanceContainer />
+            <InstanceAlarmsContainer />
+          </SpaceBetween>
           <ZonesTable />
         </Grid>
       </SpaceBetween>

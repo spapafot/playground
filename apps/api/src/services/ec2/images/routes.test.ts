@@ -4,7 +4,9 @@ import {
   DeregisterImageCommand,
   DescribeImageAttributeCommand,
   DescribeImagesCommand,
+  DisableImageDeprecationCommand,
   EC2Client,
+  EnableImageDeprecationCommand,
   ModifyImageAttributeCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -16,6 +18,9 @@ const IMAGE_ID = 'ami-0000000000000004c';
 const COPY_ID = 'ami-0000000000000004e';
 const INSTANCE_ID = 'i-00000000000000015';
 const SNAPSHOT_ID = 'snap-0000000000000004d';
+const ORGANIZATION_ARN = 'arn:aws:organizations::111122223333:organization/o-abcdefghij';
+const ORGANIZATIONAL_UNIT_ARN =
+  'arn:aws:organizations::111122223333:ou/o-abcdefghij/ou-abcd-12345678';
 const SHARED_ACCOUNT = '111122223333';
 const OTHER_ACCOUNT = '444455556666';
 
@@ -294,12 +299,63 @@ describe('EC2 images routes', () => {
     });
   });
 
+  describe('deprecation', () => {
+    it('should deprecate the image at the given time', async () => {
+      // Arrange
+      ec2Mock.on(EnableImageDeprecationCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/deprecation`, 'PUT', {
+        deprecateAt: '2030-01-08T10:00:00Z',
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(EnableImageDeprecationCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+        DeprecateAt: new Date('2030-01-08T10:00:00Z'),
+      });
+    });
+
+    it('should take the deprecation back when the time is null', async () => {
+      // Arrange
+      ec2Mock.on(DisableImageDeprecationCommand).resolves({ Return: true });
+
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/deprecation`, 'PUT', {
+        deprecateAt: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DisableImageDeprecationCommand)[0]?.args[0].input).toEqual({
+        ImageId: IMAGE_ID,
+      });
+    });
+
+    it('should refuse a time that is not an ISO date', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/deprecation`, 'PUT', {
+        deprecateAt: 'tomorrow',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+  });
+
   describe('launch permissions', () => {
-    it('should read the public group and the shared accounts', async () => {
+    it('should read the public group, the shared accounts and the organizations', async () => {
       // Arrange
       ec2Mock.on(DescribeImageAttributeCommand).resolves({
         ImageId: IMAGE_ID,
-        LaunchPermissions: [{ Group: 'all' }, { UserId: SHARED_ACCOUNT }],
+        LaunchPermissions: [
+          { Group: 'all' },
+          { UserId: SHARED_ACCOUNT },
+          { OrganizationArn: ORGANIZATION_ARN },
+          { OrganizationalUnitArn: ORGANIZATIONAL_UNIT_ARN },
+        ],
       });
 
       // Act
@@ -307,7 +363,11 @@ describe('EC2 images routes', () => {
 
       // Assert
       expect(response.body).toEqual({
-        launchPermissions: { public: true, accountIds: [SHARED_ACCOUNT] },
+        launchPermissions: {
+          public: true,
+          accountIds: [SHARED_ACCOUNT],
+          organizationArns: [ORGANIZATION_ARN, ORGANIZATIONAL_UNIT_ARN],
+        },
       });
       expect(ec2Mock.commandCalls(DescribeImageAttributeCommand)[0]?.args[0].input).toEqual({
         ImageId: IMAGE_ID,
@@ -317,13 +377,11 @@ describe('EC2 images routes', () => {
 
     it('should add and remove only what changed in one call', async () => {
       // Arrange
-      ec2Mock.on(DescribeImageAttributeCommand).resolves({
-        LaunchPermissions: [{ Group: 'all' }, { UserId: SHARED_ACCOUNT }],
-      });
       ec2Mock.on(ModifyImageAttributeCommand).resolves({});
 
       // Act
       const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: true, accountIds: [SHARED_ACCOUNT] },
         public: false,
         accountIds: [OTHER_ACCOUNT],
       });
@@ -341,13 +399,11 @@ describe('EC2 images routes', () => {
 
     it('should make a private AMI public without touching its accounts', async () => {
       // Arrange
-      ec2Mock.on(DescribeImageAttributeCommand).resolves({
-        LaunchPermissions: [{ UserId: SHARED_ACCOUNT }],
-      });
       ec2Mock.on(ModifyImageAttributeCommand).resolves({});
 
       // Act
       await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
         public: true,
         accountIds: [SHARED_ACCOUNT],
       });
@@ -358,14 +414,58 @@ describe('EC2 images routes', () => {
       ).toEqual({ Add: [{ Group: 'all' }], Remove: undefined });
     });
 
-    it('should send nothing when the permissions are unchanged', async () => {
+    it('should leave accounts alone that were added after the page loaded', async () => {
       // Arrange
-      ec2Mock.on(DescribeImageAttributeCommand).resolves({
-        LaunchPermissions: [{ UserId: SHARED_ACCOUNT }],
-      });
+      ec2Mock.on(ModifyImageAttributeCommand).resolves({});
 
       // Act
       const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
+        public: false,
+        accountIds: [OTHER_ACCOUNT],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyImageAttributeCommand)[0]?.args[0].input.LaunchPermission,
+      ).toEqual({ Add: [{ UserId: OTHER_ACCOUNT }], Remove: [{ UserId: SHARED_ACCOUNT }] });
+    });
+
+    it('should not share the AMI again with an account that was removed elsewhere', async () => {
+      // Arrange
+      ec2Mock.on(DescribeImageAttributeCommand).resolves({ LaunchPermissions: [] });
+      ec2Mock.on(ModifyImageAttributeCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
+        public: false,
+        accountIds: [SHARED_ACCOUNT, OTHER_ACCOUNT],
+      });
+
+      // Assert
+      expect(
+        ec2Mock.commandCalls(ModifyImageAttributeCommand)[0]?.args[0].input.LaunchPermission,
+      ).toEqual({ Add: [{ UserId: OTHER_ACCOUNT }], Remove: undefined });
+    });
+
+    it('should refuse permissions without the ones that the page showed', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        public: false,
+        accountIds: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+
+    it('should send nothing when the permissions are unchanged', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
         public: false,
         accountIds: [SHARED_ACCOUNT],
       });
@@ -381,6 +481,7 @@ describe('EC2 images routes', () => {
     ])('should reject %s', async (_case, accountIds) => {
       // Act
       const response = await callRoutes(routes, `/${IMAGE_ID}/launch-permissions`, 'PUT', {
+        loaded: { public: false, accountIds: [] },
         public: false,
         accountIds,
       });

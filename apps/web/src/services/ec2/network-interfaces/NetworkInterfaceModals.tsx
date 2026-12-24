@@ -11,6 +11,8 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { formatStateLabel } from '../ec2-format';
 import { ActionModal } from './ActionModal';
+import { idleTimeoutChange, idleTimeoutErrors, toIdleTimeoutDraft } from './idle-timeout-drafts';
+import { IdleTimeoutFields } from './IdleTimeoutFields';
 import {
   useAttachNetworkInterface,
   useChangeNetworkInterface,
@@ -19,6 +21,7 @@ import {
   useInstanceOptions,
 } from './network-interfaces-queries';
 import type { NetworkInterfaceChange, NetworkInterfaceSummary } from './network-interface-types';
+import { useEditedValue } from '../shared/use-edited-value';
 
 const MAX_DESCRIPTION_LENGTH = 255;
 
@@ -113,14 +116,19 @@ export function DetachNetworkInterfaceModal({ networkInterface, onDismiss }: Int
   const [force, setForce] = useState(false);
 
   function confirm(): void {
-    detach.mutate(force, {
-      onSuccess: () =>
-        feedback.onSuccess(
-          `Successfully detached network interface ${networkInterface.networkInterfaceId}`,
-        ),
-      onError: feedback.onError('Failed to detach network interface'),
-      onSettled: feedback.onSettled,
-    });
+    const attachmentId = networkInterface.attachment?.attachmentId;
+    if (!attachmentId) return;
+    detach.mutate(
+      { attachmentId, force },
+      {
+        onSuccess: () =>
+          feedback.onSuccess(
+            `Successfully detached network interface ${networkInterface.networkInterfaceId}`,
+          ),
+        onError: feedback.onError('Failed to detach network interface'),
+        onSettled: feedback.onSettled,
+      },
+    );
   }
 
   return (
@@ -148,40 +156,43 @@ export function DetachNetworkInterfaceModal({ networkInterface, onDismiss }: Int
 
 interface ChangeModalProps extends InterfaceModalProps {
   header: string;
+  /** "Save" unless the console names the button otherwise. */
+  confirmLabel?: string;
   successText: string;
-  failureHeader: string;
   change: NetworkInterfaceChange | null;
   children: ReactNode;
 }
 
-/** The "Change ..." dialogs: one attribute, saved with "Save". */
-function ChangeAttributeModal({
+/** The "Change ..." and "Modify ..." dialogs: one attribute of one network interface. */
+export function ChangeAttributeModal({
   networkInterface,
   onDismiss,
   header,
+  confirmLabel = 'Save',
   successText,
-  failureHeader,
   change,
   children,
 }: ChangeModalProps) {
-  const feedback = useActionFeedback(onDismiss);
+  const { notify } = useNotifications();
   const save = useChangeNetworkInterface(networkInterface.networkInterfaceId);
 
   function confirm(): void {
     if (!change) return;
     save.mutate(change, {
-      onSuccess: () => feedback.onSuccess(successText),
-      onError: feedback.onError(failureHeader),
-      onSettled: feedback.onSettled,
+      onSuccess: () => {
+        notify({ type: 'success', content: successText });
+        onDismiss();
+      },
     });
   }
 
   return (
     <ActionModal
       header={header}
-      confirmLabel="Save"
+      confirmLabel={confirmLabel}
       loading={save.isPending}
       confirmDisabled={!change}
+      error={save.error}
       onConfirm={confirm}
       onDismiss={onDismiss}
     >
@@ -194,9 +205,8 @@ function ChangeAttributeModal({
 }
 
 export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: InterfaceModalProps) {
-  const [groupIds, setGroupIds] = useState(() =>
-    networkInterface.groups.map((group) => group.groupId),
-  );
+  const [loadedGroupIds] = useState(() => networkInterface.groups.map((group) => group.groupId));
+  const [groupIds, setGroupIds] = useState(loadedGroupIds);
   const id = networkInterface.networkInterfaceId;
   return (
     <ChangeAttributeModal
@@ -204,8 +214,7 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
       onDismiss={onDismiss}
       header="Change security groups"
       successText={`Successfully changed security groups of ${id}`}
-      failureHeader="Failed to change security groups"
-      change={groupIds.length > 0 ? { groupIds } : null}
+      change={groupIds.length > 0 ? { groupIds, loadedGroupIds } : null}
     >
       <FormField
         label="Associated security groups"
@@ -215,6 +224,7 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
         <SecurityGroupMultiselect
           controlId="change-security-groups"
           vpcId={networkInterface.vpcId ?? undefined}
+          includeAssociated
           selectedGroupIds={groupIds}
           onChange={setGroupIds}
         />
@@ -224,7 +234,11 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
 }
 
 export function ChangeSourceDestCheckModal({ networkInterface, onDismiss }: InterfaceModalProps) {
-  const [enabled, setEnabled] = useState(networkInterface.sourceDestCheck);
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    isChanged,
+  } = useEditedValue(networkInterface.sourceDestCheck);
   const id = networkInterface.networkInterfaceId;
   return (
     <ChangeAttributeModal
@@ -232,8 +246,7 @@ export function ChangeSourceDestCheckModal({ networkInterface, onDismiss }: Inte
       onDismiss={onDismiss}
       header="Change source/dest. check"
       successText={`Successfully changed source/dest. check of ${id}`}
-      failureHeader="Failed to change source/dest. check"
-      change={{ sourceDestCheck: enabled }}
+      change={isChanged ? { sourceDestCheck: enabled } : null}
     >
       <FormField label="Source/destination checking">
         <Checkbox checked={enabled} onChange={({ detail }) => setEnabled(detail.checked)}>
@@ -248,7 +261,11 @@ export function ChangeTerminationBehaviorModal({
   networkInterface,
   onDismiss,
 }: InterfaceModalProps) {
-  const [enabled, setEnabled] = useState(networkInterface.attachment?.deleteOnTermination ?? false);
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    isChanged,
+  } = useEditedValue(networkInterface.attachment?.deleteOnTermination ?? false);
   const id = networkInterface.networkInterfaceId;
   return (
     <ChangeAttributeModal
@@ -256,8 +273,7 @@ export function ChangeTerminationBehaviorModal({
       onDismiss={onDismiss}
       header="Change termination behavior"
       successText={`Successfully changed termination behavior of ${id}`}
-      failureHeader="Failed to change termination behavior"
-      change={{ deleteOnTermination: enabled }}
+      change={isChanged ? { deleteOnTermination: enabled } : null}
     >
       <FormField label="Delete on termination">
         <Checkbox checked={enabled} onChange={({ detail }) => setEnabled(detail.checked)}>
@@ -269,7 +285,11 @@ export function ChangeTerminationBehaviorModal({
 }
 
 export function ChangeDescriptionModal({ networkInterface, onDismiss }: InterfaceModalProps) {
-  const [description, setDescription] = useState(networkInterface.description);
+  const {
+    value: description,
+    setValue: setDescription,
+    isChanged,
+  } = useEditedValue(networkInterface.description);
   const id = networkInterface.networkInterfaceId;
   const tooLong = description.length > MAX_DESCRIPTION_LENGTH;
   return (
@@ -278,8 +298,7 @@ export function ChangeDescriptionModal({ networkInterface, onDismiss }: Interfac
       onDismiss={onDismiss}
       header="Change description"
       successText={`Successfully changed description of ${id}`}
-      failureHeader="Failed to change description"
-      change={tooLong ? null : { description }}
+      change={tooLong || !isChanged ? null : { description }}
     >
       <FormField
         label="Description"
@@ -292,6 +311,24 @@ export function ChangeDescriptionModal({ networkInterface, onDismiss }: Interfac
           onChange={({ detail }) => setDescription(detail.value)}
         />
       </FormField>
+    </ChangeAttributeModal>
+  );
+}
+
+export function ModifyIdleTimeoutModal({ networkInterface, onDismiss }: InterfaceModalProps) {
+  const [draft, setDraft] = useState(() => toIdleTimeoutDraft(networkInterface.idleTimeouts));
+  const errors = idleTimeoutErrors(draft);
+  const changed = idleTimeoutChange(draft, networkInterface.idleTimeouts);
+  const hasErrors = Object.keys(errors).length > 0;
+  return (
+    <ChangeAttributeModal
+      networkInterface={networkInterface}
+      onDismiss={onDismiss}
+      header="Modify idle connection tracking timeout"
+      successText={`Successfully modified the idle connection tracking timeout of ${networkInterface.networkInterfaceId}`}
+      change={changed && !hasErrors ? { idleTimeouts: changed } : null}
+    >
+      <IdleTimeoutFields draft={draft} errors={errors} onChange={setDraft} />
     </ChangeAttributeModal>
   );
 }

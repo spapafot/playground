@@ -35,6 +35,9 @@ const SCOPE_OPTIONS: Array<{ value: ImageScope; label: string }> = [
   { value: 'public', label: 'Public images' },
 ];
 
+// The page belongs to the storage areas, which own its routes
+const RECYCLE_BIN_PATH = '/ec2/recycle-bin?type=EC2_IMAGE';
+
 type Column = TableProps.ColumnDefinition<ImageSummary> & { id: string; header: string };
 
 const COLUMNS: Column[] = [
@@ -107,6 +110,12 @@ const COLUMNS: Column[] = [
     cell: (image) => formatValue(image.usageOperation),
   },
   { id: 'description', header: 'Description', cell: (image) => formatValue(image.description) },
+  {
+    id: 'deprecationTime',
+    header: 'Deprecation time',
+    cell: (image) => formatListDate(image.deprecationTime),
+    sortingField: 'deprecationTime',
+  },
 ];
 
 const COLUMN_OPTIONS: ColumnOption[] = COLUMNS.map((column) => ({
@@ -122,6 +131,7 @@ const HIDDEN_BY_DEFAULT = [
   'deregistrationProtection',
   'usageOperation',
   'description',
+  'deprecationTime',
 ];
 
 const FILTERING_PROPERTIES = [
@@ -211,6 +221,7 @@ export function AmiListPage() {
                 ariaLabel="Refresh AMIs"
                 onClick={() => void images.refetch()}
               />
+              <Button onClick={() => navigate(RECYCLE_BIN_PATH)}>Recycle Bin</Button>
               <AmiActions
                 image={selected}
                 onDeregistered={() => collection.actions.setSelectedItems([])}

@@ -1,5 +1,7 @@
 import { useCollection } from '@cloudscape-design/collection-hooks';
+import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -18,19 +20,37 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { SubnetSelect } from '../components/SubnetSelect';
 import { ec2Paths } from '../ec2-paths';
 import type { SecurityGroupOption } from '../shared/ec2-shared-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
+import {
+  idleTimeoutChange,
+  idleTimeoutErrors,
+  toIdleTimeoutDraft,
+  type IdleTimeoutDraft,
+} from './idle-timeout-drafts';
+import { IdleTimeoutFields } from './IdleTimeoutFields';
 import { useCreateNetworkInterface } from './network-interfaces-queries';
-import type { CreatableInterfaceType } from './network-interface-types';
+import type { CreatableInterfaceType, IdleTimeouts } from './network-interface-types';
+import {
+  EMPTY_PREFIX_DRAFT,
+  hasPrefixErrors,
+  prefixErrors,
+  toPrefixAssignment,
+  type PrefixDraft,
+} from './prefix-drafts';
+import { PrefixDelegationField } from './PrefixDelegationField';
 
 const MAX_DESCRIPTION_LENGTH = 255;
 const MAX_SECURITY_GROUPS = 5;
 const GROUPS_PAGE_SIZE = 10;
 const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const MAX_OCTET = 255;
+/** A new network interface starts with the defaults. */
+const UNSET_IDLE_TIMEOUTS: IdleTimeouts = { tcpEstablished: null, udpStream: null, udp: null };
 
 const INTERFACE_TYPE_OPTIONS: SelectProps.Option[] = [
   { value: 'interface', label: 'ENA' },
@@ -56,7 +76,7 @@ interface SecurityGroupsTableProps {
 
 /** "Security groups (selected/total)": the chosen subnet's VPC groups. */
 function SecurityGroupsTable({ vpcId, selectedGroupIds, onChange }: SecurityGroupsTableProps) {
-  const groups = useSecurityGroupOptions(vpcId);
+  const groups = useSecurityGroupOptions(vpcId, { includeAssociated: true });
   const items = groups.data ?? [];
   const collection = useCollection(items, {
     filtering: {
@@ -128,11 +148,18 @@ export function CreateNetworkInterfacePage() {
   const [interfaceType, setInterfaceType] = useState<CreatableInterfaceType>('interface');
   const [addressMode, setAddressMode] = useState<AddressMode>('auto');
   const [privateIpAddress, setPrivateIpAddress] = useState('');
+  const [ipv4Prefixes, setIpv4Prefixes] = useState<PrefixDraft>(EMPTY_PREFIX_DRAFT);
+  const [ipv6Prefixes, setIpv6Prefixes] = useState<PrefixDraft>(EMPTY_PREFIX_DRAFT);
+  const [idleTimeouts, setIdleTimeouts] = useState<IdleTimeoutDraft>(() =>
+    toIdleTimeoutDraft(UNSET_IDLE_TIMEOUTS),
+  );
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const vpcId = subnets.data?.find((subnet) => subnet.subnetId === subnetId)?.vpcId ?? undefined;
-  const tagErrors = validateTags(tags);
+  const subnet = subnets.data?.find((candidate) => candidate.subnetId === subnetId);
+  const vpcId = subnet?.vpcId ?? undefined;
+  const tagErrors = validateEc2Tags(tags);
   const errors = {
     description:
       description.length > MAX_DESCRIPTION_LENGTH
@@ -146,8 +173,18 @@ export function CreateNetworkInterfacePage() {
         : undefined,
   };
 
+  const ipv4PrefixErrors = prefixErrors('IPv4', ipv4Prefixes);
+  const ipv6PrefixErrors = prefixErrors('IPv6', ipv6Prefixes);
+  const timeoutErrors = idleTimeoutErrors(idleTimeouts);
+  const hasAdvancedErrors =
+    hasPrefixErrors(ipv4PrefixErrors) ||
+    hasPrefixErrors(ipv6PrefixErrors) ||
+    Object.keys(timeoutErrors).length > 0;
+
   function changeSubnet(nextSubnetId: string | null): void {
     setSubnetId(nextSubnetId);
+    // Another subnet may have no IPv6 range
+    setIpv6Prefixes(EMPTY_PREFIX_DRAFT);
     // Groups belong to a VPC; a subnet of another VPC cannot use them
     setGroupIds([]);
   }
@@ -155,6 +192,10 @@ export function CreateNetworkInterfacePage() {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
+    if (hasAdvancedErrors) {
+      setIsAdvancedOpen(true);
+      return;
+    }
     if (Object.values(errors).some(Boolean) || tagErrors.some(Boolean) || !subnetId) return;
     createInterface.mutate(
       {
@@ -162,6 +203,9 @@ export function CreateNetworkInterfacePage() {
         description: description || undefined,
         interfaceType,
         privateIpAddress: addressMode === 'custom' ? privateIpAddress.trim() : undefined,
+        ipv4Prefixes: toPrefixAssignment(ipv4Prefixes),
+        ipv6Prefixes: toPrefixAssignment(ipv6Prefixes),
+        idleTimeouts: idleTimeoutChange(idleTimeouts, UNSET_IDLE_TIMEOUTS),
         groupIds,
         tags: tags.map((tag) => ({ key: tag.key.trim(), value: tag.value })),
       },
@@ -280,6 +324,43 @@ export function CreateNetworkInterfacePage() {
                   />
                 </FormField>
               )}
+              <ExpandableSection
+                headerText="Advanced settings"
+                headerDescription="You can optionally set the IP prefix delegation"
+                expanded={isAdvancedOpen}
+                onChange={({ detail }) => setIsAdvancedOpen(detail.expanded)}
+              >
+                <SpaceBetween size="l">
+                  <PrefixDelegationField
+                    family="IPv4"
+                    draft={ipv4Prefixes}
+                    errors={hasSubmitted ? ipv4PrefixErrors : undefined}
+                    onChange={setIpv4Prefixes}
+                  />
+                  {subnet?.ipv6CidrBlock && (
+                    <PrefixDelegationField
+                      family="IPv6"
+                      draft={ipv6Prefixes}
+                      errors={hasSubmitted ? ipv6PrefixErrors : undefined}
+                      onChange={setIpv6Prefixes}
+                    />
+                  )}
+                  <SpaceBetween size="xs">
+                    <Box variant="awsui-key-label">
+                      Idle connection tracking timeout{' '}
+                      <InfoLink topic="Idle connection tracking timeout" />
+                    </Box>
+                    <Box color="text-body-secondary">
+                      Specifies the idle timeout duration in seconds.
+                    </Box>
+                    <IdleTimeoutFields
+                      draft={idleTimeouts}
+                      errors={hasSubmitted ? timeoutErrors : {}}
+                      onChange={setIdleTimeouts}
+                    />
+                  </SpaceBetween>
+                </SpaceBetween>
+              </ExpandableSection>
             </SpaceBetween>
           </Container>
           {/* The console shows the VPC's groups once a subnet is chosen */}

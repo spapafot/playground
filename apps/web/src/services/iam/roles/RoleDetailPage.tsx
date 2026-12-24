@@ -33,6 +33,12 @@ function RoleSummary({ role }: { role: RoleDetail }) {
     { label: 'Last activity', value: formatTimeAgo(role.lastUsedDate) },
     { label: 'Maximum session duration', value: formatSessionDuration(role.maxSessionDuration) },
   ];
+  for (const arn of role.instanceProfileArns) {
+    items.push({
+      label: 'Instance profile ARN',
+      value: <CopyableValue label="Instance profile ARN" value={arn} />,
+    });
+  }
   if (role.description) items.push({ label: 'Description', value: role.description });
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 

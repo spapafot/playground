@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { createAutoScalingGroupsRoutes } from './auto-scaling-groups/routes.js';
+import { createCapacityReservationsRoutes } from './capacity-reservations/routes.js';
 import { createDashboardRoutes } from './dashboard/routes.js';
+import { createDedicatedHostsRoutes } from './dedicated-hosts/routes.js';
 import type { Ec2AreaRoutes, Ec2Context } from './ec2-context.js';
 import { createElasticIpsRoutes } from './elastic-ips/routes.js';
 import { createImagesRoutes } from './images/routes.js';
@@ -15,9 +17,11 @@ import { createNetworkRoutes } from './network/routes.js';
 import { createPlacementGroupsRoutes } from './placement-groups/routes.js';
 import { createRecycleBinRoutes } from './recycle-bin/routes.js';
 import { createS3BucketsRoutes } from './s3-buckets/routes.js';
+import { createReservedInstancesRoutes } from './reserved-instances/routes.js';
 import { createSecurityGroupsRoutes } from './security-groups/routes.js';
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSnapshotsRoutes } from './snapshots/routes.js';
+import { createSpotRequestsRoutes } from './spot-requests/routes.js';
 import { createTagsRoutes } from './tags/routes.js';
 import { createTargetGroupsRoutes } from './target-groups/routes.js';
 import { createTrustStoresRoutes } from './trust-stores/routes.js';
@@ -30,6 +34,10 @@ const AREA_ROUTES: ReadonlyArray<readonly [area: string, createRoutes: Ec2AreaRo
   ['instance-types', createInstanceTypesRoutes],
   ['instances', createInstancesRoutes],
   ['launch', createLaunchRoutes],
+  ['spot-requests', createSpotRequestsRoutes],
+  ['reserved-instances', createReservedInstancesRoutes],
+  ['dedicated-hosts', createDedicatedHostsRoutes],
+  ['capacity-reservations', createCapacityReservationsRoutes],
   ['images', createImagesRoutes],
   ['volumes', createVolumesRoutes],
   ['snapshots', createSnapshotsRoutes],

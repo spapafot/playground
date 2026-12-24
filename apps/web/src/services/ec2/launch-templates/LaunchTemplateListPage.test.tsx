@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import {
   launchTemplatesApiUrls,
   TEMPLATE_ID,
@@ -133,17 +134,30 @@ describe('LaunchTemplateListPage', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Modify template (Create new version)' }),
       ).toHaveAttribute('href', `/ec2/launch-templates/${TEMPLATE_ID}/create-version`);
+      expect(screen.getByRole('menuitem', { name: 'Create Spot Fleet' })).toHaveAttribute(
+        'href',
+        `/ec2/spot-requests/create-fleet?launchTemplateId=${TEMPLATE_ID}`,
+      );
+      expect(screen.getByRole('menuitem', { name: 'Create Auto Scaling group' })).toHaveAttribute(
+        'href',
+        `/ec2/auto-scaling-groups/create?launchTemplateId=${TEMPLATE_ID}`,
+      );
     });
 
     it('should delete the selected template after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();
+      let isDeleted = false;
       const fetchMock = mockApi({
-        [launchTemplatesApiUrls.list]: { body: { launchTemplates: [templateSummary()] } },
+        [launchTemplatesApiUrls.list]: () => ({
+          body: { launchTemplates: isDeleted ? [] : [templateSummary()] },
+        }),
         [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: {
           body: { launchTemplate: twoVersionTemplate() },
         },
-        [`DELETE ${launchTemplatesApiUrls.detail(TEMPLATE_ID)}`]: { status: 204 },
+        [`DELETE ${launchTemplatesApiUrls.detail(TEMPLATE_ID)}`]: changeSeenByListFirst(() => {
+          isDeleted = true;
+        }),
       });
       renderApp(ec2Paths.launchTemplates);
       await selectTemplate(user, TEMPLATE_ID);

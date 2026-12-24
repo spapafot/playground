@@ -1,10 +1,8 @@
 import {
   AuthorizeSecurityGroupIngressCommand,
   CreateSecurityGroupCommand,
-  CreateTagsCommand,
   DeleteSecurityGroupCommand,
   DescribeInstanceTypeOfferingsCommand,
-  DescribeInstancesCommand,
   DescribeLaunchTemplateVersionsCommand,
   DescribeSubnetsCommand,
   EC2Client,
@@ -23,12 +21,13 @@ const SUBNET_B = 'subnet-00000000000000009';
 const SUBNET_C = 'subnet-0000000000000000b';
 const NEW_GROUP_ID = 'sg-00000000000000120';
 const INSTANCE_ID = 'i-0000000000000002b';
-const INTERFACE_ID = 'eni-00000000000000263';
-const VOLUME_ID = 'vol-00000000000000261';
+const SNAPSHOT_ID = 'snap-00000000000000261';
+const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
 const TEMPLATE_ID = 'lt-00000000000000118';
+const HOST_ID = 'h-0000000000000000a';
 
 const ec2Mock = mockClient(EC2Client);
-const routes = createLaunchRoutes(createTestContext(), { waitTimeoutMs: 50, pollIntervalMs: 1 });
+const routes = createLaunchRoutes(createTestContext());
 
 function serviceError(name: string, message: string, httpStatusCode = 400) {
   return new EC2ServiceException({
@@ -55,16 +54,14 @@ const WIZARD_GROUP = {
   ],
 };
 
-/** DryRun passes; the real call launches one instance with its primary interface. */
+/** DryRun passes; the real call launches one instance. */
 function mockRunInstances(): void {
   ec2Mock
     .on(RunInstancesCommand, { DryRun: true })
     .rejects(DRY_RUN_PASSED)
     .on(RunInstancesCommand, { DryRun: undefined })
     .resolves({
-      Instances: [
-        { InstanceId: INSTANCE_ID, NetworkInterfaces: [{ NetworkInterfaceId: INTERFACE_ID }] },
-      ],
+      Instances: [{ InstanceId: INSTANCE_ID }],
     });
 }
 
@@ -117,11 +114,10 @@ describe('EC2 launch routes', () => {
             instanceIds: [INSTANCE_ID],
             securityGroupId: NEW_GROUP_ID,
             steps: [
-              { name: 'Initializing requests', status: 'succeeded', message: null },
-              { name: 'Creating security groups', status: 'succeeded', message: null },
-              { name: 'Creating security group rules', status: 'succeeded', message: null },
-              { name: 'Launch initiation', status: 'succeeded', message: null },
-              { name: 'Tagging volumes and network interfaces', status: 'skipped', message: null },
+              { name: 'Initializing requests', status: 'succeeded' },
+              { name: 'Creating security groups', status: 'succeeded' },
+              { name: 'Creating security group rules', status: 'succeeded' },
+              { name: 'Launch initiation', status: 'succeeded' },
             ],
           },
         },
@@ -184,33 +180,138 @@ describe('EC2 launch routes', () => {
       });
     });
 
-    it('should tag the interfaces at once and the root volumes once they exist', async () => {
+    it('should pick the subnet of the zone that the reserved capacity is in', async () => {
       // Arrange
       mockRunInstances();
-      ec2Mock.on(CreateTagsCommand).resolves({});
-      ec2Mock
-        .on(DescribeInstancesCommand)
-        .resolvesOnce({ Reservations: [{ Instances: [{ InstanceId: INSTANCE_ID }] }] })
-        .resolves({
-          Reservations: [
-            {
-              Instances: [
-                {
-                  InstanceId: INSTANCE_ID,
-                  BlockDeviceMappings: [{ DeviceName: '/dev/xvda', Ebs: { VolumeId: VOLUME_ID } }],
-                },
-              ],
-            },
-          ],
+      mockDefaultSubnets();
+      ec2Mock.on(DescribeInstanceTypeOfferingsCommand).resolves({
+        InstanceTypeOfferings: [
+          { InstanceType: 't3.micro', Location: 'us-east-1a' },
+          { InstanceType: 't3.micro', Location: 'us-east-1b' },
+        ],
+      });
+      const launchIn = (availabilityZone: string) =>
+        callRoutes(routes, '/', 'POST', {
+          count: 1,
+          settings: { imageId: IMAGE_ID, instanceType: 't3.micro' },
+          pickSubnet: { vpcId: VPC_ID, availabilityZone },
         });
+
+      // Act
+      const launched = await launchIn('us-east-1b');
+      const refused = await launchIn('us-east-1z');
+
+      // Assert
+      expect(launched.status).toBe(201);
+      expect(realRunInput()?.SubnetId).toBe(SUBNET_B);
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({
+        error: { message: `The VPC ${VPC_ID} has no subnet in us-east-1z.` },
+      });
+    });
+
+    it('should launch onto a Dedicated Host, only with the host tenancy', async () => {
+      // Arrange
+      mockRunInstances();
+      const settings = { imageId: IMAGE_ID, instanceType: 'm5.large', hostId: HOST_ID };
+
+      // Act
+      const launched = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: { ...settings, tenancy: 'host' },
+      });
+      const refused = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: { ...settings, tenancy: 'dedicated' },
+      });
+
+      // Assert
+      expect(launched.status).toBe(201);
+      expect(realRunInput()?.Placement).toEqual({ Tenancy: 'host', HostId: HOST_ID });
+      expect(refused.status).toBe(400);
+    });
+
+    it('should put the network settings on interfaces and fill in the subnet of the others', async () => {
+      // Arrange
+      mockRunInstances();
 
       // Act
       const response = await callRoutes(routes, '/', 'POST', {
         count: 1,
         settings: {
           imageId: IMAGE_ID,
+          subnetId: SUBNET_A,
+          securityGroupIds: ['sg-0a'],
+          primaryInterface: {
+            description: 'first',
+            privateIpAddress: '172.31.0.50',
+            secondaryPrivateIpAddressCount: 2,
+            enaExpress: true,
+            enaExpressUdp: false,
+            enaQueueCount: 4,
+          },
+          additionalInterfaces: [
+            { interfaceType: 'efa', securityGroupIds: ['sg-0b'], deleteOnTermination: false },
+            { networkInterfaceId: 'eni-0c', description: 'not sent' },
+          ],
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(realRunInput()?.SubnetId).toBeUndefined();
+      expect(realRunInput()?.SecurityGroupIds).toBeUndefined();
+      expect(realRunInput()?.NetworkInterfaces).toEqual([
+        {
+          DeviceIndex: 0,
+          SubnetId: SUBNET_A,
+          Groups: ['sg-0a'],
+          Description: 'first',
+          PrivateIpAddress: '172.31.0.50',
+          SecondaryPrivateIpAddressCount: 2,
+          EnaSrdSpecification: {
+            EnaSrdEnabled: true,
+            EnaSrdUdpSpecification: { EnaSrdUdpEnabled: false },
+          },
+          EnaQueueCount: 4,
+          DeleteOnTermination: true,
+        },
+        {
+          DeviceIndex: 1,
+          SubnetId: SUBNET_A,
+          Groups: ['sg-0b'],
+          InterfaceType: 'efa',
+          DeleteOnTermination: false,
+        },
+        { DeviceIndex: 2, NetworkInterfaceId: 'eni-0c' },
+      ]);
+    });
+
+    it('should send every volume and the tags of volumes and interfaces with the launch', async () => {
+      // Arrange
+      mockRunInstances();
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: {
+          imageId: IMAGE_ID,
+          rootVolume: { deviceName: '/dev/xvda', sizeGiB: 10, volumeType: 'gp3' },
+          additionalVolumes: [
+            {
+              deviceName: '/dev/sdf',
+              sizeGiB: 20,
+              volumeType: 'gp3',
+              iops: 4000,
+              throughput: 250,
+              encrypted: true,
+              kmsKeyId: KEY_ARN,
+              deleteOnTermination: false,
+            },
+            { deviceName: '/dev/sdg', snapshotId: SNAPSHOT_ID, volumeType: 'st1' },
+          ],
           tagSpecifications: [
-            { resourceType: 'volume', tags: [{ key: 'Name', value: 'web-root' }] },
+            { resourceType: 'volume', tags: [{ key: 'Name', value: 'web-data' }] },
             { resourceType: 'network-interface', tags: [{ key: 'team', value: 'web' }] },
           ],
         },
@@ -218,46 +319,66 @@ describe('EC2 launch routes', () => {
 
       // Assert
       expect(response.status).toBe(201);
-      expect(ec2Mock.commandCalls(CreateTagsCommand).map((call) => call.args[0].input)).toEqual([
-        { Resources: [INTERFACE_ID], Tags: [{ Key: 'team', Value: 'web' }] },
-        { Resources: [VOLUME_ID], Tags: [{ Key: 'Name', Value: 'web-root' }] },
-      ]);
-      expect(ec2Mock.commandCalls(DescribeInstancesCommand)).toHaveLength(2);
-    });
-
-    it('should apply the template volume tags and send only the overrides', async () => {
-      // Arrange
-      mockRunInstances();
-      ec2Mock.on(CreateTagsCommand).resolves({});
-      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
-        LaunchTemplateVersions: [
+      expect(realRunInput()).toEqual({
+        MinCount: 1,
+        MaxCount: 1,
+        ImageId: IMAGE_ID,
+        BlockDeviceMappings: [
+          { DeviceName: '/dev/xvda', Ebs: { VolumeSize: 10, VolumeType: 'gp3' } },
           {
-            LaunchTemplateData: {
-              TagSpecifications: [
-                { ResourceType: 'volume', Tags: [{ Key: 'backup', Value: 'daily' }] },
-              ],
+            DeviceName: '/dev/sdf',
+            Ebs: {
+              VolumeSize: 20,
+              VolumeType: 'gp3',
+              Iops: 4000,
+              Throughput: 250,
+              Encrypted: true,
+              KmsKeyId: KEY_ARN,
+              DeleteOnTermination: false,
             },
           },
+          { DeviceName: '/dev/sdg', Ebs: { SnapshotId: SNAPSHOT_ID, VolumeType: 'st1' } },
+        ],
+        TagSpecifications: [
+          { ResourceType: 'volume', Tags: [{ Key: 'Name', Value: 'web-data' }] },
+          { ResourceType: 'network-interface', Tags: [{ Key: 'team', Value: 'web' }] },
         ],
       });
-      ec2Mock.on(DescribeInstancesCommand).resolves({
-        Reservations: [
-          {
-            Instances: [
-              {
-                InstanceId: INSTANCE_ID,
-                BlockDeviceMappings: [{ DeviceName: '/dev/xvda', Ebs: { VolumeId: VOLUME_ID } }],
-              },
-            ],
-          },
+    });
+
+    it('should refuse a root volume of a type that cannot be booted from', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        count: 1,
+        settings: {
+          imageId: IMAGE_ID,
+          rootVolume: { deviceName: '/dev/xvda', sizeGiB: 125, volumeType: 'st1' },
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(RunInstancesCommand)).toHaveLength(0);
+    });
+
+    it('should send only the overrides of a launch from a template', async () => {
+      // Arrange
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [
+          { LaunchTemplateData: { InstanceType: 't3.micro', ImageId: IMAGE_ID } },
         ],
       });
+      mockRunInstances();
 
       // Act
       const response = await callRoutes(routes, '/', 'POST', {
         count: 1,
-        launchTemplate: { launchTemplateId: TEMPLATE_ID, version: '2' },
-        settings: { instanceType: 't3.small' },
+        source: {
+          launchTemplateId: TEMPLATE_ID,
+          version: '2',
+          settings: { instanceType: 't3.micro', imageId: IMAGE_ID },
+        },
+        settings: { instanceType: 't3.small', imageId: IMAGE_ID },
       });
 
       // Assert
@@ -267,13 +388,6 @@ describe('EC2 launch routes', () => {
         MaxCount: 1,
         LaunchTemplate: { LaunchTemplateId: TEMPLATE_ID, Version: '2' },
         InstanceType: 't3.small',
-      });
-      expect(ec2Mock.commandCalls(DescribeLaunchTemplateVersionsCommand)[0]?.args[0].input).toEqual(
-        { LaunchTemplateId: TEMPLATE_ID, Versions: ['2'] },
-      );
-      expect(ec2Mock.commandCalls(CreateTagsCommand)[0]?.args[0].input).toEqual({
-        Resources: [VOLUME_ID],
-        Tags: [{ Key: 'backup', Value: 'daily' }],
       });
     });
 
@@ -329,33 +443,6 @@ describe('EC2 launch routes', () => {
       });
       expect(ec2Mock.commandCalls(DeleteSecurityGroupCommand)[0]?.args[0].input).toEqual({
         GroupId: NEW_GROUP_ID,
-      });
-    });
-
-    it('should report a tagging failure without failing the launch', async () => {
-      // Arrange
-      mockRunInstances();
-      ec2Mock.on(CreateTagsCommand).rejects(serviceError('InvalidID', 'The ID is not valid'));
-
-      // Act
-      const response = await callRoutes(routes, '/', 'POST', {
-        count: 1,
-        settings: {
-          imageId: IMAGE_ID,
-          tagSpecifications: [
-            { resourceType: 'network-interface', tags: [{ key: 'team', value: 'web' }] },
-          ],
-        },
-      });
-
-      // Assert
-      expect(response.status).toBe(201);
-      expect(
-        (response.body as { launch: { steps: Array<{ name: string }> } }).launch.steps.at(-1),
-      ).toEqual({
-        name: 'Tagging volumes and network interfaces',
-        status: 'failed',
-        message: 'The ID is not valid',
       });
     });
 

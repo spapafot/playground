@@ -1,19 +1,32 @@
 import {
+  AssignIpv6AddressesCommand,
+  AssignPrivateIpAddressesCommand,
+  AssociateAddressCommand,
   AttachNetworkInterfaceCommand,
+  type ConnectionTrackingSpecificationRequest,
   CreateNetworkInterfaceCommand,
   DeleteNetworkInterfaceCommand,
+  DescribeAddressesCommand,
   DescribeInstancesCommand,
   DescribeNetworkInterfacesCommand,
   DetachNetworkInterfaceCommand,
+  DisassociateAddressCommand,
   type EC2Client,
+  type PublicIpDnsOption,
   type Instance,
   ModifyNetworkInterfaceAttributeCommand,
+  ModifyPublicIpDnsNameOptionsCommand,
   type NetworkInterface,
   type NetworkInterfaceCreationType,
+  UnassignIpv6AddressesCommand,
+  UnassignPrivateIpAddressesCommand,
   paginateDescribeInstances,
   paginateDescribeNetworkInterfaces,
 } from '@aws-sdk/client-ec2';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { applyListEdit } from '../list-edits.js';
+import { withReportedRollback } from '../reported-rollback.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** EC2 answers 400 for missing resources and wrong states; the mapper keys on the names. */
@@ -21,6 +34,8 @@ const HTTP_BAD_REQUEST = 400;
 /** The states in which an instance can take an interface or an Elastic IP address. */
 const LIVE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
 const STANDARD_INTERFACE_TYPE = 'interface';
+/** An interface has as many private addresses as its instance type allows. */
+const ADDRESS_LIMIT_ERROR = 'PrivateIpAddressLimitExceeded';
 
 export type CreatableInterfaceType = 'interface' | 'efa' | 'efa-only';
 
@@ -36,7 +51,21 @@ export interface NetworkInterfaceAttachment {
   status: string | null;
   deleteOnTermination: boolean;
   attachTime: string | null;
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** null while the interface has the default number of the instance type. */
+  enaQueueCount: number | null;
 }
+
+/** Seconds until EC2 forgets an idle connection; null while the default applies. */
+export interface IdleTimeouts {
+  tcpEstablished: number | null;
+  udpStream: number | null;
+  udp: number | null;
+}
+
+/** Prefixes that EC2 picks from the subnet, or named ones. */
+export type PrefixAssignment = { count: number } | { prefixes: string[] };
 
 export interface NetworkInterfaceSummary {
   networkInterfaceId: string;
@@ -56,9 +85,16 @@ export interface NetworkInterfaceSummary {
   secondaryPrivateIpAddresses: string[];
   publicIp: string | null;
   publicDnsName: string | null;
+  /** For example "public-ipv4-dns-name"; null until one is chosen. */
+  publicHostnameType: string | null;
   /** The Elastic IP address allocation when the public address is one. */
   allocationId: string | null;
+  /** Set with the allocation: what "Disassociate" names. */
+  associationId: string | null;
   ipv6Addresses: string[];
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  idleTimeouts: IdleTimeouts;
   ownerId: string | null;
   requesterManaged: boolean;
   sourceDestCheck: boolean;
@@ -82,16 +118,53 @@ export interface CreateNetworkInterfaceInput {
   description?: string;
   interfaceType: CreatableInterfaceType;
   privateIpAddress?: string;
+  ipv4Prefixes?: PrefixAssignment;
+  ipv6Prefixes?: PrefixAssignment;
+  idleTimeouts?: IdleTimeoutChange;
   groupIds: string[];
   tags: Ec2Tag[];
+}
+
+/** The emulator resets a timeout that is left out, so a change names every one that is set. */
+export interface IdleTimeoutChange {
+  tcpEstablished?: number;
+  udpStream?: number;
+  udp?: number;
 }
 
 /** One attribute per request, as ModifyNetworkInterfaceAttribute takes them. */
 export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
-  | { groupIds: string[] }
-  | { deleteOnTermination: boolean };
+  /** loadedGroupIds are the groups that the page showed: groups added elsewhere stay. */
+  | { groupIds: string[]; loadedGroupIds: string[] }
+  | { deleteOnTermination: boolean }
+  | { idleTimeouts: IdleTimeoutChange }
+  | { enaExpress: { enabled: boolean; udpEnabled: boolean } }
+  /** null goes back to the default of the instance type. */
+  | { enaQueueCount: number | null }
+  | { publicHostnameType: PublicIpDnsOption };
+
+/**
+ * The secondary private IPv4 addresses to take away and to add, and the IPv6 addresses to add.
+ * The emulator has no UnassignIpv6Addresses, so IPv6 addresses stay.
+ */
+export interface IpAddressChange {
+  unassignIpv4: string[];
+  assignIpv4: string[];
+  /** How many IPv4 addresses EC2 picks from the subnet, on top of the named ones. */
+  assignIpv4Count: number;
+  assignIpv6: string[];
+  assignIpv6Count: number;
+  /** Takes an address over from another network interface that holds it. */
+  allowReassignment: boolean;
+}
+
+/** Who holds a private IPv4 address, and the Elastic IP address that is associated with it. */
+interface AddressHolder {
+  networkInterfaceId: string;
+  allocationId: string | null;
+}
 
 export function toNetworkInterfaceSummary(
   networkInterface: NetworkInterface,
@@ -119,6 +192,10 @@ export function toNetworkInterfaceSummary(
           status: attachment.Status ?? null,
           deleteOnTermination: attachment.DeleteOnTermination ?? false,
           attachTime: toIsoTime(attachment.AttachTime),
+          enaExpress: attachment.EnaSrdSpecification?.EnaSrdEnabled ?? false,
+          enaExpressUdp:
+            attachment.EnaSrdSpecification?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? false,
+          enaQueueCount: attachment.EnaQueueCount ?? null,
         }
       : null,
     macAddress: networkInterface.MacAddress ?? null,
@@ -129,10 +206,20 @@ export function toNetworkInterfaceSummary(
       .map((address) => address.PrivateIpAddress ?? ''),
     publicIp: networkInterface.Association?.PublicIp ?? null,
     publicDnsName: networkInterface.Association?.PublicDnsName ?? null,
+    publicHostnameType: networkInterface.PublicIpDnsNameOptions?.DnsHostnameType ?? null,
     allocationId: networkInterface.Association?.AllocationId ?? null,
+    associationId: networkInterface.Association?.AssociationId ?? null,
     ipv6Addresses: (networkInterface.Ipv6Addresses ?? []).flatMap(
       (address) => address.Ipv6Address ?? [],
     ),
+    ipv4Prefixes: (networkInterface.Ipv4Prefixes ?? []).flatMap((item) => item.Ipv4Prefix ?? []),
+    ipv6Prefixes: (networkInterface.Ipv6Prefixes ?? []).flatMap((item) => item.Ipv6Prefix ?? []),
+    idleTimeouts: {
+      tcpEstablished:
+        networkInterface.ConnectionTrackingConfiguration?.TcpEstablishedTimeout ?? null,
+      udpStream: networkInterface.ConnectionTrackingConfiguration?.UdpStreamTimeout ?? null,
+      udp: networkInterface.ConnectionTrackingConfiguration?.UdpTimeout ?? null,
+    },
     ownerId: networkInterface.OwnerId ?? null,
     requesterManaged: networkInterface.RequesterManaged ?? false,
     sourceDestCheck: networkInterface.SourceDestCheck ?? true,
@@ -140,10 +227,32 @@ export function toNetworkInterfaceSummary(
   };
 }
 
+function toConnectionTracking(
+  timeouts: Partial<IdleTimeouts>,
+): ConnectionTrackingSpecificationRequest {
+  return {
+    TcpEstablishedTimeout: timeouts.tcpEstablished ?? undefined,
+    UdpStreamTimeout: timeouts.udpStream ?? undefined,
+    UdpTimeout: timeouts.udp ?? undefined,
+  };
+}
+
 function primaryInterfaceOf(instance: Instance) {
   return instance.NetworkInterfaces?.find(
     (networkInterface) => networkInterface.Attachment?.DeviceIndex === 0,
   );
+}
+
+function toIpv4PrefixInput(assignment: PrefixAssignment | undefined) {
+  if (!assignment) return {};
+  if ('count' in assignment) return { Ipv4PrefixCount: assignment.count };
+  return { Ipv4Prefixes: assignment.prefixes.map((prefix) => ({ Ipv4Prefix: prefix })) };
+}
+
+function toIpv6PrefixInput(assignment: PrefixAssignment | undefined) {
+  if (!assignment) return {};
+  if ('count' in assignment) return { Ipv6PrefixCount: assignment.count };
+  return { Ipv6Prefixes: assignment.prefixes.map((prefix) => ({ Ipv6Prefix: prefix })) };
 }
 
 export function toInstanceOption(instance: Instance): InstanceOption {
@@ -231,11 +340,25 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
             ? undefined
             : (input.interfaceType as NetworkInterfaceCreationType),
         PrivateIpAddress: input.privateIpAddress,
+        ...toIpv4PrefixInput(input.ipv4Prefixes),
+        ...toIpv6PrefixInput(input.ipv6Prefixes),
         Groups: input.groupIds.length > 0 ? input.groupIds : undefined,
         TagSpecifications: toTagSpecifications('network-interface', input.tags),
       }),
     );
-    return { networkInterfaceId: response.NetworkInterface?.NetworkInterfaceId ?? '' };
+    const networkInterfaceId = response.NetworkInterface?.NetworkInterfaceId ?? '';
+    const { idleTimeouts } = input;
+    if (idleTimeouts) {
+      // The emulator refuses the timeouts in the create call, but takes them right after it
+      await withReportedRollback(
+        `The new network interface ${networkInterfaceId} could not be deleted again and stayed.`,
+        async (onFailure) => {
+          onFailure(() => deleteNetworkInterface(networkInterfaceId));
+          await setIdleTimeouts(networkInterfaceId, idleTimeouts);
+        },
+      );
+    }
+    return { networkInterfaceId };
   }
 
   async function attachNetworkInterface(
@@ -275,10 +398,39 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     return attachment.attachmentId;
   }
 
-  async function detachNetworkInterface(networkInterfaceId: string, force: boolean): Promise<void> {
-    const attachmentId = await attachmentIdOf(networkInterfaceId);
+  /**
+   * Ends the attachment that the page showed: an interface that was moved to another instance
+   * since then stays there.
+   */
+  async function detachNetworkInterface(attachmentId: string, force: boolean): Promise<void> {
     await getClient().send(
       new DetachNetworkInterfaceCommand({ AttachmentId: attachmentId, Force: force }),
+    );
+  }
+
+  async function mergedGroupIds(
+    networkInterfaceId: string,
+    desired: string[],
+    loaded: string[],
+  ): Promise<string[]> {
+    const { groups } = await getNetworkInterface(networkInterfaceId);
+    const current = groups.map((group) => group.groupId);
+    const groupIds = applyListEdit(current, loaded, desired);
+    if (groupIds.length === 0) {
+      throw changedSinceOpened(`The security groups of ${networkInterfaceId}`);
+    }
+    return groupIds;
+  }
+
+  async function setIdleTimeouts(
+    networkInterfaceId: string,
+    timeouts: Partial<IdleTimeouts>,
+  ): Promise<void> {
+    await getClient().send(
+      new ModifyNetworkInterfaceAttributeCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        ConnectionTrackingSpecification: toConnectionTracking(timeouts),
+      }),
     );
   }
 
@@ -287,6 +439,25 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     change: NetworkInterfaceChange,
   ): Promise<void> {
     const target = { NetworkInterfaceId: networkInterfaceId };
+    if ('publicHostnameType' in change) {
+      await getClient().send(
+        new ModifyPublicIpDnsNameOptionsCommand({
+          ...target,
+          HostnameType: change.publicHostnameType,
+        }),
+      );
+      return;
+    }
+    if ('idleTimeouts' in change) {
+      // The emulator resets the timeouts that a request leaves out
+      const { idleTimeouts } = await getNetworkInterface(networkInterfaceId);
+      await setIdleTimeouts(networkInterfaceId, {
+        tcpEstablished: change.idleTimeouts.tcpEstablished ?? idleTimeouts.tcpEstablished,
+        udpStream: change.idleTimeouts.udpStream ?? idleTimeouts.udpStream,
+        udp: change.idleTimeouts.udp ?? idleTimeouts.udp,
+      });
+      return;
+    }
     let command: ModifyNetworkInterfaceAttributeCommand;
     if ('description' in change) {
       command = new ModifyNetworkInterfaceAttributeCommand({
@@ -299,7 +470,28 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
         SourceDestCheck: { Value: change.sourceDestCheck },
       });
     } else if ('groupIds' in change) {
-      command = new ModifyNetworkInterfaceAttributeCommand({ ...target, Groups: change.groupIds });
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        Groups: await mergedGroupIds(networkInterfaceId, change.groupIds, change.loadedGroupIds),
+      });
+    } else if ('enaExpress' in change) {
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        EnaSrdSpecification: {
+          EnaSrdEnabled: change.enaExpress.enabled,
+          EnaSrdUdpSpecification: { EnaSrdUdpEnabled: change.enaExpress.udpEnabled },
+        },
+      });
+    } else if ('enaQueueCount' in change) {
+      command = new ModifyNetworkInterfaceAttributeCommand({
+        ...target,
+        Attachment: {
+          AttachmentId: await attachmentIdOf(networkInterfaceId),
+          ...(change.enaQueueCount === null
+            ? { DefaultEnaQueueCount: true }
+            : { EnaQueueCount: change.enaQueueCount }),
+        },
+      });
     } else {
       command = new ModifyNetworkInterfaceAttributeCommand({
         ...target,
@@ -310,6 +502,218 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       });
     }
     await getClient().send(command);
+  }
+
+  async function assignIpv4(
+    networkInterfaceId: string,
+    source: { addresses: string[] } | { count: number },
+    allowReassignment: boolean,
+  ): Promise<string[]> {
+    const response = await getClient().send(
+      new AssignPrivateIpAddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        AllowReassignment: allowReassignment,
+        ...('addresses' in source
+          ? { PrivateIpAddresses: source.addresses }
+          : { SecondaryPrivateIpAddressCount: source.count }),
+      }),
+    );
+    return (response.AssignedPrivateIpAddresses ?? []).flatMap(
+      (address) => address.PrivateIpAddress ?? [],
+    );
+  }
+
+  async function assignIpv6(
+    networkInterfaceId: string,
+    source: { addresses: string[] } | { count: number },
+  ): Promise<string[]> {
+    const response = await getClient().send(
+      new AssignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        ...('addresses' in source
+          ? { Ipv6Addresses: source.addresses }
+          : { Ipv6AddressCount: source.count }),
+      }),
+    );
+    return response.AssignedIpv6Addresses ?? [];
+  }
+
+  async function unassignIpv6(networkInterfaceId: string, addresses: string[]): Promise<void> {
+    await getClient().send(
+      new UnassignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        Ipv6Addresses: addresses,
+      }),
+    );
+  }
+
+  /** The network interface of the subnet that holds each address now, for those in use. */
+  async function findAddressHolders(
+    subnetId: string | null,
+    addresses: string[],
+  ): Promise<Map<string, AddressHolder>> {
+    const holders = new Map<string, AddressHolder>();
+    if (addresses.length === 0 || !subnetId) return holders;
+    const response = await getClient().send(
+      new DescribeNetworkInterfacesCommand({
+        Filters: [
+          { Name: 'subnet-id', Values: [subnetId] },
+          { Name: 'addresses.private-ip-address', Values: addresses },
+        ],
+      }),
+    );
+    for (const { NetworkInterfaceId, PrivateIpAddresses } of response.NetworkInterfaces ?? []) {
+      for (const { PrivateIpAddress: address, Association } of PrivateIpAddresses ?? []) {
+        if (!address || !NetworkInterfaceId) continue;
+        holders.set(address, {
+          networkInterfaceId: NetworkInterfaceId,
+          allocationId: Association?.AllocationId ?? null,
+        });
+      }
+    }
+    return holders;
+  }
+
+  /**
+   * In AWS an Elastic IP address moves with its private address. The emulator takes it off the
+   * interface and keeps the association on record, and then a new one for the same address has no
+   * effect. So this ends the recorded one first.
+   */
+  async function restoreElasticIp(
+    subnetId: string | null,
+    address: string,
+    { networkInterfaceId, allocationId }: { networkInterfaceId: string; allocationId: string },
+  ): Promise<void> {
+    const holders = await findAddressHolders(subnetId, [address]);
+    if (holders.get(address)?.allocationId === allocationId) return;
+    const { Addresses } = await getClient().send(
+      new DescribeAddressesCommand({ AllocationIds: [allocationId] }),
+    );
+    const recorded = Addresses?.[0];
+    if (recorded?.AssociationId && recorded.PrivateIpAddress === address) {
+      await getClient().send(
+        new DisassociateAddressCommand({ AssociationId: recorded.AssociationId }),
+      );
+    }
+    await getClient().send(
+      new AssociateAddressCommand({
+        AllocationId: allocationId,
+        NetworkInterfaceId: networkInterfaceId,
+        PrivateIpAddress: address,
+        AllowReassociation: false,
+      }),
+    );
+  }
+
+  async function unassignIpv4(networkInterfaceId: string, addresses: string[]): Promise<void> {
+    await getClient().send(
+      new UnassignPrivateIpAddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        PrivateIpAddresses: addresses,
+      }),
+    );
+  }
+
+  /**
+   * Applies the whole change, or none of it: EC2 takes each part in a call of its own, so a
+   * refused part puts the earlier ones back. IPv4 addresses go first, because the emulator cannot
+   * take IPv6 addresses back, and removals go last, when nothing can be refused any more. Only an
+   * interface at the limit of its instance type gives its addresses up earlier, to make room. EC2
+   * answers an address that the interface has already as if it was new, and an address can come
+   * from another interface, so the holders from before say what an undo has to do with each one.
+   */
+  async function changeIpAddresses(
+    networkInterfaceId: string,
+    change: IpAddressChange,
+  ): Promise<void> {
+    const { subnetId, secondaryPrivateIpAddresses } = await getNetworkInterface(networkInterfaceId);
+    if (change.unassignIpv4.some((address) => !secondaryPrivateIpAddresses.includes(address))) {
+      throw changedSinceOpened(`The IP addresses of ${networkInterfaceId}`);
+    }
+    const holders = await findAddressHolders(subnetId, [
+      ...change.assignIpv4,
+      ...change.unassignIpv4,
+    ]);
+    const leftoverText = `Check the IP addresses of ${networkInterfaceId} before you save again.`;
+    await withReportedRollback(leftoverText, async (onFailure) => {
+      let hasRemoved = change.unassignIpv4.length === 0;
+      const undoElasticIp = (
+        address: string,
+        { networkInterfaceId: id, allocationId }: AddressHolder,
+      ) => {
+        if (!allocationId) return;
+        onFailure(
+          () => restoreElasticIp(subnetId, address, { networkInterfaceId: id, allocationId }),
+          `The Elastic IP address of ${address} on ${id} is no longer associated.`,
+        );
+      };
+      const removeIpv4 = async () => {
+        await unassignIpv4(networkInterfaceId, change.unassignIpv4);
+        hasRemoved = true;
+        // The undo steps run newest first: the addresses go back before their Elastic IP addresses
+        for (const address of change.unassignIpv4) {
+          const holder = holders.get(address);
+          if (holder) undoElasticIp(address, holder);
+        }
+        onFailure(
+          () => assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false),
+          `${change.unassignIpv4.join(', ')} is no longer on ${networkInterfaceId}.`,
+        );
+      };
+      const addIpv4 = async (source: { addresses: string[] } | { count: number }) => {
+        const assign = () => assignIpv4(networkInterfaceId, source, change.allowReassignment);
+        const assigned = await assign().catch(async (error: unknown) => {
+          const isFull = error instanceof Error && error.name === ADDRESS_LIMIT_ERROR;
+          if (!isFull || hasRemoved) throw error;
+          await removeIpv4();
+          return assign();
+        });
+        const added = assigned.filter((address) => !holders.has(address));
+        if (added.length > 0) {
+          onFailure(
+            () => unassignIpv4(networkInterfaceId, added),
+            `${added.join(', ')} stayed on ${networkInterfaceId}.`,
+          );
+        }
+        for (const address of assigned) {
+          const holder = holders.get(address);
+          if (!holder || holder.networkInterfaceId === networkInterfaceId) continue;
+          const holderId = holder.networkInterfaceId;
+          undoElasticIp(address, holder);
+          onFailure(
+            () => assignIpv4(holderId, { addresses: [address] }, true),
+            `${address} moved from ${holderId} to ${networkInterfaceId} and stayed there.`,
+          );
+        }
+      };
+      const addIpv6 = async (source: { addresses: string[] } | { count: number }) => {
+        const assigned = await assignIpv6(networkInterfaceId, source);
+        onFailure(
+          () => unassignIpv6(networkInterfaceId, assigned),
+          `${assigned.join(', ')} stayed on ${networkInterfaceId}.`,
+        );
+      };
+      if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
+      if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
+      if (change.assignIpv6.length > 0) await addIpv6({ addresses: change.assignIpv6 });
+      if (change.assignIpv6Count > 0) await addIpv6({ count: change.assignIpv6Count });
+      if (!hasRemoved) await removeIpv4();
+    });
+  }
+
+  /** IPv6 only: the emulator cannot change the IPv4 prefixes of an existing network interface. */
+  async function assignIpv6Prefixes(
+    networkInterfaceId: string,
+    assignment: PrefixAssignment,
+  ): Promise<void> {
+    await getClient().send(
+      new AssignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        ...('count' in assignment
+          ? { Ipv6PrefixCount: assignment.count }
+          : { Ipv6Prefixes: assignment.prefixes }),
+      }),
+    );
   }
 
   async function deleteNetworkInterface(networkInterfaceId: string): Promise<void> {
@@ -326,6 +730,8 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     attachNetworkInterface,
     detachNetworkInterface,
     modifyNetworkInterface,
+    changeIpAddresses,
+    assignIpv6Prefixes,
     deleteNetworkInterface,
   };
 }

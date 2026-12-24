@@ -350,6 +350,42 @@ async function showDashboard(page) {
   await screenshot(page, 'settings-serial-console');
 }
 
+/** The setting refuses launches for the whole Region, so a restore that fails has to be seen. */
+async function restoreAllowedImages(settings) {
+  const { allowedImages: loaded } = await apiJson('/ec2/settings/allowed-images');
+  const restored = await fetch(`${API_URL}/ec2/settings/allowed-images`, {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ loaded, ...settings }),
+  });
+  if (!restored.ok) throw new Error(`Allowed AMIs were not put back: ${restored.status}`);
+}
+
+async function accountSettings(page) {
+  log('Set Allowed AMIs to audit mode, then put it back');
+  const { allowedImages: before } = await apiJson('/ec2/settings/allowed-images');
+  await page.getByRole('tab', { name: 'Allowed AMIs' }).click();
+  await page.getByRole('button', { name: 'Manage Allowed AMIs' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: 'Audit mode' }).check();
+  await dialog.locator('.ace_editor').first().waitFor();
+  await screenshot(page, 'settings-allowed-amis');
+  try {
+    await dialog.getByRole('button', { name: 'Update', exact: true }).click();
+    await expectFlash(page, 'Successfully updated Allowed AMIs.');
+    await page.getByText('Audit mode', { exact: true }).waitFor();
+  } finally {
+    await restoreAllowedImages(before);
+  }
+
+  log('Managed resources');
+  await page.getByRole('tab', { name: 'Managed resources' }).click();
+  await page.getByText('Default visibility').waitFor();
+  await page.getByRole('button', { name: 'Modify managed resource visibility' }).click();
+  await screenshot(page, 'settings-managed-resources');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+}
+
 async function openInstance(page) {
   await openPage(
     page,
@@ -448,7 +484,7 @@ async function createLaunchTemplate() {
     headers: JSON_HEADERS,
     body: JSON.stringify({
       versionDescription: 'Second version',
-      sourceVersion: '1',
+      source: { launchTemplateId: created.launchTemplateId, version: '1', settings: {} },
       data: { instanceType: 't3.small' },
     }),
   });
@@ -589,6 +625,7 @@ async function run() {
   try {
     await warmUp(page);
     await showDashboard(page);
+    await accountSettings(page);
     await networkingActions(page);
     await storageActions(page);
     await launchTemplates(page);

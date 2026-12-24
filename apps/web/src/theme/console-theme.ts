@@ -198,6 +198,7 @@ export const consoleTheme: Theme = {
     // background; the console's badge is light grey with body text (S3 "All AWS Regions").
     colorBackgroundBadgeGrey: NEUTRAL.n150,
     colorTextBadgeGrey: NEUTRAL.n850,
+    colorTextBadgeGreen: NEUTRAL.white,
     borderWidthFlashbarInlineStart: FLASHBAR_ACCENT_BORDER_WIDTH,
     // The dismiss button of a banner uses the "inverted" colors, meant for dark banners.
     colorTextInteractiveInvertedDefault: NEUTRAL.n700,

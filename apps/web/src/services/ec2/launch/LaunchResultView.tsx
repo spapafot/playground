@@ -18,7 +18,6 @@ const STATUS_DISPLAY: Record<LaunchStepStatus, { type: StatusIndicatorProps.Type
   {
     succeeded: { type: 'success', text: 'Succeeded' },
     skipped: { type: 'stopped', text: 'Skipped' },
-    failed: { type: 'error', text: 'Failed' },
   };
 
 interface LaunchResultViewProps {
@@ -63,7 +62,6 @@ export function LaunchResultView({
                 </StatusIndicator>
               ),
             },
-            { id: 'message', header: 'Details', cell: (step) => step.message ?? '-' },
           ]}
         />
       </ExpandableSection>

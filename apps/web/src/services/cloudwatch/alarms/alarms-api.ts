@@ -11,7 +11,7 @@ import type {
   LogAlarmSettings,
   QueryAlarmSettings,
   CreateMuteRuleInput,
-  MetricAlarmSettings,
+  MetricAlarmEdit,
   MutedAlarm,
   MuteRuleDetail,
   MuteRuleSettings,
@@ -59,10 +59,14 @@ export const alarmsApi = {
     return body.alarm;
   },
 
-  updateAlarm: async (name: string, settings: MetricAlarmSettings): Promise<AlarmSummary> => {
+  /** Changes only what differs between the settings and `loaded`. */
+  updateAlarm: async (
+    name: string,
+    { settings, loaded }: MetricAlarmEdit,
+  ): Promise<AlarmSummary> => {
     const body = await request<{ alarm: AlarmSummary }>(alarmApiPath(name), {
       method: 'PUT',
-      body: settings,
+      body: { ...settings, loaded },
     });
     return body.alarm;
   },

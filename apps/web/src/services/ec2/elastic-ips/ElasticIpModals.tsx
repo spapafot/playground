@@ -9,7 +9,10 @@ import { useDisassociateElasticIp, useReleaseElasticIps } from './elastic-ips-qu
 import type { ElasticIpSummary } from './elastic-ip-types';
 
 interface DisassociateElasticIpModalProps {
-  address: ElasticIpSummary;
+  address: Pick<
+    ElasticIpSummary,
+    'allocationId' | 'associationId' | 'publicIp' | 'instanceId' | 'networkInterfaceId'
+  >;
   onDismiss: () => void;
 }
 

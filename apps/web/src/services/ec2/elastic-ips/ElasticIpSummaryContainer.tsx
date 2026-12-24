@@ -4,9 +4,11 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
-import { formatValue, MISSING_VALUE } from '../ec2-format';
+import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
+import { formatDetailDate, formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import type { ElasticIpSummary } from './elastic-ip-types';
+import { ReverseDnsRecord } from './ReverseDnsRecord';
 
 const SUMMARY_COLUMNS = 4;
 
@@ -31,7 +33,7 @@ export function ElasticIpSummaryContainer({ address }: { address: ElasticIpSumma
             label: 'Allocation ID',
             value: <CopyableValue label="Allocation ID" value={address.allocationId} />,
           },
-          { label: 'Reverse DNS record', value: MISSING_VALUE },
+          { label: 'Reverse DNS record', value: <ReverseDnsRecord address={address} /> },
           { label: 'Association ID', value: formatValue(address.associationId) },
           { label: 'Scope', value: address.domain === 'vpc' ? 'VPC' : formatValue(address.domain) },
           {
@@ -61,6 +63,15 @@ export function ElasticIpSummaryContainer({ address }: { address: ElasticIpSumma
           },
           { label: 'Address pool', value: formatValue(address.publicIpv4Pool) },
           { label: 'Network border group', value: formatValue(address.networkBorderGroup) },
+          {
+            label: 'Transfer status',
+            value: <Ec2StateIndicator state={address.transfer?.status} />,
+          },
+          { label: 'Transfer account ID', value: formatValue(address.transfer?.accountId) },
+          {
+            label: 'Transfer offer expiration',
+            value: formatDetailDate(address.transfer?.expiresAt),
+          },
         ]}
       />
     </Container>

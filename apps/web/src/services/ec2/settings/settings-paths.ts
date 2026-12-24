@@ -3,6 +3,8 @@ import { ec2Paths } from '../ec2-paths';
 /** The Settings tabs Playground has, in their order; the first one opens by default. */
 export const SETTINGS_TABS = [
   'data-protection',
+  'allowed-images',
+  'managed-resources',
   'zones',
   'credit-specification',
   'serial-console',

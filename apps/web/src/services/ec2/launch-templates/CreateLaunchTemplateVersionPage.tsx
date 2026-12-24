@@ -11,27 +11,30 @@ import { useCallback, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
+import type { ImageSummary } from '../images/images-types';
 import {
   createLaunchDraft,
   draftFromTemplateData,
   hasDraftErrors,
-  removedSettings,
   toLaunchSettings,
 } from '../launch/launch-draft';
+import { FormErrorAlert } from '../launch/FormErrorAlert';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
+import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { CREATE_VERSION_SEARCH_PARAMS } from './launch-template-paths';
 import { useCreateLaunchTemplateVersion } from './launch-templates-queries';
-import type { LaunchSettingsInput, LaunchTemplateVersionSummary } from './launch-templates-types';
+import type { LaunchTemplateVersionSummary, TemplateSource } from './launch-templates-types';
 import { templateRequestOf, validateVersionDescription } from './template-form';
 
 import '../launch/launch.css';
@@ -48,26 +51,30 @@ export function CreateLaunchTemplateVersionPage() {
   const createVersion = useCreateLaunchTemplateVersion();
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [baseSettings, setBaseSettings] = useState<LaunchSettingsInput>({});
+  const [submitCount, setSubmitCount] = useState(0);
+  const errorAlert = useAlertFocus(submitCount);
+  const hasSubmitted = submitCount > 0;
+  const [loadedSource, setLoadedSource] = useState<TemplateSource>();
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
   });
-  const { images, setDraft } = form;
+  const { setDraft } = form;
 
   const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) => {
-      const image = images.data?.find((item) => item.imageId === version.data.imageId);
+    (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) => {
       const base = draftFromTemplateData(version.data, 'template', image);
       setDraft(base);
-      setBaseSettings(toLaunchSettings(base, 'template'));
+      setLoadedSource({
+        launchTemplateId: version.launchTemplateId,
+        version: String(version.versionNumber),
+        settings: toLaunchSettings(base),
+      });
     },
-    [images.data, setDraft],
+    [setDraft],
   );
-  const { source, setSource, template } = useSourceTemplate(
+  const { source, setSource, template, problem } = useSourceTemplate(
     { launchTemplateId, version: searchParams.get(CREATE_VERSION_SEARCH_PARAMS.sourceVersion) },
     applyVersion,
-    images.data !== undefined,
   );
 
   if (template.isPending) return <LoadingState text="Loading launch template" />;
@@ -95,21 +102,22 @@ export function CreateLaunchTemplateVersionPage() {
   const templateName = template.data.launchTemplateName;
   const request = templateRequestOf(form, new Date());
   const descriptionError = validateVersionDescription(versionDescription);
-  const errors = hasSubmitted ? { ...form.errors, settings: request.emptyError } : {};
+  const errors = hasSubmitted ? form.errors : {};
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    setHasSubmitted(true);
-    if (descriptionError || hasDraftErrors(form.errors) || request.emptyError) return;
-    // A source version would bring back a field set to "Don't include", so then the full data
-    // goes without one
-    const keepsSourceFields = removedSettings(request.data, baseSettings).length === 0;
+    setSubmitCount((current) => current + 1);
+    if (descriptionError || problem.version || hasDraftErrors(form.errors)) {
+      focusInvalidField(event.currentTarget);
+      return;
+    }
+    if (request.emptyError) return;
     createVersion.mutate(
       {
         launchTemplateId,
         input: {
           versionDescription: versionDescription || undefined,
-          sourceVersion: keepsSourceFields ? (source.version ?? undefined) : undefined,
+          source: loadedSource,
           data: request.data,
           createSecurityGroup: request.createSecurityGroup,
         },
@@ -131,6 +139,9 @@ export function CreateLaunchTemplateVersionPage() {
     <form onSubmit={submit}>
       <Form header={<Header variant="h1">Modify template (Create new version)</Header>}>
         <SpaceBetween size="l">
+          {hasSubmitted && request.emptyError && (
+            <FormErrorAlert ref={errorAlert} message={request.emptyError} />
+          )}
           <Container header={<Header variant="h2">Launch template name and description</Header>}>
             <SpaceBetween size="l">
               <FormField label="Launch template name">
@@ -165,6 +176,7 @@ export function CreateLaunchTemplateVersionPage() {
                 templateLabel="Launch template name"
                 hideTemplateSelect
                 value={source}
+                versionError={problem.version}
                 onChange={setSource}
               />
             </SpaceBetween>

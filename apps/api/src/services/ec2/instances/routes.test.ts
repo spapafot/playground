@@ -5,8 +5,10 @@ import {
   DescribeIamInstanceProfileAssociationsCommand,
   DescribeImagesCommand,
   DescribeInstanceAttributeCommand,
+  DescribeInstanceCreditSpecificationsCommand,
   DescribeInstanceStatusCommand,
   DescribeInstancesCommand,
+  DescribeNetworkInterfacesCommand,
   DescribeSecurityGroupRulesCommand,
   DescribeVolumesCommand,
   DetachVolumeCommand,
@@ -125,13 +127,18 @@ beforeEach(() => {
   ec2Mock.reset();
   iamMock.reset();
   cloudWatchMock.reset();
+  ec2Mock.on(DescribeVolumesCommand).resolves({});
 });
 
 describe('EC2 instances routes', () => {
   describe('GET /', () => {
     it('should list every instance with its status checks and Elastic IP', async () => {
       // Arrange
-      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(instance()));
+      const inGroup = instance({
+        Placement: { ...instance().Placement, GroupName: 'hpc' },
+        IamInstanceProfile: { Arn: PROFILE_ARN },
+      });
+      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(inGroup));
       ec2Mock.on(DescribeInstanceStatusCommand).resolves({
         InstanceStatuses: [
           {
@@ -167,6 +174,8 @@ describe('EC2 instances routes', () => {
             managed: false,
             operator: null,
             hibernationConfigured: false,
+            placementGroupName: 'hpc',
+            iamInstanceProfileArn: PROFILE_ARN,
             tags: [{ key: 'Name', value: 'web' }],
           }),
         ],
@@ -185,6 +194,25 @@ describe('EC2 instances routes', () => {
         .on(DescribeInstancesCommand)
         .resolves(reservationsOf(instance({ IamInstanceProfile: { Arn: PROFILE_ARN } })));
       ec2Mock.on(DescribeInstanceStatusCommand).resolves({ InstanceStatuses: [] });
+      ec2Mock
+        .on(DescribeNetworkInterfacesCommand, {
+          Filters: [{ Name: 'attachment.instance-id', Values: [INSTANCE_ID] }],
+        })
+        .resolves({
+          NetworkInterfaces: [
+            {
+              NetworkInterfaceId: 'eni-00000000000000158',
+              Ipv6Prefixes: [{ Ipv6Prefix: '2001:db8:1:1::/80' }],
+              Attachment: {
+                EnaQueueCount: 4,
+                EnaSrdSpecification: {
+                  EnaSrdEnabled: true,
+                  EnaSrdUdpSpecification: { EnaSrdUdpEnabled: true },
+                },
+              },
+            },
+          ],
+        });
       ec2Mock.on(DescribeAddressesCommand).resolves({
         Addresses: [
           {
@@ -199,10 +227,15 @@ describe('EC2 instances routes', () => {
       ec2Mock
         .on(DescribeInstanceAttributeCommand, { Attribute: 'disableApiTermination' })
         .resolves({ DisableApiTermination: { Value: true } })
+        .on(DescribeInstanceAttributeCommand, { Attribute: 'disableApiStop' })
+        .resolves({ DisableApiStop: { Value: true } })
         .on(DescribeInstanceAttributeCommand, { Attribute: 'instanceInitiatedShutdownBehavior' })
         .resolves({ InstanceInitiatedShutdownBehavior: { Value: 'terminate' } });
       ec2Mock.on(DescribeImagesCommand).resolves({
         Images: [{ Name: 'al2023-ami', ImageLocation: 'amazon/al2023-ami' }],
+      });
+      ec2Mock.on(DescribeInstanceCreditSpecificationsCommand).resolves({
+        InstanceCreditSpecifications: [{ InstanceId: INSTANCE_ID, CpuCredits: 'unlimited' }],
       });
       iamMock.on(ListInstanceProfilesCommand).resolves({
         InstanceProfiles: [
@@ -233,7 +266,9 @@ describe('EC2 instances routes', () => {
           imageName: 'al2023-ami',
           imageLocation: 'amazon/al2023-ami',
           terminationProtection: true,
+          stopProtection: true,
           shutdownBehavior: 'terminate',
+          cpuCredits: 'unlimited',
           iamRoleName: 'web-role',
           elasticIp: '54.0.0.99',
           elasticIps: [expect.objectContaining({ allocationId: 'eipalloc-0001', name: 'front' })],
@@ -247,6 +282,11 @@ describe('EC2 instances routes', () => {
               deviceIndex: 0,
               description: null,
               secondaryPrivateIpAddresses: ['172.31.0.6'],
+              ipv4Prefixes: [],
+              ipv6Prefixes: ['2001:db8:1:1::/80'],
+              enaExpress: true,
+              enaExpressUdp: true,
+              enaQueueCount: 4,
             }),
           ],
         }),
@@ -349,6 +389,8 @@ describe('EC2 instances routes', () => {
       ec2Mock.on(TerminateInstancesCommand).resolves({});
       ec2Mock
         .on(DescribeVolumesCommand)
+        // No Multi-Attach volume
+        .resolvesOnce({})
         .resolvesOnce({ Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'in-use' }] })
         .resolves({ Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'available' }] });
       ec2Mock.on(DetachVolumeCommand).resolves({});
@@ -361,7 +403,7 @@ describe('EC2 instances routes', () => {
 
       // Assert
       expect(response.status).toBe(204);
-      expect(ec2Mock.commandCalls(DescribeVolumesCommand)[0]?.args[0].input.Filters).toEqual([
+      expect(ec2Mock.commandCalls(DescribeVolumesCommand)[1]?.args[0].input.Filters).toEqual([
         { Name: 'volume-id', Values: [ROOT_VOLUME_ID] },
       ]);
       expect(ec2Mock.commandCalls(DetachVolumeCommand).map((call) => call.args[0].input)).toEqual([
@@ -370,6 +412,83 @@ describe('EC2 instances routes', () => {
       expect(ec2Mock.commandCalls(DeleteVolumeCommand).map((call) => call.args[0].input)).toEqual([
         { VolumeId: ROOT_VOLUME_ID },
       ]);
+    });
+
+    it('should neither detach nor delete a leftover volume that a live instance uses', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(instance()))
+        .resolvesOnce(reservationsOf(instance({ State: { Name: 'terminated' } })))
+        .resolves(
+          reservationsOf(instance({ InstanceId: OTHER_INSTANCE_ID, State: { Name: 'running' } })),
+        );
+      ec2Mock.on(TerminateInstancesCommand).resolves({});
+      ec2Mock
+        .on(DescribeVolumesCommand)
+        // Nobody else used the volume before the instance ended
+        .resolvesOnce({})
+        .resolves({
+          Volumes: [
+            {
+              VolumeId: ROOT_VOLUME_ID,
+              State: 'in-use',
+              Attachments: [{ InstanceId: INSTANCE_ID }, { InstanceId: OTHER_INSTANCE_ID }],
+            },
+          ],
+        });
+
+      // Act
+      const response = await callRoutes(routes, '/terminate', 'POST', {
+        instanceIds: [INSTANCE_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
+    });
+
+    it('should keep a Multi-Attach volume that another instance uses', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(instance({ InstanceId: OTHER_INSTANCE_ID })))
+        .resolves(
+          reservationsOf(instance({ BlockDeviceMappings: [], State: { Name: 'terminated' } })),
+        );
+      ec2Mock.on(TerminateInstancesCommand).resolves({});
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+      ec2Mock.on(DescribeVolumesCommand).resolves({
+        Volumes: [
+          {
+            VolumeId: DATA_VOLUME_ID,
+            State: 'in-use',
+            Attachments: [
+              { InstanceId: INSTANCE_ID, Device: '/dev/sdf', DeleteOnTermination: true },
+              { InstanceId: OTHER_INSTANCE_ID, Device: '/dev/sdf', DeleteOnTermination: true },
+            ],
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, '/terminate', 'POST', {
+        instanceIds: [INSTANCE_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyInstanceAttributeCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        {
+          InstanceId: INSTANCE_ID,
+          BlockDeviceMappings: [{ DeviceName: '/dev/sdf', Ebs: { DeleteOnTermination: false } }],
+        },
+      ]);
+      expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
     });
 
     it('should leave the volumes alone when the instance never reaches terminated', async () => {
@@ -428,10 +547,14 @@ describe('EC2 instances routes', () => {
       const read = await callRoutes(routes, `/${INSTANCE_ID}/user-data`);
       const write = await callRoutes(routes, `/${INSTANCE_ID}/user-data`, 'PUT', {
         userData: 'echo new',
+        loaded: read.body,
       });
 
       // Assert
-      expect(read).toEqual({ status: 200, body: { userData: '#!/bin/bash\necho hi\n' } });
+      expect(read).toEqual({
+        status: 200,
+        body: { userData: '#!/bin/bash\necho hi\n', isBinary: false },
+      });
       expect(write.status).toBe(204);
       const sent = ec2Mock.commandCalls(ModifyInstanceAttributeCommand)[0]?.args[0].input;
       expect(new TextDecoder().decode(sent?.UserData?.Value)).toBe('echo new');
@@ -446,7 +569,6 @@ describe('EC2 instances routes', () => {
       ],
       ['source-dest-check', { enabled: false }, { SourceDestCheck: { Value: false } }],
       ['instance-type', { instanceType: 't3.small' }, { InstanceType: { Value: 't3.small' } }],
-      ['security-groups', { groupIds: [GROUP_ID] }, { Groups: [GROUP_ID] }],
     ])('should change %s with ModifyInstanceAttribute', async (path, body, expected) => {
       // Arrange
       ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
@@ -462,9 +584,125 @@ describe('EC2 instances routes', () => {
       });
     });
 
+    it('should say that user data is binary instead of answering broken text', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstanceAttributeCommand).resolves({
+        UserData: { Value: Buffer.from([0x1f, 0x8b, 0x08, 0x00]).toString('base64') },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/user-data`);
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { userData: '', isBinary: true } });
+    });
+
+    it('should count the bytes of user data, not its characters', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/user-data`, 'PUT', {
+        userData: 'é'.repeat(8193),
+        loaded: { userData: '', isBinary: false },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)).toHaveLength(0);
+    });
+
+    it('should answer 409 and keep user data that changed after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstanceAttributeCommand).resolves({
+        UserData: { Value: Buffer.from('echo elsewhere').toString('base64') },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/user-data`, 'PUT', {
+        userData: 'echo new',
+        loaded: { userData: 'echo old', isBinary: false },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)).toHaveLength(0);
+    });
+
+    it('should not give a security group back that was removed after the page loaded', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolves(reservationsOf(instance({ SecurityGroups: [{ GroupId: GROUP_ID }] })));
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID, 'sg-0000000000000000d'],
+        groupIds: [GROUP_ID, 'sg-0000000000000000d', 'sg-0000000000000000b'],
+      });
+
+      // Assert
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)[0]?.args[0].input.Groups).toEqual(
+        [GROUP_ID, 'sg-0000000000000000b'],
+      );
+    });
+
+    it('should refuse a security group list without the groups that the page showed', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        groupIds: [GROUP_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
+    });
+
+    it('should leave a security group alone that was added after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstancesCommand).resolves(
+        reservationsOf(
+          instance({
+            SecurityGroups: [{ GroupId: GROUP_ID }, { GroupId: 'sg-0000000000000000c' }],
+          }),
+        ),
+      );
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+      // Act
+      const added = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID],
+        groupIds: ['sg-0000000000000000b'],
+      });
+
+      // Assert
+      expect(added.status).toBe(204);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)[0]?.args[0].input.Groups).toEqual(
+        ['sg-0000000000000000c', 'sg-0000000000000000b'],
+      );
+    });
+
+    it('should answer 409 when the groups that are left were removed elsewhere', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolves(
+          reservationsOf(instance({ SecurityGroups: [{ GroupId: 'sg-0000000000000000b' }] })),
+        );
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID, 'sg-0000000000000000b'],
+        groupIds: [GROUP_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)).toHaveLength(0);
+    });
+
     it('should refuse a security group change without groups', async () => {
       // Act
       const response = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID],
         groupIds: [],
       });
 
@@ -493,6 +731,22 @@ describe('EC2 instances routes', () => {
         HttpTokens: 'optional',
         HttpPutResponseHopLimit: 3,
         HttpProtocolIpv6: 'disabled',
+        InstanceMetadataTags: 'enabled',
+      });
+    });
+
+    it('should leave out the metadata options that did not change', async () => {
+      // Arrange
+      ec2Mock.on(ModifyInstanceMetadataOptionsCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, `/${INSTANCE_ID}/metadata-options`, 'PUT', {
+        instanceMetadataTags: 'enabled',
+      });
+
+      // Assert
+      expect(ec2Mock.commandCalls(ModifyInstanceMetadataOptionsCommand)[0]?.args[0].input).toEqual({
+        InstanceId: INSTANCE_ID,
         InstanceMetadataTags: 'enabled',
       });
     });
@@ -732,6 +986,54 @@ describe('EC2 instances routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(cloudWatchMock.commandCalls(GetMetricDataCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('GET /:instanceId/volume-metrics', () => {
+    it('should answer rates per second for each volume of the instance', async () => {
+      // Arrange
+      const start = Date.parse('2026-12-08T10:00:00.000Z');
+      const end = Date.parse('2026-12-08T11:00:00.000Z');
+      const timestamp = '2026-12-08T10:05:00.000Z';
+      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(instance()));
+      ec2Mock.on(DescribeVolumesCommand).resolves({ Volumes: [{ VolumeId: ROOT_VOLUME_ID }] });
+      cloudWatchMock.on(GetMetricDataCommand).resolves({
+        MetricDataResults: [
+          { Id: 'readThroughput', Timestamps: [new Date(timestamp)], Values: [614_400] },
+          { Id: 'writeOperations', Timestamps: [new Date(timestamp)], Values: [600] },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(
+        routes,
+        `/${INSTANCE_ID}/volume-metrics?startTime=${start}&endTime=${end}&period=300`,
+      );
+
+      // Assert
+      expect(response.body).toEqual({
+        volumeMetrics: [
+          {
+            volumeId: ROOT_VOLUME_ID,
+            metrics: [
+              { id: 'readThroughput', label: 'VolumeReadBytes', points: [{ timestamp, value: 2 }] },
+              { id: 'writeThroughput', label: 'VolumeWriteBytes', points: [] },
+              { id: 'readOperations', label: 'VolumeReadOps', points: [] },
+              { id: 'writeOperations', label: 'VolumeWriteOps', points: [{ timestamp, value: 2 }] },
+            ],
+          },
+        ],
+      });
+      const input = cloudWatchMock.commandCalls(GetMetricDataCommand)[0]?.args[0].input;
+      expect(input?.MetricDataQueries?.[0]?.MetricStat).toEqual({
+        Metric: {
+          Namespace: 'AWS/EBS',
+          MetricName: 'VolumeReadBytes',
+          Dimensions: [{ Name: 'VolumeId', Value: ROOT_VOLUME_ID }],
+        },
+        Period: 300,
+        Stat: 'Sum',
+      });
     });
   });
 });

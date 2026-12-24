@@ -8,10 +8,11 @@ import {
 } from '@aws-sdk/client-ec2';
 import { z } from 'zod';
 import { vpcIdSchema } from '../launch-templates/launch-settings.js';
+import { withReportedRollback } from '../reported-rollback.js';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_PORT = 65_535;
-/** SSH, HTTPS and HTTP: the launch form's three rule checkboxes. */
+/** SSH or RDP, HTTPS and HTTP: the launch form's three rule checkboxes. */
 const MAX_WIZARD_RULES = 3;
 const ASCII_PATTERN = /^[\x20-\x7e]+$/;
 const IPV4_CIDR_PATTERN = /^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/;
@@ -89,10 +90,17 @@ export async function authorizeWizardRules(
   return true;
 }
 
-/**
- * Deletes a group this request created, after a later step failed. A failed delete is ignored:
- * the caller rethrows the original error, which is the one the user needs to see.
- */
-export async function rollBackSecurityGroup(client: EC2Client, groupId: string): Promise<void> {
-  await client.send(new DeleteSecurityGroupCommand({ GroupId: groupId })).catch(() => undefined);
+/** Runs the steps that need the new group; when one fails, the group is deleted again. */
+export async function withNewSecurityGroup<Result>(
+  client: EC2Client,
+  groupId: string,
+  steps: () => Promise<Result>,
+): Promise<Result> {
+  return withReportedRollback(
+    `The new security group ${groupId} could not be deleted again and stayed.`,
+    async (onFailure) => {
+      onFailure(() => client.send(new DeleteSecurityGroupCommand({ GroupId: groupId })));
+      return steps();
+    },
+  );
 }

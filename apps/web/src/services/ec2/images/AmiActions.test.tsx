@@ -11,6 +11,7 @@ const OWN_IMAGE_ID = 'ami-0000001003a3afb20';
 const OWN_SNAPSHOT_ID = 'snap-000000000000002d2';
 const AMAZON_IMAGE_ID = 'ami-0000000000000004c';
 const COPY_ID = 'ami-0000001003a3afb21';
+const ORGANIZATION_ARN = 'arn:aws:organizations::111122223333:organization/o-abcdefghij';
 const SHARED_ACCOUNT = '111122223333';
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -43,22 +44,33 @@ function ownImage(overrides: Partial<ImageSummary> = {}): ImageSummary {
 }
 
 function mockImagesApi() {
+  let isDeregistered = false;
   return mockApi({
-    '/api/ec2/images?scope=self': { body: { images: [ownImage()] } },
+    '/api/ec2/images?scope=self': () => ({ body: { images: isDeregistered ? [] : [ownImage()] } }),
     '/api/ec2/images?scope=public': { body: { images: [image()] } },
     [`/api/ec2/images/${OWN_IMAGE_ID}`]: { body: { image: ownImage() } },
     [`/api/ec2/images/${AMAZON_IMAGE_ID}`]: { body: { image: image() } },
-    [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: {
-      body: { deletedSnapshots: [{ snapshotId: OWN_SNAPSHOT_ID, returnCode: 'success' }] },
+    [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: () => {
+      isDeregistered = true;
+      return {
+        body: { deletedSnapshots: [{ snapshotId: OWN_SNAPSHOT_ID, returnCode: 'success' }] },
+      };
     },
     [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=false`]: {
       body: { deletedSnapshots: [] },
     },
     [`POST /api/ec2/images/${OWN_IMAGE_ID}/copy`]: { status: 201, body: { imageId: COPY_ID } },
     [`GET /api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`]: {
-      body: { launchPermissions: { public: false, accountIds: [SHARED_ACCOUNT] } },
+      body: {
+        launchPermissions: {
+          public: false,
+          accountIds: [SHARED_ACCOUNT],
+          organizationArns: [ORGANIZATION_ARN],
+        },
+      },
     },
     [`PUT /api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`]: { status: 204 },
+    [`PUT /api/ec2/images/${OWN_IMAGE_ID}/deprecation`]: { status: 204 },
   });
 }
 
@@ -100,6 +112,64 @@ describe('AMI actions', () => {
           (init as RequestInit | undefined)?.method === 'DELETE',
       ),
     ).toBe(true);
+  });
+
+  it('should ask for a time in the future, then deprecate the AMI in UTC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `/api/ec2/images/${OWN_IMAGE_ID}/deprecation`;
+    const fetchMock = mockImagesApi();
+    const nextYear = new Date().getUTCFullYear() + 1;
+    renderApp(ec2Paths.amis);
+    await selectRow(user, OWN_IMAGE_ID);
+    await chooseAction(user, 'Manage AMI deprecation');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Manage AMI deprecation' }));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable/ }));
+    const typeInto = (name: string, value: string) =>
+      fireEvent.change(dialog.getByLabelText(name), { target: { value } });
+    typeInto('Deprecation date and time: date', '2020/01/08');
+    typeInto('Deprecation date and time: time', '10:00:00');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByText('Enter a date and time in the future.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([]);
+
+    // Act
+    typeInto('Deprecation date and time: date', `${nextYear}/01/08`);
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully set the deprecation time of AMI ${OWN_IMAGE_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([
+      { deprecateAt: `${nextYear}-01-08T10:00:00Z` },
+    ]);
+  });
+
+  it('should disable the deprecation when Enable is cleared', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `/api/ec2/images/${OWN_IMAGE_ID}/deprecation`;
+    const deprecated = ownImage({ deprecationTime: '2030-01-08T10:00:00Z' });
+    const fetchMock = mockApi({
+      [`/api/ec2/images/${OWN_IMAGE_ID}`]: { body: { image: deprecated } },
+      [`PUT ${path}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.ami(OWN_IMAGE_ID));
+    await screen.findByRole('heading', { level: 1, name: OWN_IMAGE_ID });
+    await chooseAction(user, 'Manage AMI deprecation');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Manage AMI deprecation' }));
+    expect(dialog.getByLabelText('Deprecation date and time: time')).toHaveValue('10:00:00');
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /Enable/ }));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Successfully disabled the deprecation of AMI ${OWN_IMAGE_ID}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([{ deprecateAt: null }]);
   });
 
   it('should keep the Amazon AMIs read-only except for Copy AMI', async () => {
@@ -147,7 +217,10 @@ describe('AMI actions', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `/api/ec2/tags/${OWN_IMAGE_ID}`)).toEqual([
-        { tags: [{ key: 'Name', value: 'api' }] },
+        {
+          loaded: [{ key: 'Name', value: 'web' }],
+          tags: [{ key: 'Name', value: 'api' }],
+        },
       ]),
     );
   });
@@ -200,6 +273,34 @@ describe('CopyAmiPage', () => {
   });
 });
 
+describe('Deregister AMI with a snapshot that stays', () => {
+  it('should say that another AMI uses the snapshot', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      '/api/ec2/images?scope=self': { body: { images: [ownImage()] } },
+      [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: {
+        body: { deletedSnapshots: [{ snapshotId: OWN_SNAPSHOT_ID, returnCode: 'skipped' }] },
+      },
+    });
+    renderApp(ec2Paths.amis);
+    await selectRow(user, OWN_IMAGE_ID);
+    await chooseAction(user, 'Deregister AMI');
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /Delete associated snapshots/ }));
+    await user.type(screen.getByPlaceholderText('deregister'), 'deregister');
+    await user.click(screen.getByRole('button', { name: 'Deregister AMI' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `Snapshot ${OWN_SNAPSHOT_ID} was not deleted because another AMI uses it.`,
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('EditAmiPermissionsPage', () => {
   it('should make the AMI public and share it with one more account', async () => {
     // Arrange
@@ -221,7 +322,28 @@ describe('EditAmiPermissionsPage', () => {
     ).toBeInTheDocument();
     expect(
       getRequestBodies(fetchMock, 'PUT', `/api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`),
-    ).toEqual([{ public: true, accountIds: [SHARED_ACCOUNT, '444455556666'] }]);
+    ).toEqual([
+      {
+        loaded: { public: false, accountIds: [SHARED_ACCOUNT] },
+        public: true,
+        accountIds: [SHARED_ACCOUNT, '444455556666'],
+      },
+    ]);
+  });
+
+  it('should tell which organizations can launch the AMI too', async () => {
+    // Arrange
+    mockImagesApi();
+
+    // Act
+    renderApp(ec2Paths.amiPermissions(OWN_IMAGE_ID));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `Organizations or organizational units can launch instances from this AMI too, and keep their access when you save: ${ORGANIZATION_ARN}`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should refuse an account ID that is not 12 digits', async () => {

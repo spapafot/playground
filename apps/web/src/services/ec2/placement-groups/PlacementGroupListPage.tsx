@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
@@ -19,6 +20,8 @@ import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { instanceLabel } from '../instances/instance-rules';
+import { useInstances } from '../instances/instances-queries';
 import { useDeletePlacementGroup, usePlacementGroups } from './placement-groups-queries';
 import type { PlacementGroupSummary } from './placement-group-types';
 
@@ -41,6 +44,12 @@ function DeletePlacementGroupModal({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const deleteGroup = useDeletePlacementGroup();
+  const instances = useInstances();
+
+  const usedBy = (instances.data ?? []).filter(
+    (instance) =>
+      instance.placementGroupName === group.groupName && instance.state !== 'terminated',
+  );
 
   function confirm(): void {
     deleteGroup.mutate(group.groupName, {
@@ -68,14 +77,35 @@ function DeletePlacementGroupModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" loading={deleteGroup.isPending} onClick={confirm}>
+            <Button
+              variant="primary"
+              loading={deleteGroup.isPending}
+              disabled={instances.isPending}
+              onClick={confirm}
+            >
               Delete
             </Button>
           </SpaceBetween>
         </Box>
       }
     >
-      Are you sure that you want to delete the placement group <b>{group.groupName}</b>?
+      <SpaceBetween size="m">
+        <div>
+          Are you sure that you want to delete the placement group <b>{group.groupName}</b>?
+        </div>
+        {usedBy.length > 0 && (
+          <Alert type="warning">
+            Instances use this placement group: {usedBy.map(instanceLabel).join(', ')}. EC2 would
+            not delete it. The emulator does, and the instances keep the name of a group that is
+            gone.
+          </Alert>
+        )}
+        {instances.error && (
+          <Alert type="warning">
+            The instances could not be loaded, so some may still use this placement group.
+          </Alert>
+        )}
+      </SpaceBetween>
     </Modal>
   );
 }
@@ -84,7 +114,7 @@ export function PlacementGroupListPage() {
   const navigate = useNavigate();
   const groups = usePlacementGroups();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState<PlacementGroupSummary | null>(null);
   const collection = useEc2Collection(groups.data, {
     filteringProperties: [
       {
@@ -182,6 +212,11 @@ export function PlacementGroupListPage() {
             cell: (group) => formatValue(group.spreadLevel),
           },
           {
+            id: 'parentGroupId',
+            header: 'Parent group ID',
+            cell: (group) => formatValue(group.parentGroupId),
+          },
+          {
             id: 'state',
             header: 'State',
             cell: (group) =>
@@ -205,7 +240,7 @@ export function PlacementGroupListPage() {
                 />
                 <ButtonDropdown
                   items={[{ id: 'delete', text: 'Delete placement group', disabled: !selected }]}
-                  onItemClick={() => setIsDeleting(true)}
+                  onItemClick={() => setDeletingGroup(selected ?? null)}
                 >
                   Actions
                 </ButtonDropdown>
@@ -228,10 +263,10 @@ export function PlacementGroupListPage() {
           />
         }
       />
-      {isDeleting && selected && (
+      {deletingGroup && (
         <DeletePlacementGroupModal
-          group={selected}
-          onDismiss={() => setIsDeleting(false)}
+          group={deletingGroup}
+          onDismiss={() => setDeletingGroup(null)}
           onDeleted={() => collection.actions.setSelectedItems([])}
         />
       )}

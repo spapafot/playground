@@ -41,6 +41,7 @@ function mockOfferings(instanceTypes: string[]): void {
   ec2Mock
     .on(DescribeInstanceTypeOfferingsCommand, { LocationType: 'availability-zone' })
     .resolves({ InstanceTypeOfferings: instanceTypes.flatMap(zoneOfferings) });
+  ec2Mock.on(DescribeInstanceTypesCommand).resolves({ InstanceTypes: [] });
 }
 
 function mockEmulatorOnlyType(): void {
@@ -52,7 +53,12 @@ function mockEmulatorOnlyType(): void {
         FreeTierEligible: false,
         BareMetal: false,
         Hypervisor: 'nitro',
-        ProcessorInfo: { SupportedArchitectures: ['arm64'], SustainedClockSpeedInGhz: 2.6 },
+        ProcessorInfo: {
+          SupportedArchitectures: ['arm64'],
+          SustainedClockSpeedInGhz: 2.6,
+          SupportedFeatures: ['nested-virtualization'],
+        },
+        NitroEnclavesSupport: 'supported',
         VCpuInfo: {
           DefaultVCpus: 2,
           DefaultCores: 2,
@@ -67,6 +73,12 @@ function mockEmulatorOnlyType(): void {
           MaximumNetworkInterfaces: 3,
           EnaSupport: 'required',
           FlexibleEnaQueuesSupport: 'supported',
+          NetworkCards: [
+            { DefaultEnaQueueCountPerInterface: 8, MaximumEnaQueueCountPerInterface: 32 },
+          ],
+          EnaSrdSupported: true,
+          EfaSupported: true,
+          BandwidthWeightings: ['default', 'ebs-1', 'vpc-1'],
         },
         PlacementGroupInfo: { SupportedStrategies: ['cluster', 'partition', 'spread'] },
         SupportedRootDeviceTypes: ['ebs'],
@@ -83,6 +95,16 @@ describe('createInstanceTypesService', () => {
   it('should enrich an offered type from the catalog with prices and zones', async () => {
     // Arrange
     mockOfferings(['t3.micro']);
+    ec2Mock.on(DescribeInstanceTypesCommand).resolves({
+      InstanceTypes: [
+        {
+          InstanceType: 't3.micro',
+          VCpuInfo: { ValidCores: [1], ValidThreadsPerCore: [1, 2] },
+          NitroEnclavesSupport: 'unsupported',
+          ProcessorInfo: { SupportedFeatures: [] },
+        },
+      ],
+    });
     const service = createInstanceTypesService(() => createTestContext().ec2());
 
     // Act
@@ -112,8 +134,8 @@ describe('createInstanceTypesService', () => {
       },
       availabilityZones: ['us-east-1a', 'us-east-1b'],
       details: { cores: 1, validCores: '1', placementGroupStrategies: 'partition, spread' },
+      launchSupport: { validCores: [1], validThreadsPerCore: [1, 2], nitroEnclaves: false },
     });
-    expect(ec2Mock.commandCalls(DescribeInstanceTypesCommand)).toHaveLength(0);
   });
 
   it('should use the emulator values and no prices for a type the catalog lacks', async () => {
@@ -145,6 +167,17 @@ describe('createInstanceTypesService', () => {
         rootDeviceTypes: 'ebs',
         enaQueuesSupport: true,
         gpus: 0,
+      },
+      launchSupport: {
+        validCores: [1, 2],
+        validThreadsPerCore: [1],
+        nitroEnclaves: true,
+        nestedVirtualization: true,
+        amdSevSnp: false,
+        enaExpress: true,
+        enaQueues: { default: 8, maximum: 32 },
+        elasticFabricAdapter: true,
+        bandwidthWeightings: ['default', 'ebs-1', 'vpc-1'],
       },
     });
   });

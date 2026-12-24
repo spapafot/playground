@@ -152,6 +152,15 @@ export interface MetricAlarmSettings {
   insufficientDataActions: string[];
 }
 
+export interface MetricAlarmEdit {
+  settings: MetricAlarmSettings;
+  /**
+   * The settings that the form was filled from; undefined when it was filled from an alarm of
+   * another kind, which the save replaces as a whole.
+   */
+  loaded: MetricAlarmSettings | undefined;
+}
+
 export interface CreateAlarmInput extends MetricAlarmSettings {
   name: string;
   tags?: Record<string, string>;

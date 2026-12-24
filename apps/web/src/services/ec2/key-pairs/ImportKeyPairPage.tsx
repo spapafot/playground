@@ -12,8 +12,9 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { ec2Paths } from '../ec2-paths';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { KeyPairNameField, validateKeyPairName } from './CreateKeyPairFields';
 import { useImportKeyPair } from './key-pairs-queries';
 
@@ -37,7 +38,7 @@ export function ImportKeyPairPage() {
   const [publicKey, setPublicKey] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
   const publicKeyError = validatePublicKey(publicKey);
 
   async function chooseFile(chosen: File[]): Promise<void> {
@@ -102,14 +103,17 @@ export function ImportKeyPairPage() {
                 errorText={hasSubmitted ? publicKeyError : undefined}
               >
                 <SpaceBetween size="xs">
-                  <FileInput
-                    value={files}
-                    accept=".pub,.pem,.txt"
-                    ariaLabel="Choose a public key file"
-                    onChange={({ detail }) => void chooseFile(detail.value)}
-                  >
-                    Browse
-                  </FileInput>
+                  {/* Without a field of its own, the input would take the ID of the text area */}
+                  <FormField>
+                    <FileInput
+                      value={files}
+                      accept=".pub,.pem,.txt"
+                      ariaLabel="Choose a public key file"
+                      onChange={({ detail }) => void chooseFile(detail.value)}
+                    >
+                      Browse
+                    </FileInput>
+                  </FormField>
                   <Textarea
                     controlId="import-key-pair-public-key"
                     value={publicKey}

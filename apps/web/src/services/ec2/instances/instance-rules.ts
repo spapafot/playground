@@ -21,12 +21,30 @@ const STATE_RULES: Readonly<Record<InstanceStateAction, StateRule>> = {
   terminate: (instance) => instance.state !== 'shutting-down' && instance.state !== 'terminated',
 };
 
+const STATE_NEEDS: Readonly<Record<InstanceStateAction, string>> = {
+  stop: 'running',
+  start: 'stopped',
+  reboot: 'running',
+  hibernate: 'running and was launched with hibernation on',
+  terminate: 'not terminated',
+};
+
 /** Whether every selected instance allows the Instance state item. */
 export function canChangeState(
   action: InstanceStateAction,
   instances: readonly InstanceSummary[],
 ): boolean {
   return instances.length > 0 && instances.every(STATE_RULES[action]);
+}
+
+/** Why the Instance state item is off; undefined when it is on or nothing is selected. */
+export function stateChangeBlocker(
+  action: InstanceStateAction,
+  instances: readonly InstanceSummary[],
+): string | undefined {
+  if (instances.length === 0 || canChangeState(action, instances)) return undefined;
+  const subject = instances.length === 1 ? 'the instance' : 'every selected instance';
+  return `This action is available when ${subject} is ${STATE_NEEDS[action]}.`;
 }
 
 /** States and status checks that settle on their own, so the page keeps polling. */

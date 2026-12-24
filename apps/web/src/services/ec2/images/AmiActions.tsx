@@ -15,13 +15,24 @@ import { resourceTitle } from '../volumes/volume-format';
 import { isOwnImage } from './ami-rules';
 import { isImagePending, useDeregisterImage } from './images-queries';
 import type { DeletedSnapshotResult, ImageSummary } from './images-types';
+import { ManageDeprecationModal } from './ManageDeprecationModal';
 
 const NOT_OWNED_REASON = 'Only AMIs that you own can be changed.';
 const PENDING_REASON = 'This action is available when the AMI is available.';
 const SUCCESS_CODE = 'success';
+/** Why a snapshot stayed, by the return code of DeregisterImage. */
+const KEPT_SNAPSHOT_REASONS: Readonly<Record<string, string>> = {
+  skipped: 'another AMI uses it',
+  'missing-permissions': 'the permission to delete snapshots is missing',
+};
 
 function snapshotIdsOf(image: ImageSummary): string[] {
   return image.blockDevices.flatMap((device) => (device.snapshotId ? [device.snapshotId] : []));
+}
+
+function keptSnapshotMessage({ snapshotId, returnCode }: DeletedSnapshotResult): string {
+  const reason = KEPT_SNAPSHOT_REASONS[returnCode] ?? `the answer was ${returnCode}`;
+  return `Snapshot ${snapshotId} was not deleted because ${reason}.`;
 }
 
 function deregisteredMessage(imageId: string, results: readonly DeletedSnapshotResult[]): string {
@@ -53,10 +64,7 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
         onSuccess: (results) => {
           notify({ type: 'success', content: deregisteredMessage(image.imageId, results) });
           for (const result of results.filter((item) => item.returnCode !== SUCCESS_CODE)) {
-            notify({
-              type: 'warning',
-              content: `Snapshot ${result.snapshotId} was not deleted (${result.returnCode}).`,
-            });
+            notify({ type: 'warning', content: keptSnapshotMessage(result) });
           }
           onDismiss();
           onDeregistered?.();
@@ -99,7 +107,13 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
   );
 }
 
-type AmiModal = 'deregister' | 'manage-tags';
+type AmiModalId = 'deregister' | 'deprecation' | 'manage-tags';
+
+/** The dialog keeps its AMI, as the list drops a deregistered one before the dialog is done. */
+interface OpenAmiModal {
+  id: AmiModalId;
+  image: ImageSummary;
+}
 
 interface AmiActionsProps {
   /** The selected AMI, or undefined when nothing is selected. */
@@ -110,7 +124,7 @@ interface AmiActionsProps {
 /** The console's AMIs Actions menu, with the items the emulator supports. */
 export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
   const followLink = useFollowLink();
-  const [openModal, setOpenModal] = useState<AmiModal | null>(null);
+  const [openModal, setOpenModal] = useState<OpenAmiModal | null>(null);
   const isOwned = image !== undefined && isOwnImage(image);
   const isPending = image !== undefined && isImagePending(image);
   const ownedReason = image && !isOwned ? NOT_OWNED_REASON : undefined;
@@ -131,6 +145,12 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
       href: image && !isPending ? ec2Paths.copyAmi(image.imageId) : undefined,
     },
     {
+      id: 'deprecation',
+      text: 'Manage AMI deprecation',
+      disabled: !isOwned,
+      disabledReason: ownedReason,
+    },
+    {
       id: 'deregister',
       text: 'Deregister AMI',
       disabled: !isOwned,
@@ -149,23 +169,26 @@ export function AmiActions({ image, onDeregistered }: AmiActionsProps) {
       <ButtonDropdown
         items={items}
         onItemClick={({ detail }) => {
-          if (!detail.href) setOpenModal(detail.id as AmiModal);
+          if (!detail.href && image) setOpenModal({ id: detail.id as AmiModalId, image });
         }}
         onItemFollow={followLink}
       >
         Actions
       </ButtonDropdown>
-      {openModal === 'deregister' && image && (
+      {openModal?.id === 'deregister' && (
         <DeregisterAmiModal
-          image={image}
+          image={openModal.image}
           onDeregistered={onDeregistered}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'manage-tags' && image && (
+      {openModal?.id === 'deprecation' && (
+        <ManageDeprecationModal image={openModal.image} onDismiss={() => setOpenModal(null)} />
+      )}
+      {openModal?.id === 'manage-tags' && (
         <ManageTagsModal
-          resourceId={image.imageId}
-          tags={image.tags}
+          resourceId={openModal.image.imageId}
+          tags={openModal.image.tags}
           invalidates={['images']}
           onDismiss={() => setOpenModal(null)}
         />

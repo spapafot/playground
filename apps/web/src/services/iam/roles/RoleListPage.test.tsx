@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
-import { createRoleSummary, iamApiUrls } from '../iam-test-data';
+import { createInstanceSummary } from '../../ec2/instances/instances-test-data';
+import { createRoleDetail, createRoleSummary, iamApiUrls } from '../iam-test-data';
 
 const ROLES_PATH = '/iam/roles';
 
@@ -85,6 +86,70 @@ describe('RoleListPage', () => {
         ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
       );
       expect(deleteCalls.map(([input]) => String(input))).toEqual([iamApiUrls.role('lambda-role')]);
+    });
+
+    it('should name the instance profile that goes with the role and the instances that use it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const profileArn = `arn:aws:iam::000000000000:instance-profile/app/${lambdaRole.roleName}`;
+      const roleDetail = createRoleDetail('lambda-role', { instanceProfileArns: [profileArn] });
+      mockApi({
+        [iamApiUrls.roles]: { body: { roles: [lambdaRole] } },
+        [iamApiUrls.role('lambda-role')]: { body: { role: roleDetail } },
+        '/api/ec2/instances': {
+          body: {
+            instances: [
+              createInstanceSummary({
+                instanceId: 'i-0a',
+                name: 'web',
+                iamInstanceProfileArn: profileArn,
+              }),
+              createInstanceSummary({ instanceId: 'i-0b', name: 'other' }),
+            ],
+          },
+        },
+      });
+      renderApp(ROLES_PATH);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select lambda-role' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(
+        await dialog.findByText(/inline policies and the instance profile lambda-role\.$/),
+      ).toBeInTheDocument();
+      expect(
+        await dialog.findByText(/^Instances use the instance profile lambda-role: i-0a \(web\)\./),
+      ).toBeInTheDocument();
+    });
+
+    it('should say when an instance profile with another name blocks the delete', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const instanceProfileArns = ['lambda-role', 'shared'].map(
+        (name) => `arn:aws:iam::000000000000:instance-profile/${name}`,
+      );
+      mockApi({
+        [iamApiUrls.roles]: { body: { roles: [lambdaRole] } },
+        [iamApiUrls.role('lambda-role')]: {
+          body: { role: createRoleDetail('lambda-role', { instanceProfileArns }) },
+        },
+        '/api/ec2/instances': { body: { instances: [] } },
+      });
+      renderApp(ROLES_PATH);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select lambda-role' }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(
+        await dialog.findByText(/cannot be deleted, because it is in an instance profile with/),
+      ).toHaveTextContent('another name: shared.');
+      expect(dialog.queryByText(/and the instance profile/)).not.toBeInTheDocument();
     });
 
     it('should confirm several roles with "delete" and report the ones that failed', async () => {

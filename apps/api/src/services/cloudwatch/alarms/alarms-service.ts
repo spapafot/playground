@@ -21,9 +21,15 @@ import {
   paginateDescribeAlarms,
 } from '@aws-sdk/client-cloudwatch';
 import { diffTags } from '../../shared/tags.js';
-import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
+import {
+  CloudwatchRequestError,
+  alreadyExistsError,
+  changedSinceOpenedError,
+  notFoundError,
+} from '../cloudwatch-errors.js';
 import { isPercentile } from '../metrics/metric-statistics.js';
 import { type MetricDimension, toSdkDimensions } from '../metrics/metrics-service.js';
+import { mergeAlarmEdit } from './alarm-edit.js';
 import { type AlarmActionAccess, NO_ACTION_ACCESS, type Undo } from './alarm-action-access.js';
 import {
   EXISTING_LOG_ALARM_ROLES_ONLY,
@@ -378,6 +384,17 @@ function evaluatedAlarmFields(
   };
 }
 
+/** False when a change was merged into an alarm whose condition or periods it does not fit. */
+function fitsTogether(settings: MetricAlarmSettings): boolean {
+  const takesBand = isAnomalyOperator(settings.comparisonOperator);
+  return (
+    takesBand === (settings.anomalyBandWidth !== undefined) &&
+    takesBand === (settings.threshold === undefined) &&
+    !(takesBand && settings.math) &&
+    settings.datapointsToAlarm <= settings.evaluationPeriods
+  );
+}
+
 function metricAlarmCommand(
   name: string,
   settings: MetricAlarmSettings,
@@ -565,11 +582,21 @@ export function createAlarmsService(
   }
 
   /**
-   * An edit is a new PutMetricAlarm with every setting; the unit, which Playground does not
-   * edit, is kept, and tags stay as they are (PutMetricAlarm only tags new alarms).
+   * An edit is a new PutMetricAlarm with every setting. With `loaded`, the settings that the page
+   * was filled from, only what differs from them changes. The unit, which Playground does not
+   * edit, is kept for the same metric, and tags stay as they are (PutMetricAlarm only tags new
+   * alarms).
    */
-  async function updateAlarm(name: string, settings: MetricAlarmSettings): Promise<AlarmSummary> {
+  async function updateAlarm(
+    name: string,
+    edited: MetricAlarmSettings,
+    loaded?: MetricAlarmSettings,
+  ): Promise<AlarmSummary> {
     const current = await getAlarmOfType(name, 'MetricAlarm');
+    const settings = loaded ? mergeAlarmEdit(current, loaded, edited) : edited;
+    if (!settings || !fitsTogether(settings)) throw changedSinceOpenedError(`The alarm ${name}`);
+    const watchesSameMetric =
+      settings.namespace === current.namespace && settings.metricName === current.metricName;
     await putWithAccess(
       name,
       settings,
@@ -578,7 +605,7 @@ export function createAlarmsService(
           metricAlarmCommand(
             name,
             { ...settings, actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled },
-            { unit: current.unit ?? undefined },
+            { unit: (watchesSameMetric && current.unit) || undefined },
           ),
         ),
       current,

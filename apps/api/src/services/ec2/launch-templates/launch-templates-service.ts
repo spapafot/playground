@@ -16,7 +16,7 @@ import { type Ec2Tag, toIsoTime, toTags } from '../ec2-mappers.js';
 import {
   authorizeWizardRules,
   createWizardSecurityGroup,
-  rollBackSecurityGroup,
+  withNewSecurityGroup,
   type WizardSecurityGroupInput,
 } from '../launch/launch-security-group.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
@@ -24,8 +24,8 @@ import {
   type LaunchSettingsInput,
   type LaunchTemplateData,
   toLaunchTemplateData,
-  toRequestLaunchTemplateData,
 } from './launch-settings.js';
+import { type SettingsSource, toTemplateDataFrom } from './settings-source.js';
 
 const HTTP_BAD_REQUEST = 400;
 const EMPTY_DATA_MESSAGE = 'Include at least one setting in the launch template.';
@@ -60,6 +60,8 @@ export interface LaunchTemplateDetail extends LaunchTemplateSummary {
 export interface CreateLaunchTemplateInput {
   launchTemplateName: string;
   versionDescription?: string;
+  /** What the form started from: a version of a template, or an instance. */
+  source?: SettingsSource;
   data: LaunchSettingsInput;
   tags: Ec2Tag[];
   createSecurityGroup?: WizardSecurityGroupInput;
@@ -67,8 +69,7 @@ export interface CreateLaunchTemplateInput {
 
 export interface CreateLaunchTemplateVersionInput {
   versionDescription?: string;
-  /** The version whose settings the new one starts from; the given data overrides them. */
-  sourceVersion?: string;
+  source?: SettingsSource;
   data: LaunchSettingsInput;
   createSecurityGroup?: WizardSecurityGroupInput;
 }
@@ -125,13 +126,19 @@ export function createLaunchTemplatesService(getClient: () => EC2Client) {
     if (!request) return create(null);
     const client = getClient();
     const groupId = await createWizardSecurityGroup(client, request);
-    try {
+    return withNewSecurityGroup(client, groupId, async () => {
       await authorizeWizardRules(client, request, groupId);
-      return await create(groupId);
-    } catch (error) {
-      await rollBackSecurityGroup(client, groupId);
-      throw error;
-    }
+      return create(groupId);
+    });
+  }
+
+  async function dataOf(
+    input: Pick<CreateLaunchTemplateVersionInput, 'source' | 'data'>,
+    groupId: string | null,
+  ): Promise<RequestLaunchTemplateData> {
+    return requireSettings(
+      await toTemplateDataFrom(getClient(), input.source, withGroup(input.data, groupId)),
+    );
   }
 
   async function findLaunchTemplate(launchTemplateId: string): Promise<LaunchTemplate> {
@@ -188,9 +195,7 @@ export function createLaunchTemplatesService(getClient: () => EC2Client) {
           new CreateLaunchTemplateCommand({
             LaunchTemplateName: input.launchTemplateName,
             VersionDescription: input.versionDescription || undefined,
-            LaunchTemplateData: requireSettings(
-              toRequestLaunchTemplateData(withGroup(input.data, groupId)),
-            ),
+            LaunchTemplateData: await dataOf(input, groupId),
             TagSpecifications: toTagSpecifications('launch-template', input.tags),
           }),
         );
@@ -207,10 +212,8 @@ export function createLaunchTemplatesService(getClient: () => EC2Client) {
           new CreateLaunchTemplateVersionCommand({
             LaunchTemplateId: launchTemplateId,
             VersionDescription: input.versionDescription || undefined,
-            SourceVersion: input.sourceVersion,
-            LaunchTemplateData: requireSettings(
-              toRequestLaunchTemplateData(withGroup(input.data, groupId)),
-            ),
+            // No SourceVersion: EC2 would take back what the user left out, and the data has it all
+            LaunchTemplateData: await dataOf(input, groupId),
           }),
         );
         return toLaunchTemplateVersionSummary(response.LaunchTemplateVersion ?? {});

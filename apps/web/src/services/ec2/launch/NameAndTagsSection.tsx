@@ -6,13 +6,15 @@ import Link from '@cloudscape-design/components/link';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
-import { nameOf, withName } from './launch-draft';
+import { hasOnlyName, nameOf, withName } from './launch-draft';
 import type { LaunchSectionProps } from './launch-fields';
 import { LaunchTagsEditor } from './LaunchTagsEditor';
 
 /** "Name and tags" of the launch form; "Add additional tags" opens the tag rows. */
 export function NameAndTagsSection({ draft, onChange, errors }: LaunchSectionProps) {
-  const [showTags, setShowTags] = useState(() => draft.tags.length > 1);
+  const [showTags, setShowTags] = useState(false);
+  // Also when a template loads later; the rows then stay open while tags are removed
+  if (!showTags && !hasOnlyName(draft.tags)) setShowTags(true);
 
   return (
     <Container

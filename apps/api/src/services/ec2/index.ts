@@ -4,9 +4,11 @@ import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { ECSClient } from '@aws-sdk/client-ecs';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { RbinClient } from '@aws-sdk/client-rbin';
+import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { WAFV2Client } from '@aws-sdk/client-wafv2';
@@ -39,9 +41,11 @@ export const ec2Module: ServiceModule = {
         'ec2-cloudwatch',
         (baseConfig) => new CloudWatchClient(baseConfig),
       ),
+      rds: clients.provider('ec2-rds', (baseConfig) => new RDSClient(baseConfig)),
+      lambda: clients.provider('ec2-lambda', (baseConfig) => new LambdaClient(baseConfig)),
+      ecs: clients.provider('ec2-ecs', (baseConfig) => new ECSClient(baseConfig)),
       acm: clients.provider('ec2-acm', (baseConfig) => new ACMClient(baseConfig)),
       sns: clients.provider('ec2-sns', (baseConfig) => new SNSClient(baseConfig)),
-      lambda: clients.provider('ec2-lambda', (baseConfig) => new LambdaClient(baseConfig)),
       wafv2: clients.provider('ec2-wafv2', (baseConfig) => new WAFV2Client(baseConfig)),
       s3: clients.provider(
         'ec2-s3',

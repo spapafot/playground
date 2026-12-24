@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
@@ -15,6 +15,12 @@ function rowOf(instanceType: string): HTMLElement {
   if (!row) throw new Error(`No row for ${instanceType}`);
   return row;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(URL, 'createObjectURL');
+  Reflect.deleteProperty(URL, 'revokeObjectURL');
+});
 
 describe('InstanceTypeListPage', () => {
   it('should list the types with the captured columns and "-" for no storage', async () => {
@@ -85,5 +91,65 @@ describe('InstanceTypeListPage', () => {
     expect(await screen.findByText('Compute')).toBeInTheDocument();
     expect(screen.getByText('Pricing')).toBeInTheDocument();
     expect(screen.getByText('us-east-1a, us-east-1b')).toBeInTheDocument();
+  });
+
+  it('should download the types that match the filter as CSV', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const createObjectUrl = vi.fn<(blob: Blob) => string>(() => 'blob:types');
+    URL.createObjectURL = createObjectUrl as typeof URL.createObjectURL;
+    URL.revokeObjectURL = () => undefined;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    mockApi({
+      [instancesApiUrls.instanceTypes]: {
+        body: instanceTypesBody([
+          createInstanceType('t3.micro', { vcpus: 2 }),
+          createInstanceType('c5a.xlarge', { vcpus: 4 }),
+        ]),
+      },
+    });
+    renderApp(ec2Paths.instanceTypes);
+    await screen.findByRole('button', { name: 't3.micro' });
+
+    // Act
+    await user.type(
+      screen.getByRole('combobox', { name: 'Filter instance types by attribute' }),
+      'c5a.x',
+    );
+    await user.click(await screen.findByRole('option', { name: /c5a\.xlarge/ }));
+    expect((await screen.findAllByText(/^1 match/)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Download list CSV' }));
+
+    // Assert
+    expect(click).toHaveBeenCalledTimes(1);
+    const text = await createObjectUrl.mock.calls[0]?.[0].text();
+    const lines = text?.split('\r\n') ?? [];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^Instance type,Free tier eligible,vCPUs,/);
+    expect(lines[1]).toMatch(/^c5a\.xlarge,false,4,/);
+    // A list inside one cell is quoted
+    expect(lines[1]).toContain('"us-east-1a, us-east-1b"');
+  });
+
+  it('should open the launch page with the one selected type', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [instancesApiUrls.instanceTypes]: {
+        body: instanceTypesBody([createInstanceType('t3.micro'), createInstanceType('t3.small')]),
+      },
+    });
+    renderApp(ec2Paths.instanceTypes);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select t3.small' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Assert
+    expect(await screen.findByRole('menuitem', { name: 'Launch instance' })).toHaveAttribute(
+      'href',
+      ec2Paths.launchInstance({ instanceType: 't3.small' }),
+    );
   });
 });

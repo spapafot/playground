@@ -29,6 +29,10 @@ export interface LaunchInstanceOptions {
   version?: string;
   /** "Launch more like this" copies the settings of this instance. */
   fromInstanceId?: string;
+  /** "Launch instance(s) onto host" preselects this Dedicated Host. */
+  hostId?: string;
+  /** "Launch instance" of the Instance types list preselects this type. */
+  instanceType?: string;
 }
 
 export const LAUNCH_INSTANCE_SEARCH_PARAMS = {
@@ -36,14 +40,22 @@ export const LAUNCH_INSTANCE_SEARCH_PARAMS = {
   launchTemplateId: 'launchTemplateId',
   version: 'version',
   fromInstanceId: 'fromInstanceId',
+  hostId: 'hostId',
+  instanceType: 'instanceType',
 } as const satisfies Record<keyof LaunchInstanceOptions, string>;
+
+export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = {
+  imageId: 'imageId',
+  fromInstanceId: 'fromInstanceId',
+} as const;
+
+/** "Manage CloudWatch alarms": the metric of a new alarm, or the alarm to edit. */
+export const MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS = { metric: 'metric', alarm: 'alarm' } as const;
 
 /** The tab of the Recycle Bin, and the resource type of its Resources tab. */
 export const RECYCLE_BIN_SEARCH_PARAMS = { tab: 'tab', type: 'type' } as const;
 export const RETENTION_RULES_TAB = 'rules';
 export type RecycleBinResourceType = 'EBS_SNAPSHOT' | 'EC2_IMAGE' | 'EBS_VOLUME';
-
-export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = { imageId: 'imageId' } as const;
 
 function withQuery(path: string, query: Record<string, string | undefined>): string {
   const search = new URLSearchParams();
@@ -72,9 +84,17 @@ export const ec2Paths = {
       [LAUNCH_INSTANCE_SEARCH_PARAMS.launchTemplateId]: options.launchTemplateId,
       [LAUNCH_INSTANCE_SEARCH_PARAMS.version]: options.version,
       [LAUNCH_INSTANCE_SEARCH_PARAMS.fromInstanceId]: options.fromInstanceId,
+      [LAUNCH_INSTANCE_SEARCH_PARAMS.hostId]: options.hostId,
+      [LAUNCH_INSTANCE_SEARCH_PARAMS.instanceType]: options.instanceType,
     }),
   instancePattern: `${INSTANCES_PATH}/:instanceId`,
   instance: (instanceId: string) => child(INSTANCES_PATH, instanceId),
+  manageInstanceAlarmsPattern: `${INSTANCES_PATH}/:instanceId/alarms`,
+  manageInstanceAlarms: (instanceId: string, options: { metric?: string; alarm?: string } = {}) =>
+    withQuery(`${child(INSTANCES_PATH, instanceId)}/alarms`, {
+      [MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS.metric]: options.metric,
+      [MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS.alarm]: options.alarm,
+    }),
   createImagePattern: `${INSTANCES_PATH}/:instanceId/create-image`,
   createImage: (instanceId: string) => `${child(INSTANCES_PATH, instanceId)}/create-image`,
 
@@ -82,9 +102,10 @@ export const ec2Paths = {
 
   launchTemplates: LAUNCH_TEMPLATES_PATH,
   createLaunchTemplatePattern: `${LAUNCH_TEMPLATES_PATH}/create`,
-  createLaunchTemplate: (options: { imageId?: string } = {}) =>
+  createLaunchTemplate: (options: { imageId?: string; fromInstanceId?: string } = {}) =>
     withQuery(`${LAUNCH_TEMPLATES_PATH}/create`, {
       [CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.imageId]: options.imageId,
+      [CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.fromInstanceId]: options.fromInstanceId,
     }),
   launchTemplatePattern: `${LAUNCH_TEMPLATES_PATH}/:launchTemplateId`,
   launchTemplate: (launchTemplateId: string) => child(LAUNCH_TEMPLATES_PATH, launchTemplateId),

@@ -5,22 +5,37 @@ import Tabs from '@cloudscape-design/components/tabs';
 
 import { RouterLink } from '../../../components/RouterLink';
 import { SubnetLink } from '../../vpc/components/network-links';
+import { CapacityReservationLink } from '../capacity-reservations/CapacityReservationLink';
+import { preferenceLabel } from '../capacity-reservations/capacity-reservation-rules';
+import { DedicatedHostLink } from '../dedicated-hosts/DedicatedHostLink';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
-import { decodeBase64 } from '../launch/launch-draft';
+import { settingName } from '../launch/source-settings';
+import { decodeBase64 } from '../launch/user-data';
 import {
   enabledLabel,
+  formatAutoRecovery,
+  formatBandwidth,
+  formatCpuCounts,
   formatCreditSpecification,
   formatEnabledState,
+  formatHostnameType,
   formatList,
   formatMarketType,
   formatMetadataVersion,
   formatShutdownBehavior,
+  formatSpotOptions,
   formatTenancy,
 } from './launch-template-format';
 import type { LaunchTemplateData } from './launch-templates-types';
 
 const DETAIL_COLUMNS = 3;
+/** Settings without a field in the launch forms that this page shows under their own labels. */
+const SHOWN_SETTINGS: readonly string[] = [
+  'SecurityGroups',
+  'IamInstanceProfile.Name',
+  'CapacityReservationSpecification.CapacityReservationPreference',
+];
 
 interface ResourceTagRow {
   key: string;
@@ -72,6 +87,7 @@ function InstanceDetails({ data }: { data: LaunchTemplateData }) {
         { label: 'Auto-assign public IP', value: enabledLabel(data.associatePublicIpAddress) },
         { label: 'Placement group', value: formatValue(data.placementGroupName) },
         { label: 'Tenancy', value: formatTenancy(data.tenancy) },
+        { label: 'Tenancy host ID', value: <DedicatedHostLink id={data.hostId} /> },
       ]}
     />
   );
@@ -104,6 +120,7 @@ function Storage({ data }: { data: LaunchTemplateData }) {
           cell: (device) => formatValue(device.throughput),
         },
         { id: 'encrypted', header: 'Encrypted', cell: (device) => enabledLabel(device.encrypted) },
+        { id: 'kmsKey', header: 'KMS key', cell: (device) => formatValue(device.kmsKeyId) },
         {
           id: 'deleteOnTermination',
           header: 'Delete on termination',
@@ -172,6 +189,31 @@ function NetworkInterfaces({ data }: { data: LaunchTemplateData }) {
           cell: (networkInterface) => enabledLabel(networkInterface.associatePublicIpAddress),
         },
         {
+          id: 'privateIp',
+          header: 'Primary IP',
+          cell: (networkInterface) => formatValue(networkInterface.privateIpAddress),
+        },
+        {
+          id: 'secondaryIps',
+          header: 'Secondary IPs',
+          cell: (networkInterface) => formatValue(networkInterface.secondaryPrivateIpAddressCount),
+        },
+        {
+          id: 'interfaceType',
+          header: 'Interface type',
+          cell: (networkInterface) => formatValue(networkInterface.interfaceType),
+        },
+        {
+          id: 'enaExpress',
+          header: 'ENA Express',
+          cell: (networkInterface) => enabledLabel(networkInterface.enaExpress),
+        },
+        {
+          id: 'enaQueues',
+          header: 'ENA queues',
+          cell: (networkInterface) => formatValue(networkInterface.enaQueueCount),
+        },
+        {
           id: 'deleteOnTermination',
           header: 'Delete on termination',
           cell: (networkInterface) => enabledLabel(networkInterface.deleteOnTermination),
@@ -187,6 +229,34 @@ function UserData({ userData }: { userData: string | null }) {
   return <Box variant="pre">{decodeBase64(userData) ?? userData}</Box>;
 }
 
+/** The stored settings that have no place of their own on this page. */
+function OtherSettings({ data }: { data: LaunchTemplateData }) {
+  const texts = [
+    ...data.otherSettings
+      .filter(({ name }) => !SHOWN_SETTINGS.includes(name))
+      .map((setting) => `${settingName(setting)}: ${setting.value}`),
+    ...data.networkInterfaces.flatMap((item) => {
+      const of = `device index ${item.deviceIndex ?? 0}`;
+      return [
+        ...item.otherSettings.map(
+          (setting) => `${settingName({ ...setting, of })}: ${setting.value}`,
+        ),
+        ...(item.listedAddresses.length > 0
+          ? [`Addresses of ${of}: ${item.listedAddresses.join(', ')}`]
+          : []),
+      ];
+    }),
+  ];
+  if (texts.length === 0) return <>{MISSING_VALUE}</>;
+  return (
+    <>
+      {texts.map((text) => (
+        <div key={text}>{text}</div>
+      ))}
+    </>
+  );
+}
+
 function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
   const metadata = data.metadataOptions;
   return (
@@ -197,17 +267,50 @@ function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
           label: 'IAM instance profile',
           value: formatValue(data.iamInstanceProfileName ?? data.iamInstanceProfileArn),
         },
+        {
+          label: 'Hostname type',
+          value: formatHostnameType(data.hostnameOptions?.hostnameType ?? null),
+        },
+        {
+          label: 'Resource-based IPv4 (A record) DNS requests',
+          value: enabledLabel(data.hostnameOptions?.resourceNameDnsARecord ?? null),
+        },
+        {
+          label: 'Resource-based IPv6 (AAAA record) DNS requests',
+          value: enabledLabel(data.hostnameOptions?.resourceNameDnsAaaaRecord ?? null),
+        },
+        { label: 'Instance auto-recovery', value: formatAutoRecovery(data.autoRecovery) },
         { label: 'Shutdown behavior', value: formatShutdownBehavior(data.shutdownBehavior) },
         { label: 'Stop - Hibernate behavior', value: enabledLabel(data.hibernation) },
         { label: 'Termination protection', value: enabledLabel(data.terminationProtection) },
         { label: 'Stop protection', value: enabledLabel(data.stopProtection) },
         { label: 'Detailed CloudWatch monitoring', value: enabledLabel(data.monitoring) },
-        { label: 'EBS-optimized instance', value: enabledLabel(data.ebsOptimized) },
         {
           label: 'Credit specification',
           value: formatCreditSpecification(data.creditSpecification),
         },
+        { label: 'EBS-optimized instance', value: enabledLabel(data.ebsOptimized) },
+        {
+          label: 'Instance bandwidth configuration',
+          value: formatBandwidth(data.bandwidthWeighting),
+        },
         { label: 'Purchasing option', value: formatMarketType(data.instanceMarketType) },
+        { label: 'Spot Instance options', value: formatSpotOptions(data.spotOptions) },
+        {
+          label: 'Capacity reservation',
+          value: data.capacityReservationId ? (
+            <CapacityReservationLink id={data.capacityReservationId} />
+          ) : (
+            preferenceLabel(data.capacityReservationPreference)
+          ),
+        },
+        { label: 'Nitro Enclave', value: enabledLabel(data.nitroEnclave) },
+        { label: 'CPU options', value: formatCpuCounts(data.cpuOptions) },
+        {
+          label: 'Nested virtualization',
+          value: formatEnabledState(data.cpuOptions?.nestedVirtualization ?? null),
+        },
+        { label: 'AMD SEV-SNP', value: formatEnabledState(data.cpuOptions?.amdSevSnp ?? null) },
         {
           label: 'Metadata accessible',
           value: formatEnabledState(metadata?.httpEndpoint ?? null),
@@ -229,6 +332,7 @@ function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
           value: formatEnabledState(metadata?.httpProtocolIpv6 ?? null),
         },
         { label: 'User data', value: <UserData userData={data.userData} /> },
+        { label: 'Other settings', value: <OtherSettings data={data} /> },
       ]}
     />
   );

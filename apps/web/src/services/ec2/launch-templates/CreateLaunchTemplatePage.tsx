@@ -1,7 +1,7 @@
+import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
@@ -11,19 +11,37 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
+import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
-import { createLaunchDraft, draftFromTemplateData, hasDraftErrors } from '../launch/launch-draft';
+import type { ImageSummary } from '../images/images-types';
+import {
+  createLaunchDraft,
+  draftFromTemplateData,
+  hasDraftErrors,
+  toLaunchSettings,
+} from '../launch/launch-draft';
+import { ErrorOpenedSection } from '../launch/ErrorOpenedSection';
+import { FormErrorAlert } from '../launch/FormErrorAlert';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
+import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
+import { missingImageText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
-import { useCreateLaunchTemplate } from './launch-templates-queries';
-import type { LaunchTemplateVersionSummary } from './launch-templates-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
+import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
+import type {
+  LaunchSettingsInput,
+  LaunchTemplateData,
+  LaunchTemplateVersionSummary,
+  SettingsSource,
+} from './launch-templates-types';
 import {
   templateRequestOf,
   validateTemplateName,
@@ -38,6 +56,8 @@ export function CreateLaunchTemplatePage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const imageIdParam = searchParams.get(CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.imageId);
+  const fromInstanceId =
+    searchParams.get(CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.fromInstanceId) ?? '';
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createTemplate = useCreateLaunchTemplate();
@@ -45,56 +65,97 @@ export function CreateLaunchTemplatePage() {
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
   const [templateTags, setTemplateTags] = useState<TagDraft[]>([]);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [submitCount, setSubmitCount] = useState(0);
+  const errorAlert = useAlertFocus(submitCount);
+  const hasSubmitted = submitCount > 0;
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
   });
-  const { images, setDraft, selectImage } = form;
+  const { setDraft, selectImage } = form;
+  const linkedImage = useLaunchImage(imageIdParam);
   const appliedImageParam = useRef(false);
+  const instanceData = useInstanceTemplateData(fromInstanceId);
+  const [isInstanceApplied, setIsInstanceApplied] = useState(false);
+  const [loadedSource, setLoadedSource] = useState<SettingsSource>();
 
-  // ?imageId= ("Create Template with AMI") once the AMIs are known
+  // ?imageId= ("Create Template with AMI") once the AMI is known
   useEffect(() => {
-    if (appliedImageParam.current || !imageIdParam || !images.data) return;
+    if (appliedImageParam.current || !linkedImage.image) return;
     appliedImageParam.current = true;
-    const image = images.data.find((item) => item.imageId === imageIdParam);
-    if (image) selectImage(image);
-  }, [imageIdParam, images.data, selectImage]);
+    selectImage(linkedImage.image);
+  }, [linkedImage.image, selectImage]);
 
-  const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) => {
-      const image = images.data?.find((item) => item.imageId === version.data.imageId);
-      setDraft(draftFromTemplateData(version.data, 'template', image));
+  const applyData = useCallback(
+    (data: LaunchTemplateData, image: ImageSummary | undefined): LaunchSettingsInput => {
+      const base = draftFromTemplateData(data, 'template', image);
+      setDraft(base);
+      return toLaunchSettings(base);
     },
-    [images.data, setDraft],
+    [setDraft],
   );
-  const { source, setSource } = useSourceTemplate(
+  const applyVersion = useCallback(
+    (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) =>
+      setLoadedSource({
+        launchTemplateId: version.launchTemplateId,
+        version: String(version.versionNumber),
+        settings: applyData(version.data, image),
+      }),
+    [applyData],
+  );
+
+  // "Create template from instance" waits for the AMI, which tells the root volume from the others
+  const { image: copiedImage, isReady: isCopiedImageReady } = useLaunchImage(
+    instanceData.data?.imageId,
+  );
+  useEffect(() => {
+    if (isInstanceApplied || !instanceData.data || !isCopiedImageReady) return;
+    setLoadedSource({
+      instanceId: fromInstanceId,
+      settings: applyData(instanceData.data, copiedImage),
+      loaded: instanceData.data,
+    });
+    setIsInstanceApplied(true);
+  }, [
+    isInstanceApplied,
+    instanceData.data,
+    copiedImage,
+    isCopiedImageReady,
+    applyData,
+    fromInstanceId,
+  ]);
+
+  const { source, setSource, problem } = useSourceTemplate(
     { launchTemplateId: null, version: null },
     applyVersion,
-    images.data !== undefined,
   );
 
   const request = templateRequestOf(form, new Date());
   const nameError = validateTemplateName(templateName);
   const descriptionError = validateVersionDescription(versionDescription);
-  const tagErrors = validateTags(templateTags);
-  const errors = hasSubmitted ? { ...form.errors, settings: request.emptyError } : {};
+  const tagErrors = validateEc2Tags(templateTags);
+  const errors = hasSubmitted ? form.errors : {};
 
-  function submit(event: FormEvent): void {
+  const hasSourceProblem = Boolean(problem.template ?? problem.version);
+
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    setHasSubmitted(true);
+    setSubmitCount((current) => current + 1);
     if (
       nameError ||
       descriptionError ||
       tagErrors.some(Boolean) ||
-      hasDraftErrors(form.errors) ||
-      request.emptyError
+      hasSourceProblem ||
+      hasDraftErrors(form.errors)
     ) {
+      focusInvalidField(event.currentTarget);
       return;
     }
+    if (request.emptyError) return;
     createTemplate.mutate(
       {
         launchTemplateName: templateName,
         versionDescription: versionDescription || undefined,
+        source: loadedSource,
         data: request.data,
         tags: templateTags.map((tag) => ({ key: tag.key.trim(), value: tag.value })),
         createSecurityGroup: request.createSecurityGroup,
@@ -112,6 +173,9 @@ export function CreateLaunchTemplatePage() {
     );
   }
 
+  const isWaitingForInstance = fromInstanceId !== '' && !isInstanceApplied && !instanceData.error;
+  if (isWaitingForInstance) return <LoadingState text="Loading the settings of the instance" />;
+
   return (
     <form onSubmit={submit}>
       <Form
@@ -125,11 +189,28 @@ export function CreateLaunchTemplatePage() {
         }
       >
         <SpaceBetween size="l">
+          {hasSubmitted && request.emptyError && (
+            <FormErrorAlert ref={errorAlert} message={request.emptyError} />
+          )}
+          {instanceData.error && (
+            <Alert type="warning">
+              The settings of {fromInstanceId} could not be copied: {instanceData.error.message}
+            </Alert>
+          )}
+          {isInstanceApplied && (
+            <Alert type="info">
+              The settings are those of {fromInstanceId}. Its private IP addresses, its IPv6
+              addresses and its prefixes are not copied, because they belong to the one instance.
+            </Alert>
+          )}
           <Container
             header={<Header variant="h2">Launch template name and description</Header>}
             footer={
               <SpaceBetween size="s">
-                <ExpandableSection headerText="Template tags">
+                <ErrorOpenedSection
+                  headerText="Template tags"
+                  hasErrors={hasSubmitted && tagErrors.some(Boolean)}
+                >
                   <TagsEditor
                     tags={templateTags}
                     keyErrors={hasSubmitted ? tagErrors : {}}
@@ -137,8 +218,8 @@ export function CreateLaunchTemplatePage() {
                     additionalInfo={(remaining) => `You can add up to ${remaining} more tags.`}
                     onChange={setTemplateTags}
                   />
-                </ExpandableSection>
-                <ExpandableSection headerText="Source template">
+                </ErrorOpenedSection>
+                <ErrorOpenedSection headerText="Source template" hasErrors={hasSourceProblem}>
                   <SpaceBetween size="l">
                     <Box>
                       You can optionally specify a source template if you would like to create a
@@ -147,10 +228,12 @@ export function CreateLaunchTemplatePage() {
                     <SourceTemplateFields
                       templateLabel="Launch template name"
                       value={source}
+                      templateError={problem.template}
+                      versionError={problem.version}
                       onChange={setSource}
                     />
                   </SpaceBetween>
-                </ExpandableSection>
+                </ErrorOpenedSection>
               </SpaceBetween>
             }
           >
@@ -205,6 +288,11 @@ export function CreateLaunchTemplatePage() {
               form={form}
               errors={errors}
               autoScalingGuidance={autoScalingGuidance}
+              imageProblem={
+                form.draft.imageId === null
+                  ? missingImageText(imageIdParam, linkedImage.error)
+                  : null
+              }
             />
             <div className="lc-ec2-launch-summary">
               <SummaryPanel

@@ -21,6 +21,20 @@ export interface DataProtectionSettings {
   instanceMetadataDefaults: InstanceMetadataDefaults;
 }
 
+export type AllowedImagesState = 'disabled' | 'audit-mode' | 'enabled';
+export type ResourceVisibility = 'hidden' | 'visible';
+
+export interface AllowedImagesSettings {
+  state: AllowedImagesState;
+  /** The API's own JSON, for example { "ImageProviders": ["amazon"] }. */
+  imageCriteria: Record<string, unknown>[];
+}
+
+/** The new settings and the ones the dialog opened with; the API refuses the save if they changed. */
+export interface AllowedImagesEdit extends AllowedImagesSettings {
+  loaded: AllowedImagesSettings;
+}
+
 export interface ZoneSummary {
   zoneName: string;
   zoneId: string | null;

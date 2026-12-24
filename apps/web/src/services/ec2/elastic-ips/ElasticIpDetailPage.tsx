@@ -18,8 +18,18 @@ import { elasticIpPaths } from './elastic-ip-paths';
 import { useElasticIp } from './elastic-ips-queries';
 import { DisassociateElasticIpModal, ReleaseElasticIpsModal } from './ElasticIpModals';
 import { ElasticIpSummaryContainer } from './ElasticIpSummaryContainer';
+import { dnsAndTransferItems } from './transfer-actions';
+import { DisableTransfersModal, EnableTransfersModal } from './TransferModals';
+import { UpdateReverseDnsModal } from './UpdateReverseDnsModal';
 
-type DetailModal = 'release' | 'disassociate' | 'tags' | null;
+type DetailModal =
+  | 'release'
+  | 'disassociate'
+  | 'reverse-dns'
+  | 'enable-transfers'
+  | 'disable-transfers'
+  | 'tags'
+  | null;
 
 export function ElasticIpDetailPage() {
   const { allocationId = '' } = useParams();
@@ -44,6 +54,7 @@ export function ElasticIpDetailPage() {
                   text: 'Disassociate Elastic IP address',
                   disabled: !address?.associationId,
                 },
+                ...dnsAndTransferItems(address ? [address] : []),
                 { id: 'tags', text: 'Manage tags' },
               ]}
               onItemClick={({ detail }) => {
@@ -95,6 +106,15 @@ export function ElasticIpDetailPage() {
       )}
       {modal === 'disassociate' && address && (
         <DisassociateElasticIpModal address={address} onDismiss={() => setModal(null)} />
+      )}
+      {modal === 'reverse-dns' && address && (
+        <UpdateReverseDnsModal address={address} onDismiss={() => setModal(null)} />
+      )}
+      {modal === 'enable-transfers' && address && (
+        <EnableTransfersModal addresses={[address]} onDismiss={() => setModal(null)} />
+      )}
+      {modal === 'disable-transfers' && address && (
+        <DisableTransfersModal addresses={[address]} onDismiss={() => setModal(null)} />
       )}
       {modal === 'release' && address && (
         <ReleaseElasticIpsModal

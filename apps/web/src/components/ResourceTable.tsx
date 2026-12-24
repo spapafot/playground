@@ -58,6 +58,8 @@ export interface ResourceTableProps<Item> {
   info?: ReactNode;
   /** Extra filters, shown next to the search box. */
   filters?: ReactNode;
+  /** The order the table opens in; the first column, ascending, without it. */
+  defaultSorting?: { columnId: string; isDescending: boolean };
   inlineEdit?: InlineEdit<Item>;
 }
 
@@ -94,13 +96,16 @@ export function ResourceTable<Item>({
   description,
   info,
   filters,
+  defaultSorting,
   inlineEdit,
 }: ResourceTableProps<Item>) {
   const resourceLabel = toResourceLabel(title);
   const isFullPage = variant === 'full-page';
   const { data: resources, error, isPending, isFetching, refetch } = query;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [firstColumn] = columnDefinitions;
+  const defaultSortingColumn =
+    columnDefinitions.find((column) => column.id === defaultSorting?.columnId) ??
+    columnDefinitions[0];
 
   const { items, actions, collectionProps, filterProps, paginationProps, filteredItemsCount } =
     useCollection(resources ?? [], {
@@ -121,7 +126,14 @@ export function ResourceTable<Item>({
         ),
       },
       pagination: { pageSize },
-      sorting: firstColumn ? { defaultState: { sortingColumn: firstColumn, isDescending } } : {},
+      sorting: defaultSortingColumn
+        ? {
+            defaultState: {
+              sortingColumn: defaultSortingColumn,
+              isDescending: defaultSorting?.isDescending ?? isDescending,
+            },
+          }
+        : {},
       selection: { trackBy: getKey },
     });
   // The collection keeps the object selected before a refetch, so the actions get the row's

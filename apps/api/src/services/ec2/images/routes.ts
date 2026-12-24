@@ -53,6 +53,8 @@ const deregisterQuery = z.object({
 });
 
 const launchPermissionsSchema = z.object({
+  /** The permissions that the page showed. */
+  loaded: z.object({ public: z.boolean(), accountIds: z.array(z.string()) }),
   public: z.boolean(),
   accountIds: z
     .array(z.string().regex(ACCOUNT_ID_PATTERN, 'Expected a 12-digit AWS account ID'))
@@ -63,6 +65,11 @@ const launchPermissionsSchema = z.object({
 });
 
 /** Mounted at /api/ec2/images. */
+const deprecationSchema = z.object({
+  /** Null disables the deprecation. */
+  deprecateAt: z.iso.datetime().nullable(),
+});
+
 export function createImagesRoutes(clients: Ec2Context) {
   const service = createImagesService(clients.ec2);
   return (
@@ -107,6 +114,18 @@ export function createImagesRoutes(clients: Ec2Context) {
             HTTP_CREATED,
           ),
       )
+      .put(
+        '/:imageId/deprecation',
+        validate('param', imageParam),
+        validate('json', deprecationSchema),
+        async (context) => {
+          await service.setDeprecationTime(
+            context.req.valid('param').imageId,
+            context.req.valid('json').deprecateAt,
+          );
+          return context.body(null, HTTP_NO_CONTENT);
+        },
+      )
       .get('/:imageId/launch-permissions', validate('param', imageParam), async (context) =>
         context.json({
           launchPermissions: await service.getLaunchPermissions(context.req.valid('param').imageId),
@@ -117,9 +136,11 @@ export function createImagesRoutes(clients: Ec2Context) {
         validate('param', imageParam),
         validate('json', launchPermissionsSchema),
         async (context) => {
+          const { loaded, ...permissions } = context.req.valid('json');
           await service.setLaunchPermissions(
             context.req.valid('param').imageId,
-            context.req.valid('json'),
+            permissions,
+            loaded,
           );
           return context.body(null, HTTP_NO_CONTENT);
         },

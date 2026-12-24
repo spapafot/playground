@@ -9,6 +9,9 @@ const InstanceListPage = lazy(async () => ({
 const InstanceDetailPage = lazy(async () => ({
   default: (await import('./InstanceDetailPage')).InstanceDetailPage,
 }));
+const ManageAlarmsPage = lazy(async () => ({
+  default: (await import('./alarms/ManageAlarmsPage')).ManageAlarmsPage,
+}));
 const CreateImagePage = lazy(async () => ({
   default: (await import('../images/CreateImagePage')).CreateImagePage,
 }));
@@ -34,6 +37,20 @@ export const instancesRoutes: ServiceRoute[] = [
       INSTANCES_BREADCRUMB,
       { text: instanceIdOf(params), href: ec2Paths.instance(instanceIdOf(params)) },
     ],
+  },
+  {
+    path: ec2Paths.manageInstanceAlarmsPattern,
+    component: ManageAlarmsPage,
+    pageTitle: () => 'Manage CloudWatch alarms',
+    breadcrumbs: (params) => [
+      INSTANCES_BREADCRUMB,
+      { text: instanceIdOf(params), href: ec2Paths.instance(instanceIdOf(params)) },
+      {
+        text: 'Manage CloudWatch alarms',
+        href: ec2Paths.manageInstanceAlarms(instanceIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
   },
   {
     path: ec2Paths.createImagePattern,

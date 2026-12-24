@@ -33,7 +33,7 @@ Capture values that are account data (the Region, account and role names) are no
 ### Delete Auto Scaling group (convention)
 
 - Modal `Delete Auto Scaling group`: "Are you sure you want to delete the Auto Scaling group <name>?" and "Deleting the group terminates its <n> instance(s)." (when it has instances); field `To confirm deletion, type delete in the field.`; buttons `Cancel` / `Delete`.
-- Playground deletes with ForceDelete, so the group's instances are terminated with it, then deletes the instances' DeleteOnTermination root volumes, which older releases of the emulator leave `in-use` on terminated instances.
+- Playground deletes with ForceDelete, so the group's instances are terminated with it, then deletes the instances' DeleteOnTermination root volumes, which older releases of the emulator leave `in-use` on terminated instances. A Multi-Attach volume that an instance outside the group still uses is kept, as for a terminate (see `ec2-instances.md`).
 - Flash `Successfully deleted Auto Scaling group <name>.`
 
 ### Edit group size (convention)
@@ -198,7 +198,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 ## Emulator behaviour
 
 - **Timing:** a new group lists its instances as `Pending` at once and `InService` about 650 ms later. Scale-out is the same; scale-in marks instances `Terminating` in the same call and drops them about 850 ms later.
-- **Scale-in really terminates instances** and deletes their root volumes. ForceDelete terminates every instance of the group, which is gone from DescribeAutoScalingGroups at once. Without ForceDelete, a group with instances answers `ResourceInUseFault`; Playground always sends ForceDelete.
+- **Scale-in really terminates instances** and deletes their root volumes, and also a Multi-Attach volume that another instance still uses. Auto Scaling chooses the instance, so Playground cannot keep that volume. ForceDelete terminates every instance of the group, which is gone from DescribeAutoScalingGroups at once. Without ForceDelete, a group with instances answers `ResourceInUseFault`; Playground always sends ForceDelete.
 - **Instances terminated outside the group are replaced** within a few seconds: the group marks them `Unhealthy` and launches new ones.
 - **Availability Zones:** t3.micro launches in us-east-1a and us-east-1b. The wizard does not filter subnets by instance type offerings.
 - **Launched instances** get the propagated tags and `aws:autoscaling:groupName`, the template's settings and the subnet's VPC default security group when the template names none.

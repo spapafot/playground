@@ -12,17 +12,20 @@ import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { ManageTagsModal } from '../components/ManageTagsModal';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatListDate, formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { DeleteKeyPairsModal } from './DeleteKeyPairsModal';
 import { useKeyPairs } from './key-pairs-queries';
+import type { KeyPairSummary } from './key-pair-types';
 
 export function KeyPairListPage() {
   const navigate = useNavigate();
   const keyPairs = useKeyPairs();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletingKeyPairs, setDeletingKeyPairs] = useState<readonly KeyPairSummary[]>([]);
+  const [taggingKeyPair, setTaggingKeyPair] = useState<KeyPairSummary | null>(null);
   const collection = useEc2Collection(keyPairs.data, {
     filteringProperties: [
       {
@@ -134,11 +137,13 @@ export function KeyPairListPage() {
                 <ButtonDropdown
                   items={[
                     { id: 'import', text: 'Import key pair' },
+                    { id: 'tags', text: 'Manage tags', disabled: selectedItems.length !== 1 },
                     { id: 'delete', text: 'Delete', disabled: selectedItems.length === 0 },
                   ]}
                   onItemClick={({ detail }) => {
                     if (detail.id === 'import') navigate(ec2Paths.importKeyPair);
-                    if (detail.id === 'delete') setIsDeleting(true);
+                    if (detail.id === 'tags') setTaggingKeyPair(selectedItems[0] ?? null);
+                    if (detail.id === 'delete') setDeletingKeyPairs(selectedItems);
                   }}
                 >
                   Actions
@@ -167,10 +172,18 @@ export function KeyPairListPage() {
           />
         }
       />
-      {isDeleting && selectedItems.length > 0 && (
+      {taggingKeyPair && (
+        <ManageTagsModal
+          resourceId={taggingKeyPair.keyPairId}
+          tags={taggingKeyPair.tags}
+          invalidates={['key-pairs']}
+          onDismiss={() => setTaggingKeyPair(null)}
+        />
+      )}
+      {deletingKeyPairs.length > 0 && (
         <DeleteKeyPairsModal
-          keyPairs={selectedItems}
-          onDismiss={() => setIsDeleting(false)}
+          keyPairs={deletingKeyPairs}
+          onDismiss={() => setDeletingKeyPairs([])}
           onDeleted={(keyPairIds) =>
             collection.actions.setSelectedItems(
               selectedItems.filter((keyPair) => !keyPairIds.includes(keyPair.keyPairId)),

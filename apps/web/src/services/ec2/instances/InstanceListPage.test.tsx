@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import type { ElasticIpSummary } from '../elastic-ips/elastic-ip-types';
+import { createElasticIp } from '../elastic-ips/elastic-ips-test-data';
 import type { NetworkInterfaceSummary } from '../network-interfaces/network-interface-types';
+import {
+  createAttachment,
+  createNetworkInterface,
+} from '../network-interfaces/network-interfaces-test-data';
 import {
   attachment,
   rootVolume,
@@ -30,31 +35,11 @@ function networkInterface(
   networkInterfaceId: string,
   overrides: Partial<NetworkInterfaceSummary> = {},
 ): NetworkInterfaceSummary {
-  return {
+  return createNetworkInterface({
     networkInterfaceId,
-    name: null,
-    description: '',
-    interfaceType: 'interface',
-    status: 'available',
-    subnetId: 'subnet-00000000000000007',
-    vpcId: 'vpc-00000000000000001',
-    availabilityZone: 'us-east-1a',
-    groups: [],
-    attachment: null,
-    macAddress: '02:00:00:00:00:01',
     privateIpAddress: '172.31.0.20',
-    privateDnsName: null,
-    secondaryPrivateIpAddresses: [],
-    publicIp: null,
-    publicDnsName: null,
-    allocationId: null,
-    ipv6Addresses: [],
-    ownerId: '000000000000',
-    requesterManaged: false,
-    sourceDestCheck: true,
-    tags: [],
     ...overrides,
-  };
+  });
 }
 
 function attachedInterface(
@@ -64,33 +49,25 @@ function attachedInterface(
 ): NetworkInterfaceSummary {
   return networkInterface(networkInterfaceId, {
     status: 'in-use',
-    attachment: {
+    attachment: createAttachment({
       attachmentId: `eni-attach-${deviceIndex}`,
       instanceId,
       deviceIndex,
-      status: 'attached',
       deleteOnTermination: deviceIndex === 0,
-      attachTime: '2026-11-15T10:02:43.000Z',
-    },
+    }),
   });
 }
 
 function elasticIp(overrides: Partial<ElasticIpSummary> = {}): ElasticIpSummary {
-  return {
-    allocationId: 'eipalloc-0000000000000000a',
+  return createElasticIp({
     publicIp: '54.0.0.40',
-    name: null,
-    domain: 'vpc',
     associationId: 'eipassoc-0000000000000000a',
     instanceId: INSTANCE_ID,
     networkInterfaceId: 'eni-0000000000000000a',
     networkInterfaceOwnerId: '000000000000',
     privateIpAddress: '172.31.0.5',
-    networkBorderGroup: 'us-east-1',
-    publicIpv4Pool: 'amazon',
-    tags: [],
     ...overrides,
-  };
+  });
 }
 
 /** The data volume and the root volume of INSTANCE_ID, as the volumes list reports them. */
@@ -234,6 +211,55 @@ describe('InstanceListPage', () => {
       expect(
         screen.getByRole('button', { name: 'Remove token Instance state = running' }),
       ).toBeInTheDocument();
+    });
+
+    it('should save the filter as a set and use, update and delete it', async () => {
+      // Arrange
+      window.localStorage.clear();
+      mockRunningAndStopped();
+      const user = userEvent.setup();
+      renderApp(`${ec2Paths.instances}?state=running`);
+      await screen.findByRole('link', { name: INSTANCE_ID });
+      const chooseAction = async (name: string) => {
+        await user.click(screen.getByRole('button', { name: 'Filter set actions' }));
+        await user.click(await screen.findByRole('menuitem', { name }));
+      };
+
+      // Act: save the filter
+      await chooseAction('Save as new filter set');
+      let dialog = await screen.findByRole('dialog', { name: 'Save filter set' });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
+      await user.type(within(dialog).getByRole('textbox', { name: 'Filter set name' }), 'Up');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Successfully saved filter set Up')).toBeInTheDocument();
+
+      // Act: clear the filter, then choose the set
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(await screen.findByRole('link', { name: STOPPED_ID })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Saved filter sets/ }));
+      await user.click(await screen.findByRole('option', { name: 'Up' }));
+
+      // Assert
+      expect(
+        await screen.findByRole('button', { name: 'Remove token Instance state = running' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: STOPPED_ID })).not.toBeInTheDocument();
+
+      // Act: update and delete it
+      await chooseAction('Update current filter set');
+      expect(await screen.findByText('Successfully updated filter set Up')).toBeInTheDocument();
+      await chooseAction('Delete current filter set');
+      dialog = await screen.findByRole('dialog', { name: 'Delete filter set' });
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert: the filter of the list stays
+      expect(await screen.findByText('Successfully deleted filter set Up')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Remove token Instance state = running' }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Saved filter sets/ }));
+      expect(await screen.findByText('No filter sets')).toBeInTheDocument();
     });
 
     it('should drop the filter when a link opens the list without one', async () => {
@@ -412,6 +438,38 @@ describe('InstanceListPage', () => {
       // Assert
       expect(changeType).toHaveAttribute('aria-disabled', 'true');
     });
+
+    it('should say why actions are off for a running and a stopped instance together', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const instances = [
+        createInstanceSummary(),
+        createInstanceSummary({ instanceId: STOPPED_ID, state: 'stopped' }),
+      ];
+      mockApi({ [instancesApiUrls.list]: { body: { instances } } });
+      renderApp(ec2Paths.instances);
+      await selectInstance(user, INSTANCE_ID);
+      await selectInstance(user, STOPPED_ID);
+
+      // Act
+      await openMenu(user, 'Actions');
+      const filter = screen.getByRole('combobox', { name: 'Filter actions' });
+      const reasonOf = async (text: string) => {
+        await user.clear(filter);
+        await user.type(filter, text);
+        return screen.getByRole('menuitem', { name: new RegExp(text) });
+      };
+
+      // Assert
+      expect(await reasonOf('Stop instance')).toHaveAccessibleDescription(
+        'This action is available when every selected instance is running.',
+      );
+      for (const text of ['Change security groups', 'Edit user data', 'Attach volume']) {
+        expect(await reasonOf(text)).toHaveAccessibleDescription(
+          'This action is available for one instance at a time.',
+        );
+      }
+    });
   });
 
   describe('Actions that span areas', () => {
@@ -502,7 +560,7 @@ describe('InstanceListPage', () => {
           'POST',
           `${NETWORK_INTERFACES_URL}/eni-0000000000000000b/detach`,
         ),
-      ).toEqual([{ force: false }]);
+      ).toEqual([{ attachmentId: 'eni-attach-1', force: false }]);
     });
 
     it('should disassociate the instance’s Elastic IP address', async () => {
@@ -646,6 +704,10 @@ describe('InstanceListPage', () => {
       await waitFor(() =>
         expect(getRequestBodies(fetchMock, 'PUT', instancesApiUrls.tags(INSTANCE_ID))).toEqual([
           {
+            loaded: [
+              { key: 'Name', value: 'web' },
+              { key: 'team', value: 'blue' },
+            ],
             tags: [
               { key: 'team', value: 'blue' },
               { key: 'Name', value: 'api' },

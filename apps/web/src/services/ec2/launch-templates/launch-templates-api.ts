@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type {
   CreateLaunchTemplateInput,
   CreateLaunchTemplateVersionInput,
+  LaunchTemplateData,
   LaunchTemplateDetail,
   LaunchTemplateSummary,
   LaunchTemplateVersionSummary,
@@ -22,6 +23,14 @@ export const launchTemplatesApi = {
   getLaunchTemplate: async (launchTemplateId: string): Promise<LaunchTemplateDetail> =>
     (await request<{ launchTemplate: LaunchTemplateDetail }>(templatePath(launchTemplateId)))
       .launchTemplate,
+
+  /** The settings of an instance, without what belongs to that instance only. */
+  getInstanceData: async (instanceId: string): Promise<LaunchTemplateData> =>
+    (
+      await request<{ data: LaunchTemplateData }>(
+        `${LAUNCH_TEMPLATES_API_PATH}/instance-data/${encodeURIComponent(instanceId)}`,
+      )
+    ).data,
 
   createLaunchTemplate: async (input: CreateLaunchTemplateInput): Promise<LaunchTemplateSummary> =>
     (

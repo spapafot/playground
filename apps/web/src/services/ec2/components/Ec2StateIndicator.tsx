@@ -40,6 +40,35 @@ const INDICATOR_TYPES: Readonly<Record<string, StatusIndicatorProps.Type>> = {
   error: 'error',
   failed: 'error',
   impaired: 'warning',
+
+  // VPC associations of a security group
+  associating: 'in-progress',
+  disassociating: 'in-progress',
+  'association-failed': 'error',
+  'disassociation-failed': 'error',
+
+  // Capacity Reservations
+  assessing: 'in-progress',
+  'payment-pending': 'pending',
+  scheduled: 'pending',
+  delayed: 'warning',
+  cancelling: 'in-progress',
+  cancelled: 'stopped',
+  expired: 'stopped',
+  'payment-failed': 'error',
+  unsupported: 'error',
+
+  // Reserved Instances
+  queued: 'pending',
+  'queued-deleted': 'stopped',
+  retired: 'stopped',
+
+  // Spot requests
+  open: 'pending',
+  submitted: 'in-progress',
+  closed: 'stopped',
+  cancelled_running: 'warning',
+  cancelled_terminating: 'in-progress',
 };
 
 interface Ec2StateIndicatorProps {

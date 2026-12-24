@@ -30,6 +30,7 @@ import {
   createInstancesService,
   type InstancesServiceOptions,
 } from '../instances/instances-service.js';
+import { withSharedVolumesKept } from '../instances/shared-volumes.js';
 import { describeGroup } from './group-lookup.js';
 import {
   createGroupSettingsService,
@@ -418,12 +419,14 @@ export function createAutoScalingGroupsService(
 
   /** ForceDelete terminates the instances of the group. */
   async function deleteAutoScalingGroup(name: string): Promise<void> {
-    const volumes = await instances.listOwnedVolumes(
-      instanceIdsOf([await describeGroup(getAutoScaling(), name)]),
-    );
-    await getAutoScaling().send(
-      new DeleteAutoScalingGroupCommand({ AutoScalingGroupName: name, ForceDelete: true }),
-    );
+    const instanceIds = instanceIdsOf([await describeGroup(getAutoScaling(), name)]);
+    const volumes = await withSharedVolumesKept(getEc2(), instanceIds, async () => {
+      const owned = await instances.listOwnedVolumes(instanceIds);
+      await getAutoScaling().send(
+        new DeleteAutoScalingGroupCommand({ AutoScalingGroupName: name, ForceDelete: true }),
+      );
+      return owned;
+    });
     await instances.deleteVolumesOfEnded(volumes);
   }
 

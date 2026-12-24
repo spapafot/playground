@@ -1,8 +1,5 @@
-import FormField from '@cloudscape-design/components/form-field';
-import Select, { type SelectProps } from '@cloudscape-design/components/select';
-import { useId, useState } from 'react';
+import type { SelectProps } from '@cloudscape-design/components/select';
 
-import type { ApiError } from '../../../../api/client';
 import { formatGiB } from '../../ec2-format';
 import type { Ec2QueryArea } from '../../ec2-query-keys';
 import { elasticIpsApi } from '../../elastic-ips/elastic-ips-api';
@@ -14,6 +11,7 @@ import { canDetach } from '../../volumes/volume-format';
 import { volumesApi } from '../../volumes/volumes-api';
 import { useVolumes } from '../../volumes/volumes-queries';
 import type { InstanceSummary } from '../instances-types';
+import { ChoiceField, useChoice } from './ChoiceField';
 import { InstanceSettingModal } from './InstanceSettingModal';
 import { useSaveSetting } from './SettingModals';
 
@@ -28,59 +26,6 @@ const PRIMARY_DEVICE_INDEX = 0;
 /** An attachment or association shows on the instance, the interface and the address. */
 const NETWORK_AREAS: readonly Ec2QueryArea[] = ['instances', 'network-interfaces', 'elastic-ips'];
 const STORAGE_AREAS: readonly Ec2QueryArea[] = ['instances', 'volumes'];
-
-/** The one option when there is exactly one, so the common case needs no choice. */
-function useChoice(options: readonly SelectProps.Option[]) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const onlyOption = options.length === 1 ? (options[0]?.value ?? null) : null;
-  return { chosenId: selectedId ?? onlyOption, setSelectedId };
-}
-
-interface ChoiceFieldProps {
-  label: string;
-  description: string;
-  placeholder: string;
-  empty: string;
-  loadingText: string;
-  query: { isPending: boolean; error: ApiError | null };
-  options: SelectProps.Option[];
-  chosenId: string | null;
-  onChange: (id: string) => void;
-}
-
-/** One resource of another area to act on, offered as the console offers it: a select. */
-function ChoiceField({
-  label,
-  description,
-  placeholder,
-  empty,
-  loadingText,
-  query,
-  options,
-  chosenId,
-  onChange,
-}: ChoiceFieldProps) {
-  const controlId = useId();
-  let statusType: SelectProps['statusType'] = 'finished';
-  if (query.isPending) statusType = 'loading';
-  else if (query.error) statusType = 'error';
-  return (
-    <FormField label={label} description={description} controlId={controlId}>
-      <Select
-        controlId={controlId}
-        placeholder={placeholder}
-        filteringType="auto"
-        empty={empty}
-        statusType={statusType}
-        loadingText={loadingText}
-        errorText={query.error?.message}
-        options={options}
-        selectedOption={options.find((option) => option.value === chosenId) ?? null}
-        onChange={({ detail }) => onChange(detail.selectedOption.value ?? '')}
-      />
-    </FormField>
-  );
-}
 
 function interfaceOption(networkInterface: NetworkInterfaceSummary): SelectProps.Option {
   return {
@@ -159,7 +104,12 @@ export function DetachNetworkInterfaceModal({ instance, onDismiss }: ActionModal
   const choice = useChoice(options);
   const save = useSaveSetting(
     (networkInterfaceId: string) =>
-      networkInterfacesApi.detachNetworkInterface(networkInterfaceId, false),
+      networkInterfacesApi.detachNetworkInterface(networkInterfaceId, {
+        attachmentId:
+          interfaces.data?.find((item) => item.networkInterfaceId === networkInterfaceId)
+            ?.attachment?.attachmentId ?? '',
+        force: false,
+      }),
     {
       success: `Successfully detached network interface ${choice.chosenId ?? ''}`,
       failure: 'Failed to detach network interface',

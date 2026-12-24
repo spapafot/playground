@@ -10,9 +10,10 @@ import { MetricTimeRangeControl } from '../../../../components/MetricTimeRangeCo
 import { metricTimeWindow, type MetricTimeRangeId } from '../../../../components/metric-time-range';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { DetailedMonitoringModal } from '../actions/SettingModals';
+import { AddToDashboardModal } from '../alarms/AddToDashboardModal';
 import { useInstanceMetrics } from '../instances-queries';
 import type { InstanceDetail } from '../instances-types';
-import { buildInstanceMetricWidgets } from './instance-metric-widgets';
+import { buildInstanceMetricWidgets, instanceDashboardGraphs } from './instance-metric-widgets';
 
 const DEFAULT_RANGE: MetricTimeRangeId = '1h';
 const WIDGETS_PER_ROW = 3;
@@ -28,6 +29,7 @@ function monitoringDescription(monitoring: string | null): string {
 export function MonitoringTab({ instance }: { instance: InstanceDetail }) {
   const [range, setRange] = useState<MetricTimeRangeId>(DEFAULT_RANGE);
   const [isManaging, setIsManaging] = useState(false);
+  const [isAddingToDashboard, setIsAddingToDashboard] = useState(false);
   const { data, error, isPending, isFetching, refetch } = useInstanceMetrics(
     instance.instanceId,
     range,
@@ -52,6 +54,7 @@ export function MonitoringTab({ instance }: { instance: InstanceDetail }) {
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
+                <Button onClick={() => setIsAddingToDashboard(true)}>Add to dashboard</Button>
                 <Button
                   disabled={instance.state === 'terminated'}
                   onClick={() => setIsManaging(true)}
@@ -89,6 +92,12 @@ export function MonitoringTab({ instance }: { instance: InstanceDetail }) {
           </ColumnLayout>
         )}
       </Container>
+      {isAddingToDashboard && (
+        <AddToDashboardModal
+          graphs={instanceDashboardGraphs(instance.instanceId)}
+          onDismiss={() => setIsAddingToDashboard(false)}
+        />
+      )}
       {isManaging && (
         <DetailedMonitoringModal instance={instance} onDismiss={() => setIsManaging(false)} />
       )}

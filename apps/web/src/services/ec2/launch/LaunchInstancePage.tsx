@@ -8,19 +8,21 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
+import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import { LAUNCH_INSTANCE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
 import type { ImageSummary } from '../images/images-types';
-import { useInstance, useInstanceUserData } from '../instances/instances-queries';
-import type { InstanceDetail } from '../instances/instances-types';
+import { useInstance } from '../instances/instances-queries';
 import type {
-  LaunchSettingsInput,
   LaunchTemplateData,
   LaunchTemplateVersionSummary,
+  SettingsSource,
 } from '../launch-templates/launch-templates-types';
 import { AdvancedDetailsSection } from './AdvancedDetailsSection';
-import { defaultImageOf } from './image-choices';
+import { defaultImageOf, imageForType } from './image-choices';
+import { FormErrorAlert } from './FormErrorAlert';
 import { ImageSection } from './ImageSection';
 import { InstanceTypeSection } from './InstanceTypeSection';
 import { KeyPairSection } from './KeyPairSection';
@@ -28,56 +30,74 @@ import { MissingKeyPairModal } from './KeyPairModals';
 import {
   MAX_INSTANCE_COUNT,
   createLaunchDraft,
-  draftFromInstance,
   draftFromTemplateData,
   hasDraftErrors,
-  settingsOverrides,
+  keptTemplateSettings,
   toLaunchSettings,
   toWizardSecurityGroup,
+  usesExistingInterface,
+  withHibernationEncryption,
+  type LaunchDraft,
 } from './launch-draft';
-import { useLaunchInstances, usePreviewLaunch } from './launch-queries';
+import { useInstanceLaunchData, useLaunchInstances, usePreviewLaunch } from './launch-queries';
 import { LaunchResultView } from './LaunchResultView';
 import type { LaunchInput, LaunchResult } from './launch-types';
+import { allowsOneInstanceOnly } from './launch-interfaces';
 import { NameAndTagsSection } from './NameAndTagsSection';
 import { NetworkSection } from './NetworkSection';
 import { PreviewCodeModal } from './PreviewCodeModal';
 import { recordRecentImage } from './recent-images';
 import { SourceTemplateFields } from './SourceTemplateFields';
+import { SourceSettingsNote } from './SourceSettingsNote';
 import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
-import { useLaunchForm } from './use-launch-form';
+import { useAlertFocus } from './use-alert-focus';
+import { useLaunchForm, type LaunchForm } from './use-launch-form';
+import { missingImageText, useLaunchImage } from './use-launch-image';
 import { useSourceTemplate } from './use-source-template';
+import { usePresetInstanceType } from './use-preset-instance-type';
 
 import './launch.css';
 
 const FORM_LAYOUT = [{ colspan: { default: 12, m: 8 } }, { colspan: { default: 12, m: 4 } }];
 const DEFAULT_COUNT = '1';
 
-function countError(count: string): string | undefined {
+function countError(
+  count: string,
+  allowsOneOnly: boolean,
+  capacity: LaunchForm['capacityRoom'],
+): string | undefined {
   const value = Number(count);
-  return Number.isInteger(value) && value >= 1 && value <= MAX_INSTANCE_COUNT
-    ? undefined
-    : `Enter a number of instances from 1 to ${MAX_INSTANCE_COUNT}.`;
+  if (!Number.isInteger(value) || value < 1 || value > MAX_INSTANCE_COUNT) {
+    return `Enter a number of instances from 1 to ${MAX_INSTANCE_COUNT}.`;
+  }
+  if (allowsOneOnly && value > 1) {
+    return 'Launch 1 instance: an existing network interface or a primary IP address works only once.';
+  }
+  // A host or a reservation without any room has its own message
+  return capacity && capacity.room > 0 && value > capacity.room
+    ? `The ${capacity.name} has room for ${capacity.room} more ${capacity.room === 1 ? 'instance' : 'instances'}.`
+    : undefined;
 }
 
-/** Loads the instance of "Launch more like this" and hands it over once, with its user data. */
+/** Loads the instance of "Launch more like this" and hands its settings and its VPC over once. */
 function InstancePrefill({
   instanceId,
   onReady,
   onError,
 }: {
   instanceId: string;
-  onReady: (instance: InstanceDetail, userData: string) => void;
+  onReady: (data: LaunchTemplateData, vpcId: string | null) => void;
   onError: (error: ApiError) => void;
 }) {
   const instance = useInstance(instanceId);
-  const userData = useInstanceUserData(instanceId);
-  const userDataSettled = userData.isSuccess || userData.isError;
+  const launchData = useInstanceLaunchData(instanceId);
+  const error = instance.error ?? launchData.error;
 
   useEffect(() => {
-    if (instance.error) onError(instance.error);
-    else if (instance.data && userDataSettled) onReady(instance.data, userData.data ?? '');
-  }, [instance.data, instance.error, userDataSettled, userData.data, onReady, onError]);
+    if (error) onError(error);
+    else if (instance.data && launchData.data) onReady(launchData.data, instance.data.vpcId);
+  }, [instance.data, launchData.data, error, onReady, onError]);
 
   return null;
 }
@@ -90,10 +110,24 @@ export function LaunchInstancePage() {
   // An empty launchTemplateId still means "launch from a template": the user picks one
   const templateParam = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.launchTemplateId);
   const isFromTemplate = templateParam !== null;
+  const targetHostId = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.hostId);
+  const {
+    isReady: isTypeReady,
+    instanceType: presetType,
+    missingType,
+  } = usePresetInstanceType(
+    targetHostId,
+    searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.instanceType),
+  );
 
-  const form = useLaunchForm('launch', () => createLaunchDraft('launch'), {
-    fromTemplate: isFromTemplate,
-  });
+  const form = useLaunchForm(
+    'launch',
+    () => ({
+      ...createLaunchDraft('launch'),
+      ...(targetHostId && { tenancy: HOST_TENANCY, hostId: targetHostId }),
+    }),
+    { fromTemplate: isFromTemplate },
+  );
   const { draft, update, setDraft, selectImage, images, products } = form;
   const launchInstances = useLaunchInstances();
   const previewLaunch = usePreviewLaunch();
@@ -101,98 +135,153 @@ export function LaunchInstancePage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [result, setResult] = useState<LaunchResult | null>(null);
   const [launchError, setLaunchError] = useState<ApiError | null>(null);
+  const errorAlert = useAlertFocus(launchError);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [prefillError, setPrefillError] = useState<ApiError | null>(null);
   const [pendingInstance, setPendingInstance] = useState<{
-    instance: InstanceDetail;
-    userData: string;
+    data: LaunchTemplateData;
+    vpcId: string | null;
   } | null>(null);
   const [isPrefilled, setIsPrefilled] = useState(!fromInstanceId);
   const [templateData, setTemplateData] = useState<LaunchTemplateData | null>(null);
-  const [baseSettings, setBaseSettings] = useState<LaunchSettingsInput>({});
+  // The source with the form it filled, which tells what the user changed since
+  const [loaded, setLoaded] = useState<{ source: SettingsSource; draft: LaunchDraft } | null>(null);
   const appliedDefaultImage = useRef(false);
 
-  const imageOf = useCallback(
-    (imageId: string | null): ImageSummary | undefined =>
-      images.data?.find((image) => image.imageId === imageId),
-    [images.data],
-  );
+  const linkedImage = useLaunchImage(imageIdParam);
+  const copiedImage = useLaunchImage(pendingInstance?.data.imageId);
 
   // Each chosen version refills the form; its settings are what the overrides compare with
   const applyVersion = useCallback(
-    (version: LaunchTemplateVersionSummary) => {
-      const base = draftFromTemplateData(version.data, 'launch', imageOf(version.data.imageId));
-      setDraft((current) => ({ ...base, vpcId: current.vpcId }));
-      setBaseSettings(toLaunchSettings(base, 'launch'));
+    (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) => {
+      const base = draftFromTemplateData(version.data, 'launch', image);
+      const shown = withHibernationEncryption(base);
+      // The VPC is the one of the subnet, or the default one
+      setDraft(shown);
+      setLoaded({
+        source: {
+          launchTemplateId: version.launchTemplateId,
+          version: String(version.versionNumber),
+          // Without the encryption that hibernation adds, so that the launch sends it
+          settings: toLaunchSettings(base),
+        },
+        draft: shown,
+      });
       setTemplateData(version.data);
     },
-    [imageOf, setDraft],
+    [setDraft],
   );
-  const { source, setSource } = useSourceTemplate(
+  const {
+    source,
+    setSource,
+    problem: templateProblem,
+  } = useSourceTemplate(
     {
       launchTemplateId: templateParam || null,
       version: searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.version),
     },
     applyVersion,
-    images.data !== undefined,
   );
 
-  const onInstanceReady = useCallback((instance: InstanceDetail, userData: string) => {
-    setPendingInstance((current) => current ?? { instance, userData });
+  const onInstanceReady = useCallback((data: LaunchTemplateData, vpcId: string | null) => {
+    setPendingInstance((current) => current ?? { data, vpcId });
   }, []);
   const onInstanceError = useCallback((error: ApiError) => {
     setPrefillError(error);
     setIsPrefilled(true);
   }, []);
 
-  // "Launch more like this" waits for the AMIs, which size the root volume
+  // "Launch more like this" waits for the AMI, which sizes the root volume
   useEffect(() => {
-    if (!pendingInstance || !images.data || isPrefilled) return;
-    const { instance, userData } = pendingInstance;
-    setDraft(draftFromInstance(instance, userData, imageOf(instance.imageId)));
+    if (!pendingInstance || !fromInstanceId || !copiedImage.isReady || isPrefilled) return;
+    const { data, vpcId } = pendingInstance;
+    const base = { ...draftFromTemplateData(data, 'launch', copiedImage.image), vpcId };
+    const shown = withHibernationEncryption(base);
+    setDraft(shown);
+    setLoaded({
+      source: { instanceId: fromInstanceId, settings: toLaunchSettings(base), loaded: data },
+      draft: shown,
+    });
     setIsPrefilled(true);
-  }, [pendingInstance, images.data, isPrefilled, imageOf, setDraft]);
+  }, [
+    pendingInstance,
+    fromInstanceId,
+    copiedImage.isReady,
+    copiedImage.image,
+    isPrefilled,
+    setDraft,
+  ]);
 
   // The AMI of ?imageId=, or the console's default, once the AMIs are known
   useEffect(() => {
-    if (appliedDefaultImage.current || isFromTemplate || fromInstanceId || products.length === 0) {
-      return;
-    }
+    if (isFromTemplate || fromInstanceId) return;
+    if (appliedDefaultImage.current || !isTypeReady || !linkedImage.isReady) return;
+    if (!imageIdParam && products.length === 0) return;
     appliedDefaultImage.current = true;
-    const image = imageOf(imageIdParam) ?? defaultImageOf(products);
-    if (image) selectImage(image);
-  }, [isFromTemplate, fromInstanceId, products, imageIdParam, imageOf, selectImage]);
+    const image = imageIdParam ? linkedImage.image : defaultImageOf(products);
+    if (presetType) update({ instanceType: presetType.instanceType });
+    else if (missingType) update({ instanceType: null });
+    if (image) selectImage(imageForType(products, image, presetType));
+  }, [
+    isFromTemplate,
+    fromInstanceId,
+    products,
+    imageIdParam,
+    linkedImage.isReady,
+    linkedImage.image,
+    selectImage,
+    isTypeReady,
+    presetType,
+    missingType,
+    update,
+  ]);
 
+  // Without the settings of its template, a launch would go through with those of the form alone
+  const hasTemplateSettings =
+    loaded !== null &&
+    'version' in loaded.source &&
+    loaded.source.launchTemplateId === source.launchTemplateId &&
+    loaded.source.version === source.version;
+  const isTemplateMissing = isFromTemplate && !hasTemplateSettings;
+  const missingTemplateText = source.launchTemplateId
+    ? 'The settings of the launch template are not loaded yet.'
+    : 'Select a launch template.';
   const templateError =
-    isFromTemplate && (!source.launchTemplateId || !source.version)
-      ? 'Select a launch template.'
-      : undefined;
+    templateProblem.template ??
+    (hasSubmitted && isTemplateMissing && !templateProblem.version
+      ? missingTemplateText
+      : undefined);
   const errors = hasSubmitted ? form.errors : {};
-  const shownCountError = hasSubmitted ? countError(count) : undefined;
+  const invalidCount = countError(
+    count,
+    allowsOneInstanceOnly(draft.interfaces),
+    form.capacityRoom,
+  );
+  const shownCountError = hasSubmitted ? invalidCount : undefined;
 
   function buildInput(keyName: string | null): LaunchInput {
-    const current = toLaunchSettings({ ...draft, keyName }, 'launch');
+    const current = toLaunchSettings({ ...draft, keyName }, form.existingInterfaceSubnetId);
     const vpcId = draft.vpcId ?? form.groupVpcId;
-    const templatePlacesInstance = Boolean(
-      templateData?.subnetId || templateData?.availabilityZone,
-    );
+    const placesInterface = !usesExistingInterface(draft);
     const pickSubnet =
-      !draft.subnetId && vpcId && !(isFromTemplate && templatePlacesInstance)
-        ? { vpcId, instanceType: draft.instanceType ?? undefined }
+      placesInterface && !draft.subnetId && vpcId && !templateData?.availabilityZone
+        ? {
+            vpcId,
+            instanceType: draft.instanceType ?? undefined,
+            availabilityZone: form.capacityZone ?? undefined,
+          }
+        : undefined;
+    const createSecurityGroup =
+      placesInterface && draft.firewall === 'create' && vpcId
+        ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date(), form.image)
         : undefined;
     return {
       count: Number(count),
-      settings: isFromTemplate ? settingsOverrides(current, baseSettings) : current,
-      launchTemplate:
-        isFromTemplate && source.launchTemplateId && source.version
-          ? { launchTemplateId: source.launchTemplateId, version: source.version }
-          : undefined,
+      settings: current,
+      source: loaded?.source,
       pickSubnet,
-      createSecurityGroup:
-        draft.firewall === 'create' && vpcId
-          ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date())
-          : undefined,
+      createSecurityGroup,
     };
   }
 
@@ -212,10 +301,13 @@ export function LaunchInstancePage() {
     });
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasDraftErrors(form.errors) || countError(count) || templateError) return;
+    if (hasDraftErrors(form.errors) || invalidCount || isTemplateMissing) {
+      focusInvalidField(event.currentTarget);
+      return;
+    }
     if (draft.keyName) launch(draft.keyName);
     else setIsKeyModalOpen(true);
   }
@@ -230,7 +322,7 @@ export function LaunchInstancePage() {
     setHasSubmitted(false);
     setCount(DEFAULT_COUNT);
     setDraft((current) => ({
-      ...createLaunchDraft('launch', imageOf(current.imageId)),
+      ...(loaded?.draft ?? createLaunchDraft('launch', form.image)),
       vpcId: current.vpcId,
     }));
   }
@@ -261,6 +353,18 @@ export function LaunchInstancePage() {
   }
 
   const sectionProps = { mode: 'launch' as const, draft, onChange: update, errors };
+  // EC2 refuses a network interface next to security groups that are set for the instance
+  const templateHasGroupsOnly = Boolean(
+    templateData &&
+    templateData.networkInterfaces.length === 0 &&
+    (templateData.securityGroupIds.length > 0 || templateData.securityGroupNames.length > 0),
+  );
+  // A new security group takes the place of the template's groups
+  const keptSettings = isFromTemplate
+    ? keptTemplateSettings(toLaunchSettings(draft), loaded?.source.settings ?? {}).filter(
+        (label) => draft.firewall !== 'create' || label !== 'Security groups',
+      )
+    : [];
 
   return (
     <form onSubmit={submit}>
@@ -274,13 +378,19 @@ export function LaunchInstancePage() {
             Launch an instance
           </Header>
         }
-        errorText={launchError?.message}
       >
         <Grid gridDefinition={FORM_LAYOUT}>
           <SpaceBetween size="l">
+            {launchError && <FormErrorAlert ref={errorAlert} message={launchError.message} />}
             {prefillError && (
               <Alert type="warning">
                 The settings of {fromInstanceId} could not be copied: {prefillError.message}
+              </Alert>
+            )}
+            {loaded && 'instanceId' in loaded.source && (
+              <Alert type="info">
+                The settings are those of {loaded.source.instanceId}. Its storage, its additional
+                network interfaces and its IPv6 addresses and prefixes are not copied.
               </Alert>
             )}
             {isFromTemplate && (
@@ -294,15 +404,32 @@ export function LaunchInstancePage() {
                 <SourceTemplateFields
                   templateLabel="Launch template"
                   value={source}
-                  templateError={hasSubmitted ? templateError : undefined}
+                  templateError={templateError}
+                  versionError={templateProblem.version}
                   onChange={setSource}
                 />
               </Container>
+            )}
+            <SourceSettingsNote
+              draft={draft}
+              primarySubnetId={form.primarySubnetId}
+              isTemplateLaunch={isFromTemplate}
+            />
+            {keptSettings.length > 0 && (
+              <Alert type="info">
+                A launch can change the settings of its template but not remove them. The template
+                still sets: {keptSettings.join(', ')}.
+              </Alert>
             )}
             <NameAndTagsSection {...sectionProps} />
             <ImageSection
               {...sectionProps}
               products={products}
+              image={form.image}
+              problem={
+                form.imageProblem ??
+                (draft.imageId === null ? missingImageText(imageIdParam, linkedImage.error) : null)
+              }
               loading={images.isPending}
               error={images.error}
               onRetry={() => void images.refetch()}
@@ -317,15 +444,29 @@ export function LaunchInstancePage() {
                 refetch: form.instanceTypes.refetch,
               }}
               architecture={form.image?.architecture ?? null}
+              problem={
+                missingType && draft.instanceType === null
+                  ? `The instance type ${missingType} does not exist in this Region. Select another one.`
+                  : null
+              }
             />
             <KeyPairSection {...sectionProps} />
             <NetworkSection
               {...sectionProps}
               wizardGroupName={form.wizardGroupName}
               vpcId={form.groupVpcId}
+              image={form.image}
+              primarySubnetId={form.primarySubnetId}
+              subnetZone={form.subnetZone}
+              instanceType={form.selectedType}
+              interfacesLocked={templateHasGroupsOnly}
             />
             <StorageSection {...sectionProps} image={form.image} />
-            <AdvancedDetailsSection {...sectionProps} />
+            <AdvancedDetailsSection
+              {...sectionProps}
+              instanceType={form.selectedType}
+              platform={form.image?.platformDetails ?? null}
+            />
           </SpaceBetween>
           <div className="lc-ec2-launch-summary">
             <SummaryPanel

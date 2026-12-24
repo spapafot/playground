@@ -3,17 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { getRequestBodies, mockApi } from '../../../test/test-utils';
+import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { renderWithProviders } from './ec2-component-test-utils';
 import { ManageTagsModal } from './ManageTagsModal';
 
 const VOLUME_ID = 'vol-0abc';
 const TAGS_PATH = `/api/ec2/tags/${VOLUME_ID}`;
 
-function renderModal(onDismiss = vi.fn()) {
+function renderModal(onDismiss = vi.fn(), reservedTags: Ec2Tag[] = []) {
   renderWithProviders(
     <ManageTagsModal
       resourceId={VOLUME_ID}
-      tags={[{ key: 'Name', value: 'data' }]}
+      tags={[...reservedTags, { key: 'Name', value: 'data' }]}
       invalidates={['volumes']}
       onDismiss={onDismiss}
     />,
@@ -40,11 +41,34 @@ describe('ManageTagsModal', () => {
     await waitFor(() => expect(onDismiss).toHaveBeenCalled());
     expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toEqual([
       {
+        loaded: [{ key: 'Name', value: 'data' }],
         tags: [
           { key: 'Name', value: 'data' },
           { key: 'stage', value: 'dev' },
         ],
       },
+    ]);
+  });
+
+  it('should show the tags of AWS read-only and leave them out of the save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ [`PUT ${TAGS_PATH}`]: { status: 204 } });
+    const templateTag = { key: 'aws:ec2launchtemplate:id', value: 'lt-0abc' };
+    const onDismiss = renderModal(vi.fn(), [templateTag]);
+    expect(screen.getByText(templateTag.key)).toBeInTheDocument();
+    expect(screen.getByText(templateTag.value)).toBeInTheDocument();
+    expect(screen.getAllByPlaceholderText('Enter key')).toHaveLength(1);
+
+    // Act
+    const [value] = screen.getAllByPlaceholderText('Enter value');
+    fireEvent.change(value as HTMLElement, { target: { value: 'logs' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await waitFor(() => expect(onDismiss).toHaveBeenCalled());
+    expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toEqual([
+      { loaded: [{ key: 'Name', value: 'data' }], tags: [{ key: 'Name', value: 'logs' }] },
     ]);
   });
 

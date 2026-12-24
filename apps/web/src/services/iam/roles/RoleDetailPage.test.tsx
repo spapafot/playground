@@ -51,6 +51,21 @@ describe('RoleDetailPage', () => {
       expect(screen.getByRole('tab', { name: 'Tags (1)' })).toBeInTheDocument();
     });
 
+    it('should show the instance profile of a role for EC2', async () => {
+      // Arrange
+      const instanceProfileArn = `arn:aws:iam::000000000000:instance-profile/${ROLE_NAME}`;
+      mockRoleApi({
+        [ROLE_API_PATH]: { body: { role: { ...role, instanceProfileArns: [instanceProfileArn] } } },
+      });
+
+      // Act
+      renderApp(ROLE_PATH);
+
+      // Assert
+      expect(await screen.findByText('Instance profile ARN')).toBeInTheDocument();
+      expect(screen.getByText(instanceProfileArn)).toBeInTheDocument();
+    });
+
     it('should list managed and inline policies on the Permissions tab', async () => {
       // Arrange
       mockRoleApi();

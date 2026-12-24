@@ -3,7 +3,10 @@ import { createInstanceType, instanceTypesBody } from '../instances/instances-te
 import type {
   LaunchTemplateData,
   LaunchTemplateDetail,
+  LaunchTemplateNetworkInterface,
 } from '../launch-templates/launch-templates-types';
+import type { NetworkInterfaceSummary } from '../network-interfaces/network-interface-types';
+import { createNetworkInterface } from '../network-interfaces/network-interfaces-test-data';
 import type { SubnetSummary } from '../shared/ec2-shared-types';
 import { armImage, image, windowsImage } from '../volumes/ebs-test-data';
 
@@ -17,6 +20,7 @@ export const AL2023_TITLE = 'al2023-ami-2023.8.20251104.0-kernel-6.18';
 export const launchApiUrls = {
   launch: '/api/ec2/launch',
   preview: '/api/ec2/launch/preview',
+  instanceData: (instanceId: string) => `/api/ec2/launch/instance-data/${instanceId}`,
   templates: '/api/ec2/launch-templates',
   template: (launchTemplateId: string) => `/api/ec2/launch-templates/${launchTemplateId}`,
   versions: (launchTemplateId: string) => `/api/ec2/launch-templates/${launchTemplateId}/versions`,
@@ -39,6 +43,30 @@ function subnet(subnetId: string, availabilityZone: string): SubnetSummary {
 
 export const SUBNETS = [subnet(SUBNET_A, 'us-east-1a'), subnet(SUBNET_C, 'us-east-1c')];
 
+/** A network interface of a template that sets nothing. */
+export function emptyTemplateInterface(
+  overrides: Partial<LaunchTemplateNetworkInterface> = {},
+): LaunchTemplateNetworkInterface {
+  return {
+    deviceIndex: 0,
+    networkInterfaceId: null,
+    subnetId: null,
+    groupIds: [],
+    associatePublicIpAddress: null,
+    deleteOnTermination: null,
+    description: null,
+    interfaceType: null,
+    privateIpAddress: null,
+    secondaryPrivateIpAddressCount: null,
+    enaExpress: null,
+    enaExpressUdp: null,
+    enaQueueCount: null,
+    listedAddresses: [],
+    otherSettings: [],
+    ...overrides,
+  };
+}
+
 export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): LaunchTemplateData {
   return {
     imageId: null,
@@ -51,6 +79,7 @@ export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): 
     availabilityZone: null,
     placementGroupName: null,
     tenancy: null,
+    hostId: null,
     networkInterfaces: [],
     blockDevices: [],
     tagSpecifications: [],
@@ -63,9 +92,18 @@ export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): 
     monitoring: null,
     ebsOptimized: null,
     creditSpecification: null,
+    hostnameOptions: null,
+    autoRecovery: null,
+    bandwidthWeighting: null,
+    nitroEnclave: null,
+    cpuOptions: null,
     instanceMarketType: null,
+    spotOptions: null,
+    capacityReservationPreference: null,
+    capacityReservationId: null,
     metadataOptions: null,
     userData: null,
+    otherSettings: [],
     ...overrides,
   };
 }
@@ -93,6 +131,15 @@ export function launchTemplate(data: LaunchTemplateData): LaunchTemplateDetail {
     ],
   };
 }
+
+/** A network interface that is not attached, so a launch can use it. */
+export const AVAILABLE_INTERFACE: NetworkInterfaceSummary = createNetworkInterface({
+  name: 'spare',
+  description: 'Spare interface',
+  subnetId: null,
+  vpcId: VPC_ID,
+  privateIpAddress: '172.31.0.9',
+});
 
 type Route = MockApiResponse | ((request: MockApiRequest) => MockApiResponse);
 
@@ -123,6 +170,13 @@ export function launchFormRoutes(routes: Record<string, Route> = {}): Record<str
         createInstanceType('t3.micro', { freeTierEligible: true }),
         createInstanceType('t3.small'),
         createInstanceType('t4g.micro', { architecture: 'arm64' }),
+        createInstanceType('t4g.small', { architecture: 'arm64' }),
+        createInstanceType('m5.large', {
+          details: {
+            ...createInstanceType('m5.large').details,
+            burstablePerformanceSupport: false,
+          },
+        }),
       ]),
     },
     '/api/ec2/key-pairs': {
@@ -161,6 +215,7 @@ export function launchFormRoutes(routes: Record<string, Route> = {}): Record<str
         ],
       },
     },
+    '/api/ec2/network-interfaces': { body: { networkInterfaces: [AVAILABLE_INTERFACE] } },
     '/api/ec2/network/subnets': { body: { subnets: SUBNETS } },
     [`/api/ec2/network/subnets?vpcId=${VPC_ID}`]: { body: { subnets: SUBNETS } },
     '/api/ec2/network/security-groups': groups,
@@ -188,11 +243,10 @@ export const LAUNCH_RESULT = {
     instanceIds: ['i-0000000000000002b'],
     securityGroupId: 'sg-00000000000000120',
     steps: [
-      { name: 'Initializing requests', status: 'succeeded', message: null },
-      { name: 'Creating security groups', status: 'succeeded', message: null },
-      { name: 'Creating security group rules', status: 'succeeded', message: null },
-      { name: 'Launch initiation', status: 'succeeded', message: null },
-      { name: 'Tagging volumes and network interfaces', status: 'skipped', message: null },
+      { name: 'Initializing requests', status: 'succeeded' },
+      { name: 'Creating security groups', status: 'succeeded' },
+      { name: 'Creating security group rules', status: 'succeeded' },
+      { name: 'Launch initiation', status: 'succeeded' },
     ],
   },
 };

@@ -1,57 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-import { createInstanceDetail } from '../instances/instances-test-data';
-import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
 import { image, windowsImage } from '../volumes/ebs-test-data';
 import {
   createLaunchDraft,
-  decodeBase64,
-  draftFromInstance,
   draftFromTemplateData,
-  encodeBase64,
-  fitRootVolume,
+  keptTemplateSettings,
+  nameOf,
   nextLaunchWizardName,
-  removedSettings,
-  settingsOverrides,
   toLaunchSettings,
   toWizardSecurityGroup,
   validateLaunchDraft,
   withName,
+  type LaunchTagDraft,
 } from './launch-draft';
+import { decodeBase64, encodeBase64 } from './user-data';
+import { newInterface } from './launch-interfaces';
+import { emptyTemplateData } from './launch-test-data';
 
 const SUBNET_ID = 'subnet-00000000000000007';
 const GROUP_ID = 'sg-0000000000000000d';
-
-function templateData(overrides: Partial<LaunchTemplateData> = {}): LaunchTemplateData {
-  return {
-    imageId: null,
-    instanceType: null,
-    keyName: null,
-    securityGroupIds: [],
-    securityGroupNames: [],
-    subnetId: null,
-    associatePublicIpAddress: null,
-    availabilityZone: null,
-    placementGroupName: null,
-    tenancy: null,
-    networkInterfaces: [],
-    blockDevices: [],
-    tagSpecifications: [],
-    iamInstanceProfileArn: null,
-    iamInstanceProfileName: null,
-    shutdownBehavior: null,
-    hibernation: null,
-    terminationProtection: null,
-    stopProtection: null,
-    monitoring: null,
-    ebsOptimized: null,
-    creditSpecification: null,
-    instanceMarketType: null,
-    metadataOptions: null,
-    userData: null,
-    ...overrides,
-  };
-}
 
 describe('launch-draft', () => {
   describe('toLaunchSettings', () => {
@@ -60,7 +27,7 @@ describe('launch-draft', () => {
       const draft = createLaunchDraft('launch', image());
 
       // Act
-      const settings = toLaunchSettings(draft, 'launch');
+      const settings = toLaunchSettings(draft);
 
       // Assert
       expect(settings).toEqual({
@@ -86,7 +53,7 @@ describe('launch-draft', () => {
 
     it('should leave out everything a new template does not include', () => {
       // Act
-      const settings = toLaunchSettings(createLaunchDraft('template'), 'template');
+      const settings = toLaunchSettings(createLaunchDraft('template'));
 
       // Assert
       expect(settings).toEqual({});
@@ -105,7 +72,7 @@ describe('launch-draft', () => {
       };
 
       // Act
-      const settings = toLaunchSettings(draft, 'template');
+      const settings = toLaunchSettings(draft);
 
       // Assert
       expect(settings.tagSpecifications).toEqual([
@@ -126,10 +93,101 @@ describe('launch-draft', () => {
       };
 
       // Act
-      const settings = toLaunchSettings(draft, 'template');
+      const settings = toLaunchSettings(draft);
 
       // Assert
       expect(settings.userData).toBe('IyEvYmluL2Jhc2g=');
+    });
+  });
+
+  describe('tags', () => {
+    const tag = (value: string, ...resourceTypes: LaunchTagDraft['resourceTypes']) => ({
+      key: 'Name',
+      value,
+      resourceTypes,
+    });
+
+    it('should accept one key with a value for each resource type', () => {
+      // Arrange
+      const tags = [tag('web', 'instance'), tag('web-vol', 'volume')];
+      const draft = { ...createLaunchDraft('launch', image()), tags };
+
+      // Act
+      const errors = validateLaunchDraft(draft, { mode: 'launch', image: image() });
+
+      // Assert
+      expect(errors.tags).toBeUndefined();
+      expect(toLaunchSettings(draft).tagSpecifications).toEqual([
+        { resourceType: 'instance', tags: [{ key: 'Name', value: 'web' }] },
+        { resourceType: 'volume', tags: [{ key: 'Name', value: 'web-vol' }] },
+      ]);
+    });
+
+    it('should refuse one key with two values for the same resource type', () => {
+      // Arrange
+      const tags = [tag('web', 'instance', 'volume'), tag('web-vol', 'volume')];
+      const draft = { ...createLaunchDraft('launch', image()), tags };
+
+      // Act
+      const errors = validateLaunchDraft(draft, { mode: 'launch', image: image() });
+
+      // Assert
+      expect(errors.tags).toEqual([null, 'Tag keys must be unique for each resource type.']);
+    });
+  });
+
+  describe('the Name field', () => {
+    const nameTag = (value: string, ...resourceTypes: LaunchTagDraft['resourceTypes']) => ({
+      key: 'Name',
+      value,
+      resourceTypes,
+    });
+    const volumeName = nameTag('data', 'volume');
+
+    it('should show, change and clear the name of the instances when the volumes come first', () => {
+      // Arrange
+      const tags = [volumeName, nameTag('web', 'instance')];
+
+      // Act
+      const shown = nameOf(tags);
+      const renamed = withName(tags, 'api');
+      const cleared = withName(tags, '');
+
+      // Assert
+      expect(shown).toBe('web');
+      expect(renamed).toEqual([volumeName, nameTag('api', 'instance')]);
+      expect(cleared).toEqual([volumeName]);
+    });
+
+    it('should be empty and add a tag for the instances when only the volumes have a name', () => {
+      // Arrange
+      const tags = [volumeName];
+
+      // Act
+      const shown = nameOf(tags);
+      const named = withName(tags, 'web');
+      const cleared = withName(tags, '');
+
+      // Assert
+      expect(shown).toBe('');
+      expect(named).toEqual([nameTag('web', 'instance'), volumeName]);
+      expect(cleared).toEqual([volumeName]);
+    });
+
+    it('should show and change the one tag that instances and volumes share', () => {
+      // Arrange
+      const tags = [nameTag('web', 'volume', 'instance')];
+
+      // Act
+      const shown = nameOf(tags);
+      const renamed = withName(tags, 'api');
+      const cleared = withName(tags, '');
+
+      // Assert
+      expect(shown).toBe('web');
+      expect(renamed).toEqual([nameTag('api', 'volume', 'instance')]);
+      // The row stays, so that it keeps its resource types while the user types a new name
+      expect(cleared).toEqual([nameTag('', 'volume', 'instance')]);
     });
   });
 
@@ -158,15 +216,26 @@ describe('launch-draft', () => {
     });
   });
 
+  it('should refuse a tag key that is longer than EC2 allows', () => {
+    const tags = [{ key: 'k'.repeat(128), value: '', resourceTypes: ['instance' as const] }];
+
+    const errors = validateLaunchDraft(
+      { ...createLaunchDraft('template'), tags },
+      { mode: 'template', fromTemplate: false },
+    );
+
+    expect(errors.tags).toEqual(['Tag keys can have up to 127 characters.']);
+  });
+
   describe('toWizardSecurityGroup', () => {
     it('should turn the checked rules into ingress rules with the custom SSH source', () => {
       // Arrange
       const draft = {
         ...createLaunchDraft('launch'),
         wizardRules: {
-          allowSsh: true,
-          sshSource: 'custom' as const,
-          sshCidr: ' 10.0.0.0/8 ',
+          allowRemoteAccess: true,
+          remoteAccessSource: 'custom' as const,
+          remoteAccessCidr: ' 10.0.0.0/8 ',
           allowHttps: false,
           allowHttp: true,
         },
@@ -178,6 +247,7 @@ describe('launch-draft', () => {
         'launch-wizard-2',
         'vpc-00000000000000001',
         new Date('2026-11-15T10:00:00.000Z'),
+        image(),
       );
 
       // Assert
@@ -193,26 +263,43 @@ describe('launch-draft', () => {
     });
   });
 
-  describe('settingsOverrides and removedSettings', () => {
-    it('should keep only the fields that differ from the template', () => {
+  describe('keptTemplateSettings', () => {
+    it('should keep the settings on an interface when the form drops its details', () => {
       // Arrange
-      const base = { imageId: 'ami-1', instanceType: 't3.micro', monitoring: true };
-      const current = { imageId: 'ami-1', instanceType: 't3.small', keyName: 'deploy' };
+      const base = { subnetId: SUBNET_ID, primaryInterface: { description: 'web' } };
+
+      // Act and assert
+      expect(keptTemplateSettings({ subnetId: SUBNET_ID }, base)).toEqual([]);
+    });
+
+    it('should name what a launch cannot remove from its template', () => {
+      // Arrange
+      const rootVolume = { deviceName: '/dev/xvda', sizeGiB: 8 };
+      const base = {
+        userData: 'aGk=',
+        spot: {},
+        rootVolume,
+        additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5 }],
+      };
 
       // Act
-      const overrides = settingsOverrides(current, base);
-      const removed = removedSettings(current, base);
+      const kept = keptTemplateSettings({ rootVolume }, base);
 
       // Assert
-      expect(overrides).toEqual({ instanceType: 't3.small', keyName: 'deploy' });
-      expect(removed).toEqual(['monitoring']);
+      expect(kept).toEqual(['User data', 'Purchasing option']);
+    });
+
+    it('should name no volumes, which the API takes out of the launch', () => {
+      const base = { additionalVolumes: [{ deviceName: '/dev/sdf', sizeGiB: 5 }] };
+
+      expect(keptTemplateSettings({}, base)).toEqual([]);
     });
   });
 
   describe('draftFromTemplateData', () => {
     it('should fill the form from a version, with the template groups chosen', () => {
       // Arrange
-      const data = templateData({
+      const data = emptyTemplateData({
         imageId: 'ami-0000000000000004c',
         instanceType: 't3.small',
         subnetId: SUBNET_ID,
@@ -226,10 +313,25 @@ describe('launch-draft', () => {
             iops: 4000,
             throughput: null,
             encrypted: true,
+            kmsKeyId: null,
             deleteOnTermination: false,
+            isEbs: true,
+          },
+          {
+            deviceName: '/dev/sdb',
+            snapshotId: null,
+            volumeSizeGiB: null,
+            volumeType: null,
+            iops: null,
+            throughput: null,
+            encrypted: null,
+            kmsKeyId: null,
+            deleteOnTermination: null,
+            isEbs: false,
           },
         ],
         tagSpecifications: [
+          { resourceType: 'spot-instances-request', tags: [{ key: 'cost', value: '1' }] },
           { resourceType: 'instance', tags: [{ key: 'team', value: 'ops' }] },
           {
             resourceType: 'volume',
@@ -265,7 +367,10 @@ describe('launch-draft', () => {
           iops: '4000',
           encrypted: true,
           deleteOnTermination: false,
+          sourceIndex: 0,
         },
+        // The API keeps the instance store device and the tags of the Spot request
+        additionalVolumes: [],
         tags: [
           { key: 'Name', value: 'x', resourceTypes: ['volume'] },
           { key: 'team', value: 'ops', resourceTypes: ['instance', 'volume'] },
@@ -281,63 +386,33 @@ describe('launch-draft', () => {
 
     it('should give a launch the AMI root volume when the template has none', () => {
       // Act
-      const draft = draftFromTemplateData(templateData(), 'launch', windowsImage());
+      const draft = draftFromTemplateData(emptyTemplateData(), 'launch', windowsImage());
 
       // Assert
       expect(draft.rootVolume).toMatchObject({ deviceName: '/dev/sda1', size: '8' });
     });
   });
 
-  describe('draftFromInstance', () => {
-    it('should copy what "Launch more like this" copies and skip AWS tags', () => {
+  describe('an existing primary interface', () => {
+    it('should replace the subnet, the groups and the public IP choice', () => {
       // Arrange
-      const instance = createInstanceDetail({
-        monitoring: 'enabled',
-        tags: [
-          { key: 'Name', value: 'web' },
-          { key: 'aws:autoscaling:groupName', value: 'asg' },
-          { key: 'team', value: 'ops' },
-        ],
-      });
-
-      // Act
-      const draft = draftFromInstance(instance, '#!/bin/bash', image());
-
-      // Assert
-      expect(draft).toMatchObject({
-        imageId: 'ami-0000000000000003c',
-        instanceType: 't3.micro',
-        keyName: 'my-key',
-        vpcId: 'vpc-00000000000000001',
+      const draft = {
+        ...createLaunchDraft('launch', image()),
         subnetId: SUBNET_ID,
-        firewall: 'existing',
-        securityGroupIds: [GROUP_ID],
-        monitoring: true,
-        metadataVersion: 'required',
-        metadataTags: 'disabled',
-        userData: '#!/bin/bash',
-        tags: [
-          { key: 'Name', value: 'web', resourceTypes: ['instance'] },
-          { key: 'team', value: 'ops', resourceTypes: ['instance'] },
-        ],
-      });
-    });
-  });
-
-  describe('fitRootVolume', () => {
-    it('should move the volume to the new AMI root device and raise it to its size', () => {
-      // Arrange
-      const rootVolume = { ...createLaunchDraft('launch', image()).rootVolume!, size: '8' };
-      const bigger = {
-        ...windowsImage(),
-        blockDevices: [{ ...image().blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 30 }],
+        autoAssignPublicIp: true,
+        firewall: 'existing' as const,
+        interfaces: [{ ...newInterface(true), networkInterfaceId: 'eni-0a' }],
       };
 
       // Act
-      const fitted = fitRootVolume(rootVolume, bigger);
+      const settings = toLaunchSettings(draft);
 
       // Assert
-      expect(fitted).toMatchObject({ deviceName: '/dev/sda1', size: '30' });
+      expect(settings.primaryInterface).toEqual({ networkInterfaceId: 'eni-0a' });
+      expect(settings).not.toHaveProperty('subnetId');
+      expect(settings).not.toHaveProperty('securityGroupIds');
+      expect(settings).not.toHaveProperty('associatePublicIpAddress');
+      expect(validateLaunchDraft(draft, { mode: 'launch', image: image() })).toEqual({});
     });
   });
 
@@ -351,7 +426,7 @@ describe('launch-draft', () => {
         mode: 'launch',
         instanceTypeZones: ['us-east-1a', 'us-east-1b'],
         subnetZone: 'us-east-1c',
-        minRootSizeGiB: 8,
+        image: image(),
       });
 
       // Assert
@@ -373,7 +448,7 @@ describe('launch-draft', () => {
       draft.rootVolume = { ...draft.rootVolume!, size: '4' };
 
       // Act
-      const errors = validateLaunchDraft(draft, { mode: 'launch', minRootSizeGiB: 8 });
+      const errors = validateLaunchDraft(draft, { mode: 'launch', image: image() });
 
       // Assert
       expect(errors).toEqual({
@@ -390,13 +465,17 @@ describe('launch-draft', () => {
     it('should refuse a custom SSH source that is not a CIDR block', () => {
       // Arrange
       const draft = createLaunchDraft('launch', image());
-      draft.wizardRules = { ...draft.wizardRules, sshSource: 'custom', sshCidr: '10.0.0.0' };
+      draft.wizardRules = {
+        ...draft.wizardRules,
+        remoteAccessSource: 'custom',
+        remoteAccessCidr: '10.0.0.0',
+      };
 
       // Act
       const errors = validateLaunchDraft(draft, { mode: 'launch' });
 
       // Assert
-      expect(errors.sshCidr).toBe('Enter a valid CIDR block, such as 203.0.113.0/24.');
+      expect(errors.remoteAccessCidr).toBe('Enter a valid CIDR block, such as 203.0.113.0/24.');
     });
 
     it('should refuse a key name missing from the key pairs once they are known', () => {

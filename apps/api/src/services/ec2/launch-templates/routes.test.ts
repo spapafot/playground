@@ -6,11 +6,14 @@ import {
   DeleteLaunchTemplateCommand,
   DeleteLaunchTemplateVersionsCommand,
   DeleteSecurityGroupCommand,
+  DescribeInstanceTypesCommand,
   DescribeLaunchTemplateVersionsCommand,
   DescribeLaunchTemplatesCommand,
   EC2Client,
   EC2ServiceException,
+  GetLaunchTemplateDataCommand,
   ModifyLaunchTemplateCommand,
+  type RequestLaunchTemplateData,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -29,6 +32,51 @@ const CREATE_TIME = new Date('2026-11-15T09:22:42.992Z');
 
 const ec2Mock = mockClient(EC2Client);
 const routes = createLaunchTemplatesRoutes(createTestContext());
+
+/** The settings of Advanced details that are not on by default. */
+const ADVANCED_SETTINGS = {
+  hostnameOptions: {
+    hostnameType: 'resource-name',
+    resourceNameDnsARecord: true,
+    resourceNameDnsAaaaRecord: false,
+  },
+  autoRecovery: 'disabled',
+  stopProtection: true,
+  ebsOptimized: true,
+  bandwidthWeighting: 'vpc-1',
+  spot: {
+    maxPrice: '0.05',
+    requestType: 'persistent',
+    validUntil: '2027-01-01T00:00:00.000Z',
+    interruptionBehavior: 'stop',
+  },
+  nitroEnclave: true,
+  cpuOptions: { coreCount: 1, threadsPerCore: 1, nestedVirtualization: 'enabled' },
+  metadataOptions: { httpProtocolIpv6: 'enabled' },
+};
+const ADVANCED_DATA: RequestLaunchTemplateData = {
+  PrivateDnsNameOptions: {
+    HostnameType: 'resource-name',
+    EnableResourceNameDnsARecord: true,
+    EnableResourceNameDnsAAAARecord: false,
+  },
+  MaintenanceOptions: { AutoRecovery: 'disabled' },
+  DisableApiStop: true,
+  EbsOptimized: true,
+  NetworkPerformanceOptions: { BandwidthWeighting: 'vpc-1' },
+  InstanceMarketOptions: {
+    MarketType: 'spot',
+    SpotOptions: {
+      MaxPrice: '0.05',
+      SpotInstanceType: 'persistent',
+      ValidUntil: new Date('2027-01-01T00:00:00.000Z'),
+      InstanceInterruptionBehavior: 'stop',
+    },
+  },
+  EnclaveOptions: { Enabled: true },
+  CpuOptions: { CoreCount: 1, ThreadsPerCore: 1, NestedVirtualization: 'enabled' },
+  MetadataOptions: { HttpProtocolIpv6: 'enabled' },
+};
 
 function serviceError(name: string, message: string) {
   return new EC2ServiceException({
@@ -55,6 +103,8 @@ const WIZARD_GROUP = {
   vpcId: VPC_ID,
   ingress: [{ port: 22, cidr: '0.0.0.0/0' }],
 };
+
+const HOST_ID = 'h-0000000000000000a';
 
 beforeEach(() => {
   ec2Mock.reset();
@@ -130,7 +180,10 @@ describe('EC2 launch templates routes', () => {
             LaunchTemplateName: TEMPLATE_NAME,
             VersionNumber: 2,
             DefaultVersion: false,
-            LaunchTemplateData: { InstanceType: 't3.small' },
+            LaunchTemplateData: {
+              InstanceType: 't3.small',
+              Placement: { Tenancy: 'host', HostId: HOST_ID },
+            },
           },
         ],
       });
@@ -144,6 +197,7 @@ describe('EC2 launch templates routes', () => {
         launchTemplate: { versions: Array<{ versionNumber: number; data: object }> };
       };
       expect(launchTemplate.versions.map((version) => version.versionNumber)).toEqual([2, 1]);
+      expect(launchTemplate.versions[0]?.data).toMatchObject({ tenancy: 'host', hostId: HOST_ID });
       expect(launchTemplate.versions[1]?.data).toMatchObject({
         imageId: IMAGE_ID,
         instanceType: 't3.micro',
@@ -165,6 +219,29 @@ describe('EC2 launch templates routes', () => {
       });
     });
 
+    it('should read the settings of Advanced details', async () => {
+      // Arrange
+      ec2Mock.on(DescribeLaunchTemplatesCommand).resolves({ LaunchTemplates: [TEMPLATE] });
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [{ VersionNumber: 1, LaunchTemplateData: ADVANCED_DATA }],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${TEMPLATE_ID}`);
+
+      // Assert
+      const { launchTemplate } = response.body as {
+        launchTemplate: { versions: Array<{ data: object }> };
+      };
+      const { spot, metadataOptions, ...settings } = ADVANCED_SETTINGS;
+      expect(launchTemplate.versions[0]?.data).toMatchObject({
+        ...settings,
+        instanceMarketType: 'spot',
+        spotOptions: spot,
+        metadataOptions: { ...metadataOptions, httpTokens: null },
+      });
+    });
+
     it('should answer 404 for a template that does not exist', async () => {
       // Arrange
       ec2Mock
@@ -177,6 +254,128 @@ describe('EC2 launch templates routes', () => {
 
       // Assert
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe('GET /instance-data/:instanceId', () => {
+    const PATH = '/instance-data/i-0a';
+
+    it('should leave out what belongs to the one instance', async () => {
+      // Arrange
+      ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
+        LaunchTemplateData: {
+          ImageId: IMAGE_ID,
+          InstanceType: 't3.micro',
+          DisableApiStop: true,
+          CpuOptions: { CoreCount: 1, ThreadsPerCore: 2 },
+          Placement: { AvailabilityZone: 'us-east-1a', GroupName: '', Tenancy: 'default' },
+          NetworkInterfaces: [
+            {
+              DeviceIndex: 0,
+              NetworkInterfaceId: 'eni-0a',
+              PrivateIpAddress: '172.31.0.4',
+              PrivateIpAddresses: [
+                { Primary: true, PrivateIpAddress: '172.31.0.4' },
+                { Primary: false, PrivateIpAddress: '172.31.0.5' },
+              ],
+              AssociatePublicIpAddress: true,
+              SubnetId: SUBNET_ID,
+              Groups: [GROUP_ID],
+            },
+          ],
+          TagSpecifications: [
+            {
+              ResourceType: 'instance',
+              Tags: [
+                { Key: 'aws:autoscaling:groupName', Value: 'web' },
+                { Key: 'Name', Value: 'web-1' },
+              ],
+            },
+          ],
+        },
+      });
+      ec2Mock
+        .on(DescribeInstanceTypesCommand, { InstanceTypes: ['t3.micro'] })
+        .resolves({ InstanceTypes: [{ VCpuInfo: { DefaultCores: 1, DefaultThreadsPerCore: 2 } }] });
+
+      // Act
+      const response = await callRoutes(routes, PATH);
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        data: {
+          imageId: IMAGE_ID,
+          stopProtection: true,
+          subnetId: SUBNET_ID,
+          securityGroupIds: [GROUP_ID],
+          associatePublicIpAddress: true,
+          availabilityZone: null,
+          placementGroupName: null,
+          cpuOptions: null,
+          networkInterfaces: [
+            {
+              networkInterfaceId: null,
+              privateIpAddress: null,
+              secondaryPrivateIpAddressCount: 1,
+            },
+          ],
+          tagSpecifications: [
+            { resourceType: 'instance', tags: [{ key: 'Name', value: 'web-1' }] },
+          ],
+        },
+      });
+    });
+
+    it('should copy only the target of a Capacity Reservation', async () => {
+      // Arrange
+      ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
+        LaunchTemplateData: {
+          CapacityReservationSpecification: {
+            CapacityReservationPreference: 'open',
+            CapacityReservationTarget: { CapacityReservationId: 'cr-0a' },
+          },
+        },
+      });
+
+      // Act
+      const response = await callRoutes(routes, PATH);
+
+      // Assert
+      expect(response.body).toMatchObject({
+        data: { capacityReservationPreference: null, capacityReservationId: 'cr-0a' },
+      });
+    });
+
+    it('should keep CPU options that differ from those of the instance type', async () => {
+      ec2Mock.on(GetLaunchTemplateDataCommand).resolves({
+        LaunchTemplateData: {
+          InstanceType: 't3.micro',
+          CpuOptions: { CoreCount: 1, ThreadsPerCore: 1 },
+        },
+      });
+      ec2Mock
+        .on(DescribeInstanceTypesCommand)
+        .resolves({ InstanceTypes: [{ VCpuInfo: { DefaultCores: 1, DefaultThreadsPerCore: 2 } }] });
+
+      const response = await callRoutes(routes, PATH);
+
+      expect(response.body).toMatchObject({
+        data: { cpuOptions: { coreCount: 1, threadsPerCore: 1 } },
+      });
+    });
+
+    it('should answer 404 for an instance that does not exist', async () => {
+      ec2Mock.on(GetLaunchTemplateDataCommand).rejects(
+        new EC2ServiceException({
+          name: 'InvalidInstanceID.NotFound',
+          message: "The instance ID 'i-0a' does not exist",
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      expect((await callRoutes(routes, PATH)).status).toBe(404);
     });
   });
 
@@ -241,6 +440,64 @@ describe('EC2 launch templates routes', () => {
           { ResourceType: 'launch-template', Tags: [{ Key: 'team', Value: 'web' }] },
         ],
       });
+    });
+
+    it('should write the settings of Advanced details', async () => {
+      // Arrange
+      ec2Mock.on(CreateLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: { ...ADVANCED_SETTINGS, cpuCredits: 'standard' },
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(
+        ec2Mock.commandCalls(CreateLaunchTemplateCommand)[0]?.args[0].input.LaunchTemplateData,
+      ).toEqual({ ...ADVANCED_DATA, CreditSpecification: { CpuCredits: 'standard' } });
+    });
+
+    it('should write the Capacity Reservation and its purchasing option', async () => {
+      // Arrange
+      ec2Mock.on(CreateLaunchTemplateCommand).resolves({ LaunchTemplate: TEMPLATE });
+      const create = (data: object) =>
+        callRoutes(routes, '/', 'POST', { launchTemplateName: TEMPLATE_NAME, data });
+
+      // Act
+      await create({
+        reservedMarket: 'capacity-block',
+        capacityReservation: { capacityReservationId: 'cr-0a' },
+      });
+      await create({ capacityReservation: { preference: 'none' } });
+
+      // Assert
+      expect(
+        ec2Mock
+          .commandCalls(CreateLaunchTemplateCommand)
+          .map((call) => call.args[0].input.LaunchTemplateData),
+      ).toEqual([
+        {
+          InstanceMarketOptions: { MarketType: 'capacity-block' },
+          CapacityReservationSpecification: {
+            CapacityReservationTarget: { CapacityReservationId: 'cr-0a' },
+          },
+        },
+        { CapacityReservationSpecification: { CapacityReservationPreference: 'none' } },
+      ]);
+    });
+
+    it('should refuse a core count without the threads per core', async () => {
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        launchTemplateName: TEMPLATE_NAME,
+        data: { cpuOptions: { coreCount: 1 } },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateLaunchTemplateCommand)).toHaveLength(0);
     });
 
     it('should create the launch-wizard group, add it to the template and keep it', async () => {
@@ -344,8 +601,22 @@ describe('EC2 launch templates routes', () => {
   });
 
   describe('POST /:launchTemplateId/versions', () => {
-    it('should create a version from a source version with the given overrides', async () => {
+    it('should create a version with all the data of its source and the changed settings', async () => {
       // Arrange
+      ec2Mock.on(DescribeLaunchTemplateVersionsCommand).resolves({
+        LaunchTemplateVersions: [
+          {
+            LaunchTemplateId: TEMPLATE_ID,
+            VersionNumber: 1,
+            LaunchTemplateData: {
+              InstanceType: 't3.micro',
+              ImageId: IMAGE_ID,
+              KeyName: 'deploy',
+              KernelId: 'aki-0a',
+            },
+          },
+        ],
+      });
       ec2Mock.on(CreateLaunchTemplateVersionCommand).resolves({
         LaunchTemplateVersion: {
           LaunchTemplateId: TEMPLATE_ID,
@@ -360,8 +631,12 @@ describe('EC2 launch templates routes', () => {
       // Act
       const response = await callRoutes(routes, `/${TEMPLATE_ID}/versions`, 'POST', {
         versionDescription: 'bigger',
-        sourceVersion: '1',
-        data: { instanceType: 't3.small' },
+        source: {
+          launchTemplateId: TEMPLATE_ID,
+          version: '1',
+          settings: { instanceType: 't3.micro', imageId: IMAGE_ID, keyName: 'deploy' },
+        },
+        data: { instanceType: 't3.small', imageId: IMAGE_ID },
       });
 
       // Assert
@@ -376,9 +651,18 @@ describe('EC2 launch templates routes', () => {
       expect(ec2Mock.commandCalls(CreateLaunchTemplateVersionCommand)[0]?.args[0].input).toEqual({
         LaunchTemplateId: TEMPLATE_ID,
         VersionDescription: 'bigger',
-        SourceVersion: '1',
-        LaunchTemplateData: { InstanceType: 't3.small' },
+        LaunchTemplateData: {
+          InstanceType: 't3.small',
+          ImageId: IMAGE_ID,
+          KernelId: 'aki-0a',
+        },
       });
+      expect(ec2Mock.commandCalls(DescribeLaunchTemplateVersionsCommand)[0]?.args[0].input).toEqual(
+        {
+          LaunchTemplateId: TEMPLATE_ID,
+          Versions: ['1'],
+        },
+      );
     });
   });
 

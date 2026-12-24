@@ -1,4 +1,6 @@
+import { formatIpv4Cidr, parseIpv4Cidr } from '../../vpc/components/cidr';
 import { MISSING_VALUE } from '../ec2-format';
+import { isIpv6Address } from '../network-interfaces/ip-address-drafts';
 import type { RuleDirection, RuleInput, SecurityGroupRule } from './security-group-types';
 
 const ALL_PROTOCOLS = '-1';
@@ -6,9 +8,7 @@ const ALL_PORTS = -1;
 const MAX_PORT = 65535;
 const MAX_PROTOCOL_NUMBER = 255;
 const MAX_DESCRIPTION_LENGTH = 255;
-const MAX_IPV4_PREFIX = 32;
 const MAX_IPV6_PREFIX = 128;
-const MAX_OCTET = 255;
 const ANYWHERE_IPV4 = '0.0.0.0/0';
 const ANYWHERE_IPV6 = '::/0';
 const ALL_LABEL = 'All';
@@ -127,7 +127,7 @@ export function ruleTypeOf(rule: RulePorts): RuleType {
   return ruleTypeById('custom-protocol');
 }
 
-function icmpTypeLabel(type: number | null): string {
+export function icmpTypeLabel(type: number | null): string {
   return ICMP_TYPES.find((icmpType) => icmpType.value === type)?.label ?? String(type);
 }
 
@@ -141,10 +141,18 @@ export function formatProtocol(rule: RulePorts): string {
   return type.protocol.toUpperCase();
 }
 
-/** The Port range column: "22", "8000 - 8100", "0 - 65535", "All" or "N/A" (ICMP types). */
+/** An ICMP rule has the code of its message type in place of the last port. */
+function icmpCodeText(rule: RulePorts): string {
+  return rule.toPort === null || rule.toPort === ALL_PORTS ? NOT_APPLICABLE : `Code ${rule.toPort}`;
+}
+
+/**
+ * The Port range column: "22", "8000 - 8100", "0 - 65535", "All", and for an ICMP message type
+ * "N/A" or "Code 4".
+ */
 export function formatPortRange(rule: RulePorts): string {
   const type = ruleTypeOf(rule);
-  if (type.ports === 'icmp') return NOT_APPLICABLE;
+  if (type.ports === 'icmp') return icmpCodeText(rule);
   if (type.ports === 'all' || rule.fromPort === null) return ALL_LABEL;
   if (rule.fromPort === rule.toPort) return String(rule.fromPort);
   return `${rule.fromPort} - ${rule.toPort}`;
@@ -210,7 +218,15 @@ export interface RuleDraft {
   /** A CIDR block, a security group ID or a prefix list ID; empty when none is chosen. */
   source: string;
   description: string;
+  /**
+   * An existing rule only: what its protocol and port fields started from. The row shows an ICMP
+   * rule without its code, for example, so an untouched row must send back what EC2 has. The
+   * description can have spaces around it, which a new one loses.
+   */
+  loaded?: { fields: PortFields; ports: RulePorts; description: string };
 }
+
+type PortFields = Pick<RuleDraft, 'typeId' | 'portRange' | 'protocolNumber' | 'icmpType'>;
 
 let draftCounter = 0;
 
@@ -249,15 +265,24 @@ function portRangeText(rule: RulePorts): string {
 /** An existing rule as an editor row; keepRuleId is false when the rule is copied. */
 export function toRuleDraft(rule: SecurityGroupRule, keepRuleId = true): RuleDraft {
   const type = ruleTypeOf(rule);
-  return {
-    key: nextDraftKey(),
-    ruleId: keepRuleId ? rule.ruleId : undefined,
+  const fields: PortFields = {
     typeId: type.id,
     portRange: type.ports === 'editable' ? portRangeText(rule) : '',
     protocolNumber: type.protocol === 'custom' ? rule.ipProtocol : '',
     icmpType: type.ports === 'icmp' && rule.fromPort !== null ? rule.fromPort : DEFAULT_ICMP_TYPE,
+  };
+  const description = rule.description ?? '';
+  return {
+    key: nextDraftKey(),
+    ruleId: keepRuleId ? rule.ruleId : undefined,
+    ...fields,
+    loaded: {
+      fields,
+      ports: { ipProtocol: rule.ipProtocol, fromPort: rule.fromPort, toPort: rule.toPort },
+      description,
+    },
     source: sourceOf(rule),
-    description: rule.description ?? '',
+    description,
   };
 }
 
@@ -276,25 +301,18 @@ function parsePortRange(text: string): [number, number] | null {
   return [fromPort, toPort];
 }
 
+/** EC2 refuses leading zeros, which the parser accepts. */
 function isIpv4Cidr(text: string): boolean {
-  const [address, prefix, ...rest] = text.split('/');
-  if (rest.length > 0 || address === undefined || prefix === undefined) return false;
-  const octets = address.split('.');
-  return (
-    octets.length === 4 &&
-    octets.every((octet) => /^\d{1,3}$/.test(octet) && Number(octet) <= MAX_OCTET) &&
-    /^\d{1,2}$/.test(prefix) &&
-    Number(prefix) <= MAX_IPV4_PREFIX
-  );
+  const parsed = parseIpv4Cidr(text);
+  return parsed !== null && formatIpv4Cidr(parsed) === text;
 }
 
 function isIpv6Cidr(text: string): boolean {
   const [address, prefix, ...rest] = text.split('/');
   if (rest.length > 0 || address === undefined || prefix === undefined) return false;
   return (
-    address.includes(':') &&
-    /^[0-9a-fA-F:.]+$/.test(address) &&
-    /^\d{1,3}$/.test(prefix) &&
+    isIpv6Address(address) &&
+    /^(?:0|[1-9]\d{0,2})$/.test(prefix) &&
     Number(prefix) <= MAX_IPV6_PREFIX
   );
 }
@@ -309,6 +327,21 @@ export function isValidSource(source: string): boolean {
     GROUP_ID_PATTERN.test(source) ||
     PREFIX_LIST_ID_PATTERN.test(source)
   );
+}
+
+/** Protocols that need ports or a message type, which "Custom protocol" has no field for. */
+const TYPES_WITH_PORTS: Readonly<Record<string, string>> = {
+  '1': 'Custom ICMP - IPv4',
+  '6': 'Custom TCP',
+  '17': 'Custom UDP',
+};
+
+/** What EC2 takes in the names and descriptions of security groups and their rules. */
+export const ALLOWED_CHARACTERS = 'a-z, A-Z, 0-9, spaces and ._-:/()#,@[]+=&;{}!$*';
+const ALLOWED_TEXT_PATTERN = /^[a-zA-Z0-9 ._\-:/()#,@[\]+=&;{}!$*]*$/;
+
+export function hasAllowedCharacters(text: string): boolean {
+  return ALLOWED_TEXT_PATTERN.test(text);
 }
 
 export interface RuleDraftErrors {
@@ -330,8 +363,10 @@ export function validateRuleDraft(draft: RuleDraft, direction: RuleDirection): R
   }
   if (type.protocol === 'custom') {
     const value = draft.protocolNumber.trim();
-    if (!/^\d{1,3}$/.test(value) || Number(value) > MAX_PROTOCOL_NUMBER) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(value) || Number(value) > MAX_PROTOCOL_NUMBER) {
       errors.protocolNumber = 'Enter a protocol number from 0 to 255.';
+    } else if (TYPES_WITH_PORTS[value]) {
+      errors.protocolNumber = `Choose the type ${TYPES_WITH_PORTS[value]} for protocol ${value}.`;
     }
   }
   if (!draft.source) {
@@ -341,6 +376,8 @@ export function validateRuleDraft(draft: RuleDraft, direction: RuleDirection): R
   }
   if (draft.description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = 'Descriptions can have up to 255 characters.';
+  } else if (!hasAllowedCharacters(draft.description)) {
+    errors.description = `Descriptions can include only ${ALLOWED_CHARACTERS}.`;
   }
   return errors;
 }
@@ -369,17 +406,40 @@ function portsOf(draft: RuleDraft, type: RuleType): [number | null, number | nul
   return [type.ports[0], type.ports[1]];
 }
 
-/** A valid row as the API takes it. */
-export function toRuleInput(draft: RuleDraft): RuleInput {
+/** The protocol and ports that EC2 has, while the user has not touched the fields for them. */
+function untouchedPorts(draft: RuleDraft): RulePorts | null {
+  if (!draft.loaded) return null;
+  const { fields, ports } = draft.loaded;
+  const isUntouched =
+    fields.typeId === draft.typeId &&
+    fields.portRange === draft.portRange &&
+    fields.protocolNumber === draft.protocolNumber &&
+    fields.icmpType === draft.icmpType;
+  return isUntouched ? ports : null;
+}
+
+function enteredPorts(draft: RuleDraft): RulePorts {
   const type = ruleTypeOfDraft(draft);
   const [fromPort, toPort] = portsOf(draft, type);
   return {
-    ruleId: draft.ruleId,
     ipProtocol: type.protocol === 'custom' ? draft.protocolNumber.trim() : type.protocol,
     fromPort,
     toPort,
+  };
+}
+
+function descriptionOf(draft: RuleDraft): string | undefined {
+  const isUntouched = draft.description === draft.loaded?.description;
+  return (isUntouched ? draft.description : draft.description.trim()) || undefined;
+}
+
+/** A valid row as the API takes it. */
+export function toRuleInput(draft: RuleDraft): RuleInput {
+  return {
+    ruleId: draft.ruleId,
+    ...(untouchedPorts(draft) ?? enteredPorts(draft)),
     ...sourceFields(draft.source.trim()),
-    description: draft.description.trim() || undefined,
+    description: descriptionOf(draft),
   };
 }
 
@@ -396,7 +456,7 @@ export function draftPortRangeText(draft: RuleDraft): string {
   const type = ruleTypeOfDraft(draft);
   if (type.ports === 'editable') return draft.portRange;
   if (type.ports === 'all') return ALL_LABEL;
-  if (type.ports === 'icmp') return NOT_APPLICABLE;
+  if (type.ports === 'icmp') return icmpCodeText(untouchedPorts(draft) ?? enteredPorts(draft));
   return type.ports[0] === type.ports[1]
     ? String(type.ports[0])
     : `${type.ports[0]} - ${type.ports[1]}`;

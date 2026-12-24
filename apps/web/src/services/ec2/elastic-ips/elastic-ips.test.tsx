@@ -5,29 +5,22 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import type { InstanceOption } from '../network-interfaces/network-interface-types';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import { elasticIpPaths } from './elastic-ip-paths';
 import type { ElasticIpSummary } from './elastic-ip-types';
+import { createElasticIp } from './elastic-ips-test-data';
 
 const ELASTIC_IPS_API = '/api/ec2/elastic-ips';
 const ALLOCATION_ID = 'eipalloc-0000000000000000a';
 const INSTANCE_ID = 'i-0000000000000000a';
 
 function address(overrides: Partial<ElasticIpSummary> = {}): ElasticIpSummary {
-  return {
+  return createElasticIp({
     allocationId: ALLOCATION_ID,
-    publicIp: '54.0.0.10',
     name: 'web',
-    domain: 'vpc',
-    associationId: null,
-    instanceId: null,
-    networkInterfaceId: null,
-    networkInterfaceOwnerId: null,
-    privateIpAddress: null,
-    networkBorderGroup: 'us-east-1',
-    publicIpv4Pool: 'amazon',
     tags: [{ key: 'Name', value: 'web' }],
     ...overrides,
-  };
+  });
 }
 
 const instance: InstanceOption = {
@@ -89,6 +82,67 @@ describe('Elastic IP addresses', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Associate Elastic IP address' }),
       ).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('should release the selected address', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isReleased = false;
+      mockApi({
+        [ELASTIC_IPS_API]: () => ({ body: { addresses: isReleased ? [] : [address()] } }),
+        [`DELETE ${ELASTIC_IPS_API}/${ALLOCATION_ID}`]: changeSeenByListFirst(() => {
+          isReleased = true;
+        }),
+      });
+      renderApp(ec2Paths.elasticIps);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select 54.0.0.10' }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Release Elastic IP addresses' }));
+
+      // Act
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Release' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText('Elastic IP address 54.0.0.10 released successfully.'),
+      ).toBeInTheDocument();
+      expect(
+        await screen.findByText('No Elastic IP addresses found in this Region'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('should disassociate the selected address', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const associated = address({ associationId: 'eipassoc-0a', instanceId: INSTANCE_ID });
+      let isAssociated = true;
+      const fetchMock = mockApi({
+        [ELASTIC_IPS_API]: () => ({ body: { addresses: [isAssociated ? associated : address()] } }),
+        [`POST ${ELASTIC_IPS_API}/${ALLOCATION_ID}/disassociate`]: changeSeenByListFirst(() => {
+          isAssociated = false;
+        }),
+      });
+      renderApp(ec2Paths.elasticIps);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select 54.0.0.10' }));
+      await user.click(screen.getByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Disassociate Elastic IP address' }));
+
+      // Act
+      await user.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disassociate' }),
+      );
+
+      // Assert
+      expect(
+        await screen.findByText('Elastic IP address disassociated successfully.'),
+      ).toBeInTheDocument();
+      expect(
+        getRequestBodies(fetchMock, 'POST', `${ELASTIC_IPS_API}/${ALLOCATION_ID}/disassociate`),
+      ).toEqual([{ associationId: 'eipassoc-0a' }]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('should show the captured empty state', async () => {

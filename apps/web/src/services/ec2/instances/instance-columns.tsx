@@ -139,7 +139,8 @@ export const INSTANCE_COLUMNS: ReadonlyArray<TableProps.ColumnDefinition<Instanc
   },
   {
     id: 'statusCheck',
-    width: 170,
+    // "2/2 checks passed" in full
+    width: 200,
     header: 'Status check',
     cell: (item) => <StatusCheckCell instance={item} />,
   },

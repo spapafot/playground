@@ -13,9 +13,12 @@ import { runEach, type BatchResult } from '../security-groups/run-each';
 import { networkInterfacesApi } from './network-interfaces-api';
 import type {
   CreateNetworkInterfaceInput,
+  DetachInput,
   InstanceOption,
+  IpAddressChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
+  PrefixAssignment,
 } from './network-interface-types';
 
 /** The emulator settles attachments in about half a second; poll until it has. */
@@ -43,10 +46,15 @@ export function isInTransition(networkInterface: NetworkInterfaceSummary): boole
   );
 }
 
-export function useNetworkInterfaces(): UseQueryResult<NetworkInterfaceSummary[], ApiError> {
+/** `enabled: false` waits, for a form that needs the interfaces only for one choice. */
+export function useNetworkInterfaces({ enabled = true } = {}): UseQueryResult<
+  NetworkInterfaceSummary[],
+  ApiError
+> {
   return useQuery<NetworkInterfaceSummary[], ApiError>({
     queryKey: networkInterfaceQueryKeys.list,
     queryFn: networkInterfacesApi.listNetworkInterfaces,
+    enabled,
     refetchInterval: (query) =>
       query.state.data?.some(isInTransition) ? TRANSITION_POLL_MS : false,
   });
@@ -95,11 +103,12 @@ export function useAttachNetworkInterface(
 
 export function useDetachNetworkInterface(
   networkInterfaceId: string,
-): UseMutationResult<void, ApiError, boolean> {
+): UseMutationResult<void, ApiError, DetachInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, boolean>({
-    mutationFn: (force) => networkInterfacesApi.detachNetworkInterface(networkInterfaceId, force),
-    onSuccess: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
+  return useMutation<void, ApiError, DetachInput>({
+    mutationFn: (input) => networkInterfacesApi.detachNetworkInterface(networkInterfaceId, input),
+    // Also after a failure: the attachment on the page may have ended
+    onSettled: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
   });
 }
 
@@ -109,8 +118,32 @@ export function useChangeNetworkInterface(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, NetworkInterfaceChange>({
     mutationFn: (change) => networkInterfacesApi.changeNetworkInterface(networkInterfaceId, change),
-    // Security groups of a primary interface are the instance's security groups
-    onSuccess: () => invalidateEc2Areas(queryClient, ['network-interfaces', 'instances']),
+    // Security groups of a primary interface are the instance's security groups. Refreshed after a
+    // failure too: a refused change of several calls can leave a part behind
+    onSettled: () => invalidateEc2Areas(queryClient, ['network-interfaces', 'instances']),
+  });
+}
+
+export function useChangeIpAddresses(
+  networkInterfaceId: string,
+): UseMutationResult<void, ApiError, IpAddressChange> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, IpAddressChange>({
+    mutationFn: (change) => networkInterfacesApi.changeIpAddresses(networkInterfaceId, change),
+    // An Elastic IP address of an unassigned address loses its association. Refreshed after a
+    // failure too: an IPv6 address that was added before the refused part stays
+    onSettled: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
+  });
+}
+
+export function useAssignIpv6Prefixes(
+  networkInterfaceId: string,
+): UseMutationResult<void, ApiError, PrefixAssignment> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, PrefixAssignment>({
+    mutationFn: (assignment) =>
+      networkInterfacesApi.assignIpv6Prefixes(networkInterfaceId, assignment),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['network-interfaces']),
   });
 }
 

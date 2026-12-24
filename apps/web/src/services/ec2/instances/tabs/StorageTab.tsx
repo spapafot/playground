@@ -9,6 +9,7 @@ import { formatEnabled, formatYesNo } from '../instance-format';
 import { useInstanceBlockDevices } from '../instances-queries';
 import type { InstanceBlockDevice, InstanceDetail } from '../instances-types';
 import { DetailPairs, DetailSection, FilteredTable } from './tab-parts';
+import { VolumeMonitoring } from './VolumeMonitoring';
 
 const ROOT_DEVICE_TYPE_LABELS: Readonly<Record<string, string>> = {
   ebs: 'EBS',
@@ -55,6 +56,7 @@ const BLOCK_DEVICE_COLUMNS: ReadonlyArray<TableProps.ColumnDefinition<InstanceBl
 
 export function StorageTab({ instance }: { instance: InstanceDetail }) {
   const blockDevices = useInstanceBlockDevices(instance.instanceId);
+  const volumeCount = (blockDevices.data ?? []).filter((device) => device.volumeId).length;
   const rootDeviceType = instance.rootDeviceType
     ? (ROOT_DEVICE_TYPE_LABELS[instance.rootDeviceType] ?? instance.rootDeviceType)
     : null;
@@ -80,6 +82,11 @@ export function StorageTab({ instance }: { instance: InstanceDetail }) {
           loadingText={blockDevices.error ? blockDevices.error.message : 'Loading block devices'}
         />
       </DetailSection>
+      {volumeCount > 0 && (
+        <DetailSection title="Volume monitoring" counter={`(${volumeCount})`}>
+          <VolumeMonitoring instanceId={instance.instanceId} />
+        </DetailSection>
+      )}
     </SpaceBetween>
   );
 }

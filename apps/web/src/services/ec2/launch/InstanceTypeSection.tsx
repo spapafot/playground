@@ -13,6 +13,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { lookupStatusProps } from '../components/network-select-status';
 import { ec2Paths } from '../ec2-paths';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import {
   chosenValue,
   placeholderOf,
@@ -31,6 +32,8 @@ interface InstanceTypeSectionProps extends LaunchSectionProps {
   };
   /** The AMI's architecture; null when no AMI is chosen. */
   architecture: string | null;
+  /** Why the type of the link that opened the form is not chosen. */
+  problem?: string | null;
 }
 
 /** "Instance type": about 1,400 options, so the select filters and scrolls virtually. */
@@ -41,6 +44,7 @@ export function InstanceTypeSection({
   errors,
   instanceTypes,
   architecture,
+  problem = null,
 }: InstanceTypeSectionProps) {
   const [allGenerations, setAllGenerations] = useState(false);
   const offered = offeredInstanceTypes(instanceTypes.data ?? [], {
@@ -62,7 +66,7 @@ export function InstanceTypeSection({
         <FormField
           label="Instance type"
           controlId="launch-instance-type"
-          errorText={errors.instanceType}
+          errorText={problem ?? errors.instanceType}
           stretch
         >
           <Select
@@ -75,7 +79,7 @@ export function InstanceTypeSection({
             empty="No instance types found"
             options={options}
             selectedOption={selectedOptionOf(options, draft.instanceType)}
-            invalid={Boolean(errors.instanceType)}
+            invalid={Boolean(problem ?? errors.instanceType)}
             onChange={({ detail }) =>
               onChange({ instanceType: chosenValue(detail.selectedOption) })
             }
@@ -93,7 +97,7 @@ export function InstanceTypeSection({
             Compare instance types
           </Link>
           <Box variant="span" color="text-body-secondary">
-            Additional costs apply for AMIs with pre-installed software
+            Additional costs apply for AMIs with pre-installed software. {NO_BILLING_TEXT}
           </Box>
         </SpaceBetween>
       </SpaceBetween>

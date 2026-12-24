@@ -37,6 +37,7 @@ const samlProviderArn = `arn:aws:iam::${ACCOUNT_ID}:saml-provider/${samlProvider
 const oidcProviderArn = `arn:aws:iam::${ACCOUNT_ID}:oidc-provider/${oidcHost}`;
 const webIdentityRoleName = `lc-iam-smoke-web-${suffix}`;
 const sharedRoleName = `lc-iam-smoke-shared-${suffix}`;
+const instanceRoleName = `lc-iam-smoke-ec2-${suffix}`;
 const analyzerName = `lc-iam-smoke-aa-${suffix}`;
 const EXTERNAL_ACCOUNT_ID = '111122223333';
 // IAM refuses SAML metadata under 1000 characters, so the certificate is padded
@@ -802,6 +803,33 @@ async function deleteRole(page) {
   await page.getByRole('heading', { level: 1, name: /Roles/ }).waitFor();
 }
 
+/** A role for EC2 comes and goes with an instance profile of the same name. */
+async function deleteInstanceRole(page) {
+  log(`Delete ${instanceRoleName} with its instance profile`);
+  const trustPolicy = JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      { Effect: 'Allow', Principal: { Service: 'ec2.amazonaws.com' }, Action: 'sts:AssumeRole' },
+    ],
+  });
+  await api('POST', '/iam/roles', { roleName: instanceRoleName, trustPolicy });
+  await openPage(
+    page,
+    `${BASE_URL}/iam/roles/${instanceRoleName}`,
+    page.getByText(`:instance-profile/${instanceRoleName}`),
+  );
+  await screenshot(page, 'role-instance-profile');
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder(instanceRoleName).fill(instanceRoleName);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expectFlash(page, `Role ${instanceRoleName} deleted.`);
+  const profiles = await (await api('GET', '/ec2/instances/instance-profiles')).text();
+  if (profiles.includes(instanceRoleName)) {
+    throw new Error(`The instance profile of ${instanceRoleName} is still there.`);
+  }
+}
+
 async function deletePolicy(page) {
   log('Delete the policy from its page');
   await openPage(
@@ -889,6 +917,7 @@ async function cleanUp() {
   await api('DELETE', '/iam/password-policy').catch(() => {});
   await api('DELETE', `/iam/roles/${webIdentityRoleName}`).catch(() => {});
   await api('DELETE', `/iam/roles/${sharedRoleName}`).catch(() => {});
+  await api('DELETE', `/iam/roles/${instanceRoleName}`).catch(() => {});
   await api('DELETE', `/iam/access-analyzer/analyzers/${analyzerName}`).catch(() => {});
   for (const arn of [samlProviderArn, oidcProviderArn]) {
     await api('DELETE', `/iam/identity-providers/${encodeURIComponent(arn)}`).catch(() => {});
@@ -928,6 +957,7 @@ async function run() {
     await deleteUser(page);
     await deleteGroup(page);
     await deleteRole(page);
+    await deleteInstanceRole(page);
     await deletePolicy(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

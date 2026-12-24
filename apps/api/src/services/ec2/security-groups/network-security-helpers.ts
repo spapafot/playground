@@ -2,9 +2,9 @@ import type { ResourceType, TagSpecification } from '@aws-sdk/client-ec2';
 import { z } from 'zod';
 import type { Ec2Tag } from '../ec2-mappers.js';
 
-// EC2 limits: 50 tags per resource, keys up to 128 characters, values up to 256
+// EC2 limits: 50 tags per resource, keys up to 127 characters, values up to 256
 const MAX_TAGS = 50;
-const MAX_KEY_LENGTH = 128;
+const MAX_KEY_LENGTH = 127;
 const MAX_VALUE_LENGTH = 256;
 
 /** The tags of a create form; shared by the Network & Security areas. */

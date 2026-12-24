@@ -4,9 +4,11 @@ import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { ECSClient } from '@aws-sdk/client-ecs';
 import { IAMClient } from '@aws-sdk/client-iam';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { RbinClient } from '@aws-sdk/client-rbin';
+import { RDSClient } from '@aws-sdk/client-rds';
 import { S3Client } from '@aws-sdk/client-s3';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { WAFV2Client } from '@aws-sdk/client-wafv2';
@@ -27,9 +29,11 @@ export function createTestContext(): Ec2Context {
   const autoScaling = new AutoScalingClient({ region: TEST_REGION });
   const iam = new IAMClient({ region: TEST_REGION });
   const cloudWatch = new CloudWatchClient({ region: TEST_REGION });
+  const rds = new RDSClient({ region: TEST_REGION });
+  const lambda = new LambdaClient({ region: TEST_REGION });
+  const ecs = new ECSClient({ region: TEST_REGION });
   const acm = new ACMClient({ region: TEST_REGION });
   const sns = new SNSClient({ region: TEST_REGION });
-  const lambda = new LambdaClient({ region: TEST_REGION });
   const wafv2 = new WAFV2Client({ region: TEST_REGION });
   const rbin = new RbinClient({ region: TEST_REGION });
   const s3 = new S3Client({ region: TEST_REGION });
@@ -40,9 +44,11 @@ export function createTestContext(): Ec2Context {
     autoScaling: () => autoScaling,
     iam: () => iam,
     cloudWatch: () => cloudWatch,
+    rds: () => rds,
+    lambda: () => lambda,
+    ecs: () => ecs,
     acm: () => acm,
     sns: () => sns,
-    lambda: () => lambda,
     wafv2: () => wafv2,
     s3: () => s3,
     rbin: () => rbin,

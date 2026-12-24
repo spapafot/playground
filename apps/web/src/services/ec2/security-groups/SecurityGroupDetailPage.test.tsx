@@ -2,10 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ecsPaths } from '../../ecs/ecs-paths';
+import { rdsPaths } from '../../rds/rds-paths';
 import { ec2Paths } from '../ec2-paths';
 import {
   createGroup,
+  createRule,
   GROUP_ID,
   OTHER_GROUP_ID,
   SECURITY_GROUPS_API,
@@ -50,6 +53,77 @@ describe('SecurityGroupDetailPage', () => {
     expect(rules.getByRole('columnheader', { name: 'Destination' })).toBeInTheDocument();
     expect(rules.getByText('0.0.0.0/0')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit outbound rules' })).toBeInTheDocument();
+  });
+
+  it('should save the tags of the selected rule by its ID', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const rule = createRule();
+    const fetchMock = mockApi({
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+      [`PUT /api/ec2/tags/${rule.ruleId}`]: { status: 204 },
+    });
+    renderApp(ec2Paths.securityGroup(GROUP_ID));
+    const manageTags = await screen.findByRole('button', { name: 'Manage tags' });
+    expect(manageTags).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: `Select ${rule.ruleId}` }));
+    await user.click(manageTags);
+    const dialog = await screen.findByRole('dialog', { name: 'Manage tags' });
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Add new tag' }));
+    await user.type(within(dialog).getByRole('textbox', { name: /Key/ }), 'Name');
+    await user.type(within(dialog).getByRole('textbox', { name: /Value/ }), 'office');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Tags saved successfully.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `/api/ec2/tags/${rule.ruleId}`)).toEqual([
+      { loaded: [], tags: [{ key: 'Name', value: 'office' }] },
+    ]);
+  });
+
+  it('should link the resources that use the group or reference it in a rule', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}/related-resources`]: {
+        body: {
+          relatedResources: [
+            { type: 'instance', id: 'i-0a', name: 'web-1' },
+            { type: 'classic-load-balancer', id: 'old', name: 'old' },
+            { type: 'security-group', id: OTHER_GROUP_ID, name: 'default' },
+            { type: 'db-instance', id: 'orders', name: 'orders' },
+            { type: 'ecs-service', id: 'shop/api', name: 'api' },
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.securityGroup(GROUP_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Related resources' }));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'i-0a' })).toHaveAttribute(
+      'href',
+      ec2Paths.instance('i-0a'),
+    );
+    expect(screen.getByRole('link', { name: 'old' })).toHaveAttribute(
+      'href',
+      ec2Paths.loadBalancer('old', { classic: true }),
+    );
+    expect(screen.getByRole('link', { name: 'orders' })).toHaveAttribute(
+      'href',
+      rdsPaths.instance('orders'),
+    );
+    expect(screen.getByRole('link', { name: 'shop/api' })).toHaveAttribute(
+      'href',
+      ecsPaths.service('shop', 'api'),
+    );
+    const group = screen.getByRole('link', { name: OTHER_GROUP_ID }).closest('tr');
+    expect(group).toHaveTextContent('Has a rule that references this security group');
   });
 
   it('should say so when the group does not exist', async () => {

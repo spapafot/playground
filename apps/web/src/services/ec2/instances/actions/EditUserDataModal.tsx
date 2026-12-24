@@ -6,9 +6,10 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { userDataError } from '../../launch/user-data';
 import { instancesApi } from '../instances-api';
 import { useInstanceUserData, useUpdateInstance } from '../instances-queries';
-import type { InstanceSummary } from '../instances-types';
+import type { InstanceSummary, InstanceUserData } from '../instances-types';
 import { InstanceSettingModal } from './InstanceSettingModal';
 
 interface EditUserDataModalProps {
@@ -17,21 +18,22 @@ interface EditUserDataModalProps {
 }
 
 const TEXTAREA_ROWS = 10;
-// EC2 accepts 16 KB of user data before encoding
-const MAX_USER_DATA_LENGTH = 16 * 1024;
 
 function UserDataForm({
   instance,
-  currentUserData,
+  current,
   onDismiss,
-}: EditUserDataModalProps & { currentUserData: string }) {
+}: EditUserDataModalProps & { current: InstanceUserData }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [userData, setUserData] = useState(currentUserData);
+  const [loaded] = useState(current);
+  const [userData, setUserData] = useState(loaded.userData);
   const update = useUpdateInstance((text: string) =>
-    instancesApi.setUserData(instance.instanceId, text),
+    instancesApi.setUserData(instance.instanceId, text, loaded),
   );
-  const tooLong = userData.length > MAX_USER_DATA_LENGTH;
+  const sizeError = userDataError({ userData, userDataEncoded: false });
+  // For binary user data, an unchanged and empty text would delete what the user cannot see here
+  const isChanged = userData !== loaded.userData;
 
   function submit(): void {
     update.mutate(userData, {
@@ -51,19 +53,25 @@ function UserDataForm({
       header="Edit user data"
       instanceId={instance.instanceId}
       size="large"
-      submitDisabled={tooLong}
+      submitDisabled={Boolean(sizeError) || !isChanged}
       loading={update.isPending}
       onSubmit={submit}
       onDismiss={onDismiss}
     >
+      {loaded.isBinary && (
+        <Alert type="warning">
+          The current user data is not text, for example a gzip archive, so it is not shown here.
+          Saving replaces it with the text you enter.
+        </Alert>
+      )}
       <FormField label="Current user data">
-        <Box variant="code">{currentUserData || '-'}</Box>
+        <Box variant="code">{loaded.userData || '-'}</Box>
       </FormField>
       <FormField
         label="New user data"
         description="Enter the user data as text. It runs at the next start of the instance."
-        constraintText={`Up to ${MAX_USER_DATA_LENGTH / 1024} KB.`}
-        errorText={tooLong ? `User data can have up to ${MAX_USER_DATA_LENGTH} characters.` : null}
+        constraintText="Up to 16 KB."
+        errorText={sizeError}
         controlId="new-user-data"
       >
         <Textarea
@@ -81,9 +89,7 @@ function UserDataForm({
 export function EditUserDataModal({ instance, onDismiss }: EditUserDataModalProps) {
   const current = useInstanceUserData(instance.instanceId);
   if (current.data !== undefined) {
-    return (
-      <UserDataForm instance={instance} currentUserData={current.data} onDismiss={onDismiss} />
-    );
+    return <UserDataForm instance={instance} current={current.data} onDismiss={onDismiss} />;
   }
   return (
     <InstanceSettingModal

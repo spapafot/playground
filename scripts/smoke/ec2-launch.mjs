@@ -29,6 +29,7 @@ const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,
 const instanceName = `lc-ec2-launch-smoke-${suffix}`;
 const keyName = `lc-ec2-launch-smoke-key-${suffix}`;
 const templateName = `lc-ec2-launch-smoke-lt-${suffix}`;
+const roleName = `lc-ec2-launch-smoke-role-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -121,6 +122,11 @@ async function chooseInstanceType(page, instanceType) {
     .click();
 }
 
+async function chooseAdvanced(page, field, option) {
+  await page.getByRole('button', { name: new RegExp(`^${field}`) }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
 /** Clicks Launch and records what the API launched, for the clean-up. */
 async function launchAndRecord(page, launchButton) {
   const responsePromise = page.waitForResponse(
@@ -178,6 +184,53 @@ async function launchInstance(page) {
   await page.getByRole('checkbox', { name: /Allow HTTP traffic/ }).check();
   await screenshot(page, 'network-settings-edit');
 
+  log('Advanced network configuration: a described interface with a second address, and one more');
+  await page.getByText('Advanced network configuration', { exact: true }).click();
+  await page.getByRole('button', { name: 'Add network interface' }).click();
+  await page.getByRole('textbox', { name: 'Description' }).fill('web');
+  await page.getByRole('spinbutton', { name: 'Secondary IP' }).fill('1');
+  await page.getByRole('button', { name: 'Add network interface' }).click();
+  await page.getByText('t3.micro supports up to 2 network interfaces.').waitFor();
+  await screenshot(page, 'network-interfaces');
+
+  log('Storage: a second volume, then its advanced view');
+  await page.getByRole('button', { name: 'Add new volume' }).click();
+  await page.getByRole('spinbutton', { name: 'Storage size for /dev/sdf' }).fill('5');
+  await page.getByText('2 volume(s) - 13 GiB').waitFor();
+  await page.getByText('Advanced', { exact: true }).click();
+  await page.getByText('Volume 2 (Custom)').waitFor();
+  await screenshot(page, 'storage-advanced');
+
+  log('Advanced details: stop protection, credits, Spot and one thread per core');
+  await page.getByText('Advanced details', { exact: true }).click();
+  await chooseAdvanced(page, 'Stop protection', 'Enable');
+  await chooseAdvanced(page, 'Credit specification', 'Standard');
+  await page.getByRole('radio', { name: /^Spot instances/ }).check();
+  await page.getByText('Customize Spot Instance options').click();
+  await page.getByRole('radio', { name: 'Specify CPU options' }).check();
+  await chooseAdvanced(page, 'Threads per core', '1');
+
+  log('Advanced details: create a role for EC2 and choose its instance profile');
+  const newPage = page.context().waitForEvent('page');
+  await page.getByRole('link', { name: /Create new IAM profile/ }).click();
+  const rolePage = await newPage;
+  watchForProblems(rolePage);
+  await rolePage
+    .getByRole('button', { name: /Service or use case/ })
+    .filter({ hasText: 'EC2' })
+    .waitFor();
+  await rolePage.getByRole('button', { name: 'Next' }).click();
+  await rolePage.getByRole('button', { name: 'Next' }).click();
+  await rolePage.getByRole('textbox', { name: 'Role name' }).fill(roleName);
+  await rolePage.getByRole('button', { name: 'Create role' }).click();
+  await rolePage.getByText(`:instance-profile/${roleName}`).waitFor();
+  await screenshot(rolePage, 'role-for-ec2');
+  await rolePage.close();
+  await page.getByRole('button', { name: 'Refresh IAM instance profile' }).click();
+  await page.getByRole('button', { name: /^IAM instance profile/ }).click();
+  await page.getByRole('option').filter({ hasText: roleName }).click();
+  await screenshot(page, 'advanced-details');
+
   log('Preview code');
   await page.getByRole('button', { name: 'Preview code' }).click();
   const previewDialog = page.getByRole('dialog', { name: 'Preview code' });
@@ -219,9 +272,20 @@ async function createTemplate(page) {
   await expectTitle(page, 'Create launch template | EC2');
   await page.getByPlaceholder('MyTemplate').fill(templateName);
   await page.getByPlaceholder('A prod webserver for MyApp').fill('smoke');
+  log('Quick Start tiles');
+  await page.getByRole('radio', { name: 'Red Hat' }).click();
+  await page.getByText('RHEL-10.0.0_HVM-20250513-0-Hourly2-GP3').first().waitFor();
+  await page.getByRole('radio', { name: 'SUSE Linux' }).click();
+  await page.getByText('suse-sles-16-0-v20251104-hvm-ssd').first().waitFor();
+  await page.getByRole('radio', { name: 'Ubuntu' }).click();
+  await page.getByText('ubuntu', { exact: true }).waitFor();
+  await screenshot(page, 'ubuntu-tile');
   await page.getByRole('radio', { name: 'Amazon Linux' }).click();
   await page.getByText('al2023-ami-2023.8.20251104.0-kernel-6.18').first().waitFor();
   await chooseInstanceType(page, 't3.micro');
+  await page.getByRole('button', { name: 'Add new volume' }).click();
+  await page.getByRole('button', { name: 'Add new volume' }).click();
+  await page.getByText('Volume 2 (Custom)').waitFor();
   await screenshot(page, 'create-template-form');
   const responsePromise = page.waitForResponse(
     (response) =>
@@ -292,6 +356,47 @@ async function checkInstances() {
   }
 }
 
+/** Every launch of this script asks for a root volume and one more. */
+async function checkVolumes() {
+  log('Instances have both volumes');
+  for (const instanceId of instanceIds) {
+    const { blockDevices } = await api('GET', `/ec2/instances/${instanceId}/block-devices`);
+    const devices = blockDevices.map((device) => device.deviceName).sort();
+    if (devices.join() !== '/dev/sdf,/dev/xvda') {
+      throw new Error(`${instanceId} has the volumes ${devices.join() || 'none'}`);
+    }
+  }
+}
+
+/** What the first launch chose in Advanced details. */
+async function checkAdvancedDetails(instanceId) {
+  log('The instance has the settings of Advanced details');
+  const { instance } = await api('GET', `/ec2/instances/${instanceId}`);
+  const { stopProtection, cpuCredits, lifecycle, vcpus } = instance;
+  const profileName = instance.iamInstanceProfileArn?.split('/').pop();
+  const settings = JSON.stringify({ stopProtection, cpuCredits, lifecycle, vcpus, profileName });
+  const expected = JSON.stringify({
+    stopProtection: true,
+    cpuCredits: 'standard',
+    lifecycle: 'spot',
+    vcpus: 1,
+    profileName: roleName,
+  });
+  if (settings !== expected) throw new Error(`${instanceId} has ${settings}`);
+}
+
+/** The two interfaces of the first launch. */
+async function checkInterfaces(instanceId) {
+  log('The instance has both network interfaces');
+  const { instance } = await api('GET', `/ec2/instances/${instanceId}`);
+  const interfaces = instance.networkInterfaces
+    .sort((a, b) => a.deviceIndex - b.deviceIndex)
+    .map((item) => `${item.description || '-'}:${item.secondaryPrivateIpAddresses.length}`);
+  if (interfaces.join() !== 'web:1,-:0') {
+    throw new Error(`${instanceId} has the network interfaces ${interfaces.join()}`);
+  }
+}
+
 async function cleanUp() {
   log('Cleaning up');
   if (instanceIds.length > 0) {
@@ -305,6 +410,7 @@ async function cleanUp() {
     );
   }
   if (launchTemplateId) await api('DELETE', `/ec2/launch-templates/${launchTemplateId}`);
+  await api('DELETE', `/iam/roles/${roleName}`);
   const { keyPairs } = await api('GET', '/ec2/key-pairs');
   const keyPair = keyPairs.find((item) => item.keyName === keyName);
   if (keyPair) await api('DELETE', `/ec2/key-pairs/${keyPair.keyPairId}`);
@@ -323,6 +429,9 @@ try {
   await launchFromTemplate(page);
   await createVersion(page);
   await checkInstances();
+  await checkVolumes();
+  await checkAdvancedDetails(instanceId);
+  await checkInterfaces(instanceId);
 } catch (error) {
   failed = true;
   console.error(error);

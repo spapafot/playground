@@ -26,43 +26,17 @@ import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { DeleteSecurityGroupsModal } from './DeleteSecurityGroupsModal';
 import { downloadTextFile } from '../../../utils/download-text-file';
-import { toCsvLine } from './csv-line';
 import { useSaveNameTag, validateNameTag } from './name-tag';
 import { SecurityGroupOverview } from './SecurityGroupDetails';
-import { copySecurityGroupPath } from './security-group-paths';
+import { toGroupsCsv, toRulesCsv } from './security-group-csv';
+import { copySecurityGroupPath, staleRulesPath } from './security-group-paths';
 import { permissionEntriesLabel } from './security-group-rules';
-import { useSecurityGroup, useSecurityGroups } from './security-groups-queries';
+import { useListRules, useSecurityGroup, useSecurityGroups } from './security-groups-queries';
 import type { SecurityGroupSummary } from './security-group-types';
 
-const CSV_FILE_NAME = 'security-groups.csv';
-const CSV_COLUMNS = [
-  'Name',
-  'Security group ID',
-  'Security group name',
-  'VPC ID',
-  'Description',
-  'Owner',
-  'Inbound rules count',
-  'Outbound rules count',
-];
-
-type ListModal = 'tags' | 'delete' | null;
-
-function toCsv(groups: readonly SecurityGroupSummary[]): string {
-  const rows = groups.map((group) =>
-    toCsvLine([
-      formatValue(group.name),
-      group.groupId,
-      group.groupName,
-      formatValue(group.vpcId),
-      group.description,
-      formatValue(group.ownerId),
-      permissionEntriesLabel(group.inboundRuleCount),
-      permissionEntriesLabel(group.outboundRuleCount),
-    ]),
-  );
-  return [toCsvLine(CSV_COLUMNS), ...rows].join('\r\n');
-}
+const GROUPS_FILE_NAME = 'security-groups.csv';
+const RULES_FILE_NAME = 'security-group-rules.csv';
+const CSV_TYPE = 'text/csv';
 
 /** The split panel's content loads the group's rules. */
 function SecurityGroupPanel({ groupId }: { groupId: string }) {
@@ -84,9 +58,11 @@ export function SecurityGroupListPage() {
   const navigate = useNavigate();
   const reportError = useReportError();
   const groups = useSecurityGroups();
+  const listRules = useListRules();
   const saveName = useSaveNameTag('security-groups');
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [modal, setModal] = useState<ListModal>(null);
+  const [deletingGroups, setDeletingGroups] = useState<readonly SecurityGroupSummary[]>([]);
+  const [taggingGroup, setTaggingGroup] = useState<SecurityGroupSummary | null>(null);
   const collection = useEc2Collection(groups.data, {
     filteringProperties: [
       {
@@ -166,17 +142,27 @@ export function SecurityGroupListPage() {
   );
 
   function onAction(id: string): void {
-    if (!selected && id !== 'delete') return;
     if (id === 'view' && selected) navigate(ec2Paths.securityGroup(selected.groupId));
     if (id === 'edit-inbound' && selected) navigate(ec2Paths.editInboundRules(selected.groupId));
     if (id === 'edit-outbound' && selected) navigate(ec2Paths.editOutboundRules(selected.groupId));
     if (id === 'copy' && selected) navigate(copySecurityGroupPath(selected.groupId));
-    if (id === 'tags' || id === 'delete') setModal(id);
+    if (id === 'tags' && selected) setTaggingGroup(selected);
+    if (id === 'stale') navigate(staleRulesPath(selected?.vpcId));
+    if (id === 'delete') setDeletingGroups(selectedItems);
   }
 
-  function exportCsv(): void {
-    const items = selectedItems.length > 0 ? selectedItems : (groups.data ?? []);
-    downloadTextFile(CSV_FILE_NAME, toCsv(items), 'text/csv');
+  const exportedGroups = selectedItems.length > 0 ? selectedItems : (groups.data ?? []);
+
+  function exportGroups(): void {
+    downloadTextFile(GROUPS_FILE_NAME, toGroupsCsv(exportedGroups), CSV_TYPE);
+  }
+
+  function exportRules(): void {
+    listRules.mutate(undefined, {
+      onSuccess: (rules) =>
+        downloadTextFile(RULES_FILE_NAME, toRulesCsv(exportedGroups, rules), CSV_TYPE),
+      onError: (error) => reportError(error, 'Failed to export the security group rules'),
+    });
   }
 
   const columns: TableProps.ColumnDefinition<SecurityGroupSummary>[] = [
@@ -299,6 +285,7 @@ export function SecurityGroupListPage() {
                     { id: 'edit-inbound', text: 'Edit inbound rules', disabled: !selected },
                     { id: 'edit-outbound', text: 'Edit outbound rules', disabled: !selected },
                     { id: 'tags', text: 'Manage tags', disabled: !selected },
+                    { id: 'stale', text: 'Manage stale rules' },
                     { id: 'copy', text: 'Copy to new security group', disabled: !selected },
                     {
                       id: 'delete',
@@ -310,9 +297,20 @@ export function SecurityGroupListPage() {
                 >
                   Actions
                 </ButtonDropdown>
-                <Button disabled={total === 0} onClick={exportCsv}>
-                  Export security groups to CSV
-                </Button>
+                <ButtonDropdown
+                  ariaLabel="More export options"
+                  disabled={total === 0}
+                  loading={listRules.isPending}
+                  loadingText="Exporting"
+                  mainAction={{ text: 'Export security groups to CSV', onClick: exportGroups }}
+                  items={[
+                    {
+                      id: 'rules',
+                      text: 'Export security groups inbound/outbound rules to CSV',
+                    },
+                  ]}
+                  onItemClick={exportRules}
+                />
                 <Button variant="primary" onClick={() => navigate(ec2Paths.createSecurityGroup)}>
                   Create security group
                 </Button>
@@ -332,18 +330,18 @@ export function SecurityGroupListPage() {
           />
         }
       />
-      {modal === 'tags' && selected && (
+      {taggingGroup && (
         <ManageTagsModal
-          resourceId={selected.groupId}
-          tags={selected.tags}
+          resourceId={taggingGroup.groupId}
+          tags={taggingGroup.tags}
           invalidates={['security-groups']}
-          onDismiss={() => setModal(null)}
+          onDismiss={() => setTaggingGroup(null)}
         />
       )}
-      {modal === 'delete' && selectedItems.length > 0 && (
+      {deletingGroups.length > 0 && (
         <DeleteSecurityGroupsModal
-          groups={selectedItems}
-          onDismiss={() => setModal(null)}
+          groups={deletingGroups}
+          onDismiss={() => setDeletingGroups([])}
           onDeleted={(groupIds) =>
             collection.actions.setSelectedItems(
               selectedItems.filter((group) => !groupIds.includes(group.groupId)),

@@ -5,7 +5,9 @@ import {
   DescribeImageAttributeCommand,
   DescribeImagesCommand,
   type DescribeImagesCommandInput,
+  DisableImageDeprecationCommand,
   type EC2Client,
+  EnableImageDeprecationCommand,
   type Image,
   type LaunchPermission,
   ModifyImageAttributeCommand,
@@ -99,6 +101,11 @@ export interface LaunchPermissions {
   accountIds: string[];
 }
 
+export interface StoredLaunchPermissions extends LaunchPermissions {
+  /** Organizations and organizational units; Playground shows them and leaves them as they are. */
+  organizationArns: string[];
+}
+
 /** The outcome for one snapshot that DeregisterImage was asked to delete. */
 export interface DeletedSnapshotResult {
   snapshotId: string;
@@ -160,19 +167,24 @@ function toTagSpecifications(tags: readonly Ec2Tag[]): TagSpecification[] | unde
   ];
 }
 
-export function toLaunchPermissions(permissions: readonly LaunchPermission[]): LaunchPermissions {
+export function toLaunchPermissions(
+  permissions: readonly LaunchPermission[],
+): StoredLaunchPermissions {
   return {
     public: permissions.some((permission) => permission.Group === PUBLIC_GROUP),
     accountIds: permissions.flatMap((permission) => (permission.UserId ? [permission.UserId] : [])),
+    organizationArns: permissions.flatMap(
+      (permission) => permission.OrganizationArn ?? permission.OrganizationalUnitArn ?? [],
+    ),
   };
 }
 
-/** The Add and Remove lists that turn the current launch permissions into the desired ones. */
+/** The Add and Remove lists that turn the permissions before the edit into the desired ones. */
 export function diffLaunchPermissions(
-  current: LaunchPermissions,
+  before: LaunchPermissions,
   desired: LaunchPermissions,
 ): { add: LaunchPermission[]; remove: LaunchPermission[] } {
-  const currentAccounts = new Set(current.accountIds);
+  const currentAccounts = new Set(before.accountIds);
   const desiredAccounts = new Set(desired.accountIds);
   const add: LaunchPermission[] = [...desiredAccounts]
     .filter((accountId) => !currentAccounts.has(accountId))
@@ -180,8 +192,8 @@ export function diffLaunchPermissions(
   const remove: LaunchPermission[] = [...currentAccounts]
     .filter((accountId) => !desiredAccounts.has(accountId))
     .map((accountId) => ({ UserId: accountId }));
-  if (desired.public && !current.public) add.push({ Group: PUBLIC_GROUP });
-  if (!desired.public && current.public) remove.push({ Group: PUBLIC_GROUP });
+  if (desired.public && !before.public) add.push({ Group: PUBLIC_GROUP });
+  if (!desired.public && before.public) remove.push({ Group: PUBLIC_GROUP });
   return { add, remove };
 }
 
@@ -241,6 +253,20 @@ export function createImagesService(getClient: () => EC2Client) {
     return response.ImageId ?? '';
   }
 
+  /** Null takes the deprecation back. EC2 rounds the time to the minute. */
+  async function setDeprecationTime(imageId: string, deprecateAt: string | null): Promise<void> {
+    if (deprecateAt === null) {
+      await getClient().send(new DisableImageDeprecationCommand({ ImageId: imageId }));
+      return;
+    }
+    await getClient().send(
+      new EnableImageDeprecationCommand({
+        ImageId: imageId,
+        DeprecateAt: new Date(deprecateAt),
+      }),
+    );
+  }
+
   /**
    * Deregisters the AMI and, when asked, deletes its snapshots in the same call. Answers the
    * result for each snapshot, so a snapshot that stayed can be reported.
@@ -261,16 +287,23 @@ export function createImagesService(getClient: () => EC2Client) {
     }));
   }
 
-  async function getLaunchPermissions(imageId: string): Promise<LaunchPermissions> {
+  async function getLaunchPermissions(imageId: string): Promise<StoredLaunchPermissions> {
     const response = await getClient().send(
       new DescribeImageAttributeCommand({ ImageId: imageId, Attribute: 'launchPermission' }),
     );
     return toLaunchPermissions(response.LaunchPermissions ?? []);
   }
 
-  /** Replaces the launch permissions with the given ones, sending only what changed. */
-  async function setLaunchPermissions(imageId: string, desired: LaunchPermissions): Promise<void> {
-    const { add, remove } = diffLaunchPermissions(await getLaunchPermissions(imageId), desired);
+  /**
+   * Sends only what the user changed, compared with the permissions that the page showed: an
+   * account that was added elsewhere since then stays, and one that was removed stays away.
+   */
+  async function setLaunchPermissions(
+    imageId: string,
+    desired: LaunchPermissions,
+    loaded: LaunchPermissions,
+  ): Promise<void> {
+    const { add, remove } = diffLaunchPermissions(loaded, desired);
     if (add.length === 0 && remove.length === 0) return;
     await getClient().send(
       new ModifyImageAttributeCommand({
@@ -289,6 +322,7 @@ export function createImagesService(getClient: () => EC2Client) {
     createImage,
     copyImage,
     deregisterImage,
+    setDeprecationTime,
     getLaunchPermissions,
     setLaunchPermissions,
   };

@@ -16,6 +16,8 @@ const FINDINGS_PATH = `${ACCESS_ANALYZER_PATH}/findings`;
 function analyzerPath(analyzerName: string): string {
   return `${ANALYZERS_PATH}/${encodeURIComponent(analyzerName)}`;
 }
+/** Opens Create role with this service chosen, for example "?service=ec2". */
+export const SERVICE_SEARCH_PARAM = 'service';
 /** Opens a detail page on one of its tabs, for example "?tab=security-credentials". */
 export const TAB_SEARCH_PARAM = 'tab';
 
@@ -45,6 +47,8 @@ export const iamPaths = {
   roles: ROLES_PATH,
   // "create" is not a valid name for the :name routes; register these patterns before them.
   createRole: `${ROLES_PATH}/create`,
+  createServiceRole: (service: string) =>
+    `${ROLES_PATH}/create?${SERVICE_SEARCH_PARAM}=${encodeURIComponent(service)}`,
   rolePattern: `${ROLES_PATH}/:name`,
   editTrustPolicyPattern: `${ROLES_PATH}/:name/trust-policy`,
   attachRolePoliciesPattern: `${ROLES_PATH}/:name/attach`,

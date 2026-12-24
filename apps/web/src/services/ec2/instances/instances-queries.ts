@@ -25,6 +25,9 @@ import type {
   InstanceSecurityGroupRule,
   InstanceStateAction,
   InstanceSummary,
+  InstanceUserData,
+  PasswordData,
+  VolumeMetrics,
 } from './instances-types';
 
 const NAME_TAG_KEY = 'Name';
@@ -42,8 +45,12 @@ export const instanceQueryKeys = {
     [...instanceQueryKeys.detail(instanceId), 'security-group-rules'] as const,
   blockDevices: (instanceId: string) =>
     [...instanceQueryKeys.detail(instanceId), 'block-devices'] as const,
+  passwordData: (instanceId: string) =>
+    [...instanceQueryKeys.detail(instanceId), 'password-data'] as const,
   metrics: (instanceId: string, range: MetricTimeRangeId) =>
     [...instanceQueryKeys.detail(instanceId), 'metrics', range] as const,
+  volumeMetrics: (instanceId: string, range: MetricTimeRangeId) =>
+    [...instanceQueryKeys.detail(instanceId), 'volume-metrics', range] as const,
   instanceProfiles: [...ec2QueryKeys.area('instances'), 'instance-profiles'] as const,
 };
 
@@ -81,8 +88,10 @@ export function useInstance(instanceId: string): UseQueryResult<InstanceDetail, 
   });
 }
 
-export function useInstanceUserData(instanceId: string): UseQueryResult<string, ApiError> {
-  return useQuery<string, ApiError>({
+export function useInstanceUserData(
+  instanceId: string,
+): UseQueryResult<InstanceUserData, ApiError> {
+  return useQuery<InstanceUserData, ApiError>({
     queryKey: instanceQueryKeys.userData(instanceId),
     queryFn: () => instancesApi.getUserData(instanceId),
   });
@@ -127,6 +136,13 @@ export function useInstanceBlockDevices(
   });
 }
 
+export function usePasswordData(instanceId: string): UseQueryResult<PasswordData, ApiError> {
+  return useQuery<PasswordData, ApiError>({
+    queryKey: instanceQueryKeys.passwordData(instanceId),
+    queryFn: () => instancesApi.getPasswordData(instanceId),
+  });
+}
+
 export interface InstanceMetrics {
   /** The window the metrics were read for, so the graphs' time axis matches the data. */
   window: MetricTimeWindow;
@@ -143,6 +159,25 @@ export function useInstanceMetrics(
     queryFn: async () => {
       const window = metricTimeWindow(range);
       return { window, metrics: await instancesApi.getInstanceMetrics(instanceId, window) };
+    },
+  });
+}
+
+export interface InstanceVolumeMetrics {
+  window: MetricTimeWindow;
+  volumes: VolumeMetrics[];
+}
+
+/** The Storage tab's volume metrics; the window ends at the moment of each fetch. */
+export function useVolumeMetrics(
+  instanceId: string,
+  range: MetricTimeRangeId,
+): UseQueryResult<InstanceVolumeMetrics, ApiError> {
+  return useQuery<InstanceVolumeMetrics, ApiError>({
+    queryKey: instanceQueryKeys.volumeMetrics(instanceId, range),
+    queryFn: async () => {
+      const window = metricTimeWindow(range);
+      return { window, volumes: await instancesApi.getVolumeMetrics(instanceId, window) };
     },
   });
 }
@@ -172,7 +207,8 @@ export function useUpdateInstance<Variables>(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => invalidateEc2Areas(queryClient, areas),
+    // Also after a failure: the dialog has to start from the current values when it opens again
+    onSettled: () => invalidateEc2Areas(queryClient, areas),
   });
 }
 
@@ -189,7 +225,7 @@ export function useRenameInstance(): UseMutationResult<void, ApiError, RenameInp
       const otherTags = instance.tags.filter((tag) => tag.key !== NAME_TAG_KEY);
       const trimmed = name.trim();
       const tags = trimmed ? [...otherTags, { key: NAME_TAG_KEY, value: trimmed }] : otherTags;
-      return tagsApi.setTags(instance.instanceId, tags);
+      return tagsApi.setTags(instance.instanceId, tags, instance.tags);
     },
     onSuccess: (_result, { instance }) =>
       Promise.all([

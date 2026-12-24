@@ -63,6 +63,7 @@ function rule(overrides: Partial<SecurityGroupRule>): SecurityGroupRule {
     referencedGroupId: null,
     referencedGroupName: null,
     description: null,
+    tags: [],
     ...overrides,
   };
 }

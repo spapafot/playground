@@ -57,6 +57,8 @@ interface ChoiceFieldProps {
   errorText?: string;
   secondaryControl?: ReactNode;
   disabled?: boolean;
+  /** Replaces "Select", for a field that has a meaning while nothing is chosen. */
+  placeholder?: string;
 }
 
 /** A select of Advanced details: "Select" in the launch form, "Don't include" in templates. */
@@ -72,6 +74,7 @@ export function ChoiceField({
   errorText,
   secondaryControl,
   disabled,
+  placeholder = placeholderOf(mode),
 }: ChoiceFieldProps) {
   const allOptions = withDontInclude(mode, options);
   return (
@@ -88,7 +91,7 @@ export function ChoiceField({
         controlId={controlId}
         options={allOptions}
         disabled={disabled}
-        placeholder={placeholderOf(mode)}
+        placeholder={placeholder}
         selectedOption={selectedOptionOf(allOptions, value)}
         onChange={({ detail }) => onChange(chosenValue(detail.selectedOption))}
       />

@@ -32,12 +32,23 @@ export function useAvailabilityZones(): UseQueryResult<AvailabilityZoneSummary[]
   });
 }
 
+interface SecurityGroupOptionsScope {
+  /**
+   * Also the groups of other VPCs that are associated with this one. EC2 network interfaces
+   * accept them; security group rules and most other services do not.
+   */
+  includeAssociated?: boolean;
+}
+
 /** The security groups of the pickers, all or those of one VPC. */
 export function useSecurityGroupOptions(
   vpcId?: string,
+  { includeAssociated = false }: SecurityGroupOptionsScope = {},
 ): UseQueryResult<SecurityGroupOption[], ApiError> {
   return useQuery<SecurityGroupOption[], ApiError>({
     queryKey: ec2QueryKeys.securityGroupOptions(vpcId),
     queryFn: () => networkApi.listSecurityGroups(vpcId),
+    select: (groups) =>
+      !vpcId || includeAssociated ? groups : groups.filter((group) => group.vpcId === vpcId),
   });
 }

@@ -6,6 +6,8 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { LastActivityTable } from '../components/LastActivityTable';
 import { useDeleteRoles } from '../iam-queries';
 import type { RoleSummary } from '../iam-types';
+import { InstanceProfileAlerts } from './InstanceProfileAlerts';
+import { useRoleInstanceProfiles } from './role-instance-profiles';
 
 /** Several roles at once are confirmed with this word (convention). */
 const BATCH_CONFIRMATION_TEXT = 'delete';
@@ -17,11 +19,20 @@ interface DeleteRolesModalProps {
   onDeleted: (roleNames: string[]) => void;
 }
 
+function alsoDeletedText(roleCount: number, profileNames: readonly string[]): string {
+  const policies = `all ${roleCount === 1 ? 'its' : 'their'} inline policies`;
+  if (profileNames.length === 0) return `This will also delete ${policies}.`;
+  const noun = profileNames.length === 1 ? 'instance profile' : 'instance profiles';
+  return `This will also delete ${policies} and the ${noun} ${profileNames.join(', ')}.`;
+}
+
 /** The captured "Delete role" dialog; mount it only while it is open. */
 export function DeleteRolesModal({ roles, onDismiss, onDeleted }: DeleteRolesModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const deleteRoles = useDeleteRoles();
+  const profiles = useRoleInstanceProfiles(roles.map((role) => role.roleName));
+  const deletedNames = profiles.deleted.map((profile) => profile.name);
   const [firstRole] = roles;
   const isSingle = roles.length === 1 && firstRole !== undefined;
   const confirmationText = isSingle ? firstRole.roleName : BATCH_CONFIRMATION_TEXT;
@@ -70,8 +81,9 @@ export function DeleteRolesModal({ roles, onDismiss, onDeleted }: DeleteRolesMod
           ) : (
             'Delete the selected roles permanently?'
           )}{' '}
-          This will also delete all its inline policies and any attached instance profiles.
+          {alsoDeletedText(roles.length, deletedNames)}
         </Box>
+        <InstanceProfileAlerts profiles={profiles} />
         <LastActivityTable
           nameHeader="Role name"
           rows={roles.map((role) => ({ name: role.roleName, lastUsedDate: role.lastUsedDate }))}

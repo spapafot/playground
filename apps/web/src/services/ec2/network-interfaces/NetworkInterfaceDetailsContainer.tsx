@@ -9,12 +9,18 @@ import { SubnetLink, VpcLink } from '../../vpc/components/network-links';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { IDLE_TIMEOUT_FIELDS } from './idle-timeout-drafts';
 import type { NetworkInterfaceSummary } from './network-interface-types';
+import { publicHostnameTypeLabel } from './public-hostname-types';
 
 const DETAILS_COLUMNS = 4;
 
 function listOrMissing(values: readonly string[]): string {
   return values.length > 0 ? values.join(', ') : MISSING_VALUE;
+}
+
+function enabledLabel(isEnabled: boolean): string {
+  return isEnabled ? 'Enabled' : 'Disabled';
 }
 
 function yesNo(value: boolean): string {
@@ -93,6 +99,18 @@ export function NetworkInterfaceDetailsContainer({
             label: 'Delete on termination',
             value: attachment ? yesNo(attachment.deleteOnTermination) : MISSING_VALUE,
           },
+          {
+            label: 'ENA Express',
+            value: attachment ? enabledLabel(attachment.enaExpress) : MISSING_VALUE,
+          },
+          {
+            label: 'ENA Express UDP',
+            value: attachment ? enabledLabel(attachment.enaExpressUdp) : MISSING_VALUE,
+          },
+          {
+            label: 'ENA queues',
+            value: attachment ? (attachment.enaQueueCount ?? 'Default') : MISSING_VALUE,
+          },
           { label: 'Source/dest. check', value: yesNo(networkInterface.sourceDestCheck) },
           { label: 'MAC address', value: formatValue(networkInterface.macAddress) },
           {
@@ -107,6 +125,10 @@ export function NetworkInterfaceDetailsContainer({
           { label: 'Public IPv4 address', value: formatValue(networkInterface.publicIp) },
           { label: 'Public IPv4 DNS name', value: formatValue(networkInterface.publicDnsName) },
           {
+            label: 'Public hostname type',
+            value: formatValue(publicHostnameTypeLabel(networkInterface.publicHostnameType)),
+          },
+          {
             label: 'Elastic IP address allocation ID',
             value: networkInterface.allocationId ? (
               <RouterLink href={ec2Paths.elasticIp(networkInterface.allocationId)}>
@@ -117,6 +139,12 @@ export function NetworkInterfaceDetailsContainer({
             ),
           },
           { label: 'IPv6 addresses', value: listOrMissing(networkInterface.ipv6Addresses) },
+          { label: 'IPv4 prefixes', value: listOrMissing(networkInterface.ipv4Prefixes) },
+          { label: 'IPv6 prefixes', value: listOrMissing(networkInterface.ipv6Prefixes) },
+          ...IDLE_TIMEOUT_FIELDS.map(({ key, label }) => {
+            const seconds = networkInterface.idleTimeouts[key];
+            return { label, value: seconds === null ? 'Default' : `${seconds} seconds` };
+          }),
           { label: 'Owner ID', value: formatValue(networkInterface.ownerId) },
           { label: 'Requester-managed', value: yesNo(networkInterface.requesterManaged) },
         ]}

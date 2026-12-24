@@ -18,7 +18,8 @@ import type {
   DeletedSnapshotResult,
   ImageScope,
   ImageSummary,
-  LaunchPermissions,
+  LaunchPermissionsEdit,
+  StoredLaunchPermissions,
 } from './images-types';
 
 export const imageQueryKeys = {
@@ -49,17 +50,23 @@ export function useAmiProducts(scope: ImageScope) {
   return { images, products };
 }
 
-export function useImage(imageId: string): UseQueryResult<ImageSummary, ApiError> {
+export function useImage(
+  imageId: string,
+  options: { enabled?: boolean } = {},
+): UseQueryResult<ImageSummary, ApiError> {
   return useQuery<ImageSummary, ApiError>({
     queryKey: imageQueryKeys.detail(imageId),
     queryFn: () => imagesApi.getImage(imageId),
+    enabled: options.enabled,
     refetchInterval: (query) =>
       query.state.data && isImagePending(query.state.data) ? POLL_INTERVAL_MS : false,
   });
 }
 
-export function useLaunchPermissions(imageId: string): UseQueryResult<LaunchPermissions, ApiError> {
-  return useQuery<LaunchPermissions, ApiError>({
+export function useLaunchPermissions(
+  imageId: string,
+): UseQueryResult<StoredLaunchPermissions, ApiError> {
+  return useQuery<StoredLaunchPermissions, ApiError>({
     queryKey: imageQueryKeys.launchPermissions(imageId),
     queryFn: () => imagesApi.getLaunchPermissions(imageId),
   });
@@ -104,12 +111,23 @@ export function useDeregisterImage(): UseMutationResult<
   });
 }
 
+/** Null takes the deprecation back. */
+export function useSetDeprecationTime(
+  imageId: string,
+): UseMutationResult<void, ApiError, string | null> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string | null>({
+    mutationFn: (deprecateAt) => imagesApi.setDeprecationTime(imageId, deprecateAt),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['images']),
+  });
+}
+
 /** Making an AMI public or private changes its Visibility in the lists, so they refresh too. */
 export function useSetLaunchPermissions(
   imageId: string,
-): UseMutationResult<void, ApiError, LaunchPermissions> {
+): UseMutationResult<void, ApiError, LaunchPermissionsEdit> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, LaunchPermissions>({
+  return useMutation<void, ApiError, LaunchPermissionsEdit>({
     mutationFn: (permissions) => imagesApi.setLaunchPermissions(imageId, permissions),
     onSuccess: () => invalidateEc2Areas(queryClient, ['images']),
   });

@@ -4,6 +4,7 @@ import {
   DescribeSubnetsCommand,
   DescribeVpcsCommand,
   EC2Client,
+  GetSecurityGroupsForVpcCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -191,16 +192,21 @@ describe('EC2 network routes', () => {
   });
 
   describe('GET /security-groups', () => {
-    it('should answer the lookup fields of each group in the VPC', async () => {
+    it('should answer the groups of the VPC and those associated with it', async () => {
       // Arrange
-      ec2Mock.on(DescribeSecurityGroupsCommand).resolves({
-        SecurityGroups: [
+      ec2Mock.on(GetSecurityGroupsForVpcCommand).resolves({
+        SecurityGroupForVpcs: [
           {
             GroupId: 'sg-0000000000000000d',
             GroupName: 'default',
             Description: 'default VPC security group',
-            VpcId: VPC_ID,
-            IpPermissions: [{ IpProtocol: '-1' }],
+            PrimaryVpcId: VPC_ID,
+          },
+          {
+            GroupId: 'sg-0000000000000000e',
+            GroupName: 'shared',
+            Description: 'Shared group',
+            PrimaryVpcId: 'vpc-00000000000000002',
           },
         ],
       });
@@ -217,11 +223,47 @@ describe('EC2 network routes', () => {
             description: 'default VPC security group',
             vpcId: VPC_ID,
           },
+          {
+            groupId: 'sg-0000000000000000e',
+            groupName: 'shared',
+            description: 'Shared group',
+            vpcId: 'vpc-00000000000000002',
+          },
         ],
       });
-      expect(ec2Mock.commandCalls(DescribeSecurityGroupsCommand)[0]?.args[0].input.Filters).toEqual(
-        [{ Name: 'vpc-id', Values: [VPC_ID] }],
+      expect(ec2Mock.commandCalls(GetSecurityGroupsForVpcCommand)[0]?.args[0].input.VpcId).toBe(
+        VPC_ID,
       );
+    });
+
+    it('should answer the lookup fields of every group without a VPC', async () => {
+      // Arrange
+      ec2Mock.on(DescribeSecurityGroupsCommand).resolves({
+        SecurityGroups: [
+          {
+            GroupId: 'sg-0000000000000000d',
+            GroupName: 'default',
+            Description: 'default VPC security group',
+            VpcId: VPC_ID,
+            IpPermissions: [{ IpProtocol: '-1' }],
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, '/security-groups');
+
+      // Assert
+      expect(response.body).toEqual({
+        securityGroups: [
+          {
+            groupId: 'sg-0000000000000000d',
+            groupName: 'default',
+            description: 'default VPC security group',
+            vpcId: VPC_ID,
+          },
+        ],
+      });
     });
   });
 });

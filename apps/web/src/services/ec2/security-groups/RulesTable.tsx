@@ -5,10 +5,12 @@ import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { RouterLink } from '../../../components/RouterLink';
+import { ManageTagsModal } from '../components/ManageTagsModal';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {
@@ -40,6 +42,7 @@ function sourceCell(rule: SecurityGroupRule) {
 /** The Inbound rules or Outbound rules tab of a security group. */
 export function RulesTable({ group, direction, onRefresh }: RulesTableProps) {
   const navigate = useNavigate();
+  const [taggingRule, setTaggingRule] = useState<SecurityGroupRule | null>(null);
   const isInbound = direction === 'inbound';
   const rules = isInbound ? group.inboundRules : group.outboundRules;
   const title = isInbound ? 'Inbound rules' : 'Outbound rules';
@@ -70,7 +73,11 @@ export function RulesTable({ group, direction, onRefresh }: RulesTableProps) {
     },
     pagination: { pageSize: RULES_PAGE_SIZE },
     sorting: {},
+    selection: { trackBy: 'ruleId', keepSelection: true },
   });
+  const selectedIds = (collection.collectionProps.selectedItems ?? []).map((rule) => rule.ruleId);
+  // Looked up again, so that a refresh never leaves the dialog with the tags of an old read
+  const selectedRules = rules.filter((rule) => selectedIds.includes(rule.ruleId));
 
   const columns: TableProps.ColumnDefinition<SecurityGroupRule>[] = [
     { id: 'name', header: 'Name', cell: (rule) => formatValue(rule.name) },
@@ -90,36 +97,59 @@ export function RulesTable({ group, direction, onRefresh }: RulesTableProps) {
   ];
 
   return (
-    <Table
-      {...collection.collectionProps}
-      items={collection.items}
-      trackBy="ruleId"
-      columnDefinitions={columns}
-      header={
-        <Header
-          counter={`(${rules.length})`}
-          actions={
-            <SpaceBetween direction="horizontal" size="xs">
-              <Button
-                iconName="refresh"
-                ariaLabel={`Refresh ${title.toLowerCase()}`}
-                onClick={onRefresh}
-              />
-              <Button onClick={() => navigate(editPath)}>{editLabel}</Button>
-            </SpaceBetween>
-          }
-        >
-          {title}
-        </Header>
-      }
-      filter={
-        <TextFilter
-          {...collection.filterProps}
-          filteringPlaceholder="Search"
-          filteringAriaLabel="Search for resources"
+    <>
+      <Table
+        {...collection.collectionProps}
+        items={collection.items}
+        selectedItems={selectedRules}
+        selectionType="multi"
+        trackBy="ruleId"
+        ariaLabels={{
+          selectionGroupLabel: `${title} selection`,
+          allItemsSelectionLabel: () => `Select all ${title.toLowerCase()}`,
+          itemSelectionLabel: (_selection, rule) => `Select ${rule.ruleId}`,
+        }}
+        columnDefinitions={columns}
+        header={
+          <Header
+            counter={`(${rules.length})`}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  iconName="refresh"
+                  ariaLabel={`Refresh ${title.toLowerCase()}`}
+                  onClick={onRefresh}
+                />
+                <Button
+                  disabled={selectedRules.length !== 1}
+                  onClick={() => setTaggingRule(selectedRules[0] ?? null)}
+                >
+                  Manage tags
+                </Button>
+                <Button onClick={() => navigate(editPath)}>{editLabel}</Button>
+              </SpaceBetween>
+            }
+          >
+            {title}
+          </Header>
+        }
+        filter={
+          <TextFilter
+            {...collection.filterProps}
+            filteringPlaceholder="Search"
+            filteringAriaLabel="Search for resources"
+          />
+        }
+        pagination={<Pagination {...collection.paginationProps} />}
+      />
+      {taggingRule && (
+        <ManageTagsModal
+          resourceId={taggingRule.ruleId}
+          tags={taggingRule.tags}
+          invalidates={['security-groups']}
+          onDismiss={() => setTaggingRule(null)}
         />
-      }
-      pagination={<Pagination {...collection.paginationProps} />}
-    />
+      )}
+    </>
   );
 }

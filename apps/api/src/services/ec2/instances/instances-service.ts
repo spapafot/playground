@@ -1,3 +1,5 @@
+import { isUtf8 } from 'node:buffer';
+import { isDeepStrictEqual } from 'node:util';
 import {
   type Address,
   AssociateIamInstanceProfileCommand,
@@ -6,6 +8,7 @@ import {
   DescribeIamInstanceProfileAssociationsCommand,
   DescribeImagesCommand,
   DescribeInstanceAttributeCommand,
+  DescribeNetworkInterfacesCommand,
   DetachVolumeCommand,
   DisassociateIamInstanceProfileCommand,
   type EC2Client,
@@ -16,6 +19,7 @@ import {
   type Instance,
   type InstanceNetworkInterface,
   type InstanceStatus,
+  type NetworkInterface,
   ModifyInstanceAttributeCommand,
   ModifyInstanceMetadataOptionsCommand,
   MonitorInstancesCommand,
@@ -38,8 +42,12 @@ import {
   type InstanceProfile,
   paginateListInstanceProfiles,
 } from '@aws-sdk/client-iam';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { applyListEdit } from '../list-edits.js';
+import { describeCpuCredits } from './instance-settings-service.js';
+import { listLiveInstanceIds, withSharedVolumesKept } from './shared-volumes.js';
 
 const HTTP_BAD_REQUEST = 400;
 const TERMINATED_STATE = 'terminated';
@@ -108,6 +116,8 @@ export interface InstanceSummary {
   imageId: string | null;
   /** Launched with HibernationOptions.Configured, so it can be hibernated. */
   hibernationConfigured: boolean;
+  placementGroupName: string | null;
+  iamInstanceProfileArn: string | null;
   tags: Ec2Tag[];
 }
 
@@ -130,6 +140,12 @@ export interface InstanceNetworkInterfaceSummary {
   sourceDestCheck: boolean | null;
   securityGroups: InstanceSecurityGroup[];
   interfaceType: string | null;
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** Null when the instance type decides. */
+  enaQueueCount: number | null;
 }
 
 export interface InstanceElasticIp {
@@ -169,7 +185,6 @@ export interface InstanceDetail extends InstanceSummary {
   virtualizationType: string | null;
   tenancy: string | null;
   availabilityZoneId: string | null;
-  placementGroupName: string | null;
   placementGroupId: string | null;
   partitionNumber: number | null;
   hostId: string | null;
@@ -191,7 +206,6 @@ export interface InstanceDetail extends InstanceSummary {
   hostnameType: string | null;
   resourceNameDnsARecord: boolean | null;
   resourceNameDnsAaaaRecord: boolean | null;
-  iamInstanceProfileArn: string | null;
   /** The role of the instance profile; the profile name when IAM does not know the profile. */
   iamRoleName: string | null;
   autoScalingGroupName: string | null;
@@ -199,8 +213,20 @@ export interface InstanceDetail extends InstanceSummary {
   networkInterfaces: InstanceNetworkInterfaceSummary[];
   elasticIps: InstanceElasticIp[];
   terminationProtection: boolean;
+  stopProtection: boolean;
   /** stop or terminate */
   shutdownBehavior: string | null;
+  /** standard or unlimited; null for a type without CPU credits. */
+  cpuCredits: string | null;
+  /** default or disabled */
+  autoRecovery: string | null;
+  /** default or disabled */
+  rebootMigration: string | null;
+  /** default, vpc-1 or ebs-1 */
+  bandwidthWeighting: string | null;
+  /** The reservation the instance must run in, when its setting names one. */
+  capacityReservationTargetId: string | null;
+  spotInstanceRequestId: string | null;
 }
 
 export interface InstanceSecurityGroupRule {
@@ -246,12 +272,20 @@ export interface ConsoleOutput {
   timestamp: string | null;
 }
 
+/** EC2 keeps the options that are left out. */
 export interface MetadataOptionsInput {
-  httpEndpoint: 'enabled' | 'disabled';
-  httpTokens: 'optional' | 'required';
-  httpPutResponseHopLimit: number;
-  httpProtocolIpv6: 'enabled' | 'disabled';
-  instanceMetadataTags: 'enabled' | 'disabled';
+  httpEndpoint?: 'enabled' | 'disabled';
+  httpTokens?: 'optional' | 'required';
+  httpPutResponseHopLimit?: number;
+  httpProtocolIpv6?: 'enabled' | 'disabled';
+  instanceMetadataTags?: 'enabled' | 'disabled';
+}
+
+export interface InstanceUserData {
+  /** Empty when the user data is binary. */
+  userData: string;
+  /** For example a gzip archive: its bytes would not survive an edit as text. */
+  isBinary: boolean;
 }
 
 export interface InstancesServiceOptions {
@@ -333,13 +367,18 @@ export function toInstanceSummary(
     subnetId: emptyToNull(instance.SubnetId),
     imageId: emptyToNull(instance.ImageId),
     hibernationConfigured: instance.HibernationOptions?.Configured ?? false,
+    placementGroupName: emptyToNull(instance.Placement?.GroupName),
+    iamInstanceProfileArn: emptyToNull(instance.IamInstanceProfile?.Arn),
     tags: toTags(instance.Tags),
   };
 }
 
+/** DescribeInstances leaves out the prefixes and ENA settings that `settings` has. */
 export function toInstanceNetworkInterface(
   networkInterface: InstanceNetworkInterface,
+  settings: NetworkInterface | undefined,
 ): InstanceNetworkInterfaceSummary {
+  const enaSrd = settings?.Attachment?.EnaSrdSpecification;
   return {
     networkInterfaceId: networkInterface.NetworkInterfaceId ?? '',
     deviceIndex: networkInterface.Attachment?.DeviceIndex ?? null,
@@ -361,6 +400,11 @@ export function toInstanceNetworkInterface(
     sourceDestCheck: networkInterface.SourceDestCheck ?? null,
     securityGroups: (networkInterface.Groups ?? []).map(toInstanceSecurityGroup),
     interfaceType: emptyToNull(networkInterface.InterfaceType),
+    ipv4Prefixes: (settings?.Ipv4Prefixes ?? []).flatMap((prefix) => prefix.Ipv4Prefix ?? []),
+    ipv6Prefixes: (settings?.Ipv6Prefixes ?? []).flatMap((prefix) => prefix.Ipv6Prefix ?? []),
+    enaExpress: enaSrd?.EnaSrdEnabled ?? false,
+    enaExpressUdp: enaSrd?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? false,
+    enaQueueCount: settings?.Attachment?.EnaQueueCount ?? null,
   };
 }
 
@@ -398,8 +442,12 @@ function vcpusOf(instance: Instance): number | null {
 export interface InstanceDetailExtras {
   status?: InstanceStatus;
   addresses: readonly Address[];
+  /** The attached interfaces as DescribeNetworkInterfaces answers them. */
+  interfaces: readonly NetworkInterface[];
   terminationProtection: boolean;
+  stopProtection: boolean;
   shutdownBehavior: string | null;
+  cpuCredits: string | null;
   imageName: string | null;
   imageLocation: string | null;
   iamRoleName: string | null;
@@ -432,7 +480,6 @@ export function toInstanceDetail(
     virtualizationType: instance.VirtualizationType ?? null,
     tenancy: instance.Placement?.Tenancy ?? null,
     availabilityZoneId: emptyToNull(instance.Placement?.AvailabilityZoneId),
-    placementGroupName: emptyToNull(instance.Placement?.GroupName),
     placementGroupId: emptyToNull(instance.Placement?.GroupId),
     partitionNumber: instance.Placement?.PartitionNumber ?? null,
     hostId: emptyToNull(instance.Placement?.HostId),
@@ -463,15 +510,30 @@ export function toInstanceDetail(
     resourceNameDnsARecord: instance.PrivateDnsNameOptions?.EnableResourceNameDnsARecord ?? null,
     resourceNameDnsAaaaRecord:
       instance.PrivateDnsNameOptions?.EnableResourceNameDnsAAAARecord ?? null,
-    iamInstanceProfileArn: emptyToNull(instance.IamInstanceProfile?.Arn),
     iamRoleName: extras.iamRoleName,
     autoScalingGroupName:
       instance.Tags?.find((tag) => tag.Key === AUTO_SCALING_GROUP_TAG)?.Value ?? null,
     sourceDestCheck: instance.SourceDestCheck ?? null,
-    networkInterfaces: (instance.NetworkInterfaces ?? []).map(toInstanceNetworkInterface),
+    networkInterfaces: (instance.NetworkInterfaces ?? []).map((networkInterface) =>
+      toInstanceNetworkInterface(
+        networkInterface,
+        extras.interfaces.find(
+          (item) => item.NetworkInterfaceId === networkInterface.NetworkInterfaceId,
+        ),
+      ),
+    ),
     elasticIps,
     terminationProtection: extras.terminationProtection,
+    stopProtection: extras.stopProtection,
     shutdownBehavior: extras.shutdownBehavior,
+    cpuCredits: extras.cpuCredits,
+    autoRecovery: instance.MaintenanceOptions?.AutoRecovery ?? null,
+    rebootMigration: instance.MaintenanceOptions?.RebootMigration ?? null,
+    bandwidthWeighting: instance.NetworkPerformanceOptions?.BandwidthWeighting ?? null,
+    capacityReservationTargetId:
+      instance.CapacityReservationSpecification?.CapacityReservationTarget?.CapacityReservationId ??
+      null,
+    spotInstanceRequestId: emptyToNull(instance.SpotInstanceRequestId),
   };
 }
 
@@ -627,7 +689,8 @@ export function createInstancesService(
 
   async function describeAttribute(
     instanceId: string,
-    attribute: 'disableApiTermination' | 'instanceInitiatedShutdownBehavior' | 'userData',
+    attribute:
+      'disableApiStop' | 'disableApiTermination' | 'instanceInitiatedShutdownBehavior' | 'userData',
   ) {
     return getClient().send(
       new DescribeInstanceAttributeCommand({ InstanceId: instanceId, Attribute: attribute }),
@@ -656,21 +719,46 @@ export function createInstancesService(
       );
   }
 
+  async function describeInterfaces(instanceId: string): Promise<NetworkInterface[]> {
+    const { NetworkInterfaces = [] } = await getClient().send(
+      new DescribeNetworkInterfacesCommand({
+        Filters: idFilter('attachment.instance-id', [instanceId]),
+      }),
+    );
+    return NetworkInterfaces;
+  }
+
   async function getInstance(instanceId: string): Promise<InstanceDetail> {
     const { instance, reservation } = await findInstance(instanceId);
-    const [statuses, addresses, termination, shutdown, image, iamRoleName] = await Promise.all([
+    const [
+      statuses,
+      addresses,
+      interfaces,
+      termination,
+      stop,
+      shutdown,
+      cpuCredits,
+      image,
+      iamRoleName,
+    ] = await Promise.all([
       describeStatuses([instanceId]),
       describeAddresses(idFilter('instance-id', [instanceId])),
+      describeInterfaces(instanceId),
       describeAttribute(instanceId, 'disableApiTermination'),
+      describeAttribute(instanceId, 'disableApiStop'),
       describeAttribute(instanceId, 'instanceInitiatedShutdownBehavior'),
+      describeCpuCredits(getClient(), instanceId, instance.InstanceType),
       findImage(instance.ImageId),
       findRoleName(instance.IamInstanceProfile?.Arn),
     ]);
     return toInstanceDetail(instance, reservation, {
       status: statuses.find((status) => status.InstanceId === instanceId),
       addresses,
+      interfaces,
       terminationProtection: termination.DisableApiTermination?.Value ?? false,
+      stopProtection: stop.DisableApiStop?.Value ?? false,
       shutdownBehavior: shutdown.InstanceInitiatedShutdownBehavior?.Value ?? null,
+      cpuCredits,
       imageName: emptyToNull(image?.Name),
       imageLocation: emptyToNull(image?.ImageLocation),
       iamRoleName,
@@ -691,11 +779,19 @@ export function createInstancesService(
     await getClient().send(new RebootInstancesCommand({ InstanceIds: instanceIds }));
   }
 
+  /** True while an instance that is not ending uses the volume (Multi-Attach). */
+  async function isUsedElsewhere(volume: Volume): Promise<boolean> {
+    const instanceIds = (volume.Attachments ?? []).flatMap(({ InstanceId }) => InstanceId ?? []);
+    return (await listLiveInstanceIds(getClient(), instanceIds)).size > 0;
+  }
+
   /** Detaches and deletes the volumes the emulator left behind on terminated instances. */
   async function deleteLeftoverVolumes(volumeIds: readonly string[]): Promise<void> {
-    const attached = (await describeVolumes(volumeIds)).filter(
-      (volume) => volume.State === IN_USE_VOLUME_STATE,
-    );
+    const attached: Volume[] = [];
+    for (const volume of await describeVolumes(volumeIds)) {
+      if (volume.State !== IN_USE_VOLUME_STATE || (await isUsedElsewhere(volume))) continue;
+      attached.push(volume);
+    }
     for (const volume of attached) {
       await getClient().send(new DetachVolumeCommand({ VolumeId: volume.VolumeId }));
     }
@@ -758,17 +854,30 @@ export function createInstancesService(
   }
 
   async function terminateInstances(instanceIds: string[]): Promise<void> {
-    const volumes = await listOwnedVolumes(instanceIds);
-    await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+    const volumes = await withSharedVolumesKept(getClient(), instanceIds, async () => {
+      const owned = await listOwnedVolumes(instanceIds);
+      await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+      return owned;
+    });
     await deleteVolumesOfEnded(volumes);
   }
 
-  async function getUserData(instanceId: string): Promise<string> {
+  async function getUserData(instanceId: string): Promise<InstanceUserData> {
     const response = await describeAttribute(instanceId, 'userData');
-    return decodeBase64(response.UserData?.Value);
+    const encoded = response.UserData?.Value ?? '';
+    const isBinary = !isUtf8(Buffer.from(encoded, 'base64'));
+    return { userData: isBinary ? '' : decodeBase64(encoded), isBinary };
   }
 
-  async function setUserData(instanceId: string, userData: string): Promise<void> {
+  /** Refused when the user data is no longer the `loaded` one that the text was edited from. */
+  async function setUserData(
+    instanceId: string,
+    userData: string,
+    loaded: InstanceUserData,
+  ): Promise<void> {
+    if (!isDeepStrictEqual(await getUserData(instanceId), loaded)) {
+      throw changedSinceOpened(`The user data of ${instanceId}`);
+    }
     // The SDK base64-encodes blob attributes itself, so it gets the raw bytes
     await getClient().send(
       new ModifyInstanceAttributeCommand({
@@ -814,7 +923,16 @@ export function createInstancesService(
     );
   }
 
-  async function setSecurityGroups(instanceId: string, groupIds: string[]): Promise<void> {
+  /** `loaded` are the groups that the page showed: groups added elsewhere since then stay. */
+  async function setSecurityGroups(
+    instanceId: string,
+    desired: string[],
+    loaded: string[],
+  ): Promise<void> {
+    const { instance } = await findInstance(instanceId);
+    const current = (instance.SecurityGroups ?? []).flatMap((group) => group.GroupId ?? []);
+    const groupIds = applyListEdit(current, loaded, desired);
+    if (groupIds.length === 0) throw changedSinceOpened(`The security groups of ${instanceId}`);
     await getClient().send(
       new ModifyInstanceAttributeCommand({ InstanceId: instanceId, Groups: groupIds }),
     );

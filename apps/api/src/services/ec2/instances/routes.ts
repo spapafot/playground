@@ -4,6 +4,8 @@ import { validate } from '../../../validation.js';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { getInstanceMetrics } from './instance-metrics.js';
+import { listVolumeMetrics } from './volume-metrics.js';
+import { createInstanceSettingsRoutes } from './instance-settings-routes.js';
 import { createInstancesService, type InstancesServiceOptions } from './instances-service.js';
 
 const INSTANCE_ID_PATTERN = /^i-[0-9a-f]+$/;
@@ -11,7 +13,7 @@ const SECURITY_GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
 /** Family, a dot, then the size: t3.micro, m7i-flex.large, u-6tb1.112xlarge. */
 const INSTANCE_TYPE_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
 // EC2 limits: 16 KB of user data before encoding, hop limit 1-64, 1000 IDs per state call
-const MAX_USER_DATA_LENGTH = 16 * 1024;
+const MAX_USER_DATA_BYTES = 16 * 1024;
 const MIN_HOP_LIMIT = 1;
 const MAX_HOP_LIMIT = 64;
 const MAX_INSTANCE_IDS = 1000;
@@ -25,7 +27,16 @@ const instanceIdsSchema = z.object({
   instanceIds: z.array(instanceIdSchema).min(1).max(MAX_INSTANCE_IDS),
 });
 const enabledSchema = z.object({ enabled: z.boolean() });
-const userDataSchema = z.object({ userData: z.string().max(MAX_USER_DATA_LENGTH) });
+const userDataSchema = z.object({
+  userData: z
+    .string()
+    .refine(
+      (text) => Buffer.byteLength(text) <= MAX_USER_DATA_BYTES,
+      'User data is limited to 16 KB',
+    ),
+  /** The user data that the page showed, as the API answered it. */
+  loaded: z.object({ userData: z.string(), isBinary: z.boolean() }),
+});
 const instanceTypeSchema = z.object({
   instanceType: z
     .string()
@@ -37,15 +48,19 @@ const securityGroupsSchema = z.object({
   groupIds: z
     .array(z.string().regex(SECURITY_GROUP_ID_PATTERN, 'Expected a security group ID'))
     .min(1, 'Choose at least one security group'),
+  /** The groups that the page showed. */
+  loadedGroupIds: z.array(z.string()),
 });
 const switchSchema = z.enum(['enabled', 'disabled']);
-const metadataOptionsSchema = z.object({
-  httpEndpoint: switchSchema,
-  httpTokens: z.enum(['optional', 'required']),
-  httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT),
-  httpProtocolIpv6: switchSchema,
-  instanceMetadataTags: switchSchema,
-});
+const metadataOptionsSchema = z
+  .object({
+    httpEndpoint: switchSchema,
+    httpTokens: z.enum(['optional', 'required']),
+    httpPutResponseHopLimit: z.number().int().min(MIN_HOP_LIMIT).max(MAX_HOP_LIMIT),
+    httpProtocolIpv6: switchSchema,
+    instanceMetadataTags: switchSchema,
+  })
+  .partial();
 const iamInstanceProfileSchema = z.object({
   instanceProfileArn: z.string().startsWith('arn:', 'Expected an instance profile ARN').nullable(),
 });
@@ -57,6 +72,7 @@ const iamInstanceProfileSchema = z.object({
 export function createInstancesRoutes(clients: Ec2Context, options?: InstancesServiceOptions) {
   const service = createInstancesService(clients, options);
   return new Hono()
+    .route('/', createInstanceSettingsRoutes(clients))
     .get('/', async (context) => context.json({ instances: await service.listInstances() }))
     .get('/instance-profiles', async (context) =>
       context.json({ instanceProfiles: await service.listInstanceProfiles() }),
@@ -85,17 +101,15 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
       context.json({ instance: await service.getInstance(context.req.valid('param').instanceId) }),
     )
     .get('/:instanceId/user-data', validate('param', instanceParam), async (context) =>
-      context.json({ userData: await service.getUserData(context.req.valid('param').instanceId) }),
+      context.json(await service.getUserData(context.req.valid('param').instanceId)),
     )
     .put(
       '/:instanceId/user-data',
       validate('param', instanceParam),
       validate('json', userDataSchema),
       async (context) => {
-        await service.setUserData(
-          context.req.valid('param').instanceId,
-          context.req.valid('json').userData,
-        );
+        const { userData, loaded } = context.req.valid('json');
+        await service.setUserData(context.req.valid('param').instanceId, userData, loaded);
         return context.body(null, 204);
       },
     )
@@ -152,9 +166,11 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
       validate('param', instanceParam),
       validate('json', securityGroupsSchema),
       async (context) => {
+        const { groupIds, loadedGroupIds } = context.req.valid('json');
         await service.setSecurityGroups(
           context.req.valid('param').instanceId,
-          context.req.valid('json').groupIds,
+          groupIds,
+          loadedGroupIds,
         );
         return context.body(null, 204);
       },
@@ -231,5 +247,20 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
             toMetricWindow(context.req.valid('query')),
           ),
         }),
+    )
+    .get(
+      '/:instanceId/volume-metrics',
+      validate('param', instanceParam),
+      validate('query', metricsQuerySchema),
+      async (context) => {
+        const devices = await service.listBlockDevices(context.req.valid('param').instanceId);
+        return context.json({
+          volumeMetrics: await listVolumeMetrics(
+            clients.cloudWatch(),
+            devices.flatMap((device) => device.volumeId ?? []),
+            toMetricWindow(context.req.valid('query')),
+          ),
+        });
+      },
     );
 }

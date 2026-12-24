@@ -23,12 +23,11 @@ interface ChangeSecurityGroupsModalProps {
 export function ChangeSecurityGroupsModal({ instance, onDismiss }: ChangeSecurityGroupsModalProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [groupIds, setGroupIds] = useState(() =>
-    instance.securityGroups.map((group) => group.groupId),
-  );
+  const [loadedGroupIds] = useState(() => instance.securityGroups.map((group) => group.groupId));
+  const [groupIds, setGroupIds] = useState(loadedGroupIds);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const update = useUpdateInstance(
-    (ids: string[]) => instancesApi.setSecurityGroups(instance.instanceId, ids),
+    (ids: string[]) => instancesApi.setSecurityGroups(instance.instanceId, ids, loadedGroupIds),
     UPDATED_AREAS,
   );
   const isEmpty = groupIds.length === 0;
@@ -66,6 +65,7 @@ export function ChangeSecurityGroupsModal({ instance, onDismiss }: ChangeSecurit
         <SecurityGroupMultiselect
           controlId="instance-security-groups"
           vpcId={instance.vpcId ?? undefined}
+          includeAssociated
           selectedGroupIds={groupIds}
           invalid={hasSubmitted && isEmpty}
           onChange={setGroupIds}

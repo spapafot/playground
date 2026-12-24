@@ -17,6 +17,7 @@ import { useFollowLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
 import { useReportError } from '../../../shell/notifications';
 import { useEc2Collection } from '../components/use-ec2-collection';
+import { useSavedFilterSets } from '../components/use-saved-filter-sets';
 import { formatElapsedTime } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { LAUNCH_FROM_TEMPLATE_PATH, useInstanceActions } from './actions/use-instance-actions';
@@ -32,6 +33,7 @@ import { filterQueryFromSearchParams } from './url-filter-query';
 import { useNow } from './use-now';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
+const FILTER_SETS_STORAGE_KEY = 'playground.ec2.instances.filterSets';
 // All 17 columns are visible in the captured list
 const DEFAULT_CONTENT_DISPLAY = INSTANCE_COLUMNS.map((column) => ({
   id: column.id ?? '',
@@ -102,6 +104,11 @@ export function InstanceListPage() {
     appliedSearch.current = search;
     setPropertyFiltering(urlQuery);
   }, [search, urlQuery, setPropertyFiltering]);
+  const savedFilterSets = useSavedFilterSets({
+    storageKey: FILTER_SETS_STORAGE_KEY,
+    query: collection.propertyFilterProps.query,
+    onQueryChange: setPropertyFiltering,
+  });
   const selectedItems = collection.collectionProps.selectedItems ?? [];
   const actions = useInstanceActions(selectedItems);
   const splitPanel = useInstanceSplitPanel(selectedItems);
@@ -195,7 +202,7 @@ export function InstanceListPage() {
               Instances
             </Header>
           }
-          filter={<PropertyFilter {...collection.propertyFilterProps} />}
+          filter={<PropertyFilter {...collection.propertyFilterProps} {...savedFilterSets.slots} />}
           pagination={<Pagination {...collection.paginationProps} />}
           preferences={
             <CollectionPreferences
@@ -227,6 +234,7 @@ export function InstanceListPage() {
         />
       </SpaceBetween>
       {actions.modal}
+      {savedFilterSets.dialog}
     </>
   );
 }

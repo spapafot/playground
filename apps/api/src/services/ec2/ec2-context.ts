@@ -4,9 +4,11 @@ import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { ECSClient } from '@aws-sdk/client-ecs';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { RbinClient } from '@aws-sdk/client-rbin';
+import type { RDSClient } from '@aws-sdk/client-rds';
 import type { S3Client } from '@aws-sdk/client-s3';
 import type { SNSClient } from '@aws-sdk/client-sns';
 import type { WAFV2Client } from '@aws-sdk/client-wafv2';
@@ -27,12 +29,14 @@ export interface Ec2Context {
   iam: () => IAMClient;
   /** For the instance Monitoring tab; the CloudWatch module keeps its own client. */
   cloudWatch: () => CloudWatchClient;
+  /** For the databases, functions and container services that use a security group. */
+  rds: () => RDSClient;
+  lambda: () => LambdaClient;
+  ecs: () => ECSClient;
   /** For certificates imported in a listener form. */
   acm: () => ACMClient;
   /** For the topics of Auto Scaling notifications. */
   sns: () => SNSClient;
-  /** For the permission a function needs before a target group can invoke it. */
-  lambda: () => LambdaClient;
   /** For the web ACL that protects an Application Load Balancer. */
   wafv2: () => WAFV2Client;
   /** For the CA bundles and revocation lists of trust stores. */

@@ -3,6 +3,9 @@ import {
   DeleteAlarmMuteRuleCommand,
   DeleteAlarmsCommand,
   DeleteAnomalyDetectorCommand,
+  DescribeAlarmsCommand,
+  PutMetricAlarmCommand,
+  type PutMetricAlarmCommandInput,
   SetAlarmStateCommand,
 } from '@aws-sdk/client-cloudwatch';
 import { afterAll, expect, it } from 'vitest';
@@ -118,6 +121,76 @@ afterAll(async () => {
 });
 
 describeLive('CloudWatch alarm edits, composites, tags and mute rules against the emulator', () => {
+  it('should change only the edited fields of an alarm that changed since the page loaded', async () => {
+    // Arrange: an alarm made with the SDK, changed with the SDK while the page shows it
+    const name = uniqueName(PREFIX);
+    createdMetricAlarms.push(name);
+    const stopArn = 'arn:aws:automate:us-east-1:ec2:stop';
+    const topicArn = 'arn:aws:sns:us-east-1:000000000000:lc-cw-al-topic';
+    const first: PutMetricAlarmCommandInput = {
+      AlarmName: name,
+      Namespace: 'AWS/EC2',
+      MetricName: 'CPUUtilization',
+      Dimensions: [{ Name: 'InstanceId', Value: 'i-0123456789abcdef0' }],
+      Statistic: 'Average',
+      Unit: 'Percent',
+      Period: 300,
+      EvaluationPeriods: 1,
+      Threshold: 80,
+      ComparisonOperator: 'GreaterThanThreshold',
+      AlarmActions: [stopArn],
+    };
+    const describe = async () =>
+      (await getCloudWatchClient().send(new DescribeAlarmsCommand({ AlarmNames: [name] })))
+        .MetricAlarms?.[0];
+    await getCloudWatchClient().send(new PutMetricAlarmCommand(first));
+    const loaded = {
+      namespace: 'AWS/EC2',
+      metricName: 'CPUUtilization',
+      dimensions: [{ name: 'InstanceId', value: 'i-0123456789abcdef0' }],
+      statistic: 'Average',
+      period: 300,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      threshold: 80,
+      comparisonOperator: 'GreaterThanThreshold',
+      treatMissingData: 'missing',
+      alarmActions: [stopArn],
+      okActions: [],
+      insufficientDataActions: [],
+    };
+    const elsewhere: PutMetricAlarmCommandInput = {
+      ...first,
+      AlarmDescription: 'Changed elsewhere',
+      EvaluationPeriods: 3,
+      DatapointsToAlarm: 2,
+      TreatMissingData: 'notBreaching',
+      AlarmActions: [],
+      OKActions: [topicArn],
+    };
+    await getCloudWatchClient().send(new PutMetricAlarmCommand(elsewhere));
+
+    // Act
+    const thresholdEdit = await sendJson(alarmPath(name), 'PUT', {
+      ...loaded,
+      threshold: 90,
+      loaded,
+    });
+    const afterThreshold = await describe();
+    const metricEdit = await sendJson(alarmPath(name), 'PUT', {
+      ...loaded,
+      metricName: 'NetworkIn',
+      loaded,
+    });
+    const afterMetric = await describe();
+
+    // Assert
+    expect([thresholdEdit.status, metricEdit.status]).toEqual([200, 200]);
+    expect(afterThreshold).toMatchObject({ ...elsewhere, Threshold: 90 });
+    expect(afterMetric).toMatchObject({ MetricName: 'NetworkIn', Threshold: 90, AlarmActions: [] });
+    expect(afterMetric?.Unit).toBeUndefined();
+  });
+
   it('should edit every setting, clear the description and keep the tags', async () => {
     // Arrange
     const name = await createMetricAlarm({ description: 'first', tags: { team: 'orders' } });

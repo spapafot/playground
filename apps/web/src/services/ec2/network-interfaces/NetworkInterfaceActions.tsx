@@ -4,6 +4,11 @@ import ButtonDropdown, {
 import { useState } from 'react';
 
 import { ManageTagsModal } from '../components/ManageTagsModal';
+import { DisassociateElasticIpModal } from '../elastic-ips/ElasticIpModals';
+import { AssociateAddressModal } from './AssociateAddressModal';
+import { ManageEnaExpressModal, ManageEnaQueuesModal } from './EnaSettingModals';
+import { ManageIpAddressesModal } from './ManageIpAddressesModal';
+import { ManagePrefixesModal } from './ManagePrefixesModal';
 import {
   AttachNetworkInterfaceModal,
   ChangeDescriptionModal,
@@ -12,20 +17,37 @@ import {
   ChangeTerminationBehaviorModal,
   DeleteNetworkInterfacesModal,
   DetachNetworkInterfaceModal,
+  ModifyIdleTimeoutModal,
 } from './NetworkInterfaceModals';
 import type { NetworkInterfaceSummary } from './network-interface-types';
+import { PublicHostnameTypeModal } from './PublicHostnameTypeModal';
 
 type ActionId =
   | 'attach'
   | 'detach'
   | 'delete'
+  | 'ip-addresses'
+  | 'prefixes'
+  | 'hostname-type'
+  | 'ena-express'
+  | 'ena-queues'
+  | 'associate-address'
+  | 'disassociate-address'
   | 'security-groups'
   | 'source-dest-check'
   | 'termination'
+  | 'idle-timeout'
   | 'description'
   | 'tags';
 
 const PRIMARY_DEVICE_INDEX = 0;
+const NOT_ATTACHED_REASON = 'The network interface is not attached.';
+
+/** The dialog keeps its interfaces, as the list drops deleted ones before the dialog is done. */
+interface OpenAction {
+  id: ActionId;
+  networkInterfaces: readonly NetworkInterfaceSummary[];
+}
 
 interface NetworkInterfaceActionsProps {
   /** The selected interfaces; most actions need exactly one. */
@@ -39,20 +61,96 @@ export function isPrimaryInterface(networkInterface: NetworkInterfaceSummary): b
 
 function detachDisabledReason(single: NetworkInterfaceSummary | undefined): string | undefined {
   if (!single) return undefined;
-  if (!single.attachment) return 'The network interface is not attached.';
+  if (!single.attachment) return NOT_ATTACHED_REASON;
   if (isPrimaryInterface(single)) {
     return "The primary network interface of an instance can't be detached.";
   }
   return undefined;
 }
 
+interface NetworkInterfaceActionModalProps extends OpenAction {
+  onDismiss: () => void;
+  onDeleted: (networkInterfaceIds: string[]) => void;
+}
+
+function NetworkInterfaceActionModal({
+  id,
+  networkInterfaces,
+  onDismiss,
+  onDeleted,
+}: NetworkInterfaceActionModalProps) {
+  const [networkInterface] = networkInterfaces;
+  if (!networkInterface) return null;
+  const props = { networkInterface, onDismiss };
+  switch (id) {
+    case 'attach':
+      return <AttachNetworkInterfaceModal {...props} />;
+    case 'detach':
+      return <DetachNetworkInterfaceModal {...props} />;
+    case 'ip-addresses':
+      return <ManageIpAddressesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
+    case 'prefixes':
+      return <ManagePrefixesModal {...props} />;
+    case 'hostname-type':
+      return <PublicHostnameTypeModal {...props} />;
+    case 'ena-express':
+      return <ManageEnaExpressModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
+    case 'ena-queues':
+      return <ManageEnaQueuesModal networkInterfaces={networkInterfaces} onDismiss={onDismiss} />;
+    case 'associate-address':
+      return <AssociateAddressModal {...props} />;
+    case 'disassociate-address':
+      return (
+        <DisassociateElasticIpModal
+          address={{
+            allocationId: networkInterface.allocationId ?? '',
+            associationId: networkInterface.associationId,
+            publicIp: networkInterface.publicIp ?? '',
+            instanceId: networkInterface.attachment?.instanceId ?? null,
+            networkInterfaceId: networkInterface.networkInterfaceId,
+          }}
+          onDismiss={onDismiss}
+        />
+      );
+    case 'security-groups':
+      return <ChangeSecurityGroupsModal {...props} />;
+    case 'source-dest-check':
+      return <ChangeSourceDestCheckModal {...props} />;
+    case 'termination':
+      return <ChangeTerminationBehaviorModal {...props} />;
+    case 'idle-timeout':
+      return <ModifyIdleTimeoutModal {...props} />;
+    case 'description':
+      return <ChangeDescriptionModal {...props} />;
+    case 'tags':
+      return (
+        <ManageTagsModal
+          resourceId={networkInterface.networkInterfaceId}
+          tags={networkInterface.tags}
+          invalidates={['network-interfaces']}
+          onDismiss={onDismiss}
+        />
+      );
+    case 'delete':
+      return (
+        <DeleteNetworkInterfacesModal
+          networkInterfaces={networkInterfaces}
+          onDismiss={onDismiss}
+          onDeleted={onDeleted}
+        />
+      );
+  }
+}
+
 /** The list's and the detail page's "Actions" menu with its dialogs. */
 export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfaceActionsProps) {
-  const [action, setAction] = useState<ActionId | null>(null);
+  const [openAction, setOpenAction] = useState<OpenAction | null>(null);
   const single = selected.length === 1 ? selected[0] : undefined;
   const isAvailable = single?.status === 'available' && !single.attachment;
   const detachReason = detachDisabledReason(single);
-  const close = () => setAction(null);
+  const hasPublicAddress = Boolean(single?.publicIp) || Boolean(single?.ipv6Addresses.length);
+  const notAttachedReason = single && !single.attachment ? NOT_ATTACHED_REASON : undefined;
+  const close = () => setOpenAction(null);
 
   const items: ButtonDropdownProps.Items = [
     { id: 'attach', text: 'Attach', disabled: !isAvailable },
@@ -63,6 +161,44 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       disabledReason: detachReason,
     },
     { id: 'delete', text: 'Delete', disabled: selected.length === 0 },
+    {
+      text: 'Networking',
+      items: [
+        { id: 'ip-addresses', text: 'Manage IP addresses', disabled: !single },
+        { id: 'prefixes', text: 'Manage prefixes', disabled: !single },
+        { id: 'associate-address', text: 'Associate address', disabled: !single },
+        {
+          id: 'disassociate-address',
+          text: 'Disassociate address',
+          disabled: !single?.allocationId,
+          disabledReason:
+            single && !single.allocationId
+              ? 'The network interface has no Elastic IP address.'
+              : undefined,
+        },
+        {
+          id: 'hostname-type',
+          text: 'Modify public hostname type',
+          disabled: !single || !hasPublicAddress,
+          disabledReason:
+            single && !hasPublicAddress
+              ? 'The network interface has no public IPv4 address and no IPv6 address.'
+              : undefined,
+        },
+        {
+          id: 'ena-express',
+          text: 'Manage ENA Express',
+          disabled: !single?.attachment,
+          disabledReason: notAttachedReason,
+        },
+        {
+          id: 'ena-queues',
+          text: 'Manage ENA queues',
+          disabled: !single?.attachment,
+          disabledReason: notAttachedReason,
+        },
+      ],
+    },
     {
       text: 'Security',
       items: [
@@ -75,6 +211,11 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       items: [
         { id: 'termination', text: 'Change termination behavior', disabled: !single?.attachment },
         { id: 'description', text: 'Change description', disabled: !single },
+        {
+          id: 'idle-timeout',
+          text: 'Modify idle connection tracking timeout',
+          disabled: !single,
+        },
         { id: 'tags', text: 'Manage tags', disabled: !single },
       ],
     },
@@ -85,42 +226,14 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       <ButtonDropdown
         items={items}
         expandableGroups={false}
-        onItemClick={({ detail }) => setAction(detail.id as ActionId)}
+        onItemClick={({ detail }) =>
+          setOpenAction({ id: detail.id as ActionId, networkInterfaces: [...selected] })
+        }
       >
         Actions
       </ButtonDropdown>
-      {single && action === 'attach' && (
-        <AttachNetworkInterfaceModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'detach' && (
-        <DetachNetworkInterfaceModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'security-groups' && (
-        <ChangeSecurityGroupsModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'source-dest-check' && (
-        <ChangeSourceDestCheckModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'termination' && (
-        <ChangeTerminationBehaviorModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'description' && (
-        <ChangeDescriptionModal networkInterface={single} onDismiss={close} />
-      )}
-      {single && action === 'tags' && (
-        <ManageTagsModal
-          resourceId={single.networkInterfaceId}
-          tags={single.tags}
-          invalidates={['network-interfaces']}
-          onDismiss={close}
-        />
-      )}
-      {action === 'delete' && selected.length > 0 && (
-        <DeleteNetworkInterfacesModal
-          networkInterfaces={selected}
-          onDismiss={close}
-          onDeleted={onDeleted}
-        />
+      {openAction && (
+        <NetworkInterfaceActionModal {...openAction} onDismiss={close} onDeleted={onDeleted} />
       )}
     </>
   );

@@ -32,6 +32,13 @@ export interface SecurityGroupRule {
   referencedGroupId: string | null;
   referencedGroupName: string | null;
   description: string | null;
+  tags: Ec2Tag[];
+}
+
+/** A rule in the list of the rules of every group. */
+export interface GroupRule extends SecurityGroupRule {
+  groupId: string;
+  direction: RuleDirection;
 }
 
 export interface SecurityGroupDetail extends SecurityGroupSummary {
@@ -50,6 +57,56 @@ export interface RuleInput {
   prefixListId?: string;
   referencedGroupId?: string;
   description?: string;
+}
+
+/** The rules of one direction as the editor has them, and as they were when it opened. */
+export interface RulesEdit {
+  rules: RuleInput[];
+  loaded: SecurityGroupRule[];
+}
+
+/** A rule whose referenced group is deleted, or no longer reachable over VPC peering. */
+export interface StaleRule extends SecurityGroupRule {
+  direction: RuleDirection;
+  groupId: string;
+  groupName: string;
+  peeringConnectionId: string | null;
+}
+
+/** A VPC, other than the group's own, whose resources can use the security group. */
+export interface VpcAssociation {
+  vpcId: string;
+  vpcOwnerId: string | null;
+  state: string | null;
+  stateReason: string | null;
+}
+
+export type RelatedResourceType =
+  | 'instance'
+  | 'network-interface'
+  | 'load-balancer'
+  | 'classic-load-balancer'
+  | 'launch-template'
+  | 'security-group'
+  | 'db-instance'
+  | 'db-cluster'
+  | 'db-proxy'
+  | 'function'
+  | 'ecs-service';
+
+/** Something that uses a security group, or another group whose rules reference it. */
+export interface RelatedResource {
+  type: RelatedResourceType;
+  /** The ID, or the name; "<cluster>/<service>" for an ECS service. */
+  id: string;
+  name: string | null;
+}
+
+/** What saving the rules would do; new rules have an empty ruleId. */
+export interface RuleChanges {
+  added: SecurityGroupRule[];
+  modified: Array<{ before: SecurityGroupRule; after: SecurityGroupRule }>;
+  deleted: SecurityGroupRule[];
 }
 
 export interface CreateSecurityGroupInput {

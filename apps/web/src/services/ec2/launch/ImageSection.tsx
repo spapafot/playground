@@ -1,3 +1,4 @@
+import Alert from '@cloudscape-design/components/alert';
 import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -6,7 +7,6 @@ import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tabs from '@cloudscape-design/components/tabs';
@@ -14,12 +14,11 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
-import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import type { AmiProduct } from '../images/ami-catalog';
-import { AmiCatalogBrowser } from '../images/AmiCatalogBrowser';
+import { groupAmiProducts, type AmiProduct } from '../images/ami-catalog';
 import type { ImageSummary } from '../images/images-types';
+import { BrowseAmisModal } from './BrowseAmisModal';
 import {
   QUICK_START_FAMILIES,
   creationDateOf,
@@ -30,6 +29,7 @@ import {
   toProductOption,
   usernameOf,
   variantFor,
+  type ImageChoice,
   type QuickStartFamily,
 } from './image-choices';
 import { DONT_INCLUDE_LABEL, type LaunchSectionProps } from './launch-fields';
@@ -50,6 +50,10 @@ const DETAIL_LAYOUT = [
 
 interface ImageSectionProps extends Omit<LaunchSectionProps, 'onChange'> {
   products: readonly AmiProduct[];
+  /** The chosen AMI, which can be one that the products do not have: an own or a shared one. */
+  image: ImageSummary | undefined;
+  /** Why an AMI that the form should start with is not there. */
+  problem: string | null;
   loading: boolean;
   error: ApiError | null;
   onRetry: () => void;
@@ -59,61 +63,17 @@ interface ImageSectionProps extends Omit<LaunchSectionProps, 'onChange'> {
   autoScalingGuidance?: boolean;
 }
 
-function BrowseAmisModal({
-  products,
-  loading,
-  selectedImageId,
-  initialSearch,
-  onSelect,
-  onDismiss,
-}: {
-  products: readonly AmiProduct[];
-  loading: boolean;
-  selectedImageId: string | null;
-  /** The text typed in the form's search field, which the console carries into the catalog. */
-  initialSearch: string;
-  onSelect: (image: ImageSummary) => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <Modal
-      visible
-      size="max"
-      header="Choose an Amazon Machine Image (AMI)"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <Button variant="link" onClick={onDismiss}>
-            Cancel
-          </Button>
-        </Box>
-      }
-    >
-      <AmiCatalogBrowser
-        products={products}
-        loading={loading}
-        selectedImageId={selectedImageId}
-        initialSearch={initialSearch}
-        onSelect={onSelect}
-        empty={<EmptyState title="No AMIs" description="The emulator has no public AMIs." />}
-      />
-    </Modal>
-  );
-}
-
 function ImageDetails({
   products,
-  imageId,
+  choice: { product, variant },
   onSelectImage,
 }: {
   products: readonly AmiProduct[];
-  imageId: string;
+  choice: ImageChoice;
   onSelectImage: (image: ImageSummary) => void;
 }) {
-  const choice = findImageChoice(products, imageId);
-  if (!choice) return null;
-  const { product, variant } = choice;
-  const family = familyOf(product);
+  // An own AMI belongs to no tile, whatever its name says
+  const family = products.includes(product) ? familyOf(product) : null;
   const listed = family ? quickStartProducts(products, family) : [];
   const options = (listed.includes(product) ? listed : [product, ...listed]).map((item) =>
     toProductOption(
@@ -194,6 +154,8 @@ export function ImageSection({
   draft,
   errors,
   products,
+  image,
+  problem,
   loading,
   error,
   onRetry,
@@ -205,8 +167,10 @@ export function ImageSection({
   const [recentImageIds] = useState(readRecentImageIds);
   const [activeTab, setActiveTab] = useState(QUICK_START_TAB);
   const allowsNone = mode === 'template' && !autoScalingGuidance;
-  const choice = findImageChoice(products, draft.imageId);
-  const selectedFamily = familyOf(choice?.product);
+  const listedChoice = findImageChoice(products, draft.imageId);
+  const choice =
+    listedChoice ?? (image && findImageChoice(groupAmiProducts([image]), image.imageId));
+  const selectedFamily = familyOf(listedChoice?.product);
   const recentImages = recentImageIds.flatMap((imageId) => {
     const recent = findImageChoice(products, imageId);
     return recent ? [recent] : [];
@@ -228,8 +192,8 @@ export function ImageSection({
             onSelectImage(null);
             return;
           }
-          const image = defaultImageOf(products, detail.value as QuickStartFamily);
-          if (image) onSelectImage(image);
+          const next = defaultImageOf(products, detail.value as QuickStartFamily);
+          if (next) onSelectImage(next);
         }}
       />
       {/* The page wraps the sections in a <form>; without formAction="none" this would launch */}
@@ -264,20 +228,22 @@ export function ImageSection({
         <ResourceErrorAlert error={error} resourceLabel="AMIs" onRetry={onRetry} />
       ) : (
         <SpaceBetween size="l">
-          <Input
-            type="search"
-            value={search}
-            placeholder="Search our full catalog including 1000s of application and OS images"
-            ariaLabel="Search our full catalog including 1000s of application and OS images"
-            onChange={({ detail }) => setSearch(detail.value)}
-            onKeyDown={(event) => {
-              if (event.detail.key !== 'Enter') return;
-              // Stops the form's implicit submit; the same keypress would otherwise press the
-              // modal's close button, which takes the focus when the modal opens
-              event.preventDefault();
-              setIsBrowsing(true);
-            }}
-          />
+          <FormField errorText={errors.imageId} stretch>
+            <Input
+              type="search"
+              value={search}
+              placeholder="Search our full catalog including 1000s of application and OS images"
+              ariaLabel="Search our full catalog including 1000s of application and OS images"
+              onChange={({ detail }) => setSearch(detail.value)}
+              onKeyDown={(event) => {
+                if (event.detail.key !== 'Enter') return;
+                // Stops the form's implicit submit; the same keypress would otherwise press the
+                // modal's close button, which takes the focus when the modal opens
+                event.preventDefault();
+                setIsBrowsing(true);
+              }}
+            />
+          </FormField>
           <Tabs
             ariaLabel="AMI catalog tabs"
             tabs={[
@@ -311,14 +277,10 @@ export function ImageSection({
             onChange={({ detail }) => setActiveTab(detail.activeTabId)}
           />
           {loading && <Box color="text-status-inactive">Loading AMIs</Box>}
-          {draft.imageId && (
-            <ImageDetails
-              products={products}
-              imageId={draft.imageId}
-              onSelectImage={onSelectImage}
-            />
+          {problem && <Alert type="warning">{problem}</Alert>}
+          {choice && (
+            <ImageDetails products={products} choice={choice} onSelectImage={onSelectImage} />
           )}
-          {errors.imageId && <Box color="text-status-error">{errors.imageId}</Box>}
         </SpaceBetween>
       )}
       {isBrowsing && (
@@ -328,8 +290,8 @@ export function ImageSection({
           selectedImageId={draft.imageId}
           initialSearch={search}
           onDismiss={() => setIsBrowsing(false)}
-          onSelect={(image) => {
-            onSelectImage(image);
+          onSelect={(next) => {
+            onSelectImage(next);
             setIsBrowsing(false);
           }}
         />

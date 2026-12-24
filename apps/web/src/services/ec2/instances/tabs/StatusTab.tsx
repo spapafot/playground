@@ -1,4 +1,5 @@
 import Box from '@cloudscape-design/components/box';
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
@@ -8,7 +9,10 @@ import StatusIndicator, {
 } from '@cloudscape-design/components/status-indicator';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import { useFollowLink } from '../../../../components/RouterLink';
 import { MISSING_VALUE } from '../../ec2-format';
+import { ec2Paths } from '../../ec2-paths';
+import { STATUS_CHECK_METRIC } from '../alarms/instance-alarm-model';
 import type { InstanceDetail } from '../instances-types';
 
 interface CheckPresentation {
@@ -40,8 +44,10 @@ function CheckValue({ check }: { check: CheckPresentation | null }) {
   return <StatusIndicator type={check.type}>{check.text}</StatusIndicator>;
 }
 
-/** Status checks only: the emulator has no CloudWatch alarms or metrics for instances. */
+/** The Status checks section of the Status and alarms tab. */
 export function StatusTab({ instance }: { instance: InstanceDetail }) {
+  const followLink = useFollowLink();
+  const canHaveAlarms = instance.state !== 'terminated';
   const isRunning = instance.state === 'running';
   const system = isRunning ? presentCheck(instance.statusChecks?.systemStatus, 'System') : null;
   const instanceCheck = isRunning
@@ -54,6 +60,25 @@ export function StatusTab({ instance }: { instance: InstanceDetail }) {
           variant="h2"
           info={<InfoLink topic="Status checks" />}
           description={`Status checks detect problems that may impair ${instance.instanceId} from running your applications.`}
+          actions={
+            <ButtonDropdown
+              items={[
+                {
+                  id: 'create-status-check-alarm',
+                  text: 'Create status check alarm',
+                  href: canHaveAlarms
+                    ? ec2Paths.manageInstanceAlarms(instance.instanceId, {
+                        metric: STATUS_CHECK_METRIC,
+                      })
+                    : undefined,
+                  disabled: !canHaveAlarms,
+                },
+              ]}
+              onItemFollow={followLink}
+            >
+              Actions
+            </ButtonDropdown>
+          }
         >
           Status checks
         </Header>

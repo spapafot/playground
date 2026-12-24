@@ -5,7 +5,7 @@
 // and http://127.0.0.1:8787/api).
 import { Buffer } from 'node:buffer';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
@@ -22,6 +22,9 @@ const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const WARM_UP_SETTLE_MS = 1500;
 const SUBNET_ZONE = 'us-east-1a';
+/** About as long as a person holds the mouse button. */
+const PRESS_MS = 150;
+const BUTTON_EDGE_PX = 4;
 
 const screenshotDirectory =
   process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'ec2-network-security');
@@ -193,6 +196,31 @@ async function createSecurityGroup(page) {
   await screenshot(page, 'security-group-detail');
 }
 
+/** Adds a Name tag in the open "Manage tags" dialog and saves it. */
+async function addNameTag(page, value) {
+  const dialog = page.getByRole('dialog', { name: 'Manage tags' });
+  await dialog.getByRole('button', { name: 'Add new tag' }).click();
+  await dialog.getByPlaceholder('Enter key').fill('Name');
+  await dialog.getByPlaceholder('Enter value').fill(value);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, 'Tags saved successfully.');
+  await dialog.waitFor({ state: 'hidden' });
+}
+
+/**
+ * One press and release at one point. A button that moves away in between misses the click, which
+ * Playwright's own click would hide by being faster than a person.
+ */
+async function pressLikeAPerson(page, button) {
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  if (!box) throw new Error('The button to press is not visible');
+  await page.mouse.move(box.x + box.width / 2, box.y + BUTTON_EDGE_PX);
+  await page.mouse.down();
+  await page.waitForTimeout(PRESS_MS);
+  await page.mouse.up();
+}
+
 async function editInboundRules(page) {
   log('Edit inbound rules');
   await page.getByRole('button', { name: 'Edit inbound rules' }).first().click();
@@ -207,10 +235,32 @@ async function editInboundRules(page) {
   await source.press('Enter');
   await page.getByRole('textbox', { name: 'Inbound rule 2 Description - optional' }).fill('app');
   await screenshot(page, 'edit-inbound-rules');
-  await page.getByRole('button', { name: 'Save rules' }).click();
+  await page.getByRole('button', { name: 'Preview changes' }).click();
+  const preview = page.getByRole('dialog', { name: 'Preview changes' });
+  await preview.getByRole('row', { name: /Modified.*HTTPS/ }).waitFor();
+  await preview.getByRole('row', { name: /Added.*8000 - 8100/ }).waitFor();
+  await screenshot(page, 'preview-inbound-rules');
+  await preview.getByRole('button', { name: 'Save rules' }).click();
   await expectFlash(page, 'Inbound security group rules successfully modified');
   await page.getByRole('cell', { name: 'HTTPS', exact: true }).waitFor();
   await page.getByRole('cell', { name: '8000 - 8100', exact: true }).waitFor();
+
+  log('Save a source that was typed right before the click');
+  await page.getByRole('button', { name: 'Edit inbound rules' }).first().click();
+  await page.getByRole('button', { name: 'Inbound rule 1 Type' }).waitFor();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await page.getByRole('textbox', { name: 'Inbound rule 3 Port range' }).fill('9000');
+  await page
+    .locator('input[aria-label="Inbound rule 3 CIDR selector"]')
+    .pressSequentially('0.0.0.0/0');
+  await pressLikeAPerson(page, page.getByRole('button', { name: 'Save rules' }));
+  await page.getByRole('cell', { name: '9000', exact: true }).waitFor();
+
+  log('Tag a rule');
+  await page.getByRole('row', { name: /HTTPS/ }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Manage tags' }).click();
+  await addNameTag(page, 'office');
+  await page.getByRole('row', { name: /HTTPS/ }).getByText('office', { exact: true }).waitFor();
   await screenshot(page, 'security-group-after-edit');
 }
 
@@ -224,6 +274,19 @@ async function deleteSecurityGroup(page) {
     .waitFor()
     .catch(() => {});
   await screenshot(page, 'security-groups-split-panel');
+
+  log('Export the rules of the group');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'More export options' }).click();
+  await screenshot(page, 'security-groups-export-menu');
+  await page
+    .getByRole('menuitem', { name: 'Export security groups inbound/outbound rules to CSV' })
+    .click();
+  const lines = readFileSync(await (await download).path(), 'utf8').split('\r\n');
+  const areAllOfGroup = lines.slice(1).every((line) => line.startsWith(`${created.groupId},`));
+  if (!areAllOfGroup || !lines.some((line) => line.includes('8000 - 8100'))) {
+    throw new Error(`The CSV file does not hold the rules of the group: ${lines.join(' | ')}`);
+  }
   await clickAction(page, 'Delete security groups');
   const dialog = page.getByRole('dialog');
   await dialog.getByPlaceholder('delete').fill('delete');
@@ -258,6 +321,12 @@ async function keyPairs(page) {
   await expectFlash(page, `Successfully imported key pair ${importedKeyName}`);
   await screenshot(page, 'key-pairs-list');
 
+  log('Tag the imported key pair');
+  await selectRow(page, importedKeyName);
+  await clickAction(page, 'Manage tags');
+  await addNameTag(page, 'laptop');
+  await page.getByRole('checkbox', { name: `Select ${importedKeyName}` }).uncheck();
+
   log('Delete both key pairs');
   await selectRow(page, keyName);
   await selectRow(page, importedKeyName);
@@ -276,6 +345,7 @@ async function placementGroups(page) {
     heading(page, 'Create placement group'),
   );
   await page.getByLabel('Name').fill(placementGroupName);
+  await page.getByRole('radio', { name: 'Precision Time' }).waitFor();
   await page.getByRole('radio', { name: /^Partition/ }).check();
   await chooseOption(page, /Number of partitions/, '3');
   await screenshot(page, 'create-placement-group');
@@ -354,10 +424,34 @@ async function elasticIps(page) {
   await page.getByRole('link', { name: created.networkInterfaceId }).waitFor();
   await screenshot(page, 'elastic-ip-detail');
 
-  log('Disassociate and release it');
+  log('Disassociate it');
   await clickAction(page, 'Disassociate Elastic IP address');
   await page.getByRole('dialog').getByRole('button', { name: 'Disassociate' }).click();
   await expectFlash(page, 'Elastic IP address disassociated successfully.');
+
+  log('Give it a reverse DNS record and offer it to another account');
+  await clickAction(page, 'Update reverse DNS');
+  const dns = page.getByRole('dialog', { name: 'Update reverse DNS' });
+  await dns.getByRole('textbox', { name: 'Reverse DNS domain name' }).fill('mail.example.com');
+  await dns.getByPlaceholder('update').fill('update');
+  await screenshot(page, 'update-reverse-dns');
+  await dns.getByRole('button', { name: 'Update' }).click();
+  await expectFlash(page, 'Successfully updated the reverse DNS record');
+  await page.getByText('mail.example.com.').first().waitFor();
+  await clickAction(page, 'Enable transfers');
+  const enable = page.getByRole('dialog', { name: 'Enable transfers' });
+  await enable.getByRole('textbox', { name: 'Transfer account ID' }).fill('111122223333');
+  await enable.getByPlaceholder('enable').fill('enable');
+  await screenshot(page, 'enable-transfers');
+  await enable.getByRole('button', { name: 'Submit' }).click();
+  await expectFlash(page, 'Successfully enabled the transfer');
+  await page.getByText('111122223333', { exact: true }).waitFor();
+  await screenshot(page, 'elastic-ip-with-transfer');
+  await clickAction(page, 'Disable transfers');
+  const disable = page.getByRole('dialog', { name: 'Disable transfers' });
+  await disable.getByPlaceholder('disable').fill('disable');
+  await disable.getByRole('button', { name: 'Submit' }).click();
+  await expectFlash(page, 'Successfully disabled the transfer');
   await clickAction(page, 'Release Elastic IP address');
   await page.getByRole('dialog').getByRole('button', { name: 'Release' }).click();
   await expectFlash(page, 'released successfully');

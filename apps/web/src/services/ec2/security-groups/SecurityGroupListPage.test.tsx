@@ -1,11 +1,14 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { changeSeenByListFirst } from '../row-loss-test-utils';
 import {
+  allTrafficOut,
   createGroup,
+  createRule,
   GROUP_ID,
   OTHER_GROUP_ID,
   SECURITY_GROUPS_API,
@@ -26,6 +29,21 @@ function rowOf(text: string): HTMLElement {
   if (!row) throw new Error(`No row for ${text}`);
   return row;
 }
+
+/** Answers what the page saves as files, in order. */
+function catchDownloads(): () => Promise<string[]> {
+  const createObjectUrl = vi.fn<(blob: Blob) => string>(() => 'blob:groups');
+  URL.createObjectURL = createObjectUrl as typeof URL.createObjectURL;
+  URL.revokeObjectURL = () => undefined;
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  return () => Promise.all(createObjectUrl.mock.calls.map(([blob]) => blob.text()));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(URL, 'createObjectURL');
+  Reflect.deleteProperty(URL, 'revokeObjectURL');
+});
 
 describe('SecurityGroupListPage', () => {
   it('should list the groups with their names and permission entries', async () => {
@@ -68,10 +86,13 @@ describe('SecurityGroupListPage', () => {
   it('should delete the selected group after the typed confirmation', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [SECURITY_GROUPS_API]: { body: { securityGroups: [createGroup()] } },
+      [SECURITY_GROUPS_API]: () => ({ body: { securityGroups: isDeleted ? [] : [createGroup()] } }),
       [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
-      [`DELETE ${SECURITY_GROUPS_API}/${GROUP_ID}`]: { status: 204 },
+      [`DELETE ${SECURITY_GROUPS_API}/${GROUP_ID}`]: changeSeenByListFirst(() => {
+        isDeleted = true;
+      }),
     });
     renderApp(ec2Paths.securityGroups);
     await user.click(await screen.findByRole('checkbox', { name: `Select ${GROUP_ID}` }));
@@ -87,6 +108,8 @@ describe('SecurityGroupListPage', () => {
     expect(
       await screen.findByText(`Successfully deleted security group ${GROUP_ID}`),
     ).toBeInTheDocument();
+    expect(await screen.findByText('No security groups')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const deletes = fetchMock.mock.calls.filter(
       ([, init]) => (init as RequestInit | undefined)?.method === 'DELETE',
     );
@@ -152,5 +175,86 @@ describe('SecurityGroupListPage', () => {
     // Assert
     expect(await screen.findByText('No security groups')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Create security group' })).toHaveLength(2);
+  });
+
+  describe('Export to CSV', () => {
+    const RULES_LABEL = 'Export security groups inbound/outbound rules to CSV';
+
+    it('should export every group when none is selected', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const downloads = catchDownloads();
+      mockApi({
+        [SECURITY_GROUPS_API]: { body: { securityGroups: [createGroup(), defaultGroup] } },
+      });
+      renderApp(ec2Paths.securityGroups);
+      await screen.findByRole('link', { name: GROUP_ID });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Export security groups to CSV' }));
+
+      // Assert
+      const lines = (await downloads())[0]?.split('\r\n') ?? [];
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toMatch(/^Name,Security group ID,Security group name,/);
+      expect(lines[2]).toContain(OTHER_GROUP_ID);
+    });
+
+    it('should export the rules of the selected group, inbound rules first', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const downloads = catchDownloads();
+      const inboundRule = createRule({ ruleId: 'sgr-0a', description: 'web, public' });
+      mockApi({
+        [SECURITY_GROUPS_API]: { body: { securityGroups: [createGroup(), defaultGroup] } },
+        [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+        [`${SECURITY_GROUPS_API}/rules`]: {
+          body: {
+            securityGroupRules: [
+              { ...allTrafficOut, groupId: OTHER_GROUP_ID, direction: 'outbound' },
+              { ...allTrafficOut, ruleId: 'sgr-0b', groupId: GROUP_ID, direction: 'outbound' },
+              { ...inboundRule, groupId: GROUP_ID, direction: 'inbound' },
+            ],
+          },
+        },
+      });
+      renderApp(ec2Paths.securityGroups);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${GROUP_ID}` }));
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'More export options' }));
+      await user.click(await screen.findByRole('menuitem', { name: RULES_LABEL }));
+      await waitFor(async () => expect(await downloads()).toHaveLength(1));
+
+      // Assert
+      const lines = (await downloads())[0]?.split('\r\n') ?? [];
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toMatch(/^Security group ID,Security group name,Direction,/);
+      expect(lines[1]).toMatch(new RegExp(`^${GROUP_ID},.*,Inbound,.*sgr-0a,.*"web, public"$`));
+      expect(lines[2]).toMatch(new RegExp(`^${GROUP_ID},.*,Outbound,.*sgr-0b,.*0\\.0\\.0\\.0/0`));
+    });
+
+    it('should report a failure to read the rules', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [SECURITY_GROUPS_API]: { body: { securityGroups: [createGroup()] } },
+        [`${SECURITY_GROUPS_API}/rules`]: {
+          status: 503,
+          body: errorBody('EMULATOR_UNREACHABLE', 'The emulator does not answer'),
+        },
+      });
+      renderApp(ec2Paths.securityGroups);
+      await screen.findByRole('link', { name: GROUP_ID });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'More export options' }));
+      await user.click(await screen.findByRole('menuitem', { name: RULES_LABEL }));
+
+      // Assert
+      expect(
+        await screen.findByText('Failed to export the security group rules'),
+      ).toBeInTheDocument();
+    });
   });
 });

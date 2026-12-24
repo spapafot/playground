@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import { MISSING_VALUE } from '../ec2-format';
 import { useSecurityGroupOptions } from '../shared/network-queries';
+import { useHeldWhilePressed } from '../shared/use-held-while-pressed';
 import {
   ANYWHERE_SOURCES,
   ICMP_TYPES,
@@ -20,6 +21,7 @@ import {
   SOURCE_TYPE_LABELS,
   draftPortRangeText,
   draftProtocolText,
+  icmpTypeLabel,
   isOpenToAnywhere,
   newRuleDraft,
   ruleTypeOfDraft,
@@ -36,25 +38,32 @@ const RULE_TYPE_OPTIONS: SelectProps.Option[] = RULE_TYPES.map((type) => ({
   label: type.label,
 }));
 
-const ICMP_TYPE_OPTIONS: SelectProps.Option[] = ICMP_TYPES.map((type) => ({
-  value: String(type.value),
-  label: type.label,
-}));
+const ICMP_TYPE_VALUES = ICMP_TYPES.map((type) => type.value);
+
+/** The console's types, and the type of an existing rule that is not one of them. */
+function icmpTypeOptions(draft: RuleDraft): SelectProps.Option[] {
+  const loadedType = draft.loaded?.fields.icmpType ?? draft.icmpType;
+  const values = ICMP_TYPE_VALUES.includes(loadedType)
+    ? ICMP_TYPE_VALUES
+    : [loadedType, ...ICMP_TYPE_VALUES];
+  return values.map((value) => ({ value: String(value), label: icmpTypeLabel(value) }));
+}
 
 const SOURCE_TYPE_OPTIONS: SelectProps.Option[] = (
   Object.entries(SOURCE_TYPE_LABELS) as [SourceType, string][]
 ).map(([value, label]) => ({ value, label }));
 
 /**
- * One row per rule on wide screens, in the console's proportions; two fields per row on narrow
- * ones. AttributeEditor needs a layout for more than six fields.
+ * One row per rule on wide screens, with room for every label on one line and for a long port
+ * range; two fields per row on narrow ones. AttributeEditor needs a layout for more than six
+ * fields.
  */
 const GRID_WITH_RULE_IDS: AttributeEditorProps.GridLayout[] = [
-  { breakpoint: 'l', rows: [[4, 4, 2, 2, 4, 4, 3]], removeButton: { width: 'auto' } },
+  { breakpoint: 'l', rows: [[8, 9, 5, 6, 7, 7, 9]], removeButton: { width: 'auto' } },
   { rows: [[1, 1], [1, 1], [1, 1], [1]] },
 ];
 const GRID_WITHOUT_RULE_IDS: AttributeEditorProps.GridLayout[] = [
-  { breakpoint: 'l', rows: [[4, 2, 2, 4, 4, 3]], removeButton: { width: 'auto' } },
+  { breakpoint: 'l', rows: [[8, 6, 6, 7, 8, 8]], removeButton: { width: 'auto' } },
   {
     rows: [
       [1, 1],
@@ -139,6 +148,8 @@ export function RulesEditor({
   empty,
 }: RulesEditorProps) {
   const [isWarningDismissed, setIsWarningDismissed] = useState(false);
+  // A source typed just before a click on Save adds a token and maybe the warning above the button
+  const shownDrafts = useHeldWhilePressed(drafts);
   const groups = useSecurityGroupOptions(vpcId);
   const prefixLists = usePrefixLists();
   const isInbound = direction === 'inbound';
@@ -207,13 +218,14 @@ export function RulesEditor({
       control: (draft, index) => {
         const type = ruleTypeOfDraft(draft);
         if (type.ports === 'icmp') {
+          const options = icmpTypeOptions(draft);
           return (
             <Select
               ariaLabel={aria(index, 'Protocol')}
-              options={ICMP_TYPE_OPTIONS}
+              options={options}
               expandToViewport
               selectedOption={
-                ICMP_TYPE_OPTIONS.find((option) => option.value === String(draft.icmpType)) ?? null
+                options.find((option) => option.value === String(draft.icmpType)) ?? null
               }
               onChange={({ detail }) =>
                 update(index, { icmpType: Number(detail.selectedOption.value) })
@@ -300,17 +312,17 @@ export function RulesEditor({
     },
   ];
 
-  const isOpen = drafts.some((draft) => isOpenToAnywhere(draft.source));
+  const isOpen = shownDrafts.some((draft) => isOpenToAnywhere(draft.source));
 
   return (
     <SpaceBetween size="m">
       <AttributeEditor
-        items={drafts}
+        items={shownDrafts}
         definition={definition}
         gridLayout={showRuleIds ? GRID_WITH_RULE_IDS : GRID_WITHOUT_RULE_IDS}
         addButtonText="Add rule"
         removeButtonText="Delete"
-        removeButtonAriaLabel={(draft) => `${rowPrefix} ${drafts.indexOf(draft) + 1} Delete`}
+        removeButtonAriaLabel={(draft) => `${rowPrefix} ${shownDrafts.indexOf(draft) + 1} Delete`}
         empty={empty}
         onAddButtonClick={() => onChange([...drafts, newRuleDraft()])}
         onRemoveButtonClick={({ detail }) =>

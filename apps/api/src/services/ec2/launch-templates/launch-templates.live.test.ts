@@ -157,8 +157,12 @@ describeLive('EC2 launch templates against the emulator', () => {
     // Act
     const versionResponse = await send(`${path}/versions`, 'POST', {
       versionDescription: 'bigger',
-      sourceVersion: '1',
-      data: { instanceType: 't3.small' },
+      source: {
+        launchTemplateId: template.launchTemplateId,
+        version: '1',
+        settings: { imageId, instanceType: 't3.micro' },
+      },
+      data: { imageId, instanceType: 't3.small' },
     });
     const setDefault = await send(`${path}/default-version`, 'PUT', { versionNumber: 2 });
     const deleteDefault = await send(`${path}/versions/2`, 'DELETE');

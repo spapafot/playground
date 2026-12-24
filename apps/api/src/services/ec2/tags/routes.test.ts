@@ -67,6 +67,17 @@ describe('EC2 tags routes', () => {
       ]);
     });
 
+    it('should accept the UUID of Reserved Instances', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+
+      // Act
+      const response = await callRoutes(routes, '/ec200000-0000-8000-8000-0000000000a1');
+
+      // Assert
+      expect(response).toEqual({ status: 200, body: { tags: [] } });
+    });
+
     it('should reject a value that is not an EC2 resource ID', async () => {
       // Act
       const response = await callRoutes(routes, '/not_an_id');
@@ -122,6 +133,103 @@ describe('EC2 tags routes', () => {
       expect(response.status).toBe(204);
       expect(ec2Mock.commandCalls(DeleteTagsCommand)).toHaveLength(0);
       expect(ec2Mock.commandCalls(CreateTagsCommand)).toHaveLength(0);
+    });
+
+    it('should leave tags alone that were added or changed after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({
+        Tags: [
+          describedTag('Name', 'web'),
+          describedTag('team', 'green'),
+          describedTag('added-elsewhere', '1'),
+        ],
+      });
+      ec2Mock.on(CreateTagsCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        loaded: [
+          { key: 'Name', value: 'web' },
+          { key: 'team', value: 'blue' },
+          { key: 'deleted-elsewhere', value: '1' },
+        ],
+        tags: [
+          { key: 'Name', value: 'api' },
+          { key: 'team', value: 'blue' },
+        ],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DeleteTagsCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(CreateTagsCommand).map((call) => call.args[0].input)).toEqual([
+        { Resources: [INSTANCE_ID], Tags: [{ Key: 'Name', Value: 'api' }] },
+      ]);
+    });
+
+    it('should say that the resource is gone instead of reporting removed tags', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+      ec2Mock.on(CreateTagsCommand).rejects(
+        Object.assign(new Error('The instance does not exist'), {
+          name: 'InvalidInstanceID.NotFound',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        loaded: [{ key: 'Name', value: 'web' }],
+        tags: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(ec2Mock.commandCalls(CreateTagsCommand)[0]?.args[0].input.DryRun).toBe(true);
+    });
+
+    it('should accept that the tags to remove are gone already', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+      ec2Mock
+        .on(CreateTagsCommand)
+        .rejects(Object.assign(new Error('Would have succeeded'), { name: 'DryRunOperation' }));
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        loaded: [{ key: 'Name', value: 'web' }],
+        tags: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+    });
+
+    it('should put deleted tags back when EC2 refuses the new ones', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [describedTag('stage', 'dev')] });
+      ec2Mock.on(DeleteTagsCommand).resolves({});
+      ec2Mock
+        .on(CreateTagsCommand)
+        .rejectsOnce(
+          Object.assign(new Error('Tag keys starting with aws: are reserved.'), {
+            name: 'InvalidParameterValue',
+            $metadata: { httpStatusCode: 400 },
+          }),
+        )
+        .resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        tags: [{ key: 'aws:x', value: '1' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(CreateTagsCommand)[1]?.args[0].input).toEqual({
+        Resources: [INSTANCE_ID],
+        Tags: [{ Key: 'stage', Value: 'dev' }],
+      });
     });
 
     it('should reject repeated keys before calling the emulator', async () => {

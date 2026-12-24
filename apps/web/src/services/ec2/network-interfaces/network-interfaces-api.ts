@@ -1,9 +1,12 @@
 import { request } from '../../../api/client';
 import type {
   CreateNetworkInterfaceInput,
+  DetachInput,
   InstanceOption,
+  IpAddressChange,
   NetworkInterfaceChange,
   NetworkInterfaceSummary,
+  PrefixAssignment,
 } from './network-interface-types';
 
 const NETWORK_INTERFACES_API_PATH = '/ec2/network-interfaces';
@@ -48,17 +51,27 @@ export const networkInterfacesApi = {
       body: { instanceId },
     }),
 
-  detachNetworkInterface: (networkInterfaceId: string, force: boolean): Promise<void> =>
-    request<void>(`${interfacePath(networkInterfaceId)}/detach`, {
-      method: 'POST',
-      body: { force },
-    }),
+  /** Ends the attachment that the page showed, not one that was made elsewhere since then. */
+  detachNetworkInterface: (networkInterfaceId: string, input: DetachInput): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/detach`, { method: 'POST', body: input }),
 
   changeNetworkInterface: (
     networkInterfaceId: string,
     change: NetworkInterfaceChange,
   ): Promise<void> =>
     request<void>(interfacePath(networkInterfaceId), { method: 'PATCH', body: change }),
+
+  changeIpAddresses: (networkInterfaceId: string, change: IpAddressChange): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/ip-addresses`, {
+      method: 'PUT',
+      body: change,
+    }),
+
+  assignIpv6Prefixes: (networkInterfaceId: string, assignment: PrefixAssignment): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/ipv6-prefixes`, {
+      method: 'POST',
+      body: assignment,
+    }),
 
   deleteNetworkInterface: (networkInterfaceId: string): Promise<void> =>
     request<void>(interfacePath(networkInterfaceId), { method: 'DELETE' }),

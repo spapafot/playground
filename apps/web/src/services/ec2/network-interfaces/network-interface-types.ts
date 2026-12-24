@@ -15,7 +15,21 @@ export interface NetworkInterfaceAttachment {
   status: string | null;
   deleteOnTermination: boolean;
   attachTime: string | null;
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** null while the interface has the default number of the instance type. */
+  enaQueueCount: number | null;
 }
+
+/** Seconds until EC2 forgets an idle connection; null while the default applies. */
+export interface IdleTimeouts {
+  tcpEstablished: number | null;
+  udpStream: number | null;
+  udp: number | null;
+}
+
+/** Prefixes that EC2 picks from the subnet, or named ones. */
+export type PrefixAssignment = { count: number } | { prefixes: string[] };
 
 export interface NetworkInterfaceSummary {
   networkInterfaceId: string;
@@ -35,8 +49,13 @@ export interface NetworkInterfaceSummary {
   secondaryPrivateIpAddresses: string[];
   publicIp: string | null;
   publicDnsName: string | null;
+  publicHostnameType: string | null;
   allocationId: string | null;
+  associationId: string | null;
   ipv6Addresses: string[];
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  idleTimeouts: IdleTimeouts;
   ownerId: string | null;
   requesterManaged: boolean;
   sourceDestCheck: boolean;
@@ -60,13 +79,37 @@ export interface CreateNetworkInterfaceInput {
   description?: string;
   interfaceType: CreatableInterfaceType;
   privateIpAddress?: string;
+  ipv4Prefixes?: PrefixAssignment;
+  ipv6Prefixes?: PrefixAssignment;
+  /** The timeouts that differ from the defaults. */
+  idleTimeouts?: Partial<Record<keyof IdleTimeouts, number>>;
   groupIds: string[];
   tags: Ec2Tag[];
+}
+
+/** Every list and count of one "Manage IP addresses" change; the API applies all or none. */
+export interface IpAddressChange {
+  unassignIpv4: string[];
+  assignIpv4: string[];
+  assignIpv4Count: number;
+  assignIpv6: string[];
+  assignIpv6Count: number;
+  allowReassignment: boolean;
+}
+
+export interface DetachInput {
+  attachmentId: string;
+  force: boolean;
 }
 
 /** One attribute per request. */
 export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
-  | { groupIds: string[] }
-  | { deleteOnTermination: boolean };
+  /** loadedGroupIds are the groups the dialog opened with: groups added elsewhere stay. */
+  | { groupIds: string[]; loadedGroupIds: string[] }
+  | { deleteOnTermination: boolean }
+  | { idleTimeouts: Partial<Record<keyof IdleTimeouts, number>> }
+  | { enaExpress: { enabled: boolean; udpEnabled: boolean } }
+  | { enaQueueCount: number | null }
+  | { publicHostnameType: string };

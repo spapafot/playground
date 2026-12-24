@@ -3,6 +3,8 @@ import {
   DeregisterImageCommand,
   DescribeImagesCommand,
   DescribeSnapshotsCommand,
+  type LaunchPermissionModifications,
+  ModifyImageAttributeCommand,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
@@ -13,13 +15,18 @@ import {
   terminateTestInstance,
   waitFor,
 } from '../volumes/ebs-live-helpers.js';
-import type { DeletedSnapshotResult, ImageSummary, LaunchPermissions } from './images-service.js';
+import type {
+  DeletedSnapshotResult,
+  ImageSummary,
+  StoredLaunchPermissions,
+} from './images-service.js';
 
 const app = liveApp();
 const ACCOUNT_ID = '000000000000';
 const SHARED_ACCOUNT = '111122223333';
 const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
+const ONE_DAY_MS = 86_400_000;
 
 function send(path: string, method: string, body?: unknown) {
   return app.request(`/api/ec2/images${path}`, {
@@ -35,10 +42,11 @@ async function getImage(imageId: string): Promise<ImageSummary> {
   return ((await response.json()) as { image: ImageSummary }).image;
 }
 
-async function getLaunchPermissions(imageId: string): Promise<LaunchPermissions> {
+async function getLaunchPermissions(imageId: string): Promise<StoredLaunchPermissions> {
   const response = await send(`/${imageId}/launch-permissions`, 'GET');
   expect(response.status).toBe(200);
-  return ((await response.json()) as { launchPermissions: LaunchPermissions }).launchPermissions;
+  return ((await response.json()) as { launchPermissions: StoredLaunchPermissions })
+    .launchPermissions;
 }
 
 async function snapshotExists(snapshotId: string): Promise<boolean> {
@@ -154,21 +162,76 @@ describeLive('EC2 image writes against the emulator', () => {
 
   it('should share the image with an account and the public, then make it private', async () => {
     const shared = await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded: { public: false, accountIds: [] },
       public: true,
       accountIds: [SHARED_ACCOUNT],
     });
     const whileShared = await getLaunchPermissions(imageId);
     const publicImage = await getImage(imageId);
     const restored = await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded: whileShared,
       public: false,
       accountIds: [],
     });
 
     expect(shared.status).toBe(HTTP_NO_CONTENT);
-    expect(whileShared).toEqual({ public: true, accountIds: [SHARED_ACCOUNT] });
+    expect(whileShared).toMatchObject({ public: true, accountIds: [SHARED_ACCOUNT] });
     expect(publicImage.public).toBe(true);
     expect(restored.status).toBe(HTTP_NO_CONTENT);
-    expect(await getLaunchPermissions(imageId)).toEqual({ public: false, accountIds: [] });
+    expect(await getLaunchPermissions(imageId)).toEqual({
+      public: false,
+      accountIds: [],
+      organizationArns: [],
+    });
+  });
+
+  it('should keep what was shared and what was revoked elsewhere after the page loaded', async () => {
+    // Arrange
+    const revokedElsewhere = '222233334444';
+    const sharedElsewhere = '333344445555';
+    const changePermissions = (LaunchPermission: LaunchPermissionModifications) =>
+      getSeedClient().send(new ModifyImageAttributeCommand({ ImageId: imageId, LaunchPermission }));
+    await changePermissions({ Add: [{ UserId: revokedElsewhere }] });
+    const loaded = await getLaunchPermissions(imageId);
+    await changePermissions({
+      Add: [{ UserId: sharedElsewhere }],
+      Remove: [{ UserId: revokedElsewhere }],
+    });
+
+    // Act
+    const saved = await send(`/${imageId}/launch-permissions`, 'PUT', {
+      loaded,
+      public: false,
+      accountIds: [revokedElsewhere, SHARED_ACCOUNT],
+    });
+
+    // Assert
+    expect(loaded.accountIds).toEqual([revokedElsewhere]);
+    expect(saved.status).toBe(HTTP_NO_CONTENT);
+    expect((await getLaunchPermissions(imageId)).accountIds.sort()).toEqual(
+      [SHARED_ACCOUNT, sharedElsewhere].sort(),
+    );
+    await changePermissions({ Remove: [{ UserId: SHARED_ACCOUNT }, { UserId: sharedElsewhere }] });
+  });
+
+  it('should deprecate the image at a time, refuse one in the past and take it back', async () => {
+    const tomorrow = new Date(Date.now() + ONE_DAY_MS);
+    tomorrow.setUTCSeconds(0, 0);
+
+    const enabled = await send(`/${imageId}/deprecation`, 'PUT', {
+      deprecateAt: tomorrow.toISOString(),
+    });
+    const deprecated = await getImage(imageId);
+    const past = await send(`/${imageId}/deprecation`, 'PUT', {
+      deprecateAt: '2020-01-01T00:00:00Z',
+    });
+    const disabled = await send(`/${imageId}/deprecation`, 'PUT', { deprecateAt: null });
+
+    expect(enabled.status).toBe(HTTP_NO_CONTENT);
+    expect(Date.parse(deprecated.deprecationTime ?? '')).toBe(tomorrow.getTime());
+    expect(past.status).toBe(400);
+    expect(disabled.status).toBe(HTTP_NO_CONTENT);
+    expect((await getImage(imageId)).deprecationTime).toBeNull();
   });
 
   it('should copy the image with its tags in the same Region', async () => {

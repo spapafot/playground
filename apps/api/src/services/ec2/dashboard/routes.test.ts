@@ -2,6 +2,8 @@ import { AutoScalingClient, DescribeAutoScalingGroupsCommand } from '@aws-sdk/cl
 import {
   DescribeAccountAttributesCommand,
   DescribeAddressesCommand,
+  DescribeCapacityReservationsCommand,
+  DescribeHostsCommand,
   DescribeInstancesCommand,
   DescribeKeyPairsCommand,
   DescribePlacementGroupsCommand,
@@ -36,6 +38,8 @@ function instance(instanceId: string, state: 'running' | 'stopped' | 'terminated
 function mockEmptyAccount(): void {
   ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
   ec2Mock.on(DescribeAddressesCommand).resolves({ Addresses: [] });
+  ec2Mock.on(DescribeCapacityReservationsCommand).resolves({ CapacityReservations: [] });
+  ec2Mock.on(DescribeHostsCommand).resolves({ Hosts: [] });
   ec2Mock.on(DescribeKeyPairsCommand).resolves({ KeyPairs: [] });
   ec2Mock.on(DescribePlacementGroupsCommand).resolves({ PlacementGroups: [] });
   ec2Mock.on(DescribeSecurityGroupsCommand).resolves({ SecurityGroups: [] });
@@ -67,6 +71,20 @@ describe('EC2 dashboard routes', () => {
       ec2Mock
         .on(DescribeAddressesCommand)
         .resolves({ Addresses: [{ AllocationId: 'eipalloc-1' }] });
+      ec2Mock.on(DescribeCapacityReservationsCommand).resolves({
+        CapacityReservations: [
+          { CapacityReservationId: 'cr-1', State: 'active' },
+          { CapacityReservationId: 'cr-2', State: 'scheduled' },
+          { CapacityReservationId: 'cr-3', State: 'cancelled' },
+          { CapacityReservationId: 'cr-4', State: 'expired' },
+        ],
+      });
+      ec2Mock.on(DescribeHostsCommand).resolves({
+        Hosts: [
+          { HostId: 'h-1', State: 'available' },
+          { HostId: 'h-2', State: 'released' },
+        ],
+      });
       ec2Mock
         .on(DescribeKeyPairsCommand)
         .resolves({ KeyPairs: [{ KeyName: 'one' }, { KeyName: 'two' }] });
@@ -115,6 +133,8 @@ describe('EC2 dashboard routes', () => {
             runningInstances: 1,
             instances: 3,
             autoScalingGroups: 1,
+            capacityReservations: 2,
+            dedicatedHosts: 1,
             elasticIps: 1,
             keyPairs: 2,
             loadBalancers: 3,

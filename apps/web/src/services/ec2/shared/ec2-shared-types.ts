@@ -94,6 +94,21 @@ export interface InstanceTypeDetails {
   enaQueuesSupport: boolean | null;
 }
 
+/** What the emulator accepts for the type at launch. */
+export interface InstanceTypeLaunchSupport {
+  validCores: number[];
+  validThreadsPerCore: number[];
+  nitroEnclaves: boolean;
+  nestedVirtualization: boolean;
+  amdSevSnp: boolean;
+  enaExpress: boolean;
+  /** How many ENA queues an interface gets, and can have; null when the number is fixed. */
+  enaQueues: { default: number | null; maximum: number } | null;
+  elasticFabricAdapter: boolean;
+  /** For example "default", "vpc-1" and "ebs-1"; empty when the split cannot be changed. */
+  bandwidthWeightings: string[];
+}
+
 export interface InstanceTypeSummary {
   instanceType: string;
   family: string;
@@ -115,6 +130,7 @@ export interface InstanceTypeSummary {
   /** The emulator's zones that offer the type. */
   availabilityZones: string[];
   details: InstanceTypeDetails;
+  launchSupport: InstanceTypeLaunchSupport;
 }
 
 export interface InstanceTypeCounts {

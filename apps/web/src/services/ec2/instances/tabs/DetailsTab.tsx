@@ -1,5 +1,8 @@
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { preferenceLabel } from '../../capacity-reservations/capacity-reservation-rules';
+import { CapacityReservationLink } from '../../capacity-reservations/CapacityReservationLink';
+import { DedicatedHostLink } from '../../dedicated-hosts/DedicatedHostLink';
 import { formatDetailDateWithAge, formatValue } from '../../ec2-format';
 import { formatEnabled } from '../instance-format';
 import type { InstanceDetail } from '../instances-types';
@@ -10,6 +13,12 @@ interface DetailsTabProps {
   instance: InstanceDetail;
   /** The split panel shows the summary in this tab; the details page shows it above the tabs. */
   includeSummary?: boolean;
+}
+
+/** "Default" is on, for the types that support it. */
+function formatMaintenanceSetting(setting: string | null, defaultText: string): string {
+  if (setting === 'default') return defaultText;
+  return setting === 'disabled' ? 'Disabled' : formatValue(setting);
 }
 
 export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps) {
@@ -31,8 +40,17 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
               label: 'Termination protection',
               value: formatEnabled(instance.terminationProtection),
             },
+            { label: 'Stop protection', value: formatEnabled(instance.stopProtection) },
             { label: 'Launch time', value: formatDetailDateWithAge(instance.launchTime) },
             { label: 'AMI location', value: formatValue(instance.imageLocation) },
+            {
+              label: 'Instance reboot migration',
+              value: formatMaintenanceSetting(instance.rebootMigration, 'Default (On)'),
+            },
+            {
+              label: 'Instance auto-recovery',
+              value: formatMaintenanceSetting(instance.autoRecovery, 'Default'),
+            },
             { label: 'Lifecycle', value: instance.lifecycle },
             {
               label: 'Stop-hibernate behavior',
@@ -44,6 +62,7 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
               label: 'State transition reason',
               value: formatValue(instance.stateTransitionReason),
             },
+            { label: 'Credit specification', value: formatValue(instance.cpuCredits) },
             { label: 'State transition message', value: formatValue(instance.stateReasonMessage) },
             { label: 'Usage operation', value: formatValue(instance.usageOperation) },
             { label: 'Kernel ID', value: formatValue(instance.kernelId) },
@@ -73,7 +92,7 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
       <DetailSection title="Host and placement group" info>
         <DetailPairs
           items={[
-            { label: 'Host ID', value: formatValue(instance.hostId) },
+            { label: 'Host ID', value: <DedicatedHostLink id={instance.hostId} /> },
             { label: 'Affinity', value: formatValue(instance.affinity) },
             { label: 'Placement group', value: formatValue(instance.placementGroupName) },
             {
@@ -94,11 +113,15 @@ export function DetailsTab({ instance, includeSummary = false }: DetailsTabProps
           items={[
             {
               label: 'Capacity Reservation ID',
-              value: formatValue(instance.capacityReservationId),
+              value: <CapacityReservationLink id={instance.capacityReservationId} />,
             },
             {
               label: 'Capacity Reservation setting',
-              value: formatValue(instance.capacityReservationPreference),
+              value: instance.capacityReservationTargetId ? (
+                <CapacityReservationLink id={instance.capacityReservationTargetId} />
+              ) : (
+                preferenceLabel(instance.capacityReservationPreference)
+              ),
             },
           ]}
         />

@@ -1,5 +1,6 @@
 /** Mirrors of the DTOs of /api/ec2/instances (apps/api/src/services/ec2/instances). */
 
+import type { MetricSeries } from '../../../components/MetricChart';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 
 export interface InstanceSecurityGroup {
@@ -37,6 +38,8 @@ export interface InstanceSummary {
   subnetId: string | null;
   imageId: string | null;
   hibernationConfigured: boolean;
+  placementGroupName: string | null;
+  iamInstanceProfileArn: string | null;
   tags: Ec2Tag[];
 }
 
@@ -59,6 +62,18 @@ export interface InstanceNetworkInterfaceSummary {
   sourceDestCheck: boolean | null;
   securityGroups: InstanceSecurityGroup[];
   interfaceType: string | null;
+  ipv4Prefixes: string[];
+  ipv6Prefixes: string[];
+  enaExpress: boolean;
+  enaExpressUdp: boolean;
+  /** Null when the instance type decides. */
+  enaQueueCount: number | null;
+}
+
+/** The graphed rates of one volume, one series per graph. */
+export interface VolumeMetrics {
+  volumeId: string;
+  metrics: MetricSeries[];
 }
 
 export interface InstanceElasticIp {
@@ -97,7 +112,6 @@ export interface InstanceDetail extends InstanceSummary {
   virtualizationType: string | null;
   tenancy: string | null;
   availabilityZoneId: string | null;
-  placementGroupName: string | null;
   placementGroupId: string | null;
   partitionNumber: number | null;
   hostId: string | null;
@@ -117,14 +131,23 @@ export interface InstanceDetail extends InstanceSummary {
   hostnameType: string | null;
   resourceNameDnsARecord: boolean | null;
   resourceNameDnsAaaaRecord: boolean | null;
-  iamInstanceProfileArn: string | null;
   iamRoleName: string | null;
   autoScalingGroupName: string | null;
   sourceDestCheck: boolean | null;
   networkInterfaces: InstanceNetworkInterfaceSummary[];
   elasticIps: InstanceElasticIp[];
   terminationProtection: boolean;
+  stopProtection: boolean;
   shutdownBehavior: string | null;
+  /** standard or unlimited; null for a type without CPU credits. */
+  cpuCredits: string | null;
+  autoRecovery: string | null;
+  rebootMigration: string | null;
+  /** default, vpc-1 or ebs-1 */
+  bandwidthWeighting: string | null;
+  /** The reservation the instance must run in, when its setting names one. */
+  capacityReservationTargetId: string | null;
+  spotInstanceRequestId: string | null;
 }
 
 export interface InstanceSecurityGroupRule {
@@ -173,6 +196,52 @@ export interface MetadataOptionsInput {
   httpPutResponseHopLimit: number;
   httpProtocolIpv6: 'enabled' | 'disabled';
   instanceMetadataTags: 'enabled' | 'disabled';
+}
+
+export type CpuCredits = 'standard' | 'unlimited';
+
+export interface MaintenanceOptionsInput {
+  autoRecovery?: 'default' | 'disabled';
+  rebootMigration?: 'default' | 'disabled';
+}
+
+export type PlacementTenancy = 'default' | 'dedicated' | 'host';
+
+/** Only what changed: EC2 keeps the tenancy or the placement group when it is left out. */
+export interface PlacementInput {
+  tenancy?: PlacementTenancy;
+  /** null takes the instance out of its placement group. */
+  placementGroupName?: string | null;
+  partitionNumber?: number;
+  hostId?: string;
+  affinity?: 'default' | 'host';
+}
+
+/** The preference, or the one reservation the instance must run in. */
+export type CapacityReservationSettingInput =
+  { preference: 'open' | 'none' } | { capacityReservationId: string };
+
+export type HostnameType = 'ip-name' | 'resource-name';
+
+export interface HostnameOptionsInput {
+  /** Changes only while the instance is stopped. */
+  hostnameType: HostnameType;
+  resourceNameDnsARecord: boolean;
+  resourceNameDnsAaaaRecord: boolean;
+}
+
+export interface InstanceUserData {
+  /** Empty when the user data is binary. */
+  userData: string;
+  isBinary: boolean;
+}
+
+export type BandwidthWeighting = 'default' | 'vpc-1' | 'ebs-1';
+
+export interface PasswordData {
+  /** Base64 text, encrypted with the key pair's public key; empty when there is no password. */
+  encryptedPassword: string;
+  timestamp: string | null;
 }
 
 /** The Instance state items; each is POST /api/ec2/instances/<action>. */
