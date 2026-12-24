@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { InfoLink } from '../../../components/InfoLink';
 import { MISSING_VALUE } from '../ec2-format';
 import { useSecurityGroupOptions } from '../shared/network-queries';
+import { useHeldWhilePressed } from '../shared/use-held-while-pressed';
 import {
   ANYWHERE_SOURCES,
   ICMP_TYPES,
@@ -139,6 +140,8 @@ export function RulesEditor({
   empty,
 }: RulesEditorProps) {
   const [isWarningDismissed, setIsWarningDismissed] = useState(false);
+  // A source typed just before a click on Save adds a token and maybe the warning above the button
+  const shownDrafts = useHeldWhilePressed(drafts);
   const groups = useSecurityGroupOptions(vpcId);
   const prefixLists = usePrefixLists();
   const isInbound = direction === 'inbound';
@@ -300,17 +303,17 @@ export function RulesEditor({
     },
   ];
 
-  const isOpen = drafts.some((draft) => isOpenToAnywhere(draft.source));
+  const isOpen = shownDrafts.some((draft) => isOpenToAnywhere(draft.source));
 
   return (
     <SpaceBetween size="m">
       <AttributeEditor
-        items={drafts}
+        items={shownDrafts}
         definition={definition}
         gridLayout={showRuleIds ? GRID_WITH_RULE_IDS : GRID_WITHOUT_RULE_IDS}
         addButtonText="Add rule"
         removeButtonText="Delete"
-        removeButtonAriaLabel={(draft) => `${rowPrefix} ${drafts.indexOf(draft) + 1} Delete`}
+        removeButtonAriaLabel={(draft) => `${rowPrefix} ${shownDrafts.indexOf(draft) + 1} Delete`}
         empty={empty}
         onAddButtonClick={() => onChange([...drafts, newRuleDraft()])}
         onRemoveButtonClick={({ detail }) =>

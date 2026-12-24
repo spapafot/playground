@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -68,6 +68,44 @@ describe('EditRulesPage', () => {
         ],
       },
     ]);
+  });
+
+  it('should not move the page between the press and the release of a click on Save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi();
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: 'Add rule' }));
+    const row = sourceInputs().length;
+    await user.type(
+      screen.getByRole('textbox', { name: `Inbound rule ${row} Port range` }),
+      '8080',
+    );
+    await user.type(sourceInputs()[row - 1] as HTMLElement, '0.0.0.0/0');
+    const addedByTheSource = () => [
+      screen.queryByRole('button', { name: 'Remove token for 0.0.0.0/0' }),
+      screen.queryByText(/allow all IP addresses to access your instance/),
+    ];
+
+    // Act
+    await user.pointer({
+      keys: '[MouseLeft>]',
+      target: screen.getByRole('button', { name: 'Save rules' }),
+    });
+    const whilePressed = addedByTheSource();
+    await user.pointer({ keys: '[/MouseLeft]' });
+
+    // Assert
+    expect(whilePressed).toEqual([null, null]);
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PUT', INBOUND_RULES_API)).toEqual([
+        expect.objectContaining({
+          rules: expect.arrayContaining([
+            { ipProtocol: 'tcp', fromPort: 8080, toPort: 8080, cidrIpv4: '0.0.0.0/0' },
+          ]) as unknown,
+        }),
+      ]),
+    );
   });
 
   it('should preview the changes and save them from the dialog', async () => {

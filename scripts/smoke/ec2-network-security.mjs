@@ -22,6 +22,9 @@ const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const WARM_UP_SETTLE_MS = 1500;
 const SUBNET_ZONE = 'us-east-1a';
+/** About as long as a person holds the mouse button. */
+const PRESS_MS = 150;
+const BUTTON_EDGE_PX = 4;
 
 const screenshotDirectory =
   process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'ec2-network-security');
@@ -204,6 +207,20 @@ async function addNameTag(page, value) {
   await dialog.waitFor({ state: 'hidden' });
 }
 
+/**
+ * One press and release at one point. A button that moves away in between misses the click, which
+ * Playwright's own click would hide by being faster than a person.
+ */
+async function pressLikeAPerson(page, button) {
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  if (!box) throw new Error('The button to press is not visible');
+  await page.mouse.move(box.x + box.width / 2, box.y + BUTTON_EDGE_PX);
+  await page.mouse.down();
+  await page.waitForTimeout(PRESS_MS);
+  await page.mouse.up();
+}
+
 async function editInboundRules(page) {
   log('Edit inbound rules');
   await page.getByRole('button', { name: 'Edit inbound rules' }).first().click();
@@ -227,6 +244,17 @@ async function editInboundRules(page) {
   await expectFlash(page, 'Inbound security group rules successfully modified');
   await page.getByRole('cell', { name: 'HTTPS', exact: true }).waitFor();
   await page.getByRole('cell', { name: '8000 - 8100', exact: true }).waitFor();
+
+  log('Save a source that was typed right before the click');
+  await page.getByRole('button', { name: 'Edit inbound rules' }).first().click();
+  await page.getByRole('button', { name: 'Inbound rule 1 Type' }).waitFor();
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await page.getByRole('textbox', { name: 'Inbound rule 3 Port range' }).fill('9000');
+  await page
+    .locator('input[aria-label="Inbound rule 3 CIDR selector"]')
+    .pressSequentially('0.0.0.0/0');
+  await pressLikeAPerson(page, page.getByRole('button', { name: 'Save rules' }));
+  await page.getByRole('cell', { name: '9000', exact: true }).waitFor();
 
   log('Tag a rule');
   await page.getByRole('row', { name: /HTTPS/ }).getByRole('checkbox').check();
