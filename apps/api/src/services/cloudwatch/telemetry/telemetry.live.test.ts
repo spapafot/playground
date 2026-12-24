@@ -1,4 +1,12 @@
+import {
+  CreateTelemetryRuleCommand,
+  GetTelemetryRuleCommand,
+  ObservabilityAdminClient,
+} from '@aws-sdk/client-observabilityadmin';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { ResourceTelemetry, TelemetryEvaluation } from './telemetry-config-service.js';
 import type { TelemetryPipelineDetail } from './telemetry-pipelines-service.js';
@@ -31,6 +39,11 @@ const PIPELINE_ACTIVE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
 
 const app = liveApp();
+const config = loadConfig();
+const getObservabilityAdmin = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'telemetry-live',
+  (base) => new ObservabilityAdminClient(base),
+);
 const createdRules: string[] = [];
 const createdPipelines: string[] = [];
 
@@ -203,6 +216,64 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
     expect((await readJson<{ rule: TelemetryRuleDetail }>(read)).rule.settings).toEqual(settings);
   });
 
+  it('should change only the retention and keep what the form does not show', async () => {
+    // Arrange
+    const name = uniqueName('lc-eve-rule');
+    const settings = {
+      resourceType: 'AWS::WAFv2::WebACL',
+      telemetryType: 'Logs',
+      sourceTypes: [],
+      destination: {
+        logGroupPattern: '',
+        retentionInDays: 7,
+        kmsKeyArn: '',
+        vpcFlowLogs: null,
+      },
+      selectionCriteria: '',
+      ...NO_DELIVERY_SETTINGS,
+      wafLogging: {
+        redactedFields: { uriPath: false, queryString: true, method: false, headers: [] },
+        loggingFilter: null,
+      },
+    } satisfies TelemetryRuleDetail['settings'];
+    await getObservabilityAdmin().send(
+      new CreateTelemetryRuleCommand({
+        RuleName: name,
+        Rule: {
+          ResourceType: 'AWS::WAFv2::WebACL',
+          TelemetryType: 'Logs',
+          Regions: ['us-east-1'],
+          SelectionCriteria: "ResourceTags.env = 'prod'",
+          DestinationConfiguration: {
+            DestinationType: 'cloud-watch-logs',
+            KmsKeyArn: KMS_KEY_ARN,
+            RetentionInDays: 7,
+            WAFLoggingParameters: { LogType: 'WAF_LOGS', RedactedFields: [{ QueryString: '' }] },
+          },
+        },
+      }),
+    );
+    createdRules.push(name);
+    const readStored = async () =>
+      (await getObservabilityAdmin().send(new GetTelemetryRuleCommand({ RuleIdentifier: name })))
+        .TelemetryRule;
+    const before = await readStored();
+
+    // Act: the page was opened before the key and the selection criteria were set
+    const saved = await sendJson(`/rules/${name}`, 'PUT', {
+      ...settings,
+      destination: { ...settings.destination, retentionInDays: 30 },
+      loaded: settings,
+    });
+
+    // Assert
+    expect(saved.status).toBe(200);
+    expect(await readStored()).toEqual({
+      ...before,
+      DestinationConfiguration: { ...before?.DestinationConfiguration, RetentionInDays: 30 },
+    });
+  });
+
   it('should test sample records against a configuration and refresh an active pipeline', async () => {
     // Arrange
     const name = pipelineName();
@@ -256,12 +327,18 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
       configuration: PIPELINE_CONFIGURATION,
     });
     createdPipelines.push(name);
+    const { pipeline } = await readJson<{ pipeline: TelemetryPipelineDetail }>(created);
     const duplicate = await sendJson('/pipelines', 'POST', {
       name,
       configuration: PIPELINE_CONFIGURATION,
     });
     const edited = await sendJson(`/pipelines/${name}`, 'PUT', {
       configuration: PIPELINE_CONFIGURATION.replace('http: {}', 'http: { path: /logs }'),
+      loaded: pipeline.configuration,
+    });
+    const outdated = await sendJson(`/pipelines/${name}`, 'PUT', {
+      configuration: PIPELINE_CONFIGURATION,
+      loaded: pipeline.configuration,
     });
     const validation = await sendJson('/pipeline-validations', 'POST', { configuration: 'a: 1' });
     const deleted = await app.request(`${BASE_PATH}/pipelines/${name}`, { method: 'DELETE' });
@@ -270,7 +347,7 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
     expect(refused.status).toBe(HTTP_BAD_REQUEST);
     expect(afterRefusal.status).toBe(HTTP_NOT_FOUND);
     expect(created.status).toBe(HTTP_CREATED);
-    const { pipeline } = await readJson<{ pipeline: TelemetryPipelineDetail }>(created);
+    expect(outdated.status).toBe(HTTP_CONFLICT);
     expect(pipeline).toMatchObject({ name, sources: ['http'], sinks: ['cloudwatch_logs'] });
     expect(duplicate.status).toBe(HTTP_CONFLICT);
     const editedPipeline = (await readJson<{ pipeline: TelemetryPipelineDetail }>(edited)).pipeline;
@@ -312,6 +389,16 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
       includeFilters: [],
       excludeFilters: [{ namespace: 'AWS/Lambda', metricNames: [] }],
     });
+    const otelRefused = await sendJson('/otel-enrichment', 'PUT', {
+      running: true,
+      enableTagEnrichment: false,
+      loaded: {
+        status: 'Running',
+        enableTagEnrichment: false,
+        includeFilters: [{ namespace: 'AWS/EC2', metricNames: ['CPUUtilization'] }],
+        excludeFilters: [],
+      },
+    });
     const otelOff = await sendJson('/otel-enrichment', 'PUT', { running: false });
 
     // Assert
@@ -337,6 +424,7 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
       includeFilters: [],
       excludeFilters: [{ namespace: 'AWS/Lambda', metricNames: [] }],
     });
+    expect(otelRefused.status).toBe(HTTP_CONFLICT);
     expect(
       (await readJson<{ otelEnrichment: OTelEnrichment }>(otelOff)).otelEnrichment.status,
     ).toBe('Stopped');

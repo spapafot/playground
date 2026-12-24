@@ -67,6 +67,34 @@ describe('mergeEdit', () => {
   });
 });
 
+describe('mergeEdit of a field with settings of its own', () => {
+  interface Nested {
+    destination: { group: string; days?: number } | null;
+  }
+  const loaded: Nested = { destination: { group: 'a', days: 1 } };
+
+  it('should change only the changed members', () => {
+    const merged = mergeEdit<Nested>(
+      { destination: { group: 'elsewhere', days: 1 } },
+      { destination: { group: 'a', days: 7 } },
+      loaded,
+      { nested: ['destination'] },
+    );
+
+    expect(merged).toEqual({ destination: { group: 'elsewhere', days: 7 } });
+  });
+
+  it('should take the settings of the form when they were removed on one side', () => {
+    const nested = { nested: ['destination'] } as const;
+    const edited: Nested = { destination: { group: 'a', days: 7 } };
+
+    expect(mergeEdit<Nested>({ destination: null }, edited, loaded, nested)).toEqual(edited);
+    expect(mergeEdit<Nested>(loaded, { destination: null }, loaded, nested)).toEqual({
+      destination: null,
+    });
+  });
+});
+
 describe('assertNotChangedByBoth', () => {
   const loaded: Settings = { description: 'old', actions: ['a'] };
 

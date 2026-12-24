@@ -1,11 +1,18 @@
-import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
+import {
+  CloudWatchClient,
+  GetOTelEnrichmentCommand,
+  StartOTelEnrichmentCommand,
+  StopOTelEnrichmentCommand,
+} from '@aws-sdk/client-cloudwatch';
 import {
   CreateTelemetryPipelineCommand,
   GetTelemetryEnrichmentStatusCommand,
   CreateTelemetryRuleCommand,
+  GetTelemetryPipelineCommand,
   GetTelemetryRuleCommand,
   ObservabilityAdminClient,
   TestTelemetryPipelineCommand,
+  UpdateTelemetryPipelineCommand,
   UpdateTelemetryRuleCommand,
   ValidateTelemetryPipelineConfigurationCommand,
 } from '@aws-sdk/client-observabilityadmin';
@@ -19,6 +26,7 @@ import {
 import { createTelemetrySetupService } from './telemetry-setup-service.js';
 
 const observabilityAdminMock = mockClient(ObservabilityAdminClient);
+const cloudwatchMock = mockClient(CloudWatchClient);
 const getObservabilityAdmin = () => new ObservabilityAdminClient({ region: 'us-east-1' });
 const getCloudWatch = () => new CloudWatchClient({ region: 'us-east-1' });
 
@@ -76,6 +84,7 @@ const wafSettings: TelemetryRuleSettings = {
 
 beforeEach(() => {
   observabilityAdminMock.reset();
+  cloudwatchMock.reset();
 });
 
 describe('telemetry rules service', () => {
@@ -126,6 +135,77 @@ describe('telemetry rules service', () => {
         SelectionCriteria: undefined,
       },
     });
+  });
+
+  it('should change only what the user changed on top of the rule as it is now', async () => {
+    // Arrange: the key, the criteria and a condition that Playground can't show came meanwhile
+    const kmsKeyArn = 'arn:aws:kms:us-east-1:000000000000:key/1';
+    const wafParameters = {
+      LogType: 'WAF_LOGS' as const,
+      RedactedFields: [{ UriPath: '' }, { SingleHeader: { Name: 'authorization' } }],
+      LoggingFilter: {
+        DefaultBehavior: 'DROP' as const,
+        Filters: [
+          { Behavior: 'KEEP' as const, Requirement: 'MEETS_ANY' as const, Conditions: [{}] },
+        ],
+      },
+    };
+    observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({
+      RuleName: 'waf-logs',
+      TelemetryRule: {
+        ResourceType: 'AWS::WAFv2::WebACL',
+        TelemetryType: 'Logs',
+        SelectionCriteria: "ResourceTags.env = 'prod'",
+        DestinationConfiguration: {
+          DestinationType: 'cloud-watch-logs',
+          KmsKeyArn: kmsKeyArn,
+          WAFLoggingParameters: wafParameters,
+        },
+      },
+    });
+    observabilityAdminMock.on(UpdateTelemetryRuleCommand).resolves({});
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+    const { destination } = wafSettings;
+
+    // Act
+    await service.updateRule(
+      'waf-logs',
+      { ...wafSettings, destination: destination && { ...destination, retentionInDays: 7 } },
+      wafSettings,
+    );
+
+    // Assert
+    const [update] = observabilityAdminMock.commandCalls(UpdateTelemetryRuleCommand);
+    expect(update?.args[0].input.Rule).toEqual({
+      ResourceType: 'AWS::WAFv2::WebACL',
+      TelemetryType: 'Logs',
+      SelectionCriteria: "ResourceTags.env = 'prod'",
+      DestinationConfiguration: {
+        DestinationType: 'cloud-watch-logs',
+        KmsKeyArn: kmsKeyArn,
+        RetentionInDays: 7,
+        WAFLoggingParameters: wafParameters,
+      },
+    });
+  });
+
+  it('should refuse a save when the resource type was changed elsewhere', async () => {
+    // Arrange
+    observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({
+      TelemetryRule: { ResourceType: 'AWS::Lambda::Function', TelemetryType: 'Logs' },
+    });
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+
+    // Act
+    const save = service.updateRule(
+      'vpc-logs',
+      { ...vpcSettings, selectionCriteria: "ResourceTags.env = 'prod'" },
+      vpcSettings,
+    );
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(observabilityAdminMock.commandCalls(UpdateTelemetryRuleCommand)).toHaveLength(0);
   });
 
   it('should send WAF redacted fields and filters as conditions and read them back', async () => {
@@ -242,6 +322,27 @@ describe('telemetry pipelines service', () => {
     expect(observabilityAdminMock.commandCalls(CreateTelemetryPipelineCommand)).toHaveLength(0);
   });
 
+  it('should refuse an edit when the configuration was changed elsewhere', async () => {
+    // Arrange
+    observabilityAdminMock
+      .on(ValidateTelemetryPipelineConfigurationCommand)
+      .resolves({ Errors: [] })
+      .on(GetTelemetryPipelineCommand)
+      .resolves({ Pipeline: { Name: 'orders', Configuration: { Body: 'elsewhere' } } })
+      .on(UpdateTelemetryPipelineCommand)
+      .resolves({});
+    const service = createTelemetryPipelinesService(getObservabilityAdmin);
+
+    // Act
+    const refused = service.updatePipeline('orders', 'mine', 'opened');
+
+    // Assert
+    await expect(refused).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(observabilityAdminMock.commandCalls(UpdateTelemetryPipelineCommand)).toHaveLength(0);
+    await service.updatePipeline('orders', 'mine', 'elsewhere');
+    expect(observabilityAdminMock.commandCalls(UpdateTelemetryPipelineCommand)).toHaveLength(1);
+  });
+
   it('should name the field of each configuration error', async () => {
     // Arrange
     observabilityAdminMock.on(ValidateTelemetryPipelineConfigurationCommand).resolves({
@@ -332,5 +433,55 @@ describe('telemetry setup service', () => {
 
     // Assert
     expect(enrichment).toEqual({ status: 'Stopped', resourceExplorerViewArn: null });
+  });
+
+  describe('startOTelEnrichment', () => {
+    const running = {
+      Status: 'Running' as const,
+      EnableTagEnrichment: true,
+      IncludeFilters: [{ Namespace: 'AWS/EC2' }],
+    };
+    const opened = {
+      status: 'Running',
+      enableTagEnrichment: true,
+      includeFilters: [{ namespace: 'AWS/EC2', metricNames: [] }],
+      excludeFilters: [],
+    };
+    const edited = { enableTagEnrichment: false, includeFilters: [], excludeFilters: [] };
+
+    it('should start again with the old settings when the new ones are refused', async () => {
+      // Arrange
+      cloudwatchMock.on(GetOTelEnrichmentCommand).resolves(running);
+      cloudwatchMock.on(StopOTelEnrichmentCommand).resolves({});
+      cloudwatchMock
+        .on(StartOTelEnrichmentCommand)
+        .rejectsOnce(new Error('Not a namespace.'))
+        .resolves({});
+      const service = createTelemetrySetupService(getObservabilityAdmin, getCloudWatch);
+
+      // Act
+      const save = service.startOTelEnrichment(edited, opened);
+
+      // Assert
+      await expect(save).rejects.toThrow('Not a namespace.');
+      const starts = cloudwatchMock.commandCalls(StartOTelEnrichmentCommand);
+      expect(starts.map((call) => call.args[0].input)).toEqual([
+        { EnableTagEnrichment: false },
+        { EnableTagEnrichment: true, IncludeFilters: [{ Namespace: 'AWS/EC2' }] },
+      ]);
+    });
+
+    it('should not start again when it was turned off elsewhere', async () => {
+      // Arrange
+      cloudwatchMock.on(GetOTelEnrichmentCommand).resolves({ Status: 'Stopped' });
+      const service = createTelemetrySetupService(getObservabilityAdmin, getCloudWatch);
+
+      // Act
+      const save = service.startOTelEnrichment(edited, opened);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(cloudwatchMock.commandCalls(StartOTelEnrichmentCommand)).toHaveLength(0);
+    });
   });
 });

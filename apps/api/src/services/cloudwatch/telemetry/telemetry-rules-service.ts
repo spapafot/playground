@@ -12,6 +12,8 @@ import {
   type TelemetryType,
   UpdateTelemetryRuleCommand,
 } from '@aws-sdk/client-observabilityadmin';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import {
   type LogDestinationSettings,
   type RuleDeliverySettings,
@@ -110,6 +112,28 @@ export function toTelemetryRule(
   };
 }
 
+/**
+ * What the user changed between `loaded`, the settings that the form was opened with, and
+ * `edited`, on top of the rule as it is now. The other settings depend on the type of the
+ * resource and the telemetry, so a new type takes them all from the form, and a type that was
+ * changed elsewhere refuses the save.
+ */
+function mergeRuleEdit(
+  name: string,
+  current: TelemetryRuleSettings,
+  edited: TelemetryRuleSettings,
+  loaded: TelemetryRuleSettings | undefined,
+): TelemetryRuleSettings {
+  if (!loaded) return edited;
+  if (!hasSameType(loaded, current)) throw changedSinceOpenedError(`The enablement rule ${name}`);
+  if (!hasSameType(loaded, edited)) return edited;
+  return mergeEdit(current, edited, loaded, { nested: ['destination'] });
+}
+
+function hasSameType(first: TelemetryRuleSettings, second: TelemetryRuleSettings): boolean {
+  return first.resourceType === second.resourceType && first.telemetryType === second.telemetryType;
+}
+
 /** Enablement rules: telemetry rules of this account (the organization's rules are stubs). */
 export function createTelemetryRulesService(getClient: () => ObservabilityAdminClient) {
   async function getRule(name: string): Promise<TelemetryRuleDetail> {
@@ -136,8 +160,13 @@ export function createTelemetryRulesService(getClient: () => ObservabilityAdminC
       return getRule(name);
     },
 
-    async updateRule(name: string, settings: TelemetryRuleSettings): Promise<TelemetryRuleDetail> {
+    async updateRule(
+      name: string,
+      edited: TelemetryRuleSettings,
+      loaded?: TelemetryRuleSettings,
+    ): Promise<TelemetryRuleDetail> {
       const current = await getClient().send(new GetTelemetryRuleCommand({ RuleIdentifier: name }));
+      const settings = mergeRuleEdit(name, toSettings(current.TelemetryRule), edited, loaded);
       await getClient().send(
         new UpdateTelemetryRuleCommand({
           RuleIdentifier: name,

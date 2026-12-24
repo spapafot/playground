@@ -6,6 +6,12 @@ interface MergeEditOptions<Settings extends object> {
   lists?: readonly (keyof Settings)[];
   /** Fields that make sense only together: a change of one takes the others of its group along. */
   groups?: readonly (readonly (keyof Settings)[])[];
+  /** Fields that hold settings of their own: only the changed members of one are applied. */
+  nested?: readonly (keyof Settings)[];
+}
+
+function isSettings(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Without the members that are undefined, which count as left out. */
@@ -25,7 +31,7 @@ export function mergeEdit<Settings extends object>(
   current: Settings,
   edited: Settings,
   loaded: Settings | undefined,
-  { lists = [], groups = [] }: MergeEditOptions<Settings> = {},
+  { lists = [], groups = [], nested = [] }: MergeEditOptions<Settings> = {},
 ): Settings {
   if (!loaded) return edited;
   const fields = [...new Set([...Object.keys(loaded), ...Object.keys(edited)])] as Array<
@@ -37,16 +43,21 @@ export function mergeEdit<Settings extends object>(
   for (const group of groups) {
     if (group.some((field) => changed.has(field))) group.forEach((field) => changed.add(field));
   }
-  const merged: Settings = { ...current };
-  for (const field of changed) {
-    merged[field] = lists.includes(field)
-      ? (applyListEdit(
-          (current[field] ?? []) as string[],
-          (loaded[field] ?? []) as string[],
-          (edited[field] ?? []) as string[],
-        ) as Settings[keyof Settings])
-      : edited[field];
+  function mergeField(field: keyof Settings): unknown {
+    const [now, before, after] = [current[field], loaded?.[field], edited[field]];
+    if (lists.includes(field)) {
+      return applyListEdit(
+        (now ?? []) as string[],
+        (before ?? []) as string[],
+        (after ?? []) as string[],
+      );
+    }
+    return nested.includes(field) && isSettings(now) && isSettings(before) && isSettings(after)
+      ? mergeEdit(now, after, before)
+      : after;
   }
+  const merged: Settings = { ...current };
+  for (const field of changed) merged[field] = mergeField(field) as Settings[keyof Settings];
   return definedMembers(merged);
 }
 

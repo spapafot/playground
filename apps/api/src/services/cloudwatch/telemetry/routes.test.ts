@@ -238,11 +238,10 @@ describe('telemetry routes', () => {
     await send(routes, '/telemetry/otel-enrichment', 'PUT', { running: false });
 
     // Assert
-    expect(services.setup.startOTelEnrichment).toHaveBeenCalledWith({
-      enableTagEnrichment: true,
-      includeFilters: [],
-      excludeFilters: [],
-    });
+    expect(services.setup.startOTelEnrichment).toHaveBeenCalledWith(
+      { enableTagEnrichment: true, includeFilters: [], excludeFilters: [] },
+      undefined,
+    );
     expect(services.setup.stopOTelEnrichment).toHaveBeenCalledOnce();
   });
 });

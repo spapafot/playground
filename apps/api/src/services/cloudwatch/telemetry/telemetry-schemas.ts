@@ -204,6 +204,11 @@ export const telemetryRuleSettings = z.object({
   mskEnhancedMonitoring: z.enum(Object.values(MskEnhancedMonitoringLevel)).nullable().default(null),
 });
 
+export const updateTelemetryRuleSchema = telemetryRuleSettings.extend({
+  // The settings that the form was opened with: only what differs from them is saved
+  loaded: telemetryRuleSettings.optional(),
+});
+
 export const createTelemetryRuleSchema = telemetryRuleSettings.extend({ name: telemetryRuleName });
 
 export const telemetryPipelineName = z
@@ -230,6 +235,11 @@ export const pipelineConfigurationSchema = z.object({
       MAX_CONFIGURATION_LENGTH,
       `The configuration can be up to ${MAX_CONFIGURATION_LENGTH} characters.`,
     ),
+});
+
+export const updatePipelineSchema = pipelineConfigurationSchema.extend({
+  /** The configuration that the page was opened with. */
+  loaded: z.string().optional(),
 });
 
 export const createPipelineSchema = pipelineConfigurationSchema.extend({
@@ -264,12 +274,23 @@ const metricSelector = z.object({
   metricNames: z.array(z.string().trim().min(1).max(MAX_NAMESPACE_LENGTH)),
 });
 
+const loadedMetricSelector = z.object({ namespace: z.string(), metricNames: z.array(z.string()) });
+
 export const otelEnrichmentSchema = z
   .object({
     running: z.boolean(),
     enableTagEnrichment: z.boolean().default(true),
     includeFilters: z.array(metricSelector).default([]),
     excludeFilters: z.array(metricSelector).default([]),
+    /** What the dialog was opened with. */
+    loaded: z
+      .object({
+        status: z.string(),
+        enableTagEnrichment: z.boolean(),
+        includeFilters: z.array(loadedMetricSelector),
+        excludeFilters: z.array(loadedMetricSelector),
+      })
+      .optional(),
   })
   .refine(
     (input) => input.includeFilters.length + input.excludeFilters.length <= MAX_METRIC_SELECTORS,
