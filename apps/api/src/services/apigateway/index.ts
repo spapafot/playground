@@ -12,6 +12,7 @@ import type { ApigatewayContext } from './apigateway-context.js';
 import { createAccountService } from './account/account-service.js';
 import { createApigatewayService } from './apis/apis-service.js';
 import { createApiSettingsService } from './api-settings/api-settings-service.js';
+import { withMissingResourceTexts } from './missing-resource.js';
 import { createHttpApiService } from './http-apis/http-api-service.js';
 import { createHttpAuthorizersService } from './http-authorizers/http-authorizers-service.js';
 import { createHttpLoggingService } from './http-logging/http-logging-service.js';
@@ -46,8 +47,12 @@ export const apigatewayModule: ServiceModule = {
   resourceLabel: 'APIs',
   create: ({ clients, config }) => {
     const context: ApigatewayContext = {
-      http: clients.provider('apigateway', (baseConfig) => new ApiGatewayV2Client(baseConfig)),
-      rest: clients.provider('apigateway-rest', (baseConfig) => new APIGatewayClient(baseConfig)),
+      http: clients.provider('apigateway', (baseConfig) =>
+        withMissingResourceTexts(new ApiGatewayV2Client(baseConfig)),
+      ),
+      rest: clients.provider('apigateway-rest', (baseConfig) =>
+        withMissingResourceTexts(new APIGatewayClient(baseConfig)),
+      ),
       lambda: clients.provider('apigateway-lambda', (baseConfig) => new LambdaClient(baseConfig)),
       ec2: clients.provider('apigateway-ec2', (baseConfig) => new EC2Client(baseConfig)),
       elb: clients.provider(

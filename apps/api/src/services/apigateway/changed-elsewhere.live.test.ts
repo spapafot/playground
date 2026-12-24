@@ -3,6 +3,7 @@ import {
   CreateDeploymentCommand,
   CreateRestApiCommand,
   CreateUsagePlanCommand,
+  DeleteMethodCommand,
   DeleteRestApiCommand,
   DeleteUsagePlanCommand,
   GetAuthorizerCommand as GetRestAuthorizerCommand,
@@ -349,6 +350,30 @@ describeLive('saves of a setting that changed elsewhere, against the emulator', 
       http: ['$request.header.A', '$request.header.Mine'],
       webSocket: ['route.request.header.A', 'route.request.header.Mine'],
     });
+  });
+
+  it('should say what was deleted since a form was opened', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const method = await createRestMethod();
+    const { ApiId } = await httpSdkClient().send(
+      new CreateApiCommand({ Name: uniqueName(LIVE_NAME_PREFIX), ProtocolType: 'HTTP' }),
+    );
+    await client.send(new DeleteMethodCommand(method));
+    await httpSdkClient().send(new DeleteApiCommand({ ApiId }));
+    const methodUrl = `${API}/rest-apis/${method.restApiId}/resources/${method.resourceId}/methods/GET`;
+
+    // Act
+    const responses = [
+      await sendJson(`${methodUrl}/method-request`, 'PUT', { apiKeyRequired: true }),
+      await app.request(`${API}/http-apis/${ApiId}`),
+    ];
+
+    // Assert
+    expect(await Promise.all(responses.map((response) => response.json()))).toEqual([
+      { error: expect.objectContaining({ message: expect.stringContaining('The method does') }) },
+      { error: expect.objectContaining({ message: expect.stringContaining('The API does') }) },
+    ]);
   });
 
   it('should not put back the authorizer of a REST method that was switched elsewhere', async () => {
