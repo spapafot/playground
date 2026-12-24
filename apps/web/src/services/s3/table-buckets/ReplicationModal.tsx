@@ -18,6 +18,7 @@ import {
   hasReplicationErrors,
   MAX_REPLICATION_DESTINATIONS,
   replicationErrors,
+  tableBucketName,
 } from './replication-form';
 import { useTableBuckets } from './table-buckets-queries';
 import type {
@@ -43,7 +44,7 @@ interface ReplicationModalProps {
 
 /** A stored destination can be in another account or Region, so the list doesn't offer it. */
 function toUnlistedOption(bucketArn: string) {
-  return bucketArn ? { value: bucketArn, label: bucketArn } : null;
+  return bucketArn ? { value: bucketArn, label: tableBucketName(bucketArn) } : null;
 }
 
 const NEW_DESTINATION: ReplicationDestination = { bucketArn: '', publishMetrics: false };
@@ -129,6 +130,11 @@ export function ReplicationModal({
                 label: 'Destination table bucket',
                 errorText: (_, position) =>
                   isSubmitted ? errors.destinations[position] : undefined,
+                // The name alone doesn't say which account and Region an unlisted bucket is in
+                constraintText: ({ bucketArn }) =>
+                  buckets.isPending || bucketOptions.some((option) => option.value === bucketArn)
+                    ? undefined
+                    : bucketArn,
                 control: (destination, position) => (
                   <Select
                     ariaLabel={`Destination table bucket ${position + 1}`}

@@ -72,7 +72,8 @@ describe('Table bucket replication', () => {
     const dialog = await screen.findByRole('dialog');
     expect(
       within(dialog).getByRole('button', { name: /Destination table bucket 1/ }),
-    ).toHaveTextContent(bucketArn);
+    ).toHaveTextContent('far');
+    expect(await within(dialog).findByText(bucketArn)).toBeInTheDocument();
   });
 
   it('should ask for a destination and a role ARN', async () => {
