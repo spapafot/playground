@@ -11,7 +11,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
 import { PreviewRulesModal } from './PreviewRulesModal';
 import { RulesEditor } from './RulesEditor';
@@ -49,7 +49,6 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
   const { groupId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const group = useSecurityGroup(groupId);
   const saveRules = useSaveRules(groupId, direction);
   const previewRules = usePreviewRules(groupId, direction);
@@ -76,6 +75,8 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
   function validEdit(): RulesEdit | null {
     if (!drafts) return null;
     setHasSubmitted(true);
+    previewRules.reset();
+    saveRules.reset();
     if (drafts.some((draft) => hasRuleErrors(validateRuleDraft(draft, direction)))) return null;
     return { rules: drafts.map(toRuleInput), loaded: startedFrom };
   }
@@ -83,10 +84,7 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
   function showPreview(): void {
     const edit = validEdit();
     if (!edit) return;
-    previewRules.mutate(edit, {
-      onSuccess: setPreview,
-      onError: (error) => reportError(error, 'Failed to preview the changes'),
-    });
+    previewRules.mutate(edit, { onSuccess: setPreview });
   }
 
   function save(): void {
@@ -101,7 +99,6 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
         });
         navigate(ec2Paths.securityGroup(groupId));
       },
-      onError: (error) => reportError(error, `Failed to modify ${direction} security group rules`),
       onSettled: () => setPreview(null),
     });
   }
@@ -126,6 +123,7 @@ export function EditRulesPage({ direction }: { direction: RuleDirection }) {
     <>
       <form onSubmit={submit}>
         <Form
+          errorText={(previewRules.error ?? saveRules.error)?.message}
           header={
             <Header
               variant="h1"

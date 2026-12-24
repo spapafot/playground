@@ -191,6 +191,7 @@ The same section components in template mode. Breadcrumbs `EC2 > Launch template
 - Advanced details: the launch form's fields, each with `Don't include in launch template`.
 - Summary: `Software Image (AMI)`, `Virtual server type (instance type)`, `Firewall (security group)`, `Storage (volumes)`, `-` when not included; buttons `Cancel`, `Create launch template`. Success (convention): flash "Successfully created <name> (<lt id>)." and the template's detail page.
 - Validation: at least one field must be included (convention: "Include at least one setting in the launch template.", in an alert at the top that takes the focus), because the emulator answers `MalformedInput` to empty data.
+- Failure: the form stays, and an error alert at the top shows the message of the API and takes the focus. The same on Modify template.
 
 Auto Scaling guidance on (captured 7:26:09):
 

@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { validateGroupDescription, validateGroupName } from './CreateSecurityGroupPage';
 import { copySecurityGroupPath } from './security-group-paths';
@@ -64,6 +64,29 @@ describe('CreateSecurityGroupPage', () => {
         tags: [],
       },
     ]);
+  });
+
+  it('should show a refusal in the form, next to its button', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockCreateApi({
+      [`POST ${SECURITY_GROUPS_API}`]: {
+        status: 409,
+        body: errorBody('InvalidGroup.Duplicate', 'The security group already exists.'),
+      },
+    });
+    renderApp(ec2Paths.createSecurityGroup);
+    await screen.findByText(`${VPC_ID} (default)`);
+    await user.type(screen.getByPlaceholderText('MyWebServerGroup'), 'ssh-only');
+    await user.type(screen.getByPlaceholderText('Allows SSH access to developers'), 'SSH');
+
+    // Act
+    const submit = screen.getByRole('button', { name: 'Create security group' });
+    await user.click(submit);
+
+    // Assert
+    const message = await screen.findByText('The security group already exists.');
+    expect(submit.closest('form')).toContainElement(message);
   });
 
   it('should refuse a name that starts with sg-', async () => {

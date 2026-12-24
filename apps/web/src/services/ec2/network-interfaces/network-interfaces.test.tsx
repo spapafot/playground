@@ -542,6 +542,31 @@ describe('Network interfaces', () => {
       });
     });
 
+    it('should show a refusal in the form, next to its button', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        '/api/ec2/network/subnets': { body: { subnets: [subnet()] } },
+        [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: { body: { securityGroups: [] } },
+        [`POST ${API}`]: {
+          status: 400,
+          body: errorBody('InsufficientFreeAddressesInSubnet', 'The subnet is full.'),
+        },
+      });
+      renderApp(ec2Paths.createNetworkInterface);
+      await user.click(await screen.findByRole('button', { name: /^Subnet/ }));
+      await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_ID) }));
+
+      // Act
+      const submit = screen.getByRole('button', { name: 'Create network interface' });
+      await user.click(submit);
+
+      // Assert
+      expect(submit.closest('form')).toContainElement(
+        await screen.findByText('The subnet is full.'),
+      );
+    });
+
     it('should ask for a subnet before calling the API', async () => {
       // Arrange
       const user = userEvent.setup();

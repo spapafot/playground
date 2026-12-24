@@ -110,7 +110,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 - Container "Inbound rules" + Info: empty "This security group has no inbound rules." and "Add rule". The rule rows have no "Security group rule ID" column.
 - Container "Outbound rules" + Info: one row "All traffic" / "All" / "All" / "Custom" / 0.0.0.0/0, the outbound warning, "Add rule".
 - Container "Tags - optional", "You can add up to 50 more tags".
-- Buttons "Cancel", "Create security group". Flash (convention): "Security group (`<sg id>` | `<name>`) was created successfully", then the detail page. If a rule is refused, the new group is deleted again and the error is shown, so the create is all or nothing.
+- Buttons "Cancel", "Create security group". Flash (convention): "Security group (`<sg id>` | `<name>`) was created successfully", then the detail page. If a rule is refused, the new group is deleted again and the error is shown, so the create is all or nothing. A refusal shows in the form, above its buttons (convention). The same on the rule editors and on Create network interface.
 - "Copy to new security group" opens this page with the group's description, VPC and rules prefilled (`?copyFrom=<sg id>`); rules that referenced the copied group itself keep that reference.
 
 ### Manage stale rules (built without a capture)

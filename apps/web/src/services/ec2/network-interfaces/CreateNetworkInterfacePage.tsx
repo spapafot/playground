@@ -20,7 +20,7 @@ import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { SubnetSelect } from '../components/SubnetSelect';
 import { ec2Paths } from '../ec2-paths';
@@ -152,7 +152,6 @@ function SecurityGroupsTable({ vpcId, selectedGroupIds, onChange }: SecurityGrou
 export function CreateNetworkInterfacePage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const subnets = useSubnets();
   const createInterface = useCreateNetworkInterface();
   const [description, setDescription] = useState('');
@@ -207,6 +206,7 @@ export function CreateNetworkInterfacePage() {
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setHasSubmitted(true);
+    createInterface.reset();
     if (hasAdvancedErrors) setIsAdvancedOpen(true);
     const hasErrors =
       hasAdvancedErrors ||
@@ -238,7 +238,6 @@ export function CreateNetworkInterfacePage() {
           });
           navigate(ec2Paths.networkInterface(networkInterfaceId));
         },
-        onError: (error) => reportError(error, 'Failed to create network interface'),
       },
     );
   }
@@ -246,6 +245,7 @@ export function CreateNetworkInterfacePage() {
   return (
     <form onSubmit={submit}>
       <Form
+        errorText={createInterface.error?.message}
         header={
           <Header
             variant="h1"
