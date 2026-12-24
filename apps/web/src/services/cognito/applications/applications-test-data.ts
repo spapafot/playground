@@ -65,6 +65,8 @@ export function createAppClientDetail(overrides: Partial<AppClientDetail> = {}):
     supportedIdentityProviders: ['COGNITO'],
     allowedOAuthFlows: ['code'],
     allowedOAuthScopes: ['email', 'openid', 'phone'],
+    readAttributes: null,
+    writeAttributes: null,
     ...overrides,
   };
 }

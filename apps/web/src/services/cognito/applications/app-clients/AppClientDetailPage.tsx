@@ -6,7 +6,7 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { CopyableValue } from '../../../../components/CopyableValue';
@@ -27,7 +27,9 @@ import {
   identityProviderLabel,
   oauthFlowLabel,
 } from './app-client-options';
+import { AttributePermissionsTable } from './AttributePermissionsTable';
 import { ClientSecretsTable } from './ClientSecretsTable';
+import { EditButton } from './EditButton';
 
 const DETAIL_COLUMNS = 3;
 const SECRET_MASK = '•'.repeat(24);
@@ -56,15 +58,6 @@ function ClientSecretValue({ secret }: { secret: string }) {
         {isShown ? 'Hide client secret' : 'Show client secret'}
       </Button>
     </SpaceBetween>
-  );
-}
-
-function EditButton({ href, label }: { href: string; label: string }) {
-  const navigate = useNavigate();
-  return (
-    <Button ariaLabel={label} onClick={() => navigate(href)}>
-      Edit
-    </Button>
   );
 }
 
@@ -216,6 +209,7 @@ export function AppClientDetailPage() {
         {isPending && <LoadingState text="Loading app client" />}
         {appClient && <InformationContainer poolId={poolId} appClient={appClient} />}
         {appClient && <LoginPagesContainer poolId={poolId} appClient={appClient} />}
+        {appClient && <AttributePermissionsTable poolId={poolId} appClient={appClient} />}
         {appClient?.clientSecret && <ClientSecretsTable poolId={poolId} clientId={clientId} />}
       </SpaceBetween>
     </ContentLayout>

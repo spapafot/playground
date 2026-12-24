@@ -43,6 +43,9 @@ export interface AppClientDetail {
   supportedIdentityProviders: string[];
   allowedOAuthFlows: OAuthFlow[];
   allowedOAuthScopes: string[];
+  /** Null while no list is set: the client then has access to every attribute of the pool. */
+  readAttributes: string[] | null;
+  writeAttributes: string[] | null;
 }
 
 export interface ClientSecretSummary {
@@ -121,6 +124,8 @@ export function toAppClientDetail(appClient: UserPoolClientType): AppClientDetai
     allowedOAuthScopes: appClient.AllowedOAuthFlowsUserPoolClient
       ? (appClient.AllowedOAuthScopes ?? [])
       : [],
+    readAttributes: appClient.ReadAttributes ?? null,
+    writeAttributes: appClient.WriteAttributes ?? null,
   };
 }
 

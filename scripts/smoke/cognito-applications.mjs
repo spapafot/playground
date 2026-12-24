@@ -249,6 +249,17 @@ async function editWebClient(page) {
   // The information save must leave the login pages alone
   await page.getByText('https://example.com/callback').waitFor();
 
+  log('Edit attribute permissions');
+  await page.getByRole('button', { name: 'Edit attribute permissions' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit attribute permissions' }).waitFor();
+  await page.getByRole('checkbox', { name: 'Read birthdate' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Write address' }).uncheck();
+  await screenshot(page, 'edit-attribute-permissions');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, /^Attribute permissions of .* updated\.$/);
+  await page.getByRole('row', { name: 'address Yes No', exact: true }).waitFor();
+  await page.getByRole('row', { name: 'birthdate No Yes', exact: true }).waitFor();
+
   log('Edit login pages');
   await page.getByRole('button', { name: 'Edit login pages' }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit login pages' }).waitFor();

@@ -82,6 +82,10 @@ describe('app client routes', () => {
       'an unknown OAuth flow',
       { clientName: 'web', generateSecret: false, allowedOAuthFlows: ['password'] },
     ],
+    [
+      'an empty list of readable attributes',
+      { clientName: 'web', generateSecret: false, readAttributes: [] },
+    ],
   ])('should refuse %s without calling Cognito', async (_case, body) => {
     const response = await call(`${POOL_PATH}/app-clients`, 'POST', body);
 

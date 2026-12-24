@@ -522,6 +522,132 @@ describe('EditAppClientInformationPage', () => {
   });
 });
 
+describe('EditAttributePermissionsPage', () => {
+  const EDIT_PAGE = `${DETAIL_PAGE}/edit/attribute-permissions`;
+  const pool = createUserPoolDetail();
+  const [, email] = pool.schemaAttributes;
+  const attribute = (name: string) => ({ ...email!, name, required: false });
+  const attributePool = createUserPoolDetail({
+    schemaAttributes: [
+      ...pool.schemaAttributes,
+      attribute('custom:team'),
+      attribute('birthdate'),
+      attribute('email_verified'),
+      { ...attribute('dev:internal'), developerOnly: true },
+    ],
+  });
+
+  function mockPermissions(appClient = webClient, routes: Routes = {}) {
+    return mockPool({
+      [cognitoApiUrls.userPool()]: { body: { userPool: attributePool } },
+      [applicationsApiUrls.appClient()]: { body: { appClient } },
+      [`PATCH ${applicationsApiUrls.appClient()}`]: { body: { appClient } },
+      ...routes,
+    });
+  }
+
+  it('should show a client without lists as one that has access to everything', async () => {
+    mockPermissions();
+
+    renderApp(DETAIL_PAGE);
+
+    const table = await screen.findByRole('table', {
+      name: 'Attribute read and write permissions',
+    });
+    await within(table).findByText('custom:team');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'birthdateYesYes',
+      'emailYesYes',
+      'email_verifiedYesNo',
+      'custom:teamYesYes',
+    ]);
+  });
+
+  it('should save only the list that changed, with the list that the page showed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPermissions();
+    renderApp(EDIT_PAGE);
+
+    // Act
+    await user.click(await screen.findByRole('checkbox', { name: 'Write custom:team' }));
+    expect(screen.getByRole('checkbox', { name: 'Write email' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Write email_verified' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Attribute permissions of lc-cog-apps-web updated.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      {
+        writeAttributes: ['birthdate', 'email'],
+        loaded: { writeAttributes: ['birthdate', 'email', 'custom:team'] },
+      },
+    ]);
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    const user = userEvent.setup();
+    // Without the required email in the list, which only another tool can save
+    const fetchMock = mockPermissions(createAppClientDetail({ writeAttributes: ['birthdate'] }));
+    renderApp(EDIT_PAGE);
+
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' });
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([]);
+  });
+
+  it('should ask for the required attributes and for one readable attribute', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const appClient = createAppClientDetail({
+      readAttributes: ['email'],
+      writeAttributes: ['birthdate'],
+    });
+    const fetchMock = mockPermissions(appClient);
+    renderApp(EDIT_PAGE);
+
+    // Act and assert
+    await user.click(await screen.findByRole('checkbox', { name: 'Read email' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      screen.getByText('Choose at least one attribute that the app client can read.'),
+    ).toBeVisible();
+    await user.click(screen.getByRole('checkbox', { name: 'Read birthdate' }));
+    expect(screen.getByText('Required attributes must be writable: email.')).toBeVisible();
+    await user.click(screen.getByRole('checkbox', { name: 'Write email' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('Attribute permissions of lc-cog-apps-web updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      {
+        readAttributes: ['birthdate'],
+        writeAttributes: ['birthdate', 'email'],
+        loaded: { readAttributes: ['email'], writeAttributes: ['birthdate'] },
+      },
+    ]);
+  });
+
+  it('should show a refused save above the buttons', async () => {
+    const user = userEvent.setup();
+    mockPermissions(webClient, {
+      [`PATCH ${applicationsApiUrls.appClient()}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'Invalid write attributes specified.'),
+      },
+    });
+    renderApp(EDIT_PAGE);
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Read birthdate' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText('Invalid write attributes specified.')).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Read birthdate' })).not.toBeChecked();
+  });
+});
+
 describe('EditLoginPagesPage', () => {
   function mockLoginPages(routes: Routes = {}) {
     return mockPool({

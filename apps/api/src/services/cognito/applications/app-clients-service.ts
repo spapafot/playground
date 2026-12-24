@@ -6,13 +6,14 @@ import {
   DeleteUserPoolClientCommand,
   DeleteUserPoolClientSecretCommand,
   DescribeUserPoolClientCommand,
+  DescribeUserPoolCommand,
   ListUserPoolClientSecretsCommand,
   paginateListIdentityProviders,
   paginateListUserPoolClients,
   type TokenValidityUnitsType,
   type UserPoolClientType,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { given } from '../given.js';
 import { updateUserPoolClient, type UserPoolClientChanges } from '../user-pool-update.js';
 import {
@@ -44,6 +45,8 @@ export interface AppClientSettings {
   /** An empty list switches the OAuth flows off, and with them the scopes. */
   allowedOAuthFlows?: OAuthFlow[];
   allowedOAuthScopes?: string[];
+  readAttributes?: string[];
+  writeAttributes?: string[];
 }
 
 const LIST_SETTINGS = [
@@ -53,10 +56,14 @@ const LIST_SETTINGS = [
   'supportedIdentityProviders',
   'allowedOAuthFlows',
   'allowedOAuthScopes',
+  'readAttributes',
+  'writeAttributes',
 ] as const;
 
+type ClientLists = Record<(typeof LIST_SETTINGS)[number], string[]>;
+
 /** The lists that a form was opened with, to tell what the user changed in them. */
-export type LoadedClientLists = Partial<Record<(typeof LIST_SETTINGS)[number], string[]>>;
+export type LoadedClientLists = Partial<ClientLists>;
 
 export interface CreateAppClientInput extends AppClientSettings {
   clientName: string;
@@ -133,6 +140,8 @@ export function toClientChanges(
   if (settings.supportedIdentityProviders !== undefined) {
     changes.SupportedIdentityProviders = settings.supportedIdentityProviders;
   }
+  if (settings.readAttributes !== undefined) changes.ReadAttributes = settings.readAttributes;
+  if (settings.writeAttributes !== undefined) changes.WriteAttributes = settings.writeAttributes;
   return changes;
 }
 
@@ -180,11 +189,29 @@ export async function createAppClient(
   return toAppClientDetail(UserPoolClient);
 }
 
+function changesAttributePermissions(settings: AppClientSettings): boolean {
+  return settings.readAttributes !== undefined || settings.writeAttributes !== undefined;
+}
+
+/** Cognito sets these itself, so no app client can write them. */
+const NEVER_WRITABLE = ['email_verified', 'phone_number_verified'];
+
+/** The names that an app client's read list can hold; "sub" is always readable. */
+async function listPermissionAttributes(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+): Promise<string[]> {
+  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
+  return (UserPool?.SchemaAttributes ?? []).flatMap(({ Name, DeveloperOnlyAttribute }) =>
+    Name && Name !== 'sub' && !DeveloperOnlyAttribute ? [Name] : [],
+  );
+}
+
 /** Applies to the client's lists only what the user changed since the form was opened. */
 function withListEdits(
   settings: AppClientSettings,
   loaded: LoadedClientLists,
-  current: AppClientDetail,
+  current: ClientLists,
 ): AppClientSettings {
   const lists = LIST_SETTINGS.flatMap((name) => {
     const desired = settings[name];
@@ -198,9 +225,20 @@ function toUpdateChanges(
   settings: AppClientSettings,
   loaded: LoadedClientLists,
   stored: UserPoolClientType,
+  allAttributes: string[],
 ): UserPoolClientChanges {
-  const current = toAppClientDetail(stored);
+  const detail = toAppClientDetail(stored);
+  const current = {
+    ...detail,
+    readAttributes: detail.readAttributes ?? allAttributes,
+    writeAttributes:
+      detail.writeAttributes ?? allAttributes.filter((name) => !NEVER_WRITABLE.includes(name)),
+  };
   const edited = withListEdits(settings, loaded, current);
+  if (edited.readAttributes?.length === 0 || edited.writeAttributes?.length === 0) {
+    // Cognito reads an empty list as "every attribute", the opposite of what was asked for
+    throw changedSinceOpenedError(`The attribute permissions of ${detail.clientName}`);
+  }
   // Changed flows go out with the scopes, which stay when the request does not name them
   const changes = toClientChanges(
     edited.allowedOAuthFlows
@@ -227,8 +265,11 @@ export async function updateAppClient(
   settings: AppClientSettings,
   loaded: LoadedClientLists = {},
 ): Promise<AppClientDetail> {
+  const allAttributes = changesAttributePermissions(settings)
+    ? await listPermissionAttributes(client, userPoolId)
+    : [];
   const updated = await updateUserPoolClient(client, userPoolId, clientId, (stored) =>
-    toUpdateChanges(settings, loaded, stored),
+    toUpdateChanges(settings, loaded, stored, allAttributes),
   );
   return toAppClientDetail(updated);
 }

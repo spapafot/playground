@@ -387,6 +387,36 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       expect(before.AnalyticsConfiguration).toBeDefined();
     });
 
+    it('should take one attribute away from a client that had access to all', async () => {
+      // Arrange
+      const { path, read } = await createClient({
+        ExplicitAuthFlows: ['ALLOW_REFRESH_TOKEN_AUTH'],
+        ReadAttributes: undefined,
+      });
+      const before = await read();
+      const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: poolId }));
+      const all = (UserPool?.SchemaAttributes ?? []).flatMap(({ Name }) =>
+        Name && Name !== 'sub' ? [Name] : [],
+      );
+
+      // Act
+      await save(
+        'PATCH',
+        path,
+        {
+          readAttributes: all.filter((name) => name !== 'birthdate'),
+          loaded: { readAttributes: all },
+        },
+        200,
+      );
+
+      // Assert
+      const { ReadAttributes = [], ...after } = await read();
+      expect(before.ReadAttributes).toBeUndefined();
+      expect([...ReadAttributes].sort()).toEqual(all.filter((name) => name !== 'birthdate').sort());
+      expect(after).toEqual({ ...before, ReadAttributes: undefined });
+    });
+
     it('should add a callback URL next to one that was added elsewhere', async () => {
       // Arrange
       const { path, read } = await createClient({

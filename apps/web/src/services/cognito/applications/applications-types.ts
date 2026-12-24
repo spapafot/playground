@@ -44,6 +44,9 @@ export interface AppClientDetail {
   supportedIdentityProviders: string[];
   allowedOAuthFlows: OAuthFlow[];
   allowedOAuthScopes: string[];
+  /** Null while no list is set: the client then has access to every attribute of the pool. */
+  readAttributes: string[] | null;
+  writeAttributes: string[] | null;
 }
 
 /** The settings of the create and edit forms. */
@@ -60,6 +63,8 @@ export interface AppClientSettings {
   supportedIdentityProviders?: string[];
   allowedOAuthFlows?: OAuthFlow[];
   allowedOAuthScopes?: string[];
+  readAttributes?: string[];
+  writeAttributes?: string[];
 }
 
 export type AppClientLists = Partial<
@@ -69,7 +74,9 @@ export type AppClientLists = Partial<
     | 'logoutUrls'
     | 'supportedIdentityProviders'
     | 'allowedOAuthFlows'
-    | 'allowedOAuthScopes',
+    | 'allowedOAuthScopes'
+    | 'readAttributes'
+    | 'writeAttributes',
     string[]
   >
 >;

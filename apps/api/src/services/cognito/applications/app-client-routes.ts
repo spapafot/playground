@@ -26,6 +26,7 @@ const MAX_SCOPES = 50;
 const MIN_AUTH_SESSION_MINUTES = 3;
 const MAX_AUTH_SESSION_MINUTES = 15;
 const MAX_SECRET_ID_LENGTH = 256;
+const MAX_ATTRIBUTE_NAME_LENGTH = 2048;
 
 const clientIdSchema = z
   .string()
@@ -49,6 +50,9 @@ const tokenValiditySchema = z.object({
 });
 
 const urlListSchema = z.array(z.string().min(1).max(MAX_URL_LENGTH)).max(MAX_URLS);
+
+// Cognito reads an empty list as "every attribute"
+const attributeListSchema = z.array(z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH)).min(1);
 
 const clientSettingsSchema = z.object({
   clientName: clientNameSchema.optional(),
@@ -75,6 +79,8 @@ const clientSettingsSchema = z.object({
   supportedIdentityProviders: z.array(z.string().min(1).max(MAX_PROVIDER_NAME_LENGTH)).optional(),
   allowedOAuthFlows: z.array(z.enum(['code', 'implicit', 'client_credentials'])).optional(),
   allowedOAuthScopes: z.array(z.string().min(1).max(MAX_SCOPE_LENGTH)).max(MAX_SCOPES).optional(),
+  readAttributes: attributeListSchema.optional(),
+  writeAttributes: attributeListSchema.optional(),
 });
 
 const loadedListSchema = z.array(z.string()).optional();
@@ -88,6 +94,8 @@ const updateClientSchema = clientSettingsSchema.extend({
       supportedIdentityProviders: loadedListSchema,
       allowedOAuthFlows: loadedListSchema,
       allowedOAuthScopes: loadedListSchema,
+      readAttributes: loadedListSchema,
+      writeAttributes: loadedListSchema,
     })
     .optional(),
 });

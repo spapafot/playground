@@ -2,6 +2,7 @@ import {
   CognitoIdentityProviderClient,
   CreateUserPoolClientCommand,
   DescribeUserPoolClientCommand,
+  DescribeUserPoolCommand,
   ListUserPoolClientsCommand,
   UpdateUserPoolClientCommand,
   type UserPoolClientType,
@@ -267,6 +268,54 @@ describe('updateAppClient', () => {
         AllowedOAuthFlows: ['code'],
         AllowedOAuthScopes: ['email', 'openid'],
       });
+    });
+
+    it('should start from every attribute when the client has no list yet', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({ WriteAttributes: ['email', 'name'] }),
+      });
+      cognitoMock.on(DescribeUserPoolCommand).resolves({
+        UserPool: {
+          SchemaAttributes: [
+            { Name: 'sub' },
+            { Name: 'email' },
+            { Name: 'name' },
+            { Name: 'custom:added-elsewhere' },
+            { Name: 'dev:internal', DeveloperOnlyAttribute: true },
+          ],
+        },
+      });
+
+      await updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { readAttributes: ['name'], writeAttributes: ['name'] },
+        { readAttributes: ['email', 'name'], writeAttributes: ['email', 'name'] },
+      );
+
+      expect(sentInput()).toMatchObject({
+        ReadAttributes: ['name', 'custom:added-elsewhere'],
+        WriteAttributes: ['name'],
+      });
+    });
+
+    it('should refuse a save that leaves no attribute, which Cognito reads as all', async () => {
+      cognitoMock.on(DescribeUserPoolClientCommand).resolves({
+        UserPoolClient: createSdkClient({ WriteAttributes: ['email'] }),
+      });
+      cognitoMock.on(DescribeUserPoolCommand).resolves({ UserPool: {} });
+
+      const save = updateAppClient(
+        client,
+        POOL_ID,
+        CLIENT_ID,
+        { writeAttributes: ['name'] },
+        { writeAttributes: ['email', 'name'] },
+      );
+
+      await expect(save).rejects.toThrow(/changed since you opened this page/);
+      expect(sentInput()).toBeUndefined();
     });
 
     it('should keep the scopes when only the flows change', async () => {

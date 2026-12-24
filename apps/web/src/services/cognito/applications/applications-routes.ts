@@ -18,6 +18,10 @@ const EditAppClientInformationPage = lazy(async () => ({
   default: (await import('./app-clients/EditAppClientInformationPage'))
     .EditAppClientInformationPage,
 }));
+const EditAttributePermissionsPage = lazy(async () => ({
+  default: (await import('./app-clients/EditAttributePermissionsPage'))
+    .EditAttributePermissionsPage,
+}));
 const EditLoginPagesPage = lazy(async () => ({
   default: (await import('./app-clients/EditLoginPagesPage')).EditLoginPagesPage,
 }));
@@ -136,6 +140,22 @@ export const applicationsRoutes: ServiceRoute[] = [
       {
         text: 'Edit login pages',
         href: applicationsPaths.editLoginPages(routePoolId(params), clientIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.editAttributePermissionsPattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: EditAttributePermissionsPage,
+    pageTitle: () => 'Edit attribute permissions',
+    crumbs: (params) => [
+      clientCrumb(params),
+      {
+        text: 'Edit attribute permissions',
+        href: applicationsPaths.editAttributePermissions(routePoolId(params), clientIdOf(params)),
       },
     ],
     closesNavigation: true,

@@ -8,6 +8,8 @@ const LIST_SETTINGS = [
   'supportedIdentityProviders',
   'allowedOAuthFlows',
   'allowedOAuthScopes',
+  'readAttributes',
+  'writeAttributes',
 ] as const satisfies readonly (keyof AppClientLists)[];
 
 /** Cognito keeps these lists in an order of its own. */

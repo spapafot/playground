@@ -15,6 +15,7 @@ const MANAGED_LOGIN_PATTERN = cognitoPaths.sectionPattern('managedLogin');
 const CREATE_SEGMENT = 'create';
 const EDIT_INFORMATION_SEGMENT = 'edit/app-client-information';
 const EDIT_LOGIN_PAGES_SEGMENT = 'edit/login-pages';
+const EDIT_ATTRIBUTES_SEGMENT = 'edit/attribute-permissions';
 const CREATE_DOMAIN_SEGMENT = 'cognito/create';
 const EDIT_DOMAIN_SEGMENT = 'cognito/edit/branding';
 const EDIT_ISSUER_SEGMENT = 'issuer/edit';
@@ -40,6 +41,9 @@ export const applicationsPaths = {
   editLoginPagesPattern: `${APP_CLIENT_PATTERN}/${EDIT_LOGIN_PAGES_SEGMENT}`,
   editLoginPages: (poolId: string, clientId: string) =>
     `${appClientPath(poolId, clientId)}/${EDIT_LOGIN_PAGES_SEGMENT}`,
+  editAttributePermissionsPattern: `${APP_CLIENT_PATTERN}/${EDIT_ATTRIBUTES_SEGMENT}`,
+  editAttributePermissions: (poolId: string, clientId: string) =>
+    `${appClientPath(poolId, clientId)}/${EDIT_ATTRIBUTES_SEGMENT}`,
 
   resourceServers: (poolId: string) => cognitoPaths.section(poolId, 'resourceServers'),
   createResourceServerPattern: `${RESOURCE_SERVERS_PATTERN}/${CREATE_SEGMENT}`,
