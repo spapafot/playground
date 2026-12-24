@@ -41,6 +41,7 @@ import {
 } from './launch-fields';
 import { newInterface, type NetworkInterfaceDraft } from './launch-interfaces';
 import { AdvancedNetworkFields } from './NetworkInterfaceFields';
+import { leftOutAddresses } from './source-settings';
 
 const FIREWALL_COLUMNS = 2;
 const NO_PREFERENCE_TEXT = 'No preference (Default subnet in any availability zone)';
@@ -57,6 +58,8 @@ interface NetworkSectionProps extends LaunchSectionProps {
   wizardGroupName: string;
   /** The VPC the groups belong to: the chosen one, the subnet's or the default VPC. */
   vpcId: string | undefined;
+  /** The subnet of the first network interface; null while it is open. */
+  primarySubnetId: string | null;
   /** The zone of the chosen subnet, which every other interface must be in. */
   subnetZone: string | null;
   instanceType: InstanceTypeSummary | undefined;
@@ -474,6 +477,8 @@ export function NetworkSection(props: NetworkSectionProps) {
       onChange({ vpcId: defaultVpcId });
   }, [mode, draft.vpcId, defaultVpcId, onChange]);
 
+  const leftOut = leftOutAddresses(draft, props.primarySubnetId);
+
   // An error of a hidden field must be visible, so it opens the edit view
   const showEditor =
     isEditing || Boolean(errors.subnetId ?? errors.interfaces ?? errors.interfaceLimit);
@@ -496,11 +501,19 @@ export function NetworkSection(props: NetworkSectionProps) {
         </Header>
       }
     >
-      {mode === 'launch' ? (
-        <LaunchNetworkFields {...props} isEditing={showEditor} />
-      ) : (
-        <TemplateNetworkFields {...props} />
-      )}
+      <SpaceBetween size="l">
+        {leftOut.length > 0 && (
+          <Alert type="info">
+            Your changes leave out addresses that the source lists: {leftOut.join('; ')}. They
+            belong to the subnet or the network interface that you replaced.
+          </Alert>
+        )}
+        {mode === 'launch' ? (
+          <LaunchNetworkFields {...props} isEditing={showEditor} />
+        ) : (
+          <TemplateNetworkFields {...props} />
+        )}
+      </SpaceBetween>
     </Container>
   );
 }

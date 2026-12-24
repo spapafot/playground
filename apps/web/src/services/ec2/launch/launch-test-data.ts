@@ -3,6 +3,7 @@ import { createInstanceType, instanceTypesBody } from '../instances/instances-te
 import type {
   LaunchTemplateData,
   LaunchTemplateDetail,
+  LaunchTemplateNetworkInterface,
 } from '../launch-templates/launch-templates-types';
 import type { NetworkInterfaceSummary } from '../network-interfaces/network-interface-types';
 import { createNetworkInterface } from '../network-interfaces/network-interfaces-test-data';
@@ -42,6 +43,30 @@ function subnet(subnetId: string, availabilityZone: string): SubnetSummary {
 
 export const SUBNETS = [subnet(SUBNET_A, 'us-east-1a'), subnet(SUBNET_C, 'us-east-1c')];
 
+/** A network interface of a template that sets nothing. */
+export function emptyTemplateInterface(
+  overrides: Partial<LaunchTemplateNetworkInterface> = {},
+): LaunchTemplateNetworkInterface {
+  return {
+    deviceIndex: 0,
+    networkInterfaceId: null,
+    subnetId: null,
+    groupIds: [],
+    associatePublicIpAddress: null,
+    deleteOnTermination: null,
+    description: null,
+    interfaceType: null,
+    privateIpAddress: null,
+    secondaryPrivateIpAddressCount: null,
+    enaExpress: null,
+    enaExpressUdp: null,
+    enaQueueCount: null,
+    listedAddresses: [],
+    otherSettings: [],
+    ...overrides,
+  };
+}
+
 export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): LaunchTemplateData {
   return {
     imageId: null,
@@ -78,6 +103,7 @@ export function emptyTemplateData(overrides: Partial<LaunchTemplateData> = {}): 
     capacityReservationId: null,
     metadataOptions: null,
     userData: null,
+    otherSettings: [],
     ...overrides,
   };
 }

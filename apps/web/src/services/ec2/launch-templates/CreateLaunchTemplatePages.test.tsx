@@ -8,8 +8,10 @@ import {
   AL2023_TITLE,
   DEFAULT_GROUP_ID,
   SUBNET_A,
+  SUBNET_C,
   TEMPLATE_ID,
   emptyTemplateData,
+  emptyTemplateInterface,
   launchApiUrls,
   launchFormRoutes,
   launchTemplate,
@@ -158,6 +160,7 @@ describe('CreateLaunchTemplatePage', () => {
     );
     renderApp(ec2Paths.createLaunchTemplate({ fromInstanceId: instanceId }));
     await user.type(await screen.findByPlaceholderText('MyTemplate'), 'web-servers');
+    expect(screen.getByText(/Its private IP addresses, its IPv6 addresses/)).toBeInTheDocument();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create launch template' }));
@@ -426,6 +429,36 @@ describe('CreateLaunchTemplateVersionPage', () => {
     ) as Array<{ source: { settings: unknown }; data: unknown }>;
     expect(body?.source.settings).toMatchObject({ rootVolume: { encrypted: false } });
     expect(body?.data).toMatchObject({ rootVolume: { encrypted: true } });
+  });
+
+  it('should name the settings without a field, and the addresses that another subnet drops', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockVersionApi({
+      ...sourceData,
+      subnetId: SUBNET_A,
+      networkInterfaces: [
+        emptyTemplateInterface({ subnetId: SUBNET_A, listedAddresses: ['172.31.0.9'] }),
+      ],
+      otherSettings: [{ name: 'KernelId', of: null, value: 'aki-0a' }],
+    });
+    renderApp(launchTemplatePaths.createVersion(TEMPLATE_ID));
+    await screen.findByText(AL2023_TITLE);
+    expect(
+      screen.getByText(/stay as they are: KernelId; 172\.31\.0\.9 of network interface 1\.$/),
+    ).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Subnet/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(`^${SUBNET_C}`) }));
+
+    // Assert
+    expect(screen.getByText(/stay as they are: KernelId\.$/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /leave out addresses that the source lists: 172\.31\.0\.9 of network interface 1\./,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should name the source also when a field of it is no longer included', async () => {

@@ -227,6 +227,57 @@ describeLive('EC2 launches and templates that start from a source', () => {
     });
   });
 
+  it('should leave the listed addresses out of a version with another subnet', async () => {
+    // Arrange
+    const { Subnets: subnets } = await getClient().send(
+      new DescribeSubnetsCommand({
+        Filters: [
+          { Name: 'default-for-az', Values: ['true'] },
+          { Name: 'availability-zone', Values: ['us-east-1b'] },
+        ],
+      }),
+    );
+    const otherSubnetId = subnets?.[0]?.SubnetId ?? '';
+    const launchTemplateId = await createTemplate({
+      ImageId: imageId,
+      InstanceType: 't3.micro',
+      NetworkInterfaces: [
+        {
+          DeviceIndex: 0,
+          SubnetId: subnetId,
+          PrivateIpAddresses: [{ Primary: true, PrivateIpAddress: '172.31.0.77' }],
+          Ipv6Addresses: [{ Ipv6Address: '2001:db8::4' }],
+          PrimaryIpv6: true,
+        },
+      ],
+    });
+    const settings = {
+      imageId,
+      instanceType: 't3.micro',
+      subnetId,
+      primaryInterface: { sourceIndex: 0 },
+    };
+
+    // Act
+    const response = await send(`/launch-templates/${launchTemplateId}/versions`, {
+      source: { launchTemplateId, version: '1', settings },
+      data: { ...settings, subnetId: otherSubnetId },
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_CREATED);
+    const { launchTemplateVersion } = (await response.json()) as {
+      launchTemplateVersion: LaunchTemplateVersionSummary;
+    };
+    const stored = await readVersion(launchTemplateId, launchTemplateVersion.versionNumber);
+    expect(stored?.NetworkInterfaces).toEqual([
+      { DeviceIndex: 0, SubnetId: otherSubnetId, PrimaryIpv6: true },
+    ]);
+    expect(launchTemplateVersion.data.networkInterfaces).toMatchObject([
+      { listedAddresses: [], otherSettings: [{ name: 'PrimaryIpv6', value: 'true' }] },
+    ]);
+  });
+
   it('should launch from a template without losing the addresses and volumes it sets', async () => {
     // Arrange
     const launchTemplateId = await createTemplate({

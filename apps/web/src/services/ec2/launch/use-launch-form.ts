@@ -199,6 +199,8 @@ export function useLaunchForm(
     summary,
     wizardGroupName,
     groupVpcId,
+    /** The subnet of the first interface; null while it is open. */
+    primarySubnetId,
     /** The zone every interface must be in, or null while it is open. */
     subnetZone,
     /** The subnet of an existing first interface, which other new interfaces share. */

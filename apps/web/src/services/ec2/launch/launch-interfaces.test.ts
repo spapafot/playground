@@ -12,6 +12,7 @@ import {
   validateInterfaces,
   type NetworkInterfaceDraft,
 } from './launch-interfaces';
+import { emptyTemplateInterface } from './launch-test-data';
 
 const SUBNET_ID = 'subnet-00000000000000007';
 const GROUP_ID = 'sg-0000000000000000d';
@@ -85,25 +86,20 @@ describe('launch-interfaces', () => {
   describe('interfacesFromTemplate', () => {
     it('should leave the subnet and groups of the primary interface to the form', () => {
       // Arrange
-      const shared = {
-        networkInterfaceId: null,
-        associatePublicIpAddress: null,
+      const shared = emptyTemplateInterface({
         deleteOnTermination: true,
-        interfaceType: null,
-        privateIpAddress: null,
-        secondaryPrivateIpAddressCount: null,
-        enaExpress: null,
-        enaExpressUdp: null,
-        enaQueueCount: null,
         subnetId: SUBNET_ID,
         groupIds: [GROUP_ID],
-      };
+      });
 
       // Act
-      const interfaces = interfacesFromTemplate([
-        { ...shared, deviceIndex: 1, description: 'second' },
-        { ...shared, deviceIndex: 0, description: 'first' },
-      ]);
+      const interfaces = interfacesFromTemplate(
+        [
+          { ...shared, deviceIndex: 1, description: 'second' },
+          { ...shared, deviceIndex: 0, description: 'first' },
+        ],
+        SUBNET_ID,
+      );
 
       // Assert
       expect(interfaces).toMatchObject([

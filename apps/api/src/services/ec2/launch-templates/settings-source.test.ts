@@ -36,6 +36,57 @@ async function launchOverrides(
 }
 
 describe('mergeSettings', () => {
+  it('should drop the listed addresses when the interface gets another subnet', () => {
+    // Arrange
+    const stored: RequestLaunchTemplateData = {
+      NetworkInterfaces: [
+        {
+          DeviceIndex: 0,
+          SubnetId: SUBNET_ID,
+          PrivateIpAddresses: [{ Primary: true, PrivateIpAddress: '172.31.0.9' }],
+          Ipv4Prefixes: [{ Ipv4Prefix: '172.31.0.16/28' }],
+          Ipv6Addresses: [{ Ipv6Address: '2001:db8::4' }],
+          Ipv6Prefixes: [{ Ipv6Prefix: '2001:db8:0:0:1::/80' }],
+          PrimaryIpv6: true,
+        },
+      ],
+    };
+    const loaded: LaunchSettingsInput = {
+      subnetId: SUBNET_ID,
+      primaryInterface: { sourceIndex: 0 },
+    };
+
+    // Act
+    const moved = mergeSettings(stored, loaded, { ...loaded, subnetId: 'subnet-0f' });
+    const same = mergeSettings(stored, loaded, { ...loaded, instanceType: 't3.small' });
+
+    // Assert
+    expect(JSON.parse(JSON.stringify(moved.NetworkInterfaces))).toEqual([
+      { DeviceIndex: 0, SubnetId: 'subnet-0f', PrimaryIpv6: true },
+    ]);
+    expect(same.NetworkInterfaces).toEqual(stored.NetworkInterfaces);
+  });
+
+  it('should put a new volume in the place of an emptied device', () => {
+    // Arrange
+    const stored: RequestLaunchTemplateData = {
+      BlockDeviceMappings: [
+        { DeviceName: '/dev/sdf', NoDevice: '' },
+        { DeviceName: '/dev/sdg', NoDevice: '' },
+      ],
+    };
+    const volume = { deviceName: '/dev/sdf', sizeGiB: 5, volumeType: 'gp3' as const };
+
+    // Act
+    const merged = mergeSettings(stored, {}, { additionalVolumes: [volume] });
+
+    // Assert
+    expect(merged.BlockDeviceMappings).toMatchObject([
+      { DeviceName: '/dev/sdg', NoDevice: '' },
+      { DeviceName: '/dev/sdf', Ebs: { VolumeSize: 5 } },
+    ]);
+  });
+
   it('should keep every setting that the form cannot show', () => {
     // Arrange
     const stored: RequestLaunchTemplateData = {

@@ -127,6 +127,8 @@ export interface LaunchDraft extends AdvancedDraft {
   metadataTags: Switch | null;
   userData: string;
   userDataEncoded: boolean;
+  /** The data the form was filled from, which can have settings without a field; null without one. */
+  stored: LaunchTemplateData | null;
 }
 
 export interface LaunchDraftErrors {
@@ -219,6 +221,7 @@ const EMPTY_DRAFT: LaunchDraft = {
   metadataTags: null,
   userData: '',
   userDataEncoded: false,
+  stored: null,
 };
 
 export function createLaunchDraft(mode: LaunchFormMode, image?: ImageSummary): LaunchDraft {
@@ -460,7 +463,7 @@ export function draftFromTemplateData(
     subnetId: data.subnetId,
     availabilityZone: data.availabilityZone,
     autoAssignPublicIp: data.associatePublicIpAddress,
-    interfaces: interfacesFromTemplate(data.networkInterfaces),
+    interfaces: interfacesFromTemplate(data.networkInterfaces, data.subnetId),
     firewall: 'existing',
     securityGroupIds: data.securityGroupIds,
     // A launch needs a root volume to show; the template's or the AMI's own
@@ -491,6 +494,7 @@ export function draftFromTemplateData(
     metadataTags: switchOf(data.metadataOptions?.instanceMetadataTags),
     userData: userData ?? data.userData ?? '',
     userDataEncoded: data.userData !== null && userData === null,
+    stored: data,
   };
 }
 

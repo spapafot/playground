@@ -10,6 +10,7 @@ import { preferenceLabel } from '../capacity-reservations/capacity-reservation-r
 import { DedicatedHostLink } from '../dedicated-hosts/DedicatedHostLink';
 import { formatValue, MISSING_VALUE } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { settingName } from '../launch/source-settings';
 import { decodeBase64 } from '../launch/user-data';
 import {
   enabledLabel,
@@ -29,6 +30,12 @@ import {
 import type { LaunchTemplateData } from './launch-templates-types';
 
 const DETAIL_COLUMNS = 3;
+/** Settings without a field in the launch forms that this page shows under their own labels. */
+const SHOWN_SETTINGS: readonly string[] = [
+  'SecurityGroups',
+  'IamInstanceProfile.Name',
+  'CapacityReservationSpecification.CapacityReservationPreference',
+];
 
 interface ResourceTagRow {
   key: string;
@@ -222,6 +229,34 @@ function UserData({ userData }: { userData: string | null }) {
   return <Box variant="pre">{decodeBase64(userData) ?? userData}</Box>;
 }
 
+/** The stored settings that have no place of their own on this page. */
+function OtherSettings({ data }: { data: LaunchTemplateData }) {
+  const texts = [
+    ...data.otherSettings
+      .filter(({ name }) => !SHOWN_SETTINGS.includes(name))
+      .map((setting) => `${settingName(setting)}: ${setting.value}`),
+    ...data.networkInterfaces.flatMap((item) => {
+      const of = `device index ${item.deviceIndex ?? 0}`;
+      return [
+        ...item.otherSettings.map(
+          (setting) => `${settingName({ ...setting, of })}: ${setting.value}`,
+        ),
+        ...(item.listedAddresses.length > 0
+          ? [`Addresses of ${of}: ${item.listedAddresses.join(', ')}`]
+          : []),
+      ];
+    }),
+  ];
+  if (texts.length === 0) return <>{MISSING_VALUE}</>;
+  return (
+    <>
+      {texts.map((text) => (
+        <div key={text}>{text}</div>
+      ))}
+    </>
+  );
+}
+
 function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
   const metadata = data.metadataOptions;
   return (
@@ -297,6 +332,7 @@ function AdvancedDetails({ data }: { data: LaunchTemplateData }) {
           value: formatEnabledState(metadata?.httpProtocolIpv6 ?? null),
         },
         { label: 'User data', value: <UserData userData={data.userData} /> },
+        { label: 'Other settings', value: <OtherSettings data={data} /> },
       ]}
     />
   );

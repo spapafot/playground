@@ -46,6 +46,7 @@ import { NetworkSection } from './NetworkSection';
 import { PreviewCodeModal } from './PreviewCodeModal';
 import { recordRecentImage } from './recent-images';
 import { SourceTemplateFields } from './SourceTemplateFields';
+import { SourceSettingsNote } from './SourceSettingsNote';
 import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useLaunchForm } from './use-launch-form';
@@ -376,6 +377,11 @@ export function LaunchInstancePage() {
                 />
               </Container>
             )}
+            <SourceSettingsNote
+              draft={draft}
+              primarySubnetId={form.primarySubnetId}
+              isTemplateLaunch={isFromTemplate}
+            />
             {keptSettings.length > 0 && (
               <Alert type="info">
                 A launch can change the settings of its template but not remove them. The template
@@ -411,6 +417,7 @@ export function LaunchInstancePage() {
               {...sectionProps}
               wizardGroupName={form.wizardGroupName}
               vpcId={form.groupVpcId}
+              primarySubnetId={form.primarySubnetId}
               subnetZone={form.subnetZone}
               instanceType={form.selectedType}
               interfacesLocked={templateHasGroupsOnly}

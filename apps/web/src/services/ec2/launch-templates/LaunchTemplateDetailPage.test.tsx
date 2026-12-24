@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { emptyTemplateInterface } from '../launch/launch-test-data';
 import { changeSeenByListFirst, refetchShownQueries } from '../row-loss-test-utils';
 import {
   launchTemplatesApiUrls,
@@ -159,6 +160,51 @@ describe('LaunchTemplateDetailPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('2 cores, 1 thread per core')).toBeInTheDocument();
     expect(screen.getByText('Resource name')).toBeInTheDocument();
+  });
+
+  it('should show the stored settings that the forms have no field for', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const template = twoVersionTemplate();
+    const data = {
+      ...template.versions[1]!.data,
+      networkInterfaces: [
+        emptyTemplateInterface({
+          listedAddresses: ['172.31.0.9'],
+          otherSettings: [{ name: 'PrimaryIpv6', of: null, value: 'true' }],
+        }),
+      ],
+      otherSettings: [
+        { name: 'KernelId', of: null, value: 'aki-0a' },
+        { name: 'NoDevice', of: '/dev/sdf', value: 'true' },
+        // Shown as the security groups of the version
+        { name: 'SecurityGroups', of: null, value: '["web"]' },
+      ],
+    };
+    mockTemplate({
+      [launchTemplatesApiUrls.detail(TEMPLATE_ID)]: {
+        body: {
+          launchTemplate: {
+            ...template,
+            versions: [template.versions[0], { ...template.versions[1], data }],
+          },
+        },
+      },
+    });
+    renderApp(ec2Paths.launchTemplate(TEMPLATE_ID));
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Advanced details' }));
+
+    // Assert
+    expect(valueOf('Other settings')).toBe(
+      [
+        'KernelId: aki-0a',
+        'NoDevice of /dev/sdf: true',
+        'PrimaryIpv6 of device index 0: true',
+        'Addresses of device index 0: 172.31.0.9',
+      ].join(''),
+    );
   });
 
   it('should link the Capacity Reservation of a version', async () => {

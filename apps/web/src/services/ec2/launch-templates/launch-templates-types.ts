@@ -135,6 +135,18 @@ export interface LaunchTemplateNetworkInterface {
   enaExpress: boolean | null;
   enaExpressUdp: boolean | null;
   enaQueueCount: number | null;
+  /** The addresses and prefixes that the template lists one by one; they belong to the subnet. */
+  listedAddresses: string[];
+  otherSettings: LaunchTemplateOtherSetting[];
+}
+
+/** A stored setting that the forms have no field for. The API keeps it as it is. */
+export interface LaunchTemplateOtherSetting {
+  /** The EC2 name, such as KernelId or Placement.PartitionNumber. */
+  name: string;
+  /** The device or the resource type it is set for. */
+  of: string | null;
+  value: string;
 }
 
 export interface LaunchTemplateBlockDevice {
@@ -211,6 +223,7 @@ export interface LaunchTemplateData {
   capacityReservationId: string | null;
   metadataOptions: LaunchTemplateMetadataOptions | null;
   userData: string | null;
+  otherSettings: LaunchTemplateOtherSetting[];
 }
 
 export interface LaunchTemplateSummary {

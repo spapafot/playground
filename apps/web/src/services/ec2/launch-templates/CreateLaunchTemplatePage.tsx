@@ -183,6 +183,12 @@ export function CreateLaunchTemplatePage() {
               The settings of {fromInstanceId} could not be copied: {instanceData.error.message}
             </Alert>
           )}
+          {isInstanceApplied && (
+            <Alert type="info">
+              The settings are those of {fromInstanceId}. Its private IP addresses, its IPv6
+              addresses and its prefixes are not copied, because they belong to the one instance.
+            </Alert>
+          )}
           <Container
             header={<Header variant="h2">Launch template name and description</Header>}
             footer={

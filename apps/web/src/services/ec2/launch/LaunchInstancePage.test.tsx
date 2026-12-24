@@ -25,6 +25,7 @@ import {
   TEMPLATE_ID,
   VPC_ID,
   emptyTemplateData,
+  emptyTemplateInterface,
   launchApiUrls,
   launchFormRoutes,
   launchTemplate,
@@ -999,21 +1000,7 @@ describe('LaunchInstancePage', () => {
       keyName: 'deploy',
       associatePublicIpAddress: false,
       networkInterfaces: [
-        {
-          deviceIndex: 0,
-          networkInterfaceId: null,
-          subnetId: null,
-          groupIds: [],
-          associatePublicIpAddress: false,
-          deleteOnTermination: true,
-          description: null,
-          interfaceType: null,
-          privateIpAddress: null,
-          secondaryPrivateIpAddressCount: null,
-          enaExpress: null,
-          enaExpressUdp: null,
-          enaQueueCount: null,
-        },
+        emptyTemplateInterface({ associatePublicIpAddress: false, deleteOnTermination: true }),
       ],
     });
     const fetchMock = mockApi(templateLaunchRoutes(data));

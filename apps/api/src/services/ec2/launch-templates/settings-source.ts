@@ -15,6 +15,7 @@ import {
   toRequestLaunchTemplateData,
   toRunInstancesFields,
 } from './launch-settings.js';
+import { SUBNET_ADDRESS_FIELDS } from './other-settings.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HOST_TENANCY = 'host';
@@ -176,13 +177,21 @@ function mergeInterface(
   if (wanted.NetworkInterfaceId && wanted.NetworkInterfaceId !== shown.NetworkInterfaceId) {
     return wanted;
   }
+  // The listed addresses belong to the subnet they were stored with
+  const kept: InterfaceData =
+    wanted.SubnetId === shown.SubnetId
+      ? stored
+      : {
+          ...stored,
+          ...Object.fromEntries(SUBNET_ADDRESS_FIELDS.map((name) => [name, undefined])),
+        };
   const changesAddresses =
     wanted.PrivateIpAddress !== shown.PrivateIpAddress ||
     wanted.SecondaryPrivateIpAddressCount !== shown.SecondaryPrivateIpAddressCount;
-  if (stored.PrivateIpAddresses?.length && changesAddresses) {
+  if (kept.PrivateIpAddresses?.length && changesAddresses) {
     throw ec2Error('InvalidParameterCombination', LISTED_ADDRESSES_MESSAGE, HTTP_BAD_REQUEST);
   }
-  return mergeFields(stored as Fields, shown as Fields, wanted as Fields) as InterfaceData;
+  return mergeFields(kept as Fields, shown as Fields, wanted as Fields) as InterfaceData;
 }
 
 /** An added interface takes a free number: the stored ones may not count up without a gap. */
@@ -310,6 +319,12 @@ export function mergeSettings(
         : volume;
     },
   );
+  // A volume of the form takes the place of a mapping that keeps its device empty
+  const mappings = volumes.filter(
+    (item) =>
+      item.Ebs !== undefined ||
+      !volumes.some((other) => other !== item && other.DeviceName === item.DeviceName),
+  );
   const interfaces = withFreeDeviceIndexes(
     mergeList(
       stored.NetworkInterfaces ?? [],
@@ -334,7 +349,7 @@ export function mergeSettings(
   );
 
   const lists = {
-    BlockDeviceMappings: volumes,
+    BlockDeviceMappings: mappings,
     NetworkInterfaces: interfaces,
     TagSpecifications: tagSpecifications,
   };

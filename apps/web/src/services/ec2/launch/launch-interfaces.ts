@@ -1,5 +1,6 @@
 import type {
   LaunchTemplateNetworkInterface,
+  LaunchTemplateOtherSetting,
   NetworkInterfaceInput,
 } from '../launch-templates/launch-templates-types';
 import { DUPLICATE_ADDRESS_ERROR, validateNewIpv4 } from '../network-interfaces/ip-address-drafts';
@@ -33,6 +34,17 @@ export interface NetworkInterfaceDraft {
   /** A power of 2; null keeps the default of the instance type. */
   enaQueueCount: string | null;
   deleteOnTermination: boolean | null;
+  /** null for an interface added here. */
+  stored: StoredInterface | null;
+}
+
+/** What the source of the form stores for an interface without a field to show it. */
+interface StoredInterface {
+  networkInterfaceId: string | null;
+  /** The subnet of the listed addresses. */
+  subnetId: string | null;
+  listedAddresses: string[];
+  otherSettings: LaunchTemplateOtherSetting[];
 }
 
 export interface NetworkInterfaceErrors {
@@ -59,7 +71,19 @@ export function newInterface(deleteOnTermination: boolean | null): NetworkInterf
     enaExpressUdp: null,
     enaQueueCount: null,
     deleteOnTermination,
+    stored: null,
   };
+}
+
+/** The new subnet has no use for the listed addresses, and an existing interface has its own. */
+export function losesListedAddresses(
+  item: NetworkInterfaceDraft,
+  primarySubnetId: string | null,
+): boolean {
+  if (!item.stored?.listedAddresses.length) return false;
+  const isReplaced =
+    item.networkInterfaceId !== null && item.networkInterfaceId !== item.stored.networkInterfaceId;
+  return isReplaced || (item.subnetId ?? primarySubnetId) !== item.stored.subnetId;
 }
 
 /** With one row changed. Another first interface can be in another zone, so subnets start over. */
@@ -150,6 +174,7 @@ export function toInterfaceInputs(
 
 export function interfacesFromTemplate(
   interfaces: readonly LaunchTemplateNetworkInterface[],
+  primarySubnetId: string | null,
 ): NetworkInterfaceDraft[] {
   return interfaces
     .map((item, sourceIndex) => ({ ...item, sourceIndex }))
@@ -172,6 +197,12 @@ export function interfacesFromTemplate(
       enaExpress: item.enaExpress,
       enaExpressUdp: item.enaExpressUdp,
       enaQueueCount: item.enaQueueCount ? String(item.enaQueueCount) : null,
+      stored: {
+        networkInterfaceId: item.networkInterfaceId,
+        subnetId: item.subnetId ?? primarySubnetId,
+        listedAddresses: item.listedAddresses,
+        otherSettings: item.otherSettings,
+      },
     }));
 }
 

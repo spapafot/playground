@@ -8,6 +8,7 @@ import { KeyPairSection } from './KeyPairSection';
 import type { LaunchDraftErrors } from './launch-draft';
 import { ResourceTagsSection } from './NameAndTagsSection';
 import { NetworkSection } from './NetworkSection';
+import { SourceSettingsNote } from './SourceSettingsNote';
 import { StorageSection } from './StorageSection';
 import type { LaunchForm } from './use-launch-form';
 
@@ -42,6 +43,11 @@ export function TemplateContents({
           the field not being included in the launch template.
         </Box>
       </div>
+      <SourceSettingsNote
+        draft={form.draft}
+        primarySubnetId={form.primarySubnetId}
+        isTemplateLaunch={false}
+      />
       <ImageSection
         {...sectionProps}
         products={form.products}
@@ -68,6 +74,7 @@ export function TemplateContents({
         {...sectionProps}
         wizardGroupName={form.wizardGroupName}
         vpcId={form.groupVpcId}
+        primarySubnetId={form.primarySubnetId}
         subnetZone={form.subnetZone}
         instanceType={form.selectedType}
         autoScalingGuidance={autoScalingGuidance}

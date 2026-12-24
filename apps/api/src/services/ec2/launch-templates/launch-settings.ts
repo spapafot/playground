@@ -16,6 +16,12 @@ import type {
 } from '@aws-sdk/client-ec2';
 import { z } from 'zod';
 import { type Ec2Tag, toTags } from '../ec2-mappers.js';
+import {
+  type LaunchTemplateOtherSetting,
+  toListedAddresses,
+  toOtherInterfaceSettings,
+  toOtherSettings,
+} from './other-settings.js';
 
 /** Family, a dot, then the size: t3.micro, m7i-flex.large, u-6tb1.112xlarge. */
 const INSTANCE_TYPE_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
@@ -280,6 +286,9 @@ export interface LaunchTemplateNetworkInterface {
   enaExpress: boolean | null;
   enaExpressUdp: boolean | null;
   enaQueueCount: number | null;
+  /** The addresses and prefixes that the template lists one by one; they belong to the subnet. */
+  listedAddresses: string[];
+  otherSettings: LaunchTemplateOtherSetting[];
 }
 
 export interface LaunchTemplateBlockDevice {
@@ -372,6 +381,7 @@ export interface LaunchTemplateData {
   metadataOptions: LaunchTemplateMetadataOptions | null;
   /** Base64, as stored. */
   userData: string | null;
+  otherSettings: LaunchTemplateOtherSetting[];
 }
 
 function primaryInterfaceOf<Interface extends { DeviceIndex?: number }>(
@@ -399,6 +409,8 @@ function toNetworkInterface(
     enaExpress: item.EnaSrdSpecification?.EnaSrdEnabled ?? null,
     enaExpressUdp: item.EnaSrdSpecification?.EnaSrdUdpSpecification?.EnaSrdUdpEnabled ?? null,
     enaQueueCount: item.EnaQueueCount ?? null,
+    listedAddresses: toListedAddresses(item),
+    otherSettings: toOtherInterfaceSettings(item),
   };
 }
 
@@ -507,6 +519,7 @@ export function toLaunchTemplateData(data: ResponseLaunchTemplateData = {}): Lau
         }
       : null,
     userData: data.UserData ?? null,
+    otherSettings: toOtherSettings(data),
   };
 }
 
