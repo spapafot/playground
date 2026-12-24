@@ -11,7 +11,7 @@ const LIST_API = `${LISTS_API}/${LIST_ID}`;
 const LIST_PATH = '/vpc/managed-prefix-lists';
 
 const ENTRIES = {
-  body: { entries: [{ cidr: '10.0.0.0/16', description: 'Athens' }] },
+  body: { version: 2, entries: [{ cidr: '10.0.0.0/16', description: 'Athens' }] },
 };
 
 const AWS_LIST = prefixList({
@@ -53,6 +53,7 @@ describe('Managed prefix lists list', () => {
       [LISTS_API]: { body: { prefixLists: [prefixList()] } },
       [`${LIST_API}/entries`]: {
         body: {
+          version: 2,
           entries: [
             { cidr: '10.0.0.0/16', description: null },
             { cidr: '10.1.0.0/16', description: null },
@@ -117,7 +118,7 @@ describe('Prefix list details', () => {
       [LIST_API]: { body: { prefixList: prefixList() } },
       [`${LIST_API}/entries`]: ENTRIES,
       [`${LIST_API}/entries?version=1`]: {
-        body: { entries: [{ cidr: '10.9.0.0/16', description: null }] },
+        body: { version: 1, entries: [{ cidr: '10.9.0.0/16', description: null }] },
       },
     });
     renderApp(`${LIST_PATH}/${LIST_ID}`);
@@ -221,6 +222,34 @@ describe('Modify prefix list', () => {
   });
 });
 
+describe('Modify prefix list after a change elsewhere', () => {
+  it('should send the version of the entries on the page, not the newer one of the details', async () => {
+    // Arrange: the Tags tab loads the details again, but not the entries
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [LIST_API]: { body: { prefixList: prefixList({ version: 3 }) } },
+      [`${LIST_API}/entries`]: ENTRIES,
+      [`PATCH ${LIST_API}`]: { status: 204 },
+    });
+    renderApp(`${LIST_PATH}/${LIST_ID}/modify`);
+
+    // Act
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Description of entry 1' }),
+      ' office',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Prefix list ${LIST_ID} was updated.`)).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', LIST_API)).toEqual([
+      {
+        contents: { version: 2, entries: [{ cidr: '10.0.0.0/16', description: 'Athens office' }] },
+      },
+    ]);
+  });
+});
+
 describe('Restore prefix list', () => {
   it('should show the entries of the chosen version before it restores them', async () => {
     // Arrange
@@ -229,7 +258,7 @@ describe('Restore prefix list', () => {
       [LIST_API]: { body: { prefixList: prefixList() } },
       [`${LIST_API}/entries`]: ENTRIES,
       [`${LIST_API}/entries?version=1`]: {
-        body: { entries: [{ cidr: '10.9.0.0/16', description: null }] },
+        body: { version: 1, entries: [{ cidr: '10.9.0.0/16', description: null }] },
       },
       [`POST ${LIST_API}/restore`]: { status: 204 },
     });

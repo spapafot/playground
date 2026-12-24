@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { createResourceQueries } from '../resource-queries';
@@ -6,6 +6,7 @@ import { useVpcMutation } from '../vpc-mutations';
 import { vpcQueryKeys } from '../vpc-query-keys';
 import {
   type PrefixListAssociation,
+  type PrefixListContents,
   type PrefixListEntry,
   prefixListsApi,
   type RestorePrefixListInput,
@@ -25,15 +26,24 @@ export const {
   isChanging: (list) => list.state?.endsWith('-in-progress') ?? false,
 });
 
+function contentsQuery(id: string, version?: number) {
+  return queryOptions<PrefixListContents, ApiError>({
+    queryKey: [...vpcQueryKeys.resource(AREA, id), 'entries', version ?? 'current'],
+    queryFn: () => prefixListsApi.getContents(id, version),
+  });
+}
+
+/** The current entries with their version, for a form that changes them. */
+export function usePrefixListContents(id: string): UseQueryResult<PrefixListContents, ApiError> {
+  return useQuery(contentsQuery(id));
+}
+
 /** The entries of a version, the current one by default. */
 export function usePrefixListEntries(
   id: string,
   version?: number,
 ): UseQueryResult<PrefixListEntry[], ApiError> {
-  return useQuery<PrefixListEntry[], ApiError>({
-    queryKey: [...vpcQueryKeys.resource(AREA, id), 'entries', version ?? 'current'],
-    queryFn: () => prefixListsApi.listEntries(id, version),
-  });
+  return useQuery({ ...contentsQuery(id, version), select: ({ entries }) => entries });
 }
 
 export function usePrefixListAssociations(

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { describeLive } from '../../test/live-emulator.js';
 import type { DhcpOptionSetSummary } from './dhcp-option-sets/dhcp-option-sets-service.js';
-import type { PrefixListEntry, PrefixListSummary } from './prefix-lists/prefix-lists-service.js';
+import type { PrefixListContents, PrefixListSummary } from './prefix-lists/prefix-lists-service.js';
 import { createLiveVpcContext } from './vpc-live-context.js';
 
 const OPTION_SETS = 'vpc/dhcp-option-sets';
@@ -63,8 +63,8 @@ describeLive('DHCP option sets and managed prefix lists', () => {
     const { prefixListId } = created.body.prefixList;
     const path = `${PREFIX_LISTS}/${prefixListId}`;
     live.onCleanup(() => live.send(path, 'DELETE'));
-    const readEntries = async (query = '') =>
-      (await live.send<{ entries: PrefixListEntry[] }>(`${path}/entries${query}`)).body.entries;
+    const readContents = async (query = '') =>
+      (await live.send<PrefixListContents>(`${path}/entries${query}`)).body;
 
     // Act
     const updated = await live.send(path, 'PATCH', {
@@ -79,14 +79,14 @@ describeLive('DHCP option sets and managed prefix lists', () => {
     });
     const stale = await live.send(path, 'PATCH', { contents: { version: 1, entries: [] } });
     const resized = await live.send(`${path}/max-entries`, 'PUT', { maxEntries: 5 });
-    const entries = await readEntries();
+    const contents = await readContents();
     const restored = await live.send(`${path}/restore`, 'POST', {
       version: 1,
       currentVersion: 2,
     });
     const read = await live.send<{ prefixList: PrefixListSummary }>(path);
-    const firstEntries = await readEntries('?version=1');
-    const restoredEntries = await readEntries();
+    const firstContents = await readContents('?version=1');
+    const restoredContents = await readContents();
     const deleted = await live.send(path, 'DELETE');
 
     // Assert
@@ -98,11 +98,15 @@ describeLive('DHCP option sets and managed prefix lists', () => {
       204, 204, 204, 204,
     ]);
     expect(stale).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
-    expect(entries).toEqual([
-      { cidr: '10.0.0.0/16', description: 'renamed' },
-      { cidr: '10.2.0.0/16', description: null },
-    ]);
+    expect(contents).toEqual({
+      version: 2,
+      entries: [
+        { cidr: '10.0.0.0/16', description: 'renamed' },
+        { cidr: '10.2.0.0/16', description: null },
+      ],
+    });
     expect(read.body.prefixList).toMatchObject({ name: `${name}-2`, maxEntries: 5, version: 3 });
-    expect(restoredEntries).toEqual(firstEntries);
+    expect(firstContents.version).toBe(1);
+    expect(restoredContents).toEqual({ version: 3, entries: firstContents.entries });
   });
 });

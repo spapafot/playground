@@ -9,8 +9,8 @@ import {
   createPrefixList,
   deletePrefixList,
   getPrefixList,
+  getPrefixListContents,
   listPrefixListAssociations,
-  listPrefixListEntries,
   listPrefixLists,
   resizePrefixList,
   restorePrefixListVersion,
@@ -95,13 +95,13 @@ export function createPrefixListsRoutes(context: VpcContext) {
       validate('param', listParam),
       validate('query', z.object({ version: versionSchema.optional() })),
       async (request) =>
-        request.json({
-          entries: await listPrefixListEntries(
+        request.json(
+          await getPrefixListContents(
             context.ec2(),
             request.req.valid('param').prefixListId,
             request.req.valid('query').version,
           ),
-        }),
+        ),
     )
     .get('/:prefixListId/associations', validate('param', listParam), async (request) =>
       request.json({

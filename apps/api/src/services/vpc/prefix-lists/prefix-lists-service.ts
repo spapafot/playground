@@ -48,6 +48,12 @@ export interface PrefixListEntry {
   description: string | null;
 }
 
+/** The entries and the version they belong to, null for a list of AWS. */
+export interface PrefixListContents {
+  version: number | null;
+  entries: PrefixListEntry[];
+}
+
 export interface PrefixListAssociation {
   resourceId: string;
   ownerId: string | null;
@@ -118,11 +124,11 @@ export async function getPrefixList(
   return toPrefixListSummary(list);
 }
 
-/** The entries of a version, the current one by default. */
-export async function listPrefixListEntries(
+/** The entries of a version. Only the lists of AWS have none. */
+async function listPrefixListEntries(
   client: EC2Client,
   prefixListId: string,
-  version?: number,
+  version: number | undefined,
 ): Promise<PrefixListEntry[]> {
   const entries = await collect(
     paginateGetManagedPrefixListEntries(
@@ -135,6 +141,20 @@ export async function listPrefixListEntries(
     cidr: entry.Cidr ?? '',
     description: entry.Description || null,
   }));
+}
+
+/**
+ * The entries of a version, the current one by default. They are read by the number of their
+ * version, so a change between the two calls cannot put new entries next to an old version.
+ */
+export async function getPrefixListContents(
+  client: EC2Client,
+  prefixListId: string,
+  requestedVersion?: number,
+): Promise<PrefixListContents> {
+  const version = requestedVersion ?? (await getPrefixList(client, prefixListId)).version;
+  const entries = await listPrefixListEntries(client, prefixListId, version ?? undefined);
+  return { version, entries };
 }
 
 /** The route tables and security groups that use the list. */
@@ -233,7 +253,10 @@ export async function updatePrefixList(
   const list = await getPrefixList(client, prefixListId);
   if (contents) assertCurrentVersion(list, contents.version);
   const { added, removed } = contents
-    ? planEntryChanges(await listPrefixListEntries(client, prefixListId), contents.entries)
+    ? planEntryChanges(
+        await listPrefixListEntries(client, prefixListId, contents.version),
+        contents.entries,
+      )
     : { added: [], removed: [] };
   if (added.length > MAX_CHANGES || removed.length > MAX_CHANGES) {
     throw invalidInputError(`Add or remove up to ${MAX_CHANGES} entries at a time.`);

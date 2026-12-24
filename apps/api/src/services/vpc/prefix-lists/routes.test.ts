@@ -75,7 +75,48 @@ describe('GET /api/vpc/managed-prefix-lists', () => {
     const response = await call(`/${LIST_ID}/entries?version=2`);
 
     // Assert
-    expect(response.body).toEqual({ entries: [{ cidr: '10.0.0.0/16', description: null }] });
+    expect(response.body).toEqual({
+      version: 2,
+      entries: [{ cidr: '10.0.0.0/16', description: null }],
+    });
+  });
+
+  it('should read the current entries by the version it answers with', async () => {
+    // Arrange: entries that came in after the version was read
+    mockStates('modify-complete');
+    ec2Mock
+      .on(GetManagedPrefixListEntriesCommand)
+      .resolves({ Entries: [{ Cidr: '10.0.0.0/16' }, { Cidr: '10.8.0.0/16' }] })
+      .on(GetManagedPrefixListEntriesCommand, { PrefixListId: LIST_ID, TargetVersion: 3 })
+      .resolves({ Entries: [{ Cidr: '10.0.0.0/16' }] });
+
+    // Act
+    const response = await call(`/${LIST_ID}/entries`);
+
+    // Assert
+    expect(response.body).toEqual({
+      version: 3,
+      entries: [{ cidr: '10.0.0.0/16', description: null }],
+    });
+  });
+
+  it('should read the entries of a list of AWS, which has no version', async () => {
+    // Arrange
+    ec2Mock.on(DescribeManagedPrefixListsCommand).resolves({
+      PrefixLists: [{ PrefixListId: LIST_ID, OwnerId: 'AWS' }],
+    });
+    ec2Mock
+      .on(GetManagedPrefixListEntriesCommand)
+      .resolves({ Entries: [{ Cidr: '52.216.0.0/15' }] });
+
+    // Act
+    const response = await call(`/${LIST_ID}/entries`);
+
+    // Assert
+    expect(response.body).toEqual({
+      version: null,
+      entries: [{ cidr: '52.216.0.0/15', description: null }],
+    });
   });
 });
 

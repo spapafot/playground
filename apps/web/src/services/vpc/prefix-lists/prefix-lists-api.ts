@@ -26,6 +26,12 @@ export interface PrefixListEntry {
   description: string | null;
 }
 
+/** The entries and the version they belong to, null for a list of AWS. */
+export interface PrefixListContents {
+  version: number | null;
+  entries: PrefixListEntry[];
+}
+
 export interface PrefixListAssociation {
   /** A route table or a security group. */
   resourceId: string;
@@ -66,10 +72,9 @@ export const prefixListsApi = {
   ...resourceApi,
 
   /** The entries of a version, the current one by default. */
-  listEntries: async (id: string, version?: number): Promise<PrefixListEntry[]> => {
+  getContents: (id: string, version?: number): Promise<PrefixListContents> => {
     const query = version === undefined ? '' : `?version=${version}`;
-    const path = `${resourceApi.pathOf(id)}/entries${query}`;
-    return (await request<{ entries: PrefixListEntry[] }>(path)).entries;
+    return request<PrefixListContents>(`${resourceApi.pathOf(id)}/entries${query}`);
   },
 
   listAssociations: async (id: string): Promise<PrefixListAssociation[]> => {

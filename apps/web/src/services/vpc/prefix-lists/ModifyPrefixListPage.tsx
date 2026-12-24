@@ -19,39 +19,39 @@ import {
 import { MODIFY_TITLE } from './prefix-list-pages';
 import type {
   PrefixListAddressFamily,
-  PrefixListEntry,
+  PrefixListContents,
   PrefixListSummary,
   UpdatePrefixListInput,
 } from './prefix-lists-api';
-import { usePrefixList, usePrefixListEntries, useUpdatePrefixList } from './prefix-lists-queries';
+import { usePrefixList, usePrefixListContents, useUpdatePrefixList } from './prefix-lists-queries';
 import { PrefixListNameField } from './PrefixListNameField';
 
 interface ModifyPrefixListFormProps {
   list: PrefixListSummary;
-  entries: readonly PrefixListEntry[];
+  contents: PrefixListContents;
 }
 
-function ModifyPrefixListForm({ list, entries }: ModifyPrefixListFormProps) {
+function ModifyPrefixListForm({ list, contents }: ModifyPrefixListFormProps) {
   const { prefixListId } = list;
   const addressFamily: PrefixListAddressFamily = list.addressFamily === 'IPv6' ? 'IPv6' : 'IPv4';
   const [opened] = useState(() => ({
     name: list.name ?? '',
-    entries: toEntries(toEntryDrafts(entries), addressFamily),
+    entries: toEntries(toEntryDrafts(contents.entries), addressFamily),
+    // Of the entries, not of the details: those can be loaded again without the entries
+    version: contents.version ?? 1,
   }));
   const [name, setName] = useState(opened.name);
-  const [drafts, setDrafts] = useState(() => toEntryDrafts(entries));
-  // The version of the entries on the page, so a change made meanwhile is not overwritten
-  const [version] = useState(list.version ?? 1);
+  const [drafts, setDrafts] = useState(() => toEntryDrafts(contents.entries));
   const nameError = validateName(name);
   const entryErrors = validateEntries(drafts, addressFamily);
 
   function toInput(): UpdatePrefixListInput | Unchanged | null {
     if (nameError || hasEntryErrors(entryErrors)) return null;
     const next = { name: name.trim(), entries: toEntries(drafts, addressFamily) };
-    const { entries: changedEntries, ...changes } = changedValues(opened, next);
+    const { entries: changedEntries, ...changes } = changedValues<typeof next>(opened, next);
     return orUnchanged({
       ...changes,
-      ...(changedEntries && { contents: { entries: changedEntries, version } }),
+      ...(changedEntries && { contents: { entries: changedEntries, version: opened.version } }),
     });
   }
 
@@ -88,17 +88,18 @@ function ModifyPrefixListForm({ list, entries }: ModifyPrefixListFormProps) {
 export function ModifyPrefixListPage() {
   const { prefixListId = '' } = useParams();
   const prefixList = usePrefixList(prefixListId);
-  const entries = usePrefixListEntries(prefixListId);
+  const contents = usePrefixListContents(prefixListId);
   return (
     <ResourceDetailLayout
       id={prefixListId}
       heading={MODIFY_TITLE}
       resourceType="prefix list"
       query={{
-        data: prefixList.data && entries.data && { list: prefixList.data, entries: entries.data },
-        error: prefixList.error ?? entries.error,
-        isPending: prefixList.isPending || entries.isPending,
-        refetch: () => Promise.all([prefixList.refetch(), entries.refetch()]),
+        data: prefixList.data &&
+          contents.data && { list: prefixList.data, contents: contents.data },
+        error: prefixList.error ?? contents.error,
+        isPending: prefixList.isPending || contents.isPending,
+        refetch: () => Promise.all([prefixList.refetch(), contents.refetch()]),
       }}
       listHref={prefixListPaths.list}
       listTitle="Managed prefix lists"
@@ -107,7 +108,7 @@ export function ModifyPrefixListPage() {
         loaded.list.isAwsManaged ? (
           <Alert type="info">AWS manages this prefix list. You cannot change it.</Alert>
         ) : (
-          <ModifyPrefixListForm list={loaded.list} entries={loaded.entries} />
+          <ModifyPrefixListForm list={loaded.list} contents={loaded.contents} />
         )
       }
     </ResourceDetailLayout>
