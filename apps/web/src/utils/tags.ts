@@ -1,3 +1,5 @@
+import { hashKey } from '@tanstack/react-query';
+
 export const MAX_TAG_COUNT = 50;
 /** The limits of every AWS service, in Unicode characters. */
 const MAX_TAG_KEY_LENGTH = 128;
@@ -73,6 +75,14 @@ export function toTagMap(tags: TagDraft[]): Record<string, string> {
 /** The tags that a form can edit. Those of AWS go into ReservedTags, and no save sends them. */
 export function editableTags(tags: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(tags).filter(([key]) => !isReservedTagKey(key)));
+}
+
+/** Whether a form changed the tags it was opened with. Without a change it has nothing to save. */
+export function hasTagChanges(
+  loaded: Readonly<Record<string, string>>,
+  edited: Readonly<Record<string, string>>,
+): boolean {
+  return hashKey([editableTags(loaded)]) !== hashKey([edited]);
 }
 
 /** The tags that AWS set itself. */
