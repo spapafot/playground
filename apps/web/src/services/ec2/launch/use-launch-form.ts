@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { useCapacityReservations } from '../capacity-reservations/capacity-reservations-queries';
 import { HOST_TENANCY, roomFor } from '../dedicated-hosts/dedicated-host-rules';
@@ -79,12 +79,17 @@ export function useLaunchForm(
     : draft.subnetId;
   const subnet = subnets.data?.find((item) => item.subnetId === primarySubnetId);
   const subnetZone = subnet?.availabilityZone ?? existingInterface?.availabilityZone ?? null;
+  const placedVpcId = existingInterface?.vpcId ?? subnet?.vpcId ?? null;
+  // A template brings its subnet or interface without the VPC, which the launch form shows
+  useEffect(() => {
+    if (mode !== 'launch' || !placedVpcId) return;
+    setDraft((current) =>
+      current.vpcId === placedVpcId ? current : { ...current, vpcId: placedVpcId },
+    );
+  }, [mode, placedVpcId]);
   const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
   // The template forms have no VPC field: groups go to the subnet's VPC or the default one
-  const groupVpcId =
-    existingInterface?.vpcId ??
-    (mode === 'launch' ? draft.vpcId : (subnet?.vpcId ?? defaultVpcId)) ??
-    undefined;
+  const groupVpcId = (mode === 'launch' ? draft.vpcId : (placedVpcId ?? defaultVpcId)) ?? undefined;
   const groupOptions = useSecurityGroupOptions(groupVpcId, { includeAssociated: true });
   const wizardGroupName = nextLaunchWizardName(
     (groupOptions.data ?? []).map((group) => group.groupName),

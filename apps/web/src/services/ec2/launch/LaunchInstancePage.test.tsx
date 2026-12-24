@@ -19,6 +19,7 @@ import {
   AVAILABLE_INTERFACE,
   DEFAULT_GROUP_ID,
   LAUNCH_RESULT,
+  SUBNETS,
   SUBNET_A,
   SUBNET_C,
   TEMPLATE_ID,
@@ -516,6 +517,42 @@ describe('LaunchInstancePage', () => {
         }) as unknown,
       }),
     ]);
+  });
+
+  it('should create the security group in the VPC of the subnet of the template', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const otherVpcId = 'vpc-0000000000000000b';
+    const otherSubnet = { ...SUBNETS[0]!, subnetId: 'subnet-0000000000000000f', vpcId: otherVpcId };
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      subnetId: otherSubnet.subnetId,
+      securityGroupIds: [DEFAULT_GROUP_ID],
+    });
+    const fetchMock = mockApi({
+      ...templateLaunchRoutes(data),
+      '/api/ec2/network/subnets': { body: { subnets: [...SUBNETS, otherSubnet] } },
+      [`/api/ec2/network/subnets?vpcId=${otherVpcId}`]: { body: { subnets: [otherSubnet] } },
+      [`/api/ec2/network/security-groups?vpcId=${otherVpcId}`]: { body: { securityGroups: [] } },
+    });
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID, version: '1' }));
+    await waitForTemplateVersion();
+
+    // Act
+    expect(await screen.findByText(otherVpcId)).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Create security group' }));
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: { subnetId: string };
+      createSecurityGroup: { vpcId: string };
+    }>;
+    expect(body?.settings.subnetId).toBe(otherSubnet.subnetId);
+    expect(body?.createSecurityGroup.vpcId).toBe(otherVpcId);
   });
 
   it('should encrypt the root volume of a template with hibernation', async () => {

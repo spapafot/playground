@@ -148,7 +148,8 @@ export function LaunchInstancePage() {
     (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) => {
       const base = draftFromTemplateData(version.data, 'launch', image);
       const shown = withHibernationEncryption(base);
-      setDraft((current) => ({ ...shown, vpcId: current.vpcId }));
+      // The VPC is the one of the subnet, or the default one
+      setDraft(shown);
       setLoaded({
         source: {
           launchTemplateId: version.launchTemplateId,
