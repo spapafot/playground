@@ -19,6 +19,7 @@ import { HelpPanelContext, useHelpPanelController } from './help-panel';
 import { HomeNavigation } from './HomeNavigation';
 import { NotificationList } from './NotificationList';
 import { useDismissStaleNotifications, useNotificationItems } from './notifications';
+import { RoutePage } from './RoutePage';
 import { ServiceBreadcrumbs, ServiceSideNavigation } from './ServiceChrome';
 import { ServiceHelpPanel } from './ServiceHelpPanel';
 import { ServicesMenuContext, useServicesMenuState } from './services-menu-state';
@@ -123,7 +124,7 @@ export function AppShell() {
         ))}
         {serviceRegistry.flatMap((service) =>
           service.routes.map((route) => (
-            <Route key={route.path} path={route.path} element={<route.component />} />
+            <Route key={route.path} path={route.path} element={<RoutePage route={route} />} />
           )),
         )}
         <Route path="*" element={<NotFoundPage />} />
