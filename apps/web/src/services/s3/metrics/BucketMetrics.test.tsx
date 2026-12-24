@@ -2,12 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { LocationProbe, renderSettingsRoute } from '../properties/render-settings-route';
 import { s3Paths } from '../s3-paths';
 import { bucketRoute, createTestBucket, mockS3Api } from '../s3-test-utils';
 import { AnalyticsConfigurationPage } from './AnalyticsConfigurationPage';
 import { BucketMetricsTab } from './BucketMetricsTab';
-import type { BucketMetrics } from './metrics-api';
+import type { AnalyticsConfiguration, BucketMetrics } from './metrics-api';
 import { MetricsFilterPage } from './MetricsFilterPage';
 
 const BUCKET_API = '/api/s3/buckets/demo';
@@ -106,7 +107,47 @@ describe('metrics configuration pages', () => {
     expect(api.requestsTo(route)[0]?.body).toEqual({
       name: 'logs-all',
       filter: { prefix: '', tags: {} },
+      loaded: null,
     });
+  });
+
+  it('should keep what was entered when the filter was changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const route = `PUT ${BUCKET_API}/metrics-filters`;
+    const opened = { name: 'logs', filter: { prefix: 'logs/', tags: {} } };
+    const changed = { name: 'logs', filter: { prefix: 'new/', tags: {} } };
+    const api = mockS3Api({
+      ...bucketRoute('demo'),
+      ...changedElsewhere({
+        read: METRICS_ROUTE,
+        save: route,
+        before: TWO_FILTERS,
+        after: { ...NO_METRICS, metricsFilters: { status: 'ok', value: [changed] } },
+      }),
+    });
+    renderSettingsRoute(s3Paths.editConfiguration('demo', 'metrics', 'logs'), [
+      { path: s3Paths.editConfigurationPattern('metrics'), element: <MetricsFilterPage /> },
+      { path: s3Paths.bucketPattern, element: <LocationProbe /> },
+    ]);
+
+    // Act
+    const prefix = await screen.findByRole('textbox', { name: 'Prefix' });
+    await user.type(prefix, 'web/');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alertText = await screen.findByText('The filter changed since you opened this page');
+    const keptValue = (prefix as HTMLInputElement).value;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(alertText).toBeDefined();
+    expect(keptValue).toBe('logs/web/');
+    expect(await screen.findByTestId('location')).toBeInTheDocument();
+    const input = { name: 'logs', filter: { prefix: 'logs/web/', tags: {} } };
+    expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+      { ...input, loaded: opened },
+      { ...input, loaded: changed },
+    ]);
   });
 
   it('should save an analytics configuration with its export', async () => {
@@ -135,6 +176,55 @@ describe('metrics configuration pages', () => {
       name: 'usage',
       filter: { prefix: '', tags: {} },
       export: { bucket: 'reports', prefix: 'usage' },
+      loaded: null,
     });
+  });
+
+  it('should keep what was entered when the analysis was changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const route = `PUT ${BUCKET_API}/analytics-configurations`;
+    const opened = {
+      name: 'usage',
+      filter: { prefix: '', tags: {} },
+      export: { bucket: 'reports', prefix: 'usage' },
+    };
+    const changed = { ...opened, filter: { prefix: 'logs/', tags: {} } };
+    const toMetrics = (value: AnalyticsConfiguration): BucketMetrics => ({
+      ...NO_METRICS,
+      analyticsConfigurations: { status: 'ok', value: [value] },
+    });
+    const api = mockS3Api({
+      ...bucketRoute('demo'),
+      ...changedElsewhere({
+        read: METRICS_ROUTE,
+        save: route,
+        before: toMetrics(opened),
+        after: toMetrics(changed),
+      }),
+    });
+    renderSettingsRoute(s3Paths.editConfiguration('demo', 'analytics', 'usage'), [
+      {
+        path: s3Paths.editConfigurationPattern('analytics'),
+        element: <AnalyticsConfigurationPage />,
+      },
+      { path: s3Paths.bucketPattern, element: <LocationProbe /> },
+    ]);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Disable' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alertText = await screen.findByText(
+      'The analytics configuration changed since you opened this page',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(alertText).toBeDefined();
+    expect(await screen.findByTestId('location')).toBeInTheDocument();
+    expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+      { ...opened, export: null, loaded: opened },
+      { ...opened, export: null, loaded: changed },
+    ]);
   });
 });

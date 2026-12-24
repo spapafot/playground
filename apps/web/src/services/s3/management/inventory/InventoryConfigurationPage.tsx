@@ -10,12 +10,13 @@ import { useState } from 'react';
 
 import { KmsKeyField } from '../../../../components/KmsKeyField';
 import { S3LocationField } from '../../../../components/S3LocationField';
+import { ChangedSettingAlert } from '../../components/ChangedSettingAlert';
 import { EditConfigurationPage } from '../../components/EditConfigurationPage';
 import { SettingForm } from '../../components/SettingForm';
 import { CONFIGURATION_NAME_CONSTRAINT } from '../../s3-configuration-names';
 import { s3Paths } from '../../s3-paths';
 import { useBucketLocation } from '../../use-bucket-location';
-import { useSaveBucketSetting } from '../../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../../use-save-bucket-setting';
 import { managementApi, useBucketManagement } from '../management-api';
 import type {
   InventoryConfiguration,
@@ -263,17 +264,24 @@ function OptionalFieldsSection({ draft, onChange }: InventorySectionProps) {
 interface InventoryFormProps {
   configuration: InventoryConfiguration | undefined;
   existingNames: string[];
+  reload: () => Promise<InventoryConfiguration | null | undefined>;
 }
 
-function InventoryForm({ configuration, existingNames }: InventoryFormProps) {
+function InventoryForm({ configuration, existingNames, reload }: InventoryFormProps) {
   const { bucketName } = useBucketLocation();
   const [draft, setDraft] = useState(() => toInventoryDraft(configuration));
   const [showErrors, setShowErrors] = useState(false);
   const isNew = configuration === undefined;
   const returnPath = s3Paths.bucketTab(bucketName, 'management');
-  const { save, isSaving, errorText } = useSaveBucketSetting<InventoryConfiguration>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    InventoryConfiguration,
+    InventoryConfiguration | null
+  >({
     bucketName,
-    save: (input) => managementApi.putInventoryConfiguration(bucketName, input),
+    openedWith: configuration ?? null,
+    openedInput: configuration && toInventoryConfiguration(toInventoryDraft(configuration)),
+    reload,
+    save: (input, current) => managementApi.putInventoryConfiguration(bucketName, input, current),
     successText: `Successfully ${isNew ? 'created' : 'edited'} inventory configuration "${draft.name.trim()}".`,
     returnPath,
   });
@@ -297,6 +305,11 @@ function InventoryForm({ configuration, existingNames }: InventoryFormProps) {
       submitLabel={isNew ? 'Create' : undefined}
       isSaving={isSaving}
       errorText={errorText}
+      notice={
+        hasChanged && (
+          <ChangedSettingAlert setting="The inventory configuration" isDeleted={loaded === null} />
+        )
+      }
       onSave={submit}
     >
       <ScopeSection {...sectionProps} isNew={isNew} />
@@ -319,8 +332,12 @@ export function InventoryConfigurationPage() {
       getName={(item) => item.name}
       tabId="management"
     >
-      {(item, existing) => (
-        <InventoryForm configuration={item} existingNames={existing.map(({ name }) => name)} />
+      {(item, existing, reload) => (
+        <InventoryForm
+          configuration={item}
+          existingNames={existing.map(({ name }) => name)}
+          reload={reload}
+        />
       )}
     </EditConfigurationPage>
   );

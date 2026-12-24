@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
@@ -14,13 +14,20 @@ interface LoadedConfigurationProps<Item> {
   itemLabel: string;
   getName: (item: Item) => string;
   tabId: BucketTabId;
+  /** Reads the configurations again; undefined when that failed. */
+  reload: () => Promise<Item[] | undefined>;
   /** The form; item is undefined on the create page. */
-  children: (item: Item | undefined, existing: Item[]) => ReactNode;
+  children: (
+    item: Item | undefined,
+    existing: Item[],
+    /** Reads the item again: null when it is gone, undefined when that failed. */
+    reload: () => Promise<Item | null | undefined>,
+  ) => ReactNode;
 }
 
 interface EditConfigurationPageProps<Settings, Item> extends Omit<
   LoadedConfigurationProps<Item>,
-  'items'
+  'items' | 'reload'
 > {
   /** In lower case, for example "event notification". */
   itemLabel: string;
@@ -36,14 +43,14 @@ function LoadedConfiguration<Item>({
   itemLabel,
   getName,
   tabId,
+  reload,
   children,
 }: LoadedConfigurationProps<Item>) {
   const { bucketName } = useBucketLocation();
   const { name } = useParams();
-  // Kept from the first load: a save refreshes the list before it leaves the page, and the form
-  // would then find its own new name taken or its old name gone
-  const [loadedItems] = useState(items);
-  const item = loadedItems.find((candidate) => getName(candidate) === name);
+  const findByName = (candidates: Item[]) =>
+    candidates.find((candidate) => getName(candidate) === name);
+  const item = findByName(items);
   if (name !== undefined && !item) {
     return (
       <NotFoundState
@@ -54,7 +61,13 @@ function LoadedConfiguration<Item>({
       />
     );
   }
-  return <>{children(item, loadedItems)}</>;
+
+  async function reloadItem(): Promise<Item | null | undefined> {
+    const newItems = await reload();
+    return newItems && (findByName(newItems) ?? null);
+  }
+
+  return <>{children(item, items, reloadItem)}</>;
 }
 
 /**
@@ -71,8 +84,14 @@ export function EditConfigurationPage<Settings, Item>({
   const { name } = useParams();
   return (
     <EditSettingPage {...page} title={`${name === undefined ? 'Create' : 'Edit'} ${itemLabel}`}>
-      {(items) => (
-        <LoadedConfiguration items={items} itemLabel={itemLabel} getName={getName} tabId={tabId}>
+      {(items, { reload }) => (
+        <LoadedConfiguration
+          items={items}
+          itemLabel={itemLabel}
+          getName={getName}
+          tabId={tabId}
+          reload={reload}
+        >
           {children}
         </LoadedConfiguration>
       )}

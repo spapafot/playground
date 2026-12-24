@@ -8,6 +8,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditConfigurationPage } from '../components/EditConfigurationPage';
 import { SettingForm } from '../components/SettingForm';
 import { ObjectFilterFields } from '../filters/ObjectFilterFields';
@@ -16,7 +17,7 @@ import { s3Paths } from '../s3-paths';
 import { useBucketProperties } from '../s3-queries';
 import type { ArchiveConfiguration } from '../s3-types';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import {
   ARCHIVE_TIERS,
   type ArchiveTierDraft,
@@ -34,17 +35,28 @@ const DISABLE_VALUE = 'disable';
 interface ArchiveConfigurationFormProps {
   configuration: ArchiveConfiguration | undefined;
   existingNames: string[];
+  reload: () => Promise<ArchiveConfiguration | null | undefined>;
 }
 
-function ArchiveConfigurationForm({ configuration, existingNames }: ArchiveConfigurationFormProps) {
+function ArchiveConfigurationForm({
+  configuration,
+  existingNames,
+  reload,
+}: ArchiveConfigurationFormProps) {
   const { bucketName } = useBucketLocation();
   const [draft, setDraft] = useState(() => toArchiveDraft(configuration));
   const [showErrors, setShowErrors] = useState(false);
   const isNew = configuration === undefined;
   const returnPath = s3Paths.bucketTab(bucketName, 'properties');
-  const { save, isSaving, errorText } = useSaveBucketSetting<ArchiveConfiguration>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    ArchiveConfiguration,
+    ArchiveConfiguration | null
+  >({
     bucketName,
-    save: (input) => propertiesApi.putArchiveConfiguration(bucketName, input),
+    openedWith: configuration ?? null,
+    openedInput: configuration,
+    reload,
+    save: (input, stored) => propertiesApi.putArchiveConfiguration(bucketName, input, stored),
     successText: `Successfully ${isNew ? 'created' : 'edited'} archive configuration "${draft.name.trim()}".`,
     returnPath,
   });
@@ -69,6 +81,11 @@ function ArchiveConfigurationForm({ configuration, existingNames }: ArchiveConfi
       submitLabel={isNew ? 'Create' : undefined}
       isSaving={isSaving}
       errorText={errorText}
+      notice={
+        hasChanged && (
+          <ChangedSettingAlert setting="The archive configuration" isDeleted={loaded === null} />
+        )
+      }
       onSave={submit}
     >
       <Container header={<Header variant="h2">Archive configuration settings</Header>}>
@@ -173,10 +190,11 @@ export function ArchiveConfigurationPage() {
       getName={(item) => item.name}
       tabId="properties"
     >
-      {(item, existing) => (
+      {(item, existing, reload) => (
         <ArchiveConfigurationForm
           configuration={item}
           existingNames={existing.map(({ name }) => name)}
+          reload={reload}
         />
       )}
     </EditConfigurationPage>

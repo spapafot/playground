@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditConfigurationPage } from '../components/EditConfigurationPage';
 import { SettingForm } from '../components/SettingForm';
 import { propertiesApi } from '../properties/properties-api';
@@ -20,7 +21,7 @@ import {
   type NotificationDestinationType,
 } from '../s3-types';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { DestinationArnField } from './DestinationArnField';
 import { EventTypeFields } from './EventTypeFields';
 import { DESTINATION_TYPES, listQueueOptions, listTopicOptions } from './notification-destinations';
@@ -74,18 +75,29 @@ function DestinationField({ draft, onArnChange, errorText }: DestinationFieldPro
 interface EventNotificationFormProps {
   notification: EventNotification | undefined;
   existingNames: string[];
+  reload: () => Promise<EventNotification | null | undefined>;
 }
 
-function EventNotificationForm({ notification, existingNames }: EventNotificationFormProps) {
+function EventNotificationForm({
+  notification,
+  existingNames,
+  reload,
+}: EventNotificationFormProps) {
   const { bucketName } = useBucketLocation();
   const [draft, setDraft] = useState(() => toNotificationDraft(notification));
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'properties');
-  const { save, isSaving, errorText } = useSaveBucketSetting<EventNotificationInput>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    EventNotificationInput,
+    EventNotification | null
+  >({
     bucketName,
-    save: (input) =>
+    openedWith: notification ?? null,
+    openedInput: notification && toNotificationInput(toNotificationDraft(notification)),
+    reload,
+    save: (input, stored) =>
       notification
-        ? propertiesApi.updateEventNotification(bucketName, notification.name, input)
+        ? propertiesApi.updateEventNotification(bucketName, notification.name, input, stored)
         : propertiesApi.createEventNotification(bucketName, input),
     successText: `Successfully ${notification ? 'edited' : 'created'} event notification "${draft.name.trim()}".`,
     returnPath,
@@ -102,7 +114,17 @@ function EventNotificationForm({ notification, existingNames }: EventNotificatio
   }
 
   return (
-    <SettingForm cancelPath={returnPath} isSaving={isSaving} errorText={errorText} onSave={submit}>
+    <SettingForm
+      cancelPath={returnPath}
+      isSaving={isSaving}
+      errorText={errorText}
+      notice={
+        hasChanged && (
+          <ChangedSettingAlert setting="The event notification" isDeleted={loaded === null} />
+        )
+      }
+      onSave={submit}
+    >
       <Container header={<Header variant="h2">General configuration</Header>}>
         <SpaceBetween size="l">
           <FormField
@@ -205,10 +227,11 @@ export function EventNotificationPage() {
       getName={(item) => item.name}
       tabId="properties"
     >
-      {(item, existing) => (
+      {(item, existing, reload) => (
         <EventNotificationForm
           notification={item}
           existingNames={existing.map(({ name }) => name)}
+          reload={reload}
         />
       )}
     </EditConfigurationPage>

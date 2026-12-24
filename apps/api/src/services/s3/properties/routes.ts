@@ -58,7 +58,8 @@ export function createPropertiesRoutes(context: S3Context): Hono {
     '/buckets/:bucket/access-logging',
     validate('json', accessLoggingSchema),
     async (c) => {
-      await setAccessLogging(context, c.req.param('bucket'), c.req.valid('json').logging);
+      const { logging, loaded } = c.req.valid('json');
+      await setAccessLogging(context, c.req.param('bucket'), logging, loaded);
       return c.body(null, 204);
     },
   );
@@ -82,7 +83,8 @@ export function createPropertiesRoutes(context: S3Context): Hono {
     '/buckets/:bucket/archive-configurations',
     validate('json', archiveConfigurationSchema),
     async (c) => {
-      await putArchiveConfiguration(context, c.req.param('bucket'), c.req.valid('json'));
+      const { loaded, ...configuration } = c.req.valid('json');
+      await putArchiveConfiguration(context, c.req.param('bucket'), configuration, loaded);
       return c.body(null, 204);
     },
   );

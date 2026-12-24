@@ -1,4 +1,6 @@
 import {
+  GetBucketIntelligentTieringConfigurationCommand,
+  GetBucketLoggingCommand,
   GetBucketTaggingCommand,
   PutBucketAccelerateConfigurationCommand,
   PutBucketEncryptionCommand,
@@ -8,6 +10,7 @@ import {
   PutBucketWebsiteCommand,
   PutObjectLockConfigurationCommand,
   S3Client,
+  type TargetGrant,
 } from '@aws-sdk/client-s3';
 import {
   S3ControlClient,
@@ -118,6 +121,41 @@ describe('S3 properties routes', () => {
     ]);
   });
 
+  describe('server access logging that is on', () => {
+    const logging = { targetBucket: 'logs', targetPrefix: 'photos/', keyFormat: 'simple' };
+    const TargetGrants: TargetGrant[] = [
+      { Grantee: { Type: 'CanonicalUser', ID: 'auditor' }, Permission: 'READ' },
+    ];
+
+    beforeEach(() => {
+      s3Mock.on(GetBucketLoggingCommand).resolves({
+        LoggingEnabled: { TargetBucket: 'logs', TargetPrefix: 'photos/', TargetGrants },
+      });
+    });
+
+    it('should keep the grants on the log objects', async () => {
+      const response = await put('access-logging', {
+        logging: { ...logging, targetPrefix: 'all/' },
+        loaded: logging,
+      });
+
+      expect(response.status).toBe(204);
+      const { input } = s3Mock.commandCalls(PutBucketLoggingCommand)[0]!.args[0];
+      expect(input.BucketLoggingStatus?.LoggingEnabled).toMatchObject({
+        TargetPrefix: 'all/',
+        TargetGrants,
+      });
+    });
+
+    it('should refuse a save from an older state', async () => {
+      const response = await put('access-logging', { logging: null, loaded: null });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(s3Mock.commandCalls(PutBucketLoggingCommand)).toHaveLength(0);
+    });
+  });
+
   it('should send the default retention in days or years, or none', async () => {
     await put('object-lock', {
       defaultRetention: { mode: 'COMPLIANCE', period: 30, unit: 'days' },
@@ -176,6 +214,33 @@ describe('S3 properties routes', () => {
       undefined,
     ]);
     expect(configurations[0]?.Tierings).toEqual([{ AccessTier: 'ARCHIVE_ACCESS', Days: 90 }]);
+  });
+
+  it('should not replace an archive configuration that the page did not know', async () => {
+    s3Mock.on(GetBucketIntelligentTieringConfigurationCommand).resolves({
+      IntelligentTieringConfiguration: {
+        Id: 'old-photos',
+        Status: 'Enabled',
+        Tierings: [{ AccessTier: 'ARCHIVE_ACCESS', Days: 120 }],
+      },
+    });
+    const opened = {
+      name: 'old-photos',
+      enabled: true,
+      filter: { prefix: '', tags: {} },
+      archiveAccessDays: 90,
+      deepArchiveAccessDays: null,
+    };
+
+    const created = await put('archive-configurations', { ...opened, loaded: null });
+    const edited = await put('archive-configurations', { ...opened, loaded: opened });
+    const current = { ...opened, archiveAccessDays: 120 };
+    const saved = await put('archive-configurations', { ...opened, loaded: current });
+
+    expect([created.status, edited.status, saved.status]).toEqual([409, 409, 204]);
+    expect(created.body).toMatchObject({ error: { code: 'ConfigurationAlreadyExists' } });
+    expect(edited.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(s3Mock.commandCalls(PutBucketIntelligentTieringConfigurationCommand)).toHaveLength(1);
   });
 
   it('should refuse an archive configuration without a tier', async () => {

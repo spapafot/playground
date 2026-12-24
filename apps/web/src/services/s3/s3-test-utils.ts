@@ -20,7 +20,8 @@ export interface MockRequest {
   contentType: string | null;
 }
 
-export type MockRoute = MockResponse | ((request: MockRequest) => MockResponse);
+export type MockRoute =
+  MockResponse | ((request: MockRequest) => MockResponse | Promise<MockResponse>);
 
 export interface MockS3Api {
   fetchMock: Mock;
@@ -66,7 +67,7 @@ export function mockS3Api(routes: Record<string, MockRoute>): MockS3Api {
       const body = errorBody('NOT_MOCKED', `No mock for ${request.method} ${request.path}`);
       return new Response(JSON.stringify(body), { status: HTTP_NOT_FOUND });
     }
-    const { status = HTTP_OK, body } = typeof route === 'function' ? route(request) : route;
+    const { status = HTTP_OK, body } = typeof route === 'function' ? await route(request) : route;
     return new Response(body === undefined ? null : JSON.stringify(body), { status });
   });
   vi.stubGlobal('fetch', fetchMock);

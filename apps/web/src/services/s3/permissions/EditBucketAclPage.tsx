@@ -78,7 +78,7 @@ export function EditBucketAclPage() {
       resourceLabel="bucket permissions"
       selectSection={(permissions) => permissions.acl}
     >
-      {(acl, { ownership }) =>
+      {(acl, { settings: { ownership } }) =>
         ownership.status === 'ok' && !areAclsEnabled(ownership.value) ? (
           <Alert type="info" header="ACLs are disabled for this bucket">
             This bucket has the bucket owner enforced setting applied for Object Ownership. Edit

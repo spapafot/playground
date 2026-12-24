@@ -34,8 +34,17 @@ export interface BucketMetrics {
 
 type ConfigurationPath = 'metrics-filters' | 'analytics-configurations';
 
-function put(bucketName: string, path: ConfigurationPath, body: unknown): Promise<void> {
-  return request<void>(`${bucketApiPath(bucketName)}/${path}`, { method: 'PUT', body });
+/** Loaded is the configuration as the page last read it, null for a new one. */
+function put<Configuration extends object>(
+  bucketName: string,
+  path: ConfigurationPath,
+  configuration: Configuration,
+  loaded: Configuration | null,
+): Promise<void> {
+  return request<void>(`${bucketApiPath(bucketName)}/${path}`, {
+    method: 'PUT',
+    body: { ...configuration, loaded },
+  });
 }
 
 async function deleteAll(
@@ -53,12 +62,15 @@ async function deleteAll(
 }
 
 export const metricsApi = {
-  putFilter: (bucketName: string, filter: MetricsFilter) =>
-    put(bucketName, 'metrics-filters', filter),
+  putFilter: (bucketName: string, filter: MetricsFilter, loaded: MetricsFilter | null) =>
+    put(bucketName, 'metrics-filters', filter, loaded),
   deleteFilters: (bucketName: string, names: string[]) =>
     deleteAll(bucketName, 'metrics-filters', names),
-  putAnalytics: (bucketName: string, configuration: AnalyticsConfiguration) =>
-    put(bucketName, 'analytics-configurations', configuration),
+  putAnalytics: (
+    bucketName: string,
+    configuration: AnalyticsConfiguration,
+    loaded: AnalyticsConfiguration | null,
+  ) => put(bucketName, 'analytics-configurations', configuration, loaded),
   deleteAnalytics: (bucketName: string, names: string[]) =>
     deleteAll(bucketName, 'analytics-configurations', names),
 };

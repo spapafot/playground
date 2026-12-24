@@ -11,6 +11,7 @@ import { fromSdkFilter } from '../s3-object-filter.js';
 import type {
   LifecycleFilter,
   LifecycleRuleInput,
+  LoadedLifecycleRule,
   TransitionMinimumSize,
 } from './lifecycle-schemas.js';
 
@@ -182,20 +183,26 @@ export async function getLifecycleConfiguration(
   return { ...configuration, rules: configuration.rules.map(toLifecycleRule) };
 }
 
-/** Adds a rule, or replaces the one named previousName. */
+/**
+ * Adds a rule, or replaces the one named previousName. The form holds everything of a rule except
+ * dates, and offers no edit of a rule with a date.
+ */
 export async function saveLifecycleRule(
   context: S3Context,
   bucket: string,
   input: LifecycleRuleInput,
   previousName: string | null,
+  loaded?: LoadedLifecycleRule | null,
 ): Promise<void> {
   const configuration = await readConfiguration(context, bucket);
   const rules = saveNamed({
     items: configuration.rules,
     getName: getRuleName,
-    saved: toSdkRule(input),
+    toSaved: () => toSdkRule(input),
     previousName,
     itemLabel: ITEM_LABEL,
+    toState: toLifecycleRule,
+    loaded,
   });
   await writeConfiguration(context, bucket, { ...configuration, rules });
 }

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { S3Context } from '../s3-context.js';
 import { deleteNamesSchema } from '../s3-named-items.js';
-import { eventNotificationSchema } from './notification-schemas.js';
+import { editEventNotificationSchema, eventNotificationSchema } from './notification-schemas.js';
 import {
   deleteEventNotifications,
   saveEventNotification,
@@ -23,9 +23,10 @@ export function createNotificationsRoutes(context: S3Context): Hono {
     return c.json({ name: input.name }, 201);
   });
 
-  routes.put(`${path}/:name`, validate('json', eventNotificationSchema), async (c) => {
+  routes.put(`${path}/:name`, validate('json', editEventNotificationSchema), async (c) => {
     const { bucket, name } = c.req.param();
-    await saveEventNotification(context, bucket, c.req.valid('json'), name);
+    const { loaded, ...input } = c.req.valid('json');
+    await saveEventNotification(context, bucket, input, name, loaded);
     return c.body(null, 204);
   });
 

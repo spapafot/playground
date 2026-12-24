@@ -5,6 +5,7 @@ import type {
   ArchiveConfiguration,
   BucketEncryption,
   DefaultRetention,
+  EventNotification,
   EventNotificationInput,
   StaticWebsiteInput,
 } from '../s3-types';
@@ -33,8 +34,11 @@ export const propertiesApi = {
     put(bucketName, 'encryption', encryption),
 
   /** Null turns logging off. */
-  putAccessLogging: (bucketName: string, logging: AccessLogging | null) =>
-    put(bucketName, 'access-logging', { logging }),
+  putAccessLogging: (
+    bucketName: string,
+    logging: AccessLogging | null,
+    loaded: AccessLogging | null,
+  ) => put(bucketName, 'access-logging', { logging, loaded }),
 
   /** Enables Object Lock when it is off; it can't be turned off again. */
   putObjectLock: (bucketName: string, defaultRetention: DefaultRetention | null) =>
@@ -46,9 +50,12 @@ export const propertiesApi = {
   deleteWebsite: (bucketName: string): Promise<void> =>
     request<void>(`${bucketApiPath(bucketName)}/website`, { method: 'DELETE' }),
 
-  /** Creates the configuration or replaces the one with its name. */
-  putArchiveConfiguration: (bucketName: string, configuration: ArchiveConfiguration) =>
-    put(bucketName, 'archive-configurations', configuration),
+  /** Loaded is the configuration as the page last read it, null for a new one. */
+  putArchiveConfiguration: (
+    bucketName: string,
+    configuration: ArchiveConfiguration,
+    loaded: ArchiveConfiguration | null,
+  ) => put(bucketName, 'archive-configurations', { ...configuration, loaded }),
 
   deleteArchiveConfigurations: (bucketName: string, names: string[]): Promise<void[]> =>
     Promise.all(
@@ -67,10 +74,11 @@ export const propertiesApi = {
     bucketName: string,
     name: string,
     input: EventNotificationInput,
+    loaded: EventNotification | null,
   ): Promise<void> =>
     request<void>(`${notificationsPath(bucketName)}/${encodeURIComponent(name)}`, {
       method: 'PUT',
-      body: input,
+      body: { ...input, loaded },
     }),
 
   deleteEventNotifications: (bucketName: string, names: string[]): Promise<void> =>

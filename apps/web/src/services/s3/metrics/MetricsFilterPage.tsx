@@ -4,6 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditConfigurationPage } from '../components/EditConfigurationPage';
 import { SettingForm } from '../components/SettingForm';
 import {
@@ -19,15 +20,16 @@ import {
 } from '../s3-configuration-names';
 import { s3Paths } from '../s3-paths';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { metricsApi, type MetricsFilter, useBucketMetrics } from './metrics-api';
 
 interface MetricsFilterFormProps {
   current: MetricsFilter | undefined;
   existingNames: string[];
+  reload: () => Promise<MetricsFilter | null | undefined>;
 }
 
-function MetricsFilterForm({ current, existingNames }: MetricsFilterFormProps) {
+function MetricsFilterForm({ current, existingNames, reload }: MetricsFilterFormProps) {
   const { bucketName } = useBucketLocation();
   const isNew = current === undefined;
   const [name, setName] = useState(current?.name ?? '');
@@ -36,9 +38,15 @@ function MetricsFilterForm({ current, existingNames }: MetricsFilterFormProps) {
   );
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'metrics');
-  const { save, isSaving, errorText } = useSaveBucketSetting<MetricsFilter>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    MetricsFilter,
+    MetricsFilter | null
+  >({
     bucketName,
-    save: (input) => metricsApi.putFilter(bucketName, input),
+    openedWith: current ?? null,
+    openedInput: current,
+    reload,
+    save: (input, stored) => metricsApi.putFilter(bucketName, input, stored),
     successText: `Successfully ${isNew ? 'created' : 'edited'} filter "${name.trim()}".`,
     returnPath,
   });
@@ -57,6 +65,9 @@ function MetricsFilterForm({ current, existingNames }: MetricsFilterFormProps) {
       submitLabel={isNew ? 'Create filter' : undefined}
       isSaving={isSaving}
       errorText={errorText}
+      notice={
+        hasChanged && <ChangedSettingAlert setting="The filter" isDeleted={loaded === null} />
+      }
       onSave={submit}
     >
       <Container>
@@ -98,8 +109,12 @@ export function MetricsFilterPage() {
       getName={(item) => item.name}
       tabId="metrics"
     >
-      {(item, existing) => (
-        <MetricsFilterForm current={item} existingNames={existing.map(({ name }) => name)} />
+      {(item, existing, reload) => (
+        <MetricsFilterForm
+          current={item}
+          existingNames={existing.map(({ name }) => name)}
+          reload={reload}
+        />
       )}
     </EditConfigurationPage>
   );

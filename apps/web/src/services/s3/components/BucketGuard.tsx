@@ -30,7 +30,8 @@ export function BucketGuard({ bucketName, children }: BucketGuardProps) {
       />
     );
   }
-  if (error) {
+  // A read that fails later keeps the page, and with it what was entered in a form
+  if (error && !bucket) {
     return (
       <ResourceErrorAlert error={error} resourceLabel="bucket" onRetry={() => void refetch()} />
     );

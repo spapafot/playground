@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { s3Paths, type BucketSettingId } from '../s3-paths';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
-import type { BucketProperties } from '../s3-types';
+import type { AccessLogging, BucketProperties } from '../s3-types';
 import { ArchiveConfigurationPage } from './ArchiveConfigurationPage';
 import { EditAccessLoggingPage } from './EditAccessLoggingPage';
 import { EditEncryptionPage } from './EditEncryptionPage';
@@ -59,6 +60,18 @@ describe('bucket property edit pages', () => {
         expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=properties'),
       );
       expect(api.requestsTo(route)[0]?.body).toEqual({ enabled: true });
+    });
+
+    it('should send nothing when nothing was changed', async () => {
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/transfer-acceleration`;
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('acceleration', <EditTransferAccelerationPage />);
+
+      await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(0);
     });
   });
 
@@ -208,7 +221,51 @@ describe('bucket property edit pages', () => {
       expect(errorText).toBeDefined();
       expect(await screen.findByTestId('location')).toBeInTheDocument();
       expect(api.requestsTo(route).map((request) => request.body)).toEqual([
-        { logging: { targetBucket: 'logs', targetPrefix: 'a/b', keyFormat: 'delivery-time' } },
+        {
+          logging: { targetBucket: 'logs', targetPrefix: 'a/b', keyFormat: 'delivery-time' },
+          loaded: null,
+        },
+      ]);
+    });
+
+    it('should keep what was entered when the logging was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const logging: AccessLogging = {
+        targetBucket: 'logs',
+        targetPrefix: 'a/',
+        keyFormat: 'simple',
+      };
+      const newLogging: AccessLogging = { ...logging, keyFormat: 'event-time' };
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        ...changedElsewhere({
+          read: PROPERTIES_ROUTE,
+          save: route,
+          before: createProperties({ accessLogging: { status: 'ok', value: logging } }),
+          after: createProperties({ accessLogging: { status: 'ok', value: newLogging } }),
+        }),
+      });
+      renderEditPage('logging', <EditAccessLoggingPage />);
+
+      // Act
+      const destination = await screen.findByRole('textbox', { name: 'Destination' });
+      await user.type(destination, 'b/');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(
+        'Server access logging changed since you opened this page',
+      );
+      const keptValue = (destination as HTMLInputElement).value;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(keptValue).toBe('s3://logs/a/b/');
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      const input = { ...logging, targetPrefix: 'a/b/' };
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { logging: input, loaded: logging },
+        { logging: input, loaded: newLogging },
       ]);
     });
   });
@@ -387,7 +444,39 @@ describe('bucket property edit pages', () => {
       expect(api.requestsTo(route)[0]?.body).toEqual({
         ...configuration,
         deepArchiveAccessDays: 180,
+        loaded: configuration,
       });
+    });
+
+    it('should store a configuration again that was deleted elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        ...changedElsewhere({
+          read: PROPERTIES_ROUTE,
+          save: route,
+          before: createProperties(overrides),
+          after: createProperties({ archiveConfigurations: { status: 'ok', value: [] } }),
+        }),
+      });
+      renderConfigurationPage(s3Paths.editConfiguration('demo', 'archive', 'reports'));
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Disable' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(/It was deleted\. Saving again stores yours\./);
+      const isKept = (screen.getByRole('radio', { name: 'Disable' }) as HTMLInputElement).checked;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(isKept).toBe(true);
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { ...configuration, enabled: false, loaded: configuration },
+        { ...configuration, enabled: false, loaded: null },
+      ]);
     });
 
     it('should say when the configuration in the URL does not exist', async () => {

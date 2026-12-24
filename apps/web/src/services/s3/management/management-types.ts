@@ -65,9 +65,20 @@ export interface ReplicationConfiguration {
 export type ReplicationRoleInput =
   { mode: 'new'; roleName: string } | { mode: 'existing'; roleArn: string };
 
-export interface SaveReplicationRuleInput {
+export interface ReplicationRuleChoice {
   rule: ReplicationRule;
   role: ReplicationRoleInput;
+}
+
+/** The role and the edited rule as the page last read them; the rule is null once deleted. */
+export interface LoadedReplication {
+  roleArn: string;
+  /** Left out for a new rule. */
+  rule?: ReplicationRule | null;
+}
+
+export interface SaveReplicationRuleInput extends ReplicationRuleChoice {
+  loaded: LoadedReplication;
 }
 
 export type InventoryFormat = 'CSV' | 'ORC' | 'Parquet';
