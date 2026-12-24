@@ -92,9 +92,9 @@ describe('instance settings routes', () => {
       });
     });
 
-    it('should not ask for the credits of a type that has none', async () => {
+    it.each(['m5.large', 't1.micro'])('should not ask for the credits of %s', async (type) => {
       // Act
-      const cpuCredits = await describeCpuCredits(context.ec2(), INSTANCE_ID, 'm5.large');
+      const cpuCredits = await describeCpuCredits(context.ec2(), INSTANCE_ID, type);
 
       // Assert
       expect(cpuCredits).toBeNull();

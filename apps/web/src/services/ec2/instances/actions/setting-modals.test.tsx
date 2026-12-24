@@ -184,6 +184,25 @@ describe('Instance setting modals', () => {
     }
   });
 
+  it('should not offer CPU credits for t1, which has none', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    renderInstance({ instanceType: 't1.micro', cpuCredits: null });
+    await screen.findByRole('heading', { level: 1, name: /Instance summary/ });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.type(
+      screen.getByRole('combobox', { name: 'Filter actions' }),
+      'Change credit specification',
+    );
+
+    // Assert
+    expect(
+      await screen.findByRole('menuitem', { name: /Change credit specification/ }),
+    ).toHaveAccessibleDescription(/burstable instance types/);
+  });
+
   describe('Modify instance placement', () => {
     const groups = {
       '/api/ec2/placement-groups': {

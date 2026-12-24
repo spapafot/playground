@@ -14,8 +14,8 @@ import { toIsoTime } from '../ec2-mappers.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
 
 const HTTP_BAD_REQUEST = 400;
-/** The families that earn CPU credits: t2, t3, t3a and t4g. */
-const BURSTABLE_TYPE_PATTERN = /^t\d/;
+/** The families that earn CPU credits: t2, t3, t3a and t4g, but not t1. */
+const BURSTABLE_TYPE_PATTERN = /^t(?!1\.)\d/;
 
 export const CPU_CREDITS = ['standard', 'unlimited'] as const;
 export const MAINTENANCE_SETTINGS = ['default', 'disabled'] as const;

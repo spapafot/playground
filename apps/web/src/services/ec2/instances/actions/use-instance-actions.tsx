@@ -100,8 +100,8 @@ const IN_GROUP_REASON = 'The instance is already part of an Auto Scaling group.'
 /** Auto Scaling puts this tag on the instances of a group. */
 const AUTO_SCALING_GROUP_TAG = 'aws:autoscaling:groupName';
 const WINDOWS_ONLY_REASON = 'This action is available for Windows instances.';
-/** The families that earn CPU credits: t2, t3, t3a and t4g. */
-const BURSTABLE_TYPE_PATTERN = /^t\d/;
+/** The families that earn CPU credits: t2, t3, t3a and t4g, but not t1. */
+const BURSTABLE_TYPE_PATTERN = /^t(?!1\.)\d/;
 const WINDOWS_PLATFORM_PREFIX = 'Windows';
 const CREATE_TEMPLATE_ID = 'create-template';
 const LAUNCH_MORE_LIKE_THIS_ID = 'launch-more-like-this';
