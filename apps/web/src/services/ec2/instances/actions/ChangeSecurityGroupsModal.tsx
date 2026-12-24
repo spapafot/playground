@@ -1,13 +1,12 @@
 import FormField from '@cloudscape-design/components/form-field';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { SecurityGroupMultiselect } from '../../components/SecurityGroupMultiselect';
 import type { Ec2QueryArea } from '../../ec2-query-keys';
 import { instancesApi } from '../instances-api';
-import { useUpdateInstance } from '../instances-queries';
 import type { InstanceSummary } from '../instances-types';
 import { InstanceSettingModal } from './InstanceSettingModal';
+import { useSaveSetting } from './SettingModals';
 
 const UPDATED_AREAS: readonly Ec2QueryArea[] = [
   'instances',
@@ -21,30 +20,23 @@ interface ChangeSecurityGroupsModalProps {
 }
 
 export function ChangeSecurityGroupsModal({ instance, onDismiss }: ChangeSecurityGroupsModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const [loadedGroupIds] = useState(() => instance.securityGroups.map((group) => group.groupId));
   const [groupIds, setGroupIds] = useState(loadedGroupIds);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const update = useUpdateInstance(
+  const save = useSaveSetting(
     (ids: string[]) => instancesApi.setSecurityGroups(instance.instanceId, ids, loadedGroupIds),
+    {
+      success: `Successfully changed security groups for ${instance.instanceId}`,
+      failure: 'Failed to change security groups',
+    },
+    onDismiss,
     UPDATED_AREAS,
   );
   const isEmpty = groupIds.length === 0;
 
   function submit(): void {
     setHasSubmitted(true);
-    if (isEmpty) return;
-    update.mutate(groupIds, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully changed security groups for ${instance.instanceId}`,
-        });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to change security groups'),
-    });
+    if (!isEmpty) save.submit(groupIds);
   }
 
   return (
@@ -52,7 +44,8 @@ export function ChangeSecurityGroupsModal({ instance, onDismiss }: ChangeSecurit
       header="Change security groups"
       instanceId={instance.instanceId}
       size="large"
-      loading={update.isPending}
+      loading={save.isPending}
+      error={save.error}
       onSubmit={submit}
       onDismiss={onDismiss}
     >

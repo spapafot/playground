@@ -8,10 +8,11 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSubnets } from '../shared/network-queries';
-import { ActionModal } from './ActionModal';
 import {
   addedAddressErrors,
   addressCountAfter,
@@ -165,7 +166,6 @@ export function ManageIpAddressesModal({
   onDismiss,
 }: ManageIpAddressesModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [selectedId, setSelectedId] = useState(networkInterfaces[0]?.networkInterfaceId ?? '');
   const [draft, setDraft] = useState<IpAddressDraft>(EMPTY_IP_ADDRESS_DRAFT);
   const change = useChangeIpAddresses(selectedId);
@@ -204,17 +204,17 @@ export function ManageIpAddressesModal({
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update the IP addresses'),
     });
   }
 
   return (
-    <ActionModal
+    <FormModal
       header={HEADER}
-      confirmLabel="Save"
-      loading={change.isPending}
-      confirmDisabled={!hasChanges(draft) || hasErrors}
-      onConfirm={save}
+      saveLabel="Save"
+      saving={change.isPending}
+      saveDisabled={!hasChanges(draft) || hasErrors}
+      error={dialogFailure(change.error, 'Failed to update the IP addresses')}
+      onSave={save}
       onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
@@ -224,6 +224,8 @@ export function ManageIpAddressesModal({
           onSelect={(id) => {
             setSelectedId(id);
             setDraft(EMPTY_IP_ADDRESS_DRAFT);
+            // The error was about the other interface
+            change.reset();
           }}
         />
         <AddressFamilyField
@@ -261,6 +263,6 @@ export function ManageIpAddressesModal({
           </Alert>
         )}
       </SpaceBetween>
-    </ActionModal>
+    </FormModal>
   );
 }

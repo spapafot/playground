@@ -69,6 +69,7 @@ export function AttachNetworkInterfaceModal({ instance, onDismiss }: ActionModal
       submitLabel="Attach"
       submitDisabled={!choice.chosenId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => choice.chosenId && save.submit(choice.chosenId)}
       onDismiss={onDismiss}
     >
@@ -125,6 +126,7 @@ export function DetachNetworkInterfaceModal({ instance, onDismiss }: ActionModal
       submitLabel="Detach"
       submitDisabled={!choice.chosenId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => choice.chosenId && save.submit(choice.chosenId)}
       onDismiss={onDismiss}
     >
@@ -176,6 +178,7 @@ export function DisassociateElasticIpModal({ instance, onDismiss }: ActionModalP
       submitLabel="Disassociate"
       submitDisabled={!choice.chosenId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => choice.chosenId && save.submit(choice.chosenId)}
       onDismiss={onDismiss}
     >
@@ -234,6 +237,7 @@ export function DetachVolumeModal({ instance, onDismiss }: ActionModalProps) {
       submitLabel="Detach"
       submitDisabled={!choice.chosenId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => choice.chosenId && save.submit(choice.chosenId)}
       onDismiss={onDismiss}
     >

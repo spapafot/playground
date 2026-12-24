@@ -2,7 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { createInstanceType, instanceTypesBody } from '../instances/instances-test-data';
 import { changeSeenByListFirst } from '../row-loss-test-utils';
 import { capacityReservationPaths } from './capacity-reservations-paths';
@@ -389,6 +395,39 @@ describe('Capacity Reservations', () => {
           { quoteId: 'crcq-0d' },
         ]),
       );
+    });
+
+    it('should show in the dialog why there is no quote', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = 'The reservation has another quote.';
+      const endDate = new Date(Date.now() + 20 * DAY_MS).toISOString();
+      mockApi({
+        [API]: {
+          body: {
+            capacityReservations: [
+              createReservation({ state: 'scheduled', commitment: { instanceCount: 4, endDate } }),
+            ],
+          },
+        },
+        [`POST ${DETAIL_API}/cancellation-quote`]: {
+          status: 400,
+          body: errorBody('InvalidCapacityReservationState', message),
+        },
+      });
+      renderApp(capacityReservationPaths.list);
+      await openListAction(user, 'Cancel reservation');
+      const dialog = within(await screen.findByRole('dialog', { name: 'Cancel reservation' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Get cancellation quote' }));
+
+      // Assert
+      await expectErrorInDialog('Cancel reservation', {
+        header: 'Failed to create the cancellation quote',
+        message,
+      });
+      expect(dialog.getByRole('button', { name: 'Get cancellation quote' })).toBeEnabled();
     });
   });
 

@@ -71,6 +71,7 @@ export function AssociateElasticIpModal({ instance, onDismiss }: ActionModalProp
       submitLabel="Associate"
       submitDisabled={!choice.chosenId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => choice.chosenId && save.submit(choice.chosenId)}
       onDismiss={onDismiss}
     >

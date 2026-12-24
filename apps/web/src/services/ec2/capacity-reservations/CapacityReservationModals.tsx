@@ -16,6 +16,8 @@ import {
   utcToIso,
   type DateTimeValue,
 } from '../../../components/date-time-value';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
@@ -388,6 +390,7 @@ export function CancelCapacityReservationModal({ reservation, onDismiss }: Reser
   const cancel = useCapacityReservationChange((quoteId: string | undefined) =>
     capacityReservationsApi.cancel(id, quoteId),
   );
+  const quoteFailure = dialogFailure(quote.error, 'Failed to create the cancellation quote');
   const needsQuote = isCommitted(reservation);
   const used = usedInstanceCount(reservation);
 
@@ -422,15 +425,7 @@ export function CancelCapacityReservationModal({ reservation, onDismiss }: Reser
             header="This Capacity Reservation is inside its commitment duration"
             action={
               !quote.data && (
-                <Button
-                  loading={quote.isPending}
-                  onClick={() =>
-                    quote.mutate(undefined, {
-                      onError: (error) =>
-                        reportError(error, 'Failed to create the cancellation quote'),
-                    })
-                  }
-                >
+                <Button loading={quote.isPending} onClick={() => quote.mutate(undefined)}>
                   Get cancellation quote
                 </Button>
               )
@@ -440,6 +435,7 @@ export function CancelCapacityReservationModal({ reservation, onDismiss }: Reser
             {NO_BILLING_TEXT}
           </Alert>
         )}
+        {quoteFailure && <DialogError error={quoteFailure} />}
         {quote.data && (
           <KeyValuePairs
             columns={2}

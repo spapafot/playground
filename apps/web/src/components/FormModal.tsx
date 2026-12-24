@@ -1,11 +1,11 @@
-import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useEffect, useRef, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import type { FailureMessage } from '../shell/notifications';
+import { DialogError } from './DialogError';
 
 interface FormModalProps {
   header: string;
@@ -20,21 +20,6 @@ interface FormModalProps {
   error?: FailureMessage;
   /** Around the fields, for focusInvalidField when the API refuses one of them. */
   fieldsRef?: Ref<HTMLDivElement>;
-}
-
-/** Comes into view by itself, because the dialog can be longer than the window. */
-function SaveError({ error }: { error: FailureMessage }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView({ block: 'nearest' });
-  }, [error.content]);
-  return (
-    <div ref={ref} role="alert">
-      <Alert type={error.type} header={error.header}>
-        {error.content}
-      </Alert>
-    </div>
-  );
 }
 
 /** A modal with the console's "Cancel" and primary "Save" footer. */
@@ -72,7 +57,7 @@ export function FormModal({
     >
       <SpaceBetween size="l">
         <div ref={fieldsRef}>{children}</div>
-        {error && <SaveError error={error} />}
+        {error && <DialogError error={error} />}
       </SpaceBetween>
     </Modal>
   );

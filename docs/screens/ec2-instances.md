@@ -92,7 +92,7 @@ Disabled without a selection; the instance items need exactly one instance ("Thi
 
 On a terminated instance only Manage tags and Launch more like this stay enabled. Left out: Migrate a server, Connect, Instance diagnostics, Elastic Disaster Recovery, CPU options and Nitro Enclaves (can be set at launch only), Connect RDS database, SQL High Availability, Allow tags in instance metadata (part of Modify instance metadata options), Replace root volume (the emulator changes nothing, see "Emulator behaviour"), CloudWatch agent, serial port, SSM Fleet Manager.
 
-Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows "Instance ID" first and ends with a green flash; errors show the emulator's message in a red flash and keep the modal open):
+Modals (all convention; "Cancel" and a primary "Save" unless stated; each shows "Instance ID" first and ends with a green flash; a refused save keeps the modal open and shows the emulator's message inside it, below the fields):
 
 - `Attach to Auto Scaling Group`: select `Auto Scaling group` with the desired and the maximum capacity and the Availability Zones of each group. A group at its maximum, or without the Availability Zone of the instance, is disabled with the reason. The text says that the desired capacity goes up by one and that the group can terminate the instance later. Primary `Attach`. Flash `Successfully attached <id> to Auto Scaling group <name>`. It calls the attach route of the Auto Scaling groups area.
 - `Change stop protection`: checkbox "Stop protection" / "Enable". Flash `Successfully updated stop protection for <id>`.

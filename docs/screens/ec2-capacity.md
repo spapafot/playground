@@ -35,6 +35,8 @@ Capacity Reservations, Capacity Blocks, Dedicated Hosts and Reserved Instances. 
 | `Manage interruptible capacity`               | `Interruptible instances`: the capacity that an interruptible reservation holds. 0 takes all of it back                                                                                                                                                                      |
 | `Cancel reservation`                          | Confirm `Cancel reservation`, dismiss `Keep`. Running instances keep running. Inside a commitment the dialog asks for a quote first (`Get cancellation quote`: Quote ID, Quote expires, Committed instances, Charged hours, Charges end), and cancelling accepts its charges |
 
+A refused save or quote keeps the dialog open and shows the error inside. A refused cancellation closes it and reports the error in a red flash.
+
 ### Create Capacity Reservation (`/create`)
 
 - `Instance details`: `Instance type` (searchable), `Platform` (default `Linux/UNIX`), `Availability Zone` (only zones that offer the type), `Tenancy` (`Default`, `Dedicated`), `Total capacity` (1 to 1,000, default 1).

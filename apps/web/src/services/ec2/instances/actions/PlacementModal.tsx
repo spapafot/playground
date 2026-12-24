@@ -122,6 +122,7 @@ function PlacementForm({
       instanceId={instance.instanceId}
       submitDisabled={isIncomplete}
       loading={save.isPending}
+      error={save.error}
       onSubmit={submit}
       onDismiss={onDismiss}
     >

@@ -47,6 +47,7 @@ function OnOffSettingForm({
       instanceId={instance.instanceId}
       submitDisabled={!isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => save.submit(isOn)}
       onDismiss={onDismiss}
     >

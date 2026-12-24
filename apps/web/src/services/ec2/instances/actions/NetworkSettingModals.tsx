@@ -69,6 +69,7 @@ function HostnameOptionsForm({ instance, onDismiss }: FormProps) {
       header={HOSTNAME_HEADER}
       instanceId={instance.instanceId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() =>
         save.submit(
           changedFields(loaded, {
@@ -151,6 +152,7 @@ function BandwidthForm({ instance, onDismiss }: FormProps) {
       instanceId={instance.instanceId}
       submitDisabled={!isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => save.submit(weighting)}
       onDismiss={onDismiss}
     >
