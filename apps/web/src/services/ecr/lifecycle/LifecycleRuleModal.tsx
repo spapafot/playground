@@ -1,15 +1,13 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
-import { useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../use-loaded-state';
 import {
   COUNT_TYPE_LABELS,
   IMAGE_STATUS_LABELS,
@@ -60,7 +58,6 @@ export function LifecycleRuleModal({
   onDismiss,
 }: LifecycleRuleModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const savePolicy = useSaveLifecyclePolicy(repositoryName);
   const {
     state: policy,
@@ -98,30 +95,18 @@ export function LifecycleRuleModal({
         });
         onDismiss();
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) reportError(error, 'Failed to save lifecycle rule');
-      },
+      onError: (error) => void reloadAfter(error),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={rule ? 'Edit lifecycle rule' : 'Create lifecycle rule'}
-      closeAriaLabel="Close dialog"
+      saveLabel={rule ? 'Save changes' : 'Create rule'}
+      saving={savePolicy.isPending}
+      error={saveFailure(savePolicy.error, 'Failed to save lifecycle rule')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={savePolicy.isPending} onClick={save}>
-              {rule ? 'Save changes' : 'Create rule'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         {hasChanged && (
@@ -203,6 +188,6 @@ export function LifecycleRuleModal({
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

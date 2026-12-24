@@ -12,12 +12,12 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
 import { indentJson } from '../ecr-format';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
-import { useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../use-loaded-state';
 import { policyStatementsOf, type PolicyStatement } from './policy-statements';
 import { registryKeys, useRegistryPolicy, useSaveRegistryPolicy } from './registry-queries';
 
@@ -96,7 +96,6 @@ function EditRegistryPolicyModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const savePolicy = useSaveRegistryPolicy();
   const { state: loaded, hasChanged, reloadAfter } = useLoadedState(registryKeys.policy, policy);
 
@@ -107,9 +106,7 @@ function EditRegistryPolicyModal({
         notify({ type: 'success', content: 'Successfully updated the registry policy.' });
         onDismiss();
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) reportError(error, 'Failed to save registry policy');
-      },
+      onError: (error) => void reloadAfter(error),
     });
   }
 
@@ -119,6 +116,7 @@ function EditRegistryPolicyModal({
       editorLabel="Registry policy"
       initialText={policy ? indentJson(policy) : STARTER_POLICY}
       isSaving={savePolicy.isPending}
+      error={saveFailure(savePolicy.error, 'Failed to save registry policy')}
       validate={policyTextError}
       onSave={save}
       onDismiss={onDismiss}

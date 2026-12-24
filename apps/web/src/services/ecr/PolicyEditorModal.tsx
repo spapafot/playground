@@ -1,10 +1,9 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type ReactNode } from 'react';
 
+import { FormModal } from '../../components/FormModal';
 import { JsonEditor } from '../../components/JsonEditor';
+import type { FailureMessage } from '../../shell/notifications';
 
 interface PolicyEditorModalProps {
   title: string;
@@ -12,6 +11,8 @@ interface PolicyEditorModalProps {
   editorLabel: string;
   initialText: string;
   isSaving: boolean;
+  /** Why the last save failed. */
+  error: FailureMessage | undefined;
   /** Why the text cannot be saved, or null. */
   validate: (text: string) => string | null;
   onSave: (text: string) => void;
@@ -26,6 +27,7 @@ export function PolicyEditorModal({
   editorLabel,
   initialText,
   isSaving,
+  error,
   validate,
   onSave,
   onDismiss,
@@ -33,7 +35,7 @@ export function PolicyEditorModal({
 }: PolicyEditorModalProps) {
   const [text, setText] = useState(initialText);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const error = hasSubmitted ? validate(text) : null;
+  const textError = hasSubmitted ? validate(text) : null;
 
   function save(): void {
     setHasSubmitted(true);
@@ -41,24 +43,14 @@ export function PolicyEditorModal({
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={title}
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={isSaving}
+      error={error}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSaving} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         {notice}
@@ -66,9 +58,9 @@ export function PolicyEditorModal({
           value={text}
           onChange={setText}
           ariaLabel={editorLabel}
-          errorText={error ?? undefined}
+          errorText={textError ?? undefined}
         />
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
