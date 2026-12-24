@@ -31,6 +31,7 @@ import {
   DescribeVpcEndpointsCommand,
   DescribeVpcPeeringConnectionsCommand,
   DescribeVpnConnectionsCommand,
+  ModifyTrafficMirrorFilterRuleCommand,
   ModifyVpcAttributeCommand,
   ModifyVpcEndpointCommand,
   ModifyVpcPeeringConnectionOptionsCommand,
@@ -266,6 +267,19 @@ describeLive('edits of resources made elsewhere (live)', () => {
     expect(filters.TrafficMirrorFilters?.[0]?.IngressFilterRules).toEqual([
       { ...rule.TrafficMirrorFilterRule, RuleAction: 'reject' },
     ]);
+
+    // Ports typed for TCP are not saved on a rule that is ICMP by now
+    await client.send(
+      new ModifyTrafficMirrorFilterRuleCommand({
+        TrafficMirrorFilterRuleId: ruleId,
+        Protocol: 1,
+        RemoveFields: ['source-port-range', 'destination-port-range'],
+      }),
+    );
+    const late = await live.send(`${filterPath}/rules/${ruleId}`, 'PATCH', {
+      destinationPortRange: { from: 8443, to: 8443 },
+    });
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
   });
 
   it('should keep the notifications of a route server', async () => {

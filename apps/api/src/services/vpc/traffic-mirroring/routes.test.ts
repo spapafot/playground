@@ -4,6 +4,7 @@ import {
   CreateTrafficMirrorSessionCommand,
   CreateTrafficMirrorTargetCommand,
   DeleteTrafficMirrorFilterCommand,
+  DescribeTrafficMirrorFilterRulesCommand,
   DescribeTrafficMirrorFiltersCommand,
   DescribeTrafficMirrorSessionsCommand,
   DescribeTrafficMirrorTargetsCommand,
@@ -271,6 +272,30 @@ describe('/api/vpc/traffic-mirror-filters', () => {
       RemoveFields: ['source-port-range', 'destination-port-range'],
     });
   });
+
+  it.each([
+    ['TCP', 6, 204, 1],
+    ['ICMP', 1, 409, 0],
+    ['all protocols', undefined, 409, 0],
+  ])(
+    'should change only the ports of a rule while it has them: %s',
+    async (_name, protocol, status, changes) => {
+      // Arrange
+      ec2Mock
+        .on(DescribeTrafficMirrorFilterRulesCommand, { TrafficMirrorFilterRuleIds: [RULE_ID] })
+        .resolves({ TrafficMirrorFilterRules: [{ RuleNumber: 100, Protocol: protocol }] });
+      ec2Mock.on(ModifyTrafficMirrorFilterRuleCommand).resolves({});
+
+      // Act
+      const response = await call(`/${FILTER_ID}/rules/${RULE_ID}`, 'PATCH', {
+        destinationPortRange: { from: 8443, to: 8443 },
+      });
+
+      // Assert
+      expect(response.status).toBe(status);
+      expect(ec2Mock.commandCalls(ModifyTrafficMirrorFilterRuleCommand)).toHaveLength(changes);
+    },
+  );
 
   it('should remove the fields that a changed rule leaves empty', async () => {
     // Arrange

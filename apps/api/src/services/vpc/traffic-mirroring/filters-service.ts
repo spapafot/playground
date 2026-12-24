@@ -3,6 +3,7 @@ import {
   CreateTrafficMirrorFilterRuleCommand,
   DeleteTrafficMirrorFilterCommand,
   DeleteTrafficMirrorFilterRuleCommand,
+  DescribeTrafficMirrorFilterRulesCommand,
   DescribeTrafficMirrorFiltersCommand,
   type EC2Client,
   ModifyTrafficMirrorFilterNetworkServicesCommand,
@@ -17,6 +18,7 @@ import {
   type TrafficMirrorRuleAction,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { changedSinceOpenedError } from '../stale-edits.js';
 import { notFoundError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -185,12 +187,28 @@ function emptyFields(rule: Partial<MirrorRuleSettings>): TrafficMirrorFilterRule
   return values.flatMap(([field, value]) => (value === null ? [field] : []));
 }
 
+/**
+ * Ports without a protocol belong to the TCP or UDP that the dialog showed. The emulator would
+ * save them on a rule that has another protocol by now.
+ */
+async function assertStillHasPorts(client: EC2Client, ruleId: string): Promise<void> {
+  const output = await client.send(
+    new DescribeTrafficMirrorFilterRulesCommand({ TrafficMirrorFilterRuleIds: [ruleId] }),
+  );
+  const rule = output.TrafficMirrorFilterRules?.[0];
+  if (rule && !canHavePorts(rule.Protocol ?? null)) {
+    throw changedSinceOpenedError(`The protocol of rule ${rule.RuleNumber}`);
+  }
+}
+
 /** Changes the given settings of a rule. The ports go with a protocol that has none. */
 export async function updateMirrorRule(
   client: EC2Client,
   ruleId: string,
   changes: Partial<MirrorRuleSettings>,
 ): Promise<void> {
+  const setsPorts = Boolean(changes.sourcePortRange ?? changes.destinationPortRange);
+  if (setsPorts && changes.protocol === undefined) await assertStillHasPorts(client, ruleId);
   const losesPorts = changes.protocol !== undefined && !canHavePorts(changes.protocol);
   const rule = losesPorts
     ? { ...changes, sourcePortRange: null, destinationPortRange: null }
