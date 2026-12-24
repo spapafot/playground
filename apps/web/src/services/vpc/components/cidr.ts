@@ -19,7 +19,9 @@ const ADDRESS_SPACE = 2 ** 32;
 const OCTET_COUNT = 4;
 const OCTET_MAX = 255;
 const BITS_PER_OCTET = 8;
-const CIDR_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
+/** Without leading zeros, which the API refuses in the address and in the prefix length. */
+const CIDR_PATTERN =
+  /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\/(0|[1-9]\d?)$/;
 /** "VPC and more" subnets are 16 times smaller than the VPC (a /20 in a /16), as captured. */
 const DEFAULT_SUBNET_PREFIX_OFFSET = 4;
 

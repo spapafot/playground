@@ -14,7 +14,8 @@ const GROUP_COUNT = 8;
 const GROUP_BITS = 16n;
 const GROUP_MASK = 0xffffn;
 const GROUP_PATTERN = /^[0-9a-f]{1,4}$/i;
-const PREFIX_PATTERN = /^\d{1,3}$/;
+/** Without leading zeros, which the API refuses. */
+const PREFIX_PATTERN = /^(?:0|[1-9]\d{0,2})$/;
 
 export const IPV6_CIDR_FORMAT_ERROR = 'Enter an IPv6 CIDR block such as 2001:db8::/64.';
 

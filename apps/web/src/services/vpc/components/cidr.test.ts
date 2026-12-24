@@ -33,6 +33,13 @@ function cidr(text: string): Ipv4Cidr {
 
 describe('cidr', () => {
   describe('parseIpv4Cidr and formatIpv4Cidr', () => {
+    it.each(['10.0.0.0/08', '0.0.0.0/00', '010.0.0.0/8', '10.0.00.0/16'])(
+      'should refuse the leading zero in %s, as the API does',
+      (value) => {
+        expect(parseIpv4Cidr(value)).toBeNull();
+      },
+    );
+
     it('should round-trip a block', () => {
       expect(formatIpv4Cidr(cidr('10.0.0.0/16'))).toBe('10.0.0.0/16');
       expect(formatIpv4Cidr(cidr('255.255.255.240/28'))).toBe('255.255.255.240/28');
