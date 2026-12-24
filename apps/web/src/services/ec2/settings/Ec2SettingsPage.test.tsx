@@ -1,13 +1,13 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { dataProtection } from '../volumes/ebs-test-data';
 import { settingsPath } from './settings-paths';
 
-function mockSettingsApi() {
+function mockSettingsApi(overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     '/api/ec2/settings/data-protection': {
       body: {
@@ -47,6 +47,7 @@ function mockSettingsApi() {
       body: { managedResourceVisibility: { defaultVisibility: 'visible' } },
     },
     'PUT /api/ec2/settings/managed-resource-visibility': { status: 204 },
+    ...overrides,
   });
 }
 
@@ -87,6 +88,26 @@ describe('Ec2SettingsPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/ebs-encryption')).toEqual([
       { enabled: true },
     ]);
+  });
+
+  it('should offer to save a setting only when it changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockSettingsApi();
+    renderApp(ec2Paths.settings);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Manage EBS encryption' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const save = dialog.getByRole('button', { name: 'Update EBS encryption' });
+    const states = [save.hasAttribute('disabled')];
+    await user.click(dialog.getByRole('checkbox', { name: /Enable/ }));
+    states.push(save.hasAttribute('disabled'));
+    await user.click(dialog.getByRole('checkbox', { name: /Enable/ }));
+    states.push(save.hasAttribute('disabled'));
+
+    // Assert
+    expect(states).toEqual([true, false, true]);
   });
 
   it('should block all public access to snapshots', async () => {
@@ -210,6 +231,36 @@ describe('Ec2SettingsPage', () => {
     ).toEqual([{ cpuCredits: 'standard' }]);
   });
 
+  it('should put the saved families back when a later one is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi({
+      'PUT /api/ec2/settings/credit-specifications/t2': { status: 204 },
+      'PUT /api/ec2/settings/credit-specifications/t3': {
+        status: 400,
+        body: errorBody('InvalidParameterValue', 'The family is not supported.'),
+      },
+    });
+    renderApp(settingsPath('credit-specification'));
+    await user.click(
+      await screen.findByRole('button', { name: 'Manage default credit specification' }),
+    );
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: /t2/ }));
+    await user.click(dialog.getByRole('option', { name: 'Unlimited' }));
+    await user.click(dialog.getByRole('button', { name: /t3/ }));
+    await user.click(dialog.getByRole('option', { name: 'Standard' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(/The family is not supported\./)).toBeInTheDocument();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/credit-specifications/t2'),
+    ).toEqual([{ cpuCredits: 'unlimited' }, { cpuCredits: 'standard' }]);
+  });
+
   it('should enable Allowed AMIs with criteria typed as JSON', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -240,6 +291,36 @@ describe('Ec2SettingsPage', () => {
         imageCriteria: [{ ImageProviders: ['none'] }],
       },
     ]);
+  });
+
+  it('should show the current Allowed AMIs after a save that came too late', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let state = 'audit-mode';
+    const imageCriteria = [{ ImageProviders: ['amazon'] }];
+    mockSettingsApi({
+      '/api/ec2/settings/allowed-images': () => ({
+        body: { allowedImages: { state, imageCriteria } },
+      }),
+      'PUT /api/ec2/settings/allowed-images': {
+        status: 409,
+        body: errorBody('ChangedSinceOpened', 'The Allowed AMIs settings changed.'),
+      },
+    });
+    renderApp(settingsPath('allowed-images'));
+    expect(await screen.findByText('Audit mode')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Manage Allowed AMIs' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('radio', { name: /^Enabled/ }));
+    state = 'disabled';
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+    await screen.findByText('The Allowed AMIs settings changed.');
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByText('Audit mode')).not.toBeInTheDocument());
   });
 
   it('should hide managed resources by default', async () => {

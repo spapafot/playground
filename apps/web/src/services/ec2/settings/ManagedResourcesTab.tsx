@@ -16,6 +16,7 @@ import { settingsApi } from './settings-api';
 import { useManagedResourceVisibility } from './settings-queries';
 import type { ResourceVisibility } from './settings-types';
 import { SettingsModal } from './SettingsModal';
+import { useEditedValue } from '../shared/use-edited-value';
 
 const VISIBILITIES: { value: ResourceVisibility; label: string; description: string }[] = [
   { value: 'hidden', label: 'Hidden', description: 'Hides all managed resources.' },
@@ -29,7 +30,7 @@ function ModifyVisibilityModal({
   visibility: ResourceVisibility;
   onDismiss: () => void;
 }) {
-  const [value, setValue] = useState(visibility);
+  const { value, setValue, isChanged } = useEditedValue(visibility);
   return (
     <SettingsModal
       header="Modify managed resource visibility"
@@ -37,6 +38,7 @@ function ModifyVisibilityModal({
       saveLabel="Modify visibility"
       value={value}
       update={settingsApi.setManagedResourceVisibility}
+      isSaveDisabled={!isChanged}
       onDismiss={onDismiss}
     >
       <FormField label="Default visibility">

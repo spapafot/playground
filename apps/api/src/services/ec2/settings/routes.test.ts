@@ -246,6 +246,7 @@ describe('EC2 settings routes', () => {
 
       // Act
       const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        loaded: { state: 'disabled', imageCriteria: [] },
         state: 'enabled',
         imageCriteria,
       });
@@ -320,6 +321,7 @@ describe('EC2 settings routes', () => {
 
       // Act
       const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        loaded: { state: 'enabled', imageCriteria: [] },
         state: 'disabled',
         imageCriteria: [{ ImageProviders: ['none'] }],
       });
@@ -337,6 +339,7 @@ describe('EC2 settings routes', () => {
     ])('should refuse %s', async (_name, imageCriteria) => {
       // Act
       const response = await callRoutes(routes, '/allowed-images', 'PUT', {
+        loaded: { state: 'disabled', imageCriteria: [] },
         state: 'enabled',
         imageCriteria,
       });

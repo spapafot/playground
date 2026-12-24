@@ -65,12 +65,10 @@ const imageCriterionSchema = z
   });
 const allowedImagesSchema = z.object({
   /** The settings that the page showed, as the API answered them. */
-  loaded: z
-    .object({
-      state: z.enum(ALLOWED_IMAGES_STATES),
-      imageCriteria: z.array(z.record(z.string(), z.unknown())),
-    })
-    .optional(),
+  loaded: z.object({
+    state: z.enum(ALLOWED_IMAGES_STATES),
+    imageCriteria: z.array(z.record(z.string(), z.unknown())),
+  }),
   state: z.enum(ALLOWED_IMAGES_STATES),
   imageCriteria: z.array(imageCriterionSchema).max(MAX_IMAGE_CRITERIA),
 });

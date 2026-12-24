@@ -29,6 +29,7 @@ import {
   type ImageCriterionRequest,
 } from '@aws-sdk/client-ec2';
 import { changedSinceOpened } from '../changed-since-opened.js';
+import { withReportedRollback } from '../reported-rollback.js';
 
 export const SNAPSHOT_BLOCK_STATES = [
   'unblocked',
@@ -285,21 +286,22 @@ export function createSettingsService(getClient: () => EC2Client) {
    */
   async function setAllowedImages(
     { state, imageCriteria }: AllowedImagesInput,
-    loaded?: AllowedImagesSettings,
+    loaded: AllowedImagesSettings,
   ): Promise<void> {
     const current = await getAllowedImages();
-    if (loaded && !isSameJson(loaded, current)) {
+    if (!isSameJson(loaded, current)) {
       throw changedSinceOpened('The Allowed AMIs settings');
     }
-    const areCriteriaNew = !isSameJson(imageCriteria, current.imageCriteria);
-    if (areCriteriaNew) await replaceImageCriteria(imageCriteria);
-    if (state === current.state) return;
-    try {
-      await setAllowedImagesState(state);
-    } catch (error) {
-      if (areCriteriaNew) await replaceImageCriteria(current.imageCriteria);
-      throw error;
-    }
+    await withReportedRollback(
+      'The new AMI criteria could not be undone and stayed.',
+      async (onFailure) => {
+        if (!isSameJson(imageCriteria, current.imageCriteria)) {
+          await replaceImageCriteria(imageCriteria);
+          onFailure(() => replaceImageCriteria(current.imageCriteria));
+        }
+        if (state !== current.state) await setAllowedImagesState(state);
+      },
+    );
   }
 
   async function getManagedResourceVisibility(): Promise<ResourceVisibility> {

@@ -350,6 +350,17 @@ async function showDashboard(page) {
   await screenshot(page, 'settings-serial-console');
 }
 
+/** The setting refuses launches for the whole Region, so a restore that fails has to be seen. */
+async function restoreAllowedImages(settings) {
+  const { allowedImages: loaded } = await apiJson('/ec2/settings/allowed-images');
+  const restored = await fetch(`${API_URL}/ec2/settings/allowed-images`, {
+    method: 'PUT',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ loaded, ...settings }),
+  });
+  if (!restored.ok) throw new Error(`Allowed AMIs were not put back: ${restored.status}`);
+}
+
 async function accountSettings(page) {
   log('Set Allowed AMIs to audit mode, then put it back');
   const { allowedImages: before } = await apiJson('/ec2/settings/allowed-images');
@@ -364,11 +375,7 @@ async function accountSettings(page) {
     await expectFlash(page, 'Successfully updated Allowed AMIs.');
     await page.getByText('Audit mode', { exact: true }).waitFor();
   } finally {
-    await fetch(`${API_URL}/ec2/settings/allowed-images`, {
-      method: 'PUT',
-      headers: JSON_HEADERS,
-      body: JSON.stringify(before),
-    });
+    await restoreAllowedImages(before);
   }
 
   log('Managed resources');

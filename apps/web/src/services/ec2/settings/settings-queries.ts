@@ -79,6 +79,7 @@ export function useUpdateSetting<Variables>(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, Variables>({
     mutationFn: update,
-    onSuccess: () => invalidateEc2Areas(queryClient, ['settings']),
+    // Also after a failure: the settings may have changed elsewhere, or only in part
+    onSettled: () => invalidateEc2Areas(queryClient, ['settings']),
   });
 }

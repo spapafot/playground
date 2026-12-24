@@ -39,6 +39,7 @@ import type {
   SnapshotBlockState,
 } from './settings-types';
 import { SettingsModal } from './SettingsModal';
+import { useEditedValue } from '../shared/use-edited-value';
 
 const MIN_HOP_LIMIT = 1;
 const MAX_HOP_LIMIT = 64;
@@ -84,7 +85,7 @@ function ManageEbsEncryptionModal({
   enabled: boolean;
   onDismiss: () => void;
 }) {
-  const [checked, setChecked] = useState(enabled);
+  const { value: checked, setValue: setChecked, isChanged } = useEditedValue(enabled);
   return (
     <SettingsModal
       header="Manage EBS encryption"
@@ -92,6 +93,7 @@ function ManageEbsEncryptionModal({
       saveLabel="Update EBS encryption"
       value={checked}
       update={settingsApi.setEbsEncryptionByDefault}
+      isSaveDisabled={!isChanged}
       onDismiss={onDismiss}
     >
       <FormField
@@ -113,13 +115,14 @@ function ManageImageBlockModal({
   blocked: boolean;
   onDismiss: () => void;
 }) {
-  const [checked, setChecked] = useState(blocked);
+  const { value: checked, setValue: setChecked, isChanged } = useEditedValue(blocked);
   return (
     <SettingsModal
       header="Manage block public access for AMIs"
       sectionName="block public access for AMIs"
       value={checked}
       update={settingsApi.setImageBlockPublicAccess}
+      isSaveDisabled={!isChanged}
       onDismiss={onDismiss}
     >
       <FormField label="Public access">
@@ -138,16 +141,19 @@ function ManageSnapshotBlockModal({
   state: SnapshotBlockState;
   onDismiss: () => void;
 }) {
+  const [loaded] = useState(state);
   const [blocked, setBlocked] = useState(state !== 'unblocked');
   const [blockState, setBlockState] = useState<SnapshotBlockState>(
     state === 'unblocked' ? 'block-all-sharing' : state,
   );
+  const value = blocked ? blockState : 'unblocked';
   return (
     <SettingsModal
       header="Manage block public access for EBS snapshots"
       sectionName="block public access for EBS snapshots"
-      value={blocked ? blockState : 'unblocked'}
+      value={value}
       update={settingsApi.setSnapshotBlockPublicAccess}
+      isSaveDisabled={value === loaded}
       onDismiss={onDismiss}
     >
       <SpaceBetween size="m">
@@ -246,7 +252,7 @@ function ManageImdsDefaultsModal({
       sectionName="IMDS defaults"
       value={value}
       update={settingsApi.setInstanceMetadataDefaults}
-      isSaveDisabled={Boolean(hopLimitError)}
+      isSaveDisabled={Boolean(hopLimitError) || Object.keys(value).length === 0}
       onDismiss={onDismiss}
     >
       <SpaceBetween size="m">

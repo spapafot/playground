@@ -67,7 +67,9 @@ afterAll(async () => {
   if (originalSerialConsole !== undefined) {
     await put('/serial-console', { enabled: originalSerialConsole });
   }
-  if (originalAllowedImages) await put('/allowed-images', originalAllowedImages);
+  if (originalAllowedImages) {
+    await put('/allowed-images', { loaded: await getAllowedImages(), ...originalAllowedImages });
+  }
   if (originalVisibility) {
     await put('/managed-resource-visibility', { defaultVisibility: originalVisibility });
   }
@@ -165,14 +167,19 @@ describeLive('EC2 settings against the emulator', () => {
     ];
 
     // Act
-    const audited = await put('/allowed-images', { state: 'audit-mode', imageCriteria });
+    const audited = await put('/allowed-images', {
+      loaded: await getAllowedImages(),
+      state: 'audit-mode',
+      imageCriteria,
+    });
     const inAudit = await getAllowedImages();
     const refused = await put('/allowed-images', {
+      loaded: inAudit,
       state: 'enabled',
       imageCriteria: [{ ImageProviders: ['nobody'] }],
     });
     const afterRefusal = await getAllowedImages();
-    await put('/allowed-images', { state: 'disabled', imageCriteria: [] });
+    await put('/allowed-images', { loaded: inAudit, state: 'disabled', imageCriteria: [] });
     const disabled = await getAllowedImages();
 
     // Assert
