@@ -225,8 +225,8 @@ describeLive('S3 directory buckets against the emulator', () => {
     await expectLive(204, `${path}/logs`, 'DELETE');
 
     expect(stored.filters).toEqual([
-      { name: 'all', prefix: null },
-      { name: 'logs', prefix: 'logs/' },
+      { name: 'all', prefix: null, accessPointArn: null },
+      { name: 'logs', prefix: 'logs/', accessPointArn: null },
     ]);
     expect(await expectLive(200, path)).toEqual({ filters: [] });
   });
