@@ -108,7 +108,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 - Columns: "Task" (the task ID, link to the task page), "Last status", "Desired status", "Task definition" (`<family>:<revision>`), "Health status" ("Unknown", "Healthy", "Unhealthy"), "Created at", "Started by" (the service's deployment ID for service tasks), "Group" (`service:<service>` or `family:<family>`), "Launch type", "CPU", "Memory".
 - Statuses are capitalised as the console shows them ("Running", "Provisioning", "Pending", "Stopped").
 - Empty: "No tasks", "No tasks to display.", "Run new task".
-- **Stop task:** modal "Stop task" with "Are you sure you want to stop the selected tasks? Stopped tasks can't be restarted." and the list of task IDs; "Cancel", "Stop". "Stop all" lists every running task of the cluster. Flash "Stopped <n> task." or "Stopped <n> tasks."; a task that fails to stop gets its own red flash. Polls while a task is stopping (convention).
+- **Stop task:** modal "Stop task" with "Are you sure you want to stop the selected tasks? Stopped tasks can't be restarted." and the list of task IDs; "Cancel", "Stop". "Stop all" lists every running task of the cluster. Flash "Stopped <n> task." or "Stopped <n> tasks."; a task that fails to stop gets its own red flash. When the whole request is refused, the dialog stays open and shows the error inside. Polls while a task is stopping (convention).
 
 ### Infrastructure tab
 
@@ -117,7 +117,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
 
 ### Tags tab
 
-- `TagsTable` "Tags (<n>)" with "Manage tags" (modal "Manage tags" with `TagsEditor`, "Add tag", "Cancel", "Save"; the full user tag set is saved with `TagResource` / `UntagResource`, `aws:` tags are kept out). Flash "Tags of <name> have been updated." Empty "No tags", "No tags to display." The service and task pages use the same tab.
+- `TagsTable` "Tags (<n>)" with "Manage tags" (modal "Manage tags" with `TagsEditor`, "Add tag", "Cancel", "Save"; the full user tag set is saved with `TagResource` / `UntagResource`, `aws:` tags are kept out). Flash "Tags of <name> have been updated." When the save is refused, the dialog stays open with the edited tags and shows the error inside. Empty "No tags", "No tags to display." The service and task pages use the same tab.
 
 ## Create service (built without a capture)
 

@@ -18,6 +18,19 @@ export function useEc2Tags(resourceId: string): UseQueryResult<Ec2Tag[], ApiErro
   });
 }
 
+/** Refreshes a resource's tags and the areas whose lists or details show them. */
+export function useRefreshEc2Tags(
+  resourceId: string,
+  invalidates: readonly Ec2QueryArea[],
+): () => Promise<unknown> {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ec2QueryKeys.tags(resourceId) }),
+      invalidateEc2Areas(queryClient, invalidates),
+    ]);
+}
+
 /**
  * Saves the complete tag set of a resource. Pass the areas whose lists or details show its tags
  * (the Name column, a Tags tab) so they refresh, for example ['instances'], and as `loaded` the
@@ -28,13 +41,9 @@ export function useSetEc2Tags(
   invalidates: readonly Ec2QueryArea[],
   loaded?: readonly Ec2Tag[],
 ): UseMutationResult<void, ApiError, readonly Ec2Tag[]> {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshEc2Tags(resourceId, invalidates);
   return useMutation<void, ApiError, readonly Ec2Tag[]>({
     mutationFn: (tags) => tagsApi.setTags(resourceId, tags, loaded),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ec2QueryKeys.tags(resourceId) }),
-        invalidateEc2Areas(queryClient, invalidates),
-      ]),
+    onSuccess: refresh,
   });
 }

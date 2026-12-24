@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { revisionApiUrl, revisionDetail, taskDefinitionArn } from '../task-definitions-test-data';
 
 const REVISION_PATH = '/ecs/task-definitions/web/2';
@@ -60,6 +66,30 @@ describe('RevisionPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', revisionApiUrl('web', 2, '/tags'))).toEqual([
       { tags: { team: 'blue', stage: '' } },
     ]);
+  });
+
+  it('should show why the tags were refused in Manage tags and keep them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The tag value is not valid.';
+    mockApi({
+      [REVISION_API]: { body: revisionDetail('web', 2, {}, { team: 'blue' }) },
+      [`PUT ${revisionApiUrl('web', 2, '/tags')}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', message),
+      },
+    });
+    renderApp(`${REVISION_PATH}?tab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Manage tags' }));
+    await user.type(dialog.getByPlaceholderText('Enter value'), '-2');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Manage tags', { header: 'Failed to update tags', message });
+    expect(dialog.getByPlaceholderText('Enter value')).toHaveValue('blue-2');
   });
 
   it('should only offer Delete once the revision is inactive', async () => {

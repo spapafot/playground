@@ -174,7 +174,7 @@ As in `ecs.md` "Shared conventions": "Tags help you to identify and organize you
   - **Containers:** table "Containers (<n>)": "Container name", "Image", "Essential" ("Yes", "No"), "CPU", "Memory hard/soft limit" ("3 GB / 1 GB", "-" when unset), "Port mappings" ("80/tcp"); below it an expandable section per container with its environment variables, log configuration, health check and Docker settings as key-value pairs.
   - **JSON:** the task definition as `DescribeTaskDefinition` returns it, in a read-only `JsonBlock` with copy, plus a normal button "Download JSON" (`<family>-revision<revision>.json`, convention).
   - **Storage:** "Ephemeral storage" (amount or "Default (20 GiB)") and "Volumes (<n>)" with "Volume name", "Type", "Mount points".
-  - **Tags:** `TagsTable` "Tags (<n>)" with "Manage tags": a modal "Manage tags" with `TagsEditor`, "Cancel" and "Save" (`TagResource` and `UntagResource` for the difference), then the flash "Updated the tags of <family>:<revision>." (convention).
+  - **Tags:** `TagsTable` "Tags (<n>)" with "Manage tags": a modal "Manage tags" with `TagsEditor`, "Cancel" and "Save" (`TagResource` and `UntagResource` for the difference), then the flash "Updated the tags of <family>:<revision>." A refused save shows inside the dialog, which keeps the edited tags (convention).
 - **Not found:** "Task definition not found", "The task definition <family>:<revision> does not exist.", "View task definitions".
 
 ## Create new revision (built without a capture)

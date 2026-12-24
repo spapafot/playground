@@ -1,11 +1,8 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
-import type { ApiError } from '../../../api/client';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { useUpdateSetting } from './settings-queries';
 
 interface SettingsModalProps<Variables> {
@@ -22,7 +19,7 @@ interface SettingsModalProps<Variables> {
   children: ReactNode;
 }
 
-/** The shell of every Settings "Manage" dialog: Cancel, the save button and the flashes. */
+/** The shell of every Settings "Manage" dialog: the save, its success flash and its error. */
 export function SettingsModal<Variables>({
   header,
   sectionName,
@@ -34,7 +31,6 @@ export function SettingsModal<Variables>({
   children,
 }: SettingsModalProps<Variables>) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const mutation = useUpdateSetting(update);
 
   function save(): void {
@@ -43,35 +39,20 @@ export function SettingsModal<Variables>({
         notify({ type: 'success', content: `Successfully updated ${sectionName}.` });
         onDismiss();
       },
-      onError: (error: ApiError) => reportError(error, `Failed to update ${sectionName}`),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={header}
-      closeAriaLabel="Close dialog"
+      saveLabel={saveLabel}
+      saveDisabled={isSaveDisabled}
+      saving={mutation.isPending}
+      error={dialogFailure(mutation.error, `Failed to update ${sectionName}`)}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              loading={mutation.isPending}
-              disabled={isSaveDisabled}
-              onClick={save}
-            >
-              {saveLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       {children}
-    </Modal>
+    </FormModal>
   );
 }
