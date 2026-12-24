@@ -257,7 +257,7 @@ describe('bucket property edit pages', () => {
       await user.type(period, '36501');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
       const daysError = await screen.findByText('Enter up to 36,500 days.');
-      await user.click(screen.getByRole('button', { name: /Default retention period unit/ }));
+      await user.click(screen.getByRole('button', { name: 'Default retention period unit Days' }));
       await user.click(await screen.findByRole('option', { name: 'Years' }));
       await user.clear(period);
       await user.type(period, '101');

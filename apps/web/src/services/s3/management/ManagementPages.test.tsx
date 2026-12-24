@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, expectErrorInDialog } from '../../../test/test-utils';
 import { createProperties } from '../properties/properties-test-data';
 import { LocationProbe, renderSettingsRoute } from '../properties/render-settings-route';
 import { type BucketConfigurationKind, s3Paths } from '../s3-paths';
@@ -250,6 +251,41 @@ describe('bucket management pages', () => {
         },
         role: { mode: 'new', roleName: expect.stringMatching(/^s3-replication-role_/) },
         loaded: { roleArn: '' },
+      });
+    });
+
+    it('should show in its dialog why versioning could not be enabled', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockManagement(
+        {},
+        {
+          'GET /api/s3/buckets/replicas/properties': {
+            body: createProperties({
+              versioning: { status: 'ok', value: { status: 'Disabled', mfaDelete: 'Disabled' } },
+            }),
+          },
+          'PUT /api/s3/buckets/replicas/versioning': {
+            status: 403,
+            body: errorBody('AccessDenied', 'Access denied.'),
+          },
+        },
+      );
+      renderPage('replication', <ReplicationRulePage />);
+      await user.click(
+        await screen.findByRole('radio', { name: 'Apply to all objects in the bucket' }),
+      );
+      await user.type(screen.getByRole('textbox', { name: 'Destination bucket' }), 's3://replicas');
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Enable Bucket Versioning' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Enable' }));
+
+      // Assert
+      await expectErrorInDialog('Enable Bucket Versioning', {
+        header: 'Failed to enable Bucket Versioning',
+        message: 'Access denied.',
       });
     });
 

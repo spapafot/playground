@@ -102,14 +102,16 @@ export function TextSearchFieldsSection({
 }) {
   const { notify } = useNotifications();
   const removeField = useRemoveTextSearchField(id);
-  const [selected, setSelected] = useState<TextSearchField | undefined>();
+  const [selectedKey, setSelectedKey] = useState<string | undefined>();
   const [isAdding, setIsAdding] = useState(false);
   const fields = index.textSearchFields;
+  // By key, because the status of a field changes while the page reads the index again
+  const selected = fields.find((field) => field.metadataKey === selectedKey);
 
   function remove(field: TextSearchField): void {
     removeField.mutate(field.metadataKey, {
       onSuccess: () => {
-        setSelected(undefined);
+        setSelectedKey(undefined);
         notify({
           type: 'success',
           content: `Successfully removed full-text search field "${field.metadataKey}"`,
@@ -126,7 +128,7 @@ export function TextSearchFieldsSection({
           trackBy="metadataKey"
           selectionType="single"
           selectedItems={selected ? [selected] : []}
-          onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0])}
+          onSelectionChange={({ detail }) => setSelectedKey(detail.selectedItems[0]?.metadataKey)}
           ariaLabels={{
             itemSelectionLabel: (_, field) => `Select ${field.metadataKey}`,
             selectionGroupLabel: 'Full-text search fields',

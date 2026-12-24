@@ -95,7 +95,9 @@ export function BucketListPage() {
       selection: { trackBy: 'name' },
     });
 
-  const selectedBucket = collectionProps.selectedItems?.[0];
+  // The selection keeps the bucket as it was when selected; a refresh may have changed or lost it
+  const selectedName = collectionProps.selectedItems?.[0]?.name;
+  const selectedBucket = buckets?.find((bucket) => bucket.name === selectedName);
   const totalCount = buckets?.length ?? 0;
 
   async function copySelectedArn(bucket: Bucket): Promise<void> {

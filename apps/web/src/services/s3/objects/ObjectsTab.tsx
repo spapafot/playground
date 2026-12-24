@@ -172,7 +172,9 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
       selection: { trackBy: getRowId },
     });
 
-  const selectedRows = collectionProps.selectedItems ?? [];
+  // The selection keeps the rows as they were when selected; a refresh may have changed or lost one
+  const selectedIds = new Set((collectionProps.selectedItems ?? []).map(getRowId));
+  const selectedRows = rows.filter((row) => selectedIds.has(getRowId(row)));
 
   function toggleVersions(isOn: boolean): void {
     // Objects and versions are different rows, so a selection can't carry over
