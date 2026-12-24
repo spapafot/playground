@@ -100,7 +100,7 @@ function toModifySettings(draft: ModifyDraft) {
   };
 }
 
-/** EC2 refuses a new ASN while the gateway has attachments, so only what changed is sent. */
+/** EC2 documents that it takes no ASN while the gateway has VPN attachments: send only changes. */
 function toChanges(opened: ModifyDraft, draft: ModifyDraft): UpdateTransitGatewayInput | null {
   const next = toModifySettings(draft);
   if (!next) return null;

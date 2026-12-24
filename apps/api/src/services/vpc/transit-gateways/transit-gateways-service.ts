@@ -59,7 +59,7 @@ export interface UpdateTransitGatewayInput extends Partial<
 > {
   cidrBlocks?: ListEdit;
   description?: string;
-  /** EC2 refuses it while the gateway has attachments. */
+  /** EC2 documents that it refuses one while the gateway has VPN attachments. */
   amazonSideAsn?: number;
   encryptionSupport?: boolean;
   /** Which table is the default when its option is on. EC2 keeps its choice without one. */
