@@ -113,18 +113,23 @@ export function defaultRootVolume(image: ImageSummary | undefined): RootVolumeDr
   };
 }
 
-/** Another AMI keeps the chosen volume but moves it to the AMI's root device and minimum size. */
+/**
+ * Another AMI keeps the chosen volume but moves it to the AMI's root device and minimum size. A
+ * size that is only the one of the previous AMI was not chosen, so it does not stay.
+ */
 export function fitRootVolume(
   rootVolume: RootVolumeDraft | null,
   image: ImageSummary | undefined,
+  previousImage: ImageSummary | undefined,
 ): RootVolumeDraft | null {
   if (!rootVolume) return null;
   const minimum = minRootSizeOf(image);
-  const size = Number(rootVolume.size);
+  const isChosen = !previousImage || Number(rootVolume.size) !== minRootSizeOf(previousImage);
+  const size = isChosen ? Number(rootVolume.size) : minimum;
   return {
     ...rootVolume,
     deviceName: image?.rootDeviceName ?? rootVolume.deviceName,
-    size: Number.isFinite(size) && size >= minimum ? rootVolume.size : String(minimum),
+    size: String(Number.isFinite(size) && size >= minimum ? size : minimum),
   };
 }
 

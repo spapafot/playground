@@ -41,10 +41,24 @@ describe('launch-volumes', () => {
       };
 
       // Act
-      const fitted = fitRootVolume(rootVolume, bigger);
+      const fitted = fitRootVolume(rootVolume, bigger, image());
+      const back = fitRootVolume(fitted, image(), bigger);
 
       // Assert
       expect(fitted).toMatchObject({ deviceName: '/dev/sda1', size: '30' });
+      // Nobody chose the 30 GiB, so the size of the AMI comes back
+      expect(back).toMatchObject({ deviceName: '/dev/xvda', size: '8' });
+    });
+
+    it('should keep a size that the user chose', () => {
+      // Arrange
+      const rootVolume = { ...defaultRootVolume(image()), size: '20' };
+
+      // Act
+      const fitted = fitRootVolume(rootVolume, { ...image(), imageId: 'ami-0b' }, image());
+
+      // Assert
+      expect(fitted?.size).toBe('20');
     });
   });
 

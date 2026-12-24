@@ -120,9 +120,9 @@ export function useLaunchForm(
         const rootVolume = !hasEbsRoot(next ?? undefined)
           ? null
           : mode === 'launch'
-            ? (fitRootVolume(current.rootVolume, next ?? undefined) ??
+            ? (fitRootVolume(current.rootVolume, next ?? undefined, image) ??
               defaultRootVolume(next ?? undefined))
-            : fitRootVolume(current.rootVolume, next ?? undefined);
+            : fitRootVolume(current.rootVolume, next ?? undefined, image);
         const instanceType = instanceTypeForArchitecture(
           instanceTypeList ?? [],
           current.instanceType,
@@ -139,7 +139,7 @@ export function useLaunchForm(
           : fitToInstanceType(changed, typeOf(instanceTypeList, instanceType));
       });
     },
-    [mode, instanceTypeList],
+    [mode, image, instanceTypeList],
   );
 
   const errors = validateLaunchDraft(draft, {
