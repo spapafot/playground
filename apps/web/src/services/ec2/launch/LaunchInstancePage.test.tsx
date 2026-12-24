@@ -206,6 +206,21 @@ describe('LaunchInstancePage', () => {
     ]);
   });
 
+  it('should give the size and the type of the root volume their own IDs', async () => {
+    // Arrange
+    mockApi(launchFormRoutes());
+
+    // Act
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+
+    // Assert
+    const size = screen.getByRole('spinbutton', { name: 'Storage size for /dev/xvda' });
+    const volumeType = screen.getByRole('button', { name: /^Volume type/ });
+    expect(size.id).not.toBe('');
+    expect(volumeType.id).not.toBe(size.id);
+  });
+
   it('should open the advanced view on a device name that is taken', async () => {
     // Arrange
     const user = userEvent.setup();
