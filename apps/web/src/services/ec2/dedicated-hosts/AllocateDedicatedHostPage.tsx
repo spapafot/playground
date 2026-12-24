@@ -19,6 +19,7 @@ import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
 import { lookupStatusProps } from '../components/network-select-status';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { useInstanceTypes } from '../shared/instance-types-queries';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import {
   hostFamilies,
@@ -243,7 +244,7 @@ export function AllocateDedicatedHostPage() {
               <FormField
                 label="Quantity"
                 description="The number of Dedicated Hosts you'd like to purchase for this configuration."
-                constraintText="Note: You will be billed per allocated Dedicated host, not per instance."
+                constraintText={`Note: You will be billed per allocated Dedicated host, not per instance. ${NO_BILLING_TEXT}`}
                 errorText={shown(errors.quantity)}
               >
                 <Input

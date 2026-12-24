@@ -20,6 +20,7 @@ import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatElapsedTime } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { useInstanceTypes } from '../shared/instance-types-queries';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import {
   DEFAULT_INSTANCE_TYPE_COLUMN_IDS,
   INSTANCE_TYPE_COLUMNS,
@@ -143,6 +144,7 @@ export function InstanceTypeListPage() {
             variant="awsui-h1-sticky"
             counter={rows ? `(${rows.length})` : undefined}
             info={<InfoLink topic="Instance types" />}
+            description={NO_BILLING_TEXT}
             actions={
               <SpaceBetween direction="horizontal" size="xs" alignItems="center">
                 {updatedAt > 0 && (

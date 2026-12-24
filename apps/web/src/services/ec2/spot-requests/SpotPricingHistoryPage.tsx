@@ -12,6 +12,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { MetricChart } from '../../../components/MetricChart';
 import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
 import { DEFAULT_INSTANCE_TYPE } from '../launch/launch-draft';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { toPriceSeries } from './spot-price-series';
 import type { SpotPlatform } from './spot-request-types';
 import { useSpotPrices } from './spot-requests-queries';
@@ -55,7 +56,7 @@ export function SpotPricingHistoryPage() {
         <Header
           variant="h1"
           info={<InfoLink topic="Spot Instance pricing history" />}
-          description="The Spot price of an instance type in each Availability Zone. Compare it to choose where to launch."
+          description={`The Spot price of an instance type in each Availability Zone. Compare it to choose where to launch. ${NO_BILLING_TEXT}`}
           actions={
             <Button
               iconName="refresh"

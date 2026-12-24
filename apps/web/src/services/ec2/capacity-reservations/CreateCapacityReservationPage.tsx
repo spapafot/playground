@@ -26,6 +26,7 @@ import { validateTags, type TagDraft } from '../../../utils/tags';
 import { AvailabilityZoneSelect } from '../components/AvailabilityZoneSelect';
 import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
 import { useInstanceTypes } from '../shared/instance-types-queries';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import {
   DEFAULT_PLATFORM,
@@ -296,7 +297,7 @@ export function CreateCapacityReservationPage() {
               {isFuture && (
                 <Alert type="info">
                   EC2 assesses a future-dated request first. You pay for the committed instances
-                  until the commitment ends, also when you cancel the reservation.
+                  until the commitment ends, also when you cancel the reservation. {NO_BILLING_TEXT}
                 </Alert>
               )}
             </SpaceBetween>

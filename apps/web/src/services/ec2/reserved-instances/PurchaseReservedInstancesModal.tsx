@@ -14,6 +14,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { useNotifications } from '../../../shell/notifications';
 import { DATE_LOCALE } from '../../../utils/date-locale';
 import { runEach } from '../security-groups/run-each';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import { OFFERING_COLUMNS } from './offering-columns';
 import { OfferingSearchForm } from './OfferingSearchForm';
@@ -148,8 +149,9 @@ function Cart({ lines, showErrors, onChange }: CartProps) {
         <Box>{formatPrice(dueNow, currency)}</Box>
       </Box>
       <Alert type="warning">
-        A purchase cannot be removed until the emulator is reset. To queue a purchase, choose a
-        date: it is queued until 00:00 UTC on that day, and you can delete it before then.
+        {NO_BILLING_TEXT} A purchase cannot be removed until the emulator is reset. To queue a
+        purchase, choose a date: it is queued until 00:00 UTC on that day, and you can delete it
+        before then.
       </Alert>
     </SpaceBetween>
   );

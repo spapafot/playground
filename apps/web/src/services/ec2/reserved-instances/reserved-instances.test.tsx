@@ -66,6 +66,7 @@ describe('Reserved Instances list', () => {
     await selectRow(user);
 
     // Assert
+    expect(screen.getByText('The emulator bills nothing.')).toBeInTheDocument();
     for (const text of ['m3.medium', '1 year', 'No Upfront', 'Standard', '$0.042', 'Active']) {
       expect(within(row).getByText(text)).toBeInTheDocument();
     }
@@ -258,7 +259,9 @@ describe('Purchase Reserved Instances', () => {
     await user.click(within(dialog).getByRole('button', { name: 'View cart' }));
     expect(within(dialog).getAllByText('$200.00')).toHaveLength(2);
     expect(
-      within(dialog).getByText(/A purchase cannot be removed until the emulator is reset\./),
+      within(dialog).getByText(
+        /^The emulator bills nothing\. A purchase cannot be removed until the emulator is reset\./,
+      ),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Order all' }));
 

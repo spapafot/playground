@@ -13,6 +13,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { lookupStatusProps } from '../components/network-select-status';
 import { ec2Paths } from '../ec2-paths';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import {
   chosenValue,
   placeholderOf,
@@ -96,7 +97,7 @@ export function InstanceTypeSection({
             Compare instance types
           </Link>
           <Box variant="span" color="text-body-secondary">
-            Additional costs apply for AMIs with pre-installed software
+            Additional costs apply for AMIs with pre-installed software. {NO_BILLING_TEXT}
           </Box>
         </SpaceBetween>
       </SpaceBetween>

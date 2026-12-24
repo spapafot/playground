@@ -30,6 +30,7 @@ import { validateTags, type TagDraft } from '../../../utils/tags';
 import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
 import { formatListDate, formatValue } from '../ec2-format';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import {
   blockDurationError,
@@ -144,7 +145,7 @@ export function PurchaseCapacityBlockPage() {
             <Header
               variant="h1"
               info={<InfoLink topic="Purchase Capacity Blocks for ML" />}
-              description="Reserve accelerated instances for a future start date and a fixed duration, for example for a training run."
+              description={`Reserve accelerated instances for a future start date and a fixed duration, for example for a training run. ${NO_BILLING_TEXT}`}
             >
               Purchase Capacity Blocks for ML
             </Header>

@@ -21,6 +21,7 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
 import { formatDetailDate, formatValue } from '../ec2-format';
 import { ActionModal } from '../network-interfaces/ActionModal';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import {
   canReceiveCapacity,
@@ -434,7 +435,8 @@ export function CancelCapacityReservationModal({ reservation, onDismiss }: Reser
               )
             }
           >
-            You are charged until the commitment ends. Get a quote with the terms before you cancel.
+            You are charged until the commitment ends. Get a quote with the terms before you cancel.{' '}
+            {NO_BILLING_TEXT}
           </Alert>
         )}
         {quote.data && (

@@ -16,6 +16,7 @@ import { useSplitPanel } from '../../../shell/split-panel';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
 import { useEc2Collection } from '../components/use-ec2-collection';
 import { formatListDate, formatStateLabel, formatValue } from '../ec2-format';
+import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { PurchaseReservedInstancesModal } from './PurchaseReservedInstancesModal';
 import { ReservedInstancesDetails } from './ReservedInstancesDetails';
 import { useReservedInstances } from './reserved-instances-queries';
@@ -201,6 +202,7 @@ export function ReservedInstancesListPage() {
             variant="awsui-h1-sticky"
             counter={total > 0 ? `(${total})` : undefined}
             info={<InfoLink topic="Reserved Instances" />}
+            description={NO_BILLING_TEXT}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
