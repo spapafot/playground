@@ -3,7 +3,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { AccessPointDetail } from '../access-points/access-points-types';
 import type { DirectoryBucketDetail } from '../directory-buckets/directory-buckets-queries';
 import type { DirectoryLifecycleRule } from '../directory-buckets/lifecycle-rule-form';
@@ -132,6 +132,8 @@ interface OutdatedSave {
   page: string;
   /** The name of the button that opens the dialog, for a setting that has no own page. */
   openButton?: string;
+  /** Which one of the buttons with this name, when it is not the first. */
+  openButtonIndex?: number;
   /** The route that reads the setting. */
   read: string;
   /** The path of the route that saves it. */
@@ -229,6 +231,21 @@ const SAVES: OutdatedSave[] = [
     typed: '128',
     edited: { isEnabled: true, targetFileSizeMB: 128, strategy: 'auto' },
     title: 'Compaction changed since you opened this page',
+  },
+  {
+    setting: 'the snapshots of a table',
+    page: '/s3/table-buckets/analytics/tables/sales/orders?tab=maintenance',
+    openButton: 'Edit',
+    openButtonIndex: 1,
+    read: tables.TABLE_PATH,
+    save: `${tables.TABLE_PATH}/snapshots`,
+    answer: (snapshots: object) => ({ table: { ...tables.TABLE, snapshots } }),
+    before: { isEnabled: true, minSnapshotsToKeep: 1, maxSnapshotAgeHours: 120 },
+    after: { isEnabled: false, minSnapshotsToKeep: 1, maxSnapshotAgeHours: 120 },
+    field: (form) => within(form).getByRole('spinbutton', { name: 'Minimum snapshots to keep' }),
+    typed: '4',
+    edited: { isEnabled: true, minSnapshotsToKeep: 4, maxSnapshotAgeHours: 120 },
+    title: 'Snapshot management changed since you opened this page',
   },
   {
     setting: 'the replication of a table bucket',
@@ -332,14 +349,16 @@ const OTHER_ROUTES = {
   [tables.LIST_PATH]: { body: { buckets: [tables.BUCKET] } },
 };
 
-async function openForm(user: UserEvent, { page, openButton, field }: OutdatedSave) {
-  renderApp(page);
-  if (openButton) {
-    const [button] = await screen.findAllByRole('button', { name: openButton });
-    await user.click(button!);
-  }
-  const form = openButton ? await screen.findByRole('dialog') : document.body;
-  await waitFor(() => expect(field(form)).toBeInTheDocument());
+async function openDialog(user: UserEvent, { openButton, openButtonIndex = 0 }: OutdatedSave) {
+  const buttons = await screen.findAllByRole('button', { name: openButton });
+  await user.click(buttons[openButtonIndex]!);
+  return screen.findByRole('dialog');
+}
+
+async function openForm(user: UserEvent, outdatedSave: OutdatedSave) {
+  renderApp(outdatedSave.page);
+  const form = outdatedSave.openButton ? await openDialog(user, outdatedSave) : document.body;
+  await waitFor(() => expect(outdatedSave.field(form)).toBeInTheDocument());
   return form;
 }
 
@@ -387,3 +406,31 @@ describe.each(SAVES)('Editing $setting', (outdatedSave) => {
     expect(getRequestBodies(fetchMock, 'PUT', save)).toEqual([]);
   });
 });
+
+describe.each(SAVES.filter(({ openButton }) => openButton))(
+  'The dialog of $setting',
+  (outdatedSave) => {
+    const { read, save, before, field, typed } = outdatedSave;
+    const answer = outdatedSave.answer as (state: unknown) => unknown;
+
+    it('should open again without the error of the last try', async () => {
+      const user = userEvent.setup();
+      mockApi({
+        ...OTHER_ROUTES,
+        [`GET ${read}`]: { body: answer(before) },
+        [`PUT ${save}`]: { status: 400, body: errorBody('InvalidRequest', 'The value is wrong.') },
+      });
+      const form = await openForm(user, outdatedSave);
+      await retype(user, field(form), typed);
+      await user.click(within(form).getByRole('button', { name: 'Save changes' }));
+      await within(form).findByText('The value is wrong.');
+
+      await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      const reopened = await openDialog(user, outdatedSave);
+
+      await waitFor(() => expect(field(reopened)).toBeInTheDocument());
+      expect(within(reopened).queryByText('The value is wrong.')).not.toBeInTheDocument();
+    });
+  },
+);

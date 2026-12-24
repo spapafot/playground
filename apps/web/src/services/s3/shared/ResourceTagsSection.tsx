@@ -79,12 +79,18 @@ export function ManageTagsModal({
 export function ResourceTagsSection({ resourceType, tags, mutation }: ResourceTagsSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
 
+  function openEdit(): void {
+    // Otherwise the dialog opens with the error of the last try
+    mutation.reset();
+    setIsEditing(true);
+  }
+
   return (
     <>
       <TagsTable
         tags={tags}
         emptyDescription={`No tags associated with this ${resourceType}.`}
-        actions={<Button onClick={() => setIsEditing(true)}>Manage tags</Button>}
+        actions={<Button onClick={openEdit}>Manage tags</Button>}
       />
       {isEditing && (
         <ManageTagsModal tags={tags} mutation={mutation} onDismiss={() => setIsEditing(false)} />

@@ -113,6 +113,12 @@ export function EncryptionSection({
 }: EncryptionSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
 
+  function openEdit(): void {
+    // Otherwise the dialog opens with the error of the last try
+    mutation?.reset();
+    setIsEditing(true);
+  }
+
   return (
     <>
       <Container
@@ -120,7 +126,7 @@ export function EncryptionSection({
           <Header
             variant="h2"
             description={description}
-            actions={mutation && <Button onClick={() => setIsEditing(true)}>Edit</Button>}
+            actions={mutation && <Button onClick={openEdit}>Edit</Button>}
           >
             {title}
           </Header>

@@ -128,10 +128,16 @@ export function RequestMetricsTab({ bucketName }: { bucketName: string }) {
   const [deletedName, setDeletedName] = useState<string | null>(null);
   const filters = query.data ?? [];
 
+  function openDelete(name: string): void {
+    // Otherwise the dialog opens with the error of the last try
+    deleteFilter.reset();
+    setDeletedName(name);
+  }
+
   function renderActions(selected: RequestMetricsFilter | undefined) {
     return (
       <SpaceBetween direction="horizontal" size="xs">
-        <Button disabled={!selected} onClick={() => selected && setDeletedName(selected.name)}>
+        <Button disabled={!selected} onClick={() => selected && openDelete(selected.name)}>
           Delete
         </Button>
         <Button variant="primary" onClick={() => setIsCreating(true)}>

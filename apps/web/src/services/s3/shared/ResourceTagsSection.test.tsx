@@ -75,4 +75,21 @@ describe('Manage tags', () => {
     });
     expect(within(dialog).getByDisplayValue('ops-2')).toBeInTheDocument();
   });
+
+  it('should open again without the error of the last try', async () => {
+    const { user, dialog } = await openDialog({
+      status: 400,
+      body: errorBody('InvalidTag', 'The tag is not valid.'),
+    });
+    await user.type(within(dialog).getByDisplayValue('ops'), '-2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await within(dialog).findByText('The tag is not valid.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+
+    const reopened = await screen.findByRole('dialog');
+    expect(within(reopened).getByDisplayValue('ops')).toBeInTheDocument();
+    expect(within(reopened).queryByText('The tag is not valid.')).not.toBeInTheDocument();
+  });
 });

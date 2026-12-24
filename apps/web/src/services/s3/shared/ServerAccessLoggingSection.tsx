@@ -31,7 +31,7 @@ export interface LoggingChange {
 
 type LoggingMutation = Pick<
   UseMutationResult<unknown, ApiError, LoggingChange>,
-  'mutate' | 'isPending' | 'error'
+  'mutate' | 'reset' | 'isPending' | 'error'
 >;
 
 interface ServerAccessLoggingSectionProps {
@@ -155,6 +155,12 @@ export function ServerAccessLoggingSection({
 }: ServerAccessLoggingSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
 
+  function openEdit(): void {
+    // Otherwise the dialog opens with the error of the last try
+    mutation.reset();
+    setIsEditing(true);
+  }
+
   return (
     <Container
       header={
@@ -162,7 +168,7 @@ export function ServerAccessLoggingSection({
           variant="h2"
           description={`Log requests for access to your ${resourceType}.`}
           actions={
-            <Button ariaLabel="Edit server access logging" onClick={() => setIsEditing(true)}>
+            <Button ariaLabel="Edit server access logging" onClick={openEdit}>
               Edit
             </Button>
           }
