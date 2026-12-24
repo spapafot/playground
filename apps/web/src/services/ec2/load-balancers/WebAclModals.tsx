@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import type { WebAclSummary } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useLoadBalancingMutation } from './load-balancers-queries';

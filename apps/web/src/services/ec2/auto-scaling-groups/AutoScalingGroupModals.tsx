@@ -4,10 +4,10 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import {
   hasErrors,
   toGroupSizeChanges,

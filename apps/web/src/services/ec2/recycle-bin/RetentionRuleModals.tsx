@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { recycleBinApi, type RetentionRule } from './recycle-bin-api';

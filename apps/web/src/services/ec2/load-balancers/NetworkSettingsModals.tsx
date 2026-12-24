@@ -1,10 +1,10 @@
 import Alert from '@cloudscape-design/components/alert';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import { useSubnets } from '../shared/network-queries';
 import { IpAddressTypeField } from './IpAddressTypeField';
 import type {

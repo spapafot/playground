@@ -11,10 +11,10 @@ import { useState } from 'react';
 
 import { DateTimeField } from '../../../components/DateTimeField';
 import { EMPTY_DATE_TIME, isDateTimeComplete, utcToIso } from '../../../components/date-time-value';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import { LoadingModal } from '../components/LoadingModal';
 import { formatDetailDate } from '../ec2-format';
 import { useAvailabilityZones } from '../shared/network-queries';

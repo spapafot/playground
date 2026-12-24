@@ -4,7 +4,7 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
-import { FormModal } from '../components/FormModal';
+import { FormModal } from '../../../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import type { AutoScalingGroupSummary, AutoScalingGroupTag } from './auto-scaling-groups-types';

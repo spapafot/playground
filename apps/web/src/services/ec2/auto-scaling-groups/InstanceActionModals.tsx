@@ -5,7 +5,7 @@ import Multiselect, { type MultiselectProps } from '@cloudscape-design/component
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { FormModal } from '../components/FormModal';
+import { FormModal } from '../../../components/FormModal';
 import { lookupStatusProps } from '../components/network-select-status';
 import { useInstances } from '../instances/instances-queries';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';

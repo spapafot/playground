@@ -5,7 +5,7 @@ import Modal, { type ModalProps } from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 
-import type { FailureMessage } from '../../../shell/notifications';
+import type { FailureMessage } from '../shell/notifications';
 
 interface FormModalProps {
   header: string;

@@ -2,8 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import { expectErrorInDialog } from '../components/ec2-component-test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { loadBalancingUrls } from '../load-balancers/load-balancing-test-data';
 import type { TrustStoreRevocation, TrustStoreSummary } from './trust-stores-api';

@@ -6,13 +6,13 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
 import { useNotifications } from '../../../shell/notifications';
 import type { TagDraft } from '../../../utils/tags';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { validatePlainTags } from '../shared/plain-tags';
 

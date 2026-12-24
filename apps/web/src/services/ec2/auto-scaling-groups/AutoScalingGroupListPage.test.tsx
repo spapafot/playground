@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   errorBody,
+  expectErrorInDialog,
   getRequestBodies,
   lateRoute,
   mockApi,
   renderApp,
 } from '../../../test/test-utils';
-import { expectErrorInDialog } from '../components/ec2-component-test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   GROUP_NAME,
