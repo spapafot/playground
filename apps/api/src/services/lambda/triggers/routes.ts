@@ -93,8 +93,14 @@ const createEventSourceMappingSchema = settingsSchema.extend({
 });
 
 const updateEventSourceMappingSchema = settingsSchema.partial().extend({
-  /** The filters as the form opened with them. */
-  loaded: z.object({ filterPatterns: z.array(z.string()) }).optional(),
+  /** The filters and the provisioned mode as the form showed them. */
+  loaded: z
+    .object({
+      filterPatterns: z.array(z.string()),
+      provisionedPollers: z.object({ minimum: z.number(), maximum: z.number() }).nullable(),
+    })
+    .partial()
+    .optional(),
 });
 
 /** Event source mappings: of one function, of one event source, or all of them. */

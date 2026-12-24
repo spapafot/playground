@@ -90,7 +90,7 @@ describe('toPollerChanges', () => {
     const draft = { ...toPollerDraft(mapping), filters: ['{"a":[1]}', '{"b":[2]}'] };
 
     // Act
-    const changes = toPollerChanges(mapping, draft, POLLER_CAPABILITIES.sqs);
+    const changes = toPollerChanges(mapping, draft, POLLER_CAPABILITIES.sqs, mapping);
 
     // Assert
     expect(changes).toEqual({

@@ -26,6 +26,7 @@ beforeEach(() => {
 describe('event source mappings', () => {
   it('should send an empty ScalingConfig to turn maximum concurrency off', async () => {
     // Arrange
+    lambdaMock.on(GetEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
     lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1', State: 'Updating' });
 
     // Act
@@ -61,6 +62,28 @@ describe('event source mappings', () => {
       MetricsConfig: { Metrics: [] },
       FilterCriteria: { Filters: [] },
     });
+  });
+
+  it('should refuse new limits of the provisioned mode when they changed elsewhere', async () => {
+    // Arrange
+    lambdaMock.on(GetEventSourceMappingCommand).resolves({
+      UUID: 'uuid-1',
+      ProvisionedPollerConfig: { MinimumPollers: 3, MaximumPollers: 20 },
+    });
+    lambdaMock.on(UpdateEventSourceMappingCommand).resolves({ UUID: 'uuid-1' });
+    const save = (loaded: { minimum: number; maximum: number }) =>
+      updateEventSourceMapping(context, 'uuid-1', {
+        provisionedPollers: { minimum: 2, maximum: 5 },
+        loaded: { provisionedPollers: loaded },
+      });
+
+    // Act and assert
+    await expect(save({ minimum: 1, maximum: 10 })).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+    });
+    expect(lambdaMock.commandCalls(UpdateEventSourceMappingCommand)).toHaveLength(0);
+    await save({ minimum: 3, maximum: 20 });
+    expect(lambdaMock.commandCalls(UpdateEventSourceMappingCommand)).toHaveLength(1);
   });
 
   it.each([

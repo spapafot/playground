@@ -319,19 +319,25 @@ export function toPollerUpdate(
   };
 }
 
-/** Only the settings that differ from the mapping that the form was opened with. */
+/**
+ * Only the settings that differ from the mapping that the form was opened with. New limits of the
+ * provisioned mode go with the `stored` ones, so that the API can refuse to replace others.
+ */
 export function toPollerChanges(
   mapping: EventSourceMapping,
   draft: PollerDraft,
   has: PollerCapabilities,
+  { provisionedPollers }: EventSourceMapping,
 ): UpdateEventSourceMappingInput {
   const changes: UpdateEventSourceMappingInput = changedFields(
     toPollerUpdate(toPollerDraft(mapping), has),
     toPollerUpdate(draft, has),
   );
-  return changes.filterPatterns
-    ? { ...changes, loaded: { filterPatterns: mapping.filterPatterns } }
-    : changes;
+  const loaded: UpdateEventSourceMappingInput['loaded'] = {
+    ...(changes.filterPatterns && { filterPatterns: mapping.filterPatterns }),
+    ...(changes.provisionedPollers !== undefined && { provisionedPollers }),
+  };
+  return Object.keys(loaded).length > 0 ? { ...changes, loaded } : changes;
 }
 
 /** A new mapping leaves out what is off, because the API refuses some defaults per source. */

@@ -10,7 +10,7 @@ import {
   UpdateEventSourceMappingCommand,
   paginateListEventSourceMappings,
 } from '@aws-sdk/client-lambda';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import { mapsToRequestedFunction } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -62,8 +62,11 @@ export interface CreateEventSourceMappingInput extends EventSourceMappingSetting
 }
 
 export interface UpdateEventSourceMappingInput extends Partial<EventSourceMappingSettings> {
-  /** The filters that the form showed: a filter added or removed since then stays that way. */
-  loaded?: Pick<EventSourceMapping, 'filterPatterns'>;
+  /**
+   * What the form showed. A filter that was added or removed since then stays that way. Other
+   * limits of the provisioned mode refuse the save, because the two belong together.
+   */
+  loaded?: Partial<Pick<EventSourceMapping, 'filterPatterns' | 'provisionedPollers'>>;
 }
 
 export interface EventSourceMapping {
@@ -288,14 +291,18 @@ export async function updateEventSourceMapping(
   { loaded, ...settings }: UpdateEventSourceMappingInput,
 ): Promise<EventSourceMapping> {
   const current = await context.lambda().send(new GetEventSourceMappingCommand({ UUID: uuid }));
+  const stored = toEventSourceMapping(current);
   const { metricsEnabled, filterPatterns } = settings;
+  if (settings.provisionedPollers !== undefined) {
+    assertLoadedState(
+      'The provisioned mode of this event source mapping',
+      loaded?.provisionedPollers,
+      stored.provisionedPollers,
+    );
+  }
   const newFilterPatterns =
-    filterPatterns && loaded
-      ? applyListEdit(
-          toEventSourceMapping(current).filterPatterns,
-          loaded.filterPatterns,
-          filterPatterns,
-        )
+    filterPatterns && loaded?.filterPatterns
+      ? applyListEdit(stored.filterPatterns, loaded.filterPatterns, filterPatterns)
       : filterPatterns;
   const updated = await context.lambda().send(
     new UpdateEventSourceMappingCommand({

@@ -382,8 +382,11 @@ export interface UpdateEventSourceMappingInput {
   parallelizationFactor?: number;
   tumblingWindowInSeconds?: number;
   onFailureDestinationArn?: string | null;
-  /** With new filters: the ones that the form opened with. */
-  loaded?: Pick<EventSourceMapping, 'filterPatterns'>;
+  /**
+   * With new filters: the ones that the form opened with, which the API merges. With new limits of
+   * the provisioned mode: the stored ones, which the API refuses to replace by others.
+   */
+  loaded?: Partial<Pick<EventSourceMapping, 'filterPatterns' | 'provisionedPollers'>>;
 }
 
 export type StartingPosition = 'LATEST' | 'TRIM_HORIZON' | 'AT_TIMESTAMP';
@@ -438,6 +441,11 @@ export interface FunctionUrlUpdate {
   invokeMode?: FunctionUrlInvokeMode;
   /** Null turns CORS off. */
   cors?: Partial<FunctionUrlCors> | null;
+  /**
+   * With CORS settings: what they were edited from. The API merges the lists, and refuses the save
+   * when CORS was turned on or off since.
+   */
+  loaded?: Pick<FunctionUrlConfig, 'cors'>;
 }
 
 /** A role from the IAM module, used by the execution role pickers. */
