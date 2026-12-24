@@ -37,6 +37,7 @@ import {
 } from './kms-common.js';
 import { assertLoadedPolicy, assertLoadedState } from '../shared/loaded-state.js';
 import { diffTags } from '../shared/tags.js';
+import { withRollback } from '../shared/with-rollback.js';
 
 const ALIAS_PREFIX = 'alias/';
 const DEFAULT_POLICY_NAME = 'default';
@@ -361,18 +362,22 @@ export function createKmsService({ getClient }: KmsServiceOptions) {
     tags: Record<string, string>,
     loaded?: Record<string, string>,
   ): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(await getTags(keyId), tags, loaded);
-    if (removedKeys.length > 0) {
-      await getClient().send(new UntagResourceCommand({ KeyId: keyId, TagKeys: removedKeys }));
-    }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(
+    const current = await getTags(keyId);
+    const { removedKeys, changedTags } = diffTags(current, tags, loaded);
+    const tagKey = (tagEntries: [string, string][]) =>
+      getClient().send(
         new TagResourceCommand({
           KeyId: keyId,
-          Tags: Object.entries(changedTags).map(([TagKey, TagValue]) => ({ TagKey, TagValue })),
+          Tags: tagEntries.map(([TagKey, TagValue]) => ({ TagKey, TagValue })),
         }),
       );
-    }
+    await withRollback(async (onFailure) => {
+      if (removedKeys.length > 0) {
+        await getClient().send(new UntagResourceCommand({ KeyId: keyId, TagKeys: removedKeys }));
+        onFailure(() => tagKey(removedKeys.map((key) => [key, current[key] ?? ''])));
+      }
+      if (Object.keys(changedTags).length > 0) await tagKey(Object.entries(changedTags));
+    });
   }
 
   async function getRotationStatus(keyId: string): Promise<Omit<KeyRotation, 'rotations'>> {

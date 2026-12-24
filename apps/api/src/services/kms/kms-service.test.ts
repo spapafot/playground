@@ -434,6 +434,26 @@ describe('createKmsService', () => {
       ]);
     });
 
+    it('should bring the removed tags back when the changed ones are refused', async () => {
+      // Arrange
+      kmsMock.on(ListResourceTagsCommand).resolves({ Tags: [{ TagKey: 'env', TagValue: 'dev' }] });
+      kmsMock.on(UntagResourceCommand).resolves({});
+      kmsMock
+        .on(TagResourceCommand)
+        .resolves({})
+        .on(TagResourceCommand, { Tags: [{ TagKey: 'team', TagValue: 'b' }] })
+        .rejects(new Error('Refused'));
+
+      // Act
+      const save = service.putTags(CUSTOMER_KEY_ID, { team: 'b' });
+
+      // Assert
+      await expect(save).rejects.toThrow('Refused');
+      expect(kmsMock.commandCalls(TagResourceCommand)[1]?.args[0].input.Tags).toEqual([
+        { TagKey: 'env', TagValue: 'dev' },
+      ]);
+    });
+
     it('should call neither tag operation when nothing changed', async () => {
       // Arrange
       kmsMock.on(ListResourceTagsCommand).resolves({ Tags: [{ TagKey: 'team', TagValue: 'a' }] });
