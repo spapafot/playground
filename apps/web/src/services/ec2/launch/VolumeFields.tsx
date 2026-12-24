@@ -225,12 +225,16 @@ function VolumeFieldGrid<Volume extends RootVolumeDraft>({
         label="Encrypted"
         controlId={`${idPrefix}-encrypted`}
         constraintText={
-          encryptionLocked ? 'To enable hibernation, the root volume is encrypted.' : undefined
+          !encryptionLocked
+            ? undefined
+            : volume.encrypted
+              ? 'To enable hibernation, the root volume is encrypted.'
+              : 'Hibernation needs an encrypted root volume.'
         }
       >
         <Select
           controlId={`${idPrefix}-encrypted`}
-          disabled={encryptionLocked}
+          disabled={encryptionLocked && volume.encrypted}
           options={ENCRYPTED_OPTIONS}
           selectedOption={selectedOption(ENCRYPTED_OPTIONS, String(volume.encrypted))}
           onChange={({ detail }) =>

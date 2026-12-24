@@ -17,6 +17,7 @@ import {
   nextLaunchWizardName,
   usesExistingInterface,
   validateLaunchDraft,
+  withHibernationEncryption,
   type LaunchDraft,
   type LaunchFormMode,
 } from './launch-draft';
@@ -127,7 +128,12 @@ export function useLaunchForm(
           current.instanceType,
           next?.architecture ?? null,
         );
-        const changed = { ...current, imageId: next?.imageId ?? null, rootVolume, instanceType };
+        const changed = withHibernationEncryption({
+          ...current,
+          imageId: next?.imageId ?? null,
+          rootVolume,
+          instanceType,
+        });
         return instanceType === current.instanceType
           ? changed
           : fitToInstanceType(changed, typeOf(instanceTypeList, instanceType));

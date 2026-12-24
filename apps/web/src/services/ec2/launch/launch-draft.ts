@@ -236,6 +236,14 @@ export function createLaunchDraft(mode: LaunchFormMode, image?: ImageSummary): L
   };
 }
 
+/** Hibernation needs an encrypted root volume, so choosing or loading it turns encryption on. */
+export function withHibernationEncryption(draft: LaunchDraft): LaunchDraft {
+  const { hibernation, rootVolume } = draft;
+  return hibernation && rootVolume && !rootVolume.encrypted
+    ? { ...draft, rootVolume: { ...rootVolume, encrypted: true } }
+    : draft;
+}
+
 export function nameOf(tags: readonly LaunchTagDraft[]): string {
   return tags.find((tag) => tag.key === NAME_TAG_KEY)?.value ?? '';
 }

@@ -34,6 +34,7 @@ import {
   toLaunchSettings,
   toWizardSecurityGroup,
   usesExistingInterface,
+  withHibernationEncryption,
   type LaunchDraft,
 } from './launch-draft';
 import { useInstanceLaunchData, useLaunchInstances, usePreviewLaunch } from './launch-queries';
@@ -146,14 +147,16 @@ export function LaunchInstancePage() {
   const applyVersion = useCallback(
     (version: LaunchTemplateVersionSummary, image: ImageSummary | undefined) => {
       const base = draftFromTemplateData(version.data, 'launch', image);
-      setDraft((current) => ({ ...base, vpcId: current.vpcId }));
+      const shown = withHibernationEncryption(base);
+      setDraft((current) => ({ ...shown, vpcId: current.vpcId }));
       setLoaded({
         source: {
           launchTemplateId: version.launchTemplateId,
           version: String(version.versionNumber),
+          // Without the encryption that hibernation adds, so that the launch sends it
           settings: toLaunchSettings(base),
         },
-        draft: base,
+        draft: shown,
       });
       setTemplateData(version.data);
     },
@@ -180,10 +183,11 @@ export function LaunchInstancePage() {
     if (!pendingInstance || !fromInstanceId || !copiedImage.isReady || isPrefilled) return;
     const { data, vpcId } = pendingInstance;
     const base = { ...draftFromTemplateData(data, 'launch', copiedImage.image), vpcId };
-    setDraft(base);
+    const shown = withHibernationEncryption(base);
+    setDraft(shown);
     setLoaded({
       source: { instanceId: fromInstanceId, settings: toLaunchSettings(base) },
-      draft: base,
+      draft: shown,
     });
     setIsPrefilled(true);
   }, [

@@ -518,6 +518,34 @@ describe('LaunchInstancePage', () => {
     ]);
   });
 
+  it('should encrypt the root volume of a template with hibernation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      hibernation: true,
+    });
+    const fetchMock = mockApi(templateLaunchRoutes(data));
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID, version: '1' }));
+    await waitForTemplateVersion();
+
+    // Act
+    expect(await screen.findByText('Root volume, 3000 IOPS, Encrypted')).toBeInTheDocument();
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: { rootVolume: { encrypted: boolean } };
+      source: { settings: { rootVolume: { encrypted: boolean } } };
+    }>;
+    expect(body?.settings.rootVolume.encrypted).toBe(true);
+    // The API sends what differs from the loaded settings
+    expect(body?.source.settings.rootVolume.encrypted).toBe(false);
+  });
+
   it('should launch a template that changes a data volume of its AMI', async () => {
     // Arrange
     const user = userEvent.setup();

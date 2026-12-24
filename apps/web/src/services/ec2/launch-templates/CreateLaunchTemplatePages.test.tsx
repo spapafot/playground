@@ -16,6 +16,21 @@ import {
 } from '../launch/launch-test-data';
 import { image, snapshot } from '../volumes/ebs-test-data';
 import { launchTemplatePaths } from './launch-template-paths';
+import type { LaunchTemplateData } from './launch-templates-types';
+
+/** A stored root volume without encryption. */
+const ROOT: LaunchTemplateData['blockDevices'][number] = {
+  deviceName: '/dev/xvda',
+  snapshotId: null,
+  isEbs: true,
+  volumeSizeGiB: 8,
+  volumeType: 'gp3',
+  iops: null,
+  throughput: null,
+  encrypted: null,
+  kmsKeyId: null,
+  deleteOnTermination: null,
+};
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -330,17 +345,17 @@ describe('CreateLaunchTemplateVersionPage', () => {
     monitoring: true,
   });
 
-  function mockVersionApi() {
+  function mockVersionApi(data: LaunchTemplateData = sourceData) {
     return mockApi(
       launchFormRoutes({
         [launchApiUrls.template(TEMPLATE_ID)]: {
-          body: { launchTemplate: launchTemplate(sourceData) },
+          body: { launchTemplate: launchTemplate(data) },
         },
         [`POST ${launchApiUrls.versions(TEMPLATE_ID)}`]: {
           status: 201,
           body: {
             launchTemplateVersion: {
-              ...launchTemplate(sourceData).versions[0],
+              ...launchTemplate(data).versions[0],
               versionNumber: 2,
               defaultVersion: false,
             },
@@ -387,6 +402,30 @@ describe('CreateLaunchTemplateVersionPage', () => {
         },
       },
     ]);
+  });
+
+  it('should let the user encrypt the root volume of a template with hibernation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockVersionApi({ ...sourceData, hibernation: true, blockDevices: [ROOT] });
+    renderApp(launchTemplatePaths.createVersion(TEMPLATE_ID));
+    await screen.findByText(AL2023_TITLE);
+    expect(screen.getByText('Hibernation needs an encrypted root volume.')).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Encrypted/ }));
+    await user.click(await screen.findByRole('option', { name: 'Encrypted' }));
+    await user.click(screen.getByRole('button', { name: 'Create template version' }));
+
+    // Assert
+    await screen.findByText('Successfully created version 2 of web-servers.');
+    const [body] = getRequestBodies(
+      fetchMock,
+      'POST',
+      launchApiUrls.versions(TEMPLATE_ID),
+    ) as Array<{ source: { settings: unknown }; data: unknown }>;
+    expect(body?.source.settings).toMatchObject({ rootVolume: { encrypted: false } });
+    expect(body?.data).toMatchObject({ rootVolume: { encrypted: true } });
   });
 
   it('should name the source also when a field of it is no longer included', async () => {

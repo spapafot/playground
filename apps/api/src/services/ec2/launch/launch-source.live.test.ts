@@ -274,6 +274,35 @@ describeLive('EC2 launches and templates that start from a source', () => {
     ]);
   });
 
+  it('should launch a template with hibernation once the root volume is encrypted', async () => {
+    // Arrange
+    const launchTemplateId = await createTemplate({
+      ImageId: imageId,
+      InstanceType: 't3.micro',
+      HibernationOptions: { Configured: true },
+    });
+    const rootVolume = {
+      deviceName: ROOT_DEVICE,
+      sizeGiB: 8,
+      volumeType: 'gp3',
+      iops: 3000,
+      throughput: 125,
+      encrypted: false,
+      deleteOnTermination: true,
+    };
+    const settings = { imageId, instanceType: 't3.micro', hibernation: true, rootVolume };
+
+    // Act
+    const instance = await launch({
+      count: 1,
+      source: { launchTemplateId, version: '1', settings },
+      settings: { ...settings, rootVolume: { ...rootVolume, encrypted: true } },
+    });
+
+    // Assert
+    expect(instance?.HibernationOptions?.Configured).toBe(true);
+  });
+
   it('should launch the volumes that the form shows, without the removed one', async () => {
     // Arrange: EC2 makes a volume without a type gp2, and the root volume is the one of the AMI
     const launchTemplateId = await createTemplate({
