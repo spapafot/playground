@@ -92,6 +92,23 @@ describe('REST method routes', () => {
     expect(response.status).toBe(400);
   });
 
+  it.each([
+    ['arn:aws:lambda:us-east-1:000000000000:function:${stageVariables.fn}', 200],
+    ['${stageVariables.arn}', 200],
+    ['arn:aws:lambda:us-east-1:000000000000:function:$(fn)', 400],
+  ])('should take a function with a stage variable, and refuse others: %s', async (fn, status) => {
+    // Arrange
+    const { app } = createApp();
+
+    // Act
+    const response = await call(app, `${METHOD_PATH}/integration-request`, 'PUT', {
+      integration: { type: 'lambda', functionArn: fn, proxy: true, grantPermission: true },
+    });
+
+    // Assert
+    expect(response.status).toBe(status);
+  });
+
   it('should answer 400 for an integration timeout above 29 seconds', async () => {
     // Arrange
     const { app } = createApp();

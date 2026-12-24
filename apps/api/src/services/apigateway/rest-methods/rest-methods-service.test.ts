@@ -230,6 +230,33 @@ describe('updateIntegrationRequest', () => {
     expect(input?.tlsConfig).toBeUndefined();
   });
 
+  it('should keep a function with a stage variable when the proxy choice changes', async () => {
+    // Arrange
+    const uri =
+      'arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/${stageVariables.arn}/invocations';
+    apiGatewayMock.on(GetMethodCommand).resolves({
+      httpMethod: 'GET',
+      methodIntegration: { type: 'AWS_PROXY', httpMethod: 'POST', uri },
+    });
+
+    // Act
+    await service.updateIntegrationRequest(KEY, {
+      integration: {
+        type: 'lambda',
+        functionArn: '${stageVariables.arn}',
+        proxy: false,
+        grantPermission: true,
+      },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(PutIntegrationCommand)[0]?.args[0].input).toMatchObject({
+      type: 'AWS',
+      uri,
+    });
+    expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+  });
+
   it('should refuse a backend that was changed since the form was opened', async () => {
     // Arrange
     apiGatewayMock.on(GetMethodCommand).resolves({

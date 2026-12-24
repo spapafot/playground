@@ -1,6 +1,8 @@
 import { changedFields } from '../../../utils/changed-fields';
 import type { RestIntegrationSummary, RestMethodDetail } from '../apigateway-types';
+import { errorsOfEdits } from '../edit-errors';
 import { definedChanges, mapChanges } from '../map-changes';
+import { formatIntegrationSummary } from '../rest-api/rest-api-model';
 import {
   buildIntegrationInput,
   type IntegrationFormErrors,
@@ -163,6 +165,21 @@ export function validateIntegrationRequest(
   };
 }
 
+/**
+ * The errors that stop a save. Other tools can store what the form does not allow, such as a
+ * function with a stage variable, so what the user left alone needs no check. The backend is the
+ * exception: it is saved as a whole, also when only one of its settings changes.
+ */
+export function integrationRequestErrors(
+  opened: IntegrationRequestValues,
+  values: IntegrationRequestValues,
+): IntegrationRequestErrors {
+  const errors = errorsOfEdits(validateIntegrationRequest, opened, values);
+  const backend = changedFields(buildIntegrationInput(opened), buildIntegrationInput(values));
+  if (Object.keys(backend).length === 0) return errors;
+  return { ...validateIntegration(values), ...errors, functionValue: errors.functionValue };
+}
+
 export function hasIntegrationRequestErrors(errors: IntegrationRequestErrors): boolean {
   const { path, querystring, header, templates, ...fields } = errors;
   return (
@@ -204,6 +221,28 @@ export function integrationBackendOf({
   credentials,
 }: RestIntegrationSummary): IntegrationBackend {
   return { kind, proxy, httpMethod, uri, connectionId, credentials };
+}
+
+/** For a save that was refused: what the method calls now, and with which role. */
+export function describeBackend(integration: RestIntegrationSummary): string {
+  const role = integration.credentials ? `, with the role ${integration.credentials}` : '';
+  return `${formatIntegrationSummary(integration)}, ${integration.uri ?? 'without an endpoint'}${role}`;
+}
+
+/**
+ * The values with the role that was set elsewhere for the same AWS service action, unless the user
+ * chose another one than the `previous` integration had. The next save then keeps that role.
+ */
+export function withStoredRole(
+  values: IntegrationRequestValues,
+  previous: RestIntegrationSummary | null,
+  stored: RestIntegrationSummary | null,
+): IntegrationRequestValues {
+  const isSameAction = stored?.kind === 'aws' && stored.uri === previous?.uri;
+  const isRoleUntouched = values.roleArn === (previous?.credentials ?? '');
+  return isSameAction && isRoleUntouched && stored.credentials
+    ? { ...values, roleArn: stored.credentials }
+    : values;
 }
 
 /**

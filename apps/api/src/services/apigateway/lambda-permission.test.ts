@@ -28,6 +28,18 @@ describe('API Gateway invoke permission', () => {
     expect(invokePermissionStatementId(API_ID)).toBe(`playground-apigateway-${API_ID}`);
   });
 
+  it('should add no permission to a function that depends on the stage', async () => {
+    // Act
+    await grantApiInvokePermission(
+      client,
+      'arn:aws:lambda:us-east-1:000000000000:function:${stageVariables.fn}',
+      API_ID,
+    );
+
+    // Assert
+    expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+  });
+
   it('should allow apigateway.amazonaws.com to invoke the function for the API', async () => {
     // Arrange
     lambdaMock.on(AddPermissionCommand).resolves({});

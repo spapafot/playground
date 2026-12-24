@@ -522,6 +522,36 @@ describe('WebSocket API routes page', () => {
     ]);
   });
 
+  it('should change the proxy choice of a function with a stage variable', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const functionArn = FUNCTION_ARN.replace('orders-handler', '${stageVariables.fn}');
+    const [connectRoute] = routes as [WebSocketRoute];
+    const route = {
+      ...connectRoute,
+      routeKey: 'ping',
+      integration: connectRoute.integration && { ...connectRoute.integration, functionArn },
+    };
+    const fetchMock = mockWebSocketApi({
+      [`${API_PATH}/routes`]: { body: { routes: [route] } },
+      [`PUT ${API_PATH}/routes/r1`]: { body: { routes: [route] } },
+    });
+    renderApp(`${PAGE_PATH}/routes`);
+    await user.click(await screen.findByRole('radio', { name: /ping/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit route ping' }));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /proxy integration/i }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated route ping.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/routes/r1`)).toEqual([
+      expect.objectContaining({ integration: expect.objectContaining({ functionArn }) }),
+    ]);
+  });
+
   it('should keep the typed response after a change made elsewhere, then save over it', async () => {
     // Arrange
     const user = userEvent.setup();

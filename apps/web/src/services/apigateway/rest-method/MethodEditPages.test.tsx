@@ -289,6 +289,89 @@ describe('Edit integration request page', () => {
     ]);
   });
 
+  it('should name a role that was set elsewhere and keep it with the second save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const awsMethod = (role: string) => {
+      const { integration } = createMockMethod();
+      return createRestMethodDetail(
+        createMockMethod({
+          integration: integration && {
+            ...integration,
+            type: 'AWS',
+            kind: 'aws',
+            httpMethod: 'POST',
+            uri: 'arn:aws:apigateway:us-east-1:sqs:action/SendMessage',
+            credentials: `arn:aws:iam::000000000000:role/${role}`,
+          },
+        }),
+      );
+    };
+    let method = awsMethod('opened');
+    const fetchMock = mockApi({
+      [API_PATH]: { body: { restApi } },
+      [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
+      [METHOD_API_PATH]: () => ({ body: { method } }),
+      [`PUT ${METHOD_API_PATH}/integration-request`]: refuseOnceAsChanged(
+        () => {
+          method = awsMethod('elsewhere');
+        },
+        { body: { method } },
+      ),
+    });
+    renderApp(`${METHOD_PAGE}/edit-integration-request`);
+    const action = await screen.findByRole('textbox', { name: 'Action name' });
+
+    // Act
+    fireEvent.change(action, { target: { value: 'PurgeQueue' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/with the role .*role\/elsewhere/)).toBeInTheDocument();
+    expect(action).toHaveValue('PurgeQueue');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('Successfully updated the integration request of GET /pets/{petId}.');
+    const bodies = getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/integration-request`);
+    expect(bodies[1]).toMatchObject({
+      integration: {
+        actionValue: 'PurgeQueue',
+        roleArn: 'arn:aws:iam::000000000000:role/elsewhere',
+      },
+      loaded: { credentials: 'arn:aws:iam::000000000000:role/elsewhere' },
+    });
+  });
+
+  it('should save the timeout and the proxy choice of a function with a stage variable', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const functionArn = 'arn:aws:lambda:us-east-1:000000000000:function:${stageVariables.fn}';
+    const lambdaMethod = createRestMethodDetail();
+    const fetchMock = mockEditApi({
+      ...lambdaMethod,
+      integration: lambdaMethod.integration && {
+        ...lambdaMethod.integration,
+        functionArn,
+        uri: `arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/${functionArn}/invocations`,
+      },
+    });
+    renderApp(`${METHOD_PAGE}/edit-integration-request`);
+    const timeout = await screen.findByRole('spinbutton', { name: 'Integration timeout' });
+
+    // Act
+    fireEvent.change(timeout, { target: { value: '5000' } });
+    await user.click(screen.getByRole('checkbox', { name: 'Lambda proxy integration' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('Successfully updated the integration request of GET /pets/{petId}.');
+    expect(getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/integration-request`)).toEqual([
+      expect.objectContaining({
+        timeoutInMillis: 5000,
+        integration: { type: 'lambda', functionArn, proxy: false, grantPermission: true },
+      }),
+    ]);
+  });
+
   it('should refuse a timeout above the limit', async () => {
     // Arrange
     const user = userEvent.setup();

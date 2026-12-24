@@ -81,6 +81,14 @@ export function needsPutIntegration(
   return kind !== wanted.type || proxy !== isProxyIntegration(wanted);
 }
 
+/** A stored URI can hold more than the function, such as a stage variable, so it is not built anew. */
+function keepsFunction(current: Integration, wanted: MethodIntegrationInput | undefined): boolean {
+  return (
+    wanted?.type === 'lambda' &&
+    toRestIntegrationSummary(current).functionArn === wanted.functionArn
+  );
+}
+
 /** The UpdateIntegration operations that save the form; they keep the integration responses. */
 export function integrationRequestPatches(
   current: Integration,
@@ -92,11 +100,10 @@ export function integrationRequestPatches(
   const backend: Partial<IntegrationFields> = integration
     ? toPutIntegrationInput(integration, httpMethod, region)
     : {};
-  const keepsFunction =
-    integration?.type === 'lambda' &&
-    toRestIntegrationSummary(current).functionArn === integration.functionArn;
   return [
-    ...(keepsFunction ? [] : replaceWhenChanged('/uri', current.uri ?? '', backend.uri)),
+    ...(keepsFunction(current, integration)
+      ? []
+      : replaceWhenChanged('/uri', current.uri ?? '', backend.uri)),
     ...replaceWhenChanged('/httpMethod', current.httpMethod ?? '', backend.integrationHttpMethod),
     ...replaceWhenChanged('/connectionId', current.connectionId ?? '', backend.connectionId),
     ...replaceWhenChanged('/credentials', current.credentials ?? '', backend.credentials),
@@ -144,6 +151,7 @@ export function newIntegrationFields(
     }),
     ...(isProxyIntegration(integration) && { responseTransferMode: stored.responseTransferMode }),
     ...toPutIntegrationInput(integration, httpMethod, region),
+    ...(keepsFunction(current, integration) && { uri: stored.uri }),
     requestParameters: withMapChanges(stored.requestParameters, input.requestParameters),
     requestTemplates: withMapChanges(stored.requestTemplates, input.requestTemplates),
   };

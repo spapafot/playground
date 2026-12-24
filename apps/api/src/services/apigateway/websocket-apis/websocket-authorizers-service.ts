@@ -9,7 +9,6 @@ import {
   UpdateAuthorizerCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
-import { isLambdaFunctionArn } from '../../shared/lambda-permission.js';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
@@ -134,10 +133,7 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
       );
     }
     const functionArn = input.functionArn ?? stored.functionArn;
-    // A stored function can hold a stage variable, and then there is none to give a permission for
-    if (functionArn && isLambdaFunctionArn(functionArn)) {
-      await grantWhenAsked(apiId, { grantPermission, functionArn });
-    }
+    await grantWhenAsked(apiId, { grantPermission, functionArn });
     return toWebSocketAuthorizer(
       await client().send(
         new UpdateAuthorizerCommand({

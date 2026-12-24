@@ -14,23 +14,24 @@ import { useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayKeys } from '../apigateway-queries';
-import { formatIntegrationSummary } from '../rest-api/rest-api-model';
 import { useFormFlash } from '../use-form-flash';
 import { isProxyChoice } from './integration-form-model';
 import { IntegrationFields } from './IntegrationFields';
 import {
   CONTENT_HANDLING_OPTIONS,
   type ContentHandlingChoice,
+  describeBackend,
   hasIntegrationRequestErrors,
   integrationBackendOf,
   integrationRequestChanges,
+  integrationRequestErrors,
   type IntegrationRequestErrors,
   type IntegrationRequestValues,
   integrationRequestValuesFrom,
   MAPPING_LOCATIONS,
   MAX_TIMEOUT_MS,
   PASSTHROUGH_OPTIONS,
-  validateIntegrationRequest,
+  withStoredRole,
 } from './integration-request-model';
 import { type LoadedMethod, MethodLoader, methodTabHref } from './MethodLoader';
 import { useUpdateIntegrationRequest } from './rest-method-queries';
@@ -57,11 +58,10 @@ function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
     method,
   );
   const storedBackend = stored.integration && integrationBackendOf(stored.integration);
-  const [values, setValues] = useState<IntegrationRequestValues>(() =>
-    integrationRequestValuesFrom(method),
-  );
+  const [opened] = useState<IntegrationRequestValues>(() => integrationRequestValuesFrom(method));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateIntegrationRequest(values);
+  const errors = integrationRequestErrors(opened, values);
   const shownErrors = hasSubmitted ? errors : NO_ERRORS;
   const proxy = isProxyChoice(values);
   const returnHref = methodTabHref(methodKey, 'integration-request');
@@ -88,7 +88,10 @@ function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
         navigate(returnHref);
       },
       onError: (error) => {
-        if (!reloadAfter(error)) {
+        const isReloaded = reloadAfter(error, ({ integration }) =>
+          setValues((current) => withStoredRole(current, stored.integration, integration)),
+        );
+        if (!isReloaded) {
           flash.reportFailure(error, 'Failed to update the integration request');
         }
       },
@@ -197,7 +200,7 @@ function EditIntegrationRequestForm({ methodKey, method, path }: LoadedMethod) {
           {hasChanged && (
             <ChangedElsewhereAlert setting="The integration of this method">
               {stored.integration
-                ? `It is now: ${formatIntegrationSummary(stored.integration)}, ${stored.integration.uri ?? 'without an endpoint'}. Saving again replaces it with the settings above.`
+                ? `It is now: ${describeBackend(stored.integration)}. Saving again replaces it with the settings above.`
                 : 'The method has no integration now. Saving again adds yours.'}
             </ChangedElsewhereAlert>
           )}

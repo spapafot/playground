@@ -42,6 +42,15 @@ function draftChanges(opened: RouteDraft, draft: RouteDraft) {
   return changedFields(partsOf(opened), partsOf(draft));
 }
 
+/** A stored function can hold a stage variable, which the dialog does not offer but keeps. */
+function integrationErrors(opened: RouteDraft, { integration, routeKey }: RouteDraft): RouteErrors {
+  const errors = validateIntegration(integration, routeKey);
+  const { functionArn } = opened.integration;
+  return functionArn && functionArn === integration.functionArn
+    ? { ...errors, function: undefined }
+    : errors;
+}
+
 /** Built without a capture: create a route, or change the integration of one. */
 export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalProps) {
   const flash = useFormFlash('apigateway-websocket-api-route-modal');
@@ -56,7 +65,7 @@ export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalPro
   const formErrors: RouteErrors = {
     ...(isNew && { routeKey: validateRouteKey(draft.routeKey.trim(), takenKeys) }),
     // An integration that stays as it is needs no check, also when the form cannot show it
-    ...((isNew || changes.integration) && validateIntegration(draft.integration, draft.routeKey)),
+    ...((isNew || changes.integration) && integrationErrors(opened, draft)),
   };
   const errors = showErrors ? formErrors : {};
   const isPending = createRoute.isPending || updateRoute.isPending;
