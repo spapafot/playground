@@ -14,15 +14,6 @@ import {
 
 const KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555';
 
-/** An AMI made from an instance with a second volume. */
-const imageWithData = {
-  ...image(),
-  blockDevices: [
-    image().blockDevices[0]!,
-    { ...image().blockDevices[0]!, deviceName: '/dev/sdf', volumeSizeGiB: 5 },
-  ],
-};
-
 function blockDevice(overrides: Partial<LaunchTemplateBlockDevice>): LaunchTemplateBlockDevice {
   return {
     deviceName: '/dev/xvda',
@@ -196,16 +187,14 @@ describe('launch-volumes', () => {
   });
 
   describe('storageSummary', () => {
-    it('should count every volume, the ones the AMI adds included', () => {
+    it('should count every volume of the form', () => {
       // Act
-      const summary = storageSummary(
-        defaultRootVolume(imageWithData),
-        [{ ...newDataVolume([]), size: '20' }],
-        imageWithData,
-      );
+      const summary = storageSummary(defaultRootVolume(image()), [
+        { ...newDataVolume([]), size: '20' },
+      ]);
 
       // Assert
-      expect(summary).toBe('3 volume(s) - 33 GiB');
+      expect(summary).toBe('2 volume(s) - 28 GiB');
       expect(storageSummary(null)).toBe('-');
     });
   });

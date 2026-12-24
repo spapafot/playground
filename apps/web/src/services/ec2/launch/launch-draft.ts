@@ -34,7 +34,6 @@ import {
 import {
   defaultRootVolume,
   hasEbsRoot,
-  imageDataVolumes,
   minRootSizeOf,
   toDataVolumeInputs,
   toRootVolumeInput,
@@ -571,10 +570,10 @@ export function validateLaunchDraft(
   if (draft.rootVolume) {
     errors.rootVolume = validateRootVolume(draft.rootVolume, minRootSizeOf(context.image));
   }
-  errors.additionalVolumes = validateDataVolumes(draft.additionalVolumes, [
-    ...(draft.rootVolume ? [draft.rootVolume.deviceName] : []),
-    ...imageDataVolumes(context.image).map((device) => device.deviceName ?? ''),
-  ]);
+  errors.additionalVolumes = validateDataVolumes(
+    draft.additionalVolumes,
+    draft.rootVolume ? [draft.rootVolume.deviceName] : [],
+  );
   const interfaceContext = context.interfaces ?? NO_INTERFACE_CONTEXT;
   errors.interfaces = validateInterfaces(draft.interfaces, interfaceContext);
   const interfaceLimit = interfaceLimitOf(interfaceContext.instanceType);

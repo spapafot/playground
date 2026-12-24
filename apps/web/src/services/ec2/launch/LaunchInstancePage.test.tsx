@@ -518,6 +518,61 @@ describe('LaunchInstancePage', () => {
     ]);
   });
 
+  it('should launch a template that changes a data volume of its AMI', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const [rootDevice] = image().blockDevices;
+    const dataDevice = { ...rootDevice!, volumeSizeGiB: 5 };
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      blockDevices: [
+        {
+          deviceName: '/dev/sdf',
+          snapshotId: null,
+          isEbs: true,
+          volumeSizeGiB: 12,
+          volumeType: 'gp3',
+          iops: null,
+          throughput: null,
+          encrypted: null,
+          kmsKeyId: null,
+          deleteOnTermination: null,
+        },
+      ],
+    });
+    const fetchMock = mockApi({
+      ...templateLaunchRoutes(data),
+      '/api/ec2/images?scope=public': {
+        body: {
+          images: [
+            image({
+              blockDevices: [
+                rootDevice!,
+                { ...dataDevice, deviceName: '/dev/sdf' },
+                { ...dataDevice, deviceName: '/dev/sdg' },
+              ],
+            }),
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID, version: '1' }));
+    await waitForTemplateVersion();
+
+    // Act
+    expect(
+      await screen.findByText(/^The AMI also has \/dev\/sdg \(5 GiB\)\. /),
+    ).toBeInTheDocument();
+    expect(screen.getByText('2 volume(s) - 20 GiB')).toBeInTheDocument();
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toHaveLength(1);
+  });
+
   describe('with an AMI that is not public', () => {
     const OWN_IMAGE_ID = 'ami-0000000000000009a';
     const ownImage = image({

@@ -68,7 +68,10 @@ function rootDeviceOf(image: ImageSummary | undefined): ImageBlockDevice | undef
   );
 }
 
-/** The EBS volumes the AMI creates besides its root volume, whatever the form says. */
+/**
+ * The EBS volumes of the AMI besides its root volume. The emulator creates none of them at launch,
+ * so they are no volumes of the instance; a volume of the form can use their device names.
+ */
 export function imageDataVolumes(image: ImageSummary | undefined): ImageBlockDevice[] {
   const root = rootDeviceOf(image);
   return (image?.blockDevices ?? []).filter(
@@ -238,7 +241,7 @@ export function validateRootVolume(
 }
 
 /** /dev/sdf and /dev/xvdf are one device to an instance. */
-function deviceKey(deviceName: string): string {
+export function deviceKey(deviceName: string): string {
   return deviceName
     .trim()
     .replace(/^\/dev\//, '')
@@ -278,16 +281,14 @@ export function validateDataVolumes(
   return errors.some(Boolean) ? errors : undefined;
 }
 
-/** The Summary's "Storage (volumes)" line, with the volumes the AMI adds by itself. */
+/** The Summary's "Storage (volumes)" line. */
 export function storageSummary(
   rootVolume: RootVolumeDraft | null,
   additionalVolumes: readonly DataVolumeDraft[] = [],
-  image?: ImageSummary,
 ): string {
   const sizes = [
     ...(rootVolume ? [rootVolume.size] : []),
     ...additionalVolumes.map((volume) => volume.size),
-    ...imageDataVolumes(image).map((device) => String(device.volumeSizeGiB)),
   ].map((size) => Number(size) || 0);
   if (sizes.length === 0) return '-';
   return `${sizes.length} volume(s) - ${sizes.reduce((total, size) => total + size, 0)} GiB`;

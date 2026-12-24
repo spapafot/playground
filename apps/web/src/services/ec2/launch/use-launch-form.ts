@@ -169,7 +169,7 @@ export function useLaunchForm(
         : groupNames.length > 0
           ? groupNames.join(', ')
           : draft.securityGroupIds.join(', ') || '-',
-    storage: storageSummary(draft.rootVolume, draft.additionalVolumes, image),
+    storage: storageSummary(draft.rootVolume, draft.additionalVolumes),
   };
 
   return {

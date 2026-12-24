@@ -17,6 +17,7 @@ import type { VolumeTypeName } from '../volumes/volumes-types';
 import type { LaunchSectionProps } from './launch-fields';
 import {
   defaultRootVolume,
+  deviceKey,
   hasEbsRoot,
   imageDataVolumes,
   newDataVolume,
@@ -101,17 +102,26 @@ function SimpleVolumeRow<Volume extends RootVolumeDraft>({
   );
 }
 
-/** What the AMI's own data volumes add to the instance; the form does not change them. */
-function ImageVolumesNote({ image }: { image: ImageSummary | undefined }) {
-  const volumes = imageDataVolumes(image);
+/** The AMI's own data volumes that no volume of the form replaces. */
+function ImageVolumesNote({
+  image,
+  additionalVolumes,
+}: {
+  image: ImageSummary | undefined;
+  additionalVolumes: readonly DataVolumeDraft[];
+}) {
+  const replaced = additionalVolumes.map((volume) => deviceKey(volume.deviceName));
+  const volumes = imageDataVolumes(image).filter(
+    (volume) => !replaced.includes(deviceKey(volume.deviceName ?? '')),
+  );
   if (volumes.length === 0) return null;
+  const names = volumes.map(
+    (volume) => `${volume.deviceName ?? '-'} (${volume.volumeSizeGiB} GiB)`,
+  );
   return (
     <Box color="text-body-secondary">
-      The AMI also creates{' '}
-      {volumes
-        .map((volume) => `${volume.deviceName ?? '-'} (${volume.volumeSizeGiB} GiB)`)
-        .join(', ')}
-      .
+      The AMI also has {names.join(', ')}. The emulator does not create the data volumes of an AMI:
+      add a volume to get one.
     </Box>
   );
 }
@@ -267,7 +277,7 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
         <Button formAction="none" onClick={addVolume}>
           Add new volume
         </Button>
-        <ImageVolumesNote image={image} />
+        <ImageVolumesNote image={image} additionalVolumes={additionalVolumes} />
       </SpaceBetween>
     </Container>
   );
