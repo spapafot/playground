@@ -99,7 +99,12 @@ export const authorizerSchema = authorizerFields.superRefine((input, context) =>
 /** Only the settings that change. */
 export const updateAuthorizerSchema = authorizerFields
   .partial()
-  .extend({ loaded: z.object({ providerArns: z.array(z.string()) }).optional() })
+  .extend({
+    loaded: z
+      .object({ providerArns: z.array(z.string()), identitySource: z.string().nullable() })
+      .partial()
+      .optional(),
+  })
   .superRefine(checkIdentitySource);
 
 export const testAuthorizerSchema = z.object({

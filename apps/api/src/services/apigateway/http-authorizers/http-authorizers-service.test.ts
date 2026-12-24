@@ -188,6 +188,7 @@ describe('updateAuthorizer', () => {
     Name: 'check-token',
     AuthorizerType: 'REQUEST' as const,
     AuthorizerUri: FUNCTION_URI,
+    IdentitySource: ['$request.header.Authorization'],
   };
 
   function save(body: unknown) {
@@ -226,6 +227,56 @@ describe('updateAuthorizer', () => {
       AuthorizerId: 'au1',
       JwtConfiguration: { Issuer: ISSUER, Audience: ['client1', 'client2', 'client3'] },
     });
+  });
+
+  it('should refuse identity sources that changed since the form was opened', async () => {
+    // Arrange
+    apiGatewayMock.on(GetAuthorizerCommand).resolves(LAMBDA_AUTHORIZER);
+
+    // Act
+    const saving = service.updateAuthorizer(API_ID, 'au1', {
+      identitySources: ['$request.header.Mine'],
+      loaded: { identitySources: ['$request.header.Old'] },
+    });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      message: expect.stringContaining('The identity sources'),
+    });
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
+  });
+
+  it('should refuse caching once the identity sources were removed elsewhere', async () => {
+    // Arrange
+    apiGatewayMock.on(GetAuthorizerCommand).resolves({ ...LAMBDA_AUTHORIZER, IdentitySource: [] });
+
+    // Act
+    const saving = service.updateAuthorizer(API_ID, 'au1', { resultTtlInSeconds: 60 });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
+  });
+
+  it('should refuse to clear the identity sources once caching was turned on elsewhere', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetAuthorizerCommand)
+      .resolves({ ...LAMBDA_AUTHORIZER, AuthorizerResultTtlInSeconds: 60 });
+
+    // Act
+    const saving = service.updateAuthorizer(API_ID, 'au1', {
+      identitySources: [],
+      loaded: { identitySources: LAMBDA_AUTHORIZER.IdentitySource },
+    });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      message: expect.stringContaining('The caching'),
+    });
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
   });
 
   it('should grant the permission again to the stored function', async () => {

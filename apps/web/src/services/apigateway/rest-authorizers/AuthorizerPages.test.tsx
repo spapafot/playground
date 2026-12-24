@@ -2,7 +2,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import { createRestApiDetail, FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
 import type { RestAuthorizer, TestAuthorizerResult } from './rest-authorizers-types';
 
@@ -250,6 +255,45 @@ describe('Authorizer form page', () => {
     expect(await screen.findByText('Successfully updated authorizer token-check-2.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
       { name: 'token-check-2' },
+    ]);
+  });
+
+  it('should keep the typed identity source when another one was added, and save it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const opened: RestAuthorizer = {
+      ...tokenAuthorizer,
+      type: 'REQUEST',
+      functionArn: FUNCTION_ARN.replace('orders-handler', '${stageVariables.fn}'),
+      identitySource: 'method.request.header.A',
+    };
+    const added = 'method.request.header.A, method.request.header.B';
+    let stored = opened;
+    const fetchMock = mockAuthorizerApi([], {
+      [AUTHORIZERS_API_PATH]: () => ({ body: { authorizers: [stored] } }),
+      [`PUT ${AUTHORIZERS_API_PATH}/auth01`]: refuseOnceAsChanged(
+        () => {
+          stored = { ...opened, identitySource: added };
+        },
+        { body: { authorizer: opened } },
+      ),
+    });
+    renderApp(`${PAGE}/auth01/edit`);
+    const source = await screen.findByDisplayValue('A');
+    fireEvent.change(source, { target: { value: 'Mine' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(new RegExp(`${added} now, with a TTL`))).toBeInTheDocument();
+    expect(source).toHaveValue('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token-check.')).toBeVisible();
+    const identitySource = 'method.request.header.Mine';
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
+      { identitySource, loaded: { identitySource: opened.identitySource } },
+      { identitySource, loaded: { identitySource: added } },
     ]);
   });
 

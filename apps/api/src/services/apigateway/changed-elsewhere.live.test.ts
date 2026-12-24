@@ -5,6 +5,7 @@ import {
   CreateUsagePlanCommand,
   DeleteRestApiCommand,
   DeleteUsagePlanCommand,
+  GetAuthorizerCommand as GetRestAuthorizerCommand,
   GetMethodCommand,
   GetResourcesCommand,
   type PatchOperation,
@@ -12,15 +13,24 @@ import {
   PutIntegrationResponseCommand,
   PutMethodCommand,
   PutMethodResponseCommand,
+  UpdateAuthorizerCommand as UpdateRestAuthorizerCommand,
   UpdateMethodCommand,
   UpdateStageCommand,
   UpdateUsagePlanCommand,
 } from '@aws-sdk/client-api-gateway';
+import {
+  CreateApiCommand,
+  CreateAuthorizerCommand as CreateHttpAuthorizerCommand,
+  DeleteApiCommand,
+  GetAuthorizerCommand as GetHttpAuthorizerCommand,
+  UpdateAuthorizerCommand as UpdateHttpAuthorizerCommand,
+} from '@aws-sdk/client-apigatewayv2';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
 import {
   app,
   expectStatus,
+  httpSdkClient,
   LIVE_NAME_PREFIX,
   readJson,
   restSdkClient,
@@ -233,6 +243,111 @@ describeLive('saves of a setting that changed elsewhere, against the emulator', 
     expect(usagePlan).toMatchObject({
       throttle: { rateLimit: 5, burstLimit: 4 },
       quota: { limit: 200, period: 'DAY' },
+    });
+  });
+
+  it('should not undo a change of the identity sources of an authorizer', async () => {
+    // Arrange
+    const rest = restSdkClient();
+    const http = httpSdkClient();
+    const { restApiId } = await createRestMethod();
+    const restAuthorizer = await rest.send(
+      new CreateRestAuthorizerCommand({
+        restApiId,
+        name: 'check',
+        type: 'REQUEST',
+        authorizerUri: AUTHORIZER_URI,
+        identitySource: 'method.request.header.A',
+        authorizerResultTtlInSeconds: 0,
+      }),
+    );
+    /** An API with a Lambda authorizer that reads the header A. */
+    const createAuthorizer = async (ProtocolType: 'HTTP' | 'WEBSOCKET', header: string) => {
+      const { ApiId } = await http.send(
+        new CreateApiCommand({
+          Name: uniqueName(LIVE_NAME_PREFIX),
+          ProtocolType,
+          ...(ProtocolType === 'WEBSOCKET' && {
+            RouteSelectionExpression: '$request.body.action',
+          }),
+        }),
+      );
+      cleanups.push(() => http.send(new DeleteApiCommand({ ApiId })));
+      const { AuthorizerId } = await http.send(
+        new CreateHttpAuthorizerCommand({
+          ApiId,
+          Name: 'check',
+          AuthorizerType: 'REQUEST',
+          AuthorizerUri: AUTHORIZER_URI,
+          IdentitySource: [`${header}.A`],
+          ...(ProtocolType === 'HTTP' && { AuthorizerPayloadFormatVersion: '2.0' }),
+        }),
+      );
+      return { ApiId, AuthorizerId };
+    };
+    const httpKey = await createAuthorizer('HTTP', '$request.header');
+    const webSocketKey = await createAuthorizer('WEBSOCKET', 'route.request.header');
+    const urls = {
+      rest: `${API}/rest-apis/${restApiId}/authorizers/${restAuthorizer.id}`,
+      http: `${API}/http-apis/${httpKey.ApiId}/authorizers/${httpKey.AuthorizerId}`,
+      webSocket: `${API}/websocket-apis/${webSocketKey.ApiId}/authorizers/${webSocketKey.AuthorizerId}`,
+    };
+    /** The form with one more source, opened when the sources were `loaded`. */
+    const save = (url: string, header: string, loaded: string[]) => {
+      const identitySources = [`${header}.A`, `${header}.Mine`];
+      return sendJson(
+        url,
+        'PUT',
+        url === urls.rest
+          ? {
+              identitySource: identitySources.join(', '),
+              loaded: { identitySource: loaded.join(', ') || null },
+            }
+          : { identitySources, loaded: { identitySources: loaded } },
+      );
+    };
+
+    // Act
+    await rest.send(
+      new UpdateRestAuthorizerCommand({
+        restApiId,
+        authorizerId: restAuthorizer.id,
+        patchOperations: [{ op: 'replace', path: '/identitySource', value: '' }],
+      }),
+    );
+    await http.send(new UpdateHttpAuthorizerCommand({ ...httpKey, IdentitySource: [] }));
+    const webSocketSources = ['route.request.header.A', 'route.request.header.Added'];
+    await http.send(
+      new UpdateHttpAuthorizerCommand({ ...webSocketKey, IdentitySource: webSocketSources }),
+    );
+    const refused = [
+      await save(urls.rest, 'method.request.header', ['method.request.header.A']),
+      await save(urls.http, '$request.header', ['$request.header.A']),
+      await save(urls.webSocket, 'route.request.header', ['route.request.header.A']),
+      await sendJson(urls.rest, 'PUT', { resultTtlInSeconds: 60 }),
+      await sendJson(urls.http, 'PUT', { resultTtlInSeconds: 60 }),
+    ];
+    const read = async () => ({
+      rest: (
+        await rest.send(
+          new GetRestAuthorizerCommand({ restApiId, authorizerId: restAuthorizer.id }),
+        )
+      ).identitySource,
+      http: (await http.send(new GetHttpAuthorizerCommand(httpKey))).IdentitySource,
+      webSocket: (await http.send(new GetHttpAuthorizerCommand(webSocketKey))).IdentitySource,
+    });
+    const kept = await read();
+    await expectStatus(await save(urls.rest, 'method.request.header', []), 200);
+    await expectStatus(await save(urls.http, '$request.header', []), 200);
+    await expectStatus(await save(urls.webSocket, 'route.request.header', webSocketSources), 200);
+
+    // Assert
+    expect(refused.map(({ status }) => status)).toEqual([409, 409, 409, 409, 409]);
+    expect(kept).toEqual({ rest: undefined, http: [], webSocket: webSocketSources });
+    expect(await read()).toEqual({
+      rest: 'method.request.header.A, method.request.header.Mine',
+      http: ['$request.header.A', '$request.header.Mine'],
+      webSocket: ['route.request.header.A', 'route.request.header.Mine'],
     });
   });
 

@@ -1,6 +1,7 @@
 import { changedFields } from '../../../utils/changed-fields';
 import { functionNameFromArn, toFunctionArn, validateFunction } from '../apigateway-format';
 import type { HttpRoute } from '../apigateway-types';
+import { definedChanges } from '../map-changes';
 import type {
   HttpAuthorizer,
   HttpAuthorizerChanges,
@@ -176,15 +177,45 @@ export function buildHttpAuthorizerInput(values: HttpAuthorizerFormValues): Http
   };
 }
 
-/** What the user changed since the form was opened, or null for nothing. */
+/**
+ * What the user changed since the form was opened, or null for nothing. Caching and its identity
+ * sources go together when the `stored` authorizer lacks what the other one needs.
+ */
 export function httpAuthorizerChanges(
   opened: HttpAuthorizer,
   values: HttpAuthorizerFormValues,
+  stored: HttpAuthorizer,
 ): HttpAuthorizerChanges | null {
-  const loaded: HttpAuthorizerChanges = buildHttpAuthorizerInput(httpAuthorizerValuesFrom(opened));
-  const changes = changedFields(loaded, buildHttpAuthorizerInput(values));
+  const input: HttpAuthorizerChanges = buildHttpAuthorizerInput(values);
+  const changes = changedFields<HttpAuthorizerChanges>(
+    buildHttpAuthorizerInput(httpAuthorizerValuesFrom(opened)),
+    input,
+  );
   if (Object.keys(changes).length === 0) return null;
-  return changes.audiences ? { ...changes, loaded: { audiences: opened.audiences } } : changes;
+  if (changes.resultTtlInSeconds && stored.identitySources.length === 0) {
+    changes.identitySources = input.identitySources;
+  }
+  if (changes.identitySources?.length === 0 && stored.resultTtlInSeconds > 0) {
+    changes.resultTtlInSeconds = input.resultTtlInSeconds;
+  }
+  const loaded = definedChanges({
+    audiences: changes.audiences && opened.audiences,
+    identitySources:
+      changes.identitySource || changes.identitySources ? stored.identitySources : undefined,
+  });
+  return loaded ? { ...changes, loaded } : changes;
+}
+
+/** For a save that was refused: the identity sources and the caching that are stored now. */
+export function describeIdentity(stored: HttpAuthorizer): string {
+  const sources = stored.identitySources.join(', ');
+  const identity = sources
+    ? `The identity sources are ${sources} now`
+    : 'It has no identity sources now';
+  if (stored.type === 'JWT') return `${identity}.`;
+  return stored.resultTtlInSeconds > 0
+    ? `${identity}, with a TTL of ${stored.resultTtlInSeconds} seconds.`
+    : `${identity}, without caching.`;
 }
 
 export function formatAuthorizerKind(authorizer: HttpAuthorizer): string {

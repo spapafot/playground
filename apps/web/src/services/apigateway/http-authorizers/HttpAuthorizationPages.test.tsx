@@ -355,6 +355,82 @@ describe('HTTP authorizer form page', () => {
     ]);
   });
 
+  it('should save the caching with its identity sources after they were removed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = lambdaAuthorizer;
+    const fetchMock = mockAuthorizationApi(undefined, undefined, {
+      [AUTHORIZERS_API_PATH]: () => ({ body: { authorizers: [stored] } }),
+      [`PUT ${AUTHORIZERS_API_PATH}/auth02`]: refuseOnceAsChanged(
+        () => {
+          stored = { ...lambdaAuthorizer, identitySources: [], resultTtlInSeconds: 0 };
+        },
+        { body: { authorizer: lambdaAuthorizer } },
+      ),
+    });
+    renderApp(`${PAGE}/auth02/edit`);
+    const ttl = await screen.findByRole('spinbutton', { name: 'TTL' });
+    fireEvent.change(ttl, { target: { value: '60' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/It has no identity sources now, without/)).toBeInTheDocument();
+    expect(ttl).toHaveValue(60);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer allow-header.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([
+      { resultTtlInSeconds: 60 },
+      {
+        resultTtlInSeconds: 60,
+        identitySources: lambdaAuthorizer.identitySources,
+        loaded: { identitySources: [] },
+      },
+    ]);
+  });
+
+  it('should send changed identity sources with the stored ones', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizationApi();
+    renderApp(`${PAGE}/auth02/edit`);
+    const sources = await screen.findByRole('textbox', { name: /Identity sources/ });
+
+    // Act
+    fireEvent.change(sources, { target: { value: '$request.header.Mine' } });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer allow-header.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([
+      {
+        identitySources: ['$request.header.Mine'],
+        loaded: { identitySources: lambdaAuthorizer.identitySources },
+      },
+    ]);
+  });
+
+  it('should close unchanged with a stored cache that has no identity source', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizationApi([
+      createLambdaAuthorizer({
+        identitySources: [],
+        functionArn: FUNCTION_ARN.replace('orders-handler', '${stageVariables.fn}'),
+      }),
+    ]);
+    renderApp(`${PAGE}/auth02/edit`);
+    await screen.findByRole('heading', { name: 'Edit authorizer allow-header' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'Authorization' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth02`)).toEqual([]);
+  });
+
   it('should show a not-found state for an unknown authorizer', async () => {
     // Arrange
     mockAuthorizationApi();

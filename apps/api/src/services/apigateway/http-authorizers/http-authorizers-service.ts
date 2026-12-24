@@ -11,6 +11,7 @@ import {
 } from '@aws-sdk/client-apigatewayv2';
 import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { assertCacheKey } from '../authorizer-caching.js';
 import { type HttpRoute, toHttpRoute } from '../http-apis/http-api-mappers.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
 import {
@@ -56,8 +57,11 @@ export type HttpAuthorizerInput =
 export type UpdateHttpAuthorizerInput = Partial<
   JwtAuthorizerSettings & LambdaAuthorizerSettings
 > & {
-  /** The audiences that the page showed: one added elsewhere since then stays. */
-  loaded?: { audiences: string[] };
+  /**
+   * What the page showed. An audience added elsewhere since then stays. The identity sources
+   * belong together, so a save from older ones is refused.
+   */
+  loaded?: { audiences?: string[]; identitySources?: string[] };
 };
 
 export type RouteAuthorizationType = 'NONE' | 'AWS_IAM' | 'JWT' | 'CUSTOM';
@@ -135,6 +139,28 @@ function toUpdateFields(current: Partial<Authorizer>, input: UpdateHttpAuthorize
   };
 }
 
+/** Refuses a save that would undo a change of the identity sources or leave a cache without one. */
+function assertIdentity(stored: HttpAuthorizer, input: UpdateHttpAuthorizerInput): void {
+  const identitySources = input.identitySource ? [input.identitySource] : input.identitySources;
+  if (identitySources) {
+    assertLoadedState(
+      'The identity sources of the authorizer',
+      input.loaded?.identitySources,
+      stored.identitySources,
+    );
+  }
+  assertCacheKey(
+    {
+      resultTtlInSeconds: stored.resultTtlInSeconds,
+      hasIdentitySource: stored.identitySources.length > 0,
+    },
+    {
+      resultTtlInSeconds: input.resultTtlInSeconds,
+      hasIdentitySource: identitySources && identitySources.length > 0,
+    },
+  );
+}
+
 /** Authorizers of an HTTP API and the authorization of its routes. */
 export function createHttpAuthorizersService(context: ApigatewayContext) {
   const getClient = context.http;
@@ -184,7 +210,9 @@ export function createHttpAuthorizersService(context: ApigatewayContext) {
     input: UpdateHttpAuthorizerInput,
   ): Promise<HttpAuthorizer> {
     const current = await readAuthorizer(apiId, authorizerId);
-    const functionArn = input.functionArn ?? toHttpAuthorizer(current).functionArn;
+    const stored = toHttpAuthorizer(current);
+    assertIdentity(stored, input);
+    const functionArn = input.functionArn ?? stored.functionArn;
     if (input.grantPermission && functionArn) await grantPermission(apiId, functionArn);
     return toHttpAuthorizer(
       await getClient().send(

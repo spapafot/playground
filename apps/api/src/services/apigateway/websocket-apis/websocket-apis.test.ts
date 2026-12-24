@@ -16,6 +16,7 @@ import {
   CreateModelCommand,
   DeleteModelCommand,
   GetApiCommand,
+  GetAuthorizerCommand,
   GetIntegrationCommand,
   GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
@@ -847,6 +848,7 @@ describe('WebSocket APIs', () => {
 
     it('should change only the name of an authorizer', async () => {
       // Arrange
+      httpMock.on(GetAuthorizerCommand).resolves({ AuthorizerId: 'auth1', Name: 'token' });
       httpMock.on(UpdateAuthorizerCommand).resolves({ AuthorizerId: 'auth1', Name: 'renamed' });
 
       // Act
@@ -863,6 +865,46 @@ describe('WebSocket APIs', () => {
         AuthorizerUri: undefined,
         IdentitySource: undefined,
       });
+      expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+    });
+
+    it('should refuse identity sources that changed since the dialog was opened', async () => {
+      // Arrange
+      httpMock.on(GetAuthorizerCommand).resolves({
+        AuthorizerId: 'auth1',
+        IdentitySource: ['route.request.header.Auth', 'route.request.header.Added'],
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers/auth1', 'PUT', {
+        identitySources: ['route.request.header.Mine'],
+        loaded: { identitySources: ['route.request.header.Auth'] },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(httpMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
+    });
+
+    it('should save an authorizer whose function holds a stage variable', async () => {
+      // Arrange
+      httpMock.on(GetAuthorizerCommand).resolves({
+        AuthorizerId: 'auth1',
+        AuthorizerUri: LAMBDA_URI.replace(
+          /[^:]+\/invocations$/,
+          '${stageVariables.fn}/invocations',
+        ),
+      });
+      httpMock.on(UpdateAuthorizerCommand).resolves({ AuthorizerId: 'auth1', Name: 'renamed' });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers/auth1', 'PUT', {
+        name: 'renamed',
+        grantPermission: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
       expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
     });
 

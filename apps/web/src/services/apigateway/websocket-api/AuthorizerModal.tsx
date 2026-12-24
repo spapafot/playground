@@ -6,14 +6,17 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { dialogFailure } from '../../../components/dialog-failure';
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { changedFields } from '../../../utils/changed-fields';
+import { errorsOfEdits } from '../edit-errors';
 import { useFormFlash } from '../use-form-flash';
 import {
   type AuthorizerDraft,
   createAuthorizerDraft,
+  formatIdentitySource,
   hasAuthorizerErrors,
   type IdentitySourceDraft,
   type IdentitySourceLocation,
@@ -21,8 +24,12 @@ import {
   toAuthorizerInput,
   validateAuthorizer,
 } from './websocket-authorizer-model';
-import { useCreateWebSocketAuthorizer, useUpdateWebSocketAuthorizer } from './websocket-queries';
-import type { WebSocketAuthorizer } from './websocket-types';
+import {
+  useCreateWebSocketAuthorizer,
+  useUpdateWebSocketAuthorizer,
+  webSocketKeys,
+} from './websocket-queries';
+import type { WebSocketAuthorizer, WebSocketAuthorizerChanges } from './websocket-types';
 
 const LOCATION_OPTIONS = [
   { value: 'querystring', label: 'Query string' },
@@ -50,7 +57,19 @@ export function AuthorizerModal({
   const [opened] = useState(() => createAuthorizerDraft(authorizer));
   const [draft, setDraft] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateAuthorizer(draft, takenNames);
+  const {
+    state: authorizers,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(webSocketKeys.authorizers(apiId), authorizer ? [authorizer] : []);
+  const stored = authorizers.find(({ id }) => id === authorizer?.id) ?? authorizer;
+  const validate = (typed: AuthorizerDraft) => validateAuthorizer(typed, takenNames);
+  const errors = authorizer
+    ? errorsOfEdits(validate, opened, draft, {
+        function: 'functionArn',
+        sourceNames: 'identitySources',
+      })
+    : validate(draft);
   const shown = hasSubmitted ? errors : { sourceNames: [] };
   const isNew = authorizer === undefined;
 
@@ -78,17 +97,24 @@ export function AuthorizerModal({
         onDismiss();
       },
     };
-    if (!authorizer) {
+    if (!authorizer || !stored) {
       create.mutate(input, options);
       return;
     }
     const { grantPermission } = input;
-    const changes = changedFields({ ...toAuthorizerInput(opened), grantPermission }, input);
+    const changes: WebSocketAuthorizerChanges = changedFields(
+      { ...toAuthorizerInput(opened), grantPermission },
+      input,
+    );
     if (Object.keys(changes).length === 0) {
       onDismiss();
       return;
     }
-    update.mutate({ authorizerId: authorizer.id, input: { ...changes, grantPermission } }, options);
+    if (changes.identitySources) changes.loaded = { identitySources: stored.identitySources };
+    update.mutate(
+      { authorizerId: authorizer.id, input: { ...changes, grantPermission } },
+      { ...options, onError: (error) => void reloadAfter(error) },
+    );
   }
 
   return (
@@ -97,7 +123,7 @@ export function AuthorizerModal({
       header={isNew ? 'Create authorizer' : 'Edit authorizer'}
       saveLabel={isNew ? 'Create authorizer' : undefined}
       saving={create.isPending || update.isPending}
-      error={dialogFailure(
+      error={saveFailure(
         create.error ?? update.error,
         `Failed to ${isNew ? 'create' : 'update'} authorizer ${draft.name.trim()}`,
       )}
@@ -105,6 +131,12 @@ export function AuthorizerModal({
       onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
+        {hasChanged && stored && (
+          <ChangedElsewhereAlert setting="The identity sources of this authorizer">
+            They are {stored.identitySources.map(formatIdentitySource).join(', ') || 'gone'} now.
+            Saving again replaces them.
+          </ChangedElsewhereAlert>
+        )}
         <FormField label="Name" constraintText="Letters, numbers, - and _." errorText={shown.name}>
           <Input
             value={draft.name}

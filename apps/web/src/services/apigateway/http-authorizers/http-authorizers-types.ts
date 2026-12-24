@@ -34,8 +34,11 @@ export type HttpAuthorizerInput =
 
 /** Only the settings that change. */
 export type HttpAuthorizerChanges = Partial<JwtAuthorizerSettings & LambdaAuthorizerSettings> & {
-  /** The audiences that the form was opened with: one added elsewhere since then stays. */
-  loaded?: { audiences: string[] };
+  /**
+   * The audiences that the form was opened with: one added elsewhere since then stays. The stored
+   * identity sources: the API refuses new ones when those are other ones by now.
+   */
+  loaded?: { audiences?: string[]; identitySources?: string[] };
 };
 
 export type RouteAuthorizationType = 'NONE' | 'AWS_IAM' | 'JWT' | 'CUSTOM';

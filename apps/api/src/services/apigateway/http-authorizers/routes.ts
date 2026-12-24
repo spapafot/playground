@@ -80,7 +80,12 @@ export const httpAuthorizerSchema = z.discriminatedUnion('type', [
 export const updateHttpAuthorizerSchema = jwtAuthorizerSchema
   .extend(lambdaAuthorizerSchema.shape)
   .partial()
-  .extend({ loaded: z.object({ audiences: z.array(z.string()) }).optional() })
+  .extend({
+    loaded: z
+      .object({ audiences: z.array(z.string()), identitySources: z.array(z.string()) })
+      .partial()
+      .optional(),
+  })
   .refine(hasSourceForCaching, CACHING_ISSUE)
   .refine(allowsSimpleResponses, SIMPLE_RESPONSES_ISSUE);
 

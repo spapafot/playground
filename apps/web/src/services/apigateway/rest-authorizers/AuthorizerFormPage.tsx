@@ -14,6 +14,8 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { LoadingState } from '../../../components/LoadingState';
@@ -21,6 +23,7 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
+import { errorsOfEdits } from '../edit-errors';
 import { useFormFlash } from '../use-form-flash';
 import {
   authorizerChanges,
@@ -30,6 +33,7 @@ import {
   authorizerValuesFrom,
   buildAuthorizerInput,
   createDefaultAuthorizerValues,
+  describeIdentity,
   hasAuthorizerErrors,
   IDENTITY_SOURCE_TYPES,
   type IdentitySourceType,
@@ -37,6 +41,7 @@ import {
   validateAuthorizer,
 } from './authorizer-form-model';
 import {
+  restAuthorizerKeys,
   useCreateAuthorizer,
   useRestAuthorizers,
   useUpdateAuthorizer,
@@ -276,14 +281,24 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
   const flash = useFormFlash('apigateway-rest-authorizers-authorizer-form');
   const create = useCreateAuthorizer(apiId);
   const update = useUpdateAuthorizer(apiId);
-  const [values, setValues] = useState<AuthorizerFormValues>(() =>
+  const {
+    state: storedAuthorizers,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(restAuthorizerKeys.list(apiId), authorizers);
+  const stored = storedAuthorizers.find(({ id }) => id === existing?.id) ?? existing;
+  const [opened] = useState<AuthorizerFormValues>(() =>
     existing ? authorizerValuesFrom(existing) : createDefaultAuthorizerValues(),
   );
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const takenNames = authorizers
     .filter((authorizer) => authorizer.id !== existing?.id)
     .map((authorizer) => authorizer.name);
-  const errors = validateAuthorizer(values, takenNames);
+  const validate = (typed: AuthorizerFormValues) => validateAuthorizer(typed, takenNames);
+  const errors = existing
+    ? errorsOfEdits(validate, opened, values, { identitySourceRows: 'identitySources' })
+    : validate(values);
   const shownErrors: AuthorizerFormErrors = hasSubmitted ? errors : { identitySourceRows: [] };
   const listHref = apigatewayPaths.restAuthorizers(apiId);
 
@@ -296,7 +311,7 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
     setHasSubmitted(true);
     if (hasAuthorizerErrors(errors)) return;
     const name = values.name.trim();
-    if (!existing) {
+    if (!existing || !stored) {
       create.mutate(buildAuthorizerInput(values, null), {
         onSuccess: () => {
           flash.reportSuccess(`Successfully created authorizer ${name}.`);
@@ -306,7 +321,7 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
       });
       return;
     }
-    const changes = authorizerChanges(existing, values);
+    const changes = authorizerChanges(existing, values, stored);
     if (!changes) {
       navigate(listHref);
       return;
@@ -318,7 +333,9 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
           flash.reportSuccess(`Successfully updated authorizer ${name}.`);
           navigate(listHref);
         },
-        onError: (error) => flash.reportFailure(error, 'Failed to update the authorizer'),
+        onError: (error) => {
+          if (!reloadAfter(error)) flash.reportFailure(error, 'Failed to update the authorizer');
+        },
       },
     );
   }
@@ -339,30 +356,37 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
           />
         }
       >
-        <Container header={<Header variant="h2">Authorizer details</Header>}>
-          <SpaceBetween size="l">
-            <FormField label="Authorizer name" errorText={shownErrors.name}>
-              <Input
-                value={values.name}
-                ariaLabel="Authorizer name"
-                onChange={({ detail }) => change({ name: detail.value })}
-              />
-            </FormField>
-            <FormField label="Authorizer type">
-              <Tiles
-                value={values.kind}
-                items={TYPE_TILES}
-                ariaLabel="Authorizer type"
-                onChange={({ detail }) => change({ kind: detail.value as AuthorizerKind })}
-              />
-            </FormField>
-            {values.kind === 'lambda' ? (
-              <LambdaFields values={values} errors={shownErrors} onChange={change} />
-            ) : (
-              <CognitoFields values={values} errors={shownErrors} onChange={change} />
-            )}
-          </SpaceBetween>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Authorizer details</Header>}>
+            <SpaceBetween size="l">
+              <FormField label="Authorizer name" errorText={shownErrors.name}>
+                <Input
+                  value={values.name}
+                  ariaLabel="Authorizer name"
+                  onChange={({ detail }) => change({ name: detail.value })}
+                />
+              </FormField>
+              <FormField label="Authorizer type">
+                <Tiles
+                  value={values.kind}
+                  items={TYPE_TILES}
+                  ariaLabel="Authorizer type"
+                  onChange={({ detail }) => change({ kind: detail.value as AuthorizerKind })}
+                />
+              </FormField>
+              {values.kind === 'lambda' ? (
+                <LambdaFields values={values} errors={shownErrors} onChange={change} />
+              ) : (
+                <CognitoFields values={values} errors={shownErrors} onChange={change} />
+              )}
+            </SpaceBetween>
+          </Container>
+          {hasChanged && stored && (
+            <ChangedElsewhereAlert setting={`Authorizer ${stored.name}`}>
+              {describeIdentity(stored)} Saving again uses the settings above.
+            </ChangedElsewhereAlert>
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );

@@ -180,8 +180,10 @@ export const webSocketAuthorizerSchema = z.object({
     .max(MAX_IDENTITY_SOURCES),
 });
 
-/** Only the settings that change. */
-export const updateWebSocketAuthorizerSchema = webSocketAuthorizerSchema.partial();
+/** Only the settings that change, and the identity sources that the dialog was opened with. */
+export const updateWebSocketAuthorizerSchema = webSocketAuthorizerSchema.partial().extend({
+  loaded: z.object({ identitySources: z.array(z.string()) }).optional(),
+});
 
 export const connectAuthorizationSchema = z
   .object({

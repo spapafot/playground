@@ -279,6 +279,43 @@ describe('WebSocket API authorizers page', () => {
     ]);
   });
 
+  it('should keep the typed identity source when another one was added, and save it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const added = [...tokenAuthorizer.identitySources, 'route.request.header.Added'];
+    let stored = tokenAuthorizer;
+    const fetchMock = mockWebSocketApi({
+      [`${API_PATH}/authorizers`]: () => ({ body: { authorizers: [stored] } }),
+      [`PUT ${API_PATH}/authorizers/auth1`]: refuseOnceAsChanged(
+        () => {
+          stored = { ...tokenAuthorizer, identitySources: added };
+        },
+        { body: { authorizer: tokenAuthorizer } },
+      ),
+    });
+    renderApp(`${PAGE_PATH}/authorizers`);
+    await user.click(await screen.findByRole('radio', { name: /token/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit authorizer' }));
+    const source = dialog.getByRole('textbox', { name: 'Identity source name 1' });
+    fireEvent.change(source, { target: { value: 'Mine' } });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/Added.* now\. Saving again replaces them/)).toBeInTheDocument();
+    expect(source).toHaveValue('Mine');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token.')).toBeInTheDocument();
+    const bodies = getRequestBodies(fetchMock, 'PUT', `${API_PATH}/authorizers/auth1`);
+    expect(bodies).toEqual([
+      expect.objectContaining({ loaded: { identitySources: tokenAuthorizer.identitySources } }),
+      expect.objectContaining({ loaded: { identitySources: added } }),
+    ]);
+    expect(bodies[1]).toMatchObject({ identitySources: [expect.stringMatching(/\.Mine$/)] });
+  });
+
   it('should refuse a taken name and an empty identity source name', async () => {
     // Arrange
     const user = userEvent.setup();

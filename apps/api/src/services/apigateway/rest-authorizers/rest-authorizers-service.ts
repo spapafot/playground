@@ -8,8 +8,9 @@ import {
   TestInvokeAuthorizerCommand,
   UpdateAuthorizerCommand,
 } from '@aws-sdk/client-api-gateway';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { assertCacheKey } from '../authorizer-caching.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
 import {
   functionArnFromIntegrationUri,
@@ -49,8 +50,11 @@ export interface AuthorizerInput {
 
 /** Only the settings that change. */
 export type UpdateAuthorizerInput = Partial<AuthorizerInput> & {
-  /** The user pools that the page showed: one added elsewhere since then stays. */
-  loaded?: { providerArns: string[] };
+  /**
+   * What the page showed. A user pool added elsewhere since then stays. The identity sources belong
+   * together, so a save from older ones is refused.
+   */
+  loaded?: { providerArns?: string[]; identitySource?: string | null };
 };
 
 export interface TestAuthorizerInput {
@@ -148,6 +152,29 @@ export function authorizerPatches(
   ];
 }
 
+/** Refuses a save that would undo a change of the identity sources or leave a cache without one. */
+function assertIdentity(stored: RestAuthorizer, input: UpdateAuthorizerInput): void {
+  if (input.identitySource !== undefined) {
+    assertLoadedState(
+      'The identity sources of the authorizer',
+      input.loaded?.identitySource,
+      stored.identitySource,
+    );
+  }
+  if ((input.type ?? stored.type) !== 'REQUEST') return;
+  assertCacheKey(
+    {
+      resultTtlInSeconds: stored.resultTtlInSeconds ?? 0,
+      hasIdentitySource: stored.identitySource !== null,
+    },
+    {
+      resultTtlInSeconds: input.resultTtlInSeconds,
+      hasIdentitySource:
+        input.identitySource === undefined ? undefined : input.identitySource !== '',
+    },
+  );
+}
+
 export function createRestAuthorizersService(context: ApigatewayContext) {
   const getClient = context.rest;
 
@@ -203,14 +230,15 @@ export function createRestAuthorizersService(context: ApigatewayContext) {
     input: UpdateAuthorizerInput,
   ): Promise<RestAuthorizer> {
     const current = await getClient().send(new GetAuthorizerCommand({ restApiId, authorizerId }));
-    const { type, functionArn } = toRestAuthorizer(current);
+    const stored = toRestAuthorizer(current);
+    assertIdentity(stored, input);
     await grantWhenAsked(restApiId, {
       ...input,
-      type: input.type ?? (type as RestAuthorizerType),
-      functionArn: input.functionArn ?? functionArn,
+      type: input.type ?? (stored.type as RestAuthorizerType),
+      functionArn: input.functionArn ?? stored.functionArn,
     });
     const patchOperations = authorizerPatches(current, input);
-    if (patchOperations.length === 0) return toRestAuthorizer(current);
+    if (patchOperations.length === 0) return stored;
     return toRestAuthorizer(
       await getClient().send(
         new UpdateAuthorizerCommand({ restApiId, authorizerId, patchOperations }),

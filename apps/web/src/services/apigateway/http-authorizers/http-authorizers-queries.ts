@@ -35,7 +35,8 @@ function useSaveHttpAuthorizer<Variables>(
   const queryClient = useQueryClient();
   return useMutation<HttpAuthorizer, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: httpAuthorizerKeys.list(apiId) }),
+    // The form needs the stored authorizer after a refused save
+    onSettled: () => queryClient.invalidateQueries({ queryKey: httpAuthorizerKeys.list(apiId) }),
   });
 }
 

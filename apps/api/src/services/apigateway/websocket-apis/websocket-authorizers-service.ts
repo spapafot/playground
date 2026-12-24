@@ -9,6 +9,7 @@ import {
   UpdateAuthorizerCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { isLambdaFunctionArn } from '../../shared/lambda-permission.js';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
@@ -32,6 +33,12 @@ export interface WebSocketAuthorizerInput {
   grantPermission: boolean;
   identitySources: string[];
 }
+
+/** Only the settings that change. */
+export type UpdateWebSocketAuthorizerInput = Partial<WebSocketAuthorizerInput> & {
+  /** The identity sources that the dialog was opened with, to refuse a save from older ones. */
+  loaded?: { identitySources: string[] };
+};
 
 export type ConnectAuthorizationType = 'NONE' | 'AWS_IAM' | 'CUSTOM';
 
@@ -79,13 +86,6 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
     }
   }
 
-  async function functionArnOf(apiId: string, authorizerId: string): Promise<string | null> {
-    const authorizer = await client().send(
-      new GetAuthorizerCommand({ ApiId: apiId, AuthorizerId: authorizerId }),
-    );
-    return functionArnFromIntegrationUri(authorizer.AuthorizerUri);
-  }
-
   async function listAuthorizers(apiId: string): Promise<WebSocketAuthorizer[]> {
     const authorizers: WebSocketAuthorizer[] = [];
     let nextToken: string | undefined;
@@ -120,12 +120,24 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
   async function updateAuthorizer(
     apiId: string,
     authorizerId: string,
-    input: Partial<WebSocketAuthorizerInput>,
+    input: UpdateWebSocketAuthorizerInput,
   ): Promise<WebSocketAuthorizer> {
-    const { grantPermission } = input;
-    const functionArn =
-      input.functionArn ?? (grantPermission ? await functionArnOf(apiId, authorizerId) : null);
-    await grantWhenAsked(apiId, { grantPermission, functionArn });
+    const { grantPermission, identitySources, loaded } = input;
+    const stored = toWebSocketAuthorizer(
+      await client().send(new GetAuthorizerCommand({ ApiId: apiId, AuthorizerId: authorizerId })),
+    );
+    if (identitySources) {
+      assertLoadedState(
+        'The identity sources of the authorizer',
+        loaded?.identitySources,
+        stored.identitySources,
+      );
+    }
+    const functionArn = input.functionArn ?? stored.functionArn;
+    // A stored function can hold a stage variable, and then there is none to give a permission for
+    if (functionArn && isLambdaFunctionArn(functionArn)) {
+      await grantWhenAsked(apiId, { grantPermission, functionArn });
+    }
     return toWebSocketAuthorizer(
       await client().send(
         new UpdateAuthorizerCommand({

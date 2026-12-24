@@ -25,6 +25,7 @@ import type {
   UpdateWebSocketRouteInput,
   WebSocketApiDetail,
   WebSocketAuthorizer,
+  WebSocketAuthorizerChanges,
   WebSocketAuthorizerInput,
   WebSocketModel,
   WebSocketRoute,
@@ -205,7 +206,8 @@ function useAuthorizersMutation<Data, Variables>(
   const queryClient = useQueryClient();
   return useMutation<Data, ApiError, Variables>({
     mutationFn,
-    onSuccess: () =>
+    // The dialog needs the stored authorizer after a refused save
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: webSocketKeys.authorizers(apiId) }),
         queryClient.invalidateQueries({ queryKey: webSocketKeys.routes(apiId) }),
@@ -222,7 +224,7 @@ export function useCreateWebSocketAuthorizer(apiId: string) {
 export function useUpdateWebSocketAuthorizer(apiId: string) {
   return useAuthorizersMutation<
     WebSocketAuthorizer,
-    { authorizerId: string; input: Partial<WebSocketAuthorizerInput> }
+    { authorizerId: string; input: WebSocketAuthorizerChanges }
   >(apiId, ({ authorizerId, input }) => webSocketApi.updateAuthorizer(apiId, authorizerId, input));
 }
 

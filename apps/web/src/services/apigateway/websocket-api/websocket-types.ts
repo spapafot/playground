@@ -106,6 +106,12 @@ export interface WebSocketAuthorizerInput {
   identitySources: string[];
 }
 
+/** Only the settings that change. */
+export type WebSocketAuthorizerChanges = Partial<WebSocketAuthorizerInput> & {
+  /** The stored identity sources; the API refuses new ones when those are other ones by now. */
+  loaded?: { identitySources: string[] };
+};
+
 export type ConnectAuthorizationType = 'NONE' | 'AWS_IAM' | 'CUSTOM';
 
 export interface ConnectAuthorizationInput {

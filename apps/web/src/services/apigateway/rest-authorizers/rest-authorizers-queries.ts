@@ -34,7 +34,8 @@ function useSaveAuthorizer<Variables>(
   const queryClient = useQueryClient();
   return useMutation<RestAuthorizer, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: restAuthorizerKeys.list(apiId) }),
+    // The form needs the stored authorizer after a refused save
+    onSettled: () => queryClient.invalidateQueries({ queryKey: restAuthorizerKeys.list(apiId) }),
   });
 }
 

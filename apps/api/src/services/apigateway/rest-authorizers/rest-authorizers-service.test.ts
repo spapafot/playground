@@ -208,6 +208,43 @@ describe('listAuthorizers and updateAuthorizer', () => {
     expect(authorizers.map((authorizer) => authorizer.name)).toEqual(['alpha', 'zeta']);
   });
 
+  it('should refuse identity sources that changed since the form was opened', async () => {
+    // Arrange
+    apiGatewayMock.on(GetAuthorizerCommand).resolves({
+      id: 'a1',
+      type: 'REQUEST',
+      authorizerUri: LAMBDA_URI,
+      identitySource: 'method.request.header.A, method.request.header.Added',
+    });
+
+    // Act
+    const saving = service.updateAuthorizer(API_ID, 'a1', {
+      identitySource: 'method.request.header.Mine',
+      loaded: { identitySource: 'method.request.header.A' },
+    });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
+  });
+
+  it('should refuse caching once the identity sources were removed elsewhere', async () => {
+    // Arrange
+    apiGatewayMock.on(GetAuthorizerCommand).resolves({
+      id: 'a1',
+      type: 'REQUEST',
+      authorizerUri: LAMBDA_URI,
+      authorizerResultTtlInSeconds: 0,
+    });
+
+    // Act
+    const saving = service.updateAuthorizer(API_ID, 'a1', { resultTtlInSeconds: 60 });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
+  });
+
   it('should not call UpdateAuthorizer when nothing changed', async () => {
     // Arrange
     apiGatewayMock.on(GetAuthorizerCommand).resolves({
