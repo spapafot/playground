@@ -1,9 +1,13 @@
+import { changedFields } from '../../../utils/changed-fields';
 import type { AccountSettings } from '../apigateway-types';
+import { definedChanges, mapChanges } from '../map-changes';
 import type {
+  CanaryChanges,
   CanaryInput,
+  CanarySettings,
   LoggingLevel,
   RestStageDetail,
-  StageSettingsInput,
+  StageSettingsChanges,
 } from './rest-stages-types';
 
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -196,7 +200,7 @@ export function validateStageForm(values: StageFormValues, hasLogsRole: boolean)
   return errors;
 }
 
-export function buildStageSettings(values: StageFormValues): StageSettingsInput {
+function buildStageSettings(values: StageFormValues) {
   return {
     description: values.description.trim(),
     tracingEnabled: values.tracingEnabled,
@@ -206,17 +210,36 @@ export function buildStageSettings(values: StageFormValues): StageSettingsInput 
       dataTrace: values.dataTrace,
       detailedMetrics: values.detailedMetrics,
     },
-    throttling: {
-      enabled: values.throttlingEnabled,
-      rateLimit: Number(values.rateLimit),
-      burstLimit: Number(values.burstLimit),
-    },
+    throttling: values.throttlingEnabled
+      ? { rateLimit: Number(values.rateLimit), burstLimit: Number(values.burstLimit) }
+      : null,
     accessLog: values.accessLogEnabled
       ? {
           destinationArn: values.accessLogDestinationArn.trim(),
           format: values.accessLogFormat.trim(),
         }
       : null,
+  };
+}
+
+/**
+ * What the user changed since the form was opened with `opened`, or null for nothing. A stage that
+ * follows the account's limits goes on doing so when only something else changes.
+ */
+export function stageSettingsChanges(
+  opened: StageFormValues,
+  values: StageFormValues,
+): StageSettingsChanges | null {
+  const loaded = buildStageSettings(opened);
+  const changes = changedFields(loaded, buildStageSettings(values));
+  if (Object.keys(changes).length === 0) return null;
+  const { logging, throttling, accessLog } = changes;
+  return {
+    ...changes,
+    ...(logging && { logging: changedFields(loaded.logging, logging) }),
+    ...(throttling &&
+      loaded.throttling && { throttling: changedFields(loaded.throttling, throttling) }),
+    ...(accessLog && loaded.accessLog && { accessLog: changedFields(loaded.accessLog, accessLog) }),
   };
 }
 
@@ -233,12 +256,27 @@ export function percentError(percentTraffic: string): string | undefined {
   return undefined;
 }
 
-export function buildCanaryInput(values: CanaryFormValues, useStageCache: boolean): CanaryInput {
+export function buildCanaryInput(values: CanaryFormValues): CanaryInput {
   return {
     percentTraffic: Number(values.percentTraffic),
     stageVariableOverrides: toVariables(values.overrides),
-    useStageCache,
+    useStageCache: false,
   };
+}
+
+/** What the user changed since the form was opened with `opened`, or null for nothing. */
+export function canaryChanges(
+  opened: CanarySettings,
+  values: CanaryFormValues,
+): CanaryChanges | null {
+  const percentTraffic = Number(values.percentTraffic);
+  return definedChanges<CanaryChanges>({
+    percentTraffic: percentTraffic === opened.percentTraffic ? undefined : percentTraffic,
+    stageVariableOverrides: mapChanges(
+      opened.stageVariableOverrides,
+      toVariables(values.overrides),
+    ),
+  });
 }
 
 export interface CreateStageValues {

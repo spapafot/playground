@@ -9,6 +9,7 @@ import {
   UpdateApiKeyCommand,
 } from '@aws-sdk/client-api-gateway';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { replaceWhenChanged } from '../rest-methods/method-patches.js';
 import { restResourceArn, setRestResourceTags } from '../rest-resource-tags.js';
 
 export interface ApiKey {
@@ -35,10 +36,11 @@ export interface CreateApiKeyInput {
   tags: Record<string, string>;
 }
 
+/** Only the settings that change. */
 export interface UpdateApiKeyInput {
-  name: string;
-  description: string;
-  enabled: boolean;
+  name?: string;
+  description?: string;
+  enabled?: boolean;
 }
 
 export interface ImportApiKeysResult {
@@ -68,17 +70,11 @@ export function apiKeyArn(region: string, keyId: string): string {
 
 /** Only the fields that changed, so a save without changes sends nothing. */
 export function apiKeyPatches(current: ApiKey, input: UpdateApiKeyInput): PatchOperation[] {
-  const patches: PatchOperation[] = [];
-  if (input.name !== current.name) {
-    patches.push({ op: 'replace', path: '/name', value: input.name });
-  }
-  if (input.description !== (current.description ?? '')) {
-    patches.push({ op: 'replace', path: '/description', value: input.description });
-  }
-  if (input.enabled !== current.enabled) {
-    patches.push({ op: 'replace', path: '/enabled', value: String(input.enabled) });
-  }
-  return patches;
+  return [
+    ...replaceWhenChanged('/name', current.name, input.name),
+    ...replaceWhenChanged('/description', current.description ?? '', input.description),
+    ...replaceWhenChanged('/enabled', String(current.enabled), input.enabled?.toString()),
+  ];
 }
 
 export function createApiKeysService(context: ApigatewayContext) {

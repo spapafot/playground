@@ -9,13 +9,15 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { apigatewayKeys } from '../apigateway-queries';
+import type { MapChanges } from '../map-changes';
 import { restStagesApi } from './rest-stages-api';
 import type {
+  CanaryChanges,
   CanaryInput,
   CreateStageInput,
   RestDeployment,
   RestStageDetail,
-  StageSettingsInput,
+  StageSettingsChanges,
 } from './rest-stages-types';
 
 function stageKey(apiId: string, stageName: string) {
@@ -64,13 +66,13 @@ export function useCreateRestStage(apiId: string) {
 }
 
 export function useUpdateStageSettings(apiId: string, stageName: string) {
-  return useStageMutation(apiId, (input: StageSettingsInput) =>
-    restStagesApi.updateSettings(apiId, stageName, input),
+  return useStageMutation(apiId, (changes: StageSettingsChanges) =>
+    restStagesApi.updateSettings(apiId, stageName, changes),
   );
 }
 
 export function useUpdateStageVariables(apiId: string, stageName: string) {
-  return useStageMutation(apiId, (variables: Record<string, string>) =>
+  return useStageMutation(apiId, (variables: MapChanges<string>) =>
     restStagesApi.updateVariables(apiId, stageName, variables),
   );
 }
@@ -81,9 +83,15 @@ export function useChangeStageDeployment(apiId: string, stageName: string) {
   );
 }
 
-export function useSaveCanary(apiId: string, stageName: string) {
+export function useCreateCanary(apiId: string, stageName: string) {
   return useStageMutation(apiId, (input: CanaryInput) =>
-    restStagesApi.saveCanary(apiId, stageName, input),
+    restStagesApi.createCanary(apiId, stageName, input),
+  );
+}
+
+export function useUpdateCanary(apiId: string, stageName: string) {
+  return useStageMutation(apiId, (changes: CanaryChanges) =>
+    restStagesApi.updateCanary(apiId, stageName, changes),
   );
 }
 

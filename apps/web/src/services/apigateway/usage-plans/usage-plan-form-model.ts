@@ -1,8 +1,10 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { type TagDraft, toTagMap, validateTags } from '../../../utils/tags';
 import type {
   CreateUsagePlanInput,
   QuotaPeriod,
   UsagePlan,
+  UsagePlanChanges,
   UsagePlanSettings,
 } from './usage-plans-types';
 
@@ -148,6 +150,22 @@ export function buildUsagePlanSettings(values: UsagePlanFormValues): UsagePlanSe
     quota: values.quotaEnabled
       ? { limit: Number(values.quotaLimit), period: values.quotaPeriod }
       : null,
+  };
+}
+
+/** What the user changed since the form was opened, or null for nothing. */
+export function usagePlanChanges(
+  opened: UsagePlan,
+  values: UsagePlanFormValues,
+): UsagePlanChanges | null {
+  const loaded = buildUsagePlanSettings(usagePlanToValues(opened));
+  const changes = changedFields(loaded, buildUsagePlanSettings(values));
+  if (Object.keys(changes).length === 0) return null;
+  const { throttle, quota } = changes;
+  return {
+    ...changes,
+    ...(throttle && loaded.throttle && { throttle: changedFields(loaded.throttle, throttle) }),
+    ...(quota && loaded.quota && { quota: changedFields(loaded.quota, quota) }),
   };
 }
 

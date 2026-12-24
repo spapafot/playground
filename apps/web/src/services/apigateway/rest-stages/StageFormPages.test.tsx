@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createRestApiDetail, createRestStage } from '../apigateway-test-data';
 import {
   createAccount,
@@ -21,6 +21,7 @@ const prodDetail = createRestStageDetail({ name: 'prod', variables: { color: 'bl
 function mockStageApi(
   detail: RestStageDetail = prodDetail,
   cloudwatchRoleArn: string | null = null,
+  overrides: Parameters<typeof mockApi>[0] = {},
 ) {
   return mockApi({
     [API_PATH]: { body: { restApi } },
@@ -33,6 +34,7 @@ function mockStageApi(
     [`PUT ${STAGE_API_PATH}/settings`]: { body: { stage: detail } },
     [`PUT ${STAGE_API_PATH}/variables`]: { body: { stage: detail } },
     [`PUT ${STAGE_API_PATH}/canary`]: { body: { stage: detail } },
+    [`POST ${STAGE_API_PATH}/canary`]: { status: 201, body: { stage: detail } },
     [`POST ${API_PATH}/stages`]: { status: 201, body: { stage: detail } },
     '/api/apigateway/client-certificates': {
       body: {
@@ -47,6 +49,7 @@ function mockStageApi(
         ],
       },
     },
+    ...overrides,
   });
 }
 
@@ -72,16 +75,14 @@ describe('EditStagePage', () => {
     // Assert
     expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
     const [body] = getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`);
-    expect(body).toMatchObject({
+    expect(body).toEqual({
       description: 'Live',
       tracingEnabled: true,
-      throttling: { enabled: true, rateLimit: 10000, burstLimit: 5000 },
-      logging: { level: 'OFF', dataTrace: false, detailedMetrics: false },
-      accessLog: { destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:access' },
+      accessLog: {
+        destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:access',
+        format: expect.stringContaining('$context.requestId') as string,
+      },
     });
-    expect((body as { accessLog: { format: string } }).accessLog.format).toContain(
-      '$context.requestId',
-    );
   });
 
   it('should attach a client certificate to the stage', async () => {
@@ -99,7 +100,51 @@ describe('EditStagePage', () => {
     // Assert
     expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
     const [body] = getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`);
-    expect(body).toMatchObject({ clientCertificateId: 'cert01' });
+    expect(body).toEqual({ clientCertificateId: 'cert01' });
+  });
+
+  it('should open with the stored settings and send only the limit that changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = prodDetail;
+    const fetchMock = mockStageApi(prodDetail, null, {
+      [STAGE_API_PATH]: () => ({ body: { stage: stored } }),
+    });
+    renderApp(`${STAGES_PATH}?stage=prod`);
+    const [edit] = await screen.findAllByRole('button', { name: 'Edit' });
+    stored = {
+      ...prodDetail,
+      description: 'Guarded',
+      throttling: { enabled: true, rateLimit: 20, burstLimit: 10 },
+      clientCertificateId: 'cert01',
+    };
+
+    // Act
+    await user.click(edit!);
+    expect(await screen.findByRole('spinbutton', { name: 'Rate' })).toHaveValue(20);
+    expect(screen.getByRole('textbox', { name: /^Stage description/ })).toHaveValue('Guarded');
+    await user.type(screen.getByRole('spinbutton', { name: 'Burst' }), '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)).toEqual([
+      { throttling: { burstLimit: 100 } },
+    ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStageApi();
+    renderApp(`${STAGES_PATH}/prod/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Delete stage' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)).toEqual([]);
   });
 
   it('should refuse CloudWatch logs while the account has no log role', async () => {
@@ -138,10 +183,9 @@ describe('EditStagePage', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated stage prod.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)[0]).toMatchObject({
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/settings`)[0]).toEqual({
       logging: { level: 'ERROR', dataTrace: true },
-      throttling: { enabled: false },
-      accessLog: null,
+      throttling: null,
     });
   });
 
@@ -195,9 +239,32 @@ describe('StageVariablesPage', () => {
       await screen.findByText('Successfully updated the variables of stage prod.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/variables`)).toEqual([
-      { variables: { color: 'blue', size: 'large' } },
+      { variables: { size: 'large' } },
     ]);
     expect(await screen.findByRole('table', { name: 'Stage variables' })).toBeInTheDocument();
+  });
+
+  it('should name only the variables that the user removed or changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockStageApi({
+      ...prodDetail,
+      variables: { backend: 'a.example.com', color: 'blue', size: 'large' },
+    });
+    renderApp(`${STAGES_PATH}/prod/variables`);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: 'Value 3' }), 'r');
+    await user.click(screen.getAllByRole('button', { name: 'Remove' })[1]!);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the variables of stage prod.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/variables`)).toEqual([
+      { variables: { color: null, size: 'larger' } },
+    ]);
   });
 });
 
@@ -221,8 +288,45 @@ describe('CanaryFormPage', () => {
     expect(
       await screen.findByText('Successfully created a canary for stage prod.'),
     ).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/canary`)).toEqual([
+    expect(getRequestBodies(fetchMock, 'POST', `${STAGE_API_PATH}/canary`)).toEqual([
       { percentTraffic: 25, stageVariableOverrides: { color: 'red' }, useStageCache: false },
+    ]);
+  });
+
+  it('should send only what changed in a canary and say when it is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The canary of the stage changed since you opened this page.';
+    const fetchMock = mockStageApi(
+      {
+        ...prodDetail,
+        canary: {
+          percentTraffic: 5,
+          deploymentId: 'dep002',
+          stageVariableOverrides: { color: 'red' },
+          useStageCache: true,
+        },
+      },
+      null,
+      {
+        [`PUT ${STAGE_API_PATH}/canary`]: {
+          status: 409,
+          body: errorBody('ChangedSinceOpened', message),
+        },
+      },
+    );
+    renderApp(`${STAGES_PATH}/prod/canary`);
+    const percent = await screen.findByRole('spinbutton', { name: 'Requests to the canary' });
+
+    // Act
+    await user.type(percent, '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(percent).toHaveValue(50);
+    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/canary`)).toEqual([
+      { percentTraffic: 50 },
     ]);
   });
 
@@ -240,7 +344,7 @@ describe('CanaryFormPage', () => {
 
     // Assert
     expect(await screen.findByText('Enter a percentage from 0 to 100.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PUT', `${STAGE_API_PATH}/canary`)).toHaveLength(0);
+    expect(getRequestBodies(fetchMock, 'POST', `${STAGE_API_PATH}/canary`)).toHaveLength(0);
   });
 });
 

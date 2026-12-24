@@ -1,4 +1,5 @@
 import type { RestStage } from '../apigateway-types';
+import type { MapChanges } from '../map-changes';
 
 export type LoggingLevel = 'OFF' | 'ERROR' | 'INFO';
 
@@ -37,13 +38,20 @@ export interface RestStageDetail extends RestStage {
   canary: CanarySettings | null;
 }
 
-export interface StageSettingsInput {
-  description: string;
-  tracingEnabled: boolean;
-  clientCertificateId: string | null;
-  logging: StageLogging;
-  throttling: { enabled: boolean; rateLimit: number; burstLimit: number };
-  accessLog: AccessLogSettings | null;
+/** Only the settings that change, also inside the groups. Null turns a group off. */
+export interface StageSettingsChanges {
+  description?: string;
+  tracingEnabled?: boolean;
+  clientCertificateId?: string | null;
+  logging?: Partial<StageLogging>;
+  throttling?: { rateLimit?: number; burstLimit?: number } | null;
+  accessLog?: Partial<AccessLogSettings> | null;
+}
+
+/** Only the settings that change. */
+export interface CanaryChanges {
+  percentTraffic?: number;
+  stageVariableOverrides?: MapChanges<string>;
 }
 
 export interface CanaryInput {

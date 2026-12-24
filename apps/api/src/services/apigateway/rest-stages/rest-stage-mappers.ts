@@ -1,5 +1,10 @@
 import type { Deployment, MethodSetting, PatchOperation, Stage } from '@aws-sdk/client-api-gateway';
-import { escapePatchKey } from '../rest-methods/method-patches.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import {
+  escapePatchKey,
+  type MapChanges,
+  replaceWhenChanged,
+} from '../rest-methods/method-patches.js';
 import { type RestStage, toIsoDate, toRestStage } from '../rest-apis/rest-api-mappers.js';
 
 /** The method settings key for every method of every resource, the stage's own settings. */
@@ -45,16 +50,24 @@ export interface RestStageDetail extends RestStage {
   canary: CanarySettings | null;
 }
 
+/** Only the settings that change, also inside the groups. Null turns a group off. */
 export interface StageSettingsInput {
-  description: string;
-  tracingEnabled: boolean;
-  clientCertificateId: string | null;
-  logging: StageLogging;
-  throttling: { enabled: boolean; rateLimit: number; burstLimit: number };
-  accessLog: AccessLogSettings | null;
+  description?: string;
+  tracingEnabled?: boolean;
+  clientCertificateId?: string | null;
+  logging?: Partial<StageLogging>;
+  throttling?: { rateLimit?: number; burstLimit?: number } | null;
+  accessLog?: Partial<AccessLogSettings> | null;
 }
 
+/** Only the settings that change. */
 export interface CanaryInput {
+  percentTraffic?: number;
+  stageVariableOverrides?: MapChanges<string>;
+  useStageCache?: boolean;
+}
+
+export interface NewCanaryInput {
   percentTraffic: number;
   stageVariableOverrides: Record<string, string>;
   useStageCache: boolean;
@@ -110,96 +123,106 @@ export function toRestStageDetail(stage: Stage, invokeUrl: string): RestStageDet
   };
 }
 
-function replaceWhenChanged(path: string, current: string, wanted: string): PatchOperation[] {
-  return current === wanted ? [] : [{ op: 'replace', path, value: wanted }];
-}
-
-/**
- * The operations that turn the stage into the wanted settings. Only changed values are sent:
- * the emulator refuses turning on logging or data tracing while the account has no CloudWatch
- * Logs role, so resending them would block every other change to such a stage.
- */
-export function stageSettingsPatches(
-  current: RestStageDetail,
-  wanted: StageSettingsInput,
+/** Null turns throttling off. */
+function throttlingPatches(
+  current: StageThrottling,
+  wanted: StageSettingsInput['throttling'],
 ): PatchOperation[] {
-  const wantedRate = wanted.throttling.enabled ? wanted.throttling.rateLimit : THROTTLING_OFF;
-  const wantedBurst = wanted.throttling.enabled ? wanted.throttling.burstLimit : THROTTLING_OFF;
-  const currentRate = current.throttling.enabled ? current.throttling.rateLimit : THROTTLING_OFF;
-  const currentBurst = current.throttling.enabled ? current.throttling.burstLimit : THROTTLING_OFF;
-  const operations: PatchOperation[] = [
-    ...replaceWhenChanged('/description', current.description ?? '', wanted.description),
-    ...replaceWhenChanged(
-      '/tracingEnabled',
-      String(current.tracingEnabled),
-      String(wanted.tracingEnabled),
-    ),
-    ...replaceWhenChanged(
-      '/clientCertificateId',
-      current.clientCertificateId ?? '',
-      wanted.clientCertificateId ?? '',
-    ),
-    ...replaceWhenChanged(
-      `${ALL_METHODS_PATH}/logging/loglevel`,
-      current.logging.level,
-      wanted.logging.level,
-    ),
-    ...replaceWhenChanged(
-      `${ALL_METHODS_PATH}/logging/dataTrace`,
-      String(current.logging.dataTrace),
-      String(wanted.logging.dataTrace),
-    ),
-    ...replaceWhenChanged(
-      `${ALL_METHODS_PATH}/metrics/enabled`,
-      String(current.logging.detailedMetrics),
-      String(wanted.logging.detailedMetrics),
-    ),
+  if (wanted === undefined) return [];
+  const rateLimit = wanted === null ? THROTTLING_OFF : wanted.rateLimit;
+  const burstLimit = wanted === null ? THROTTLING_OFF : wanted.burstLimit;
+  // One limit alone would leave the other one at "off"
+  if (!current.enabled && (rateLimit === undefined || burstLimit === undefined)) {
+    throw changedSinceOpenedError('The throttling of the stage');
+  }
+  const currentRate = current.enabled ? current.rateLimit : THROTTLING_OFF;
+  const currentBurst = current.enabled ? current.burstLimit : THROTTLING_OFF;
+  return [
     ...replaceWhenChanged(
       `${ALL_METHODS_PATH}/throttling/rateLimit`,
       String(currentRate),
-      String(wantedRate),
+      rateLimit?.toString(),
     ),
     ...replaceWhenChanged(
       `${ALL_METHODS_PATH}/throttling/burstLimit`,
       String(currentBurst),
-      String(wantedBurst),
-    ),
-  ];
-  if (!wanted.accessLog) {
-    if (current.accessLog) operations.push({ op: 'remove', path: '/accessLogSettings' });
-    return operations;
-  }
-  return [
-    ...operations,
-    ...replaceWhenChanged(
-      '/accessLogSettings/destinationArn',
-      current.accessLog?.destinationArn ?? '',
-      wanted.accessLog.destinationArn,
-    ),
-    ...replaceWhenChanged(
-      '/accessLogSettings/format',
-      current.accessLog?.format ?? '',
-      wanted.accessLog.format,
+      burstLimit?.toString(),
     ),
   ];
 }
 
+/** Null turns access logging off. */
+function accessLogPatches(
+  current: AccessLogSettings | null,
+  wanted: StageSettingsInput['accessLog'],
+): PatchOperation[] {
+  if (wanted === undefined) return [];
+  if (wanted === null) return current ? [{ op: 'remove', path: '/accessLogSettings' }] : [];
+  // A destination or a format alone is no working access log
+  if (!current && (wanted.destinationArn === undefined || wanted.format === undefined)) {
+    throw changedSinceOpenedError('The access logging of the stage');
+  }
+  return [
+    ...replaceWhenChanged(
+      '/accessLogSettings/destinationArn',
+      current?.destinationArn ?? '',
+      wanted.destinationArn,
+    ),
+    ...replaceWhenChanged('/accessLogSettings/format', current?.format ?? '', wanted.format),
+  ];
+}
+
+/** The operations that make the changes in the stage as it is now. */
+export function stageSettingsPatches(
+  current: RestStageDetail,
+  wanted: StageSettingsInput,
+): PatchOperation[] {
+  return [
+    ...replaceWhenChanged('/description', current.description ?? '', wanted.description),
+    ...replaceWhenChanged(
+      '/tracingEnabled',
+      String(current.tracingEnabled),
+      wanted.tracingEnabled?.toString(),
+    ),
+    ...replaceWhenChanged(
+      '/clientCertificateId',
+      current.clientCertificateId ?? '',
+      wanted.clientCertificateId === null ? '' : wanted.clientCertificateId,
+    ),
+    ...replaceWhenChanged(
+      `${ALL_METHODS_PATH}/logging/loglevel`,
+      current.logging.level,
+      wanted.logging?.level,
+    ),
+    ...replaceWhenChanged(
+      `${ALL_METHODS_PATH}/logging/dataTrace`,
+      String(current.logging.dataTrace),
+      wanted.logging?.dataTrace?.toString(),
+    ),
+    ...replaceWhenChanged(
+      `${ALL_METHODS_PATH}/metrics/enabled`,
+      String(current.logging.detailedMetrics),
+      wanted.logging?.detailedMetrics?.toString(),
+    ),
+    ...throttlingPatches(current.throttling, wanted.throttling),
+    ...accessLogPatches(current.accessLog, wanted.accessLog),
+  ];
+}
+
+/** The variables that the changes do not name stay. UpdateStage adds one with "replace" too. */
 export function variablePatches(
   basePath: string,
   current: Record<string, string>,
-  wanted: Record<string, string>,
+  changes: MapChanges<string> = {},
 ): PatchOperation[] {
-  const operations: PatchOperation[] = Object.keys(current)
-    .filter((name) => !(name in wanted))
-    .map((name) => ({ op: 'remove', path: `${basePath}/${escapePatchKey(name)}` }));
-  for (const [name, value] of Object.entries(wanted)) {
-    if (current[name] !== value) {
-      operations.push({ op: 'replace', path: `${basePath}/${escapePatchKey(name)}`, value });
-    }
-  }
-  return operations;
+  return Object.entries(changes).flatMap(([name, value]): PatchOperation[] => {
+    const path = `${basePath}/${escapePatchKey(name)}`;
+    if (value === null) return name in current ? [{ op: 'remove', path }] : [];
+    return current[name] === value ? [] : [{ op: 'replace', path, value }];
+  });
 }
 
+/** The first operation on a stage without a canary creates one. */
 export function canaryPatches(
   current: CanarySettings | null,
   wanted: CanaryInput,
@@ -208,12 +231,12 @@ export function canaryPatches(
     ...replaceWhenChanged(
       '/canarySettings/percentTraffic',
       current ? String(current.percentTraffic) : '',
-      String(wanted.percentTraffic),
+      wanted.percentTraffic?.toString(),
     ),
     ...replaceWhenChanged(
       '/canarySettings/useStageCache',
       current ? String(current.useStageCache) : '',
-      String(wanted.useStageCache),
+      wanted.useStageCache?.toString(),
     ),
     ...variablePatches(
       '/canarySettings/stageVariableOverrides',

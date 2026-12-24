@@ -7,12 +7,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
-import { useSaveCanary } from './rest-stages-queries';
+import { useCreateCanary, useUpdateCanary } from './rest-stages-queries';
 import {
   buildCanaryInput,
+  canaryChanges,
   type CanaryFormValues,
   hasRowErrors,
   percentError,
@@ -28,7 +30,8 @@ const DEFAULT_PERCENT = '10';
 function CanaryForm({ apiId, stage }: LoadedStage) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-rest-stages-canary-form');
-  const save = useSaveCanary(apiId, stage.name);
+  const create = useCreateCanary(apiId, stage.name);
+  const update = useUpdateCanary(apiId, stage.name);
   const existing = stage.canary;
   const [values, setValues] = useState<CanaryFormValues>(() => ({
     percentTraffic: existing ? String(existing.percentTraffic) : DEFAULT_PERCENT,
@@ -39,20 +42,32 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
   const percentProblem = percentError(values.percentTraffic);
   const backHref = apigatewayPaths.restStage(apiId, stage.name, STAGE_TABS.canary);
 
+  function leave(success: string): void {
+    flash.reportSuccess(success);
+    navigate(backHref);
+  }
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (percentProblem || hasRowErrors(overrideErrors)) return;
-    save.mutate(buildCanaryInput(values, existing?.useStageCache ?? false), {
-      onSuccess: () => {
-        flash.reportSuccess(
-          existing
-            ? `Successfully updated the canary of stage ${stage.name}.`
-            : `Successfully created a canary for stage ${stage.name}.`,
-        );
-        navigate(backHref);
-      },
-      onError: (error) => flash.reportFailure(error, 'Failed to save the canary'),
+    const reportFailure = (error: ApiError) =>
+      flash.reportFailure(error, 'Failed to save the canary');
+    if (!existing) {
+      create.mutate(buildCanaryInput(values), {
+        onSuccess: () => leave(`Successfully created a canary for stage ${stage.name}.`),
+        onError: reportFailure,
+      });
+      return;
+    }
+    const changes = canaryChanges(existing, values);
+    if (!changes) {
+      navigate(backHref);
+      return;
+    }
+    update.mutate(changes, {
+      onSuccess: () => leave(`Successfully updated the canary of stage ${stage.name}.`),
+      onError: reportFailure,
     });
   }
 
@@ -74,7 +89,7 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
         actions={
           <FormActions
             submitLabel={existing ? 'Save changes' : 'Create canary'}
-            isSubmitting={save.isPending}
+            isSubmitting={create.isPending || update.isPending}
             onCancel={() => navigate(backHref)}
           />
         }

@@ -4,8 +4,8 @@ import type {
   ApiStageInput,
   CreateUsagePlanInput,
   UsagePlan,
+  UsagePlanChanges,
   UsagePlanKey,
-  UsagePlanSettings,
 } from './usage-plans-types';
 
 const USAGE_PLANS_PATH = '/apigateway/usage-plans';
@@ -22,7 +22,7 @@ export const usagePlansApi = {
   create: async (input: CreateUsagePlanInput): Promise<UsagePlan> =>
     (await request<{ usagePlan: UsagePlan }>(USAGE_PLANS_PATH, { method: 'POST', body: input }))
       .usagePlan,
-  update: async (usagePlanId: string, input: UsagePlanSettings): Promise<UsagePlan> =>
+  update: async (usagePlanId: string, input: UsagePlanChanges): Promise<UsagePlan> =>
     (
       await request<{ usagePlan: UsagePlan }>(usagePlanPath(usagePlanId), {
         method: 'PUT',

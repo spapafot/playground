@@ -13,7 +13,9 @@ import {
   type UsagePlan as UsagePlanShape,
 } from '@aws-sdk/client-api-gateway';
 import { GetApisCommand } from '@aws-sdk/client-apigatewayv2';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { replaceWhenChanged } from '../rest-methods/method-patches.js';
 import { restResourceArn, setRestResourceTags } from '../rest-resource-tags.js';
 
 export const QUOTA_PERIODS = ['DAY', 'WEEK', 'MONTH'] as const;
@@ -69,6 +71,14 @@ export interface UsagePlanSettings {
   quota: { limit: number; period: QuotaPeriod } | null;
 }
 
+/** Only the settings that change, also inside the limits. */
+export interface UpdateUsagePlanInput {
+  name?: string;
+  description?: string;
+  throttle?: Partial<UsagePlanThrottle> | null;
+  quota?: { limit?: number; period?: QuotaPeriod } | null;
+}
+
 export interface CreateUsagePlanInput extends UsagePlanSettings {
   apiStages: { apiId: string; stage: string }[];
   tags: Record<string, string>;
@@ -109,41 +119,34 @@ function stageValue(apiStage: { apiId: string; stage: string }): string {
   return `${apiStage.apiId}:${apiStage.stage}`;
 }
 
-/** Only the settings that changed; limits always go in pairs, as one alone resets the other. */
-export function usagePlanPatches(current: UsagePlan, input: UsagePlanSettings): PatchOperation[] {
-  const patches: PatchOperation[] = [];
-  if (input.name !== current.name) {
-    patches.push({ op: 'replace', path: '/name', value: input.name });
+/**
+ * Null removes the limits. A single limit goes on top of the stored ones, so it is refused when
+ * those were removed since the page was opened.
+ */
+function limitPatches<Limits extends object>(
+  setting: 'throttle' | 'quota',
+  current: Limits | null,
+  wanted: Partial<Limits> | null | undefined,
+): PatchOperation[] {
+  if (wanted === undefined) return [];
+  if (wanted === null) return current ? [{ op: 'remove', path: `/${setting}` }] : [];
+  const changes = Object.entries(wanted);
+  if (!current && changes.length === 1) {
+    throw changedSinceOpenedError(`The ${setting} limits of the usage plan`);
   }
-  if (input.description !== (current.description ?? '')) {
-    patches.push({ op: 'replace', path: '/description', value: input.description });
-  }
-  if (!input.throttle && current.throttle) {
-    patches.push({ op: 'remove', path: '/throttle' });
-  }
-  if (
-    input.throttle &&
-    (input.throttle.rateLimit !== current.throttle?.rateLimit ||
-      input.throttle.burstLimit !== current.throttle.burstLimit)
-  ) {
-    patches.push(
-      { op: 'replace', path: '/throttle/rateLimit', value: String(input.throttle.rateLimit) },
-      { op: 'replace', path: '/throttle/burstLimit', value: String(input.throttle.burstLimit) },
-    );
-  }
-  if (!input.quota && current.quota) {
-    patches.push({ op: 'remove', path: '/quota' });
-  }
-  if (
-    input.quota &&
-    (input.quota.limit !== current.quota?.limit || input.quota.period !== current.quota.period)
-  ) {
-    patches.push(
-      { op: 'replace', path: '/quota/limit', value: String(input.quota.limit) },
-      { op: 'replace', path: '/quota/period', value: input.quota.period },
-    );
-  }
-  return patches;
+  const stored = new Map<string, unknown>(Object.entries(current ?? {}));
+  return changes.flatMap(([name, value]) =>
+    replaceWhenChanged(`/${setting}/${name}`, String(stored.get(name) ?? ''), String(value)),
+  );
+}
+
+export function usagePlanPatches(current: UsagePlan, input: UpdateUsagePlanInput) {
+  return [
+    ...replaceWhenChanged('/name', current.name, input.name),
+    ...replaceWhenChanged('/description', current.description ?? '', input.description),
+    ...limitPatches('throttle', current.throttle, input.throttle),
+    ...limitPatches('quota', current.quota, input.quota),
+  ];
 }
 
 /** Today in UTC as GetUsage takes it. */
@@ -207,7 +210,7 @@ export function createUsagePlansService(
 
   async function updateUsagePlan(
     usagePlanId: string,
-    input: UsagePlanSettings,
+    input: UpdateUsagePlanInput,
   ): Promise<UsagePlan> {
     const patchOperations = usagePlanPatches(await getUsagePlan(usagePlanId), input);
     if (patchOperations.length > 0) {

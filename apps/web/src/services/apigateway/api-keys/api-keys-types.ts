@@ -21,10 +21,11 @@ export interface CreateApiKeyInput {
   tags: Record<string, string>;
 }
 
+/** Only the settings that change. */
 export interface UpdateApiKeyInput {
-  name: string;
-  description: string;
-  enabled: boolean;
+  name?: string;
+  description?: string;
+  enabled?: boolean;
 }
 
 export interface ImportApiKeysInput {

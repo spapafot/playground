@@ -1,11 +1,13 @@
 import { request } from '../../../api/client';
 import { restApiApiPath } from '../apigateway-api';
+import type { MapChanges } from '../map-changes';
 import type {
+  CanaryChanges,
   CanaryInput,
   CreateStageInput,
   RestDeployment,
   RestStageDetail,
-  StageSettingsInput,
+  StageSettingsChanges,
 } from './rest-stages-types';
 
 function stagePath(apiId: string, stageName: string): string {
@@ -25,14 +27,16 @@ export const restStagesApi = {
     (await request<{ stage: RestStageDetail }>(stagePath(apiId, stageName))).stage,
   create: (apiId: string, input: CreateStageInput): Promise<RestStageDetail> =>
     sendStage(`${restApiApiPath(apiId)}/stages`, 'POST', input),
-  updateSettings: (apiId: string, stageName: string, input: StageSettingsInput) =>
-    sendStage(`${stagePath(apiId, stageName)}/settings`, 'PUT', input),
-  updateVariables: (apiId: string, stageName: string, variables: Record<string, string>) =>
+  updateSettings: (apiId: string, stageName: string, changes: StageSettingsChanges) =>
+    sendStage(`${stagePath(apiId, stageName)}/settings`, 'PUT', changes),
+  updateVariables: (apiId: string, stageName: string, variables: MapChanges<string>) =>
     sendStage(`${stagePath(apiId, stageName)}/variables`, 'PUT', { variables }),
   changeDeployment: (apiId: string, stageName: string, deploymentId: string) =>
     sendStage(`${stagePath(apiId, stageName)}/deployment`, 'PUT', { deploymentId }),
-  saveCanary: (apiId: string, stageName: string, input: CanaryInput) =>
-    sendStage(`${stagePath(apiId, stageName)}/canary`, 'PUT', input),
+  createCanary: (apiId: string, stageName: string, input: CanaryInput) =>
+    sendStage(`${stagePath(apiId, stageName)}/canary`, 'POST', input),
+  updateCanary: (apiId: string, stageName: string, changes: CanaryChanges) =>
+    sendStage(`${stagePath(apiId, stageName)}/canary`, 'PUT', changes),
   deleteCanary: (apiId: string, stageName: string) =>
     sendStage(`${stagePath(apiId, stageName)}/canary`, 'DELETE'),
   promoteCanary: (apiId: string, stageName: string) =>

@@ -80,9 +80,28 @@ describe('usage plans service', () => {
     // Assert
     expect(patches).toEqual([
       { op: 'replace', path: '/throttle/rateLimit', value: '7.5' },
-      { op: 'replace', path: '/throttle/burstLimit', value: '10' },
       { op: 'remove', path: '/quota' },
     ]);
+  });
+
+  it('should keep the limits that the input leaves out', () => {
+    // Act
+    const patches = usagePlanPatches(toUsagePlan(PLAN, new Map()), {
+      throttle: { burstLimit: 20 },
+    });
+
+    // Assert
+    expect(patches).toEqual([{ op: 'replace', path: '/throttle/burstLimit', value: '20' }]);
+  });
+
+  it('should refuse a single limit when throttling was removed since the page was opened', () => {
+    // Arrange
+    const current = toUsagePlan({ ...PLAN, throttle: undefined }, new Map());
+
+    // Act and assert
+    expect(() => usagePlanPatches(current, { throttle: { burstLimit: 20 } })).toThrow(
+      /The throttle limits of the usage plan changed since you opened this page/,
+    );
   });
 
   it('should set a quota on a plan that had none', () => {

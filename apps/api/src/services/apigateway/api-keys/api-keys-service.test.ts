@@ -69,6 +69,14 @@ describe('API keys service', () => {
     });
   });
 
+  it('should not enable a key again when only the name changes', () => {
+    // Act
+    const patches = apiKeyPatches(toApiKey({ ...KEY, enabled: false }), { name: 'phone' });
+
+    // Assert
+    expect(patches).toEqual([{ op: 'replace', path: '/name', value: 'phone' }]);
+  });
+
   it('should patch only the fields that changed', () => {
     // Arrange
     const current = toApiKey(KEY);

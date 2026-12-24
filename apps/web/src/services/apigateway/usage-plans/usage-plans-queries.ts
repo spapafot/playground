@@ -14,8 +14,8 @@ import type {
   ApiStageInput,
   CreateUsagePlanInput,
   UsagePlan,
+  UsagePlanChanges,
   UsagePlanKey,
-  UsagePlanSettings,
 } from './usage-plans-types';
 
 export const usagePlanKeys = {
@@ -70,9 +70,9 @@ function usePlanSaved(usagePlanId: string) {
 
 export function useUpdateUsagePlan(
   usagePlanId: string,
-): UseMutationResult<UsagePlan, ApiError, UsagePlanSettings> {
+): UseMutationResult<UsagePlan, ApiError, UsagePlanChanges> {
   const onSaved = usePlanSaved(usagePlanId);
-  return useMutation<UsagePlan, ApiError, UsagePlanSettings>({
+  return useMutation<UsagePlan, ApiError, UsagePlanChanges>({
     mutationFn: (input) => usagePlansApi.update(usagePlanId, input),
     onSuccess: onSaved,
   });

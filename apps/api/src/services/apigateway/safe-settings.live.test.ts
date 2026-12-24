@@ -1,8 +1,21 @@
 import {
+  CreateApiKeyCommand,
+  CreateDeploymentCommand,
   CreateRestApiCommand,
+  CreateUsagePlanCommand,
+  DeleteApiKeyCommand,
   DeleteRestApiCommand,
+  DeleteUsagePlanCommand,
+  GetApiKeyCommand,
+  GetResourcesCommand,
   GetRestApiCommand,
+  GetStageCommand,
+  GetUsagePlanCommand,
+  PutIntegrationCommand,
+  PutMethodCommand,
+  UpdateApiKeyCommand,
   UpdateRestApiCommand,
+  UpdateStageCommand,
 } from '@aws-sdk/client-api-gateway';
 import {
   CreateApiCommand,
@@ -53,6 +66,19 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
     );
     cleanups.push(() => client.send(new DeleteRestApiCommand({ restApiId })));
     return restApiId;
+  }
+
+  /** A REST API with a mock method, deployed to the stage "live". */
+  async function createRestStage(variables: Record<string, string> = {}) {
+    const client = restSdkClient();
+    const restApiId = await createRestApi();
+    const { items = [] } = await client.send(new GetResourcesCommand({ restApiId }));
+    const method = { restApiId, resourceId: items[0]?.id, httpMethod: 'GET' };
+    await client.send(new PutMethodCommand({ ...method, authorizationType: 'NONE' }));
+    await client.send(new PutIntegrationCommand({ ...method, type: 'MOCK' }));
+    const stage = { restApiId, stageName: 'live' };
+    await client.send(new CreateDeploymentCommand({ ...stage, variables }));
+    return stage;
   }
 
   it('should keep the default endpoint of an HTTP API off when the name changes', async () => {
@@ -196,5 +222,150 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
       binaryMediaTypes: ['application/pdf', 'image/gif'],
       $metadata: after.$metadata,
     });
+  });
+
+  it('should keep an API key disabled when its description changes', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const { id: apiKey = '' } = await client.send(
+      new CreateApiKeyCommand({
+        name: uniqueName(LIVE_NAME_PREFIX),
+        customerId: 'customer-7',
+        enabled: true,
+      }),
+    );
+    cleanups.push(() => client.send(new DeleteApiKeyCommand({ apiKey })));
+    await client.send(
+      new UpdateApiKeyCommand({
+        apiKey,
+        patchOperations: [{ op: 'replace', path: '/enabled', value: 'false' }],
+      }),
+    );
+    const read = () => client.send(new GetApiKeyCommand({ apiKey, includeValue: true }));
+    const before = await read();
+
+    // Act
+    await expectStatus(
+      await sendJson(`${API}/api-keys/${apiKey}`, 'PUT', { description: 'Mobile app' }),
+      200,
+    );
+
+    // Assert
+    const after = await read();
+    expect(before.enabled).toBe(false);
+    expect(after).toEqual({
+      ...before,
+      description: 'Mobile app',
+      lastUpdatedDate: after.lastUpdatedDate,
+      $metadata: after.$metadata,
+    });
+  });
+
+  it('should keep the quota offset and the other limit of a usage plan', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const { id: usagePlanId = '' } = await client.send(
+      new CreateUsagePlanCommand({
+        name: uniqueName(LIVE_NAME_PREFIX),
+        throttle: { rateLimit: 5, burstLimit: 3 },
+        quota: { limit: 100, period: 'WEEK', offset: 2 },
+      }),
+    );
+    cleanups.push(() => client.send(new DeleteUsagePlanCommand({ usagePlanId })));
+    const read = () => client.send(new GetUsagePlanCommand({ usagePlanId }));
+    const before = await read();
+
+    // Act
+    await expectStatus(
+      await sendJson(`${API}/usage-plans/${usagePlanId}`, 'PUT', {
+        throttle: { rateLimit: 7 },
+        quota: { limit: 200 },
+      }),
+      200,
+    );
+
+    // Assert
+    const after = await read();
+    expect(after).toEqual({
+      ...before,
+      throttle: { rateLimit: 7, burstLimit: 3 },
+      quota: { limit: 200, period: 'WEEK', offset: 2 },
+      $metadata: after.$metadata,
+    });
+  });
+
+  it('should keep everything else of a REST stage when a setting, a variable or the canary changes', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const stage = await createRestStage({ backend: 'a', color: 'blue' });
+    await client.send(
+      new UpdateStageCommand({
+        ...stage,
+        patchOperations: [
+          { op: 'replace', path: '/description', value: 'Live' },
+          { op: 'replace', path: '/*/*/throttling/rateLimit', value: '20' },
+          { op: 'replace', path: '/*/*/throttling/burstLimit', value: '10' },
+          { op: 'replace', path: '/*/*/caching/ttlInSeconds', value: '30' },
+          { op: 'replace', path: '/~1/GET/throttling/rateLimit', value: '2' },
+          { op: 'replace', path: '/canarySettings/percentTraffic', value: '10' },
+          { op: 'replace', path: '/canarySettings/useStageCache', value: 'true' },
+          { op: 'replace', path: '/canarySettings/stageVariableOverrides/color', value: 'red' },
+        ],
+      }),
+    );
+    const read = () => client.send(new GetStageCommand(stage));
+    const before = await read();
+    const stageUrl = `${API}/rest-apis/${stage.restApiId}/stages/live`;
+
+    // Act
+    await expectStatus(
+      await sendJson(`${stageUrl}/settings`, 'PUT', { throttling: { burstLimit: 15 } }),
+      200,
+    );
+    await expectStatus(
+      await sendJson(`${stageUrl}/variables`, 'PUT', { variables: { color: null, size: 'large' } }),
+      200,
+    );
+    await expectStatus(
+      await sendJson(`${stageUrl}/canary`, 'PUT', {
+        stageVariableOverrides: { backend: 'b' },
+      }),
+      200,
+    );
+
+    // Assert
+    const after = await read();
+    expect(after).toEqual({
+      ...before,
+      methodSettings: {
+        ...before.methodSettings,
+        '*/*': { ...before.methodSettings?.['*/*'], throttlingBurstLimit: 15 },
+      },
+      variables: { backend: 'a', size: 'large' },
+      canarySettings: {
+        ...before.canarySettings,
+        stageVariableOverrides: { color: 'red', backend: 'b' },
+      },
+      lastUpdatedDate: after.lastUpdatedDate,
+      $metadata: after.$metadata,
+    });
+    expect(Object.keys(before.methodSettings ?? {})).toHaveLength(2);
+  });
+
+  it('should not make a canary again that was deleted since the page was opened', async () => {
+    // Arrange
+    const stage = await createRestStage();
+
+    // Act
+    const response = await sendJson(
+      `${API}/rest-apis/${stage.restApiId}/stages/live/canary`,
+      'PUT',
+      { percentTraffic: 20 },
+    );
+
+    // Assert
+    await expectStatus(response, 409);
+    const { canarySettings } = await restSdkClient().send(new GetStageCommand(stage));
+    expect(canarySettings).toBeUndefined();
   });
 });

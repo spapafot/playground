@@ -21,10 +21,10 @@ import type { AccountSettings } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
 import { useUpdateStageSettings } from './rest-stages-queries';
 import {
-  buildStageSettings,
   DEFAULT_ACCESS_LOG_FORMAT,
   LOGGING_LEVEL_OPTIONS,
   type StageFormValues,
+  stageSettingsChanges,
   toStageFormValues,
   validateStageForm,
 } from './stage-form-model';
@@ -40,7 +40,9 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-rest-stages-edit-stage-form');
   const update = useUpdateStageSettings(apiId, stage.name);
-  const [values, setValues] = useState<StageFormValues>(() => toStageFormValues(stage, account));
+  // The account can be read again while the form is open
+  const [opened] = useState(() => toStageFormValues(stage, account));
+  const [values, setValues] = useState<StageFormValues>(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const hasLogsRole = Boolean(account?.cloudwatchRoleArn);
   const errors = validateStageForm(values, hasLogsRole);
@@ -55,7 +57,12 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(errors).length > 0) return;
-    update.mutate(buildStageSettings(values), {
+    const changes = stageSettingsChanges(opened, values);
+    if (!changes) {
+      navigate(backHref);
+      return;
+    }
+    update.mutate(changes, {
       onSuccess: () => {
         flash.reportSuccess(`Successfully updated stage ${stage.name}.`);
         navigate(backHref);

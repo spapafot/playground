@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayPaths } from '../apigateway-paths';
+import { mapChanges } from '../map-changes';
 import { useFormFlash } from '../use-form-flash';
 import { useUpdateStageVariables } from './rest-stages-queries';
 import {
@@ -32,7 +33,12 @@ function StageVariablesForm({ apiId, stage }: LoadedStage) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasRowErrors(errors)) return;
-    update.mutate(toVariables(rows), {
+    const changes = mapChanges(stage.variables, toVariables(rows));
+    if (!changes) {
+      navigate(backHref);
+      return;
+    }
+    update.mutate(changes, {
       onSuccess: () => {
         flash.reportSuccess(`Successfully updated the variables of stage ${stage.name}.`);
         navigate(backHref);

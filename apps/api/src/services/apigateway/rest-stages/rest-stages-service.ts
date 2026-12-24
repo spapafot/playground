@@ -8,11 +8,14 @@ import {
   type PatchOperation,
   UpdateStageCommand,
 } from '@aws-sdk/client-api-gateway';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { restStageInvokeUrl } from '../rest-apis/rest-api-mappers.js';
+import type { MapChanges } from '../rest-methods/method-patches.js';
 import {
   type CanaryInput,
   canaryPatches,
+  type NewCanaryInput,
   type RestDeployment,
   type RestStageDetail,
   type StageSettingsInput,
@@ -83,13 +86,13 @@ export function createRestStagesService(context: ApigatewayContext) {
   async function updateVariables(
     restApiId: string,
     stageName: string,
-    variables: Record<string, string>,
+    changes: MapChanges<string>,
   ): Promise<RestStageDetail> {
     const current = await getStage(restApiId, stageName);
     return patchStage(
       restApiId,
       stageName,
-      variablePatches('/variables', current.variables, variables),
+      variablePatches('/variables', current.variables, changes),
     );
   }
 
@@ -104,14 +107,26 @@ export function createRestStagesService(context: ApigatewayContext) {
     ]);
   }
 
-  /** Creates the canary on its first save; it starts on the stage's current deployment. */
-  async function saveCanary(
+  /** The canary starts on the stage's current deployment. */
+  async function createCanary(
+    restApiId: string,
+    stageName: string,
+    input: NewCanaryInput,
+  ): Promise<RestStageDetail> {
+    const { canary } = await getStage(restApiId, stageName);
+    if (canary) throw changedSinceOpenedError('The canary of the stage');
+    return patchStage(restApiId, stageName, canaryPatches(null, input));
+  }
+
+  /** A canary that was promoted or deleted since is not made again. */
+  async function updateCanary(
     restApiId: string,
     stageName: string,
     input: CanaryInput,
   ): Promise<RestStageDetail> {
-    const current = await getStage(restApiId, stageName);
-    return patchStage(restApiId, stageName, canaryPatches(current.canary, input));
+    const { canary } = await getStage(restApiId, stageName);
+    if (!canary) throw changedSinceOpenedError('The canary of the stage');
+    return patchStage(restApiId, stageName, canaryPatches(canary, input));
   }
 
   async function deleteCanary(restApiId: string, stageName: string): Promise<RestStageDetail> {
@@ -126,10 +141,7 @@ export function createRestStagesService(context: ApigatewayContext) {
     const current = await getStage(restApiId, stageName);
     if (!current.canary) return current;
     const operations: PatchOperation[] = [
-      ...variablePatches('/variables', current.variables, {
-        ...current.variables,
-        ...current.canary.stageVariableOverrides,
-      }),
+      ...variablePatches('/variables', current.variables, current.canary.stageVariableOverrides),
       ...(current.canary.deploymentId
         ? [{ op: 'replace' as const, path: '/deploymentId', value: current.canary.deploymentId }]
         : []),
@@ -182,7 +194,8 @@ export function createRestStagesService(context: ApigatewayContext) {
     updateSettings,
     updateVariables,
     changeDeployment,
-    saveCanary,
+    createCanary,
+    updateCanary,
     deleteCanary,
     promoteCanary,
     deployToCanary,

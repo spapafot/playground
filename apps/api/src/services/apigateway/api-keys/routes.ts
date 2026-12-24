@@ -30,7 +30,8 @@ export const createApiKeySchema = z.object({
   tags: tagsSchema.shape.tags,
 });
 
-export const updateApiKeySchema = z.object({ name, description, enabled: z.boolean() });
+/** Only the settings that change. */
+export const updateApiKeySchema = z.object({ name, description, enabled: z.boolean() }).partial();
 
 export const importApiKeysSchema = z.object({
   csv: z.string().trim().min(1, 'Enter the keys as CSV').max(MAX_IMPORT_LENGTH),

@@ -18,27 +18,29 @@ const apiStage = z.object({
   stage: z.string().min(1, 'Choose a stage').max(MAX_STAGE_NAME_LENGTH),
 });
 
-const settingsSchema = z.object({
-  name,
-  description,
-  throttle: z
-    .object({
-      // API Gateway refuses limits of zero
-      rateLimit: z.number().positive().max(MAX_RATE_LIMIT),
-      burstLimit: z.number().int().positive().max(MAX_BURST_LIMIT),
-    })
-    .nullable(),
-  quota: z
-    .object({
-      limit: z.number().int().positive().max(MAX_QUOTA_LIMIT),
-      period: z.enum(QUOTA_PERIODS),
-    })
-    .nullable(),
+const throttle = z.object({
+  // API Gateway refuses limits of zero
+  rateLimit: z.number().positive().max(MAX_RATE_LIMIT),
+  burstLimit: z.number().int().positive().max(MAX_BURST_LIMIT),
+});
+const quota = z.object({
+  limit: z.number().int().positive().max(MAX_QUOTA_LIMIT),
+  period: z.enum(QUOTA_PERIODS),
 });
 
-export const updateUsagePlanSchema = settingsSchema;
+/** Only the settings that change, also inside the limits. */
+export const updateUsagePlanSchema = z.object({
+  name: name.optional(),
+  description: description.optional(),
+  throttle: throttle.partial().nullable().optional(),
+  quota: quota.partial().nullable().optional(),
+});
 
-export const createUsagePlanSchema = settingsSchema.extend({
+export const createUsagePlanSchema = z.object({
+  name,
+  description,
+  throttle: throttle.nullable(),
+  quota: quota.nullable(),
   apiStages: z
     .array(apiStage)
     .refine(

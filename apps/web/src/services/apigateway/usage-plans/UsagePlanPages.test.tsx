@@ -250,13 +250,46 @@ describe('Usage plan details page', () => {
 
     // Assert
     expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([{ quota: null }]);
+  });
+
+  it('should open with the stored plan and send only the limit that changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = goldPlan;
+    const fetchMock = mockPlansApi({
+      [`${PLANS_API}/p1gold`]: () => ({ body: { usagePlan: stored } }),
+    });
+    renderApp('/apigateway/usage-plans/p1gold');
+    const edit = await screen.findByRole('button', { name: 'Edit' });
+    stored = { ...goldPlan, throttle: { rateLimit: 2, burstLimit: 4 }, quota: null };
+
+    // Act
+    await user.click(edit);
+    const burst = await screen.findByRole('textbox', { name: 'Burst' });
+    expect(burst).toHaveValue('4');
+    expect(screen.getByRole('checkbox', { name: 'Enable quota' })).not.toBeChecked();
+    await user.type(burst, '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([
-      {
-        name: 'Gold',
-        description: 'Partners',
-        throttle: { rateLimit: 5, burstLimit: 10 },
-        quota: null,
-      },
+      { throttle: { burstLimit: 40 } },
     ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPlansApi();
+    renderApp('/apigateway/usage-plans/p1gold/edit');
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([]);
   });
 });

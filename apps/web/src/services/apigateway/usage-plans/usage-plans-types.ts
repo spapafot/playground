@@ -39,6 +39,14 @@ export interface UsagePlanSettings {
   quota: { limit: number; period: QuotaPeriod } | null;
 }
 
+/** Only the settings that change, also inside the limits. */
+export interface UsagePlanChanges {
+  name?: string;
+  description?: string;
+  throttle?: Partial<UsagePlanThrottle> | null;
+  quota?: { limit?: number; period?: QuotaPeriod } | null;
+}
+
 export interface ApiStageInput {
   apiId: string;
   stage: string;

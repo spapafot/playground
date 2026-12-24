@@ -5,14 +5,16 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
 import {
-  buildUsagePlanSettings,
   hasUsagePlanErrors,
+  usagePlanChanges,
   type UsagePlanFormErrors,
   type UsagePlanFormValues,
   usagePlanToValues,
@@ -23,6 +25,7 @@ import { UsagePlanNotFound } from './UsagePlanNotFound';
 import { useUpdateUsagePlan, useUsagePlan } from './usage-plans-queries';
 import type { UsagePlan } from './usage-plans-types';
 
+/** `plan` is as it was when the form was opened. */
 function EditUsagePlanForm({ plan }: { plan: UsagePlan }) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-usage-plans-edit-usage-plan-form');
@@ -37,10 +40,14 @@ function EditUsagePlanForm({ plan }: { plan: UsagePlan }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasUsagePlanErrors(errors)) return;
-    const input = buildUsagePlanSettings(values);
-    update.mutate(input, {
+    const changes = usagePlanChanges(plan, values);
+    if (!changes) {
+      navigate(planPath);
+      return;
+    }
+    update.mutate(changes, {
       onSuccess: () => {
-        flash.reportSuccess(`Successfully updated usage plan ${input.name}.`);
+        flash.reportSuccess(`Successfully updated usage plan ${values.name.trim()}.`);
         navigate(planPath);
       },
       onError: (error) => flash.reportFailure(error, `Failed to update usage plan ${plan.name}`),
@@ -74,13 +81,20 @@ function EditUsagePlanForm({ plan }: { plan: UsagePlan }) {
 /** Built without a capture: the plan's details, throttling and quota. */
 export function EditUsagePlanPage() {
   const usagePlanId = useParams().usagePlanId ?? '';
-  const { data: plan, error, isPending, refetch } = useUsagePlan(usagePlanId);
+  const query = useUsagePlan(usagePlanId);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
+  // A later read that fails leaves the form and what the user typed
+  if (openedWith) {
+    return (
+      <OpenedForm openedWith={openedWith}>{(plan) => <EditUsagePlanForm plan={plan} />}</OpenedForm>
+    );
+  }
   if (isNotFound(error)) return <UsagePlanNotFound usagePlanId={usagePlanId} />;
   if (error) {
     return (
       <ResourceErrorAlert error={error} resourceLabel="usage plan" onRetry={() => void refetch()} />
     );
   }
-  if (isPending) return <LoadingState text="Loading usage plan" />;
-  return <EditUsagePlanForm plan={plan} />;
+  return <LoadingState text="Loading usage plan" />;
 }
