@@ -598,6 +598,16 @@ describe('route settings', () => {
     ).toThrow(/The default route throttling of stage dev changed since you opened this page/);
   });
 
+  it('should refuse to turn throttling on over limits that were set elsewhere', () => {
+    expect(() =>
+      mergeRouteSettings(
+        SUBJECT,
+        { ThrottlingBurstLimit: 200, ThrottlingRateLimit: 100 },
+        { throttling: { burstLimit: 300, rateLimit: 50 }, loaded: { throttling: false } },
+      ),
+    ).toThrow(/The default route throttling of stage dev changed since you opened this page/);
+  });
+
   it('should keep the metrics flag and hidden settings when throttling changes', () => {
     // Act
     const merged = mergeRouteSettings(

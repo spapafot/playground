@@ -166,6 +166,7 @@ export const routeSettingsSchema = z.object({
     .nullable()
     .optional(),
   detailedMetricsEnabled: z.boolean().optional(),
+  loaded: z.object({ throttling: z.boolean() }).optional(),
 });
 
 export const routeKeySettingsSchema = routeSettingsSchema.extend({

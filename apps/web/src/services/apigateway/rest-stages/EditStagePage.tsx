@@ -12,6 +12,8 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { RouterLink } from '../../../components/RouterLink';
 import { apigatewayPaths } from '../apigateway-paths';
@@ -19,9 +21,10 @@ import { useApigatewayAccount } from '../apigateway-queries';
 import { ClientCertificateSelect } from '../client-certificates/ClientCertificateSelect';
 import type { AccountSettings } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
-import { useUpdateStageSettings } from './rest-stages-queries';
+import { restStageKey, useUpdateStageSettings } from './rest-stages-queries';
 import {
   DEFAULT_ACCESS_LOG_FORMAT,
+  describeSwitchedGroups,
   LOGGING_LEVEL_OPTIONS,
   type StageFormValues,
   stageSettingsChanges,
@@ -40,6 +43,11 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-rest-stages-edit-stage-form');
   const update = useUpdateStageSettings(apiId, stage.name);
+  const {
+    state: stored,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(restStageKey(apiId, stage.name), stage);
   // The account can be read again while the form is open
   const [opened] = useState(() => toStageFormValues(stage, account));
   const [values, setValues] = useState<StageFormValues>(opened);
@@ -57,7 +65,7 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(errors).length > 0) return;
-    const changes = stageSettingsChanges(opened, values);
+    const changes = stageSettingsChanges(opened, values, stored);
     if (!changes) {
       navigate(backHref);
       return;
@@ -67,7 +75,11 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
         flash.reportSuccess(`Successfully updated stage ${stage.name}.`);
         navigate(backHref);
       },
-      onError: (error) => flash.reportFailure(error, `Failed to update stage ${stage.name}`),
+      onError: (error) => {
+        if (!reloadAfter(error)) {
+          flash.reportFailure(error, `Failed to update stage ${stage.name}`);
+        }
+      },
     });
   }
 
@@ -246,6 +258,12 @@ function EditStageForm({ apiId, stage, account }: EditStageFormProps) {
               )}
             </SpaceBetween>
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting={`Stage ${stage.name}`}>
+              {describeSwitchedGroups(stage, stored)} Saving again puts your changes in place of
+              that.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

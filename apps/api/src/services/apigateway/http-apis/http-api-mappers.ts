@@ -6,7 +6,11 @@ import type {
   RouteSettings,
   Stage,
 } from '@aws-sdk/client-apigatewayv2';
-import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
+import {
+  applyListEdit,
+  assertLoadedState,
+  changedSinceOpenedError,
+} from '../../shared/loaded-state.js';
 import { functionNameFromArn } from '../../shared/lambda-permission.js';
 
 export const DEFAULT_STAGE_NAME = '$default';
@@ -147,6 +151,8 @@ export interface RouteSettingsInput {
   /** The limits to change, or null to turn throttling off. What is left out stays. */
   throttling?: { burstLimit?: number; rateLimit?: number } | null;
   detailedMetricsEnabled?: boolean;
+  /** Whether throttling was on when the dialog was opened, to refuse a save from an older state. */
+  loaded?: { throttling: boolean };
 }
 
 export interface ReimportResult {
@@ -333,16 +339,18 @@ export function toHttpRouteSettings(settings: RouteSettings | undefined): HttpRo
 
 /**
  * One limit alone changes a pair that is on. When throttling was turned off elsewhere, the other
- * limit is gone, and the save would leave a pair that nobody chose.
+ * limit is gone, and the save would leave a pair that nobody chose. `loaded` also refuses to turn
+ * it on over limits that were set elsewhere.
  */
 function assertThrottlingPair(
   subject: string,
   current: RouteSettings | undefined,
-  { throttling }: RouteSettingsInput,
+  { throttling, loaded }: RouteSettingsInput,
 ): void {
   if (!throttling) return;
   const isOn =
     current?.ThrottlingBurstLimit !== undefined || current?.ThrottlingRateLimit !== undefined;
+  assertLoadedState(subject, loaded?.throttling, isOn);
   const isPair = throttling.burstLimit !== undefined && throttling.rateLimit !== undefined;
   if (!isOn && !isPair) throw changedSinceOpenedError(subject);
 }
@@ -351,7 +359,7 @@ function assertThrottlingPair(
  * UpdateStage replaces DefaultRouteSettings, and each route's entry in RouteSettings, as a
  * whole. So a change of one limit keeps the other one, the metrics flag and the settings
  * Playground does not show (DataTraceEnabled, LoggingLevel). `subject` names the throttling in
- * the error for a pair that was turned off since the page was opened.
+ * the error for throttling that was turned on or off since the page was opened.
  */
 export function mergeRouteSettings(
   subject: string,

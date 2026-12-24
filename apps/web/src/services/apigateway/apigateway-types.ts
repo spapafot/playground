@@ -87,6 +87,8 @@ export interface RouteSettingsInput {
   /** The limits to change, or null to turn throttling off. What is left out stays. */
   throttling?: Partial<ThrottlingLimits> | null;
   detailedMetricsEnabled?: boolean;
+  /** Whether throttling was on; the API refuses new limits when it is the other way by now. */
+  loaded?: { throttling: boolean };
 }
 
 export interface AccountSettings {

@@ -1,5 +1,5 @@
 import type { Deployment, MethodSetting, PatchOperation, Stage } from '@aws-sdk/client-api-gateway';
-import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import {
   escapePatchKey,
   type MapChanges,
@@ -12,6 +12,9 @@ const ALL_METHODS_KEY = '*/*';
 const ALL_METHODS_PATH = '/*/*';
 /** API Gateway stores -1 as the limit of a stage whose throttling is turned off. */
 export const THROTTLING_OFF = -1;
+/** What the refusal of a save from an older state names. */
+const THROTTLING_SUBJECT = 'The throttling of the stage';
+const ACCESS_LOG_SUBJECT = 'The access logging of the stage';
 
 export type LoggingLevel = 'OFF' | 'ERROR' | 'INFO';
 
@@ -58,6 +61,8 @@ export interface StageSettingsInput {
   logging?: Partial<StageLogging>;
   throttling?: { rateLimit?: number; burstLimit?: number } | null;
   accessLog?: Partial<AccessLogSettings> | null;
+  /** Whether each group was on when the form was opened, to refuse a save from an older state. */
+  loaded?: { throttling?: boolean; accessLog?: boolean };
 }
 
 /** Only the settings that change. */
@@ -127,13 +132,15 @@ export function toRestStageDetail(stage: Stage, invokeUrl: string): RestStageDet
 function throttlingPatches(
   current: StageThrottling,
   wanted: StageSettingsInput['throttling'],
+  wasEnabled: boolean | undefined,
 ): PatchOperation[] {
   if (wanted === undefined) return [];
+  if (wanted) assertLoadedState(THROTTLING_SUBJECT, wasEnabled, current.enabled);
   const rateLimit = wanted === null ? THROTTLING_OFF : wanted.rateLimit;
   const burstLimit = wanted === null ? THROTTLING_OFF : wanted.burstLimit;
   // One limit alone would leave the other one at "off"
   if (!current.enabled && (rateLimit === undefined || burstLimit === undefined)) {
-    throw changedSinceOpenedError('The throttling of the stage');
+    throw changedSinceOpenedError(THROTTLING_SUBJECT);
   }
   const currentRate = current.enabled ? current.rateLimit : THROTTLING_OFF;
   const currentBurst = current.enabled ? current.burstLimit : THROTTLING_OFF;
@@ -155,12 +162,14 @@ function throttlingPatches(
 function accessLogPatches(
   current: AccessLogSettings | null,
   wanted: StageSettingsInput['accessLog'],
+  wasEnabled: boolean | undefined,
 ): PatchOperation[] {
   if (wanted === undefined) return [];
   if (wanted === null) return current ? [{ op: 'remove', path: '/accessLogSettings' }] : [];
+  assertLoadedState(ACCESS_LOG_SUBJECT, wasEnabled, current !== null);
   // A destination or a format alone is no working access log
   if (!current && (wanted.destinationArn === undefined || wanted.format === undefined)) {
-    throw changedSinceOpenedError('The access logging of the stage');
+    throw changedSinceOpenedError(ACCESS_LOG_SUBJECT);
   }
   return [
     ...replaceWhenChanged(
@@ -204,8 +213,8 @@ export function stageSettingsPatches(
       String(current.logging.detailedMetrics),
       wanted.logging?.detailedMetrics?.toString(),
     ),
-    ...throttlingPatches(current.throttling, wanted.throttling),
-    ...accessLogPatches(current.accessLog, wanted.accessLog),
+    ...throttlingPatches(current.throttling, wanted.throttling, wanted.loaded?.throttling),
+    ...accessLogPatches(current.accessLog, wanted.accessLog, wanted.loaded?.accessLog),
   ];
 }
 

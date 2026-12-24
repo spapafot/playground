@@ -70,6 +70,7 @@ export const stageSettingsSchema = z.object({
     .partial()
     .nullable()
     .optional(),
+  loaded: z.object({ throttling: z.boolean(), accessLog: z.boolean() }).partial().optional(),
 });
 
 export const newCanarySchema = z.object({

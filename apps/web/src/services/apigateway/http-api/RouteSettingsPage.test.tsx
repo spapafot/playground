@@ -102,7 +102,9 @@ describe('HttpThrottlingPage', () => {
     ).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
-    ).toEqual([{ throttling: { burstLimit: 2000, rateLimit: 1000.5 } }]);
+    ).toEqual([
+      { throttling: { burstLimit: 2000, rateLimit: 1000.5 }, loaded: { throttling: false } },
+    ]);
   });
 
   it('should send only the limit of a route that was changed', async () => {
@@ -124,7 +126,7 @@ describe('HttpThrottlingPage', () => {
       await screen.findByText(`Successfully updated the throttling of route ${ORDERS_ROUTE}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`)).toEqual([
-      { routeKey: ORDERS_ROUTE, throttling: { rateLimit: 900 } },
+      { routeKey: ORDERS_ROUTE, throttling: { rateLimit: 900 }, loaded: { throttling: true } },
     ]);
   });
 
@@ -202,8 +204,56 @@ describe('HttpThrottlingPage', () => {
       await screen.findByText(`Successfully updated the throttling of route ${ORDERS_ROUTE}.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/route-settings`)).toEqual([
-      { routeKey: ORDERS_ROUTE, throttling: { burstLimit: 50 } },
-      { routeKey: ORDERS_ROUTE, throttling: { burstLimit: 50, rateLimit: 1500 } },
+      { routeKey: ORDERS_ROUTE, throttling: { burstLimit: 50 }, loaded: { throttling: true } },
+      {
+        routeKey: ORDERS_ROUTE,
+        throttling: { burstLimit: 50, rateLimit: 1500 },
+        loaded: { throttling: false },
+      },
+    ]);
+  });
+
+  it('should say that throttling was turned on elsewhere, then replace its limits', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stage = defaultStage;
+    const fetchMock = mockSettingsApi({
+      [STAGES_API_PATH]: () => ({ body: { stages: [stage] } }),
+      [`PUT ${DEFAULT_STAGE_API_PATH}/default-route-settings`]: refuseOnceAsChanged(
+        () => {
+          stage = {
+            ...defaultStage,
+            defaultRouteSettings: {
+              ...defaultStage.defaultRouteSettings,
+              throttlingBurstLimit: 7,
+              throttlingRateLimit: 3,
+            },
+          };
+        },
+        { body: { stage: defaultStage } },
+      ),
+    });
+    renderApp(THROTTLING_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Edit default route throttling' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: /Enable throttling/ }));
+    await user.type(dialog.getByRole('spinbutton', { name: 'Burst limit' }), '7');
+    await user.type(dialog.getByRole('spinbutton', { name: 'Rate limit' }), '50');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(
+      await dialog.findByText(/It is on now, with a burst limit of 7 and a rate limit of 3\./),
+    ).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('Successfully updated the default route throttling of stage $default.');
+    expect(
+      getRequestBodies(fetchMock, 'PUT', `${DEFAULT_STAGE_API_PATH}/default-route-settings`),
+    ).toEqual([
+      { throttling: { burstLimit: 7, rateLimit: 50 }, loaded: { throttling: false } },
+      { throttling: { rateLimit: 50 }, loaded: { throttling: true } },
     ]);
   });
 

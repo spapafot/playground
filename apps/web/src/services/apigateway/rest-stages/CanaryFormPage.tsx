@@ -8,10 +8,12 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
-import { useCreateCanary, useUpdateCanary } from './rest-stages-queries';
+import { restStageKey, useCreateCanary, useUpdateCanary } from './rest-stages-queries';
 import {
   buildCanaryInput,
   canaryChanges,
@@ -32,10 +34,14 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
   const flash = useFormFlash('apigateway-rest-stages-canary-form');
   const create = useCreateCanary(apiId, stage.name);
   const update = useUpdateCanary(apiId, stage.name);
-  const existing = stage.canary;
+  const {
+    state: { canary: existing },
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(restStageKey(apiId, stage.name), stage);
   const [values, setValues] = useState<CanaryFormValues>(() => ({
-    percentTraffic: existing ? String(existing.percentTraffic) : DEFAULT_PERCENT,
-    overrides: toVariableRows(existing?.stageVariableOverrides ?? {}),
+    percentTraffic: stage.canary ? String(stage.canary.percentTraffic) : DEFAULT_PERCENT,
+    overrides: toVariableRows(stage.canary?.stageVariableOverrides ?? {}),
   }));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const overrideErrors = validateVariableRows(values.overrides);
@@ -51,8 +57,9 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
     event.preventDefault();
     setHasSubmitted(true);
     if (percentProblem || hasRowErrors(overrideErrors)) return;
-    const reportFailure = (error: ApiError) =>
-      flash.reportFailure(error, 'Failed to save the canary');
+    const reportFailure = (error: ApiError) => {
+      if (!reloadAfter(error)) flash.reportFailure(error, 'Failed to save the canary');
+    };
     if (!existing) {
       create.mutate(buildCanaryInput(values), {
         onSuccess: () => leave(`Successfully created a canary for stage ${stage.name}.`),
@@ -131,6 +138,13 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
               empty="No overrides."
             />
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting={`The canary of stage ${stage.name}`}>
+              {existing
+                ? `The stage has a canary now, with ${existing.percentTraffic}% of the requests. Saving again changes it to the settings above.`
+                : 'The stage has no canary now. Saving again creates one with the settings above.'}
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

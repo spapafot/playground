@@ -224,23 +224,59 @@ function buildStageSettings(values: StageFormValues) {
 
 /**
  * What the user changed since the form was opened with `opened`, or null for nothing. A stage that
- * follows the account's limits goes on doing so when only something else changes.
+ * follows the account's limits goes on doing so when only something else changes. A group that is
+ * off in the `stored` stage goes in whole, as one part of it would not turn it on.
  */
 export function stageSettingsChanges(
   opened: StageFormValues,
   values: StageFormValues,
+  stored: Pick<RestStageDetail, 'throttling' | 'accessLog'>,
 ): StageSettingsChanges | null {
   const loaded = buildStageSettings(opened);
   const changes = changedFields(loaded, buildStageSettings(values));
   if (Object.keys(changes).length === 0) return null;
   const { logging, throttling, accessLog } = changes;
+  const isThrottled = stored.throttling.enabled;
+  const isLogged = stored.accessLog !== null;
   return {
     ...changes,
     ...(logging && { logging: changedFields(loaded.logging, logging) }),
     ...(throttling &&
-      loaded.throttling && { throttling: changedFields(loaded.throttling, throttling) }),
-    ...(accessLog && loaded.accessLog && { accessLog: changedFields(loaded.accessLog, accessLog) }),
+      loaded.throttling &&
+      isThrottled && { throttling: changedFields(loaded.throttling, throttling) }),
+    ...(accessLog &&
+      loaded.accessLog &&
+      isLogged && { accessLog: changedFields(loaded.accessLog, accessLog) }),
+    ...((throttling || accessLog) && {
+      loaded: {
+        ...(throttling && { throttling: isThrottled }),
+        ...(accessLog && { accessLog: isLogged }),
+      },
+    }),
   };
+}
+
+/** For a save that was refused: which groups are on or off now, unlike when the form opened. */
+export function describeSwitchedGroups(opened: RestStageDetail, stored: RestStageDetail): string {
+  const { throttling, accessLog } = stored;
+  const sentences: string[] = [];
+  if (throttling.enabled !== opened.throttling.enabled) {
+    sentences.push(
+      !throttling.enabled
+        ? 'Throttling is off now.'
+        : throttling.rateLimit === null || throttling.burstLimit === null
+          ? "Throttling is on now, with the account's limits."
+          : `Throttling is on now, with a rate of ${throttling.rateLimit} and a burst of ${throttling.burstLimit}.`,
+    );
+  }
+  if ((accessLog === null) !== (opened.accessLog === null)) {
+    sentences.push(
+      accessLog
+        ? `Access logs go to ${accessLog.destinationArn} now.`
+        : 'Custom access logging is off now.',
+    );
+  }
+  return sentences.join(' ');
 }
 
 export interface CanaryFormValues {

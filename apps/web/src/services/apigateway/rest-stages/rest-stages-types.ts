@@ -46,6 +46,8 @@ export interface StageSettingsChanges {
   logging?: Partial<StageLogging>;
   throttling?: { rateLimit?: number; burstLimit?: number } | null;
   accessLog?: Partial<AccessLogSettings> | null;
+  /** Whether a changed group was on; the API refuses the change when it is the other way by now. */
+  loaded?: { throttling?: boolean; accessLog?: boolean };
 }
 
 /** Only the settings that change. */

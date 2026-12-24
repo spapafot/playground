@@ -9,6 +9,8 @@ import { FormModal } from '../../../components/FormModal';
 import type { FailureMessage } from '../../../shell/notifications';
 import type { HttpRouteSettings, ThrottlingLimits } from '../apigateway-types';
 import {
+  formatLimit,
+  isThrottlingOn,
   throttlingChanges,
   type ThrottlingFormValues,
   toThrottlingValues,
@@ -21,7 +23,7 @@ interface EditThrottlingModalProps {
   setting: string;
   /** What the dialog was opened with, or the new state after a change elsewhere. */
   stored: HttpRouteSettings;
-  /** True once throttling was turned off elsewhere, so one limit could not be saved. */
+  /** True once throttling was turned on or off elsewhere, so the limits could not be saved. */
   hasChanged: boolean;
   saving: boolean;
   error: FailureMessage | undefined;
@@ -69,7 +71,9 @@ export function EditThrottlingModal({
       <SpaceBetween size="l">
         {hasChanged && (
           <ChangedElsewhereAlert setting={setting}>
-            It is off now. Saving again turns it on with both limits.
+            {isThrottlingOn(stored)
+              ? `It is on now, with a burst limit of ${formatLimit(stored.throttlingBurstLimit)} and a rate limit of ${formatLimit(stored.throttlingRateLimit)}. Saving again replaces them.`
+              : 'It is off now. Saving again turns it on with both limits.'}
           </ChangedElsewhereAlert>
         )}
         <FormField label="Throttling">

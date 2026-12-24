@@ -20,7 +20,7 @@ import type {
   StageSettingsChanges,
 } from './rest-stages-types';
 
-function stageKey(apiId: string, stageName: string) {
+export function restStageKey(apiId: string, stageName: string) {
   return [...apigatewayKeys.restStages(apiId), stageName] as const;
 }
 
@@ -37,7 +37,7 @@ export function useRestStage(
   stageName: string,
 ): UseQueryResult<RestStageDetail, ApiError> {
   return useQuery<RestStageDetail, ApiError>({
-    queryKey: stageKey(apiId, stageName),
+    queryKey: restStageKey(apiId, stageName),
     queryFn: () => restStagesApi.get(apiId, stageName),
   });
 }
@@ -49,7 +49,10 @@ export function useRestDeployments(apiId: string): UseQueryResult<RestDeployment
   });
 }
 
-/** A stage mutation that refreshes every stage view of the API once it succeeds. */
+/**
+ * A stage mutation that refreshes every stage view of the API. After a refused save the form needs
+ * the stage as it is now.
+ */
 function useStageMutation<Variables, Result = RestStageDetail>(
   apiId: string,
   mutationFn: (variables: Variables) => Promise<Result>,
@@ -57,7 +60,7 @@ function useStageMutation<Variables, Result = RestStageDetail>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => invalidateStages(queryClient, apiId),
+    onSettled: () => invalidateStages(queryClient, apiId),
   });
 }
 

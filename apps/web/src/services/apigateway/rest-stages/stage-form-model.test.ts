@@ -84,24 +84,22 @@ describe('stage settings form', () => {
 });
 
 describe('stageSettingsChanges', () => {
-  const opened = toStageFormValues(
-    createRestStageDetail({
-      accessLog: { destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:a', format: 'x' },
-    }),
-    createAccount(),
-  );
+  const stage = createRestStageDetail({
+    accessLog: { destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:a', format: 'x' },
+  });
+  const opened = toStageFormValues(stage, createAccount());
 
   it('should answer null when nothing changed', () => {
-    expect(stageSettingsChanges(opened, { ...opened })).toBeNull();
+    expect(stageSettingsChanges(opened, { ...opened }, stage)).toBeNull();
   });
 
   it('should turn access logging off with null', () => {
     // Act
-    const changes = stageSettingsChanges(opened, {
-      ...opened,
-      accessLogEnabled: false,
-      clientCertificateId: 'cert1',
-    });
+    const changes = stageSettingsChanges(
+      opened,
+      { ...opened, accessLogEnabled: false, clientCertificateId: 'cert1' },
+      stage,
+    );
 
     // Assert
     expect(changes).toEqual({ accessLog: null, clientCertificateId: 'cert1' });
@@ -109,27 +107,49 @@ describe('stageSettingsChanges', () => {
 
   it('should name only the changed parts of a group', () => {
     // Act
-    const changes = stageSettingsChanges(opened, {
-      ...opened,
-      burstLimit: '10',
-      detailedMetrics: true,
-      accessLogFormat: 'y',
-    });
+    const changes = stageSettingsChanges(
+      opened,
+      { ...opened, burstLimit: '10', detailedMetrics: true, accessLogFormat: 'y' },
+      stage,
+    );
 
     // Assert
     expect(changes).toEqual({
       logging: { detailedMetrics: true },
       throttling: { burstLimit: 10 },
       accessLog: { format: 'y' },
+      loaded: { throttling: true, accessLog: true },
+    });
+  });
+
+  it('should name a whole group that is off in the stored stage by now', () => {
+    // Act
+    const changes = stageSettingsChanges(
+      opened,
+      { ...opened, burstLimit: '10', accessLogFormat: 'y' },
+      { throttling: { enabled: false, rateLimit: null, burstLimit: null }, accessLog: null },
+    );
+
+    // Assert
+    expect(changes).toEqual({
+      throttling: { rateLimit: 10000, burstLimit: 10 },
+      accessLog: { destinationArn: stage.accessLog?.destinationArn, format: 'y' },
+      loaded: { throttling: false, accessLog: false },
     });
   });
 
   it('should send both limits when throttling is turned on again', () => {
     // Act
-    const changes = stageSettingsChanges({ ...opened, throttlingEnabled: false }, opened);
+    const changes = stageSettingsChanges({ ...opened, throttlingEnabled: false }, opened, {
+      ...stage,
+      throttling: { enabled: false, rateLimit: null, burstLimit: null },
+    });
 
     // Assert
-    expect(changes).toEqual({ throttling: { rateLimit: 10000, burstLimit: 5000 } });
+    expect(changes).toEqual({
+      throttling: { rateLimit: 10000, burstLimit: 5000 },
+      loaded: { throttling: false },
+    });
   });
 });
 

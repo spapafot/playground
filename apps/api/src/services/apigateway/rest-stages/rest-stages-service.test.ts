@@ -223,6 +223,21 @@ describe('REST stage settings', () => {
       {},
       'The access logging of the stage changed since you opened this page',
     ],
+    [
+      'to turn throttling on over limits that were set since',
+      { throttling: { rateLimit: 9, burstLimit: 9 }, loaded: { throttling: false } },
+      { '*/*': { throttlingRateLimit: 100, throttlingBurstLimit: 50 } },
+      'The throttling of the stage changed since you opened this page',
+    ],
+    [
+      'a whole access log that replaced one turned off since',
+      {
+        accessLog: { destinationArn: LOG_GROUP_ARN, format: '$context.requestId' },
+        loaded: { accessLog: true },
+      },
+      {},
+      'The access logging of the stage changed since you opened this page',
+    ],
   ])('should refuse %s', async (_case, input, methodSettings, message) => {
     // Arrange
     apiGatewayMock.on(GetStageCommand).resolves({ ...PLAIN_STAGE, methodSettings });

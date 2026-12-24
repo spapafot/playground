@@ -37,6 +37,7 @@ import {
   buildRouteSettingsTree,
   findRouteSettings,
   formatLimit,
+  isThrottlingOn,
   type RouteSettingsNode,
 } from './route-settings-model';
 import { EditMetricsModal, EditThrottlingModal } from './RouteSettingsModals';
@@ -263,7 +264,12 @@ function SettingsEditor({ kind, apiId, stage, routeKey, onDismiss }: SettingsEdi
       hasChanged={hasChanged}
       saving={updateSettings.isPending}
       error={error}
-      onSave={(throttling) => save({ throttling })}
+      onSave={(throttling) =>
+        save({
+          throttling,
+          ...(throttling && { loaded: { throttling: isThrottlingOn(stored) } }),
+        })
+      }
       onDismiss={onDismiss}
     />
   );
