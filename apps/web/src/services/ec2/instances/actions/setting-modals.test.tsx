@@ -428,6 +428,28 @@ describe('Instance setting modals', () => {
   });
 
   describe('Edit user data', () => {
+    it('should count the bytes of the text, not its characters', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const url = instancesApiUrls.setting(INSTANCE_ID, 'user-data');
+      renderInstance(
+        { state: 'stopped', statusChecks: null },
+        { [`GET ${url}`]: { body: { userData: '', isBinary: false } } },
+      );
+      const dialog = await openAction(user, 'Edit user data');
+      const text = await dialog.findByRole('textbox', { name: /New user data/ });
+
+      // Act
+      await user.click(text);
+      await user.paste('é'.repeat(8192));
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
+      await user.paste('é');
+
+      // Assert
+      expect(dialog.getByText('User data is limited to 16 KB.')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
     it('should not offer binary user data for an edit, and warn that a save replaces it', async () => {
       // Arrange
       const user = userEvent.setup();

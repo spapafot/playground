@@ -541,6 +541,18 @@ describe('EC2 instances routes', () => {
       expect(response).toEqual({ status: 200, body: { userData: '', isBinary: true } });
     });
 
+    it('should count the bytes of user data, not its characters', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/user-data`, 'PUT', {
+        userData: 'é'.repeat(8193),
+        loaded: { userData: '', isBinary: false },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)).toHaveLength(0);
+    });
+
     it('should answer 409 and keep user data that changed after the page loaded', async () => {
       // Arrange
       ec2Mock.on(DescribeInstanceAttributeCommand).resolves({

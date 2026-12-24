@@ -13,7 +13,7 @@ const SECURITY_GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
 /** Family, a dot, then the size: t3.micro, m7i-flex.large, u-6tb1.112xlarge. */
 const INSTANCE_TYPE_PATTERN = /^[a-z0-9-]+\.[a-z0-9-]+$/;
 // EC2 limits: 16 KB of user data before encoding, hop limit 1-64, 1000 IDs per state call
-const MAX_USER_DATA_LENGTH = 16 * 1024;
+const MAX_USER_DATA_BYTES = 16 * 1024;
 const MIN_HOP_LIMIT = 1;
 const MAX_HOP_LIMIT = 64;
 const MAX_INSTANCE_IDS = 1000;
@@ -28,7 +28,12 @@ const instanceIdsSchema = z.object({
 });
 const enabledSchema = z.object({ enabled: z.boolean() });
 const userDataSchema = z.object({
-  userData: z.string().max(MAX_USER_DATA_LENGTH),
+  userData: z
+    .string()
+    .refine(
+      (text) => Buffer.byteLength(text) <= MAX_USER_DATA_BYTES,
+      'User data is limited to 16 KB',
+    ),
   /** The user data that the page showed, as the API answered it. */
   loaded: z.object({ userData: z.string(), isBinary: z.boolean() }),
 });

@@ -64,6 +64,7 @@ function userDataBytes({ userData, userDataEncoded }: UserDataDraft): number | n
   }
 }
 
+/** EC2 counts the bytes of the UTF-8 text, not its characters. */
 export function userDataError(draft: UserDataDraft): string | undefined {
   if (!draft.userData) return undefined;
   const bytes = userDataBytes(draft);
