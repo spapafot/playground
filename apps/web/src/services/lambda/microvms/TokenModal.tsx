@@ -8,11 +8,10 @@ import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
-
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { CopyableValue } from '../../../components/CopyableValue';
-import { useReportError } from '../../../shell/notifications';
 import { useCreateAuthToken, useCreateShellToken, type TokenHeaders } from './microvms-api';
 
 const DEFAULT_MINUTES = 15;
@@ -47,7 +46,6 @@ interface TokenModalProps {
 
 /** Creates an HTTP or shell token for the MicroVM and shows how to send it. */
 export function TokenModal({ kind, microvmId, url, onDismiss }: TokenModalProps) {
-  const reportError = useReportError();
   const createAuthToken = useCreateAuthToken(microvmId);
   const createShellToken = useCreateShellToken(microvmId);
   const [minutes, setMinutes] = useState(String(DEFAULT_MINUTES));
@@ -57,15 +55,16 @@ export function TokenModal({ kind, microvmId, url, onDismiss }: TokenModalProps)
   const minutesError = validateWholeNumber(minutes, MAX_MINUTES, 'minutes');
   const portError = port.trim() ? validateWholeNumber(port, MAX_PORT, 'port') : undefined;
   const isPending = createAuthToken.isPending || createShellToken.isPending;
+  const error = dialogFailure(
+    createAuthToken.error ?? createShellToken.error,
+    'Failed to create the token',
+  );
   const title = kind === 'shell' ? 'Create shell token' : 'Create auth token';
 
   function create(): void {
     setIsSubmitted(true);
     if (minutesError || portError) return;
-    const callbacks = {
-      onSuccess: setHeaders,
-      onError: (error: ApiError) => reportError(error, 'Failed to create the token'),
-    };
+    const callbacks = { onSuccess: setHeaders };
     const expirationInMinutes = Number(minutes);
     if (kind === 'shell') createShellToken.mutate({ expirationInMinutes }, callbacks);
     else {
@@ -160,6 +159,7 @@ export function TokenModal({ kind, microvmId, url, onDismiss }: TokenModalProps)
               />
             </FormField>
           )}
+          {error && <DialogError error={error} />}
         </SpaceBetween>
       )}
     </Modal>

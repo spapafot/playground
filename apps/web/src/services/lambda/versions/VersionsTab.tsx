@@ -123,7 +123,8 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
       },
       selection: { trackBy: 'version' },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const selectedVersion = collectionProps.selectedItems?.[0]?.version;
+  const selected = rows.find((row) => row.version === selectedVersion);
 
   function confirmDelete(): void {
     if (deletingVersion === null) return;

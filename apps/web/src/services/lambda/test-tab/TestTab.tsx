@@ -5,18 +5,23 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
 import { InfoLink } from '../../../components/InfoLink';
 import { JsonEditor } from '../../../components/JsonEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import {
+  useNotifications,
+  useReportError,
+  type FailureMessage,
+} from '../../../shell/notifications';
 import { useSplitPanel } from '../../../shell/split-panel';
 import { getJsonErrorText } from '../../../utils/json';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { DEFAULT_TEST_EVENT, formatJsonText } from '../lambda-format';
 import { useInvokeFunction } from '../lambda-queries';
 import type { FunctionDetail, InvocationResult, InvocationType } from '../lambda-types';
@@ -69,36 +74,28 @@ interface ExecutedResult {
 function DeleteEventModal({
   eventName,
   isDeleting,
+  error,
   onConfirm,
   onDismiss,
 }: {
   eventName: string;
   isDeleting: boolean;
+  error: FailureMessage | undefined;
   onConfirm: () => void;
   onDismiss: () => void;
 }) {
   return (
-    <Modal
-      visible
-      header={`Delete test event ${eventName}`}
-      closeAriaLabel="Close dialog"
+    <ConfirmModal
+      title={`Delete test event ${eventName}`}
+      confirmLabel="Delete"
+      loading={isDeleting}
+      error={error}
+      onConfirm={onConfirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isDeleting} onClick={onConfirm}>
-              Delete
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Are you sure you want to delete the test event <b>{eventName}</b>? You can&apos;t undo this
       action.
-    </Modal>
+    </ConfirmModal>
   );
 }
 
@@ -234,10 +231,7 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
       onDeleted();
       return;
     }
-    deleteShareable.mutate(deleted.name, {
-      onSuccess: onDeleted,
-      onError: (error) => reportError(error, 'Failed to delete the test event'),
-    });
+    deleteShareable.mutate(deleted.name, { onSuccess: onDeleted });
   }
 
   function test(): void {
@@ -465,6 +459,7 @@ export function TestTab({ functionDetail, qualifier }: TestTabProps) {
         <DeleteEventModal
           eventName={deletingEvent.name}
           isDeleting={deleteShareable.isPending}
+          error={dialogFailure(deleteShareable.error, 'Failed to delete the test event')}
           onConfirm={() => deleteEvent(deletingEvent)}
           onDismiss={() => setDeletingEvent(null)}
         />
