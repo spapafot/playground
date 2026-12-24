@@ -121,7 +121,7 @@ function groupBuilds(images: readonly ImageSummary[]): Array<[string, ImageSumma
 }
 
 /** The emulator answers Platform "Windows" where EC2 answers "windows". */
-function isWindows(image: ImageSummary): boolean {
+export function isWindows(image: ImageSummary): boolean {
   return image.platform?.toLowerCase() === 'windows';
 }
 

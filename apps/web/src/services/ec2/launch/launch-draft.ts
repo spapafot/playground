@@ -1,6 +1,7 @@
 import type { CapacityReservationSummary } from '../capacity-reservations/capacity-reservation-types';
 import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
 import type { DedicatedHost } from '../dedicated-hosts/dedicated-host-types';
+import { isWindows } from '../images/ami-catalog';
 import type { ImageSummary } from '../images/images-types';
 import type {
   LaunchSettingsInput,
@@ -58,7 +59,11 @@ export const LAUNCH_WIZARD_PREFIX = 'launch-wizard-';
 const DEFAULT_HOP_LIMIT = '2';
 const MIN_HOP_LIMIT = 1;
 const MAX_HOP_LIMIT = 64;
-const SSH_PORT = 22;
+/** How to connect to an instance of the AMI. */
+const REMOTE_ACCESS = {
+  linux: { protocol: 'SSH', port: 22 },
+  windows: { protocol: 'RDP', port: 3389 },
+} as const;
 const HTTPS_PORT = 443;
 const HTTP_PORT = 80;
 const LAUNCH_TAG_RESOURCE_TYPES: readonly LaunchTagResourceType[] = [
@@ -78,13 +83,13 @@ export interface LaunchTagDraft {
 }
 
 export type FirewallChoice = 'create' | 'existing';
-export type SshSource = 'anywhere' | 'custom';
+export type RemoteAccessSource = 'anywhere' | 'custom';
 
 /** The rule checkboxes of "Create security group". */
 export interface WizardRulesDraft {
-  allowSsh: boolean;
-  sshSource: SshSource;
-  sshCidr: string;
+  allowRemoteAccess: boolean;
+  remoteAccessSource: RemoteAccessSource;
+  remoteAccessCidr: string;
   allowHttps: boolean;
   allowHttp: boolean;
 }
@@ -138,7 +143,7 @@ export interface LaunchDraftErrors {
   subnetId?: string;
   availabilityZone?: string;
   securityGroupIds?: string;
-  sshCidr?: string;
+  remoteAccessCidr?: string;
   rootVolume?: VolumeSettingsErrors;
   /** One entry per additional volume. */
   additionalVolumes?: Array<DataVolumeErrors | null>;
@@ -181,9 +186,9 @@ const NO_INTERFACE_CONTEXT: InterfaceContext = {
 };
 
 const DEFAULT_WIZARD_RULES: WizardRulesDraft = {
-  allowSsh: true,
-  sshSource: 'anywhere',
-  sshCidr: '',
+  allowRemoteAccess: true,
+  remoteAccessSource: 'anywhere',
+  remoteAccessCidr: '',
   allowHttps: false,
   allowHttp: false,
 };
@@ -279,20 +284,30 @@ export function nextLaunchWizardName(groupNames: readonly string[]): string {
   return `${LAUNCH_WIZARD_PREFIX}${number}`;
 }
 
+export function remoteAccessOf(image: ImageSummary | undefined) {
+  return image && isWindows(image) ? REMOTE_ACCESS.windows : REMOTE_ACCESS.linux;
+}
+
 export function toWizardSecurityGroup(
   draft: LaunchDraft,
   groupName: string,
   vpcId: string,
   now: Date,
+  image: ImageSummary | undefined,
 ): WizardSecurityGroupInput {
   const { wizardRules } = draft;
-  const sshCidr = wizardRules.sshSource === 'anywhere' ? ANYWHERE_CIDR : wizardRules.sshCidr.trim();
+  const remoteAccessCidr =
+    wizardRules.remoteAccessSource === 'anywhere'
+      ? ANYWHERE_CIDR
+      : wizardRules.remoteAccessCidr.trim();
   return {
     groupName,
     description: `${groupName} created ${now.toISOString()}`,
     vpcId,
     ingress: [
-      ...(wizardRules.allowSsh ? [{ port: SSH_PORT, cidr: sshCidr }] : []),
+      ...(wizardRules.allowRemoteAccess
+        ? [{ port: remoteAccessOf(image).port, cidr: remoteAccessCidr }]
+        : []),
       ...(wizardRules.allowHttps ? [{ port: HTTPS_PORT, cidr: ANYWHERE_CIDR }] : []),
       ...(wizardRules.allowHttp ? [{ port: HTTP_PORT, cidr: ANYWHERE_CIDR }] : []),
     ],
@@ -301,7 +316,11 @@ export function toWizardSecurityGroup(
 
 /** True while a checked rule is open to every address, which the console warns about. */
 export function opensToAnywhere(rules: WizardRulesDraft): boolean {
-  return (rules.allowSsh && rules.sshSource === 'anywhere') || rules.allowHttps || rules.allowHttp;
+  return (
+    (rules.allowRemoteAccess && rules.remoteAccessSource === 'anywhere') ||
+    rules.allowHttps ||
+    rules.allowHttp
+  );
 }
 
 function tagSpecificationsOf(tags: readonly LaunchTagDraft[]) {
@@ -571,11 +590,11 @@ export function validateLaunchDraft(
   const { wizardRules } = draft;
   if (
     draft.firewall === 'create' &&
-    wizardRules.allowSsh &&
-    wizardRules.sshSource === 'custom' &&
-    !IPV4_CIDR_PATTERN.test(wizardRules.sshCidr.trim())
+    wizardRules.allowRemoteAccess &&
+    wizardRules.remoteAccessSource === 'custom' &&
+    !IPV4_CIDR_PATTERN.test(wizardRules.remoteAccessCidr.trim())
   ) {
-    errors.sshCidr = 'Enter a valid CIDR block, such as 203.0.113.0/24.';
+    errors.remoteAccessCidr = 'Enter a valid CIDR block, such as 203.0.113.0/24.';
   }
   if (draft.rootVolume) {
     errors.rootVolume = validateRootVolume(draft.rootVolume, minRootSizeOf(context.image));

@@ -166,9 +166,9 @@ describe('launch-draft', () => {
       const draft = {
         ...createLaunchDraft('launch'),
         wizardRules: {
-          allowSsh: true,
-          sshSource: 'custom' as const,
-          sshCidr: ' 10.0.0.0/8 ',
+          allowRemoteAccess: true,
+          remoteAccessSource: 'custom' as const,
+          remoteAccessCidr: ' 10.0.0.0/8 ',
           allowHttps: false,
           allowHttp: true,
         },
@@ -180,6 +180,7 @@ describe('launch-draft', () => {
         'launch-wizard-2',
         'vpc-00000000000000001',
         new Date('2026-11-15T10:00:00.000Z'),
+        image(),
       );
 
       // Assert
@@ -397,13 +398,17 @@ describe('launch-draft', () => {
     it('should refuse a custom SSH source that is not a CIDR block', () => {
       // Arrange
       const draft = createLaunchDraft('launch', image());
-      draft.wizardRules = { ...draft.wizardRules, sshSource: 'custom', sshCidr: '10.0.0.0' };
+      draft.wizardRules = {
+        ...draft.wizardRules,
+        remoteAccessSource: 'custom',
+        remoteAccessCidr: '10.0.0.0',
+      };
 
       // Act
       const errors = validateLaunchDraft(draft, { mode: 'launch' });
 
       // Assert
-      expect(errors.sshCidr).toBe('Enter a valid CIDR block, such as 203.0.113.0/24.');
+      expect(errors.remoteAccessCidr).toBe('Enter a valid CIDR block, such as 203.0.113.0/24.');
     });
 
     it('should refuse a key name missing from the key pairs once they are known', () => {

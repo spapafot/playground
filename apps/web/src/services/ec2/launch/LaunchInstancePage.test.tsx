@@ -17,7 +17,7 @@ import {
   allTrafficOut,
   createGroup,
 } from '../security-groups/security-group-test-data';
-import { armImage, image } from '../volumes/ebs-test-data';
+import { armImage, image, windowsImage } from '../volumes/ebs-test-data';
 import {
   AL2023_TITLE,
   AVAILABLE_INTERFACE,
@@ -139,6 +139,29 @@ describe('LaunchInstancePage', () => {
       },
     });
     expect(body?.createSecurityGroup.description).toMatch(/^launch-wizard-2 created \d{4}-/);
+  });
+
+  it('should open the RDP port in the place of the SSH port for a Windows AMI', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({ [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT } }),
+    );
+    renderApp(ec2Paths.launchInstance({ imageId: windowsImage().imageId }));
+    await chooseKeyPair(user, 'deploy');
+    expect(
+      await screen.findByRole('checkbox', { name: /Allow RDP traffic from/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Allow SSH/ })).not.toBeInTheDocument();
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toMatchObject([
+      { createSecurityGroup: { ingress: [{ port: 3389, cidr: '0.0.0.0/0' }] } },
+    ]);
   });
 
   it('should launch with the volumes added to the root volume and without the removed one', async () => {

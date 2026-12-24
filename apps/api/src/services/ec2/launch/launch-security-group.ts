@@ -12,7 +12,7 @@ import { withReportedRollback } from '../reported-rollback.js';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_PORT = 65_535;
-/** SSH, HTTPS and HTTP: the launch form's three rule checkboxes. */
+/** SSH or RDP, HTTPS and HTTP: the launch form's three rule checkboxes. */
 const MAX_WIZARD_RULES = 3;
 const ASCII_PATTERN = /^[\x20-\x7e]+$/;
 const IPV4_CIDR_PATTERN = /^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/;

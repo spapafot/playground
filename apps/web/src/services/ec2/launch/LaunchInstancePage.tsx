@@ -274,7 +274,7 @@ export function LaunchInstancePage() {
         : undefined;
     const createSecurityGroup =
       placesInterface && draft.firewall === 'create' && vpcId
-        ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date())
+        ? toWizardSecurityGroup(draft, form.wizardGroupName, vpcId, new Date(), form.image)
         : undefined;
     return {
       count: Number(count),
@@ -455,6 +455,7 @@ export function LaunchInstancePage() {
               {...sectionProps}
               wizardGroupName={form.wizardGroupName}
               vpcId={form.groupVpcId}
+              image={form.image}
               primarySubnetId={form.primarySubnetId}
               subnetZone={form.subnetZone}
               instanceType={form.selectedType}

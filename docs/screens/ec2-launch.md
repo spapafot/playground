@@ -88,7 +88,7 @@ Firewall (both views, captured):
 
 - `Firewall (security groups)` + Info: "A security group is a set of firewall rules that control the traffic for your instance. Add rules to allow specific traffic to reach your instance."
 - Tiles `Create security group` (default) / `Select existing security group`.
-- Create: "We'll create a new security group called '**launch-wizard-<n>**' with the following rules:" (the lowest free n in the VPC), checkboxes `Allow SSH traffic from` ("Helps you connect to your instance", on, with a source select `Anywhere` `0.0.0.0/0` or `Custom` (convention) plus a CIDR input), `Allow HTTPS traffic from the internet` and `Allow HTTP traffic from the internet` ("To set up an endpoint, for example when creating a web server").
+- Create: "We'll create a new security group called '**launch-wizard-<n>**' with the following rules:" (the lowest free n in the VPC), checkboxes `Allow SSH traffic from` ("Helps you connect to your instance", on, with a source select `Anywhere` `0.0.0.0/0` or `Custom` (convention) plus a CIDR input), `Allow HTTPS traffic from the internet` and `Allow HTTP traffic from the internet` ("To set up an endpoint, for example when creating a web server"). A Windows AMI has `Allow RDP traffic from` (port 3389) in the place of the SSH rule (built without a capture).
 - Warning while a rule uses 0.0.0.0/0, dismissible: "Rules with source of 0.0.0.0/0 allow all IP addresses to access your instance. We recommend setting security group rules to allow access from known IP addresses only."
 - Existing (convention): `Common security groups` multiselect (the VPC's groups), error "Select at least one security group."
 - The new group's description (convention): `launch-wizard-<n> created <ISO time>`.

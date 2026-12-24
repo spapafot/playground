@@ -74,6 +74,7 @@ export function TemplateContents({
         {...sectionProps}
         wizardGroupName={form.wizardGroupName}
         vpcId={form.groupVpcId}
+        image={form.image}
         primarySubnetId={form.primarySubnetId}
         subnetZone={form.subnetZone}
         instanceType={form.selectedType}

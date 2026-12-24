@@ -19,15 +19,17 @@ import { lookupStatusProps } from '../components/network-select-status';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { SubnetSelect, toSubnetOption } from '../components/SubnetSelect';
 import { VpcSelect } from '../components/VpcSelect';
+import type { ImageSummary } from '../images/images-types';
 import type { InstanceTypeSummary, SubnetSummary } from '../shared/ec2-shared-types';
 import { useAvailabilityZones, useSubnets, useVpcs } from '../shared/network-queries';
 import { CompareRulesModal } from './CompareRulesModal';
 import {
   ANYWHERE_CIDR,
   opensToAnywhere,
+  remoteAccessOf,
   usesExistingInterface,
   type FirewallChoice,
-  type SshSource,
+  type RemoteAccessSource,
 } from './launch-draft';
 import {
   booleanValue,
@@ -49,12 +51,14 @@ const NO_PREFERENCE_TEXT = 'No preference (Default subnet in any availability zo
 const NOT_APPLICABLE_FOR_AUTO_SCALING = 'Not applicable for EC2 Auto Scaling';
 const INTERFACES_LOCKED_TEXT =
   'The launch template sets security groups without a network interface. A launch from it cannot set up network interfaces or the public IP.';
-const SSH_SOURCE_OPTIONS: SelectProps.Option[] = [
+const REMOTE_ACCESS_SOURCE_OPTIONS: SelectProps.Option[] = [
   { value: 'anywhere', label: 'Anywhere', description: ANYWHERE_CIDR },
   { value: 'custom', label: 'Custom' },
 ];
 
 interface NetworkSectionProps extends LaunchSectionProps {
+  /** The chosen AMI: Windows takes RDP connections, the others SSH. */
+  image: ImageSummary | undefined;
   /** launch-wizard-<n>, the lowest free number in the VPC. */
   wizardGroupName: string;
   /** The VPC the groups belong to: the chosen one, the subnet's or the default VPC. */
@@ -110,7 +114,9 @@ function FirewallFields({
   errors,
   wizardGroupName,
   vpcId,
+  image,
 }: NetworkSectionProps) {
+  const { protocol } = remoteAccessOf(image);
   const [isWarningDismissed, setIsWarningDismissed] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
   const { wizardRules } = draft;
@@ -171,32 +177,36 @@ function FirewallFields({
           </Box>
           <SpaceBetween direction="horizontal" size="l">
             <Checkbox
-              checked={wizardRules.allowSsh}
+              checked={wizardRules.allowRemoteAccess}
               description="Helps you connect to your instance"
-              onChange={({ detail }) => updateRules({ allowSsh: detail.checked })}
+              onChange={({ detail }) => updateRules({ allowRemoteAccess: detail.checked })}
             >
-              Allow SSH traffic from
+              Allow {protocol} traffic from
             </Checkbox>
             <Select
-              ariaLabel="Allow SSH traffic from"
-              disabled={!wizardRules.allowSsh}
-              options={SSH_SOURCE_OPTIONS}
+              ariaLabel={`Allow ${protocol} traffic from`}
+              disabled={!wizardRules.allowRemoteAccess}
+              options={REMOTE_ACCESS_SOURCE_OPTIONS}
               selectedOption={
-                SSH_SOURCE_OPTIONS.find((option) => option.value === wizardRules.sshSource) ?? null
+                REMOTE_ACCESS_SOURCE_OPTIONS.find(
+                  (option) => option.value === wizardRules.remoteAccessSource,
+                ) ?? null
               }
               onChange={({ detail }) =>
-                updateRules({ sshSource: detail.selectedOption.value as SshSource })
+                updateRules({
+                  remoteAccessSource: detail.selectedOption.value as RemoteAccessSource,
+                })
               }
             />
-            {wizardRules.allowSsh && wizardRules.sshSource === 'custom' && (
-              <FormField errorText={errors.sshCidr} controlId="launch-ssh-cidr">
+            {wizardRules.allowRemoteAccess && wizardRules.remoteAccessSource === 'custom' && (
+              <FormField errorText={errors.remoteAccessCidr} controlId="launch-remote-access-cidr">
                 <Input
-                  controlId="launch-ssh-cidr"
-                  ariaLabel="SSH source CIDR block"
+                  controlId="launch-remote-access-cidr"
+                  ariaLabel={`${protocol} source CIDR block`}
                   placeholder="203.0.113.0/24"
-                  value={wizardRules.sshCidr}
-                  invalid={Boolean(errors.sshCidr)}
-                  onChange={({ detail }) => updateRules({ sshCidr: detail.value })}
+                  value={wizardRules.remoteAccessCidr}
+                  invalid={Boolean(errors.remoteAccessCidr)}
+                  onChange={({ detail }) => updateRules({ remoteAccessCidr: detail.value })}
                 />
               </FormField>
             )}
