@@ -70,6 +70,25 @@ describe('EditRulesPage', () => {
     ]);
   });
 
+  it('should show the number of an ICMP type that the list does not have', async () => {
+    // Arrange
+    const icmpRule = createRule({ ipProtocol: 'icmp', fromPort: 30, toPort: -1 });
+    mockApi({
+      ...networkLookups,
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: {
+        body: { securityGroup: createGroup({ inboundRules: [icmpRule] }) },
+      },
+    });
+
+    // Act
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+
+    // Assert
+    expect(
+      await screen.findByRole('button', { name: /Inbound rule 1 Protocol/ }),
+    ).toHaveTextContent('30');
+  });
+
   it('should not move the page between the press and the release of a click on Save', async () => {
     // Arrange
     const user = userEvent.setup();

@@ -127,7 +127,7 @@ export function ruleTypeOf(rule: RulePorts): RuleType {
   return ruleTypeById('custom-protocol');
 }
 
-function icmpTypeLabel(type: number | null): string {
+export function icmpTypeLabel(type: number | null): string {
   return ICMP_TYPES.find((icmpType) => icmpType.value === type)?.label ?? String(type);
 }
 
