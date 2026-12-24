@@ -134,9 +134,10 @@ describe('Endpoints list', () => {
     const action = screen.getByRole('menuitem', { name: /^Manage subnets/ });
     expect(action).toHaveAttribute('aria-disabled', 'true');
     await user.hover(action);
-    expect(
-      await screen.findByText('The endpoint service rejected this endpoint.'),
-    ).toBeInTheDocument();
+    // The same text also stands in a hidden element for screen readers
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'The endpoint service rejected this endpoint.',
+    );
   });
 });
 
