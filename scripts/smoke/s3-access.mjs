@@ -11,6 +11,8 @@ const accessPoint = `lc-s3a-smoke-ap-${suffix}`;
 const grantsRole = `lc-s3a-smoke-grants-${suffix}`;
 // The account has one Access Grants instance, so cleanup must not delete one it did not create
 let hasOwnGrantsInstance = false;
+// What the account had before the account settings step, once that step has read it
+let savedBlockPublicAcls = null;
 const analyzer = `lc-s3a-smoke-analyzer-${suffix}`;
 
 async function checkAccessPoints(smoke) {
@@ -64,7 +66,11 @@ async function checkAccountSettings(smoke) {
   await smoke.screenshot('account-settings');
   await smoke.button('Edit').click();
   await smoke.button('Save changes').waitFor();
-  // Left as they are: the settings are account-wide, and other scripts store public policies
+  // The settings are account-wide and other scripts store public policies, so only the setting for
+  // new ACLs changes, and the clean-up puts it back
+  const { settings } = await s3Api('GET', '/account-settings');
+  savedBlockPublicAcls = settings.publicAccessBlock.blockPublicAcls;
+  await page.getByRole('checkbox', { name: /granted through new access control lists/ }).click();
   await smoke.screenshot('edit-account-settings');
   await smoke.button('Save changes').click();
   const dialog = page.getByRole('dialog');
@@ -189,6 +195,11 @@ async function removeGrantsInstance() {
 }
 
 async function cleanUp() {
+  if (savedBlockPublicAcls !== null) {
+    await s3Api('PUT', '/account-settings/public-access-block', {
+      blockPublicAcls: savedBlockPublicAcls,
+    });
+  }
   if (hasOwnGrantsInstance) await removeGrantsInstance();
   await removeRole(grantsRole);
   await s3Api('DELETE', `/access-analyzer/analyzers/${analyzer}`);
