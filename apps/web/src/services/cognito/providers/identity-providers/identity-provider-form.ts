@@ -1,3 +1,4 @@
+import { changesSince } from '../../changes-since';
 import type { SchemaAttribute } from '../../cognito-types';
 import type {
   IdentityProviderChanges,
@@ -326,23 +327,67 @@ export function toProviderDetails(state: ProviderFormState): Record<string, stri
   }
 }
 
-export function toProviderChanges(state: ProviderFormState): IdentityProviderChanges {
+export function toProviderInput(state: ProviderFormState): IdentityProviderInput {
   return {
     providerType: state.providerType,
+    providerName: isNamedProviderType(state.providerType)
+      ? state.providerName.trim()
+      : state.providerType,
     providerDetails: toProviderDetails(state),
     attributeMapping: Object.fromEntries(
       state.mappings.map((row) => [row.userPoolAttribute, row.providerAttribute.trim()]),
     ),
-    // Social providers do not show identifiers; any set elsewhere are sent back unchanged
     idpIdentifiers: state.identifiers.map((identifier) => identifier.trim()),
   };
 }
 
-export function toProviderInput(state: ProviderFormState): IdentityProviderInput {
+/** The changed details. A SAML provider has one metadata source, so a new one is enough. */
+function toChangedDetails(
+  opened: ProviderFormState,
+  edited: ProviderFormState,
+): Record<string, string | null> | undefined {
+  const openedDetails = toProviderDetails(opened);
+  const editedDetails = toProviderDetails(edited);
+  const changedEntries = Object.entries(editedDetails).filter(
+    ([key, value]) => openedDetails[key] !== value,
+  );
+  const removedEntries =
+    edited.providerType === 'SAML'
+      ? []
+      : Object.keys(openedDetails)
+          .filter((key) => !Object.hasOwn(editedDetails, key))
+          .map((key) => [key, null] as const);
+  const changes = [...changedEntries, ...removedEntries];
+  return changes.length === 0 ? undefined : Object.fromEntries(changes);
+}
+
+/** What the user changed since the form was opened, or undefined for no change. */
+export function toProviderChanges(
+  opened: ProviderFormState,
+  edited: ProviderFormState,
+): IdentityProviderChanges | undefined {
+  const providerDetails = toChangedDetails(opened, edited);
+  const { attributeMapping, idpIdentifiers } = toProviderInput(opened);
+  const editedInput = toProviderInput(edited);
+  const lists = changesSince(
+    { attributeMapping, idpIdentifiers },
+    {
+      attributeMapping: editedInput.attributeMapping,
+      idpIdentifiers: editedInput.idpIdentifiers,
+    },
+  );
+  if (!providerDetails && !lists) return undefined;
   return {
-    ...toProviderChanges(state),
-    providerName: isNamedProviderType(state.providerType)
-      ? state.providerName.trim()
-      : state.providerType,
+    providerType: edited.providerType,
+    ...(providerDetails ? { providerDetails } : {}),
+    ...(lists
+      ? {
+          ...lists,
+          loaded: {
+            ...(lists.attributeMapping ? { attributeMapping } : {}),
+            ...(lists.idpIdentifiers ? { idpIdentifiers } : {}),
+          },
+        }
+      : {}),
   };
 }

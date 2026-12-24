@@ -17,6 +17,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatCognitoDateTime } from '../../cognito-format';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { findSelectedRow } from '../../selected-row';
 import { providersPaths } from '../providers-paths';
 import { useIdentityProviders } from '../providers-queries';
 import type { IdentityProviderSummary } from '../providers-types';
@@ -106,7 +107,11 @@ export function IdentityProviderListPage() {
 
   if (isNotFound(error)) return <PoolNotFoundState poolId={poolId} />;
 
-  const [selectedProvider] = collectionProps.selectedItems ?? [];
+  const selectedProvider = findSelectedRow(
+    providers,
+    collectionProps.selectedItems,
+    'providerName',
+  );
 
   return (
     <ContentLayout header={<Header variant="h1">Social and custom providers</Header>}>

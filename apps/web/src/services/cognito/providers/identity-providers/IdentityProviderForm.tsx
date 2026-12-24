@@ -8,8 +8,10 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 import { type FormEvent, useState } from 'react';
 
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
+import type { FailureMessage } from '../../../../shell/notifications';
 import { useUserPool } from '../../cognito-queries';
 import { PROVIDER_TYPES, type ProviderType } from '../providers-types';
 import { AttributeMappingEditor } from './AttributeMappingEditor';
@@ -48,6 +50,8 @@ interface IdentityProviderFormProps {
   /** Errors the API gave, shown under their field. */
   nameError?: string;
   issuerError?: string;
+  /** Why the last save was refused, when no field explains it. */
+  failure?: FailureMessage;
   onSubmit: (state: ProviderFormState) => void;
   onCancel: () => void;
 }
@@ -115,6 +119,7 @@ export function IdentityProviderForm({
   isSubmitting,
   nameError,
   issuerError,
+  failure,
   onSubmit,
   onCancel,
 }: IdentityProviderFormProps) {
@@ -254,6 +259,7 @@ export function IdentityProviderForm({
               onChange={(mappings) => update({ mappings })}
             />
           </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>

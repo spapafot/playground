@@ -306,6 +306,22 @@ describe('EditLambdaTriggerPage', () => {
     ).toEqual([{ lambdaArn: TEST_FUNCTION_ARN, lambdaVersion: 'V1_0' }]);
   });
 
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool({ lambdaTriggers: [TOKEN_TRIGGER] });
+    renderApp(providersPages.editTrigger('PreTokenGeneration'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('table', { name: 'Lambda triggers' });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', providersApiUrls.lambdaTrigger('PreTokenGeneration')),
+    ).toEqual([]);
+  });
+
   it('should show a function that is not listed by the name in its ARN', async () => {
     // Arrange
     mockPool({

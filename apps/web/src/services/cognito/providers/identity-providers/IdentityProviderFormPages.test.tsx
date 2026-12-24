@@ -391,16 +391,55 @@ describe('EditIdentityProviderPage', () => {
       [
         {
           providerType: 'Google',
-          providerDetails: {
-            client_id: 'gid',
-            client_secret: 'new-secret',
-            authorize_scopes: 'profile email openid',
-          },
+          providerDetails: { client_secret: 'new-secret' },
           attributeMapping: { email: 'email', name: 'name' },
-          idpIdentifiers: [],
+          loaded: { attributeMapping: { email: 'email' } },
         },
       ],
     );
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockForm({
+      [providersApiUrls.identityProvider('Google')]: {
+        body: { identityProvider: createGoogleProvider() },
+      },
+    });
+    renderApp(providersPages.editProvider('Google'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { name: 'Google', level: 1 });
+    expect(getRequestBodies(fetchMock, 'PUT', providersApiUrls.identityProvider('Google'))).toEqual(
+      [],
+    );
+  });
+
+  it('should show a refused save above the buttons', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockForm({
+      [providersApiUrls.identityProvider('Google')]: {
+        body: { identityProvider: createGoogleProvider() },
+      },
+      [`PUT ${providersApiUrls.identityProvider('Google')}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'The client ID is not valid.'),
+      },
+    });
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Client ID'), '-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('The client ID is not valid.');
+    expect(screen.getByLabelText('Client ID')).toHaveValue('gid-2');
   });
 
   it('should explain a failed issuer lookup under the issuer URL', async () => {

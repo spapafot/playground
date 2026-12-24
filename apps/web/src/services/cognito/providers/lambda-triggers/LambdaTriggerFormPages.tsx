@@ -8,20 +8,21 @@ import Link from '@cloudscape-design/components/link';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
-import { type FormEvent, type ReactElement, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { isNotFound } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
-import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { useUserPool } from '../../cognito-queries';
 import type { UserPoolDetail, UserPoolTier } from '../../cognito-types';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { changesSince } from '../../changes-since';
+import { EditFormLoader } from '../../EditFormLoader';
 import { lambdaPagePaths, providersPaths } from '../providers-paths';
 import { useSetLambdaTrigger } from '../providers-queries';
 import type { EditableTrigger, TriggerEventVersion } from '../providers-types';
@@ -146,7 +147,6 @@ interface LambdaTriggerFormProps {
 function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTriggerFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setTrigger = useSetLambdaTrigger(pool.id);
   const [state, setState] = useState(initialState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -155,11 +155,19 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
   const extensionsPath = providersPaths.extensions(pool.id);
   const label = TRIGGER_LABELS[state.trigger];
   const title = isEdit ? 'Edit Lambda trigger' : 'Add Lambda trigger';
+  const failure = dialogFailure(
+    setTrigger.error,
+    `Failed to ${isEdit ? 'update' : 'add'} the ${label} Lambda trigger`,
+  );
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (!state.lambdaArn) return;
+    if (isEdit && !changesSince(initialState, state)) {
+      navigate(extensionsPath);
+      return;
+    }
     const attachment = {
       lambdaArn: state.lambdaArn,
       ...(state.trigger === TOKEN_TRIGGER ? { lambdaVersion: state.lambdaVersion } : {}),
@@ -174,8 +182,6 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
           });
           navigate(extensionsPath);
         },
-        onError: (error) =>
-          reportError(error, `Failed to ${isEdit ? 'update' : 'add'} the ${label} Lambda trigger`),
       },
     );
   }
@@ -247,42 +253,14 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
               )}
             </SpaceBetween>
           </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>
   );
 }
 
-type PoolState = { pool: UserPoolDetail; element: null } | { pool: null; element: ReactElement };
-
-/** The pool the trigger pages need, or what to show until it is there. */
-function usePoolState(poolId: string): PoolState {
-  const userPool = useUserPool(poolId);
-  if (isNotFound(userPool.error))
-    return { pool: null, element: <PoolNotFoundState poolId={poolId} /> };
-  if (userPool.error) {
-    return {
-      pool: null,
-      element: (
-        <ResourceErrorAlert
-          error={userPool.error}
-          resourceLabel="user pool"
-          onRetry={() => void userPool.refetch()}
-        />
-      ),
-    };
-  }
-  if (!userPool.data) {
-    return { pool: null, element: <LoadingState text="Loading Lambda triggers" /> };
-  }
-  return { pool: userPool.data, element: null };
-}
-
-export function AddLambdaTriggerPage() {
-  const { poolId = '' } = useParams();
-  const { element, pool } = usePoolState(poolId);
-  if (!pool) return element;
-
+function AddLambdaTrigger({ pool }: { pool: UserPoolDetail }) {
   const attached = new Set<string>(toTriggerRows(pool.lambdaTriggers).map((row) => row.trigger));
   const categories = TRIGGER_CATEGORIES.map((category) => ({
     ...category,
@@ -312,18 +290,27 @@ export function AddLambdaTriggerPage() {
   );
 }
 
-export function EditLambdaTriggerPage() {
-  const { poolId = '', trigger = '' } = useParams();
-  const { element, pool } = usePoolState(poolId);
-  if (!pool) return element;
+export function AddLambdaTriggerPage() {
+  const { poolId = '' } = useParams();
+  return (
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="Lambda triggers"
+      notFound={<PoolNotFoundState poolId={poolId} />}
+    >
+      {(pool) => <AddLambdaTrigger pool={pool} />}
+    </EditFormLoader>
+  );
+}
 
+function EditLambdaTrigger({ pool, trigger }: { pool: UserPoolDetail; trigger: string }) {
   const row = toTriggerRows(pool.lambdaTriggers).find((current) => current.trigger === trigger);
   if (!row || !isEditableTrigger(row.trigger)) {
     return (
       <NotFoundState
         title="Lambda trigger not found"
         message={`The user pool has no ${trigger} Lambda trigger that Playground can edit.`}
-        backHref={providersPaths.extensions(poolId)}
+        backHref={providersPaths.extensions(pool.id)}
         backText="Go to Extensions"
       />
     );
@@ -339,5 +326,18 @@ export function EditLambdaTriggerPage() {
         lambdaVersion: row.lambdaVersion ?? DEFAULT_TRIGGER_VERSION,
       }}
     />
+  );
+}
+
+export function EditLambdaTriggerPage() {
+  const { poolId = '', trigger = '' } = useParams();
+  return (
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="Lambda triggers"
+      notFound={<PoolNotFoundState poolId={poolId} />}
+    >
+      {(pool) => <EditLambdaTrigger pool={pool} trigger={trigger} />}
+    </EditFormLoader>
   );
 }

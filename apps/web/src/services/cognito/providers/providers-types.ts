@@ -26,16 +26,23 @@ export interface IdentityProviderDetail extends IdentityProviderSummary {
   idpIdentifiers: string[];
 }
 
-/** What the edit form saves; the API keeps the stored username mapping. */
-export interface IdentityProviderChanges {
+export interface IdentityProviderInput {
   providerType: ProviderType;
+  providerName: string;
   providerDetails: Record<string, string>;
   attributeMapping: Record<string, string>;
   idpIdentifiers: string[];
 }
 
-export interface IdentityProviderInput extends IdentityProviderChanges {
-  providerName: string;
+/** What the edit form saves: the changed settings only. The API keeps the username mapping. */
+export interface IdentityProviderChanges {
+  providerType: ProviderType;
+  /** The changed keys; null removes one. */
+  providerDetails?: Record<string, string | null>;
+  attributeMapping?: Record<string, string>;
+  idpIdentifiers?: string[];
+  /** The mapping and identifiers that the form was opened with, for those that changed. */
+  loaded?: Partial<Pick<IdentityProviderDetail, 'attributeMapping' | 'idpIdentifiers'>>;
 }
 
 /** The LambdaConfig members the Add and Edit Lambda trigger pages offer. */
