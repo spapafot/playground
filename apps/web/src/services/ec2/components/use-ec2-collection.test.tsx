@@ -1,7 +1,7 @@
 import type { PropertyFilterQuery } from '@cloudscape-design/collection-hooks';
 import PropertyFilter from '@cloudscape-design/components/property-filter';
 import Table from '@cloudscape-design/components/table';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -85,6 +85,24 @@ function SelectableVolumeTable({ items }: { items: Volume[] }) {
 }
 
 describe('useEc2Collection', () => {
+  describe('when a text is typed into the search', () => {
+    it('should find the rows of a list whose properties name no operators', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      render(<VolumeTable items={VOLUMES} />);
+
+      // Act
+      await user.type(screen.getByRole('combobox', { name: 'Search' }), 'vol-2');
+      await user.click(await screen.findByRole('option', { name: 'Use: "vol-2"' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.queryByRole('cell', { name: 'vol-1' })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('cell', { name: 'vol-2' })).toBeInTheDocument();
+    });
+  });
+
   describe('when the items are fetched again', () => {
     it('should give the current rows of the selection', async () => {
       // Arrange

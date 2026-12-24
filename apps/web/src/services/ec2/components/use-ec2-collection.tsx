@@ -12,6 +12,8 @@ import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
 
 const EMPTY_QUERY: PropertyFilterQuery = { tokens: [], operation: 'and' };
+/** Typed text is only looked up in properties with ":", which Cloudscape does not add itself. */
+const TEXT_OPERATORS = [':', '!:', '=', '!='] as const;
 
 type SortingState<Item> = NonNullable<
   NonNullable<UseCollectionOptions<Item>['sorting']>['defaultState']
@@ -70,7 +72,10 @@ export const PROPERTY_FILTER_I18N_STRINGS: PropertyFilterProps.I18nStrings = {
 };
 
 export interface Ec2CollectionOptions<Item> {
-  /** The filterable columns; each key is a property of Item unless filteringFunction is set. */
+  /**
+   * The filterable columns; each key is a property of Item unless filteringFunction is set. One
+   * without operators can be searched as text.
+   */
   filteringProperties: readonly PropertyFilterProperty[];
   /** The console's placeholder, for example "Filter Instance by attribute or tag (case-sensitive)". */
   filteringPlaceholder: string;
@@ -114,9 +119,17 @@ export function useEc2Collection<Item>(
   items: readonly Item[] | undefined,
   options: Ec2CollectionOptions<Item>,
 ) {
+  const filteringProperties = useMemo(
+    () =>
+      options.filteringProperties.map((property) => ({
+        ...property,
+        operators: property.operators ?? TEXT_OPERATORS,
+      })),
+    [options.filteringProperties],
+  );
   const collection = useCollection(items ?? [], {
     propertyFiltering: {
-      filteringProperties: options.filteringProperties,
+      filteringProperties,
       filteringFunction: options.filteringFunction,
       defaultQuery: options.defaultQuery,
       empty: options.empty,
