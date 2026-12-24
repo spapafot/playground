@@ -102,14 +102,17 @@ export function ImportKeyPairPage() {
                 errorText={hasSubmitted ? publicKeyError : undefined}
               >
                 <SpaceBetween size="xs">
-                  <FileInput
-                    value={files}
-                    accept=".pub,.pem,.txt"
-                    ariaLabel="Choose a public key file"
-                    onChange={({ detail }) => void chooseFile(detail.value)}
-                  >
-                    Browse
-                  </FileInput>
+                  {/* Without a field of its own, the input would take the ID of the text area */}
+                  <FormField>
+                    <FileInput
+                      value={files}
+                      accept=".pub,.pem,.txt"
+                      ariaLabel="Choose a public key file"
+                      onChange={({ detail }) => void chooseFile(detail.value)}
+                    >
+                      Browse
+                    </FileInput>
+                  </FormField>
                   <Textarea
                     controlId="import-key-pair-public-key"
                     value={publicKey}

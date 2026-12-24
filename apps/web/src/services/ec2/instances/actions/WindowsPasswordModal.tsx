@@ -115,14 +115,17 @@ function PrivateKeyForm({
           controlId="windows-password-private-key"
         >
           <SpaceBetween size="xs">
-            <FileInput
-              value={files}
-              accept=".pem"
-              ariaLabel="Choose a private key file"
-              onChange={({ detail }) => void chooseFile(detail.value)}
-            >
-              Upload private key file
-            </FileInput>
+            {/* Without a field of its own, the input would take the ID of the text area */}
+            <FormField>
+              <FileInput
+                value={files}
+                accept=".pem"
+                ariaLabel="Choose a private key file"
+                onChange={({ detail }) => void chooseFile(detail.value)}
+              >
+                Upload private key file
+              </FileInput>
+            </FormField>
             <Textarea
               controlId="windows-password-private-key"
               value={privateKey}

@@ -47,13 +47,16 @@ export function UserDataField({ value, onChange, errorText }: UserDataFieldProps
       stretch
     >
       <SpaceBetween size="xs">
-        <FileInput
-          value={files}
-          ariaLabel="User data file upload button"
-          onChange={({ detail }) => void chooseFile(detail.value)}
-        >
-          Choose file
-        </FileInput>
+        {/* Without a field of its own, the input would take the ID of the text area */}
+        <FormField>
+          <FileInput
+            value={files}
+            ariaLabel="User data file upload button"
+            onChange={({ detail }) => void chooseFile(detail.value)}
+          >
+            Choose file
+          </FileInput>
+        </FormField>
         {binaryFileName && (
           <Box color="text-body-secondary">
             {binaryFileName} is not a text file, so its content is entered in base64.

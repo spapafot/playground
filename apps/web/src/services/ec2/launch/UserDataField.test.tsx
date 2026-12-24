@@ -30,6 +30,14 @@ function renderField(initial: Partial<UserDataDraft> = {}) {
 }
 
 describe('UserDataField', () => {
+  it('should not give the ID of the text area to the file input as well', () => {
+    renderField();
+
+    const { id } = screen.getByRole('textbox');
+
+    expect(document.querySelectorAll(`#${id}`)).toHaveLength(1);
+  });
+
   it('should send the exact bytes of a file that is not text', async () => {
     // Arrange
     const { user, input, checkbox } = renderField();
