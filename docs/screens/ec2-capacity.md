@@ -144,7 +144,7 @@ Capacity Reservations, Capacity Blocks, Dedicated Hosts and Reserved Instances. 
 | `Sell Reserved Instances`          | Standard class only. Number of instances to sell, upfront price per instance for the current month, and the prices of the following months, which fall by the same amount until one is typed (`Reset` undoes that). `List Reserved Instances`                                          |
 | `Exchange Reserved Instances`      | Convertible class only. The search of the purchase dialog with `Find offering`, then `Review` with the value of both sides and `Payment due`, then `Exchange`. An exchange that EC2 refuses shows the reason and disables the button                                                   |
 | `Renew Reserved Instances`         | Queues the same regional offering for the moment the term ends. `Order all`                                                                                                                                                                                                            |
-| `Delete queued Reserved Instances` | For queued purchases, one or several                                                                                                                                                                                                                                                   |
+| `Delete queued Reserved Instances` | For queued purchases, one or several. When some are refused, the dialog names both kinds and keeps the refused ones                                                                                                                                                                    |
 
 ### Left out
 

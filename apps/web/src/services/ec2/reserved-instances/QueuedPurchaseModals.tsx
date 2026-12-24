@@ -1,3 +1,7 @@
+import Alert from '@cloudscape-design/components/alert';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
+
 import { useNotifications } from '../../../shell/notifications';
 import { formatListDate, formatValue } from '../ec2-format';
 import { ActionModal } from '../network-interfaces/ActionModal';
@@ -52,33 +56,55 @@ export function DeleteQueuedModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const remove = useReservedInstancesChange((items: readonly ReservedInstances[]) =>
     runEach(items, (item) => reservedInstancesApi.deleteQueued(item.reservedInstancesId)),
   );
-  const count = reservedInstances.length;
+  const remaining = reservedInstances.filter(
+    (item) => !deletedIds.includes(item.reservedInstancesId),
+  );
+  const failures = remove.data?.failures ?? [];
+
+  function confirm() {
+    remove.mutate(remaining, {
+      onSuccess: ({ succeeded, failures: refused }) => {
+        if (refused.length > 0) {
+          setDeletedIds((ids) => [...ids, ...succeeded.map((item) => item.reservedInstancesId)]);
+          return;
+        }
+        const count = reservedInstances.length;
+        notify({
+          type: 'success',
+          content: `Successfully deleted ${count} queued ${count === 1 ? 'purchase' : 'purchases'}`,
+        });
+        onDismiss();
+      },
+    });
+  }
 
   return (
     <ActionModal
       header="Delete queued Reserved Instances"
       confirmLabel="Delete"
       loading={remove.isPending}
-      error={remove.data?.failures[0]?.error}
       onDismiss={onDismiss}
-      onConfirm={() =>
-        remove.mutate(reservedInstances, {
-          onSuccess: ({ failures }) => {
-            if (failures.length > 0) return;
-            notify({
-              type: 'success',
-              content: `Successfully deleted ${count} queued ${count === 1 ? 'purchase' : 'purchases'}`,
-            });
-            onDismiss();
-          },
-        })
-      }
+      onConfirm={confirm}
     >
-      Delete {count === 1 ? 'the queued purchase' : `${count} queued purchases`}? The emulator keeps
-      deleted purchases in the list with the state Queued-deleted.
+      <SpaceBetween size="m">
+        {failures.map(({ item, error }) => (
+          <Alert key={item.reservedInstancesId} type="error">
+            {item.reservedInstancesId} was not deleted: {error.message}
+          </Alert>
+        ))}
+        {deletedIds.length > 0 && <Alert type="success">Deleted: {deletedIds.join(', ')}</Alert>}
+        <div>
+          Delete{' '}
+          {remaining.length === 1
+            ? `the queued purchase ${remaining[0]?.reservedInstancesId}`
+            : `${remaining.length} queued purchases`}
+          ? The emulator keeps deleted purchases in the list with the state Queued-deleted.
+        </div>
+      </SpaceBetween>
     </ActionModal>
   );
 }

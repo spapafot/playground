@@ -128,6 +128,44 @@ describe('Reserved Instances list', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', `${API}/${OTHER_ID}`)).toHaveLength(1);
   });
 
+  it('should say which queued purchases were deleted and try only the others again', async () => {
+    // Arrange
+    const refusal = 'Reserved instances not in queued state.';
+    const fetchMock = mockReservedInstances(
+      [
+        createReservedInstances({ state: 'queued' }),
+        createReservedInstances({ reservedInstancesId: OTHER_ID, state: 'queued' }),
+      ],
+      {
+        [`DELETE ${API}/${RESERVED_ID}`]: { status: 204 },
+        [`DELETE ${API}/${OTHER_ID}`]: {
+          status: 400,
+          body: errorBody('InvalidReservedInstancesID', refusal),
+        },
+      },
+    );
+    const user = userEvent.setup();
+    renderApp(reservedInstancesPaths.list);
+    await selectRow(user);
+    await selectRow(user, OTHER_ID);
+    const dialog = await openAction(user, 'Delete queued Reserved Instances');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(
+      await within(dialog).findByText(`${OTHER_ID} was not deleted: ${refusal}`),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(`Deleted: ${RESERVED_ID}`)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(`Delete the queued purchase ${OTHER_ID}?`);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'DELETE', `${API}/${OTHER_ID}`)).toHaveLength(2),
+    );
+    expect(getRequestBodies(fetchMock, 'DELETE', `${API}/${RESERVED_ID}`)).toHaveLength(1);
+  });
+
   it('should queue the renewal of a purchase', async () => {
     // Arrange
     const fetchMock = mockReservedInstances([createReservedInstances()], {
