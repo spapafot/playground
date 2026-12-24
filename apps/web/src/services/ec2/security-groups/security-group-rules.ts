@@ -220,9 +220,10 @@ export interface RuleDraft {
   description: string;
   /**
    * An existing rule only: what its protocol and port fields started from. The row shows an ICMP
-   * rule without its code, for example, so an untouched row must send back what EC2 has.
+   * rule without its code, for example, so an untouched row must send back what EC2 has. The
+   * description can have spaces around it, which a new one loses.
    */
-  loaded?: { fields: PortFields; ports: RulePorts };
+  loaded?: { fields: PortFields; ports: RulePorts; description: string };
 }
 
 type PortFields = Pick<RuleDraft, 'typeId' | 'portRange' | 'protocolNumber' | 'icmpType'>;
@@ -270,6 +271,7 @@ export function toRuleDraft(rule: SecurityGroupRule, keepRuleId = true): RuleDra
     protocolNumber: type.protocol === 'custom' ? rule.ipProtocol : '',
     icmpType: type.ports === 'icmp' && rule.fromPort !== null ? rule.fromPort : DEFAULT_ICMP_TYPE,
   };
+  const description = rule.description ?? '';
   return {
     key: nextDraftKey(),
     ruleId: keepRuleId ? rule.ruleId : undefined,
@@ -277,9 +279,10 @@ export function toRuleDraft(rule: SecurityGroupRule, keepRuleId = true): RuleDra
     loaded: {
       fields,
       ports: { ipProtocol: rule.ipProtocol, fromPort: rule.fromPort, toPort: rule.toPort },
+      description,
     },
     source: sourceOf(rule),
-    description: rule.description ?? '',
+    description,
   };
 }
 
@@ -413,13 +416,18 @@ function enteredPorts(draft: RuleDraft): RulePorts {
   };
 }
 
+function descriptionOf(draft: RuleDraft): string | undefined {
+  const isUntouched = draft.description === draft.loaded?.description;
+  return (isUntouched ? draft.description : draft.description.trim()) || undefined;
+}
+
 /** A valid row as the API takes it. */
 export function toRuleInput(draft: RuleDraft): RuleInput {
   return {
     ruleId: draft.ruleId,
     ...(untouchedPorts(draft) ?? enteredPorts(draft)),
     ...sourceFields(draft.source.trim()),
-    description: draft.description.trim() || undefined,
+    description: descriptionOf(draft),
   };
 }
 

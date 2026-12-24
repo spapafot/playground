@@ -124,6 +124,19 @@ describe('security group rule model', () => {
       expect(toRuleInput(toRuleDraft(esp))).toMatchObject({ fromPort: -1, toPort: -1 });
     });
 
+    it('should keep the spaces around an untouched description and trim a new one', () => {
+      // Arrange
+      const draft = toRuleDraft(createRule({ description: ' office ' }));
+
+      // Act
+      const untouched = toRuleInput(draft);
+      const edited = toRuleInput({ ...draft, description: ' home ' });
+
+      // Assert
+      expect(untouched.description).toBe(' office ');
+      expect(edited.description).toBe('home');
+    });
+
     it('should show the code of an ICMP rule that has one', () => {
       // Arrange
       const rule = createRule({ ipProtocol: 'icmp', fromPort: 3, toPort: 4 });
