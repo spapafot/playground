@@ -1,12 +1,15 @@
 import {
   AssignIpv6AddressesCommand,
   AssignPrivateIpAddressesCommand,
+  AssociateAddressCommand,
   AttachNetworkInterfaceCommand,
   CreateNetworkInterfaceCommand,
   DeleteNetworkInterfaceCommand,
+  DescribeAddressesCommand,
   DescribeInstancesCommand,
   DescribeNetworkInterfacesCommand,
   DetachNetworkInterfaceCommand,
+  DisassociateAddressCommand,
   EC2Client,
   EC2ServiceException,
   ModifyNetworkInterfaceAttributeCommand,
@@ -466,53 +469,67 @@ describe('EC2 network interfaces routes', () => {
       });
     }
 
-    /** The network interfaces that hold the named addresses before the change. */
-    function mockHolders(holders: Record<string, string>): void {
-      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
-        NetworkInterfaces: [{ NetworkInterfaceId: NETWORK_INTERFACE_ID, SubnetId: SUBNET_ID }],
-      });
-      ec2Mock
-        .on(DescribeNetworkInterfacesCommand, {
-          Filters: [
-            { Name: 'subnet-id', Values: [SUBNET_ID] },
-            { Name: 'addresses.private-ip-address', Values: Object.keys(holders) },
-          ],
-        })
-        .resolves({
-          NetworkInterfaces: Object.entries(holders).flatMap(([address, holderId]) =>
-            holderId
-              ? [
-                  {
-                    NetworkInterfaceId: holderId,
-                    PrivateIpAddresses: [{ PrivateIpAddress: address }],
-                  },
-                ]
-              : [],
-          ),
-        });
+    const ALLOCATION_ID = 'eipalloc-0000000000000000a';
+
+    function heldAddress(address: string, holderId: string, allocationId?: string) {
+      return {
+        NetworkInterfaceId: holderId,
+        PrivateIpAddresses: [
+          { PrivateIpAddress: address, Association: { AllocationId: allocationId } },
+        ],
+      };
     }
 
-    it('should remove addresses before it adds the named and the picked ones', async () => {
-      // Arrange
-      mockHolders({ '172.31.0.9': '' });
+    /** The interface with one secondary address, and who holds the named addresses before. */
+    function mockHolders(holders: ReturnType<typeof heldAddress>[]): void {
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({ NetworkInterfaces: holders });
+      ec2Mock
+        .on(DescribeNetworkInterfacesCommand, { NetworkInterfaceIds: [NETWORK_INTERFACE_ID] })
+        .resolves({
+          NetworkInterfaces: [
+            {
+              NetworkInterfaceId: NETWORK_INTERFACE_ID,
+              SubnetId: SUBNET_ID,
+              PrivateIpAddresses: [
+                { PrivateIpAddress: '172.31.0.5', Primary: true },
+                { PrivateIpAddress: '172.31.0.6', Primary: false },
+              ],
+            },
+          ],
+        });
       ec2Mock.on(UnassignPrivateIpAddressesCommand).resolves({});
-      ec2Mock.on(AssignPrivateIpAddressesCommand).resolves({ AssignedPrivateIpAddresses: [] });
+      ec2Mock.on(AssignPrivateIpAddressesCommand).callsFake((input) => ({
+        AssignedPrivateIpAddresses: (input.PrivateIpAddresses ?? ['172.31.0.40']).map(
+          (address: string) => ({ PrivateIpAddress: address }),
+        ),
+      }));
+    }
+
+    function sentChanges(): unknown[] {
+      return ec2Mock
+        .calls()
+        .map((call) => call.args[0])
+        .filter((command) => !/^Describe/.test(command.constructor.name))
+        .map((command) => command.input);
+    }
+
+    it('should remove addresses last, when nothing can be refused any more', async () => {
+      // Arrange
+      mockHolders([]);
+      ec2Mock.on(AssignIpv6AddressesCommand).resolves({ AssignedIpv6Addresses: ['2001:db8::a'] });
 
       // Act
       const response = await callRoutes(routes, path, 'PUT', {
         unassignIpv4: ['172.31.0.6'],
         assignIpv4: ['172.31.0.9'],
         assignIpv4Count: 2,
+        assignIpv6: ['2001:db8::a'],
         allowReassignment: true,
       });
 
       // Assert
       expect(response.status).toBe(204);
-      const changes = ec2Mock
-        .calls()
-        .filter((call) => !(call.args[0] instanceof DescribeNetworkInterfacesCommand));
-      expect(changes.map((call) => call.args[0].input)).toEqual([
-        { NetworkInterfaceId: NETWORK_INTERFACE_ID, PrivateIpAddresses: ['172.31.0.6'] },
+      expect(sentChanges()).toEqual([
         {
           NetworkInterfaceId: NETWORK_INTERFACE_ID,
           AllowReassignment: true,
@@ -523,76 +540,14 @@ describe('EC2 network interfaces routes', () => {
           AllowReassignment: true,
           SecondaryPrivateIpAddressCount: 2,
         },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, Ipv6Addresses: ['2001:db8::a'] },
+        { NetworkInterfaceId: NETWORK_INTERFACE_ID, PrivateIpAddresses: ['172.31.0.6'] },
       ]);
     });
 
-    it('should undo only the addresses that this request added or moved', async () => {
+    it('should not touch an address to remove when a new one is refused', async () => {
       // Arrange
-      mockHolders({
-        '172.31.0.7': NETWORK_INTERFACE_ID,
-        '172.31.0.8': OTHER_INTERFACE_ID,
-        '172.31.0.9': '',
-      });
-      ec2Mock.on(UnassignPrivateIpAddressesCommand).resolves({});
-      // EC2 answers every named address, the one that the interface had already too
-      ec2Mock.on(AssignPrivateIpAddressesCommand).resolves({
-        AssignedPrivateIpAddresses: ['172.31.0.7', '172.31.0.8', '172.31.0.9'].map((address) => ({
-          PrivateIpAddress: address,
-        })),
-      });
-      ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
-
-      // Act
-      const response = await callRoutes(routes, path, 'PUT', {
-        assignIpv4: ['172.31.0.7', '172.31.0.8', '172.31.0.9'],
-        assignIpv6Count: 1,
-        allowReassignment: true,
-      });
-
-      // Assert
-      expect(response.status).toBe(400);
-      expect(
-        ec2Mock
-          .commandCalls(UnassignPrivateIpAddressesCommand)
-          .map((call) => call.args[0].input.PrivateIpAddresses),
-      ).toEqual([['172.31.0.9']]);
-      expect(ec2Mock.commandCalls(AssignPrivateIpAddressesCommand).at(-1)?.args[0].input).toEqual({
-        NetworkInterfaceId: OTHER_INTERFACE_ID,
-        AllowReassignment: true,
-        PrivateIpAddresses: ['172.31.0.8'],
-      });
-    });
-
-    it('should say so when an added IPv6 address cannot be taken back', async () => {
-      // Arrange
-      mockHolders({});
-      ec2Mock
-        .on(AssignIpv6AddressesCommand)
-        .resolvesOnce({ AssignedIpv6Addresses: ['2001:db8::a'] })
-        .rejects(ipv6Refusal());
-      ec2Mock.on(UnassignIpv6AddressesCommand).rejects(new Error('not implemented'));
-
-      // Act
-      const response = await callRoutes(routes, path, 'PUT', {
-        assignIpv6: ['2001:db8::a'],
-        assignIpv6Count: 1,
-      });
-
-      // Assert
-      expect(response.body).toMatchObject({
-        error: {
-          message: `Subnet does not contain any IPv6 CIDR block ranges Some of the changes could not be undone and stayed. Check the IP addresses of ${NETWORK_INTERFACE_ID} before you save again.`,
-        },
-      });
-    });
-
-    it('should put the earlier changes back when a later one is refused', async () => {
-      // Arrange
-      mockHolders({});
-      ec2Mock.on(UnassignPrivateIpAddressesCommand).resolves({});
-      ec2Mock
-        .on(AssignPrivateIpAddressesCommand)
-        .resolves({ AssignedPrivateIpAddresses: [{ PrivateIpAddress: '172.31.0.9' }] });
+      mockHolders([]);
       ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
 
       // Act
@@ -616,10 +571,169 @@ describe('EC2 network interfaces routes', () => {
         ec2Mock
           .commandCalls(UnassignPrivateIpAddressesCommand)
           .map((call) => call.args[0].input.PrivateIpAddresses),
-      ).toEqual([['172.31.0.6'], ['172.31.0.9']]);
+      ).toEqual([['172.31.0.40']]);
+    });
+
+    it('should make room first on an interface at its limit, and undo that too', async () => {
+      // Arrange: the interface takes a new address only after it gave 172.31.0.6 up
+      const limit = new EC2ServiceException({
+        name: 'PrivateIpAddressLimitExceeded',
+        message: 'Number of private addresses will exceed limit.',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      });
+      mockHolders([heldAddress('172.31.0.6', NETWORK_INTERFACE_ID, ALLOCATION_ID)]);
+      ec2Mock
+        .on(AssignPrivateIpAddressesCommand, { SecondaryPrivateIpAddressCount: 1 })
+        .rejectsOnce(limit)
+        .resolves({ AssignedPrivateIpAddresses: [{ PrivateIpAddress: '172.31.0.40' }] });
+      ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        unassignIpv4: ['172.31.0.6'],
+        assignIpv4Count: 1,
+        assignIpv6Count: 1,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      const target = { NetworkInterfaceId: NETWORK_INTERFACE_ID };
+      const automatic = { ...target, AllowReassignment: false, SecondaryPrivateIpAddressCount: 1 };
+      expect(sentChanges()).toEqual([
+        automatic,
+        { ...target, PrivateIpAddresses: ['172.31.0.6'] },
+        automatic,
+        { ...target, Ipv6AddressCount: 1 },
+        { ...target, PrivateIpAddresses: ['172.31.0.40'] },
+        { ...target, AllowReassignment: false, PrivateIpAddresses: ['172.31.0.6'] },
+      ]);
+    });
+
+    it('should change nothing when an address to remove is gone already', async () => {
+      // Arrange
+      mockHolders([]);
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        unassignIpv4: ['172.31.0.6', '172.31.0.7'],
+        assignIpv4Count: 1,
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(sentChanges()).toEqual([]);
+    });
+
+    it('should undo only the addresses that this request added or moved', async () => {
+      // Arrange
+      mockHolders([
+        heldAddress('172.31.0.7', NETWORK_INTERFACE_ID),
+        heldAddress('172.31.0.8', OTHER_INTERFACE_ID),
+      ]);
+      ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        assignIpv4: ['172.31.0.7', '172.31.0.8', '172.31.0.9'],
+        assignIpv6Count: 1,
+        allowReassignment: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
       expect(
-        ec2Mock.commandCalls(AssignPrivateIpAddressesCommand).at(-1)?.args[0].input,
-      ).toMatchObject({ PrivateIpAddresses: ['172.31.0.6'] });
+        ec2Mock
+          .commandCalls(UnassignPrivateIpAddressesCommand)
+          .map((call) => call.args[0].input.PrivateIpAddresses),
+      ).toEqual([['172.31.0.9']]);
+      expect(ec2Mock.commandCalls(AssignPrivateIpAddressesCommand).at(-1)?.args[0].input).toEqual({
+        NetworkInterfaceId: OTHER_INTERFACE_ID,
+        AllowReassignment: true,
+        PrivateIpAddresses: ['172.31.0.8'],
+      });
+      expect(ec2Mock.commandCalls(AssociateAddressCommand)).toHaveLength(0);
+    });
+
+    it('should give a moved address back with its Elastic IP address', async () => {
+      // Arrange: the emulator drops the Elastic IP address of a moved address, but not its record
+      const association = { AllocationId: ALLOCATION_ID, AssociationId: 'eipassoc-1' };
+      mockHolders([]);
+      ec2Mock
+        .on(DescribeNetworkInterfacesCommand, {
+          Filters: [
+            { Name: 'subnet-id', Values: [SUBNET_ID] },
+            { Name: 'addresses.private-ip-address', Values: ['172.31.0.8'] },
+          ],
+        })
+        .resolvesOnce({
+          NetworkInterfaces: [heldAddress('172.31.0.8', OTHER_INTERFACE_ID, ALLOCATION_ID)],
+        })
+        .resolves({ NetworkInterfaces: [heldAddress('172.31.0.8', OTHER_INTERFACE_ID)] });
+      ec2Mock
+        .on(DescribeAddressesCommand)
+        .resolves({ Addresses: [{ ...association, PrivateIpAddress: '172.31.0.8' }] });
+      ec2Mock.on(DisassociateAddressCommand).resolves({});
+      ec2Mock.on(AssociateAddressCommand).resolves({});
+      ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
+
+      // Act
+      await callRoutes(routes, path, 'PUT', {
+        assignIpv4: ['172.31.0.8'],
+        assignIpv6Count: 1,
+        allowReassignment: true,
+      });
+
+      // Assert
+      expect(sentChanges().slice(-3)).toEqual([
+        {
+          NetworkInterfaceId: OTHER_INTERFACE_ID,
+          AllowReassignment: true,
+          PrivateIpAddresses: ['172.31.0.8'],
+        },
+        { AssociationId: 'eipassoc-1' },
+        {
+          AllocationId: ALLOCATION_ID,
+          NetworkInterfaceId: OTHER_INTERFACE_ID,
+          PrivateIpAddress: '172.31.0.8',
+          AllowReassociation: false,
+        },
+      ]);
+    });
+
+    it('should name what stayed when an undo fails', async () => {
+      // Arrange
+      mockHolders([heldAddress('172.31.0.8', OTHER_INTERFACE_ID)]);
+      ec2Mock
+        .on(AssignPrivateIpAddressesCommand, { NetworkInterfaceId: OTHER_INTERFACE_ID })
+        .rejects(new Error('refused'));
+      ec2Mock
+        .on(AssignIpv6AddressesCommand)
+        .resolvesOnce({ AssignedIpv6Addresses: ['2001:db8::a'] })
+        .rejects(ipv6Refusal());
+      ec2Mock.on(UnassignIpv6AddressesCommand).rejects(new Error('not implemented'));
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        assignIpv4: ['172.31.0.8'],
+        assignIpv6: ['2001:db8::a'],
+        assignIpv6Count: 1,
+        allowReassignment: true,
+      });
+
+      // Assert
+      expect(response.body).toMatchObject({
+        error: {
+          message:
+            `Subnet does not contain any IPv6 CIDR block ranges. ` +
+            `2001:db8::a stayed on ${NETWORK_INTERFACE_ID}. ` +
+            `172.31.0.8 moved from ${OTHER_INTERFACE_ID} to ${NETWORK_INTERFACE_ID} and stayed there. ` +
+            `Check the IP addresses of ${NETWORK_INTERFACE_ID} before you save again.`,
+        },
+      });
     });
 
     it('should refuse text that is not an IP address', async () => {

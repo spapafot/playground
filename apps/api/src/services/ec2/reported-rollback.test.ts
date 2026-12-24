@@ -45,4 +45,16 @@ describe('withReportedRollback', () => {
     await expect(change).rejects.toThrow(/^refused\. Some changes stayed\.$/);
     expect(undone).toEqual(['first']);
   });
+
+  it('should name what stayed for the undo steps that failed only', async () => {
+    // Act
+    const change = withReportedRollback(LEFTOVER_TEXT, (onFailure) => {
+      onFailure(() => Promise.reject(new Error('undo refused')), 'A stayed.');
+      onFailure(() => Promise.resolve(), 'B stayed.');
+      return Promise.reject(new Error('refused'));
+    });
+
+    // Assert
+    await expect(change).rejects.toThrow(/^refused\. A stayed\. Some changes stayed\.$/);
+  });
 });

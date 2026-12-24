@@ -1,13 +1,16 @@
 import {
   AssignIpv6AddressesCommand,
   AssignPrivateIpAddressesCommand,
+  AssociateAddressCommand,
   AttachNetworkInterfaceCommand,
   type ConnectionTrackingSpecificationRequest,
   CreateNetworkInterfaceCommand,
   DeleteNetworkInterfaceCommand,
+  DescribeAddressesCommand,
   DescribeInstancesCommand,
   DescribeNetworkInterfacesCommand,
   DetachNetworkInterfaceCommand,
+  DisassociateAddressCommand,
   type EC2Client,
   type PublicIpDnsOption,
   type Instance,
@@ -31,6 +34,8 @@ const HTTP_BAD_REQUEST = 400;
 /** The states in which an instance can take an interface or an Elastic IP address. */
 const LIVE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
 const STANDARD_INTERFACE_TYPE = 'interface';
+/** An interface has as many private addresses as its instance type allows. */
+const ADDRESS_LIMIT_ERROR = 'PrivateIpAddressLimitExceeded';
 
 export type CreatableInterfaceType = 'interface' | 'efa' | 'efa-only';
 
@@ -153,6 +158,12 @@ export interface IpAddressChange {
   assignIpv6Count: number;
   /** Takes an address over from another network interface that holds it. */
   allowReassignment: boolean;
+}
+
+/** Who holds a private IPv4 address, and the Elastic IP address that is associated with it. */
+interface AddressHolder {
+  networkInterfaceId: string;
+  allocationId: string | null;
 }
 
 export function toNetworkInterfaceSummary(
@@ -540,8 +551,8 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
   async function findAddressHolders(
     subnetId: string | null,
     addresses: string[],
-  ): Promise<Map<string, string>> {
-    const holders = new Map<string, string>();
+  ): Promise<Map<string, AddressHolder>> {
+    const holders = new Map<string, AddressHolder>();
     if (addresses.length === 0 || !subnetId) return holders;
     const response = await getClient().send(
       new DescribeNetworkInterfacesCommand({
@@ -551,12 +562,47 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
         ],
       }),
     );
-    for (const networkInterface of response.NetworkInterfaces ?? []) {
-      for (const { PrivateIpAddress: address } of networkInterface.PrivateIpAddresses ?? []) {
-        if (address) holders.set(address, networkInterface.NetworkInterfaceId ?? '');
+    for (const { NetworkInterfaceId, PrivateIpAddresses } of response.NetworkInterfaces ?? []) {
+      for (const { PrivateIpAddress: address, Association } of PrivateIpAddresses ?? []) {
+        if (!address || !NetworkInterfaceId) continue;
+        holders.set(address, {
+          networkInterfaceId: NetworkInterfaceId,
+          allocationId: Association?.AllocationId ?? null,
+        });
       }
     }
     return holders;
+  }
+
+  /**
+   * In AWS an Elastic IP address moves with its private address. The emulator takes it off the
+   * interface and keeps the association on record, and then a new one for the same address has no
+   * effect. So this ends the recorded one first.
+   */
+  async function restoreElasticIp(
+    subnetId: string | null,
+    address: string,
+    { networkInterfaceId, allocationId }: { networkInterfaceId: string; allocationId: string },
+  ): Promise<void> {
+    const holders = await findAddressHolders(subnetId, [address]);
+    if (holders.get(address)?.allocationId === allocationId) return;
+    const { Addresses } = await getClient().send(
+      new DescribeAddressesCommand({ AllocationIds: [allocationId] }),
+    );
+    const recorded = Addresses?.[0];
+    if (recorded?.AssociationId && recorded.PrivateIpAddress === address) {
+      await getClient().send(
+        new DisassociateAddressCommand({ AssociationId: recorded.AssociationId }),
+      );
+    }
+    await getClient().send(
+      new AssociateAddressCommand({
+        AllocationId: allocationId,
+        NetworkInterfaceId: networkInterfaceId,
+        PrivateIpAddress: address,
+        AllowReassociation: false,
+      }),
+    );
   }
 
   async function unassignIpv4(networkInterfaceId: string, addresses: string[]): Promise<void> {
@@ -570,43 +616,88 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
 
   /**
    * Applies the whole change, or none of it: EC2 takes each part in a call of its own, so a
-   * refused part puts the earlier ones back. Removals go first to make room for the new ones, and
-   * IPv6 addresses last, because the emulator cannot take them back. EC2 answers an address that
-   * the interface has already as if it was new, and an address can come from another interface, so
-   * the holders from before say what an undo has to do with each address.
+   * refused part puts the earlier ones back. IPv4 addresses go first, because the emulator cannot
+   * take IPv6 addresses back, and removals go last, when nothing can be refused any more. Only an
+   * interface at the limit of its instance type gives its addresses up earlier, to make room. EC2
+   * answers an address that the interface has already as if it was new, and an address can come
+   * from another interface, so the holders from before say what an undo has to do with each one.
    */
   async function changeIpAddresses(
     networkInterfaceId: string,
     change: IpAddressChange,
   ): Promise<void> {
-    const { subnetId } = await getNetworkInterface(networkInterfaceId);
-    const holders = await findAddressHolders(subnetId, change.assignIpv4);
-    const leftoverText =
-      `Some of the changes could not be undone and stayed. Check the IP addresses of ` +
-      `${networkInterfaceId} before you save again.`;
+    const { subnetId, secondaryPrivateIpAddresses } = await getNetworkInterface(networkInterfaceId);
+    if (change.unassignIpv4.some((address) => !secondaryPrivateIpAddresses.includes(address))) {
+      throw changedSinceOpened(`The IP addresses of ${networkInterfaceId}`);
+    }
+    const holders = await findAddressHolders(subnetId, [
+      ...change.assignIpv4,
+      ...change.unassignIpv4,
+    ]);
+    const leftoverText = `Check the IP addresses of ${networkInterfaceId} before you save again.`;
     await withReportedRollback(leftoverText, async (onFailure) => {
+      let hasRemoved = change.unassignIpv4.length === 0;
+      const undoElasticIp = (
+        address: string,
+        { networkInterfaceId: id, allocationId }: AddressHolder,
+      ) => {
+        if (!allocationId) return;
+        onFailure(
+          () => restoreElasticIp(subnetId, address, { networkInterfaceId: id, allocationId }),
+          `The Elastic IP address of ${address} on ${id} is no longer associated.`,
+        );
+      };
+      const removeIpv4 = async () => {
+        await unassignIpv4(networkInterfaceId, change.unassignIpv4);
+        hasRemoved = true;
+        // The undo steps run newest first: the addresses go back before their Elastic IP addresses
+        for (const address of change.unassignIpv4) {
+          const holder = holders.get(address);
+          if (holder) undoElasticIp(address, holder);
+        }
+        onFailure(
+          () => assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false),
+          `${change.unassignIpv4.join(', ')} is no longer on ${networkInterfaceId}.`,
+        );
+      };
       const addIpv4 = async (source: { addresses: string[] } | { count: number }) => {
-        const assigned = await assignIpv4(networkInterfaceId, source, change.allowReassignment);
+        const assign = () => assignIpv4(networkInterfaceId, source, change.allowReassignment);
+        const assigned = await assign().catch(async (error: unknown) => {
+          const isFull = error instanceof Error && error.name === ADDRESS_LIMIT_ERROR;
+          if (!isFull || hasRemoved) throw error;
+          await removeIpv4();
+          return assign();
+        });
         const added = assigned.filter((address) => !holders.has(address));
-        if (added.length > 0) onFailure(() => unassignIpv4(networkInterfaceId, added));
+        if (added.length > 0) {
+          onFailure(
+            () => unassignIpv4(networkInterfaceId, added),
+            `${added.join(', ')} stayed on ${networkInterfaceId}.`,
+          );
+        }
         for (const address of assigned) {
-          const holderId = holders.get(address);
-          if (!holderId || holderId === networkInterfaceId) continue;
-          onFailure(() => assignIpv4(holderId, { addresses: [address] }, true));
+          const holder = holders.get(address);
+          if (!holder || holder.networkInterfaceId === networkInterfaceId) continue;
+          const holderId = holder.networkInterfaceId;
+          undoElasticIp(address, holder);
+          onFailure(
+            () => assignIpv4(holderId, { addresses: [address] }, true),
+            `${address} moved from ${holderId} to ${networkInterfaceId} and stayed there.`,
+          );
         }
       };
       const addIpv6 = async (source: { addresses: string[] } | { count: number }) => {
         const assigned = await assignIpv6(networkInterfaceId, source);
-        onFailure(() => unassignIpv6(networkInterfaceId, assigned));
+        onFailure(
+          () => unassignIpv6(networkInterfaceId, assigned),
+          `${assigned.join(', ')} stayed on ${networkInterfaceId}.`,
+        );
       };
-      if (change.unassignIpv4.length > 0) {
-        await unassignIpv4(networkInterfaceId, change.unassignIpv4);
-        onFailure(() => assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false));
-      }
       if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
       if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
       if (change.assignIpv6.length > 0) await addIpv6({ addresses: change.assignIpv6 });
       if (change.assignIpv6Count > 0) await addIpv6({ count: change.assignIpv6Count });
+      if (!hasRemoved) await removeIpv4();
     });
   }
 

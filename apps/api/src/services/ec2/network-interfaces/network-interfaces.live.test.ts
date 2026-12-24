@@ -214,6 +214,31 @@ describeLive('EC2 network interfaces against the emulator', () => {
     );
   });
 
+  it('should replace an address on an interface that has as many as it can take', async () => {
+    // Arrange: a t3.micro takes one secondary address on an interface
+    const primaryId = (await describeInstance(instanceId))?.NetworkInterfaces?.[0]
+      ?.NetworkInterfaceId as string;
+    await send(`/${primaryId}/ip-addresses`, 'PUT', { assignIpv4Count: 1 });
+    const [first = ''] = (await getInterface(primaryId)).secondaryPrivateIpAddresses;
+    const { privateIpAddress } = await getInterface(primaryId);
+    const wanted = privateIpAddress?.replace(/\d+$/, '201') ?? '';
+
+    // Act
+    const swapped = await send(`/${primaryId}/ip-addresses`, 'PUT', {
+      unassignIpv4: [first],
+      assignIpv4: [wanted],
+    });
+    const afterSwap = (await getInterface(primaryId)).secondaryPrivateIpAddresses;
+    const tooMany = await send(`/${primaryId}/ip-addresses`, 'PUT', { assignIpv4Count: 1 });
+    await send(`/${primaryId}/ip-addresses`, 'PUT', { unassignIpv4: [wanted] });
+
+    // Assert
+    expect(swapped.status).toBe(HTTP_NO_CONTENT);
+    expect(afterSwap).toEqual([wanted]);
+    expect(tooMany.status).toBe(HTTP_BAD_REQUEST);
+    expect((await getInterface(primaryId)).secondaryPrivateIpAddresses).toEqual([]);
+  });
+
   it('should put moved addresses back and keep the ones it had when a part is refused', async () => {
     // Arrange: one address on each interface, assigned through the SDK
     const networkInterfaceId = await createInterface();
