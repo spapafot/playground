@@ -247,7 +247,7 @@ describe('Endpoint settings', () => {
   it('should not turn private DNS names on in a VPC without DNS hostnames', async () => {
     // Arrange
     const user = userEvent.setup();
-    mockEndpoint(createEndpoint({ privateDnsEnabled: false }), {
+    const fetchMock = mockEndpoint(createEndpoint({ privateDnsEnabled: false }), {
       [vpcApi('vpc-0app')]: {
         body: { vpc: createVpcDetail({ vpcId: 'vpc-0app', dnsHostnames: false }) },
       },
@@ -258,10 +258,34 @@ describe('Endpoint settings', () => {
 
     // Act
     await user.click(within(dialog).getByRole('checkbox', { name: 'Enable for this endpoint' }));
+    expect(await within(dialog).findByText(/Turn on DNS resolution/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     // Assert
-    expect(await within(dialog).findByText(/Turn on DNS resolution/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(dialog).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([]);
+  });
+
+  it('should keep the dialog open with the error when the change is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockEndpoint(createEndpoint(), {
+      [`PATCH ${ENDPOINT_API}`]: {
+        status: 400,
+        body: errorBody('InvalidParameter', 'Another endpoint has a conflicting DNS domain.'),
+      },
+    });
+    renderApp(`/vpc/endpoints/${ENDPOINT_ID}`);
+    await openAction(user, 'Modify private DNS name');
+    const dialog = within(await screen.findByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('checkbox', { name: 'Enable for this endpoint' }));
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await dialog.findByText(/conflicting DNS domain/)).toBeInTheDocument();
+    expect(dialog.getByRole('checkbox', { name: 'Enable for this endpoint' })).not.toBeChecked();
   });
 
   it('should turn client IP preservation on for an Instance Connect endpoint', async () => {

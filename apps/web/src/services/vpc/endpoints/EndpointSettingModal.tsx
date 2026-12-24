@@ -1,12 +1,10 @@
 import Alert from '@cloudscape-design/components/alert';
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useFormFlash } from '../components/use-form-flash';
+import { ActionDialog } from '../components/ActionDialog';
+import { UNCHANGED } from '../components/changed-values';
 import { useVpc } from '../vpcs/vpcs-queries';
 import { privateDnsError } from './endpoint-form';
 import type { EndpointSummary, UpdateEndpointInput } from './endpoints-api';
@@ -38,54 +36,24 @@ function EndpointSettingModal({
   enableError,
   onDismiss,
 }: EndpointSettingModalProps) {
-  const flash = useFormFlash(`vpc-endpoint-setting-${endpointId}`);
-  const update = useUpdateEndpoint(endpointId);
   const [wasOn] = useState(isOn);
   const [isChecked, setIsChecked] = useState(wasOn);
   const error = isChecked ? enableError : undefined;
 
-  function save(): void {
-    if (isChecked === wasOn) {
-      onDismiss();
-      return;
-    }
-    update.mutate(toInput(isChecked), {
-      onSuccess: () => {
-        flash.reportSuccess(
-          `The ${settingLabel} of endpoint ${endpointId} was turned ${isChecked ? 'on' : 'off'}.`,
-        );
-        onDismiss();
-      },
-      onError: (failure) => {
-        flash.reportFailure(failure, `Failed to update the ${settingLabel}`);
-        onDismiss();
-      },
-    });
+  function getInput() {
+    if (isChecked === wasOn) return UNCHANGED;
+    return error ? null : toInput(isChecked);
   }
 
   return (
-    <Modal
-      visible
-      header={title}
-      closeAriaLabel="Close"
+    <ActionDialog
+      title={title}
+      confirmLabel="Save changes"
+      action={useUpdateEndpoint(endpointId)}
+      toInput={getInput}
+      successText={`The ${settingLabel} of endpoint ${endpointId} was turned ${isChecked ? 'on' : 'off'}.`}
+      failureHeader={`Failed to update the ${settingLabel}`}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              loading={update.isPending}
-              disabled={error !== undefined}
-              onClick={save}
-            >
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <Checkbox
@@ -97,7 +65,7 @@ function EndpointSettingModal({
         </Checkbox>
         {error && <Alert type="warning">{error}</Alert>}
       </SpaceBetween>
-    </Modal>
+    </ActionDialog>
   );
 }
 
