@@ -22,12 +22,20 @@ export interface MethodRequestInput {
   requestModels: Record<string, string>;
 }
 
-/** Only the settings that change; the authorization goes as a whole. */
+/** The authorization that is stored; the API refuses a new one when it is another one by now. */
+export interface LoadedAuthorization {
+  authorizationType: string;
+  authorizerId: string | null;
+  authorizationScopes: string[];
+}
+
+/** Only the settings that change; the authorization goes as a whole, with the `loaded` one. */
 export interface UpdateMethodRequestInput {
   authorization?: Pick<
     MethodRequestInput,
     'authorizationType' | 'authorizerId' | 'authorizationScopes'
   >;
+  loaded?: LoadedAuthorization;
   apiKeyRequired?: boolean;
   requestValidator?: RequestValidatorKind;
   operationName?: string;

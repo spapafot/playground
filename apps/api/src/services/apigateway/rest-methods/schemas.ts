@@ -36,6 +36,12 @@ export const methodRequestSchema = z
       authorizerId: z.string().min(1).nullable(),
       authorizationScopes: z.array(z.string().trim().min(1).max(MAX_SCOPE_LENGTH)),
     }),
+    /** The authorization that the form was opened with; its three settings belong together. */
+    loaded: z.object({
+      authorizationType: z.string(),
+      authorizerId: z.string().nullable(),
+      authorizationScopes: z.array(z.string()),
+    }),
     apiKeyRequired: z.boolean(),
     requestValidator: z.enum(REQUEST_VALIDATOR_KINDS),
     operationName: z.string().max(MAX_OPERATION_NAME_LENGTH),

@@ -95,8 +95,16 @@ export function createRestMethodsService(context: ApigatewayContext) {
     key: MethodKey,
     input: EditMethodRequestInput,
   ): Promise<RestMethodDetail> {
-    const { requestValidator, ...settings } = input;
+    const { requestValidator, loaded, ...settings } = input;
     const current = await getRawMethod(key);
+    if (settings.authorization) {
+      const { authorizationType, authorizerId, authorizationScopes } = toRestMethodDetail(current);
+      assertLoadedState(`The authorization of ${key.httpMethod}`, loaded, {
+        authorizationType,
+        authorizerId,
+        authorizationScopes,
+      });
+    }
     const requestValidatorId =
       requestValidator &&
       (await ensureRequestValidator(getClient(), key.restApiId, requestValidator));

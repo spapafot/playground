@@ -100,9 +100,59 @@ describe('Edit method request page', () => {
           authorizerId: 'cog001',
           authorizationScopes: ['email'],
         },
+        loaded: { authorizationType: 'NONE', authorizerId: null, authorizationScopes: [] },
         requestValidator: 'BODY_AND_PARAMETERS',
         requestParameters: { 'method.request.querystring.expand': true },
       },
+    ]);
+  });
+
+  it('should keep the typed scopes after a change made elsewhere, then save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const withScopes = (...authorizationScopes: string[]) =>
+      createRestMethodDetail(createMockMethod({ authorizationType: 'COGNITO_USER_POOLS' }), {
+        authorizerId: 'cog001',
+        authorizationScopes,
+      });
+    let method = withScopes('email');
+    const fetchMock = mockApi({
+      [API_PATH]: { body: { restApi } },
+      [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
+      [`${API_PATH}/authorizers`]: { body: { authorizers: [cognitoAuthorizer] } },
+      [METHOD_API_PATH]: () => ({ body: { method } }),
+      [`PUT ${METHOD_API_PATH}/method-request`]: refuseOnceAsChanged(
+        () => {
+          method = withScopes('email', 'phone');
+        },
+        { body: { method } },
+      ),
+    });
+    renderApp(`${METHOD_PAGE}/edit-method-request`);
+    const scopes = await screen.findByRole('textbox', { name: 'Authorization scopes' });
+
+    // Act
+    await user.type(scopes, ' openid');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(/It is now pool-check \(Cognito\) with the scopes email, phone\./),
+    ).toBeInTheDocument();
+    expect(scopes).toHaveValue('email openid');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the method request of GET /pets/{petId}.'),
+    ).toBeInTheDocument();
+    const loaded = {
+      authorizationType: 'COGNITO_USER_POOLS',
+      authorizerId: 'cog001',
+      authorizationScopes: ['email'],
+    };
+    const authorization = { ...loaded, authorizationScopes: ['email', 'openid'] };
+    expect(getRequestBodies(fetchMock, 'PUT', `${METHOD_API_PATH}/method-request`)).toEqual([
+      { authorization, loaded },
+      { authorization, loaded: { ...loaded, authorizationScopes: ['email', 'phone'] } },
     ]);
   });
 

@@ -96,6 +96,48 @@ describe('updateMethodRequest', () => {
   });
 });
 
+describe('updateMethodRequest with an authorization that changed elsewhere', () => {
+  const OPENED = {
+    authorizationType: 'COGNITO_USER_POOLS',
+    authorizerId: 'pool01',
+    authorizationScopes: ['email', 'profile'],
+  };
+  const EMAIL_ONLY = {
+    authorizationType: 'COGNITO_USER_POOLS' as const,
+    authorizerId: 'pool01',
+    authorizationScopes: ['email'],
+  };
+
+  it.each([
+    ['another authorizer', { authorizationType: 'CUSTOM', authorizerId: 'lambda1' }],
+    ['another scope', { ...OPENED, authorizationScopes: ['email', 'profile', 'phone'] }],
+  ])('should refuse new scopes once the method has %s', async (_case, stored) => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves({ httpMethod: 'GET', ...stored });
+
+    // Act
+    const save = service.updateMethodRequest(KEY, { authorization: EMAIL_ONLY, loaded: OPENED });
+
+    // Assert
+    await expect(save).rejects.toThrow('The authorization of GET changed since you opened');
+    expect(apiGatewayMock.commandCalls(UpdateMethodCommand)).toHaveLength(0);
+  });
+
+  it('should save new scopes of the authorization that the form was opened with', async () => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves({ httpMethod: 'GET', ...OPENED });
+
+    // Act
+    await service.updateMethodRequest(KEY, { authorization: EMAIL_ONLY, loaded: OPENED });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateMethodCommand)[0]?.args[0].input).toEqual({
+      ...KEY,
+      patchOperations: [{ op: 'remove', path: '/authorizationScopes', value: 'profile' }],
+    });
+  });
+});
+
 describe('updateIntegrationRequest', () => {
   it('should change one setting in place and leave the rest of the integration', async () => {
     // Arrange

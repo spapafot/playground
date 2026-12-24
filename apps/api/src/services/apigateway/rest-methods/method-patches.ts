@@ -17,6 +17,8 @@ export interface MethodAuthorization {
 /** Only the settings that change. */
 export interface MethodRequestInput {
   authorization?: MethodAuthorization;
+  /** The authorization that the form was opened with, to refuse a save from an older one. */
+  loaded?: Omit<MethodAuthorization, 'authorizationType'> & { authorizationType: string };
   apiKeyRequired?: boolean;
   requestValidatorId?: string | null;
   operationName?: string;

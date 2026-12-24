@@ -4,6 +4,7 @@ import { changedFields } from '../../../utils/changed-fields';
 import { definedChanges, mapChanges } from '../map-changes';
 import type {
   AuthorizationType,
+  LoadedAuthorization,
   MethodRequestInput,
   UpdateMethodRequestInput,
 } from './rest-method-types';
@@ -216,10 +217,20 @@ export function buildMethodRequestInput(
   };
 }
 
-/** What the user changed since the form was opened, or null when that is nothing. */
+export function loadedAuthorizationOf(method: RestMethodDetail): LoadedAuthorization {
+  const { authorizationType, authorizerId, authorizationScopes } = method;
+  return { authorizationType, authorizerId, authorizationScopes };
+}
+
+/**
+ * What the user changed since the form was opened, or null when that is nothing. The type, the
+ * authorizer and the scopes belong together, so they go with the `stored` ones: the API refuses
+ * them once those changed elsewhere.
+ */
 export function methodRequestChanges(
   opened: MethodRequestInput,
   edited: MethodRequestInput,
+  stored: LoadedAuthorization,
 ): UpdateMethodRequestInput | null {
   const authorizationOf = (input: MethodRequestInput) => ({
     authorizationType: input.authorizationType,
@@ -232,8 +243,10 @@ export function methodRequestChanges(
     requestValidator: input.requestValidator,
     operationName: input.operationName,
   });
+  const settings = changedFields(settingsOf(opened), settingsOf(edited));
   return definedChanges<UpdateMethodRequestInput>({
-    ...changedFields(settingsOf(opened), settingsOf(edited)),
+    ...settings,
+    loaded: settings.authorization && stored,
     requestParameters: mapChanges(opened.requestParameters, edited.requestParameters),
     requestModels: mapChanges(opened.requestModels, edited.requestModels),
   });
@@ -244,4 +257,19 @@ export function formatAuthorizerType(type: string): string {
   if (type === 'COGNITO_USER_POOLS') return 'Cognito';
   if (type === 'TOKEN' || type === 'REQUEST') return 'Lambda';
   return type;
+}
+
+/** "None", "AWS IAM", or the authorizer by its name, such as "pool-check (Cognito)". */
+export function formatMethodAuthorization(
+  {
+    authorizationType,
+    authorizerId,
+  }: Pick<LoadedAuthorization, 'authorizationType' | 'authorizerId'>,
+  authorizers: RestAuthorizer[] = [],
+): string {
+  if (authorizationType === 'NONE') return 'None';
+  if (authorizationType === 'AWS_IAM') return 'AWS IAM';
+  const authorizer = authorizers.find((candidate) => candidate.id === authorizerId);
+  if (!authorizer) return authorizerId ?? authorizationType;
+  return `${authorizer.name} (${formatAuthorizerType(authorizer.type)})`;
 }
