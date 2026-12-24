@@ -278,12 +278,28 @@ describeLive('EC2 instances against the emulator', () => {
     expect(changed).toMatchObject({
       shutdownBehavior: 'terminate',
       sourceDestCheck: false,
+      networkInterfaces: [{ sourceDestCheck: false }],
       monitoring: 'enabled',
       metadataOptions: {
         httpTokens: 'optional',
         httpPutResponseHopLimit: 3,
         instanceMetadataTags: 'enabled',
       },
+    });
+  });
+
+  it('should follow the source/destination check of the primary network interface', async () => {
+    const networkInterfaceId = (await getDetail()).networkInterfaces[0]?.networkInterfaceId ?? '';
+    const response = await app.request(`/api/ec2/network-interfaces/${networkInterfaceId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceDestCheck: true }),
+    });
+
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    expect(await getDetail()).toMatchObject({
+      sourceDestCheck: true,
+      networkInterfaces: [{ sourceDestCheck: true }],
     });
   });
 

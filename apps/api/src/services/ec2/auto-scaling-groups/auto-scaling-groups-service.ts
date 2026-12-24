@@ -31,7 +31,7 @@ import {
   type InstancesServiceOptions,
 } from '../instances/instances-service.js';
 import { withSharedVolumesKept } from '../instances/shared-volumes.js';
-import { describeGroup } from './group-lookup.js';
+import { describeGroup, describeWarmPool } from './group-lookup.js';
 import {
   createGroupSettingsService,
   NO_INSTANCE_WARMUP,
@@ -417,9 +417,11 @@ export function createAutoScalingGroupsService(
     await instances.deleteVolumesOfEnded(volumes);
   }
 
-  /** ForceDelete terminates the instances of the group. */
+  /** ForceDelete terminates the instances of the group and of its warm pool. */
   async function deleteAutoScalingGroup(name: string): Promise<void> {
-    const instanceIds = instanceIdsOf([await describeGroup(getAutoScaling(), name)]);
+    const group = await describeGroup(getAutoScaling(), name);
+    const warmPool = await describeWarmPool(getAutoScaling(), name);
+    const instanceIds = instanceIdsOf([group, { ...group, Instances: warmPool.instances }]);
     const volumes = await withSharedVolumesKept(getEc2(), instanceIds, async () => {
       const owned = await instances.listOwnedVolumes(instanceIds);
       await getAutoScaling().send(

@@ -2,6 +2,7 @@ import {
   AttachInstancesCommand,
   AutoScalingClient,
   type AutoScalingGroup,
+  DeleteWarmPoolCommand,
   DescribeAutoScalingGroupsCommand,
   DescribeLifecycleHooksCommand,
   DescribeWarmPoolCommand,
@@ -12,6 +13,12 @@ import {
   SetInstanceProtectionCommand,
   StartInstanceRefreshCommand,
 } from '@aws-sdk/client-auto-scaling';
+import {
+  DescribeInstancesCommand,
+  DescribeVolumesCommand,
+  EC2Client,
+  ModifyInstanceAttributeCommand,
+} from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
@@ -29,11 +36,14 @@ const GROUP_INSTANCE = {
 };
 
 const autoScalingMock = mockClient(AutoScalingClient);
+const ec2Mock = mockClient(EC2Client);
 const routes = createGroupInstancesRoutes(createTestContext());
 
 beforeEach(() => {
   autoScalingMock.reset();
   autoScalingMock.onAnyCommand().resolves({});
+  ec2Mock.reset();
+  ec2Mock.onAnyCommand().resolves({});
 });
 
 function stubGroup(overrides: Partial<AutoScalingGroup> = {}): void {
@@ -417,6 +427,51 @@ describe('Auto Scaling instance routes', () => {
         { AutoScalingGroupName: GROUP_NAME, MinSize: 2 },
         { AutoScalingGroupName: GROUP_NAME, MaxGroupPreparedCapacity: -1 },
       ]);
+    });
+
+    it('should keep a Multi-Attach volume that others use when the pool is deleted', async () => {
+      // Arrange
+      const device = '/dev/sdf';
+      autoScalingMock
+        .on(DescribeWarmPoolCommand)
+        .resolvesOnce({ Instances: [], NextToken: 'more' })
+        .resolves({ Instances: [{ ...GROUP_INSTANCE, LifecycleState: 'Warmed:Stopped' }] });
+      ec2Mock.on(DescribeVolumesCommand).resolves({
+        Volumes: [
+          {
+            VolumeId: 'vol-0000000000000000f',
+            Attachments: [INSTANCE_ID, OTHER_INSTANCE_ID].map((instanceId) => ({
+              InstanceId: instanceId,
+              Device: device,
+              DeleteOnTermination: true,
+            })),
+          },
+        ],
+      });
+      ec2Mock.on(DescribeInstancesCommand).resolves({
+        Reservations: [
+          { Instances: [{ InstanceId: OTHER_INSTANCE_ID, State: { Name: 'running' } }] },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/warm-pool`, 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      const changes = ec2Mock.commandCalls(ModifyInstanceAttributeCommand);
+      expect(changes.map((call) => call.args[0].input)).toEqual([
+        {
+          InstanceId: INSTANCE_ID,
+          BlockDeviceMappings: [{ DeviceName: device, Ebs: { DeleteOnTermination: false } }],
+        },
+      ]);
+      const [deletion] = autoScalingMock.commandCalls(DeleteWarmPoolCommand);
+      expect(deletion?.args[0].input).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        ForceDelete: true,
+      });
+      expect(changes[0]?.calledBefore(deletion!)).toBe(true);
     });
 
     it('should not change an existing pool on create, nor create one on edit', async () => {

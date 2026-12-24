@@ -189,20 +189,55 @@ export function createSpotRequestsService(getClient: () => EC2Client) {
     return requests;
   }
 
-  async function cancelFleets(ids: string[], terminateInstances: boolean): Promise<void> {
+  async function listFleetInstances(fleetId: string): Promise<SpotFleetInstance[]> {
+    const instances: SpotFleetInstance[] = [];
+    let nextToken: string | undefined;
+    do {
+      const page = await getClient().send(
+        new DescribeSpotFleetInstancesCommand({
+          SpotFleetRequestId: fleetId,
+          NextToken: nextToken,
+        }),
+      );
+      for (const instance of page.ActiveInstances ?? []) {
+        instances.push({
+          instanceId: instance.InstanceId ?? '',
+          instanceType: instance.InstanceType ?? null,
+          spotRequestId: instance.SpotInstanceRequestId ?? null,
+          health: instance.InstanceHealth ?? null,
+        });
+      }
+      nextToken = page.NextToken;
+    } while (nextToken);
+    return instances;
+  }
+
+  async function cancelFleet(id: string, terminateInstances: boolean): Promise<void> {
     const response = await getClient().send(
       new CancelSpotFleetRequestsCommand({
-        SpotFleetRequestIds: ids,
+        SpotFleetRequestIds: [id],
         TerminateInstances: terminateInstances,
       }),
     );
-    // EC2 answers 200 and lists the fleets it could not cancel
+    // EC2 answers 200 and lists the fleet when it could not cancel it
     const failure = response.UnsuccessfulFleetRequests?.[0]?.Error;
     if (failure) {
       throw ec2Error(
         failure.Code ?? 'InvalidRequest',
         failure.Message ?? 'The Spot Fleet request could not be cancelled.',
         HTTP_BAD_REQUEST,
+      );
+    }
+  }
+
+  /** One at a time: a fleet that EC2 refuses must not undo what was prepared for a cancelled one. */
+  async function cancelFleets(ids: string[], terminateInstances: boolean): Promise<void> {
+    for (const id of ids) {
+      const ending = terminateInstances ? await listFleetInstances(id) : [];
+      await withSharedVolumesKept(
+        getClient(),
+        ending.map((instance) => instance.instanceId),
+        () => cancelFleet(id, terminateInstances),
       );
     }
   }
@@ -243,28 +278,7 @@ export function createSpotRequestsService(getClient: () => EC2Client) {
       return request;
     },
 
-    async listFleetInstances(fleetId: string): Promise<SpotFleetInstance[]> {
-      const instances: SpotFleetInstance[] = [];
-      let nextToken: string | undefined;
-      do {
-        const page = await getClient().send(
-          new DescribeSpotFleetInstancesCommand({
-            SpotFleetRequestId: fleetId,
-            NextToken: nextToken,
-          }),
-        );
-        for (const instance of page.ActiveInstances ?? []) {
-          instances.push({
-            instanceId: instance.InstanceId ?? '',
-            instanceType: instance.InstanceType ?? null,
-            spotRequestId: instance.SpotInstanceRequestId ?? null,
-            health: instance.InstanceHealth ?? null,
-          });
-        }
-        nextToken = page.NextToken;
-      } while (nextToken);
-      return instances;
-    },
+    listFleetInstances,
 
     /** Newest first, as the console shows it. */
     async listFleetHistory(fleetId: string): Promise<SpotFleetEvent[]> {

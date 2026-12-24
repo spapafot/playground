@@ -11,7 +11,7 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { VpcSelect } from '../components/VpcSelect';
 import { ec2Paths } from '../ec2-paths';
@@ -57,7 +57,6 @@ export function CreateSecurityGroupPage() {
   const copyFromId = searchParams.get(COPY_FROM_SEARCH_PARAM) ?? undefined;
   const source = useSecurityGroup(copyFromId);
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createGroup = useCreateSecurityGroup();
   const [groupName, setGroupName] = useState('');
   const [description, setDescription] = useState('');
@@ -92,6 +91,7 @@ export function CreateSecurityGroupPage() {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
+    createGroup.reset();
     if (nameError || descriptionError || rulesInvalid || tagErrors.some(Boolean)) return;
     const name = groupName.trim();
     createGroup.mutate(
@@ -111,7 +111,6 @@ export function CreateSecurityGroupPage() {
           });
           navigate(ec2Paths.securityGroup(groupId));
         },
-        onError: (error) => reportError(error, 'Failed to create security group'),
       },
     );
   }
@@ -119,6 +118,7 @@ export function CreateSecurityGroupPage() {
   return (
     <form onSubmit={submit}>
       <Form
+        errorText={createGroup.error?.message}
         header={
           <Header
             variant="h1"

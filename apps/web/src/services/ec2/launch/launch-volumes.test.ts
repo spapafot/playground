@@ -32,13 +32,14 @@ function blockDevice(overrides: Partial<LaunchTemplateBlockDevice>): LaunchTempl
 
 describe('launch-volumes', () => {
   describe('fitRootVolume', () => {
+    const bigger = {
+      ...windowsImage(),
+      blockDevices: [{ ...image().blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 30 }],
+    };
+
     it('should move the volume to the new AMI root device and raise it to its size', () => {
       // Arrange
       const rootVolume = { ...defaultRootVolume(image()), size: '8' };
-      const bigger = {
-        ...windowsImage(),
-        blockDevices: [{ ...image().blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 30 }],
-      };
 
       // Act
       const fitted = fitRootVolume(rootVolume, bigger, image());
@@ -59,6 +60,19 @@ describe('launch-volumes', () => {
 
       // Assert
       expect(fitted?.size).toBe('20');
+    });
+
+    it('should drop a typed size below the next AMI, also for the one after it', () => {
+      // Arrange
+      const rootVolume = { ...defaultRootVolume(image()), size: '10', isSizeTyped: true };
+
+      // Act
+      const raised = fitRootVolume(rootVolume, bigger, image());
+      const back = fitRootVolume(raised, image(), bigger);
+
+      // Assert
+      expect(raised?.size).toBe('30');
+      expect(back?.size).toBe('8');
     });
   });
 

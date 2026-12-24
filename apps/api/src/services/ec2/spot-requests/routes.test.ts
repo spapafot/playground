@@ -1,6 +1,7 @@
 import {
   CancelSpotFleetRequestsCommand,
   CancelSpotInstanceRequestsCommand,
+  DescribeInstancesCommand,
   DescribeRegionsCommand,
   DescribeSpotFleetInstancesCommand,
   DescribeSpotFleetRequestHistoryCommand,
@@ -11,6 +12,7 @@ import {
   EC2Client,
   EC2ServiceException,
   GetSpotPlacementScoresCommand,
+  ModifyInstanceAttributeCommand,
   ModifySpotFleetRequestCommand,
   RequestSpotFleetCommand,
   TerminateInstancesCommand,
@@ -263,6 +265,7 @@ describe('Spot requests', () => {
 
   it('should cancel both kinds and terminate the instance of an instance request', async () => {
     // Arrange
+    ec2Mock.on(DescribeSpotFleetInstancesCommand).resolves({});
     ec2Mock.on(CancelSpotFleetRequestsCommand).resolves({});
     ec2Mock.on(CancelSpotInstanceRequestsCommand).resolves({});
     ec2Mock.on(TerminateInstancesCommand).resolves({});
@@ -287,6 +290,107 @@ describe('Spot requests', () => {
     });
     expect(ec2Mock.commandCalls(TerminateInstancesCommand)[0]?.args[0].input).toEqual({
       InstanceIds: [INSTANCE_ID],
+    });
+  });
+
+  describe('fleets with a Multi-Attach volume that an instance outside them uses', () => {
+    const REFUSED_FLEET_ID = 'sfr-00000000-0000-0000-0000-00000000000b';
+    const REFUSED_INSTANCE_ID = 'i-0000000000000000b';
+    const OUTSIDE_ID = 'i-0000000000000000f';
+    const DEVICE = '/dev/sdf';
+
+    /** The changes of DeleteOnTermination, and the cancelled fleets in between, in call order. */
+    function listSteps(): unknown[] {
+      return ec2Mock.calls().flatMap(({ args: [command] }): unknown[] => {
+        if (command instanceof ModifyInstanceAttributeCommand) {
+          const { InstanceId, BlockDeviceMappings } = command.input;
+          return [[InstanceId, BlockDeviceMappings?.[0]?.Ebs?.DeleteOnTermination]];
+        }
+        const isCancel = command instanceof CancelSpotFleetRequestsCommand;
+        return isCancel ? [command.input.SpotFleetRequestIds] : [];
+      });
+    }
+
+    beforeEach(() => {
+      for (const [fleetId, instanceId] of [
+        [FLEET_ID, INSTANCE_ID],
+        [REFUSED_FLEET_ID, REFUSED_INSTANCE_ID],
+      ]) {
+        ec2Mock
+          .on(DescribeSpotFleetInstancesCommand, { SpotFleetRequestId: fleetId })
+          .resolves({ ActiveInstances: [{ InstanceId: instanceId }] });
+      }
+      ec2Mock.on(DescribeVolumesCommand).resolves({
+        Volumes: [
+          {
+            VolumeId: 'vol-0000000000000000f',
+            Attachments: [INSTANCE_ID, REFUSED_INSTANCE_ID, OUTSIDE_ID].map((instanceId) => ({
+              InstanceId: instanceId,
+              Device: DEVICE,
+              DeleteOnTermination: true,
+            })),
+          },
+        ],
+      });
+      ec2Mock.on(DescribeInstancesCommand).resolves({
+        Reservations: [{ Instances: [{ InstanceId: OUTSIDE_ID, State: { Name: 'running' } }] }],
+      });
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+      ec2Mock.on(CancelSpotFleetRequestsCommand).resolves({});
+    });
+
+    it('should keep the volume when the instances end with the fleet', async () => {
+      // Act
+      const response = await callRoutes(routes, '/cancel', 'POST', {
+        requestIds: [FLEET_ID],
+        terminateInstances: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(listSteps()).toEqual([[INSTANCE_ID, false], [FLEET_ID]]);
+    });
+
+    it('should change nothing on instances that keep running', async () => {
+      // Act
+      const response = await callRoutes(routes, '/cancel', 'POST', {
+        requestIds: [FLEET_ID],
+        terminateInstances: false,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(listSteps()).toEqual([[FLEET_ID]]);
+    });
+
+    it('should restore the setting only for the fleet that was not cancelled', async () => {
+      // Arrange
+      ec2Mock
+        .on(CancelSpotFleetRequestsCommand, { SpotFleetRequestIds: [REFUSED_FLEET_ID] })
+        .resolves({
+          UnsuccessfulFleetRequests: [
+            {
+              SpotFleetRequestId: REFUSED_FLEET_ID,
+              Error: { Code: 'unexpectedError', Message: 'Try again.' },
+            },
+          ],
+        });
+
+      // Act
+      const response = await callRoutes(routes, '/cancel', 'POST', {
+        requestIds: [FLEET_ID, REFUSED_FLEET_ID],
+        terminateInstances: true,
+      });
+
+      // Assert
+      expect(response.body).toMatchObject({ error: { message: 'Try again.' } });
+      expect(listSteps()).toEqual([
+        [INSTANCE_ID, false],
+        [FLEET_ID],
+        [REFUSED_INSTANCE_ID, false],
+        [REFUSED_FLEET_ID],
+        [REFUSED_INSTANCE_ID, true],
+      ]);
     });
   });
 

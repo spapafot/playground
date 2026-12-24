@@ -48,6 +48,7 @@ import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js'
 import { applyListEdit } from '../list-edits.js';
 import { describeCpuCredits } from './instance-settings-service.js';
 import { listLiveInstanceIds, withSharedVolumesKept } from './shared-volumes.js';
+import { setPrimarySourceDestCheck } from './source-dest-check.js';
 
 const HTTP_BAD_REQUEST = 400;
 const TERMINATED_STATE = 'terminated';
@@ -915,11 +916,24 @@ export function createInstancesService(
   }
 
   async function setSourceDestCheck(instanceId: string, enabled: boolean): Promise<void> {
-    await getClient().send(
-      new ModifyInstanceAttributeCommand({
-        InstanceId: instanceId,
-        SourceDestCheck: { Value: enabled },
-      }),
+    const { instance } = await findInstance(instanceId);
+    const primary = instance.NetworkInterfaces?.find(
+      ({ Attachment }) => Attachment?.DeviceIndex === 0,
+    );
+    if (!primary?.NetworkInterfaceId) {
+      throw new InstanceRequestError(
+        'IncorrectInstanceState',
+        `The instance ${instanceId} has no primary network interface.`,
+      );
+    }
+    await setPrimarySourceDestCheck(
+      getClient(),
+      {
+        instanceId,
+        networkInterfaceId: primary.NetworkInterfaceId,
+        isEnabled: primary.SourceDestCheck ?? true,
+      },
+      enabled,
     );
   }
 

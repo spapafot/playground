@@ -16,16 +16,18 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../components/EmptyState';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { SubnetSelect } from '../components/SubnetSelect';
 import { ec2Paths } from '../ec2-paths';
 import type { SecurityGroupOption } from '../shared/ec2-shared-types';
 import { validateEc2Tags } from '../shared/ec2-tags';
 import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
+import { AssignmentField, type AssignmentDraft } from './AssignmentField';
 import {
   idleTimeoutChange,
   idleTimeoutErrors,
@@ -33,6 +35,12 @@ import {
   type IdleTimeoutDraft,
 } from './idle-timeout-drafts';
 import { IdleTimeoutFields } from './IdleTimeoutFields';
+import {
+  EMPTY_IPV6_ADDRESS_DRAFT,
+  hasIpv6AddressErrors,
+  ipv6AddressErrors,
+  toIpv6AddressAssignment,
+} from './ipv6-address-drafts';
 import { useCreateNetworkInterface } from './network-interfaces-queries';
 import type { CreatableInterfaceType, IdleTimeouts } from './network-interface-types';
 import {
@@ -51,6 +59,10 @@ const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const MAX_OCTET = 255;
 /** A new network interface starts with the defaults. */
 const UNSET_IDLE_TIMEOUTS: IdleTimeouts = { tcpEstablished: null, udpStream: null, udp: null };
+
+/** EC2 refuses a request with both; an interface that exists can get the other kind. */
+const ONE_IPV6_KIND_TEXT =
+  'A new network interface takes either IPv6 addresses or IPv6 prefixes. You can add the others later.';
 
 const INTERFACE_TYPE_OPTIONS: SelectProps.Option[] = [
   { value: 'interface', label: 'ENA' },
@@ -140,7 +152,6 @@ function SecurityGroupsTable({ vpcId, selectedGroupIds, onChange }: SecurityGrou
 export function CreateNetworkInterfacePage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const subnets = useSubnets();
   const createInterface = useCreateNetworkInterface();
   const [description, setDescription] = useState('');
@@ -148,6 +159,7 @@ export function CreateNetworkInterfacePage() {
   const [interfaceType, setInterfaceType] = useState<CreatableInterfaceType>('interface');
   const [addressMode, setAddressMode] = useState<AddressMode>('auto');
   const [privateIpAddress, setPrivateIpAddress] = useState('');
+  const [ipv6Addresses, setIpv6Addresses] = useState<AssignmentDraft>(EMPTY_IPV6_ADDRESS_DRAFT);
   const [ipv4Prefixes, setIpv4Prefixes] = useState<PrefixDraft>(EMPTY_PREFIX_DRAFT);
   const [ipv6Prefixes, setIpv6Prefixes] = useState<PrefixDraft>(EMPTY_PREFIX_DRAFT);
   const [idleTimeouts, setIdleTimeouts] = useState<IdleTimeoutDraft>(() =>
@@ -173,6 +185,7 @@ export function CreateNetworkInterfacePage() {
         : undefined,
   };
 
+  const addressErrors = ipv6AddressErrors(ipv6Addresses);
   const ipv4PrefixErrors = prefixErrors('IPv4', ipv4Prefixes);
   const ipv6PrefixErrors = prefixErrors('IPv6', ipv6Prefixes);
   const timeoutErrors = idleTimeoutErrors(idleTimeouts);
@@ -184,25 +197,33 @@ export function CreateNetworkInterfacePage() {
   function changeSubnet(nextSubnetId: string | null): void {
     setSubnetId(nextSubnetId);
     // Another subnet may have no IPv6 range
+    setIpv6Addresses(EMPTY_IPV6_ADDRESS_DRAFT);
     setIpv6Prefixes(EMPTY_PREFIX_DRAFT);
     // Groups belong to a VPC; a subnet of another VPC cannot use them
     setGroupIds([]);
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasAdvancedErrors) {
-      setIsAdvancedOpen(true);
+    createInterface.reset();
+    if (hasAdvancedErrors) setIsAdvancedOpen(true);
+    const hasErrors =
+      hasAdvancedErrors ||
+      hasIpv6AddressErrors(addressErrors) ||
+      Object.values(errors).some(Boolean) ||
+      tagErrors.some(Boolean);
+    if (hasErrors || !subnetId) {
+      focusInvalidField(event.currentTarget);
       return;
     }
-    if (Object.values(errors).some(Boolean) || tagErrors.some(Boolean) || !subnetId) return;
     createInterface.mutate(
       {
         subnetId,
         description: description || undefined,
         interfaceType,
         privateIpAddress: addressMode === 'custom' ? privateIpAddress.trim() : undefined,
+        ipv6Addresses: toIpv6AddressAssignment(ipv6Addresses),
         ipv4Prefixes: toPrefixAssignment(ipv4Prefixes),
         ipv6Prefixes: toPrefixAssignment(ipv6Prefixes),
         idleTimeouts: idleTimeoutChange(idleTimeouts, UNSET_IDLE_TIMEOUTS),
@@ -217,7 +238,6 @@ export function CreateNetworkInterfacePage() {
           });
           navigate(ec2Paths.networkInterface(networkInterfaceId));
         },
-        onError: (error) => reportError(error, 'Failed to create network interface'),
       },
     );
   }
@@ -225,6 +245,7 @@ export function CreateNetworkInterfacePage() {
   return (
     <form onSubmit={submit}>
       <Form
+        errorText={createInterface.error?.message}
         header={
           <Header
             variant="h1"
@@ -324,6 +345,19 @@ export function CreateNetworkInterfacePage() {
                   />
                 </FormField>
               )}
+              {subnet?.ipv6CidrBlock && (
+                <AssignmentField
+                  label="IPv6 address"
+                  description="The IPv6 addresses to assign to the network interface."
+                  family="IPv6"
+                  unit="address"
+                  placeholder="2001:db8::10"
+                  draft={ipv6Addresses}
+                  errors={hasSubmitted ? addressErrors : undefined}
+                  blockedText={ipv6Prefixes.mode === 'none' ? undefined : ONE_IPV6_KIND_TEXT}
+                  onChange={setIpv6Addresses}
+                />
+              )}
               <ExpandableSection
                 headerText="Advanced settings"
                 headerDescription="You can optionally set the IP prefix delegation"
@@ -342,6 +376,7 @@ export function CreateNetworkInterfacePage() {
                       family="IPv6"
                       draft={ipv6Prefixes}
                       errors={hasSubmitted ? ipv6PrefixErrors : undefined}
+                      blockedText={ipv6Addresses.mode === 'none' ? undefined : ONE_IPV6_KIND_TEXT}
                       onChange={setIpv6Prefixes}
                     />
                   )}

@@ -4,6 +4,7 @@ import {
   DescribeAddressesAttributeCommand,
   DescribeAddressesCommand,
   DescribeAddressTransfersCommand,
+  DescribeNatGatewaysCommand,
   DisableAddressTransferCommand,
   DisassociateAddressCommand,
   EC2Client,
@@ -31,6 +32,7 @@ beforeEach(() => {
   ec2Mock.reset();
   ec2Mock.on(DescribeAddressesAttributeCommand).resolves({ Addresses: [] });
   ec2Mock.on(DescribeAddressTransfersCommand).resolves({ AddressTransfers: [] });
+  ec2Mock.on(DescribeNatGatewaysCommand).resolves({ NatGateways: [] });
 });
 
 describe('EC2 Elastic IP routes', () => {
@@ -170,6 +172,9 @@ describe('EC2 Elastic IP routes', () => {
   describe('POST /:allocationId/associate', () => {
     it('should associate to an instance at a private address', async () => {
       // Arrange
+      ec2Mock
+        .on(DescribeAddressesCommand)
+        .resolves({ Addresses: [{ AllocationId: ALLOCATION_ID, AssociationId: ASSOCIATION_ID }] });
       ec2Mock.on(AssociateAddressCommand).resolves({ AssociationId: ASSOCIATION_ID });
 
       // Act
@@ -217,6 +222,64 @@ describe('EC2 Elastic IP routes', () => {
       expect(ec2Mock.commandCalls(DisassociateAddressCommand)[0]?.args[0].input).toEqual({
         AssociationId: ASSOCIATION_ID,
       });
+    });
+  });
+
+  describe('the address of a NAT gateway', () => {
+    const NAT_GATEWAY_ID = 'nat-0000000000000000a';
+
+    function stubNatGateway(isPrimary: boolean): void {
+      ec2Mock.on(DescribeAddressesCommand).resolves({
+        Addresses: [{ AllocationId: ALLOCATION_ID, AssociationId: ASSOCIATION_ID }],
+      });
+      ec2Mock.on(DescribeNatGatewaysCommand).resolves({
+        NatGateways: [
+          { NatGatewayId: 'nat-0000000000000000b', NatGatewayAddresses: [{}] },
+          {
+            NatGatewayId: NAT_GATEWAY_ID,
+            NatGatewayAddresses: [
+              { AssociationId: ASSOCIATION_ID, PublicIp: '54.0.0.10', IsPrimary: isPrimary },
+            ],
+          },
+        ],
+      });
+    }
+
+    it.each([
+      [true, 'Delete the NAT gateway to free it.'],
+      [false, 'Remove it from the secondary addresses of the NAT gateway.'],
+    ])('should not be disassociated (primary: %s)', async (isPrimary, wayOut) => {
+      // Arrange
+      stubNatGateway(isPrimary);
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/disassociate`, 'POST', {
+        associationId: ASSOCIATION_ID,
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        error: {
+          message: `The NAT gateway ${NAT_GATEWAY_ID} uses the address 54.0.0.10. ${wayOut}`,
+        },
+      });
+      expect(ec2Mock.commandCalls(DisassociateAddressCommand)).toHaveLength(0);
+    });
+
+    it('should not move to an instance', async () => {
+      // Arrange
+      stubNatGateway(true);
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/associate`, 'POST', {
+        instanceId: INSTANCE_ID,
+        allowReassociation: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(AssociateAddressCommand)).toHaveLength(0);
     });
   });
 

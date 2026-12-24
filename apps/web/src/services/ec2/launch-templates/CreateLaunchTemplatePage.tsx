@@ -15,7 +15,7 @@ import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { type TagDraft } from '../../../utils/tags';
 import { CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
 import type { ImageSummary } from '../images/images-types';
@@ -32,7 +32,7 @@ import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
 import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
-import { missingImageText, useLaunchImage } from '../launch/use-launch-image';
+import { missingLinkedImageText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { validateEc2Tags } from '../shared/ec2-tags';
 import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
@@ -59,14 +59,14 @@ export function CreateLaunchTemplatePage() {
   const fromInstanceId =
     searchParams.get(CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS.fromInstanceId) ?? '';
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createTemplate = useCreateLaunchTemplate();
   const [templateName, setTemplateName] = useState('');
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
   const [templateTags, setTemplateTags] = useState<TagDraft[]>([]);
   const [submitCount, setSubmitCount] = useState(0);
-  const errorAlert = useAlertFocus(submitCount);
+  // The refusal comes after the submit, so it moves the focus once more
+  const errorAlert = useAlertFocus(createTemplate.error ?? submitCount);
   const hasSubmitted = submitCount > 0;
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
@@ -134,12 +134,15 @@ export function CreateLaunchTemplatePage() {
   const descriptionError = validateVersionDescription(versionDescription);
   const tagErrors = validateEc2Tags(templateTags);
   const errors = hasSubmitted ? form.errors : {};
+  const formError =
+    createTemplate.error?.message ?? (hasSubmitted ? request.emptyError : undefined);
 
   const hasSourceProblem = Boolean(problem.template ?? problem.version);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setSubmitCount((current) => current + 1);
+    createTemplate.reset();
     if (
       nameError ||
       descriptionError ||
@@ -168,7 +171,6 @@ export function CreateLaunchTemplatePage() {
           });
           navigate(ec2Paths.launchTemplate(template.launchTemplateId));
         },
-        onError: (error) => reportError(error, 'Failed to create launch template'),
       },
     );
   }
@@ -189,9 +191,7 @@ export function CreateLaunchTemplatePage() {
         }
       >
         <SpaceBetween size="l">
-          {hasSubmitted && request.emptyError && (
-            <FormErrorAlert ref={errorAlert} message={request.emptyError} />
-          )}
+          {formError && <FormErrorAlert ref={errorAlert} message={formError} />}
           {instanceData.error && (
             <Alert type="warning">
               The settings of {fromInstanceId} could not be copied: {instanceData.error.message}
@@ -290,7 +290,7 @@ export function CreateLaunchTemplatePage() {
               autoScalingGuidance={autoScalingGuidance}
               imageProblem={
                 form.draft.imageId === null
-                  ? missingImageText(imageIdParam, linkedImage.error)
+                  ? missingLinkedImageText(imageIdParam, linkedImage)
                   : null
               }
             />

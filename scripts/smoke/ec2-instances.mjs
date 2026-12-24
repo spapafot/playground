@@ -271,6 +271,16 @@ async function showList(page) {
   await page.getByText('Instance summary').first().waitFor();
   await screenshot(page, 'instances-split-panel');
 
+  log('Last group of the Actions menu, above the split panel');
+  await menuButton(page, 'Actions').click();
+  await page.getByRole('menuitem', { name: 'Monitor and troubleshoot' }).click();
+  await page.getByRole('menuitem', { name: 'Get system log' }).click();
+  await page
+    .getByRole('dialog', { name: 'Get system log' })
+    .getByRole('button', { name: 'Close' })
+    .last()
+    .click();
+
   log('Rename in place');
   await page.getByRole('button', { name: `Edit ${instanceId} Name` }).click();
   await page.getByRole('textbox', { name: `Name of ${instanceId}` }).fill(renamedName);

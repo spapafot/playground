@@ -33,7 +33,7 @@ Capture values that are account data (the Region, account and role names) are no
 ### Delete Auto Scaling group (convention)
 
 - Modal `Delete Auto Scaling group`: "Are you sure you want to delete the Auto Scaling group <name>?" and "Deleting the group terminates its <n> instance(s)." (when it has instances); field `To confirm deletion, type delete in the field.`; buttons `Cancel` / `Delete`.
-- Playground deletes with ForceDelete, so the group's instances are terminated with it, then deletes the instances' DeleteOnTermination root volumes, which older releases of the emulator leave `in-use` on terminated instances. A Multi-Attach volume that an instance outside the group still uses is kept, as for a terminate (see `ec2-instances.md`).
+- Playground deletes with ForceDelete, so the group's instances are terminated with it, then deletes the instances' DeleteOnTermination root volumes, which older releases of the emulator leave `in-use` on terminated instances. ForceDelete also ends the instances of a warm pool, which DescribeAutoScalingGroups does not list. A Multi-Attach volume that an instance outside the group still uses is kept, as for a terminate (see `ec2-instances.md`).
 - Flash `Successfully deleted Auto Scaling group <name>.`
 
 ### Edit group size (convention)
@@ -198,7 +198,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 ## Emulator behaviour
 
 - **Timing:** a new group lists its instances as `Pending` at once and `InService` about 650 ms later. Scale-out is the same; scale-in marks instances `Terminating` in the same call and drops them about 850 ms later.
-- **Scale-in really terminates instances** and deletes their root volumes, and also a Multi-Attach volume that another instance still uses. Auto Scaling chooses the instance, so Playground cannot keep that volume. ForceDelete terminates every instance of the group, which is gone from DescribeAutoScalingGroups at once. Without ForceDelete, a group with instances answers `ResourceInUseFault`; Playground always sends ForceDelete.
+- **Scale-in really terminates instances** and deletes their root volumes, and also a Multi-Attach volume that another instance still uses. Auto Scaling chooses the instance, so Playground cannot keep that volume. The same goes for an instance refresh and a smaller warm pool. ForceDelete terminates every instance of the group, which is gone from DescribeAutoScalingGroups at once. Without ForceDelete, a group with instances answers `ResourceInUseFault`; Playground always sends ForceDelete.
 - **Instances terminated outside the group are replaced** within a few seconds: the group marks them `Unhealthy` and launches new ones.
 - **Availability Zones:** t3.micro launches in us-east-1a and us-east-1b. The wizard does not filter subnets by instance type offerings.
 - **Launched instances** get the propagated tags and `aws:autoscaling:groupName`, the template's settings and the subnet's VPC default security group when the template names none.
@@ -213,7 +213,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - **An alarm on a metric math expression** lists empty dimensions, and PutMetricAlarm refuses them next to `Metrics`, so Playground leaves them out when it links a policy.
 - **Scheduled actions run for real.** An action that runs once leaves the list afterwards. A recurring one reports its next run as the start time. Two actions of a group cannot start at the same time (`AlreadyExistsFault`), and a start in the past is refused.
 - **Lifecycle hooks hold the instance for real** (`Pending:Wait`, `Terminating:Wait`) until the timeout ends or a program calls CompleteLifecycleAction. PutLifecycleHook keeps the metadata when it is left out and refuses an empty text, so metadata cannot be removed.
-- **Warm pools** launch and stop their instances within a few seconds. Playground deletes a pool with ForceDelete; it is gone about 3 seconds later.
+- **Warm pools** launch and stop their instances within a few seconds. Playground deletes a pool with ForceDelete; it is gone about 3 seconds later. A Multi-Attach volume that an instance outside the pool still uses is kept.
 - **Instance refresh** replaces instances in steps, about 20 seconds for two instances at 50 percent. RollbackInstanceRefresh answers `IrreversibleInstanceRefreshFault` when the group uses `$Default` or `$Latest`. Auto rollback without a new launch template is refused.
 - **Attaching an instance** raises the desired capacity. Standby and detach lower it unless the instance is replaced. An instance in standby no longer counts in it, so detaching one with ShouldDecrementDesiredCapacity lowers it a second time and terminates another instance. Playground never sends that.
 - **Group metrics** have data within a few seconds after collection is turned on.

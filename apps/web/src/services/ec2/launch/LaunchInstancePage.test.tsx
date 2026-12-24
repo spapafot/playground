@@ -206,6 +206,61 @@ describe('LaunchInstancePage', () => {
     ]);
   });
 
+  it('should give the size and the type of the root volume their own IDs', async () => {
+    // Arrange
+    mockApi(launchFormRoutes());
+
+    // Act
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+
+    // Assert
+    const size = screen.getByRole('spinbutton', { name: 'Storage size for /dev/xvda' });
+    const volumeType = screen.getByRole('button', { name: /^Volume type/ });
+    expect(size.id).not.toBe('');
+    expect(volumeType.id).not.toBe(size.id);
+  });
+
+  it('should keep a typed root size that is also the size of the AMI in between', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const windows = windowsImage();
+    const root = { ...windows.blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 30 };
+    mockApi(
+      launchFormRoutes({
+        '/api/ec2/images?scope=public': {
+          body: { images: [image(), { ...windows, blockDevices: [root] }] },
+        },
+      }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    const size = () => screen.getByRole('spinbutton', { name: /^Storage size for/ });
+    await user.clear(size());
+    await user.type(size(), '30');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Windows' }));
+    await waitFor(() => expect(size()).toHaveAccessibleName('Storage size for /dev/sda1'));
+    await user.click(screen.getByRole('radio', { name: 'Amazon Linux' }));
+
+    // Assert
+    await waitFor(() => expect(size()).toHaveAccessibleName('Storage size for /dev/xvda'));
+    expect(size()).toHaveValue(30);
+  });
+
+  it('should separate "read more" from the AMI ID in the Summary', async () => {
+    // Arrange
+    mockApi(launchFormRoutes());
+
+    // Act
+    renderApp(ec2Paths.launchInstance());
+
+    // Assert
+    const readMore = await screen.findByRole('button', { name: 'read more' });
+    expect(readMore.parentElement).toHaveTextContent(/read more ami-/);
+  });
+
   it('should open the advanced view on a device name that is taken', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -820,6 +875,21 @@ describe('LaunchInstancePage', () => {
       // Assert
       expect(screen.getByText('Select an AMI.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+    });
+
+    it('should say that the AMI of the link is missing when its ID is not one', async () => {
+      // Arrange
+      mockApi(launchFormRoutes());
+
+      // Act
+      renderApp(ec2Paths.launchInstance({ imageId: 'nonsense' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'The AMI nonsense does not exist in this Region, or you have no permission to use it. Select another AMI.',
+        ),
+      ).toBeInTheDocument();
     });
 
     it('should size the root volume of a copied instance after its own AMI', async () => {

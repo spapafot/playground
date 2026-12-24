@@ -31,6 +31,8 @@ export const ROOT_VOLUME_TYPES: readonly RootVolumeType[] = [
 const DEVICE_NAME_PATTERN = /^(\/dev\/[a-z][a-z0-9]*|xvd[a-z]{1,2})$/;
 
 export interface RootVolumeDraft extends VolumeSettingsDraft {
+  /** Root volume only: the user typed the size, so another AMI keeps it. */
+  isSizeTyped?: boolean;
   /** The position in the source of the form; null for a volume added here. */
   sourceIndex: number | null;
   deviceName: string;
@@ -124,12 +126,15 @@ export function fitRootVolume(
 ): RootVolumeDraft | null {
   if (!rootVolume) return null;
   const minimum = minRootSizeOf(image);
-  const isChosen = !previousImage || Number(rootVolume.size) !== minRootSizeOf(previousImage);
-  const size = isChosen ? Number(rootVolume.size) : minimum;
+  const size = Number(rootVolume.size);
+  const isChosen =
+    rootVolume.isSizeTyped || !previousImage || size !== minRootSizeOf(previousImage);
+  const keepsSize = isChosen && Number.isFinite(size) && size >= minimum;
   return {
     ...rootVolume,
     deviceName: image?.rootDeviceName ?? rootVolume.deviceName,
-    size: String(Number.isFinite(size) && size >= minimum ? size : minimum),
+    size: String(keepsSize ? size : minimum),
+    isSizeTyped: rootVolume.isSizeTyped && keepsSize,
   };
 }
 

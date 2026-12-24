@@ -8,6 +8,7 @@ import {
   DescribeAutoScalingGroupsCommand,
   DescribePoliciesCommand,
   DescribeScalingActivitiesCommand,
+  DescribeWarmPoolCommand,
   PutScalingPolicyCommand,
   UpdateAutoScalingGroupCommand,
 } from '@aws-sdk/client-auto-scaling';
@@ -134,6 +135,7 @@ beforeEach(() => {
   autoScalingMock.reset();
   ec2Mock.reset();
   elbv2Mock.reset();
+  autoScalingMock.on(DescribeWarmPoolCommand).resolves({});
 });
 
 describe('EC2 Auto Scaling groups routes', () => {
@@ -602,13 +604,18 @@ describe('EC2 Auto Scaling groups routes', () => {
       ]);
     });
 
-    it('should keep a Multi-Attach volume that an instance outside the group uses', async () => {
+    it.each([
+      ['the group', false],
+      ['its warm pool', true],
+    ])('should keep a Multi-Attach volume of %s that others use', async (_, isInPool) => {
       // Arrange
+      const members = group().Instances?.slice(0, 1);
       const outsideId = 'i-0000000000000000f';
       const device = '/dev/sdf';
       autoScalingMock
         .on(DescribeAutoScalingGroupsCommand)
-        .resolves({ AutoScalingGroups: [group({ Instances: group().Instances?.slice(0, 1) })] });
+        .resolves({ AutoScalingGroups: [group({ Instances: isInPool ? [] : members })] });
+      autoScalingMock.on(DescribeWarmPoolCommand).resolves({ Instances: isInPool ? members : [] });
       autoScalingMock.on(DeleteAutoScalingGroupCommand).resolves({});
       ec2Mock
         .on(DescribeInstancesCommand)

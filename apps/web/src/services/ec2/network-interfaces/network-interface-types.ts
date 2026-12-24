@@ -31,6 +31,9 @@ export interface IdleTimeouts {
 /** Prefixes that EC2 picks from the subnet, or named ones. */
 export type PrefixAssignment = { count: number } | { prefixes: string[] };
 
+/** IPv6 addresses for a new interface: a number that EC2 picks, or the ones the user names. */
+export type AddressAssignment = { count: number } | { addresses: string[] };
+
 export interface NetworkInterfaceSummary {
   networkInterfaceId: string;
   /** The "Name" tag, or null. */
@@ -79,6 +82,7 @@ export interface CreateNetworkInterfaceInput {
   description?: string;
   interfaceType: CreatableInterfaceType;
   privateIpAddress?: string;
+  ipv6Addresses?: AddressAssignment;
   ipv4Prefixes?: PrefixAssignment;
   ipv6Prefixes?: PrefixAssignment;
   /** The timeouts that differ from the defaults. */

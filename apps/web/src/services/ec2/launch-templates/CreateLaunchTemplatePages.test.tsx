@@ -323,7 +323,7 @@ describe('CreateLaunchTemplatePage', () => {
     expect(screen.getAllByText('Not applicable for EC2 Auto Scaling').length).toBeGreaterThan(0);
   });
 
-  it('should show the emulator message when the name is taken', async () => {
+  it('should show a refusal at the top, with the focus, until the next try', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi(
@@ -342,10 +342,32 @@ describe('CreateLaunchTemplatePage', () => {
     await chooseInstanceType(user, 't3.micro');
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+    const submit = screen.getByRole('button', { name: 'Create launch template' });
+    await user.click(submit);
 
     // Assert
-    expect(await screen.findByText('Launch template name already in use.')).toBeInTheDocument();
+    const message = await screen.findByText('Launch template name already in use.');
+    // The button is far below in the Summary
+    await waitFor(() => expect(document.activeElement).toContainElement(message));
+    expect(submit.closest('form')).toContainElement(message);
+
+    // Act
+    await user.clear(screen.getByPlaceholderText('MyTemplate'));
+    await user.click(submit);
+
+    // Assert
+    expect(message).not.toBeInTheDocument();
+  });
+
+  it('should say that the AMI of a link is missing when its ID is not one', async () => {
+    // Arrange
+    mockApi(launchFormRoutes());
+
+    // Act
+    renderApp(ec2Paths.createLaunchTemplate({ imageId: 'nonsense' }));
+
+    // Assert
+    expect(await screen.findByText(/^The AMI nonsense does not exist/)).toBeInTheDocument();
   });
 });
 
@@ -414,6 +436,33 @@ describe('CreateLaunchTemplateVersionPage', () => {
         },
       },
     ]);
+  });
+
+  it('should show a refusal at the top, with the focus', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      launchFormRoutes({
+        [launchApiUrls.template(TEMPLATE_ID)]: {
+          body: { launchTemplate: launchTemplate(sourceData) },
+        },
+        [`POST ${launchApiUrls.versions(TEMPLATE_ID)}`]: {
+          status: 400,
+          body: errorBody('InvalidSubnetID.NotFound', 'The subnet does not exist.'),
+        },
+      }),
+    );
+    renderApp(launchTemplatePaths.createVersion(TEMPLATE_ID));
+    await screen.findByText(AL2023_TITLE);
+
+    // Act
+    const submit = screen.getByRole('button', { name: 'Create template version' });
+    await user.click(submit);
+
+    // Assert
+    const message = await screen.findByText('The subnet does not exist.');
+    await waitFor(() => expect(document.activeElement).toContainElement(message));
+    expect(submit.closest('form')).toContainElement(message);
   });
 
   it('should ask for another version when the source version does not exist', async () => {

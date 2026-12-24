@@ -193,11 +193,42 @@ describe('EditRulesPage', () => {
     const readsBefore = reads;
 
     // Act
-    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+    const previewButton = screen.getByRole('button', { name: 'Preview changes' });
+    await user.click(previewButton);
 
     // Assert
-    expect(await screen.findByText('Failed to preview the changes')).toBeInTheDocument();
+    const message = await screen.findByText('The rules changed since you opened this page.');
+    expect(previewButton.closest('form')).toContainElement(message);
     await waitFor(() => expect(reads).toBe(readsBefore + 1));
+  });
+
+  it('should show only the last refusal, in the form', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...networkLookups,
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: { body: { securityGroup: createGroup() } },
+      [`POST ${SECURITY_GROUPS_API}/${GROUP_ID}/rule-changes`]: {
+        status: 400,
+        body: errorBody('InvalidParameterValue', 'The preview was refused.'),
+      },
+      [`PUT ${SECURITY_GROUPS_API}/${GROUP_ID}/inbound-rules`]: {
+        status: 400,
+        body: errorBody('RulesPerSecurityGroupLimitExceeded', 'Too many rules.'),
+      },
+    });
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: 'Inbound rule 2 Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+    await screen.findByText('The preview was refused.');
+
+    // Act
+    const save = screen.getByRole('button', { name: 'Save rules' });
+    await user.click(save);
+
+    // Assert
+    expect(save.closest('form')).toContainElement(await screen.findByText('Too many rules.'));
+    expect(screen.queryByText('The preview was refused.')).not.toBeInTheDocument();
   });
 
   it('should show the row errors instead of a preview for an incomplete new rule', async () => {

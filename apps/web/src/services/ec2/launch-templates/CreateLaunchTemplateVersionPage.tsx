@@ -16,7 +16,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
 import type { ImageSummary } from '../images/images-types';
 import {
@@ -47,12 +47,12 @@ export function CreateLaunchTemplateVersionPage() {
   const launchTemplateId = useParams().launchTemplateId ?? '';
   const [searchParams] = useSearchParams();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createVersion = useCreateLaunchTemplateVersion();
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
-  const errorAlert = useAlertFocus(submitCount);
+  // The refusal comes after the submit, so it moves the focus once more
+  const errorAlert = useAlertFocus(createVersion.error ?? submitCount);
   const hasSubmitted = submitCount > 0;
   const [loadedSource, setLoadedSource] = useState<TemplateSource>();
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
@@ -103,10 +103,12 @@ export function CreateLaunchTemplateVersionPage() {
   const request = templateRequestOf(form, new Date());
   const descriptionError = validateVersionDescription(versionDescription);
   const errors = hasSubmitted ? form.errors : {};
+  const formError = createVersion.error?.message ?? (hasSubmitted ? request.emptyError : undefined);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setSubmitCount((current) => current + 1);
+    createVersion.reset();
     if (descriptionError || problem.version || hasDraftErrors(form.errors)) {
       focusInvalidField(event.currentTarget);
       return;
@@ -130,7 +132,6 @@ export function CreateLaunchTemplateVersionPage() {
           });
           navigate(ec2Paths.launchTemplate(launchTemplateId));
         },
-        onError: (error) => reportError(error, 'Failed to create the launch template version'),
       },
     );
   }
@@ -139,9 +140,7 @@ export function CreateLaunchTemplateVersionPage() {
     <form onSubmit={submit}>
       <Form header={<Header variant="h1">Modify template (Create new version)</Header>}>
         <SpaceBetween size="l">
-          {hasSubmitted && request.emptyError && (
-            <FormErrorAlert ref={errorAlert} message={request.emptyError} />
-          )}
+          {formError && <FormErrorAlert ref={errorAlert} message={formError} />}
           <Container header={<Header variant="h2">Launch template name and description</Header>}>
             <SpaceBetween size="l">
               <FormField label="Launch template name">

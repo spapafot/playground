@@ -19,6 +19,7 @@ import {
   type Instance,
   ModifyInstanceAttributeCommand,
   ModifyInstanceMetadataOptionsCommand,
+  ModifyNetworkInterfaceAttributeCommand,
   MonitorInstancesCommand,
   ReplaceIamInstanceProfileAssociationCommand,
   StopInstancesCommand,
@@ -567,7 +568,6 @@ describe('EC2 instances routes', () => {
         { behavior: 'terminate' },
         { InstanceInitiatedShutdownBehavior: { Value: 'terminate' } },
       ],
-      ['source-dest-check', { enabled: false }, { SourceDestCheck: { Value: false } }],
       ['instance-type', { instanceType: 't3.small' }, { InstanceType: { Value: 't3.small' } }],
     ])('should change %s with ModifyInstanceAttribute', async (path, body, expected) => {
       // Arrange
@@ -582,6 +582,53 @@ describe('EC2 instances routes', () => {
         InstanceId: INSTANCE_ID,
         ...expected,
       });
+    });
+
+    it('should change the source/destination check of the primary interface too', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(instance()));
+      ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/source-dest-check`, 'PUT', {
+        enabled: false,
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(
+        ec2Mock
+          .commandCalls(ModifyNetworkInterfaceAttributeCommand)
+          .map(({ args }) => args[0].input),
+      ).toEqual([
+        { NetworkInterfaceId: 'eni-00000000000000158', SourceDestCheck: { Value: false } },
+      ]);
+      expect(
+        ec2Mock.commandCalls(ModifyInstanceAttributeCommand).map(({ args }) => args[0].input),
+      ).toEqual([{ InstanceId: INSTANCE_ID, SourceDestCheck: { Value: false } }]);
+    });
+
+    it('should put the primary interface back when the instance refuses the check', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(instance()));
+      ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
+      ec2Mock
+        .on(ModifyInstanceAttributeCommand)
+        .rejects(serviceError('IncorrectInstanceState', 'The instance is ending.'));
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/source-dest-check`, 'PUT', {
+        enabled: false,
+      });
+
+      // Assert
+      expect(response.body).toMatchObject({ error: { message: 'The instance is ending.' } });
+      expect(
+        ec2Mock
+          .commandCalls(ModifyNetworkInterfaceAttributeCommand)
+          .map(({ args }) => args[0].input.SourceDestCheck),
+      ).toEqual([{ Value: false }, { Value: true }]);
     });
 
     it('should say that user data is binary instead of answering broken text', async () => {

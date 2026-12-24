@@ -65,6 +65,7 @@ A dialog in the console, a page here so that it can be linked. `Instance type`, 
 ## Emulator behaviour
 
 - A fleet is `submitted`, then `active` within a second with its instances running. A change of its capacity goes through `modifying`, a cancellation with its instances through `cancelled_terminating`. A cancelled fleet that kept its instances is `cancelled_running` and can be cancelled again to end them.
+- Cancelling a fleet with its instances keeps a Multi-Attach volume that an instance outside the fleet still uses, as for a terminate (see `ec2-instances.md`). When a lower target capacity ends instances, the emulator deletes such a volume: the fleet chooses the instance, so Playground cannot keep it.
 - A maintained fleet does not replace an instance that ends. ModifySpotFleetRequest with the same target capacity fills it again.
 - `ValidUntil`, `TerminateInstancesWithExpiration` and `SpotMaxTotalPrice` are stored but have no effect. OnDemandTargetCapacity above 0 answers 501, and `InstanceRequirements` is refused.
 - `TargetCapacityUnitType: vcpu` is stored, but the fleet still counts instances. WeightedCapacity works, so Playground sends the vCPUs of each type as its weight.

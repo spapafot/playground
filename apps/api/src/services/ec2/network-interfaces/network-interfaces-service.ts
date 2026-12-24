@@ -25,6 +25,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { setPrimarySourceDestCheck } from '../instances/source-dest-check.js';
 import { applyListEdit } from '../list-edits.js';
 import { withReportedRollback } from '../reported-rollback.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
@@ -66,6 +67,9 @@ export interface IdleTimeouts {
 
 /** Prefixes that EC2 picks from the subnet, or named ones. */
 export type PrefixAssignment = { count: number } | { prefixes: string[] };
+
+/** IPv6 addresses for a new interface: a number that EC2 picks, or the ones the user names. */
+export type AddressAssignment = { count: number } | { addresses: string[] };
 
 export interface NetworkInterfaceSummary {
   networkInterfaceId: string;
@@ -118,6 +122,7 @@ export interface CreateNetworkInterfaceInput {
   description?: string;
   interfaceType: CreatableInterfaceType;
   privateIpAddress?: string;
+  ipv6Addresses?: AddressAssignment;
   ipv4Prefixes?: PrefixAssignment;
   ipv6Prefixes?: PrefixAssignment;
   idleTimeouts?: IdleTimeoutChange;
@@ -255,6 +260,12 @@ function toIpv6PrefixInput(assignment: PrefixAssignment | undefined) {
   return { Ipv6Prefixes: assignment.prefixes.map((prefix) => ({ Ipv6Prefix: prefix })) };
 }
 
+function toIpv6AddressInput(assignment: AddressAssignment | undefined) {
+  if (!assignment) return {};
+  if ('count' in assignment) return { Ipv6AddressCount: assignment.count };
+  return { Ipv6Addresses: assignment.addresses.map((address) => ({ Ipv6Address: address })) };
+}
+
 export function toInstanceOption(instance: Instance): InstanceOption {
   const primary = primaryInterfaceOf(instance);
   const addresses = [...(primary?.PrivateIpAddresses ?? [])].sort(
@@ -340,6 +351,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
             ? undefined
             : (input.interfaceType as NetworkInterfaceCreationType),
         PrivateIpAddress: input.privateIpAddress,
+        ...toIpv6AddressInput(input.ipv6Addresses),
         ...toIpv4PrefixInput(input.ipv4Prefixes),
         ...toIpv6PrefixInput(input.ipv6Prefixes),
         Groups: input.groupIds.length > 0 ? input.groupIds : undefined,
@@ -457,6 +469,17 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
         udp: change.idleTimeouts.udp ?? idleTimeouts.udp,
       });
       return;
+    }
+    if ('sourceDestCheck' in change) {
+      const { attachment, sourceDestCheck } = await getNetworkInterface(networkInterfaceId);
+      if (attachment?.instanceId && attachment.deviceIndex === 0) {
+        await setPrimarySourceDestCheck(
+          getClient(),
+          { instanceId: attachment.instanceId, networkInterfaceId, isEnabled: sourceDestCheck },
+          change.sourceDestCheck,
+        );
+        return;
+      }
     }
     let command: ModifyNetworkInterfaceAttributeCommand;
     if ('description' in change) {

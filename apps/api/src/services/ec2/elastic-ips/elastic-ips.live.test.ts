@@ -1,6 +1,9 @@
 import {
+  CreateNatGatewayCommand,
   CreateNetworkInterfaceCommand,
+  DeleteNatGatewayCommand,
   DeleteNetworkInterfaceCommand,
+  DescribeNatGatewaysCommand,
   DescribeSubnetsCommand,
   EC2Client,
   ReleaseAddressCommand,
@@ -17,6 +20,7 @@ const HTTP_CREATED = 201;
 const HTTP_NO_CONTENT = 204;
 const OTHER_ACCOUNT_ID = '111122223333';
 const DNS_UPDATE_TIMEOUT_MS = 10_000;
+const NAT_GATEWAY_TIMEOUT_MS = 20_000;
 
 const app = liveApp();
 const config = loadConfig();
@@ -26,6 +30,8 @@ const getSeedClient = new ClientFactory(config, new EmulatorConnection(config)).
 );
 const createdAllocationIds = new Set<string>();
 let networkInterfaceId = '';
+let subnetId = '';
+let natGatewayId = '';
 
 function send(path: string, method: string, body?: unknown) {
   return app.request(`/api/ec2/elastic-ips${path}`, {
@@ -57,9 +63,10 @@ beforeAll(async () => {
   const subnets = await getSeedClient().send(
     new DescribeSubnetsCommand({ Filters: [{ Name: 'default-for-az', Values: ['true'] }] }),
   );
+  subnetId = subnets.Subnets?.[0]?.SubnetId ?? '';
   const created = await getSeedClient().send(
     new CreateNetworkInterfaceCommand({
-      SubnetId: subnets.Subnets?.[0]?.SubnetId,
+      SubnetId: subnetId,
       TagSpecifications: [
         {
           ResourceType: 'network-interface',
@@ -71,7 +78,23 @@ beforeAll(async () => {
   networkInterfaceId = created.NetworkInterface?.NetworkInterfaceId ?? '';
 });
 
+async function natGatewayState(): Promise<string | undefined> {
+  const { NatGateways } = await getSeedClient().send(
+    new DescribeNatGatewaysCommand({ NatGatewayIds: [natGatewayId] }),
+  );
+  return NatGateways?.[0]?.State;
+}
+
+async function deleteNatGateway(): Promise<void> {
+  await getSeedClient().send(new DeleteNatGatewayCommand({ NatGatewayId: natGatewayId }));
+  await vi.waitFor(async () => expect(await natGatewayState()).toBe('deleted'), {
+    timeout: NAT_GATEWAY_TIMEOUT_MS,
+  });
+  natGatewayId = '';
+}
+
 afterAll(async () => {
+  if (natGatewayId) await deleteNatGateway().catch(() => undefined);
   for (const allocationId of createdAllocationIds) {
     await getSeedClient()
       .send(new ReleaseAddressCommand({ AllocationId: allocationId }))
@@ -124,6 +147,36 @@ describeLive('EC2 Elastic IP addresses against the emulator', () => {
     createdAllocationIds.delete(allocationId);
     expect((await send(`/${allocationId}`, 'GET')).status).toBe(404);
   });
+
+  it(
+    'should leave an address with its NAT gateway until that is deleted',
+    async () => {
+      // Arrange
+      const allocationId = await allocate(uniqueName(NAME_PREFIX));
+      const created = await getSeedClient().send(
+        new CreateNatGatewayCommand({ SubnetId: subnetId, AllocationId: allocationId }),
+      );
+      natGatewayId = created.NatGateway?.NatGatewayId ?? '';
+      await vi.waitFor(async () => expect(await natGatewayState()).toBe('available'), {
+        timeout: NAT_GATEWAY_TIMEOUT_MS,
+      });
+      const { associationId } = await getAddress(allocationId);
+
+      // Act
+      const disassociated = await send(`/${allocationId}/disassociate`, 'POST', { associationId });
+      const moved = await send(`/${allocationId}/associate`, 'POST', {
+        networkInterfaceId,
+        allowReassociation: true,
+      });
+
+      // Assert
+      expect([disassociated.status, moved.status]).toEqual([409, 409]);
+      expect((await getAddress(allocationId)).associationId).toBe(associationId);
+      await deleteNatGateway();
+      expect((await getAddress(allocationId)).associationId).toBeNull();
+    },
+    2 * NAT_GATEWAY_TIMEOUT_MS,
+  );
 
   it('should set a reverse DNS record, apply it and remove it again', async () => {
     // Arrange

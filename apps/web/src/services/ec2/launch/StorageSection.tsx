@@ -7,6 +7,7 @@ import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useId } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import type { ImageSummary } from '../images/images-types';
@@ -76,6 +77,8 @@ function SimpleVolumeRow<Volume extends RootVolumeDraft>({
   onTypeChange,
   onRemove,
 }: SimpleVolumeRowProps<Volume>) {
+  // The size takes the ID of the FormField, which goes to every control in it
+  const typeControlId = useId();
   return (
     <FormField errorText={errors?.size} stretch>
       <SpaceBetween direction="horizontal" size="xs" alignItems="center">
@@ -90,6 +93,7 @@ function SimpleVolumeRow<Volume extends RootVolumeDraft>({
         />
         <Box>GiB</Box>
         <Select
+          controlId={typeControlId}
           ariaLabel={onRemove ? `Volume type for ${volume.deviceName}` : 'Volume type'}
           options={typeOptions}
           selectedOption={typeOptions.find((option) => option.value === volume.volumeType) ?? null}
@@ -145,7 +149,8 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
   const firstDataNumber = hasRoot ? 2 : 1;
 
   function updateRoot(next: RootVolumeDraft | null): void {
-    onChange({ rootVolume: next });
+    const isSizeChanged = next && rootVolume && next.size !== rootVolume.size;
+    onChange({ rootVolume: isSizeChanged ? { ...next, isSizeTyped: true } : next });
   }
 
   function updateData(next: DataVolumeDraft): void {
