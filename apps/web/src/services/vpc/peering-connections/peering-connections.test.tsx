@@ -213,6 +213,24 @@ describe('Peering connection details', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', `${PEERING_API}/dns-settings`)).toEqual([]);
   });
 
+  it('should show no form for a deleted connection that is still listed', async () => {
+    // Arrange
+    mockApi({
+      [PEERING_API]: {
+        body: { peeringConnection: peering({ status: 'deleted' }) },
+      },
+    });
+
+    // Act
+    renderApp(`${LIST_PATH}/${PEERING_ID}/edit-dns-settings`);
+
+    // Assert
+    expect(
+      await screen.findByText(`The peering connection ${PEERING_ID} is deleted.`),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  });
+
   it('should save the DNS setting of the side that changed', async () => {
     // Arrange
     const user = userEvent.setup();

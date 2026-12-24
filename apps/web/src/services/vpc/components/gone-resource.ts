@@ -11,15 +11,14 @@ export function isGone({ state }: { state: string | null }): boolean {
   return GONE_STATES.has(state);
 }
 
-/** The same for a resource that may have no state, such as a network ACL. */
+/**
+ * The same for a resource of any kind: a network ACL has no state, and a peering connection
+ * has a status.
+ */
 export function isGoneResource(resource: unknown): boolean {
-  return (
-    typeof resource === 'object' &&
-    resource !== null &&
-    'state' in resource &&
-    typeof resource.state === 'string' &&
-    isGone({ state: resource.state.toLowerCase() })
-  );
+  const { state, status } = (resource ?? {}) as { state?: unknown; status?: unknown };
+  const current = state ?? status;
+  return typeof current === 'string' && isGone({ state: current.toLowerCase() });
 }
 
 /** Why a resource that is being created, changed or deleted cannot be changed now. */

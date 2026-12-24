@@ -80,9 +80,11 @@ describeLive('egress-only internet gateways and peering connections', () => {
     const table = await live.send<{ routeTable: { routes: Array<{ targetId: string }> } }>(
       `vpc/route-tables/${routeTableId}`,
     );
+    const dnsAfterDelete = await live.send(`${path}/dns-settings`, 'PATCH', { requester: false });
 
     // Assert
     expect([accepted.status, dns.status, deleted.status]).toEqual([204, 204, 204]);
+    expect(dnsAfterDelete.status).toBe(409);
     expect(read.body.peeringConnection).toMatchObject({
       status: 'active',
       requester: { allowsRemoteDnsResolution: true, cidrBlocks: ['10.232.0.0/16'] },

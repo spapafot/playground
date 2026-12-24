@@ -188,6 +188,7 @@ describe('a peering connection', () => {
 
   it('should send the DNS setting of each side', async () => {
     // Arrange
+    mockStatuses('active');
     ec2Mock.on(ModifyVpcPeeringConnectionOptionsCommand).resolves({});
 
     // Act
@@ -203,8 +204,31 @@ describe('a peering connection', () => {
     });
   });
 
+  it.each(['deleted', 'rejected', 'pending-acceptance'] as const)(
+    'should refuse the DNS settings of a %s connection, which the emulator takes',
+    async (status) => {
+      // Arrange
+      mockStatuses(status);
+
+      // Act
+      const response = await call(`/${PEERING_ID}/dns-settings`, 'PATCH', { requester: true });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: {
+          error: {
+            message: `The DNS settings of peering connection ${PEERING_ID} can only change while it is active. Its status is "${status}".`,
+          },
+        },
+      });
+      expect(ec2Mock.commandCalls(ModifyVpcPeeringConnectionOptionsCommand)).toHaveLength(0);
+    },
+  );
+
   it('should leave out the side that did not change', async () => {
     // Arrange
+    mockStatuses('active');
     ec2Mock.on(ModifyVpcPeeringConnectionOptionsCommand).resolves({});
 
     // Act

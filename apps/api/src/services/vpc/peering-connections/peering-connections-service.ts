@@ -19,7 +19,7 @@ import {
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../../ec2/ec2-mappers.js';
 import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
 import { isActiveCidrState } from '../vpc-cidrs.js';
-import { invalidInputError, notFoundError } from '../vpc-errors.js';
+import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { cidrsOverlap } from '../vpc-workflows/workflow-cidr.js';
@@ -29,6 +29,7 @@ import { waitUntil } from '../vpcs/wait.js';
 const INITIATING_CODE = 'initiating-request';
 const PROVISIONING_CODE = 'provisioning';
 const FAILED_CODE = 'failed';
+const ACTIVE_CODE = 'active';
 
 export interface PeeredVpc {
   vpcId: string | null;
@@ -221,6 +222,13 @@ export async function updatePeeringDnsSettings(
   peeringConnectionId: string,
   settings: Partial<PeeringDnsSettings>,
 ): Promise<void> {
+  const { status } = await getPeeringConnection(client, peeringConnectionId);
+  if (status !== ACTIVE_CODE) {
+    throw new VpcRequestError(
+      'OperationNotPermitted',
+      `The DNS settings of peering connection ${peeringConnectionId} can only change while it is active. Its status is "${status}".`,
+    );
+  }
   const toOptions = (isAllowed: boolean | undefined) =>
     isAllowed === undefined ? undefined : { AllowDnsResolutionFromRemoteVpc: isAllowed };
   await client.send(
