@@ -1,3 +1,4 @@
+import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FileInput from '@cloudscape-design/components/file-input';
 import FormField from '@cloudscape-design/components/form-field';
@@ -6,7 +7,7 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
-import type { UserDataDraft } from './user-data';
+import { readUserDataFile, type UserDataDraft } from './user-data';
 
 const USER_DATA_ROWS = 6;
 
@@ -19,11 +20,17 @@ interface UserDataFieldProps {
 /** "User data": typed, or read from a file, as text or already in base64. */
 export function UserDataField({ value, onChange, errorText }: UserDataFieldProps) {
   const [files, setFiles] = useState<File[]>([]);
+  const [binaryFileName, setBinaryFileName] = useState<string | null>(null);
 
   async function chooseFile(chosen: File[]): Promise<void> {
     setFiles(chosen);
     const [file] = chosen;
-    if (file) onChange({ userData: await file.text() });
+    if (!file) return;
+    const content = await readUserDataFile(file);
+    setBinaryFileName(content.userDataEncoded ? file.name : null);
+    // A text file can hold base64, so it leaves the checkbox of the user alone
+    const keepsCheckbox = !content.userDataEncoded && binaryFileName === null;
+    onChange(keepsCheckbox ? { userData: content.userData } : content);
   }
 
   return (
@@ -47,6 +54,11 @@ export function UserDataField({ value, onChange, errorText }: UserDataFieldProps
         >
           Choose file
         </FileInput>
+        {binaryFileName && (
+          <Box color="text-body-secondary">
+            {binaryFileName} is not a text file, so its content is entered in base64.
+          </Box>
+        )}
         <Textarea
           controlId="launch-user-data"
           value={value.userData}
