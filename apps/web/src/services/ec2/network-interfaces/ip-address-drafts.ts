@@ -25,7 +25,7 @@ export const EMPTY_IP_ADDRESS_DRAFT: IpAddressDraft = {
   allowReassignment: false,
 };
 
-function isIpv6Address(address: string): boolean {
+export function isIpv6Address(address: string): boolean {
   if (!address.includes(':') || /[^0-9a-f:.]/i.test(address)) return false;
   // The URL parser validates bracketed IPv6 addresses, the short forms too
   return URL.canParse(`http://[${address}]/`);

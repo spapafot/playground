@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { validateGroupDescription, validateGroupName } from './CreateSecurityGroupPage';
 import { copySecurityGroupPath } from './security-group-paths';
 import {
   createGroup,
@@ -79,6 +80,16 @@ describe('CreateSecurityGroupPage', () => {
     // Assert
     expect(await screen.findByText("Names can't start with sg-.")).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', SECURITY_GROUPS_API)).toEqual([]);
+  });
+
+  it('should refuse a name and a description with characters that EC2 does not take', () => {
+    const allowed = 'a-z, A-Z, 0-9, spaces and ._-:/()#,@[]+=&;{}!$*';
+
+    expect(validateGroupName("Bob's web")).toBe(`Names can include only ${allowed}.`);
+    expect(validateGroupDescription('Web "front"')).toBe(
+      `Descriptions can include only ${allowed}.`,
+    );
+    expect(validateGroupDescription('Web & API (front) [1]')).toBeUndefined();
   });
 
   it('should copy the description and rules of a group without their rule IDs', async () => {

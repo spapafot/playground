@@ -19,7 +19,9 @@ import { validateEc2Tags } from '../shared/ec2-tags';
 import { RulesEditor } from './RulesEditor';
 import { COPY_FROM_SEARCH_PARAM } from './security-group-paths';
 import {
+  ALLOWED_CHARACTERS,
   defaultOutboundDraft,
+  hasAllowedCharacters,
   hasRuleErrors,
   toRuleDraft,
   toRuleInput,
@@ -30,21 +32,22 @@ import { useCreateSecurityGroup, useSecurityGroup } from './security-groups-quer
 
 const MAX_TEXT_LENGTH = 255;
 const RESERVED_NAME_PREFIX = 'sg-';
-const ASCII_PATTERN = /^[\x20-\x7e]*$/;
 
 export function validateGroupName(name: string): string | undefined {
   const trimmed = name.trim();
   if (!trimmed) return 'Enter a security group name.';
   if (trimmed.length > MAX_TEXT_LENGTH) return 'Names can have up to 255 characters.';
   if (trimmed.toLowerCase().startsWith(RESERVED_NAME_PREFIX)) return "Names can't start with sg-.";
-  if (!ASCII_PATTERN.test(trimmed)) return 'Names can include only ASCII characters.';
+  if (!hasAllowedCharacters(trimmed)) return `Names can include only ${ALLOWED_CHARACTERS}.`;
   return undefined;
 }
 
 export function validateGroupDescription(description: string): string | undefined {
   if (!description.trim()) return 'Enter a description.';
   if (description.length > MAX_TEXT_LENGTH) return 'Descriptions can have up to 255 characters.';
-  if (!ASCII_PATTERN.test(description)) return 'Descriptions can include only ASCII characters.';
+  if (!hasAllowedCharacters(description)) {
+    return `Descriptions can include only ${ALLOWED_CHARACTERS}.`;
+  }
   return undefined;
 }
 

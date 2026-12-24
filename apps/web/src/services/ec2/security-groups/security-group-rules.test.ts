@@ -191,19 +191,71 @@ describe('security group rule model', () => {
       expect(errors).toEqual({ portRange: message });
     });
 
-    it.each(['10.0.0.0', '10.0.0.0/33', '300.0.0.0/8', 'my-group'])(
-      'should refuse the source %s',
+    it.each([
+      '10.0.0.0',
+      '10.0.0.0/33',
+      '300.0.0.0/8',
+      '010.0.0.0/8',
+      'my-group',
+      ':::::/64',
+      '1::2::3/64',
+      '2001:db8:1:2:3:4:5:6:7/64',
+      '2001:db8::/129',
+    ])('should refuse the source %s', (source) => {
+      // Arrange
+      const draft = { ...newRuleDraft(), typeId: 'https', source };
+
+      // Act
+      const errors = validateRuleDraft(draft, 'inbound');
+
+      // Assert
+      expect(errors.source).toBe('Enter a valid CIDR block, security group ID or prefix list ID.');
+    });
+
+    it.each(['10.50.0.7/16', '0.0.0.0/0', '2001:DB8::1/64', '::ffff:1.2.3.4/128', '::/0'])(
+      'should accept the source %s',
       (source) => {
+        expect(
+          validateRuleDraft({ ...newRuleDraft(), typeId: 'https', source }, 'inbound'),
+        ).toEqual({});
+      },
+    );
+
+    it.each([
+      ['1', 'Choose the type Custom ICMP - IPv4 for protocol 1.'],
+      ['6', 'Choose the type Custom TCP for protocol 6.'],
+      ['17', 'Choose the type Custom UDP for protocol 17.'],
+      ['50', undefined],
+    ])('should send protocol %s to the type that has its ports', (protocolNumber, message) => {
+      // Arrange
+      const draft = {
+        ...newRuleDraft(),
+        typeId: 'custom-protocol',
+        protocolNumber,
+        source: '10.0.0.0/8',
+      };
+
+      // Act
+      const errors = validateRuleDraft(draft, 'inbound');
+
+      // Assert
+      expect(errors.protocolNumber).toBe(message);
+    });
+
+    it.each(["Bob's office", 'say "hi"', 'γραφείο', 'a<b'])(
+      'should refuse the description %s',
+      (description) => {
         // Arrange
-        const draft = { ...newRuleDraft(), typeId: 'https', source };
+        const draft = { ...newRuleDraft(), typeId: 'https', source: '10.0.0.0/8', description };
 
         // Act
         const errors = validateRuleDraft(draft, 'inbound');
 
         // Assert
-        expect(errors.source).toBe(
-          'Enter a valid CIDR block, security group ID or prefix list ID.',
-        );
+        expect(errors).toEqual({
+          description:
+            'Descriptions can include only a-z, A-Z, 0-9, spaces and ._-:/()#,@[]+=&;{}!$*.',
+        });
       },
     );
 

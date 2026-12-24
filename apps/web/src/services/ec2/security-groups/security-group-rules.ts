@@ -1,4 +1,6 @@
+import { formatIpv4Cidr, parseIpv4Cidr } from '../../vpc/components/cidr';
 import { MISSING_VALUE } from '../ec2-format';
+import { isIpv6Address } from '../network-interfaces/ip-address-drafts';
 import type { RuleDirection, RuleInput, SecurityGroupRule } from './security-group-types';
 
 const ALL_PROTOCOLS = '-1';
@@ -6,9 +8,7 @@ const ALL_PORTS = -1;
 const MAX_PORT = 65535;
 const MAX_PROTOCOL_NUMBER = 255;
 const MAX_DESCRIPTION_LENGTH = 255;
-const MAX_IPV4_PREFIX = 32;
 const MAX_IPV6_PREFIX = 128;
-const MAX_OCTET = 255;
 const ANYWHERE_IPV4 = '0.0.0.0/0';
 const ANYWHERE_IPV6 = '::/0';
 const ALL_LABEL = 'All';
@@ -301,25 +301,18 @@ function parsePortRange(text: string): [number, number] | null {
   return [fromPort, toPort];
 }
 
+/** EC2 refuses leading zeros, which the parser accepts. */
 function isIpv4Cidr(text: string): boolean {
-  const [address, prefix, ...rest] = text.split('/');
-  if (rest.length > 0 || address === undefined || prefix === undefined) return false;
-  const octets = address.split('.');
-  return (
-    octets.length === 4 &&
-    octets.every((octet) => /^\d{1,3}$/.test(octet) && Number(octet) <= MAX_OCTET) &&
-    /^\d{1,2}$/.test(prefix) &&
-    Number(prefix) <= MAX_IPV4_PREFIX
-  );
+  const parsed = parseIpv4Cidr(text);
+  return parsed !== null && formatIpv4Cidr(parsed) === text;
 }
 
 function isIpv6Cidr(text: string): boolean {
   const [address, prefix, ...rest] = text.split('/');
   if (rest.length > 0 || address === undefined || prefix === undefined) return false;
   return (
-    address.includes(':') &&
-    /^[0-9a-fA-F:.]+$/.test(address) &&
-    /^\d{1,3}$/.test(prefix) &&
+    isIpv6Address(address) &&
+    /^(?:0|[1-9]\d{0,2})$/.test(prefix) &&
     Number(prefix) <= MAX_IPV6_PREFIX
   );
 }
@@ -334,6 +327,21 @@ export function isValidSource(source: string): boolean {
     GROUP_ID_PATTERN.test(source) ||
     PREFIX_LIST_ID_PATTERN.test(source)
   );
+}
+
+/** Protocols that need ports or a message type, which "Custom protocol" has no field for. */
+const TYPES_WITH_PORTS: Readonly<Record<string, string>> = {
+  '1': 'Custom ICMP - IPv4',
+  '6': 'Custom TCP',
+  '17': 'Custom UDP',
+};
+
+/** What EC2 takes in the names and descriptions of security groups and their rules. */
+export const ALLOWED_CHARACTERS = 'a-z, A-Z, 0-9, spaces and ._-:/()#,@[]+=&;{}!$*';
+const ALLOWED_TEXT_PATTERN = /^[a-zA-Z0-9 ._\-:/()#,@[\]+=&;{}!$*]*$/;
+
+export function hasAllowedCharacters(text: string): boolean {
+  return ALLOWED_TEXT_PATTERN.test(text);
 }
 
 export interface RuleDraftErrors {
@@ -355,8 +363,10 @@ export function validateRuleDraft(draft: RuleDraft, direction: RuleDirection): R
   }
   if (type.protocol === 'custom') {
     const value = draft.protocolNumber.trim();
-    if (!/^\d{1,3}$/.test(value) || Number(value) > MAX_PROTOCOL_NUMBER) {
+    if (!/^(?:0|[1-9]\d{0,2})$/.test(value) || Number(value) > MAX_PROTOCOL_NUMBER) {
       errors.protocolNumber = 'Enter a protocol number from 0 to 255.';
+    } else if (TYPES_WITH_PORTS[value]) {
+      errors.protocolNumber = `Choose the type ${TYPES_WITH_PORTS[value]} for protocol ${value}.`;
     }
   }
   if (!draft.source) {
@@ -366,6 +376,8 @@ export function validateRuleDraft(draft: RuleDraft, direction: RuleDirection): R
   }
   if (draft.description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = 'Descriptions can have up to 255 characters.';
+  } else if (!hasAllowedCharacters(draft.description)) {
+    errors.description = `Descriptions can include only ${ALLOWED_CHARACTERS}.`;
   }
   return errors;
 }

@@ -77,7 +77,7 @@ All git-ignored; account values are replaced by placeholders such as `<sg id>`.
 - Warning alert when a rule has 0.0.0.0/0 or ::/0, dismissible:
   - Outbound (verbatim): "Rules with destination of 0.0.0.0/0 or ::/0 allow your instances to send traffic to any IPv4 or IPv6 address. We recommend setting security group rules to be more restrictive and to only allow traffic to specific known IP addresses."
   - Inbound (convention, the console's text): "Rules with source of 0.0.0.0/0 or ::/0 allow all IP addresses to access your instance. We recommend setting security group rules to allow access from known IP addresses only."
-- Errors (convention): "Enter a port range.", "Enter a valid port range from 0 to 65535, such as 22 or 8000-8100.", "Enter a protocol number from 0 to 255.", "Enter a source." / "Enter a destination.", "Enter a valid CIDR block, security group ID or prefix list ID.", "Descriptions can have up to 255 characters."
+- Errors (convention): "Enter a port range.", "Enter a valid port range from 0 to 65535, such as 22 or 8000-8100.", "Enter a protocol number from 0 to 255.", "Choose the type Custom TCP for protocol 6." (also Custom UDP for 17 and Custom ICMP - IPv4 for 1), "Enter a source." / "Enter a destination.", "Enter a valid CIDR block, security group ID or prefix list ID.", "Descriptions can have up to 255 characters.", "Descriptions can include only a-z, A-Z, 0-9, spaces and ._-:/()#,@[]+=&;{}!$*."
 - Save: changed rules go through ModifySecurityGroupRules and keep their rule IDs; removed rules are revoked by ID; new rules are authorized. A rule whose source kind changed (CIDR to group, IPv4 to IPv6, CIDR to prefix list) is revoked and authorized again and gets a new ID, because the emulator refuses that modification. Flash (convention): "Inbound security group rules successfully modified on security group (`<sg id>` | `<name>`)", then back to the detail page.
 
 Rule types (convention, the console's list and order; protocol and port are fixed for named types):
@@ -106,7 +106,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
   - "Security group name" + Info, placeholder "MyWebServerGroup", constraint "Name cannot be edited after creation."
   - "Description" + Info, placeholder "Allows SSH access to developers".
   - "VPC" + Info: VPC select, the default VPC preselected.
-  - Errors (convention): "Enter a security group name.", "Names can't start with sg-.", "Enter a description.", up to 255 characters each.
+  - Errors (convention): "Enter a security group name.", "Names can't start with sg-.", "Enter a description.", up to 255 characters each, and the same allowed characters as in a rule description.
 - Container "Inbound rules" + Info: empty "This security group has no inbound rules." and "Add rule". The rule rows have no "Security group rule ID" column.
 - Container "Outbound rules" + Info: one row "All traffic" / "All" / "All" / "Custom" / 0.0.0.0/0, the outbound warning, "Add rule".
 - Container "Tags - optional", "You can add up to 50 more tags".
@@ -304,7 +304,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 
 Probed on 2026-11-15 (several probe scripts and a follow-up).
 
-- **Security groups:** CreateSecurityGroup adds the default egress rule `-1 0.0.0.0/0`. Names starting with `sg-` and non-ASCII descriptions are refused. Duplicate rules give `InvalidPermission.Duplicate`; bad CIDRs `InvalidParameterValue` "CIDR block ... is malformed"; from > to `InvalidPermission.Malformed`.
+- **Security groups:** CreateSecurityGroup adds the default egress rule `-1 0.0.0.0/0`. Names starting with `sg-` are refused. Names, descriptions and rule descriptions take only a-z, A-Z, 0-9, spaces and `._-:/()#,@[]+=&;{}!$*`. The protocol numbers 1, 6 and 17 need ports like their names. Duplicate rules give `InvalidPermission.Duplicate`; bad CIDRs `InvalidParameterValue` "CIDR block ... is malformed"; from > to `InvalidPermission.Malformed`.
 - **ModifySecurityGroupRules** keeps the rule ID for port, protocol, description and referenced-group changes, but refuses to change the source kind ("a modification cannot change the rule type"): IPv4 to IPv6, CIDR to prefix list, CIDR to group and back. Playground revokes and re-authorizes those rules, so they get a new ID.
 - **Rule tags:** CreateTags and DeleteTags take a `sgr-` ID. A modified rule keeps its tags; a rule that is revoked and authorized again (its source kind changed) loses them with its ID.
 - **VPC associations** take effect: after AssociateSecurityGroupVpc (state "associating" for about a second, then "associated") network interfaces and instances of the other VPC accept the group, and GetSecurityGroupsForVpc lists it. Before that they answer `InvalidGroup.NotFound`. The default VPC answers `OperationNotPermitted`, the group's own VPC `InvalidParameterValue`, a second association `Resource.AlreadyAssociated`. Disassociating while an interface uses the group answers `SecurityGroupVpcAssociationInUse`. A disassociated VPC leaves the list, and deleting the group deletes its associations. A rule that references an associated group of another VPC answers `InvalidGroup.NotFound`.
