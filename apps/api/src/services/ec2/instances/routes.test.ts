@@ -414,6 +414,41 @@ describe('EC2 instances routes', () => {
       ]);
     });
 
+    it('should neither detach nor delete a leftover volume that a live instance uses', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(instance()))
+        .resolvesOnce(reservationsOf(instance({ State: { Name: 'terminated' } })))
+        .resolves(
+          reservationsOf(instance({ InstanceId: OTHER_INSTANCE_ID, State: { Name: 'running' } })),
+        );
+      ec2Mock.on(TerminateInstancesCommand).resolves({});
+      ec2Mock
+        .on(DescribeVolumesCommand)
+        // Nobody else used the volume before the instance ended
+        .resolvesOnce({})
+        .resolves({
+          Volumes: [
+            {
+              VolumeId: ROOT_VOLUME_ID,
+              State: 'in-use',
+              Attachments: [{ InstanceId: INSTANCE_ID }, { InstanceId: OTHER_INSTANCE_ID }],
+            },
+          ],
+        });
+
+      // Act
+      const response = await callRoutes(routes, '/terminate', 'POST', {
+        instanceIds: [INSTANCE_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
+    });
+
     it('should keep a Multi-Attach volume that another instance uses', async () => {
       // Arrange
       ec2Mock

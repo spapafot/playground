@@ -10,7 +10,8 @@ import { withReportedRollback } from '../reported-rollback.js';
 
 const ENDED_STATES: ReadonlySet<string | undefined> = new Set(['shutting-down', 'terminated']);
 
-async function listLiveInstanceIds(
+/** The ones of `instanceIds` that are neither terminated nor on the way to it. */
+export async function listLiveInstanceIds(
   client: EC2Client,
   instanceIds: readonly string[],
 ): Promise<ReadonlySet<string | undefined>> {
@@ -33,6 +34,7 @@ async function listSharedAttachments(
   client: EC2Client,
   instanceIds: readonly string[],
 ): Promise<VolumeAttachment[]> {
+  if (instanceIds.length === 0) return [];
   const response = await client.send(
     new DescribeVolumesCommand({
       Filters: [

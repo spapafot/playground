@@ -47,7 +47,7 @@ import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
 import { applyListEdit } from '../list-edits.js';
 import { describeCpuCredits } from './instance-settings-service.js';
-import { withSharedVolumesKept } from './shared-volumes.js';
+import { listLiveInstanceIds, withSharedVolumesKept } from './shared-volumes.js';
 
 const HTTP_BAD_REQUEST = 400;
 const TERMINATED_STATE = 'terminated';
@@ -775,11 +775,19 @@ export function createInstancesService(
     await getClient().send(new RebootInstancesCommand({ InstanceIds: instanceIds }));
   }
 
+  /** True while an instance that is not ending uses the volume (Multi-Attach). */
+  async function isUsedElsewhere(volume: Volume): Promise<boolean> {
+    const instanceIds = (volume.Attachments ?? []).flatMap(({ InstanceId }) => InstanceId ?? []);
+    return (await listLiveInstanceIds(getClient(), instanceIds)).size > 0;
+  }
+
   /** Detaches and deletes the volumes the emulator left behind on terminated instances. */
   async function deleteLeftoverVolumes(volumeIds: readonly string[]): Promise<void> {
-    const attached = (await describeVolumes(volumeIds)).filter(
-      (volume) => volume.State === IN_USE_VOLUME_STATE,
-    );
+    const attached: Volume[] = [];
+    for (const volume of await describeVolumes(volumeIds)) {
+      if (volume.State !== IN_USE_VOLUME_STATE || (await isUsedElsewhere(volume))) continue;
+      attached.push(volume);
+    }
     for (const volume of attached) {
       await getClient().send(new DetachVolumeCommand({ VolumeId: volume.VolumeId }));
     }

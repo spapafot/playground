@@ -51,6 +51,15 @@ describe('withSharedVolumesKept', () => {
     ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
   });
 
+  it('should ask for no volumes when there are no instances to end', async () => {
+    // Act
+    const result = await withSharedVolumesKept(client, [], async () => 'done');
+
+    // Assert
+    expect(result).toBe('done');
+    expect(ec2Mock.calls()).toHaveLength(0);
+  });
+
   it('should turn DeleteOnTermination off before the end when another instance uses it', async () => {
     // Arrange
     givenVolume([attachment(FIRST_ID), attachment(SECOND_ID, false)]);
