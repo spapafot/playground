@@ -41,6 +41,11 @@ interface ReplicationModalProps {
   onDismiss: () => void;
 }
 
+/** A stored destination can be in another account or Region, so the list doesn't offer it. */
+function toUnlistedOption(bucketArn: string) {
+  return bucketArn ? { value: bucketArn, label: bucketArn } : null;
+}
+
 const NEW_DESTINATION: ReplicationDestination = { bucketArn: '', publishMetrics: false };
 
 export function ReplicationModal({
@@ -130,7 +135,8 @@ export function ReplicationModal({
                     placeholder="Choose a table bucket"
                     options={bucketOptions}
                     selectedOption={
-                      bucketOptions.find((option) => option.value === destination.bucketArn) ?? null
+                      bucketOptions.find((option) => option.value === destination.bucketArn) ??
+                      toUnlistedOption(destination.bucketArn)
                     }
                     statusType={buckets.isPending ? 'loading' : 'finished'}
                     loadingText="Loading table buckets"

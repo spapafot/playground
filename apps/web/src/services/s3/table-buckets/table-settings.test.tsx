@@ -54,6 +54,27 @@ describe('Table bucket replication', () => {
     });
   });
 
+  it('should show a stored destination that the list does not offer', async () => {
+    const user = userEvent.setup();
+    const bucketArn = 'arn:aws:s3tables:eu-west-1:111111111111:bucket/far';
+    const replication = { roleArn: ROLE_ARN, destinations: [{ bucketArn, publishMetrics: false }] };
+    mockApi({
+      [BUCKET_PATH]: { body: { bucket: BUCKET } },
+      [LIST_PATH]: { body: { buckets: [BUCKET, OTHER_BUCKET] } },
+      [`${BUCKET_PATH}/replication`]: {
+        body: { replication: { ...replication, versionToken: 'v1' } },
+      },
+    });
+    renderApp('/s3/table-buckets/analytics?tab=management');
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByRole('button', { name: /Destination table bucket 1/ }),
+    ).toHaveTextContent(bucketArn);
+  });
+
   it('should ask for a destination and a role ARN', async () => {
     const user = userEvent.setup();
     mockApi({
