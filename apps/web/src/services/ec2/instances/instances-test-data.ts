@@ -39,6 +39,7 @@ export function createInstanceSummary(overrides: Partial<InstanceSummary> = {}):
     subnetId: 'subnet-00000000000000007',
     imageId: 'ami-0000000000000003c',
     hibernationConfigured: false,
+    placementGroupName: null,
     tags: [{ key: 'Name', value: 'web' }],
     ...overrides,
   };
@@ -63,7 +64,6 @@ export function createInstanceDetail(overrides: Partial<InstanceDetail> = {}): I
     virtualizationType: 'hvm',
     tenancy: 'default',
     availabilityZoneId: 'use1-az1',
-    placementGroupName: null,
     placementGroupId: null,
     partitionNumber: null,
     hostId: null,

@@ -115,6 +115,7 @@ export interface InstanceSummary {
   imageId: string | null;
   /** Launched with HibernationOptions.Configured, so it can be hibernated. */
   hibernationConfigured: boolean;
+  placementGroupName: string | null;
   tags: Ec2Tag[];
 }
 
@@ -182,7 +183,6 @@ export interface InstanceDetail extends InstanceSummary {
   virtualizationType: string | null;
   tenancy: string | null;
   availabilityZoneId: string | null;
-  placementGroupName: string | null;
   placementGroupId: string | null;
   partitionNumber: number | null;
   hostId: string | null;
@@ -366,6 +366,7 @@ export function toInstanceSummary(
     subnetId: emptyToNull(instance.SubnetId),
     imageId: emptyToNull(instance.ImageId),
     hibernationConfigured: instance.HibernationOptions?.Configured ?? false,
+    placementGroupName: emptyToNull(instance.Placement?.GroupName),
     tags: toTags(instance.Tags),
   };
 }
@@ -477,7 +478,6 @@ export function toInstanceDetail(
     virtualizationType: instance.VirtualizationType ?? null,
     tenancy: instance.Placement?.Tenancy ?? null,
     availabilityZoneId: emptyToNull(instance.Placement?.AvailabilityZoneId),
-    placementGroupName: emptyToNull(instance.Placement?.GroupName),
     placementGroupId: emptyToNull(instance.Placement?.GroupId),
     partitionNumber: instance.Placement?.PartitionNumber ?? null,
     hostId: emptyToNull(instance.Placement?.HostId),

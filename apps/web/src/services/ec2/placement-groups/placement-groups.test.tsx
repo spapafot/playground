@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
+import { createInstanceSummary } from '../instances/instances-test-data';
 import { changeSeenByListFirst } from '../row-loss-test-utils';
 import type { PlacementGroupSummary } from './placement-group-types';
 
@@ -62,6 +63,41 @@ describe('Placement groups', () => {
     expect(await screen.findByText('No placement groups')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'DELETE', `${API}/hpc`)).toHaveLength(1);
+  });
+
+  it('should name the instances that use the group before it is deleted', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [API]: { body: { placementGroups: [partitionGroup] } },
+      '/api/ec2/instances': {
+        body: {
+          instances: [
+            createInstanceSummary({ instanceId: 'i-0a', name: 'db', placementGroupName: 'hpc' }),
+            createInstanceSummary({
+              instanceId: 'i-0b',
+              name: 'gone',
+              placementGroupName: 'hpc',
+              state: 'terminated',
+            }),
+            createInstanceSummary({ instanceId: 'i-0c', name: 'other' }),
+          ],
+        },
+      },
+    });
+    renderApp(ec2Paths.placementGroups);
+    await user.click(await screen.findByRole('radio', { name: 'Select hpc' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Act
+    await user.click(screen.getByRole('menuitem', { name: 'Delete placement group' }));
+
+    // Assert
+    expect(
+      await within(await screen.findByRole('dialog')).findByText(
+        /^Instances use this placement group: i-0a \(db\)\. EC2 would not delete it\./,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('should create a partition group with the chosen number of partitions', async () => {

@@ -38,6 +38,7 @@ export interface InstanceSummary {
   subnetId: string | null;
   imageId: string | null;
   hibernationConfigured: boolean;
+  placementGroupName: string | null;
   tags: Ec2Tag[];
 }
 
@@ -110,7 +111,6 @@ export interface InstanceDetail extends InstanceSummary {
   virtualizationType: string | null;
   tenancy: string | null;
   availabilityZoneId: string | null;
-  placementGroupName: string | null;
   placementGroupId: string | null;
   partitionNumber: number | null;
   hostId: string | null;

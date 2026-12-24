@@ -134,7 +134,8 @@ describe('EC2 instances routes', () => {
   describe('GET /', () => {
     it('should list every instance with its status checks and Elastic IP', async () => {
       // Arrange
-      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(instance()));
+      const inGroup = instance({ Placement: { ...instance().Placement, GroupName: 'hpc' } });
+      ec2Mock.on(DescribeInstancesCommand).resolves(reservationsOf(inGroup));
       ec2Mock.on(DescribeInstanceStatusCommand).resolves({
         InstanceStatuses: [
           {
@@ -170,6 +171,7 @@ describe('EC2 instances routes', () => {
             managed: false,
             operator: null,
             hibernationConfigured: false,
+            placementGroupName: 'hpc',
             tags: [{ key: 'Name', value: 'web' }],
           }),
         ],
