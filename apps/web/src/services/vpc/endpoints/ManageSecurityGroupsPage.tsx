@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
 
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
+import { useGoneSecurityGroupsWarning } from '../components/gone-security-groups';
 import { toListEditInput } from '../components/list-edit';
 import { MANAGE_SECURITY_GROUPS } from './endpoint-pages';
 import type { EndpointSummary } from './endpoints-api';
@@ -15,6 +16,7 @@ function SecurityGroupsForm({ endpoint }: { endpoint: EndpointSummary }) {
   const [previousIds] = useState(endpoint.securityGroupIds);
   const [groupIds, setGroupIds] = useState(previousIds);
   const [showErrors, setShowErrors] = useState(false);
+  const goneWarning = useGoneSecurityGroupsWarning(endpoint.vpcId ?? undefined, groupIds);
   const error = groupIds.length === 0 ? 'Choose at least one security group.' : undefined;
   const shownError = showErrors ? error : undefined;
   return (
@@ -34,6 +36,7 @@ function SecurityGroupsForm({ endpoint }: { endpoint: EndpointSummary }) {
           description="The groups that control the traffic to the endpoint's network interfaces."
           controlId={CONTROL_ID}
           errorText={shownError}
+          warningText={goneWarning}
         >
           <SecurityGroupMultiselect
             controlId={CONTROL_ID}

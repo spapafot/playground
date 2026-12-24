@@ -12,6 +12,7 @@ import { useSecurityGroupOptions } from '../../ec2/shared/network-queries';
 import { ActionDialog } from '../components/ActionDialog';
 import { COLUMN_WIDTHS } from '../components/column-widths';
 import { getGoneReason } from '../components/gone-resource';
+import { useGoneSecurityGroupsWarning } from '../components/gone-security-groups';
 import { type ListEdit, toListEditInput } from '../components/list-edit';
 import { clientVpnApi, type ClientVpnEndpointSummary } from './client-vpn-api';
 import { useClientVpnChange } from './client-vpn-queries';
@@ -58,6 +59,7 @@ function ApplyDialog({ endpoint, onDismiss }: EndpointProps & { onDismiss: () =>
   const [previousIds] = useState(endpoint.securityGroupIds);
   const [groupIds, setGroupIds] = useState(previousIds);
   const hasError = groupIds.length === 0;
+  const goneWarning = useGoneSecurityGroupsWarning(vpcId ?? undefined, groupIds);
   return (
     <ActionDialog
       title={APPLY}
@@ -74,6 +76,7 @@ function ApplyDialog({ endpoint, onDismiss }: EndpointProps & { onDismiss: () =>
           description="These groups replace the current ones on all target networks."
           controlId={CONTROL_ID}
           errorText={showErrors && hasError ? 'Choose at least one security group.' : undefined}
+          warningText={goneWarning}
         >
           <SecurityGroupMultiselect
             controlId={CONTROL_ID}

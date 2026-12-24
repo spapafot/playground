@@ -171,4 +171,30 @@ describe('SecurityGroupMultiselect', () => {
     // Assert
     expect(onChange).toHaveBeenCalledWith(['sg-0001', 'sg-0002']);
   });
+
+  it('should show and keep a selected group that is not in the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: { body: { securityGroups: GROUPS } },
+    });
+    const onChange = vi.fn();
+    renderWithProviders(
+      <SecurityGroupMultiselect
+        vpcId={VPC_ID}
+        selectedGroupIds={['sg-0009']}
+        onChange={onChange}
+        ariaLabel="Security groups"
+      />,
+    );
+    const token = await screen.findByRole('button', { name: 'Remove sg-0009' });
+
+    // Act
+    const listbox = await openSelect(user, 'Security groups');
+    await user.click(listbox.getByText('web'));
+
+    // Assert
+    expect(token).toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledWith(['sg-0009', 'sg-0002']);
+  });
 });

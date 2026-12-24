@@ -8,6 +8,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
 import { SubnetSelect } from '../../ec2/components/SubnetSelect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
+import { useGoneSecurityGroupsWarning } from '../components/gone-security-groups';
 import { type EndpointDraft, type EndpointErrors, endpointTypeOf } from './endpoint-form';
 import { IP_ADDRESS_TYPE_LABELS } from './endpoint-format';
 import type { EndpointIpAddressType } from './endpoints-api';
@@ -132,6 +133,8 @@ export function IpAddressTypeContainer({ draft, errors, onChange }: EndpointSett
 }
 
 export function SecurityGroupsContainer({ draft, onChange }: EndpointSettingsProps) {
+  const { vpcId, securityGroupIds } = draft;
+  const goneWarning = useGoneSecurityGroupsWarning(vpcId ?? undefined, securityGroupIds);
   return (
     <Container header={<Header variant="h2">Security groups</Header>}>
       <FormField
@@ -142,13 +145,14 @@ export function SecurityGroupsContainer({ draft, onChange }: EndpointSettingsPro
         }
         description="The groups that control the traffic to the endpoint. The VPC's default group is used when you choose none."
         controlId={SECURITY_GROUPS_CONTROL_ID}
+        warningText={goneWarning}
       >
         <SecurityGroupMultiselect
           controlId={SECURITY_GROUPS_CONTROL_ID}
-          vpcId={draft.vpcId ?? undefined}
-          selectedGroupIds={draft.securityGroupIds}
-          disabled={draft.vpcId === null}
-          onChange={(securityGroupIds) => onChange({ securityGroupIds })}
+          vpcId={vpcId ?? undefined}
+          selectedGroupIds={securityGroupIds}
+          disabled={vpcId === null}
+          onChange={(groupIds) => onChange({ securityGroupIds: groupIds })}
         />
       </FormField>
     </Container>

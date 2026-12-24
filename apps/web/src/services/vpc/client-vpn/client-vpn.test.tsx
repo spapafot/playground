@@ -543,6 +543,57 @@ describe('Client VPN endpoint details', () => {
     ]);
   });
 
+  it('should show a chosen security group that was deleted meanwhile and let the user remove it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    const listGroups = () => ({
+      body: {
+        securityGroups: GROUPS.body.securityGroups.filter(
+          ({ groupId }) => !isDeleted || groupId !== OTHER_GROUP_ID,
+        ),
+      },
+    });
+    const fetchMock = mockApi({
+      ...LOOKUPS,
+      ...mockEndpoint(AVAILABLE_ENDPOINT),
+      [NETWORKS_API]: { body: { targetNetworks: [TARGET_NETWORK] } },
+      [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: listGroups,
+      [`PUT ${ENDPOINT_API}/security-groups`]: () => {
+        isDeleted = true;
+        return {
+          status: 400,
+          body: errorBody(
+            'InvalidGroup.NotFound',
+            `The security group '${OTHER_GROUP_ID}' is gone`,
+          ),
+        };
+      },
+    });
+    renderApp(`${DETAILS_PATH}?tab=security-groups`);
+    expect(await screen.findByRole('link', { name: GROUP_ID })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Apply security groups' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: /^Security group IDs/ }));
+    await user.click(await dialog.findByRole('option', { name: new RegExp(OTHER_GROUP_ID) }));
+    const confirm = dialog.getByRole('button', { name: 'Apply security groups' });
+    await user.click(confirm);
+    const warning = await dialog.findByText(`${OTHER_GROUP_ID} no longer exists. Remove it.`);
+    // The token has a text, not only its remove button
+    expect(dialog.getByText(OTHER_GROUP_ID)).toBeInTheDocument();
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: `Remove ${OTHER_GROUP_ID}` }));
+
+    // Assert
+    expect(warning).not.toBeInTheDocument();
+    await user.click(confirm);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'PUT', `${ENDPOINT_API}/security-groups`)).toEqual([
+      { securityGroupIds: { add: [OTHER_GROUP_ID], remove: [] } },
+    ]);
+  });
+
   it('should close the security groups without a request or message when nothing changed', async () => {
     // Arrange
     const user = userEvent.setup();

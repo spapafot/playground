@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 
 import { SecurityGroupMultiselect } from '../../ec2/components/SecurityGroupMultiselect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
+import { useGoneSecurityGroupsWarning } from '../components/gone-security-groups';
 import { OptionalLabel } from '../components/OptionalLabel';
 import { LogGroupField } from '../components/LogGroupField';
 import { ConnectHandlerField } from './ArnFields';
@@ -109,6 +110,7 @@ function VpcFields({
   onChange,
 }: SectionProps & { vpcChoice: VpcChoice }) {
   const { vpcId } = draft;
+  const goneWarning = useGoneSecurityGroupsWarning(vpcId ?? undefined, draft.securityGroupIds);
   // The groups belong to one VPC
   const changeVpc = (newVpcId: string | null) =>
     onChange({ vpcId: newVpcId, securityGroupIds: [] });
@@ -149,6 +151,7 @@ function VpcFields({
         }
         controlId={GROUPS_CONTROL_ID}
         errorText={errors.securityGroupIds}
+        warningText={goneWarning}
       >
         <SecurityGroupMultiselect
           controlId={GROUPS_CONTROL_ID}
