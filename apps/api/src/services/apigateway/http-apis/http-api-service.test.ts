@@ -390,9 +390,8 @@ describe('updateRoute', () => {
     AuthorizationType: 'NONE' as const,
   };
 
-  it('should attach an integration by updating the route target', async () => {
+  it('should attach an integration and send nothing else', async () => {
     // Arrange
-    apiGatewayMock.on(GetRouteCommand).resolves({ ...currentRoute, Target: undefined });
     apiGatewayMock.on(UpdateRouteCommand).resolves({ ...currentRoute, Target: 'integrations/i2' });
 
     // Act
@@ -402,72 +401,56 @@ describe('updateRoute', () => {
     expect(apiGatewayMock.commandCalls(UpdateRouteCommand)[0]?.args[0].input).toEqual({
       ApiId: API_ID,
       RouteId: 'r1',
-      RouteKey: 'GET /hello',
       Target: 'integrations/i2',
     });
     expect(route.integrationId).toBe('i2');
   });
 
-  it('should detach an integration by creating the route again without a target', async () => {
+  it('should detach an integration with an empty target, so the route stays the same', async () => {
     // Arrange
-    apiGatewayMock.on(GetRouteCommand).resolves(currentRoute);
-    apiGatewayMock.on(DeleteRouteCommand).resolves({});
-    apiGatewayMock.on(CreateRouteCommand).resolves({ RouteId: 'r9', RouteKey: 'GET /hello' });
+    apiGatewayMock.on(UpdateRouteCommand).resolves({ ...currentRoute, Target: '' });
 
     // Act
     const route = await service.updateRoute(API_ID, 'r1', { integrationId: null });
 
     // Assert
-    expect(apiGatewayMock.commandCalls(DeleteRouteCommand)[0]?.args[0].input).toEqual({
+    expect(apiGatewayMock.commandCalls(UpdateRouteCommand)[0]?.args[0].input).toEqual({
       ApiId: API_ID,
       RouteId: 'r1',
+      Target: '',
     });
-    expect(apiGatewayMock.commandCalls(CreateRouteCommand)[0]?.args[0].input).toEqual({
-      ApiId: API_ID,
-      RouteKey: 'GET /hello',
-      AuthorizationType: 'NONE',
-    });
-    expect(apiGatewayMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
-    expect(route).toMatchObject({ id: 'r9', integrationId: null });
+    expect(apiGatewayMock.commandCalls(DeleteRouteCommand)).toHaveLength(0);
+    expect(route).toMatchObject({ id: 'r1', integrationId: null });
   });
 
-  it('should keep the authorizer of a route it creates again to detach it', async () => {
+  it('should keep the method that was changed elsewhere when only the path changes', async () => {
     // Arrange
-    apiGatewayMock.on(GetRouteCommand).resolves({
-      ...currentRoute,
-      AuthorizationType: 'JWT',
-      AuthorizerId: 'a1',
-      AuthorizationScopes: ['orders.read'],
-    });
-    apiGatewayMock.on(DeleteRouteCommand).resolves({});
-    apiGatewayMock.on(CreateRouteCommand).resolves({ RouteId: 'r9', RouteKey: 'GET /hello' });
-
-    // Act
-    await service.updateRoute(API_ID, 'r1', { integrationId: null });
-
-    // Assert
-    expect(apiGatewayMock.commandCalls(CreateRouteCommand)[0]?.args[0].input).toMatchObject({
-      AuthorizationType: 'JWT',
-      AuthorizerId: 'a1',
-      AuthorizationScopes: ['orders.read'],
-    });
-  });
-
-  it('should keep the target when only the method and path change', async () => {
-    // Arrange
-    apiGatewayMock.on(GetRouteCommand).resolves(currentRoute);
+    apiGatewayMock.on(GetRouteCommand).resolves({ ...currentRoute, RouteKey: 'POST /hello' });
     apiGatewayMock.on(UpdateRouteCommand).resolves({ ...currentRoute, RouteKey: 'POST /hi' });
 
     // Act
-    await service.updateRoute(API_ID, 'r1', { route: { method: 'POST', path: '/hi' } });
+    await service.updateRoute(API_ID, 'r1', { path: '/hi' });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateRouteCommand)[0]?.args[0].input).toEqual({
       ApiId: API_ID,
       RouteId: 'r1',
       RouteKey: 'POST /hi',
-      Target: undefined,
     });
+  });
+
+  it('should give a route that was $default the ANY method with its new path', async () => {
+    // Arrange
+    apiGatewayMock.on(GetRouteCommand).resolves({ ...currentRoute, RouteKey: '$default' });
+    apiGatewayMock.on(UpdateRouteCommand).resolves({ ...currentRoute, RouteKey: 'ANY /hi' });
+
+    // Act
+    await service.updateRoute(API_ID, 'r1', { path: '/hi' });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateRouteCommand)[0]?.args[0].input.RouteKey).toBe(
+      'ANY /hi',
+    );
   });
 });
 
@@ -631,17 +614,9 @@ describe('route settings', () => {
 });
 
 describe('CORS', () => {
-  const cors = {
-    allowOrigins: ['https://example.com'],
-    allowHeaders: ['content-type'],
-    allowMethods: ['GET', 'POST'],
-    exposeHeaders: ['x-request-id'],
-    maxAge: 300,
-    allowCredentials: true,
-  };
-
-  it('should send the whole CORS configuration, because UpdateApi replaces it', async () => {
+  it('should create the CORS configuration of an API that has none', async () => {
     // Arrange
+    apiGatewayMock.on(GetApiCommand).resolves({ ApiId: API_ID });
     apiGatewayMock.on(UpdateApiCommand).resolves({
       ApiId: API_ID,
       Name: 'orders-api',
@@ -649,21 +624,55 @@ describe('CORS', () => {
     });
 
     // Act
-    const api = await service.updateCors(API_ID, cors);
+    const api = await service.updateCors(API_ID, {
+      allowOrigins: ['https://example.com'],
+      allowMethods: ['GET', 'POST'],
+      maxAge: 300,
+    });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateApiCommand)[0]?.args[0].input).toEqual({
       ApiId: API_ID,
       CorsConfiguration: {
         AllowOrigins: ['https://example.com'],
-        AllowHeaders: ['content-type'],
         AllowMethods: ['GET', 'POST'],
-        ExposeHeaders: ['x-request-id'],
         MaxAge: 300,
-        AllowCredentials: true,
       },
     });
     expect(api.cors?.allowOrigins).toEqual(['https://example.com']);
+  });
+
+  it('should not allow an origin again that was removed elsewhere', async () => {
+    // Arrange
+    const stored = {
+      AllowOrigins: ['https://a.example.com'],
+      AllowHeaders: ['content-type'],
+      AllowMethods: ['GET'],
+      ExposeHeaders: ['x-request-id'],
+      MaxAge: 300,
+      AllowCredentials: true,
+    };
+    apiGatewayMock.on(GetApiCommand).resolves({ ApiId: API_ID, CorsConfiguration: stored });
+    apiGatewayMock.on(UpdateApiCommand).resolves({ ApiId: API_ID });
+
+    // Act
+    await service.updateCors(API_ID, {
+      allowOrigins: [
+        'https://a.example.com',
+        'https://removed.example.com',
+        'https://b.example.com',
+      ],
+      loaded: { allowOrigins: ['https://a.example.com', 'https://removed.example.com'] },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateApiCommand)[0]?.args[0].input).toEqual({
+      ApiId: API_ID,
+      CorsConfiguration: {
+        ...stored,
+        AllowOrigins: ['https://a.example.com', 'https://b.example.com'],
+      },
+    });
   });
 
   it('should clear the CORS configuration', async () => {

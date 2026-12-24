@@ -14,7 +14,7 @@ import type {
   AccountSettings,
   ApiProtocol,
   ApiSummary,
-  CorsInput,
+  CorsChanges,
   CreateHttpApiInput,
   CreateHttpStageInput,
   CreateMethodInput,
@@ -254,9 +254,9 @@ export function useDeployHttpStage(
 
 export function useUpdateCors(
   apiId: string,
-): UseMutationResult<HttpApiDetail, ApiError, CorsInput> {
+): UseMutationResult<HttpApiDetail, ApiError, CorsChanges> {
   const queryClient = useQueryClient();
-  return useMutation<HttpApiDetail, ApiError, CorsInput>({
+  return useMutation<HttpApiDetail, ApiError, CorsChanges>({
     mutationFn: (input) => apigatewayApi.updateCors(apiId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: apigatewayKeys.httpApi(apiId) }),
   });

@@ -64,14 +64,10 @@ export function createHttpApiRoutes(service: HttpApiService) {
       return context.json({ route }, 201);
     })
     .patch('/:apiId/routes/:routeId', validate('json', updateRouteSchema), async (context) => {
-      const { method, path, integrationId } = context.req.valid('json');
       const route = await service.updateRoute(
         context.req.param('apiId'),
         context.req.param('routeId'),
-        {
-          route: method !== undefined && path !== undefined ? { method, path } : undefined,
-          integrationId,
-        },
+        context.req.valid('json'),
       );
       return context.json({ route });
     })

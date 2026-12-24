@@ -11,9 +11,11 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useHttpApi, useUpdateCors } from '../apigateway-queries';
@@ -21,9 +23,9 @@ import type { HttpApiDetail } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
 import {
   CORS_METHODS,
+  corsChanges,
   type CorsFormValues,
   toCorsFormValues,
-  toCorsInput,
   validateCorsForm,
 } from './cors-form';
 import { HttpApiNotFound } from './HttpApiLayout';
@@ -35,6 +37,7 @@ const METHOD_OPTIONS = CORS_METHODS.map((method) => ({
   description: method === '*' ? 'Every method' : undefined,
 }));
 
+/** `api` is as it was when the form was opened. */
 function CorsForm({ api }: { api: HttpApiDetail }) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-http-api-cors-form');
@@ -52,7 +55,12 @@ function CorsForm({ api }: { api: HttpApiDetail }) {
     event.preventDefault();
     setShowsErrors(true);
     if (Object.keys(validateCorsForm(values)).length > 0) return;
-    updateCors.mutate(toCorsInput(values), {
+    const changes = corsChanges(api.cors, values);
+    if (!changes) {
+      navigate(corsPath);
+      return;
+    }
+    updateCors.mutate(changes, {
       onSuccess: () => {
         flash.reportSuccess(`Successfully configured CORS for ${api.name}.`);
         navigate(corsPath);
@@ -172,12 +180,17 @@ function CorsForm({ api }: { api: HttpApiDetail }) {
 /** Built without a capture: the console's Configure form was not captured. */
 export function ConfigureCorsPage() {
   const apiId = useParams().apiId ?? '';
-  const { data: api, error, refetch } = useHttpApi(apiId);
+  const query = useHttpApi(apiId);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
 
+  // A later read that fails leaves the form and what the user typed
+  if (openedWith) {
+    return <OpenedForm openedWith={openedWith}>{(api) => <CorsForm api={api} />}</OpenedForm>;
+  }
   if (isNotFound(error)) return <HttpApiNotFound apiId={apiId} />;
   if (error) {
     return <ResourceErrorAlert error={error} resourceLabel="API" onRetry={() => void refetch()} />;
   }
-  if (!api) return <LoadingState text="Loading API" />;
-  return <CorsForm api={api} />;
+  return <LoadingState text="Loading API" />;
 }

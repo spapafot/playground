@@ -6,6 +6,7 @@ import type {
   RouteSettings,
   Stage,
 } from '@aws-sdk/client-apigatewayv2';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { functionNameFromArn } from '../../shared/lambda-permission.js';
 
 export const DEFAULT_STAGE_NAME = '$default';
@@ -127,13 +128,19 @@ export interface CreateStageInput {
   description?: string;
 }
 
-export interface CorsInput {
+interface CorsLists {
   allowOrigins: string[];
   allowHeaders: string[];
   allowMethods: string[];
   exposeHeaders: string[];
-  maxAge: number;
-  allowCredentials: boolean;
+}
+
+/** Only the settings that change. */
+export interface CorsInput extends Partial<CorsLists> {
+  maxAge?: number;
+  allowCredentials?: boolean;
+  /** The lists that the page showed: what was added or removed elsewhere since then stays. */
+  loaded?: Partial<CorsLists>;
 }
 
 export interface RouteSettingsInput {
@@ -148,8 +155,10 @@ export interface ReimportResult {
   warnings: string[];
 }
 
+/** Only what changes. */
 export interface UpdateRouteInput {
-  route?: RouteInput;
+  method?: string;
+  path?: string;
   /** An integration ID to attach, or null to detach the current one. */
   integrationId?: string | null;
 }
@@ -164,6 +173,24 @@ function emptyToNull(value: string | undefined): string | null {
 
 export function toRouteKey({ method, path }: RouteInput): string {
   return path === DEFAULT_ROUTE_KEY ? DEFAULT_ROUTE_KEY : `${method}${ROUTE_KEY_SEPARATOR}${path}`;
+}
+
+/** The stored CORS configuration with the changes, because UpdateApi replaces the whole of it. */
+export function withCorsChanges(
+  current: Cors = {},
+  { loaded, maxAge, allowCredentials, ...lists }: CorsInput,
+): Cors {
+  const listOf = (key: keyof CorsLists, stored: string[] | undefined) =>
+    lists[key] ? applyListEdit(stored ?? [], loaded?.[key] ?? stored ?? [], lists[key]) : stored;
+  return {
+    ...current,
+    AllowOrigins: listOf('allowOrigins', current.AllowOrigins),
+    AllowHeaders: listOf('allowHeaders', current.AllowHeaders),
+    AllowMethods: listOf('allowMethods', current.AllowMethods),
+    ExposeHeaders: listOf('exposeHeaders', current.ExposeHeaders),
+    MaxAge: maxAge ?? current.MaxAge,
+    AllowCredentials: allowCredentials ?? current.AllowCredentials,
+  };
 }
 
 export function splitRouteKey(routeKey: string): { method: string | null; path: string } {

@@ -4,9 +4,11 @@ import {
   UpdateRestApiCommand,
 } from '@aws-sdk/client-api-gateway';
 import { ExportApiCommand, UpdateApiCommand } from '@aws-sdk/client-apigatewayv2';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { type HttpApiDetail, toHttpApiDetail } from '../http-apis/http-api-mappers.js';
 import { type RestApiDetail, toRestApiDetail } from '../rest-apis/rest-api-mappers.js';
+import { escapePatchKey, replaceWhenChanged } from '../rest-methods/method-patches.js';
 
 export interface HttpApiSettingsInput {
   name: string;
@@ -34,46 +36,67 @@ export interface RestApiSettingsInput {
   binaryMediaTypes: string[];
 }
 
-/** A "/" inside a patch path segment is written "~1" (JSON pointer escaping). */
-function escapePathSegment(segment: string): string {
-  return segment.replaceAll('~', '~0').replaceAll('/', '~1');
+/** Only the settings that change. */
+export type UpdateRestApiSettingsInput = Partial<RestApiSettingsInput> & {
+  /** The media types that the page showed: one added elsewhere since then stays. */
+  loaded?: { binaryMediaTypes: string[] };
+};
+
+function binaryMediaTypePatches(
+  current: string[],
+  { binaryMediaTypes, loaded }: UpdateRestApiSettingsInput,
+): PatchOperation[] {
+  if (!binaryMediaTypes) return [];
+  const wanted = applyListEdit(current, loaded?.binaryMediaTypes ?? current, binaryMediaTypes);
+  const patchesFor = (op: 'add' | 'remove', types: string[]): PatchOperation[] =>
+    types.map((type) => ({ op, path: `/binaryMediaTypes/${escapePatchKey(type)}` }));
+  return [
+    ...patchesFor(
+      'remove',
+      current.filter((type) => !wanted.includes(type)),
+    ),
+    ...patchesFor(
+      'add',
+      wanted.filter((type) => !current.includes(type)),
+    ),
+  ];
 }
 
-/** Only changed values are sent; binary media types are added and removed one at a time. */
+/** Binary media types are added and removed one at a time. */
 export function restApiSettingsPatches(
   current: RestApiDetail,
-  input: RestApiSettingsInput,
+  input: UpdateRestApiSettingsInput,
 ): PatchOperation[] {
-  const patches: PatchOperation[] = [];
-  const replace = (path: string, value: string) => patches.push({ op: 'replace', path, value });
-  if (input.name !== current.name) replace('/name', input.name);
-  if (input.description !== (current.description ?? '')) replace('/description', input.description);
-  if (input.ipAddressType !== current.ipAddressType) {
-    replace('/endpointConfiguration/ipAddressType', input.ipAddressType);
-  }
-  if (input.disableExecuteApiEndpoint !== current.disableExecuteApiEndpoint) {
-    replace('/disableExecuteApiEndpoint', String(input.disableExecuteApiEndpoint));
-  }
-  if (input.apiKeySource !== current.apiKeySource) replace('/apiKeySource', input.apiKeySource);
-  if (input.minimumCompressionSize !== current.minimumCompressionSize) {
-    replace('/minimumCompressionSize', input.minimumCompressionSize?.toString() ?? '');
-  }
-  for (const type of current.binaryMediaTypes) {
-    if (!input.binaryMediaTypes.includes(type)) {
-      patches.push({ op: 'remove', path: `/binaryMediaTypes/${escapePathSegment(type)}` });
-    }
-  }
-  for (const type of input.binaryMediaTypes) {
-    if (!current.binaryMediaTypes.includes(type)) {
-      patches.push({ op: 'add', path: `/binaryMediaTypes/${escapePathSegment(type)}` });
-    }
-  }
-  return patches;
+  return [
+    ...replaceWhenChanged('/name', current.name, input.name),
+    ...replaceWhenChanged('/description', current.description ?? '', input.description),
+    ...replaceWhenChanged(
+      '/endpointConfiguration/ipAddressType',
+      current.ipAddressType ?? '',
+      input.ipAddressType,
+    ),
+    ...replaceWhenChanged(
+      '/disableExecuteApiEndpoint',
+      String(current.disableExecuteApiEndpoint),
+      input.disableExecuteApiEndpoint?.toString(),
+    ),
+    ...replaceWhenChanged('/apiKeySource', current.apiKeySource ?? '', input.apiKeySource),
+    ...replaceWhenChanged(
+      '/minimumCompressionSize',
+      current.minimumCompressionSize?.toString() ?? '',
+      input.minimumCompressionSize === null ? '' : input.minimumCompressionSize?.toString(),
+    ),
+    ...binaryMediaTypePatches(current.binaryMediaTypes, input),
+  ];
 }
 
 /** The editable settings of an API, and the export of an HTTP API. */
 export function createApiSettingsService(context: ApigatewayContext) {
-  async function updateHttpApi(apiId: string, input: HttpApiSettingsInput): Promise<HttpApiDetail> {
+  /** UpdateApi keeps the settings it is not given. */
+  async function updateHttpApi(
+    apiId: string,
+    input: Partial<HttpApiSettingsInput>,
+  ): Promise<HttpApiDetail> {
     const api = await context.http().send(
       new UpdateApiCommand({
         ApiId: apiId,
@@ -99,7 +122,10 @@ export function createApiSettingsService(context: ApigatewayContext) {
     return new TextDecoder().decode(body);
   }
 
-  async function updateRestApi(apiId: string, input: RestApiSettingsInput): Promise<RestApiDetail> {
+  async function updateRestApi(
+    apiId: string,
+    input: UpdateRestApiSettingsInput,
+  ): Promise<RestApiDetail> {
     const current = toRestApiDetail(
       await context.rest().send(new GetRestApiCommand({ restApiId: apiId })),
     );

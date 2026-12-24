@@ -13,15 +13,16 @@ const STAGE_NAME_PATTERN = /^(\$default|[\w-]+)$/;
 
 const settingsBase = {
   name: apiName,
-  /** Required here: an empty description removes the current one. */
+  /** An empty description removes the current one. */
   description: z.string().max(MAX_DESCRIPTION_LENGTH),
   ipAddressType,
   disableExecuteApiEndpoint: z.boolean(),
 };
 
-export const httpApiSettingsSchema = z.object(settingsBase);
+/** Both take only the settings that change. */
+export const httpApiSettingsSchema = z.object(settingsBase).partial();
 
-export const restApiSettingsSchema = z.object({
+const restApiSettings = z.object({
   ...settingsBase,
   apiKeySource: z.enum(['HEADER', 'AUTHORIZER']),
   minimumCompressionSize: z.number().int().min(0).max(MAX_COMPRESSION_SIZE).nullable(),
@@ -29,6 +30,10 @@ export const restApiSettingsSchema = z.object({
     .array(z.string().regex(MEDIA_TYPE_PATTERN, 'Enter a media type such as image/png'))
     .max(MAX_BINARY_MEDIA_TYPES)
     .refine((types) => new Set(types).size === types.length, 'Each media type once'),
+});
+
+export const restApiSettingsSchema = restApiSettings.partial().extend({
+  loaded: z.object({ binaryMediaTypes: z.array(z.string()) }).optional(),
 });
 
 const exportQuery = z.object({

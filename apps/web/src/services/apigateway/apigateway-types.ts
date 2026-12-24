@@ -47,6 +47,17 @@ export interface CorsInput {
   allowCredentials: boolean;
 }
 
+type CorsLists = Pick<
+  CorsInput,
+  'allowOrigins' | 'allowHeaders' | 'allowMethods' | 'exposeHeaders'
+>;
+
+/** Only the settings that change. */
+export type CorsChanges = Partial<CorsInput> & {
+  /** The lists that the form was opened with: what changed elsewhere since then stays. */
+  loaded?: CorsLists;
+};
+
 export interface ReimportInput {
   body: string;
   failOnWarnings: boolean;
@@ -148,6 +159,7 @@ export interface CreateRouteInput {
   integrationId?: string;
 }
 
+/** Only what changes. */
 export interface UpdateRouteInput {
   method?: string;
   path?: string;
