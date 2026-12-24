@@ -43,6 +43,7 @@ import {
   app,
   expectStatus,
   httpSdkClient,
+  invokeDeployedApi,
   LIVE_NAME_PREFIX,
   readJson,
   restSdkClient,
@@ -545,6 +546,78 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
     expect(afterRefusal).toEqual({ ...before, $metadata: afterRefusal.$metadata });
     expect(loaded).toEqual(stored);
     expect(await readCors()).toEqual({ ...stored, exposeHeaders: '' });
+  });
+
+  it('should answer the preflight of an ANY method with the methods it stands for', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const restApiId = await createRestApi();
+    const { items = [] } = await client.send(new GetResourcesCommand({ restApiId }));
+    const resourceId = items[0]?.id;
+    const anyMethod = { restApiId, resourceId, httpMethod: 'ANY' };
+    await client.send(new PutMethodCommand({ ...anyMethod, authorizationType: 'NONE' }));
+    await client.send(
+      new PutIntegrationCommand({
+        ...anyMethod,
+        type: 'MOCK',
+        requestTemplates: { 'application/json': '{"statusCode": 200}' },
+      }),
+    );
+    const corsUrl = `${API}/rest-apis/${restApiId}/resources/${resourceId}/cors`;
+    const everyMethod = ['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT'];
+    const settings = {
+      methods: everyMethod,
+      allowHeaders: 'Content-Type',
+      allowOrigin: 'https://a.example.com',
+      exposeHeaders: '',
+      maxAge: 600,
+      allowCredentials: false,
+    };
+    const save = (input: object) =>
+      sendJson(corsUrl, 'POST', { ...settings, gatewayResponses: [], ...input });
+    const readCors = async () =>
+      (await readJson<{ cors: unknown }>(await app.request(corsUrl), 200)).cors;
+    const preflight = async () => {
+      await client.send(new CreateDeploymentCommand({ restApiId, stageName: 'live' }));
+      const { stages } = await readJson<{ stages: { invokeUrl: string }[] }>(
+        await app.request(`${API}/rest-apis/${restApiId}/stages`),
+        200,
+      );
+      const invokeUrl = stages[0]?.invokeUrl ?? '';
+      const headers = { Origin: settings.allowOrigin, 'Access-Control-Request-Method': 'PUT' };
+      return {
+        options: await invokeDeployedApi(invokeUrl, { method: 'OPTIONS', headers }),
+        put: await invokeDeployedApi(invokeUrl, { method: 'PUT', headers }),
+      };
+    };
+
+    // Act
+    await expectStatus(await save({}), 200);
+    const first = await preflight();
+    // As Playground wrote it before: a browser takes ANY for a method of that name
+    const methodsPath = '/responseParameters/method.response.header.Access-Control-Allow-Methods';
+    await client.send(
+      new UpdateIntegrationResponseCommand({
+        restApiId,
+        resourceId,
+        httpMethod: 'OPTIONS',
+        statusCode: '200',
+        patchOperations: [{ op: 'replace', path: methodsPath, value: "'ANY,OPTIONS'" }],
+      }),
+    );
+    const loaded = await readCors();
+    await expectStatus(await save({ maxAge: 60, loaded }), 200);
+    const second = await preflight();
+
+    // Assert
+    const allowed = 'DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT';
+    expect(first.options.status, first.options.body).toBe(200);
+    expect(first.options.headers['access-control-allow-methods']).toBe(allowed);
+    expect(first.put.status, first.put.body).toBe(200);
+    expect(first.put.headers['access-control-allow-origin']).toBe(settings.allowOrigin);
+    expect(loaded).toEqual(settings);
+    expect(second.options.headers['access-control-allow-methods']).toBe(allowed);
+    expect(second.options.headers['access-control-max-age']).toBe('60');
   });
 
   it('should keep a tag that was added elsewhere to an HTTP API, a REST API and an API key', async () => {

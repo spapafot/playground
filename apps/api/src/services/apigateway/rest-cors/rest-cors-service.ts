@@ -14,6 +14,7 @@ import {
 } from '@aws-sdk/client-api-gateway';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { REST_METHODS } from '../common-schemas.js';
 import {
   EMPTY_MODEL,
   JSON_CONTENT_TYPE,
@@ -21,6 +22,9 @@ import {
 } from '../rest-apis/rest-api-mappers.js';
 
 const OPTIONS_METHOD = 'OPTIONS';
+const ANY_METHOD = 'ANY';
+/** What ANY stands for. Browsers know only these names, and take ANY for a method of that name. */
+const NAMED_METHODS: string[] = REST_METHODS.filter((method) => method !== ANY_METHOD);
 const MOCK_REQUEST_TEMPLATE = '{"statusCode": 200}';
 const RESPONSE_HEADER_PREFIX = 'method.response.header.';
 const GATEWAY_HEADER_PREFIX = 'gatewayresponse.header.';
@@ -44,7 +48,10 @@ export interface CorsSettings {
   allowCredentials: boolean;
 }
 
-/** `methods` are the resource's methods that answer with CORS headers; OPTIONS is always added. */
+/**
+ * The resource's methods that answer `methods` get the CORS headers: its own one, or else its ANY
+ * method. OPTIONS is always added.
+ */
 export interface EnableCorsInput extends CorsSettings {
   gatewayResponses: CorsGatewayResponse[];
   /** What the page was opened with, null for a resource without CORS. */
@@ -73,6 +80,12 @@ function textOf(mapping: string | undefined): string {
   return mapping?.replace(/^'(.*)'$/, '$1') ?? '';
 }
 
+/** The methods by the names that browsers know, without OPTIONS, which is always allowed. */
+function namedMethods(methods: string[]): string[] {
+  const named = methods.flatMap((method) => (method === ANY_METHOD ? NAMED_METHODS : [method]));
+  return [...new Set(named)].filter((method) => method && method !== OPTIONS_METHOD);
+}
+
 /** Null for a resource whose OPTIONS method answers without an allowed origin. */
 export function toCorsSettings(options: Method | undefined): CorsSettings | null {
   const mappings =
@@ -82,10 +95,11 @@ export function toCorsSettings(options: Method | undefined): CorsSettings | null
   if (!allowOrigin) return null;
   const maxAge = read('Access-Control-Max-Age');
   return {
-    methods: read('Access-Control-Allow-Methods')
-      .split(',')
-      .map((method) => method.trim())
-      .filter((method) => method && method !== OPTIONS_METHOD),
+    methods: namedMethods(
+      read('Access-Control-Allow-Methods')
+        .split(',')
+        .map((method) => method.trim()),
+    ),
     allowHeaders: read('Access-Control-Allow-Headers'),
     allowOrigin,
     exposeHeaders: read('Access-Control-Expose-Headers'),
@@ -111,7 +125,7 @@ export function responseCorsHeaders(input: CorsSettings): Record<string, string>
 
 /** The preflight's headers: what may be sent, with which methods, and for how long. */
 export function preflightCorsHeaders(input: CorsSettings): Record<string, string> {
-  const methods = [...new Set([...input.methods, OPTIONS_METHOD])].sort();
+  const methods = [...namedMethods(input.methods), OPTIONS_METHOD].sort();
   return {
     'Access-Control-Allow-Headers': literal(input.allowHeaders),
     'Access-Control-Allow-Methods': literal(methods.join(',')),
@@ -250,7 +264,10 @@ export function createRestCorsService(context: ApigatewayContext) {
   ): Promise<EnableCorsResult> {
     const resource = await getClient().send(new GetResourceCommand({ restApiId, resourceId }));
     const existingMethods = Object.keys(resource.resourceMethods ?? {});
-    const unknown = input.methods.filter((method) => !existingMethods.includes(method));
+    const hasAnyMethod = existingMethods.includes(ANY_METHOD);
+    const unknown = hasAnyMethod
+      ? []
+      : input.methods.filter((method) => !existingMethods.includes(method));
     if (unknown.length > 0) {
       throw new ConflictException({
         message: `The resource has no ${unknown.join(', ')} method.`,
@@ -270,9 +287,9 @@ export function createRestCorsService(context: ApigatewayContext) {
     }
     const stored = toCorsSettings(currentOptions);
     assertLoadedState('The CORS settings of the resource', input.loaded, stored);
-    // The page lists only the methods of the resource, so it cannot take the other ones out
-    const otherMethods =
-      stored?.methods.filter((method) => !existingMethods.includes(method)) ?? [];
+    // The page lists only what the resource answers, so it cannot take the other ones out
+    const listedMethods = hasAnyMethod ? NAMED_METHODS : existingMethods;
+    const otherMethods = stored?.methods.filter((method) => !listedMethods.includes(method)) ?? [];
     const options = await ensurePreflightMethod(optionsKey, currentOptions);
     await addHeaders(
       optionsKey,
@@ -281,7 +298,12 @@ export function createRestCorsService(context: ApigatewayContext) {
     );
 
     const result: EnableCorsResult = { updatedMethods: [OPTIONS_METHOD], proxyMethods: [] };
-    for (const httpMethod of input.methods.filter((method) => method !== OPTIONS_METHOD)) {
+    const answeringMethods = new Set(
+      namedMethods(input.methods).map((method) =>
+        existingMethods.includes(method) ? method : ANY_METHOD,
+      ),
+    );
+    for (const httpMethod of answeringMethods) {
       const key = { restApiId, resourceId, httpMethod };
       const method = await getClient().send(new GetMethodCommand(key));
       if (isProxy(method)) {

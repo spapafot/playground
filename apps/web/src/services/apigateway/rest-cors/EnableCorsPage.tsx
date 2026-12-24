@@ -21,11 +21,13 @@ import { useRestResources } from '../apigateway-queries';
 import type { RestResource } from '../apigateway-types';
 import { useFormFlash } from '../use-form-flash';
 import {
+  ANY_METHOD,
   buildCorsInput,
   type CorsFormErrors,
   type CorsFormValues,
   createCorsValues,
   hasCorsErrors,
+  listedMethods,
   validateCors,
 } from './cors-form-model';
 import {
@@ -38,6 +40,8 @@ import {
 } from './rest-cors-api';
 
 const OPTIONS_METHOD = 'OPTIONS';
+const OPTIONS_DESCRIPTION =
+  'The OPTIONS method answers preflight requests, so it is always included.';
 const GATEWAY_RESPONSES: { value: CorsGatewayResponse; label: string }[] = [
   { value: 'DEFAULT_4XX', label: 'Default 4XX' },
   { value: 'DEFAULT_5XX', label: 'Default 5XX' },
@@ -146,25 +150,27 @@ function EnableCorsForm({ apiId, resource, openedWith }: EnableCorsFormProps) {
               </FormField>
               <FormField
                 label="Access-Control-Allow-Methods"
-                description="The OPTIONS method answers preflight requests, so it is always included."
+                description={
+                  resourceMethods.includes(ANY_METHOD)
+                    ? `${OPTIONS_DESCRIPTION} The ANY method of this resource answers every other method.`
+                    : OPTIONS_DESCRIPTION
+                }
               >
                 <SpaceBetween size="xxs">
                   <Checkbox checked disabled>
                     {OPTIONS_METHOD}
                   </Checkbox>
-                  {resourceMethods
-                    .filter((method) => method !== OPTIONS_METHOD)
-                    .map((method) => (
-                      <Checkbox
-                        key={method}
-                        checked={values.methods.includes(method)}
-                        onChange={({ detail }) =>
-                          change({ methods: toggle(values.methods, method, detail.checked) })
-                        }
-                      >
-                        {method}
-                      </Checkbox>
-                    ))}
+                  {listedMethods(resourceMethods).map((method) => (
+                    <Checkbox
+                      key={method}
+                      checked={values.methods.includes(method)}
+                      onChange={({ detail }) =>
+                        change({ methods: toggle(values.methods, method, detail.checked) })
+                      }
+                    >
+                      {method}
+                    </Checkbox>
+                  ))}
                 </SpaceBetween>
               </FormField>
               <FormField label="Access-Control-Allow-Headers" errorText={shownErrors.allowHeaders}>

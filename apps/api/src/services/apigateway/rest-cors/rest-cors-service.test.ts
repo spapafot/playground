@@ -55,6 +55,9 @@ describe('preflightCorsHeaders', () => {
   });
 });
 
+const EVERY_METHOD = "'DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT'";
+const EVERY_METHOD_BUT_OPTIONS = ['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT'];
+
 /** An OPTIONS method that lets one origin in, with a mapping that the page does not know. */
 const RESTRICTED_OPTIONS: Method = {
   httpMethod: 'OPTIONS',
@@ -85,6 +88,26 @@ const RESTRICTED: CorsSettings = {
   allowCredentials: true,
 };
 
+/** The same OPTIONS method with another list of allowed methods. */
+function optionsAllowing(allowMethods: string): Method {
+  const response = RESTRICTED_OPTIONS.methodIntegration?.integrationResponses?.['200'];
+  return {
+    ...RESTRICTED_OPTIONS,
+    methodIntegration: {
+      type: 'MOCK',
+      integrationResponses: {
+        '200': {
+          ...response,
+          responseParameters: {
+            ...response?.responseParameters,
+            [`${HEADER_PREFIX}Access-Control-Allow-Methods`]: allowMethods,
+          },
+        },
+      },
+    },
+  };
+}
+
 describe('getCors', () => {
   it('should read the stored settings from the OPTIONS method', async () => {
     // Arrange
@@ -93,6 +116,20 @@ describe('getCors', () => {
     // Act and assert
     expect(await service.getCors(API_ID, RESOURCE_ID)).toEqual(RESTRICTED);
   });
+
+  it.each(["'ANY,OPTIONS'", EVERY_METHOD])(
+    'should read a stored list of %s as every method by its name',
+    async (allowMethods) => {
+      // Arrange
+      apiGatewayMock.on(GetMethodCommand).resolves(optionsAllowing(allowMethods));
+
+      // Act and assert
+      expect(await service.getCors(API_ID, RESOURCE_ID)).toEqual({
+        ...RESTRICTED,
+        methods: EVERY_METHOD_BUT_OPTIONS,
+      });
+    },
+  );
 
   it('should answer null for a resource without an OPTIONS method', async () => {
     // Arrange
@@ -151,6 +188,64 @@ describe('enableCors on a resource that has CORS', () => {
       'The CORS settings of the resource changed since you opened this page',
     );
     expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)).toHaveLength(0);
+  });
+});
+
+describe('enableCors on a resource with an ANY method', () => {
+  const storedMethods = () =>
+    apiGatewayMock.commandCalls(PutIntegrationResponseCommand)[0]?.args[0].input
+      .responseParameters?.[`${HEADER_PREFIX}Access-Control-Allow-Methods`];
+
+  function arrangeResource(ownMethods: string[], allowMethods: string): void {
+    apiGatewayMock.on(GetResourceCommand).resolves({
+      resourceMethods: Object.fromEntries([...ownMethods, 'OPTIONS'].map((method) => [method, {}])),
+    });
+    apiGatewayMock.on(GetMethodCommand).resolves({ methodIntegration: { type: 'AWS_PROXY' } });
+    apiGatewayMock
+      .on(GetMethodCommand, { httpMethod: 'OPTIONS' })
+      .resolves(optionsAllowing(allowMethods));
+  }
+
+  it.each([[['ANY']], [EVERY_METHOD_BUT_OPTIONS]])(
+    'should write the methods that ANY stands for when %j is sent',
+    async (methods) => {
+      // Arrange
+      arrangeResource(['ANY'], "'ANY,OPTIONS'");
+
+      // Act
+      const result = await service.enableCors(API_ID, RESOURCE_ID, { ...CORS, methods });
+
+      // Assert
+      expect(storedMethods()).toBe(EVERY_METHOD);
+      expect(result).toEqual({ updatedMethods: ['OPTIONS'], proxyMethods: ['ANY'] });
+    },
+  );
+
+  it('should allow only the chosen methods and keep one that no resource method can have', async () => {
+    // Arrange
+    arrangeResource(['ANY', 'GET'], "'ANY,OPTIONS,TRACE'");
+
+    // Act
+    const result = await service.enableCors(API_ID, RESOURCE_ID, {
+      ...CORS,
+      methods: ['GET', 'PUT'],
+    });
+
+    // Assert
+    expect(storedMethods()).toBe("'GET,OPTIONS,PUT,TRACE'");
+    expect(result.proxyMethods).toEqual(['GET', 'ANY']);
+  });
+
+  it('should leave the ANY method alone when only the own method of the resource is chosen', async () => {
+    // Arrange
+    arrangeResource(['ANY', 'GET'], EVERY_METHOD);
+
+    // Act
+    const result = await service.enableCors(API_ID, RESOURCE_ID, CORS);
+
+    // Assert
+    expect(storedMethods()).toBe("'GET,OPTIONS'");
+    expect(result.proxyMethods).toEqual(['GET']);
   });
 });
 

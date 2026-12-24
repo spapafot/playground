@@ -23,7 +23,7 @@ export interface CorsSettings {
   allowCredentials: boolean;
 }
 
-/** `methods` are the resource's methods that answer with CORS headers; OPTIONS is always added. */
+/** The resource's methods that answer `methods` get the headers. OPTIONS is always added. */
 export interface EnableCorsInput extends CorsSettings {
   gatewayResponses: CorsGatewayResponse[];
   /** What the form was opened with. The API refuses the save when it changed since. */

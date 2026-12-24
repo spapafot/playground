@@ -1,9 +1,10 @@
+import { REST_METHODS } from '../apigateway-format';
 import type { CorsGatewayResponse, CorsSettings, EnableCorsInput } from './rest-cors-api';
 
 const MAX_AGE_LIMIT_SECONDS = 86400;
 const INTEGER_PATTERN = /^\d+$/;
 const OPTIONS_METHOD = 'OPTIONS';
-const ANY_METHOD = 'ANY';
+export const ANY_METHOD = 'ANY';
 /** The console's default Access-Control-Allow-Headers. */
 export const DEFAULT_ALLOW_HEADERS =
   'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token';
@@ -28,6 +29,15 @@ export interface CorsFormErrors {
 }
 
 /**
+ * The methods to choose from, besides OPTIONS. An ANY method answers every method, and a browser
+ * understands only their names, so they are listed instead of ANY.
+ */
+export function listedMethods(resourceMethods: string[]): string[] {
+  const methods = resourceMethods.includes(ANY_METHOD) ? REST_METHODS : resourceMethods;
+  return methods.filter((method) => method !== OPTIONS_METHOD && method !== ANY_METHOD);
+}
+
+/**
  * A resource with CORS starts from its stored settings. For one without, every method but OPTIONS
  * starts selected, as in the console.
  */
@@ -35,13 +45,12 @@ export function createCorsValues(
   resourceMethods: string[],
   stored: CorsSettings | null,
 ): CorsFormValues {
-  const methods = resourceMethods.filter((method) => method !== OPTIONS_METHOD);
+  const methods = listedMethods(resourceMethods);
   if (stored) {
     return {
       // The gateway responses belong to the whole API, so only the user adds headers to them
       gatewayResponses: [],
-      // ANY answers the methods that the resource does not name
-      methods: methods.filter((method) => method === ANY_METHOD || stored.methods.includes(method)),
+      methods: methods.filter((method) => stored.methods.includes(method)),
       allowHeaders: stored.allowHeaders,
       allowOrigin: stored.allowOrigin,
       exposeHeaders: stored.exposeHeaders,

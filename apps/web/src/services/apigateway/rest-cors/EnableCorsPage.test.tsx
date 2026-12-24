@@ -8,7 +8,11 @@ import {
   refuseOnceAsChanged,
   renderApp,
 } from '../../../test/test-utils';
-import { createRestApiDetail, createRestResources } from '../apigateway-test-data';
+import {
+  createMockMethod,
+  createRestApiDetail,
+  createRestResources,
+} from '../apigateway-test-data';
 import { DEFAULT_ALLOW_HEADERS } from './cors-form-model';
 import type { CorsSettings } from './rest-cors-api';
 
@@ -26,6 +30,26 @@ const STORED_CORS: CorsSettings = {
   allowCredentials: true,
 };
 
+const EVERY_METHOD_BUT_OPTIONS = ['DELETE', 'GET', 'HEAD', 'PATCH', 'POST', 'PUT'];
+
+/** The resource /pets with other methods than its GET. */
+function petsWithMethods(...httpMethods: string[]) {
+  return {
+    [`${API_PATH}/resources`]: {
+      body: {
+        resources: createRestResources().map((resource) =>
+          resource.id === 'pets01'
+            ? {
+                ...resource,
+                methods: httpMethods.map((httpMethod) => createMockMethod({ httpMethod })),
+              }
+            : resource,
+        ),
+      },
+    },
+  };
+}
+
 function mockCorsApi(proxyMethods: string[] = [], overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [API_PATH]: { body: { restApi } },
@@ -36,6 +60,11 @@ function mockCorsApi(proxyMethods: string[] = [], overrides: Parameters<typeof m
     },
     ...overrides,
   });
+}
+
+/** The name of a method's checkbox ends with the label of the field. */
+function methodCheckbox(method: string): HTMLInputElement {
+  return screen.getByRole('checkbox', { name: `${method} Access-Control-Allow-Methods` });
 }
 
 describe('Enable CORS page', () => {
@@ -90,6 +119,44 @@ describe('Enable CORS page', () => {
     expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toEqual([
       { ...STORED_CORS, maxAge: 6000, gatewayResponses: [], loaded: STORED_CORS },
     ]);
+  });
+
+  it('should list and send every method by its name for a resource with an ANY method', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCorsApi(['ANY'], petsWithMethods('ANY', 'OPTIONS'));
+    renderApp(PAGE);
+    await screen.findByRole('heading', { name: 'Enable CORS' });
+
+    // Act
+    for (const method of [...EVERY_METHOD_BUT_OPTIONS, 'OPTIONS']) {
+      expect(methodCheckbox(method)).toBeChecked();
+    }
+    expect(screen.queryByRole('checkbox', { name: /^ANY / })).not.toBeInTheDocument();
+    await user.click(methodCheckbox('DELETE'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(/ANY uses a proxy integration/)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toMatchObject([
+      { methods: ['GET', 'HEAD', 'PATCH', 'POST', 'PUT'], loaded: null },
+    ]);
+  });
+
+  it('should tick only the stored methods of a resource with an ANY method', async () => {
+    // Arrange
+    mockCorsApi([], {
+      ...petsWithMethods('ANY', 'OPTIONS'),
+      [CORS_API_PATH]: { body: { cors: { ...STORED_CORS, methods: ['GET', 'PUT'] } } },
+    });
+
+    // Act
+    renderApp(PAGE);
+    await screen.findByRole('heading', { name: 'Enable CORS' });
+
+    // Assert
+    const ticked = EVERY_METHOD_BUT_OPTIONS.filter((method) => methodCheckbox(method).checked);
+    expect(ticked).toEqual(['GET', 'PUT']);
   });
 
   it('should keep the typed values after a change elsewhere and save them the second time', async () => {
