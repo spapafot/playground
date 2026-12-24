@@ -15,6 +15,7 @@ import {
   ModifyPublicIpDnsNameOptionsCommand,
   type NetworkInterface,
   type NetworkInterfaceCreationType,
+  UnassignIpv6AddressesCommand,
   UnassignPrivateIpAddressesCommand,
   paginateDescribeInstances,
   paginateDescribeNetworkInterfaces,
@@ -22,6 +23,7 @@ import {
 import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
 import { applyListEdit } from '../list-edits.js';
+import { withReportedRollback } from '../reported-rollback.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** EC2 answers 400 for missing resources and wrong states; the mapper keys on the names. */
@@ -129,8 +131,8 @@ export interface IdleTimeoutChange {
 export type NetworkInterfaceChange =
   | { description: string }
   | { sourceDestCheck: boolean }
-  /** With the groups that the page showed, groups added elsewhere since then stay. */
-  | { groupIds: string[]; loadedGroupIds?: string[] }
+  /** loadedGroupIds are the groups that the page showed: groups added elsewhere stay. */
+  | { groupIds: string[]; loadedGroupIds: string[] }
   | { deleteOnTermination: boolean }
   | { idleTimeouts: IdleTimeoutChange }
   | { enaExpress: { enabled: boolean; udpEnabled: boolean } }
@@ -334,14 +336,16 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
       }),
     );
     const networkInterfaceId = response.NetworkInterface?.NetworkInterfaceId ?? '';
-    if (input.idleTimeouts) {
+    const { idleTimeouts } = input;
+    if (idleTimeouts) {
       // The emulator refuses the timeouts in the create call, but takes them right after it
-      try {
-        await setIdleTimeouts(networkInterfaceId, input.idleTimeouts);
-      } catch (error) {
-        await deleteNetworkInterface(networkInterfaceId).catch(() => undefined);
-        throw error;
-      }
+      await withReportedRollback(
+        `The new network interface ${networkInterfaceId} could not be deleted again and stayed.`,
+        async (onFailure) => {
+          onFailure(() => deleteNetworkInterface(networkInterfaceId));
+          await setIdleTimeouts(networkInterfaceId, idleTimeouts);
+        },
+      );
     }
     return { networkInterfaceId };
   }
@@ -383,8 +387,11 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     return attachment.attachmentId;
   }
 
-  async function detachNetworkInterface(networkInterfaceId: string, force: boolean): Promise<void> {
-    const attachmentId = await attachmentIdOf(networkInterfaceId);
+  /**
+   * Ends the attachment that the page showed: an interface that was moved to another instance
+   * since then stays there.
+   */
+  async function detachNetworkInterface(attachmentId: string, force: boolean): Promise<void> {
     await getClient().send(
       new DetachNetworkInterfaceCommand({ AttachmentId: attachmentId, Force: force }),
     );
@@ -393,9 +400,8 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
   async function mergedGroupIds(
     networkInterfaceId: string,
     desired: string[],
-    loaded: string[] | undefined,
+    loaded: string[],
   ): Promise<string[]> {
-    if (!loaded) return desired;
     const { groups } = await getNetworkInterface(networkInterfaceId);
     const current = groups.map((group) => group.groupId);
     const groupIds = applyListEdit(current, loaded, desired);
@@ -509,8 +515,8 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
   async function assignIpv6(
     networkInterfaceId: string,
     source: { addresses: string[] } | { count: number },
-  ): Promise<void> {
-    await getClient().send(
+  ): Promise<string[]> {
+    const response = await getClient().send(
       new AssignIpv6AddressesCommand({
         NetworkInterfaceId: networkInterfaceId,
         ...('addresses' in source
@@ -518,6 +524,39 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
           : { Ipv6AddressCount: source.count }),
       }),
     );
+    return response.AssignedIpv6Addresses ?? [];
+  }
+
+  async function unassignIpv6(networkInterfaceId: string, addresses: string[]): Promise<void> {
+    await getClient().send(
+      new UnassignIpv6AddressesCommand({
+        NetworkInterfaceId: networkInterfaceId,
+        Ipv6Addresses: addresses,
+      }),
+    );
+  }
+
+  /** The network interface of the subnet that holds each address now, for those in use. */
+  async function findAddressHolders(
+    subnetId: string | null,
+    addresses: string[],
+  ): Promise<Map<string, string>> {
+    const holders = new Map<string, string>();
+    if (addresses.length === 0 || !subnetId) return holders;
+    const response = await getClient().send(
+      new DescribeNetworkInterfacesCommand({
+        Filters: [
+          { Name: 'subnet-id', Values: [subnetId] },
+          { Name: 'addresses.private-ip-address', Values: addresses },
+        ],
+      }),
+    );
+    for (const networkInterface of response.NetworkInterfaces ?? []) {
+      for (const { PrivateIpAddress: address } of networkInterface.PrivateIpAddresses ?? []) {
+        if (address) holders.set(address, networkInterface.NetworkInterfaceId ?? '');
+      }
+    }
+    return holders;
   }
 
   async function unassignIpv4(networkInterfaceId: string, addresses: string[]): Promise<void> {
@@ -532,37 +571,43 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
   /**
    * Applies the whole change, or none of it: EC2 takes each part in a call of its own, so a
    * refused part puts the earlier ones back. Removals go first to make room for the new ones, and
-   * IPv6 addresses last, because the emulator cannot take them back.
+   * IPv6 addresses last, because the emulator cannot take them back. EC2 answers an address that
+   * the interface has already as if it was new, and an address can come from another interface, so
+   * the holders from before say what an undo has to do with each address.
    */
   async function changeIpAddresses(
     networkInterfaceId: string,
     change: IpAddressChange,
   ): Promise<void> {
-    const undoSteps: Array<() => Promise<unknown>> = [];
-    const addIpv4 = async (source: { addresses: string[] } | { count: number }) => {
-      const assigned = await assignIpv4(networkInterfaceId, source, change.allowReassignment);
-      undoSteps.push(() => unassignIpv4(networkInterfaceId, assigned));
-    };
-    try {
+    const { subnetId } = await getNetworkInterface(networkInterfaceId);
+    const holders = await findAddressHolders(subnetId, change.assignIpv4);
+    const leftoverText =
+      `Some of the changes could not be undone and stayed. Check the IP addresses of ` +
+      `${networkInterfaceId} before you save again.`;
+    await withReportedRollback(leftoverText, async (onFailure) => {
+      const addIpv4 = async (source: { addresses: string[] } | { count: number }) => {
+        const assigned = await assignIpv4(networkInterfaceId, source, change.allowReassignment);
+        const added = assigned.filter((address) => !holders.has(address));
+        if (added.length > 0) onFailure(() => unassignIpv4(networkInterfaceId, added));
+        for (const address of assigned) {
+          const holderId = holders.get(address);
+          if (!holderId || holderId === networkInterfaceId) continue;
+          onFailure(() => assignIpv4(holderId, { addresses: [address] }, true));
+        }
+      };
+      const addIpv6 = async (source: { addresses: string[] } | { count: number }) => {
+        const assigned = await assignIpv6(networkInterfaceId, source);
+        onFailure(() => unassignIpv6(networkInterfaceId, assigned));
+      };
       if (change.unassignIpv4.length > 0) {
         await unassignIpv4(networkInterfaceId, change.unassignIpv4);
-        undoSteps.push(() =>
-          assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false),
-        );
+        onFailure(() => assignIpv4(networkInterfaceId, { addresses: change.unassignIpv4 }, false));
       }
       if (change.assignIpv4.length > 0) await addIpv4({ addresses: change.assignIpv4 });
       if (change.assignIpv4Count > 0) await addIpv4({ count: change.assignIpv4Count });
-      if (change.assignIpv6.length > 0) {
-        await assignIpv6(networkInterfaceId, { addresses: change.assignIpv6 });
-      }
-      if (change.assignIpv6Count > 0) {
-        await assignIpv6(networkInterfaceId, { count: change.assignIpv6Count });
-      }
-    } catch (error) {
-      // The refusal is the error to report, so a failed undo step does not replace it
-      for (const undo of undoSteps.reverse()) await undo().catch(() => undefined);
-      throw error;
-    }
+      if (change.assignIpv6.length > 0) await addIpv6({ addresses: change.assignIpv6 });
+      if (change.assignIpv6Count > 0) await addIpv6({ count: change.assignIpv6Count });
+    });
   }
 
   /** IPv6 only: the emulator cannot change the IPv4 prefixes of an existing network interface. */

@@ -1,4 +1,5 @@
 import {
+  AssignPrivateIpAddressesCommand,
   DeleteNetworkInterfaceCommand,
   DeleteVolumeCommand,
   DescribeImagesCommand,
@@ -213,6 +214,35 @@ describeLive('EC2 network interfaces against the emulator', () => {
     );
   });
 
+  it('should put moved addresses back and keep the ones it had when a part is refused', async () => {
+    // Arrange: one address on each interface, assigned through the SDK
+    const networkInterfaceId = await createInterface();
+    const otherInterfaceId = await createInterface();
+    for (const id of [networkInterfaceId, otherInterfaceId]) {
+      await getSeedClient().send(
+        new AssignPrivateIpAddressesCommand({
+          NetworkInterfaceId: id,
+          SecondaryPrivateIpAddressCount: 1,
+        }),
+      );
+    }
+    const addressesOf = async (id: string) => (await getInterface(id)).secondaryPrivateIpAddresses;
+    const own = await addressesOf(networkInterfaceId);
+    const others = await addressesOf(otherInterfaceId);
+
+    // Act: the default subnet has no IPv6 range, so the last part is refused
+    const refused = await send(`/${networkInterfaceId}/ip-addresses`, 'PUT', {
+      assignIpv4: [...own, ...others],
+      assignIpv6Count: 1,
+      allowReassignment: true,
+    });
+
+    // Assert
+    expect(refused.status).toBe(HTTP_BAD_REQUEST);
+    expect(await addressesOf(networkInterfaceId)).toEqual(own);
+    expect(await addressesOf(otherInterfaceId)).toEqual(others);
+  });
+
   it('should change the ENA settings and the public hostname type of an attached interface', async () => {
     // Arrange
     const primaryId = (await describeInstance(instanceId))?.NetworkInterfaces?.[0]
@@ -257,6 +287,47 @@ describeLive('EC2 network interfaces against the emulator', () => {
   });
 
   it(
+    'should not detach an interface that was attached again after the page loaded',
+    async () => {
+      // Arrange
+      const networkInterfaceId = await createInterface();
+      const attach = async () => {
+        await send(`/${networkInterfaceId}/attach`, 'POST', { instanceId });
+        const attached = await waitFor(
+          () => getInterface(networkInterfaceId),
+          (networkInterface) => networkInterface.attachment?.status === 'attached',
+        );
+        return attached.attachment?.attachmentId;
+      };
+      const detach = async (attachmentId: string | undefined) =>
+        send(`/${networkInterfaceId}/detach`, 'POST', { attachmentId, force: false });
+      const isAvailable = () =>
+        waitFor(
+          () => getInterface(networkInterfaceId),
+          (networkInterface) => networkInterface.status === 'available',
+        );
+      const loadedAttachmentId = await attach();
+      await detach(loadedAttachmentId);
+      await isAvailable();
+      const currentAttachmentId = await attach();
+
+      // Act
+      const stale = await detach(loadedAttachmentId);
+      const { attachment } = await getInterface(networkInterfaceId);
+      await detach(currentAttachmentId);
+      await isAvailable();
+
+      // Assert
+      expect(stale.status).toBeGreaterThanOrEqual(HTTP_BAD_REQUEST);
+      expect(attachment).toMatchObject({
+        attachmentId: currentAttachmentId,
+        status: 'attached',
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'should attach to the instance at the next device index, refuse delete, then detach',
     async () => {
       // Arrange
@@ -272,7 +343,10 @@ describeLive('EC2 network interfaces against the emulator', () => {
       const terminationBehavior = await send(`/${networkInterfaceId}`, 'PATCH', {
         deleteOnTermination: true,
       });
-      const detached = await send(`/${networkInterfaceId}/detach`, 'POST', { force: false });
+      const detached = await send(`/${networkInterfaceId}/detach`, 'POST', {
+        attachmentId: inUse.attachment?.attachmentId,
+        force: false,
+      });
       const available = await waitFor(
         () => getInterface(networkInterfaceId),
         (networkInterface) => networkInterface.status === 'available',

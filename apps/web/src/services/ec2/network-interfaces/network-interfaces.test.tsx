@@ -158,6 +158,37 @@ describe('Network interfaces', () => {
       ]);
     });
 
+    it('should read the addresses again when a refused change left some behind', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let addresses: string[] = [];
+      mockApi({
+        [API]: () => ({
+          body: { networkInterfaces: [networkInterface({ ipv6Addresses: addresses })] },
+        }),
+        [`PUT ${API}/${ENI_ID}/ip-addresses`]: {
+          status: 400,
+          body: errorBody('InvalidParameterValue', 'Some of the changes stayed.'),
+        },
+      });
+      renderApp(ec2Paths.networkInterfaces);
+      await user.click(await screen.findByRole('checkbox', { name: `Select ${ENI_ID}` }));
+      await openAction(user, 'Manage IP addresses');
+      const dialog = within(await screen.findByRole('dialog', { name: 'Manage IP addresses' }));
+      await user.click(dialog.getByRole('button', { name: 'Assign new IPv4 address' }));
+      addresses = ['2001:db8::9'];
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await screen.findByText('Some of the changes stayed.');
+      await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+      await openAction(user, 'Manage IP addresses');
+
+      // Assert
+      const reopened = within(await screen.findByRole('dialog', { name: 'Manage IP addresses' }));
+      expect(await reopened.findByText('2001:db8::9')).toBeInTheDocument();
+    });
+
     it('should not offer to unassign an IPv6 address', async () => {
       // Arrange
       const user = userEvent.setup();

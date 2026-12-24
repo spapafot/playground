@@ -10,6 +10,7 @@ import {
   EC2Client,
   EC2ServiceException,
   ModifyNetworkInterfaceAttributeCommand,
+  UnassignIpv6AddressesCommand,
   UnassignPrivateIpAddressesCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -256,17 +257,21 @@ describe('EC2 network interfaces routes', () => {
   });
 
   describe('POST /:networkInterfaceId/detach', () => {
-    it('should detach by the attachment ID with force', async () => {
+    it('should end the attachment that the page showed, not a newer one', async () => {
       // Arrange
       ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
         NetworkInterfaces: [
-          { NetworkInterfaceId: NETWORK_INTERFACE_ID, Attachment: { AttachmentId: ATTACHMENT_ID } },
+          {
+            NetworkInterfaceId: NETWORK_INTERFACE_ID,
+            Attachment: { AttachmentId: 'eni-attach-0000000000000000f' },
+          },
         ],
       });
       ec2Mock.on(DetachNetworkInterfaceCommand).resolves({});
 
       // Act
       const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}/detach`, 'POST', {
+        attachmentId: ATTACHMENT_ID,
         force: true,
       });
 
@@ -297,7 +302,6 @@ describe('EC2 network interfaces routes', () => {
     it.each([
       [{ description: 'new' }, { Description: { Value: 'new' } }],
       [{ sourceDestCheck: false }, { SourceDestCheck: { Value: false } }],
-      [{ groupIds: [GROUP_ID] }, { Groups: [GROUP_ID] }],
     ])('should send %j as one attribute change', async (body, expected) => {
       // Arrange
       ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
@@ -393,7 +397,10 @@ describe('EC2 network interfaces routes', () => {
 
     it('should refuse an empty security group list and two attributes at once', async () => {
       // Act
-      const empty = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', { groupIds: [] });
+      const empty = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+        loadedGroupIds: [GROUP_ID],
+        groupIds: [],
+      });
       const both = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
         description: 'new',
         sourceDestCheck: true,
@@ -448,9 +455,46 @@ describe('EC2 network interfaces routes', () => {
 
   describe('PUT /:networkInterfaceId/ip-addresses', () => {
     const path = `/${NETWORK_INTERFACE_ID}/ip-addresses`;
+    const OTHER_INTERFACE_ID = 'eni-0000000000000000f';
+
+    function ipv6Refusal(): EC2ServiceException {
+      return new EC2ServiceException({
+        name: 'InvalidParameterValue',
+        message: 'Subnet does not contain any IPv6 CIDR block ranges',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      });
+    }
+
+    /** The network interfaces that hold the named addresses before the change. */
+    function mockHolders(holders: Record<string, string>): void {
+      ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+        NetworkInterfaces: [{ NetworkInterfaceId: NETWORK_INTERFACE_ID, SubnetId: SUBNET_ID }],
+      });
+      ec2Mock
+        .on(DescribeNetworkInterfacesCommand, {
+          Filters: [
+            { Name: 'subnet-id', Values: [SUBNET_ID] },
+            { Name: 'addresses.private-ip-address', Values: Object.keys(holders) },
+          ],
+        })
+        .resolves({
+          NetworkInterfaces: Object.entries(holders).flatMap(([address, holderId]) =>
+            holderId
+              ? [
+                  {
+                    NetworkInterfaceId: holderId,
+                    PrivateIpAddresses: [{ PrivateIpAddress: address }],
+                  },
+                ]
+              : [],
+          ),
+        });
+    }
 
     it('should remove addresses before it adds the named and the picked ones', async () => {
       // Arrange
+      mockHolders({ '172.31.0.9': '' });
       ec2Mock.on(UnassignPrivateIpAddressesCommand).resolves({});
       ec2Mock.on(AssignPrivateIpAddressesCommand).resolves({ AssignedPrivateIpAddresses: [] });
 
@@ -464,7 +508,10 @@ describe('EC2 network interfaces routes', () => {
 
       // Assert
       expect(response.status).toBe(204);
-      expect(ec2Mock.calls().map((call) => call.args[0].input)).toEqual([
+      const changes = ec2Mock
+        .calls()
+        .filter((call) => !(call.args[0] instanceof DescribeNetworkInterfacesCommand));
+      expect(changes.map((call) => call.args[0].input)).toEqual([
         { NetworkInterfaceId: NETWORK_INTERFACE_ID, PrivateIpAddresses: ['172.31.0.6'] },
         {
           NetworkInterfaceId: NETWORK_INTERFACE_ID,
@@ -479,20 +526,74 @@ describe('EC2 network interfaces routes', () => {
       ]);
     });
 
+    it('should undo only the addresses that this request added or moved', async () => {
+      // Arrange
+      mockHolders({
+        '172.31.0.7': NETWORK_INTERFACE_ID,
+        '172.31.0.8': OTHER_INTERFACE_ID,
+        '172.31.0.9': '',
+      });
+      ec2Mock.on(UnassignPrivateIpAddressesCommand).resolves({});
+      // EC2 answers every named address, the one that the interface had already too
+      ec2Mock.on(AssignPrivateIpAddressesCommand).resolves({
+        AssignedPrivateIpAddresses: ['172.31.0.7', '172.31.0.8', '172.31.0.9'].map((address) => ({
+          PrivateIpAddress: address,
+        })),
+      });
+      ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        assignIpv4: ['172.31.0.7', '172.31.0.8', '172.31.0.9'],
+        assignIpv6Count: 1,
+        allowReassignment: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(
+        ec2Mock
+          .commandCalls(UnassignPrivateIpAddressesCommand)
+          .map((call) => call.args[0].input.PrivateIpAddresses),
+      ).toEqual([['172.31.0.9']]);
+      expect(ec2Mock.commandCalls(AssignPrivateIpAddressesCommand).at(-1)?.args[0].input).toEqual({
+        NetworkInterfaceId: OTHER_INTERFACE_ID,
+        AllowReassignment: true,
+        PrivateIpAddresses: ['172.31.0.8'],
+      });
+    });
+
+    it('should say so when an added IPv6 address cannot be taken back', async () => {
+      // Arrange
+      mockHolders({});
+      ec2Mock
+        .on(AssignIpv6AddressesCommand)
+        .resolvesOnce({ AssignedIpv6Addresses: ['2001:db8::a'] })
+        .rejects(ipv6Refusal());
+      ec2Mock.on(UnassignIpv6AddressesCommand).rejects(new Error('not implemented'));
+
+      // Act
+      const response = await callRoutes(routes, path, 'PUT', {
+        assignIpv6: ['2001:db8::a'],
+        assignIpv6Count: 1,
+      });
+
+      // Assert
+      expect(response.body).toMatchObject({
+        error: {
+          message: `Subnet does not contain any IPv6 CIDR block ranges Some of the changes could not be undone and stayed. Check the IP addresses of ${NETWORK_INTERFACE_ID} before you save again.`,
+        },
+      });
+    });
+
     it('should put the earlier changes back when a later one is refused', async () => {
       // Arrange
+      mockHolders({});
       ec2Mock.on(UnassignPrivateIpAddressesCommand).resolves({});
       ec2Mock
         .on(AssignPrivateIpAddressesCommand)
         .resolves({ AssignedPrivateIpAddresses: [{ PrivateIpAddress: '172.31.0.9' }] });
-      ec2Mock.on(AssignIpv6AddressesCommand).rejects(
-        new EC2ServiceException({
-          name: 'InvalidParameterValue',
-          message: 'Subnet does not contain any IPv6 CIDR block ranges',
-          $fault: 'client',
-          $metadata: { httpStatusCode: 400 },
-        }),
-      );
+      ec2Mock.on(AssignIpv6AddressesCommand).rejects(ipv6Refusal());
 
       // Act
       const response = await callRoutes(routes, path, 'PUT', {

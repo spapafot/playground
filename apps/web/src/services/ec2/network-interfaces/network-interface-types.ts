@@ -97,6 +97,11 @@ export interface IpAddressChange {
   allowReassignment: boolean;
 }
 
+export interface DetachInput {
+  attachmentId: string;
+  force: boolean;
+}
+
 /** One attribute per request. */
 export type NetworkInterfaceChange =
   | { description: string }

@@ -23,8 +23,9 @@ export function PublicHostnameTypeModal({
   const available = PUBLIC_HOSTNAME_TYPES.filter(({ value }) =>
     isHostnameTypeAvailable(value, networkInterface),
   );
+  const [current] = useState(networkInterface.publicHostnameType);
   const [chosen, setChosen] = useState<string | null>(
-    networkInterface.publicHostnameType ??
+    current ??
       available.find(({ value }) => value === 'public-ipv4-dns-name')?.value ??
       available[0]?.value ??
       null,
@@ -37,7 +38,7 @@ export function PublicHostnameTypeModal({
       header="Modify public hostname type"
       confirmLabel="Modify"
       successText={`Successfully modified the public hostname type of ${id}`}
-      change={change ? { publicHostnameType: change.value } : null}
+      change={change && change.value !== current ? { publicHostnameType: change.value } : null}
     >
       <RadioGroup
         ariaLabel="Public hostname type"

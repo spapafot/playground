@@ -104,7 +104,12 @@ export function DetachNetworkInterfaceModal({ instance, onDismiss }: ActionModal
   const choice = useChoice(options);
   const save = useSaveSetting(
     (networkInterfaceId: string) =>
-      networkInterfacesApi.detachNetworkInterface(networkInterfaceId, false),
+      networkInterfacesApi.detachNetworkInterface(networkInterfaceId, {
+        attachmentId:
+          interfaces.data?.find((item) => item.networkInterfaceId === networkInterfaceId)
+            ?.attachment?.attachmentId ?? '',
+        force: false,
+      }),
     {
       success: `Successfully detached network interface ${choice.chosenId ?? ''}`,
       failure: 'Failed to detach network interface',

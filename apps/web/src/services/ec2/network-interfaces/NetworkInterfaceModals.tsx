@@ -21,6 +21,7 @@ import {
   useInstanceOptions,
 } from './network-interfaces-queries';
 import type { NetworkInterfaceChange, NetworkInterfaceSummary } from './network-interface-types';
+import { useEditedValue } from '../shared/use-edited-value';
 
 const MAX_DESCRIPTION_LENGTH = 255;
 
@@ -115,14 +116,19 @@ export function DetachNetworkInterfaceModal({ networkInterface, onDismiss }: Int
   const [force, setForce] = useState(false);
 
   function confirm(): void {
-    detach.mutate(force, {
-      onSuccess: () =>
-        feedback.onSuccess(
-          `Successfully detached network interface ${networkInterface.networkInterfaceId}`,
-        ),
-      onError: feedback.onError('Failed to detach network interface'),
-      onSettled: feedback.onSettled,
-    });
+    const attachmentId = networkInterface.attachment?.attachmentId;
+    if (!attachmentId) return;
+    detach.mutate(
+      { attachmentId, force },
+      {
+        onSuccess: () =>
+          feedback.onSuccess(
+            `Successfully detached network interface ${networkInterface.networkInterfaceId}`,
+          ),
+        onError: feedback.onError('Failed to detach network interface'),
+        onSettled: feedback.onSettled,
+      },
+    );
   }
 
   return (
@@ -228,7 +234,11 @@ export function ChangeSecurityGroupsModal({ networkInterface, onDismiss }: Inter
 }
 
 export function ChangeSourceDestCheckModal({ networkInterface, onDismiss }: InterfaceModalProps) {
-  const [enabled, setEnabled] = useState(networkInterface.sourceDestCheck);
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    isChanged,
+  } = useEditedValue(networkInterface.sourceDestCheck);
   const id = networkInterface.networkInterfaceId;
   return (
     <ChangeAttributeModal
@@ -236,7 +246,7 @@ export function ChangeSourceDestCheckModal({ networkInterface, onDismiss }: Inte
       onDismiss={onDismiss}
       header="Change source/dest. check"
       successText={`Successfully changed source/dest. check of ${id}`}
-      change={{ sourceDestCheck: enabled }}
+      change={isChanged ? { sourceDestCheck: enabled } : null}
     >
       <FormField label="Source/destination checking">
         <Checkbox checked={enabled} onChange={({ detail }) => setEnabled(detail.checked)}>
@@ -251,7 +261,11 @@ export function ChangeTerminationBehaviorModal({
   networkInterface,
   onDismiss,
 }: InterfaceModalProps) {
-  const [enabled, setEnabled] = useState(networkInterface.attachment?.deleteOnTermination ?? false);
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    isChanged,
+  } = useEditedValue(networkInterface.attachment?.deleteOnTermination ?? false);
   const id = networkInterface.networkInterfaceId;
   return (
     <ChangeAttributeModal
@@ -259,7 +273,7 @@ export function ChangeTerminationBehaviorModal({
       onDismiss={onDismiss}
       header="Change termination behavior"
       successText={`Successfully changed termination behavior of ${id}`}
-      change={{ deleteOnTermination: enabled }}
+      change={isChanged ? { deleteOnTermination: enabled } : null}
     >
       <FormField label="Delete on termination">
         <Checkbox checked={enabled} onChange={({ detail }) => setEnabled(detail.checked)}>
@@ -271,7 +285,11 @@ export function ChangeTerminationBehaviorModal({
 }
 
 export function ChangeDescriptionModal({ networkInterface, onDismiss }: InterfaceModalProps) {
-  const [description, setDescription] = useState(networkInterface.description);
+  const {
+    value: description,
+    setValue: setDescription,
+    isChanged,
+  } = useEditedValue(networkInterface.description);
   const id = networkInterface.networkInterfaceId;
   const tooLong = description.length > MAX_DESCRIPTION_LENGTH;
   return (
@@ -280,7 +298,7 @@ export function ChangeDescriptionModal({ networkInterface, onDismiss }: Interfac
       onDismiss={onDismiss}
       header="Change description"
       successText={`Successfully changed description of ${id}`}
-      change={tooLong ? null : { description }}
+      change={tooLong || !isChanged ? null : { description }}
     >
       <FormField
         label="Description"

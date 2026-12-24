@@ -6,6 +6,7 @@ import { tagListSchema } from '../security-groups/network-security-helpers.js';
 import { createNetworkInterfacesService } from './network-interfaces-service.js';
 
 const NETWORK_INTERFACE_ID_PATTERN = /^eni-[0-9a-f]+$/;
+const ATTACHMENT_ID_PATTERN = /^eni-attach-[0-9a-f]+$/;
 const INSTANCE_ID_PATTERN = /^i-[0-9a-f]+$/;
 const SUBNET_ID_PATTERN = /^subnet-[0-9a-f]+$/;
 const GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
@@ -69,7 +70,10 @@ const createSchema = z.object({
 
 const attachSchema = z.object({ instanceId: z.string().regex(INSTANCE_ID_PATTERN) });
 
-const detachSchema = z.object({ force: z.boolean().default(false) });
+const detachSchema = z.object({
+  attachmentId: z.string().regex(ATTACHMENT_ID_PATTERN),
+  force: z.boolean().default(false),
+});
 
 // Checked here because the emulator stores any number
 const enaQueueCountSchema = z
@@ -85,7 +89,7 @@ const changeSchema = z.union([
   z
     .object({
       groupIds: groupIds.min(1, 'Select at least one security group'),
-      loadedGroupIds: z.array(z.string()).optional(),
+      loadedGroupIds: z.array(z.string()),
     })
     .strict(),
   z.object({ deleteOnTermination: z.boolean() }).strict(),
@@ -162,10 +166,8 @@ export function createNetworkInterfacesRoutes(clients: Ec2Context) {
       validate('param', networkInterfaceParam),
       validate('json', detachSchema),
       async (context) => {
-        await service.detachNetworkInterface(
-          context.req.valid('param').networkInterfaceId,
-          context.req.valid('json').force,
-        );
+        const { attachmentId, force } = context.req.valid('json');
+        await service.detachNetworkInterface(attachmentId, force);
         return context.body(null, 204);
       },
     )

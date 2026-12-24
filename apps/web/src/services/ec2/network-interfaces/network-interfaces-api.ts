@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import type {
   CreateNetworkInterfaceInput,
+  DetachInput,
   InstanceOption,
   IpAddressChange,
   NetworkInterfaceChange,
@@ -50,11 +51,9 @@ export const networkInterfacesApi = {
       body: { instanceId },
     }),
 
-  detachNetworkInterface: (networkInterfaceId: string, force: boolean): Promise<void> =>
-    request<void>(`${interfacePath(networkInterfaceId)}/detach`, {
-      method: 'POST',
-      body: { force },
-    }),
+  /** Ends the attachment that the page showed, not one that was made elsewhere since then. */
+  detachNetworkInterface: (networkInterfaceId: string, input: DetachInput): Promise<void> =>
+    request<void>(`${interfacePath(networkInterfaceId)}/detach`, { method: 'POST', body: input }),
 
   changeNetworkInterface: (
     networkInterfaceId: string,

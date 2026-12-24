@@ -13,6 +13,7 @@ import { runEach, type BatchResult } from '../security-groups/run-each';
 import { networkInterfacesApi } from './network-interfaces-api';
 import type {
   CreateNetworkInterfaceInput,
+  DetachInput,
   InstanceOption,
   IpAddressChange,
   NetworkInterfaceChange,
@@ -97,11 +98,12 @@ export function useAttachNetworkInterface(
 
 export function useDetachNetworkInterface(
   networkInterfaceId: string,
-): UseMutationResult<void, ApiError, boolean> {
+): UseMutationResult<void, ApiError, DetachInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, boolean>({
-    mutationFn: (force) => networkInterfacesApi.detachNetworkInterface(networkInterfaceId, force),
-    onSuccess: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
+  return useMutation<void, ApiError, DetachInput>({
+    mutationFn: (input) => networkInterfacesApi.detachNetworkInterface(networkInterfaceId, input),
+    // Also after a failure: the attachment on the page may have ended
+    onSettled: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
   });
 }
 
@@ -111,8 +113,9 @@ export function useChangeNetworkInterface(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, NetworkInterfaceChange>({
     mutationFn: (change) => networkInterfacesApi.changeNetworkInterface(networkInterfaceId, change),
-    // Security groups of a primary interface are the instance's security groups
-    onSuccess: () => invalidateEc2Areas(queryClient, ['network-interfaces', 'instances']),
+    // Security groups of a primary interface are the instance's security groups. Refreshed after a
+    // failure too: a refused change of several calls can leave a part behind
+    onSettled: () => invalidateEc2Areas(queryClient, ['network-interfaces', 'instances']),
   });
 }
 
@@ -122,8 +125,9 @@ export function useChangeIpAddresses(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, IpAddressChange>({
     mutationFn: (change) => networkInterfacesApi.changeIpAddresses(networkInterfaceId, change),
-    // An Elastic IP address of an unassigned address loses its association
-    onSuccess: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
+    // An Elastic IP address of an unassigned address loses its association. Refreshed after a
+    // failure too: an IPv6 address that was added before the refused part stays
+    onSettled: () => invalidateEc2Areas(queryClient, ATTACHMENT_AREAS),
   });
 }
 

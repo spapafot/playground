@@ -55,10 +55,14 @@ export function ManageEnaExpressModal({ networkInterfaces, onDismiss }: EnaSetti
   const { instance, support, error } = useAttachedInstance(networkInterface);
   const save = useChangeNetworkInterface(selectedId);
   if (!networkInterface) return null;
-  const { enabled, udpEnabled } = edited ?? {
+  const current = {
     enabled: networkInterface.attachment?.enaExpress ?? false,
     udpEnabled: networkInterface.attachment?.enaExpressUdp ?? false,
   };
+  const { enabled, udpEnabled } = edited ?? current;
+  const isChanged =
+    enabled !== current.enabled ||
+    (enabled && udpEnabled) !== (current.enabled && current.udpEnabled);
 
   function confirm(): void {
     save.mutate(
@@ -80,7 +84,7 @@ export function ManageEnaExpressModal({ networkInterfaces, onDismiss }: EnaSetti
       header="Manage ENA Express"
       confirmLabel="Save"
       loading={save.isPending}
-      confirmDisabled={!support?.enaExpress}
+      confirmDisabled={!support?.enaExpress || !isChanged}
       error={save.error}
       onConfirm={confirm}
       onDismiss={onDismiss}
@@ -133,7 +137,8 @@ export function ManageEnaQueuesModal({ networkInterfaces, onDismiss }: EnaSettin
   const save = useChangeNetworkInterface(selectedId);
   if (!networkInterface) return null;
   const current = networkInterface.attachment?.enaQueueCount;
-  const chosen = edited ?? (current ? String(current) : DEFAULT_ENA_QUEUES);
+  const currentChoice = current ? String(current) : DEFAULT_ENA_QUEUES;
+  const chosen = edited ?? currentChoice;
   const options = enaQueueOptions(support?.enaQueues ?? null);
   const isStopped = instance?.state === STOPPED_STATE;
   const canChange = isStopped && Boolean(support?.enaQueues);
@@ -158,7 +163,7 @@ export function ManageEnaQueuesModal({ networkInterfaces, onDismiss }: EnaSettin
       header="Manage ENA queues"
       confirmLabel="Save"
       loading={save.isPending}
-      confirmDisabled={!canChange}
+      confirmDisabled={!canChange || chosen === currentChoice}
       error={save.error}
       onConfirm={confirm}
       onDismiss={onDismiss}
