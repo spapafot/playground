@@ -10,6 +10,7 @@ import {
 } from '../../../vpc/components/network-links';
 import { formatDetailDate, formatValue } from '../../ec2-format';
 import { ec2Paths } from '../../ec2-paths';
+import { formatBandwidth } from '../../launch-templates/launch-template-format';
 import { formatEnabled, formatInterfaceType, formatList, formatYesNo } from '../instance-format';
 import type {
   InstanceDetail,
@@ -130,6 +131,10 @@ export function NetworkingTab({ instance }: { instance: InstanceDetail }) {
             { label: 'Subnet ID', value: <CopyableSubnetLink subnetId={instance.subnetId} /> },
             { label: 'Availability zone', value: formatValue(instance.availabilityZone) },
             { label: 'Availability zone ID', value: formatValue(instance.availabilityZoneId) },
+            {
+              label: 'Instance bandwidth configuration',
+              value: formatBandwidth(instance.bandwidthWeighting),
+            },
           ]}
         />
       </DetailSection>

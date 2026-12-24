@@ -167,7 +167,7 @@ Three expandable sections, each with Info:
 
 ### Networking tab
 
-- `Networking details` (convention name; the console's block has none): VPC ID · Subnet ID · Availability zone · Availability zone ID.
+- `Networking details` (convention name; the console's block has none): VPC ID · Subnet ID · Availability zone · Availability zone ID · Instance bandwidth configuration (the label of the launch page).
 - `IP addresses`: Public IPv4 address · Private IPv4 addresses · IPv6 addresses · Secondary private IPv4 addresses.
 - `Hostname and DNS`: Public DNS · Private IP DNS name (IPv4 only) · Public hostname type · Private hostname type · Answer private resource DNS name.
 - `Network Interfaces (<n>)`, filter `Filter network interfaces`. Columns: Interface ID · Device index · Card index · Description · Public IPv4 address · Private IPv4 address · Private IPv4 DNS · IPv6 addresses · Attachment time · Interface owner · Attachment status · VPC ID · Subnet ID · Delete on terminate · Source / destination check · Security groups · Interface type (`Elastic network interface` for `interface`) · IPv4 prefixes · IPv6 prefixes · ENA Express · ENA Express UDP · ENA queues (`Default` until a number is set). Interface ID links to the network interface.

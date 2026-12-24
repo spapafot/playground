@@ -57,10 +57,10 @@ describe('InstanceDetailPage', () => {
     expect(screen.getByRole('tab', { name: 'Monitoring' })).toBeInTheDocument();
   });
 
-  it('should show the prefixes and ENA settings of the network interfaces', async () => {
+  it('should show the bandwidth, prefix and ENA settings on the Networking tab', async () => {
     // Arrange
     const user = userEvent.setup();
-    const detail = createInstanceDetail();
+    const detail = createInstanceDetail({ bandwidthWeighting: 'ebs-1' });
     const instance = {
       ...detail,
       networkInterfaces: detail.networkInterfaces.map((networkInterface) => ({
@@ -78,6 +78,8 @@ describe('InstanceDetailPage', () => {
 
     // Assert
     const prefix = await screen.findByRole('cell', { name: '2001:db8:1:1::/80' });
+    expect(await screen.findByText('Instance bandwidth configuration')).toBeInTheDocument();
+    expect(screen.getByText('EBS')).toBeInTheDocument();
     const cells = [...(prefix.closest('tr')?.querySelectorAll('td, th') ?? [])];
     expect(cells.slice(-5).map((cell) => cell.textContent)).toEqual([
       '-',
