@@ -90,7 +90,11 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
     - `Target value`, default 50. Error "Enter a number greater than 0."
     - `Instance warmup` + Info, `seconds`, default 300. Error "Enter a whole number of 0 or more."
     - checkbox `Disable scale in to create only a scale-out policy`.
-- `Instance maintenance policy` and `Additional capacity settings` are left out. The `Additional settings` (scale-in protection, group metrics) are on the group's detail page.
+- Container `Instance maintenance policy` + Info: "Control how the availability of your group changes while it replaces instances." (built without a capture, labels from the AWS guide)
+  - Tiles: `No instance maintenance policy` (default; "When the group rebalances, new instances launch first. In every other case, instances launch and terminate at the same time."), `Launch before terminating` ("A new instance must be provisioned before an existing one is terminated. Favors availability over cost savings."), `Terminate and launch` ("New instances are provisioned while the existing ones are terminated. Favors cost savings over availability."), `Custom policy` ("Set how far the group may go below and above its desired capacity.").
+  - `Set healthy percentage`, with `Min` ("0 to 100 percent") and `Max` ("100 to 200 percent"). `Launch before terminating` fixes `Min` at 100, `Terminate and launch` fixes `Max` at 100. The defaults are 90 and 110. A choice keeps what was typed for another one. Errors "Enter a whole number from 0 to 100.", "Enter a whole number from 100 to 200.", "Enter at most 100 more than the minimum."
+  - The console's `View capacity during replacements based on your desired capacity` is left out.
+- `Additional capacity settings` are left out. The `Additional settings` (scale-in protection, group metrics) are on the group's detail page.
 
 ### Step 5: Add notifications - optional (convention)
 
@@ -107,7 +111,7 @@ Cloudscape Wizard. The console's steps, verbatim: `Step 1 Choose launch template
 ### Step 7: Review (convention)
 
 - One container per step, `Step 1: Choose launch template or configuration` to `Step 6: Add tags`, each with `Edit` (goes back to that step), listing the chosen values.
-- `Create Auto Scaling group`: CreateAutoScalingGroup with LaunchTemplate {Id, Version `$Default` / `$Latest` / n}, VPCZoneIdentifier, TargetGroupARNs, HealthCheckType, HealthCheckGracePeriod, Min/Max/DesiredCapacity and Tags; then PutScalingPolicy for a target tracking policy and PutNotificationConfiguration per topic. When one of these is refused, Playground deletes the new group again. Flash `Successfully created Auto Scaling group <name>.` and back to the list. A failure stays on the review step with a red flash.
+- `Create Auto Scaling group`: CreateAutoScalingGroup with LaunchTemplate {Id, Version `$Default` / `$Latest` / n}, VPCZoneIdentifier, TargetGroupARNs, HealthCheckType, HealthCheckGracePeriod, Min/Max/DesiredCapacity, InstanceMaintenancePolicy and Tags; then PutScalingPolicy for a target tracking policy and PutNotificationConfiguration per topic. When one of these is refused, Playground deletes the new group again. Flash `Successfully created Auto Scaling group <name>.` and back to the list. A failure stays on the review step with a red flash.
 
 ## Auto Scaling group detail (`/ec2/auto-scaling-groups/:name`, convention)
 
@@ -121,6 +125,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 
 - `Edit launch template`: the launch template and version fields of wizard step 1. In a group with a mixed instances policy only the template of the policy changes, and the dialog says so: "This group uses a mixed instances policy. Only the launch template in the policy changes. The instance types, weights and purchase options stay as they are." `Update` without a change closes the dialog and sends nothing.
 - `Edit network`: `Availability Zones and subnets` of the group's VPC. A group with Availability Zones only gets a note, "This group has Availability Zones but no subnets of its own. Its instances start in the default subnets of the default VPC.", and these subnets are chosen at first: subnets replace the zones of a group, so a zone would be lost otherwise. `Edit load balancing` has the same note. `Edit load balancing`: `Existing load balancer target groups` of the same VPC. `Edit health checks`: the health check fields of wizard step 3.
+- `Edit instance maintenance policy` (built without a capture): the fields of wizard step 4. The two percentages count together, so the save is refused when the policy changed elsewhere since the dialog opened: "The instance maintenance policy of <name> changed since you opened this page. Nothing was saved. Open the page again to see the current state." `Update` without a change closes the dialog and sends nothing.
 - `Edit advanced configurations`: `Termination policies` ("The policies apply in the order in which you choose them."; `Default`, `Allocation strategy`, `Oldest launch template`, `Oldest launch configuration`, `Closest to next instance hour`, `Newest instance`, `Oldest instance`; a Lambda function that another tool set shows its ARN and stays), `Suspended processes` + Info ("A suspended process does not run until you remove it here."; the nine processes with what each does), `Maximum instance lifetime - optional` (days, 1 to 365, empty for none; a lifetime that is no whole number of days shows decimals and stays until the user types another one), `Default cooldown`, checkbox `Turn on the default instance warmup` with `Default instance warmup`, checkboxes `Turn on Capacity Rebalancing` and `Enable instance scale-in protection`, `Deletion protection` (`None`, `Prevent force deletion`, `Prevent all deletion`).
 
 - `Group details` with `Edit` (Edit group size): `Auto Scaling group name`, `Desired capacity`, `Minimum capacity`, `Maximum capacity`, `Status`, `Date created`, `Amazon Resource Name (ARN)` (copyable).
@@ -128,6 +133,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - `Network`: `Availability Zones`, `Subnet ID` (one per line).
 - `Load balancing`: `Load balancer target groups` (names, links to the target group), `Classic Load Balancers` (`-`).
 - `Health checks`: `Health check type` (`EC2`, `EC2, ELB`), `Health check grace period` (`300 seconds`).
+- `Instance maintenance policy` (built without a capture): `Replacement behavior` (the tile of the wizard, told from the percentages: a minimum of 100 is `Launch before terminating`, otherwise a maximum of 100 is `Terminate and launch`), `Minimum healthy percentage`, `Maximum healthy percentage` (`90%`, or `-`).
 - `Advanced configurations`: `Default cooldown` (`300 seconds`), `Termination policies`, `Suspended processes`, `Maximum instance lifetime`, `Default instance warmup`, `Capacity rebalance` (`On` / `Off`), `Instance scale-in protection` (`On` / `Off`), `Deletion protection`.
 
 ### Activity
@@ -183,7 +189,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 
 - Table `Instance refreshes (n)`: `Instance refresh ID`, `Status`, `Complete` (percent), `Instances to update`, `Status reason`, `Start time`, `End time`. It polls every second during a refresh. Empty: `No instance refreshes` / "An instance refresh replaces the instances of the group in steps."
 - `Actions`: `Cancel`, `Roll back` (needs a refresh to another launch template, and a group that uses a numbered version). Both apply to the refresh in progress.
-- `Start instance refresh` (one at a time): `Minimum healthy percentage` (90) and `Maximum healthy percentage` (100), `Instance warmup - optional`, `Enable skip matching`, `Update launch template` with the launch template fields of wizard step 1, and with it `Enable auto rollback`. Checkpoints and the other preferences are left out.
+- `Start instance refresh` (one at a time): `Minimum healthy percentage` and `Maximum healthy percentage` (those of the instance maintenance policy, or 90 and 100), `Instance warmup - optional`, `Enable skip matching`, `Update launch template` with the launch template fields of wizard step 1, and with it `Enable auto rollback`. Checkpoints and the other preferences are left out.
 
 ### Monitoring
 
@@ -215,6 +221,7 @@ Every container has an `Edit` button (aria `Edit <container in lower case>`) tha
 - **Lifecycle hooks hold the instance for real** (`Pending:Wait`, `Terminating:Wait`) until the timeout ends or a program calls CompleteLifecycleAction. PutLifecycleHook keeps the metadata when it is left out and refuses an empty text, so metadata cannot be removed.
 - **Warm pools** launch and stop their instances within a few seconds. Playground deletes a pool with ForceDelete; it is gone about 3 seconds later.
 - **Instance refresh** replaces instances in steps, about 20 seconds for two instances at 50 percent. RollbackInstanceRefresh answers `IrreversibleInstanceRefreshFault` when the group uses `$Default` or `$Latest`. Auto rollback without a new launch template is refused.
+- **Instance maintenance policy:** an instance refresh without percentages of its own follows it: with 100 and 150 a new instance is in service before an old one ends. Percentages in the refresh win over the policy. The replacement of an unhealthy instance ignores it: the new instance launches while the old one terminates. Other updates of the group keep the policy. -1 for both percentages removes it, and a read then answers -1 for both. The emulator refuses percentages that are more than 100 apart and accepts a maximum below 100, which the API refuses.
 - **Attaching an instance** raises the desired capacity. Standby and detach lower it unless the instance is replaced. An instance in standby no longer counts in it, so detaching one with ShouldDecrementDesiredCapacity lowers it a second time and terminates another instance. Playground never sends that.
 - **Group metrics** have data within a few seconds after collection is turned on.
 - **Deletion protection** is enforced.

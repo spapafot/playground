@@ -15,6 +15,9 @@ export const DEFAULT_POLICY_NAME = 'Target Tracking Policy';
 const DEFAULT_TARGET_VALUE = '50';
 const DEFAULT_INSTANCE_WARMUP_SECONDS = '300';
 
+const FULL_PERCENTAGE = 100;
+const MAX_HEALTHY_PERCENTAGE = 200;
+
 export const WHOLE_NUMBER_ERROR = 'Enter a whole number of 0 or more.';
 const MIN_ABOVE_DESIRED_ERROR = 'Min desired capacity must be equal or less than desired capacity.';
 const MAX_BELOW_DESIRED_ERROR =
@@ -43,6 +46,8 @@ export type TargetTrackingErrors = Partial<
   Record<'policyName' | 'targetGroupArn' | 'targetValue' | 'instanceWarmup', string>
 >;
 
+export type HealthyPercentageErrors = Partial<Record<'minHealthy' | 'maxHealthy', string>>;
+
 export function parseWholeNumber(text: string): number | null {
   const trimmed = text.trim();
   return WHOLE_NUMBER_PATTERN.test(trimmed) ? Number(trimmed) : null;
@@ -50,6 +55,25 @@ export function parseWholeNumber(text: string): number | null {
 
 export function hasErrors(errors: Readonly<Record<string, string | undefined>>): boolean {
   return Object.values(errors).some(Boolean);
+}
+
+/** The percentages of the desired capacity that a group keeps to while it replaces instances. */
+export function validateHealthyPercentages(
+  minHealthy: string,
+  maxHealthy: string,
+): HealthyPercentageErrors {
+  const errors: HealthyPercentageErrors = {};
+  const min = parseWholeNumber(minHealthy);
+  const max = parseWholeNumber(maxHealthy);
+  if (min === null || min > FULL_PERCENTAGE) {
+    errors.minHealthy = `Enter a whole number from 0 to ${FULL_PERCENTAGE}.`;
+  }
+  if (max === null || max < FULL_PERCENTAGE || max > MAX_HEALTHY_PERCENTAGE) {
+    errors.maxHealthy = `Enter a whole number from ${FULL_PERCENTAGE} to ${MAX_HEALTHY_PERCENTAGE}.`;
+  } else if (min !== null && max - min > FULL_PERCENTAGE) {
+    errors.maxHealthy = `Enter at most ${FULL_PERCENTAGE} more than the minimum.`;
+  }
+  return errors;
 }
 
 export function toGroupSizeDraft(size: GroupSizeInput): GroupSizeDraft {

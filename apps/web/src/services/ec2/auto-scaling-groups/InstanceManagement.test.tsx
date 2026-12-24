@@ -501,6 +501,26 @@ describe('instance refresh', () => {
     ]);
   });
 
+  it('should start from the instance maintenance policy of the group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const instanceMaintenancePolicy = { minHealthyPercentage: 100, maxHealthyPercentage: 150 };
+    const fetchMock = mockGroup({ overrides: { instanceMaintenancePolicy } });
+    await openTab(user, 'Instance refresh');
+    await user.click(await screen.findByRole('button', { name: 'Start instance refresh' }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Start instance refresh' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', REFRESHES_PATH)).toMatchObject([
+        instanceMaintenancePolicy,
+      ]),
+    );
+  });
+
   it('should offer auto rollback only to a group with a numbered version', async () => {
     // Arrange
     const user = userEvent.setup();

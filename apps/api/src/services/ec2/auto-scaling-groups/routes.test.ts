@@ -205,6 +205,26 @@ describe('EC2 Auto Scaling groups routes', () => {
   });
 
   describe('GET /:autoScalingGroupName', () => {
+    it('should show no maintenance policy for the percentages of a removed one', async () => {
+      // Arrange
+      autoScalingMock.on(DescribeAutoScalingGroupsCommand).resolves({
+        AutoScalingGroups: [
+          group({
+            Instances: [],
+            InstanceMaintenancePolicy: { MinHealthyPercentage: -1, MaxHealthyPercentage: -1 },
+          }),
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}`);
+
+      // Assert
+      expect(response.body).toMatchObject({
+        autoScalingGroup: { instanceMaintenancePolicy: null },
+      });
+    });
+
     it('should answer 404 when the emulator returns no group', async () => {
       // Arrange
       autoScalingMock.on(DescribeAutoScalingGroupsCommand).resolves({ AutoScalingGroups: [] });
@@ -268,6 +288,28 @@ describe('EC2 Auto Scaling groups routes', () => {
         },
       );
       expect(autoScalingMock.commandCalls(PutScalingPolicyCommand)).toHaveLength(0);
+    });
+
+    it('should create the group with an instance maintenance policy and answer it', async () => {
+      // Arrange
+      const InstanceMaintenancePolicy = { MinHealthyPercentage: 90, MaxHealthyPercentage: 120 };
+      const instanceMaintenancePolicy = { minHealthyPercentage: 90, maxHealthyPercentage: 120 };
+      autoScalingMock.on(CreateAutoScalingGroupCommand).resolves({});
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group({ Instances: [], InstanceMaintenancePolicy })] });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        ...validBody,
+        instanceMaintenancePolicy,
+      });
+
+      // Assert
+      expect(
+        autoScalingMock.commandCalls(CreateAutoScalingGroupCommand)[0]?.args[0].input,
+      ).toMatchObject({ InstanceMaintenancePolicy });
+      expect(response.body).toMatchObject({ autoScalingGroup: { instanceMaintenancePolicy } });
     });
 
     it('should add the target tracking policy with the load balancer resource label', async () => {

@@ -38,6 +38,11 @@ import {
   type NotificationInput,
 } from './group-settings-service.js';
 import {
+  type InstanceMaintenancePolicySummary,
+  toInstanceMaintenancePolicy,
+  toInstanceMaintenancePolicyInput,
+} from './instance-maintenance.js';
+import {
   launchTemplateOf,
   type MixedInstancesSummary,
   toMixedInstancesSummary,
@@ -105,6 +110,8 @@ export interface AutoScalingGroupSummary {
   newInstancesProtectedFromScaleIn: boolean;
   /** none, prevent-force-deletion or prevent-all-deletion */
   deletionProtection: string;
+  /** null for a group without one, which replaces instances with the default behavior. */
+  instanceMaintenancePolicy: InstanceMaintenancePolicySummary | null;
   /** The group metrics CloudWatch collects; empty when they are off. */
   enabledMetrics: string[];
   instances: AutoScalingGroupInstance[];
@@ -164,6 +171,7 @@ export interface CreateAutoScalingGroupInput extends GroupSizeInput {
   healthCheckType: 'EC2' | 'ELB';
   healthCheckGracePeriod: number;
   tags: AutoScalingGroupTag[];
+  instanceMaintenancePolicy?: InstanceMaintenancePolicySummary;
   scalingPolicy?: TargetTrackingPolicyInput;
   notifications?: NotificationInput[];
 }
@@ -241,6 +249,7 @@ export function toAutoScalingGroupSummary(
     capacityRebalance: group.CapacityRebalance ?? false,
     newInstancesProtectedFromScaleIn: group.NewInstancesProtectedFromScaleIn ?? false,
     deletionProtection: group.DeletionProtection ?? 'none',
+    instanceMaintenancePolicy: toInstanceMaintenancePolicy(group.InstanceMaintenancePolicy),
     enabledMetrics: (group.EnabledMetrics ?? []).flatMap((metric) =>
       metric.Metric ? [metric.Metric] : [],
     ),
@@ -375,6 +384,9 @@ export function createAutoScalingGroupsService(
         TargetGroupARNs: input.targetGroupArns.length > 0 ? input.targetGroupArns : undefined,
         HealthCheckType: input.healthCheckType,
         HealthCheckGracePeriod: input.healthCheckGracePeriod,
+        InstanceMaintenancePolicy:
+          input.instanceMaintenancePolicy &&
+          toInstanceMaintenancePolicyInput(input.instanceMaintenancePolicy),
         Tags: input.tags.map((tag) => ({
           Key: tag.key,
           Value: tag.value,

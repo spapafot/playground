@@ -11,6 +11,7 @@ import {
   arnSchema,
   groupParam,
   groupTagsSchema,
+  instanceMaintenancePolicySchema,
   launchTemplateIdSchema,
   launchTemplateVersionSchema,
   nameSchema,
@@ -62,6 +63,7 @@ const createGroupSchema = z
     healthCheckGracePeriod: wholeNumberSchema,
     ...groupSizeShape,
     tags: groupTagsSchema,
+    instanceMaintenancePolicy: instanceMaintenancePolicySchema.optional(),
     scalingPolicy: targetTrackingSchema.optional(),
     notifications: z.array(notificationSchema).optional(),
   })

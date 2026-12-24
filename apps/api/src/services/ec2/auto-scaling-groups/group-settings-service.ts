@@ -18,6 +18,11 @@ import {
 import { GetTopicAttributesCommand, paginateListTopics } from '@aws-sdk/client-sns';
 import type { Ec2Context } from '../ec2-context.js';
 import { AutoScalingRequestError, describeGroup } from './group-lookup.js';
+import {
+  assertMaintenancePolicyUnchanged,
+  type InstanceMaintenancePolicyChange,
+  toInstanceMaintenancePolicyInput,
+} from './instance-maintenance.js';
 import { type LaunchTemplateChoice, launchTemplateParameters } from './mixed-instances.js';
 
 const TAG_RESOURCE_TYPE = 'auto-scaling-group';
@@ -93,6 +98,7 @@ export interface GroupSettingsInput {
   newInstancesProtectedFromScaleIn?: boolean;
   capacityRebalance?: boolean;
   deletionProtection?: (typeof DELETION_PROTECTIONS)[number];
+  instanceMaintenancePolicy?: InstanceMaintenancePolicyChange;
 }
 
 /** The events of a topic that has a notification; events that are not named stay. */
@@ -149,6 +155,8 @@ export function createGroupSettingsService(clients: Ec2Context) {
 
   async function updateSettings(name: string, input: GroupSettingsInput): Promise<void> {
     const group = await describeGroup(getAutoScaling(), name);
+    const maintenance = input.instanceMaintenancePolicy;
+    if (maintenance) assertMaintenancePolicyUnchanged(group, maintenance);
     await getAutoScaling().send(
       new UpdateAutoScalingGroupCommand({
         AutoScalingGroupName: name,
@@ -164,6 +172,8 @@ export function createGroupSettingsService(clients: Ec2Context) {
         NewInstancesProtectedFromScaleIn: input.newInstancesProtectedFromScaleIn,
         CapacityRebalance: input.capacityRebalance,
         DeletionProtection: input.deletionProtection,
+        InstanceMaintenancePolicy:
+          maintenance && toInstanceMaintenancePolicyInput(maintenance.policy),
       }),
     );
     await changeTargetGroups(group, input);

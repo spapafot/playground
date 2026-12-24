@@ -2,7 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   GROUP_NAME,
@@ -30,6 +36,7 @@ const TAGS_PATH = `${groupApiPath()}/tags`;
 const NOTIFICATIONS_PATH = `${groupApiPath()}/notifications`;
 const GROUP_METRICS_PATH = `${groupApiPath()}/group-metrics`;
 const OTHER_TARGET_GROUP_ARN = `${TARGET_GROUP_ARN}-other`;
+const MAINTENANCE_POLICY = { minHealthyPercentage: 90, maxHealthyPercentage: 120 };
 const UPDATED = `Successfully updated Auto Scaling group ${GROUP_NAME}.`;
 
 function mockGroup(
@@ -302,6 +309,116 @@ describe('Auto Scaling group settings', () => {
 
     // Assert
     expect(await screen.findAllByText(UPDATED)).toHaveLength(1);
+  });
+
+  it('should give a group its first instance maintenance policy', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup();
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    expect(await screen.findByText('No instance maintenance policy')).toBeInTheDocument();
+    const dialog = await openDialog(user, 'Edit instance maintenance policy');
+    expect(dialog.queryByRole('spinbutton')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(dialog.getByRole('radio', { name: /^Launch before terminating/ }));
+    expect(dialog.getByRole('spinbutton', { name: 'Set healthy percentage Min' })).toBeDisabled();
+    expect(dialog.getByRole('spinbutton', { name: 'Set healthy percentage Min' })).toHaveValue(100);
+    fireEvent.change(dialog.getByRole('spinbutton', { name: 'Set healthy percentage Max' }), {
+      target: { value: '150' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      {
+        instanceMaintenancePolicy: {
+          policy: { minHealthyPercentage: 100, maxHealthyPercentage: 150 },
+          loaded: null,
+        },
+      },
+    ]);
+  });
+
+  it('should show the instance maintenance policy and remove it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ instanceMaintenancePolicy: MAINTENANCE_POLICY });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    expect(await screen.findByText('Custom policy')).toBeInTheDocument();
+    expect(screen.getByText('120%')).toBeInTheDocument();
+    const dialog = await openDialog(user, 'Edit instance maintenance policy');
+
+    // Act
+    await user.click(dialog.getByRole('radio', { name: /^No instance maintenance policy/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(await screen.findByText(UPDATED)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([
+      { instanceMaintenancePolicy: { policy: null, loaded: MAINTENANCE_POLICY } },
+    ]);
+  });
+
+  it('should not send a maintenance policy that is the same after all', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ instanceMaintenancePolicy: MAINTENANCE_POLICY });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit instance maintenance policy');
+
+    // Act
+    await user.click(dialog.getByRole('radio', { name: /^Terminate and launch/ }));
+    expect(dialog.getByRole('spinbutton', { name: 'Set healthy percentage Max' })).toHaveValue(100);
+    await user.click(dialog.getByRole('radio', { name: /^Custom policy/ }));
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([]);
+  });
+
+  it('should keep the dialog open when the maintenance policy changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The policy changed since you opened this page.';
+    mockGroup(
+      { instanceMaintenancePolicy: MAINTENANCE_POLICY },
+      { [`PUT ${SETTINGS_PATH}`]: { status: 409, body: errorBody('ChangedSinceOpened', message) } },
+    );
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit instance maintenance policy');
+
+    // Act
+    fireEvent.change(dialog.getByRole('spinbutton', { name: 'Set healthy percentage Min' }), {
+      target: { value: '80' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    await expectErrorInDialog('Edit instance maintenance policy', {
+      header: `Failed to update Auto Scaling group ${GROUP_NAME}`,
+      message,
+    });
+  });
+
+  it('should not send percentages that are too far apart', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({ instanceMaintenancePolicy: MAINTENANCE_POLICY });
+    renderApp(ec2Paths.autoScalingGroup(GROUP_NAME));
+    const dialog = await openDialog(user, 'Edit instance maintenance policy');
+
+    // Act
+    fireEvent.change(dialog.getByRole('spinbutton', { name: 'Set healthy percentage Max' }), {
+      target: { value: '195' },
+    });
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    expect(dialog.getByText('Enter at most 100 more than the minimum.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', SETTINGS_PATH)).toEqual([]);
   });
 
   it('should suspend a process and turn the lifetime and warmup settings off', async () => {

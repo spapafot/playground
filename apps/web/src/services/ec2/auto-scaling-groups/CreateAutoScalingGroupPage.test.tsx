@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -308,6 +308,39 @@ describe('CreateAutoScalingGroupPage', () => {
         tags: [],
       }),
     ]);
-    expect(getRequestBodies(fetchMock, 'POST', GROUPS_PATH)[0]).not.toHaveProperty('scalingPolicy');
+    const [body] = getRequestBodies(fetchMock, 'POST', GROUPS_PATH);
+    expect(body).not.toHaveProperty('scalingPolicy');
+    expect(body).not.toHaveProperty('instanceMaintenancePolicy');
+  });
+
+  it('should create the group with an instance maintenance policy', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockWizardApi([]);
+    renderApp(ec2Paths.createAutoScalingGroup);
+    await chooseTemplate(user);
+    await next(user);
+    await user.click(await screen.findByRole('button', { name: /Availability Zones and subnets/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_A) }));
+    await next(user);
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /^Terminate and launch/ }));
+    const min = screen.getByRole('spinbutton', { name: 'Set healthy percentage Min' });
+    fireEvent.change(min, { target: { value: '101' } });
+    await next(user);
+    expect(await screen.findByText('Enter a whole number from 0 to 100.')).toBeInTheDocument();
+    fireEvent.change(min, { target: { value: '50' } });
+    await user.click(screen.getByRole('button', { name: 'Skip to review' }));
+    expect(await screen.findByText('Terminate and launch')).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create Auto Scaling group' }));
+
+    // Assert
+    await screen.findByText(`Successfully created Auto Scaling group ${GROUP_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'POST', GROUPS_PATH)).toMatchObject([
+      { instanceMaintenancePolicy: { minHealthyPercentage: 50, maxHealthyPercentage: 100 } },
+    ]);
   });
 });

@@ -33,12 +33,18 @@ import {
   EditHealthChecksModal,
   EditLaunchTemplateModal,
   EditLoadBalancingModal,
+  EditMaintenancePolicyModal,
   EditNetworkModal,
 } from './GroupSettingsModals';
+import { maintenanceBehaviorLabel, maintenanceBehaviorOf } from './instance-maintenance';
 import { LaunchTemplateDetails } from './LaunchTemplateDetails';
 
 const DETAIL_COLUMNS = 3;
 const TWO_COLUMNS = 2;
+
+function formatPercentage(percentage: number | null | undefined): string {
+  return percentage === null || percentage === undefined ? MISSING_VALUE : `${percentage}%`;
+}
 
 /** One value per line, as the console lists subnets and target groups. */
 function Lines({ values }: { values: readonly ReactNode[] }) {
@@ -53,7 +59,13 @@ function Lines({ values }: { values: readonly ReactNode[] }) {
 }
 
 type EditableSection =
-  'size' | 'launch-template' | 'network' | 'load-balancing' | 'health-checks' | 'advanced';
+  | 'size'
+  | 'launch-template'
+  | 'network'
+  | 'load-balancing'
+  | 'health-checks'
+  | 'maintenance-policy'
+  | 'advanced';
 
 interface SectionHeaderProps {
   title: string;
@@ -89,10 +101,7 @@ function MixedInstancesDetails({ policy }: { policy: MixedInstancesSummary }) {
           { label: 'On-Demand base capacity', value: formatValue(policy.onDemandBaseCapacity) },
           {
             label: 'On-Demand percentage above base',
-            value:
-              policy.onDemandPercentageAboveBaseCapacity === null
-                ? MISSING_VALUE
-                : `${policy.onDemandPercentageAboveBaseCapacity}%`,
+            value: formatPercentage(policy.onDemandPercentageAboveBaseCapacity),
           },
           { label: 'Spot allocation strategy', value: formatValue(policy.spotAllocationStrategy) },
         ]}
@@ -220,6 +229,34 @@ export function GroupDetailsTab({ group }: { group: AutoScalingGroupSummary }) {
         </Container>
         <Container
           header={
+            <SectionHeader
+              title="Instance maintenance policy"
+              onEdit={() => setEditing('maintenance-policy')}
+            />
+          }
+        >
+          <KeyValuePairs
+            columns={DETAIL_COLUMNS}
+            items={[
+              {
+                label: 'Replacement behavior',
+                value: maintenanceBehaviorLabel(
+                  maintenanceBehaviorOf(group.instanceMaintenancePolicy),
+                ),
+              },
+              {
+                label: 'Minimum healthy percentage',
+                value: formatPercentage(group.instanceMaintenancePolicy?.minHealthyPercentage),
+              },
+              {
+                label: 'Maximum healthy percentage',
+                value: formatPercentage(group.instanceMaintenancePolicy?.maxHealthyPercentage),
+              },
+            ]}
+          />
+        </Container>
+        <Container
+          header={
             <SectionHeader title="Advanced configurations" onEdit={() => setEditing('advanced')} />
           }
         >
@@ -261,6 +298,9 @@ export function GroupDetailsTab({ group }: { group: AutoScalingGroupSummary }) {
       {editing === 'network' && <EditNetworkModal group={group} onDismiss={close} />}
       {editing === 'load-balancing' && <EditLoadBalancingModal group={group} onDismiss={close} />}
       {editing === 'health-checks' && <EditHealthChecksModal group={group} onDismiss={close} />}
+      {editing === 'maintenance-policy' && (
+        <EditMaintenancePolicyModal group={group} onDismiss={close} />
+      )}
       {editing === 'advanced' && (
         <EditAdvancedConfigurationsModal group={group} onDismiss={close} />
       )}

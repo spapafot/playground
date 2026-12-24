@@ -9,6 +9,7 @@ import {
   enabledSchema,
   groupParam,
   groupTagsSchema,
+  instanceMaintenancePolicySchema,
   launchTemplateSchema,
   subnetIdsSchema,
   wholeNumberSchema,
@@ -37,6 +38,12 @@ const terminationPolicySchema = z
     'Expected a termination policy or the ARN of a Lambda function',
   );
 
+/** Only compared with the current policy, so any policy that a group can have is accepted. */
+const loadedMaintenancePolicySchema = z.object({
+  minHealthyPercentage: z.number(),
+  maxHealthyPercentage: z.number(),
+});
+
 const settingsSchema = z.object({
   launchTemplate: launchTemplateSchema.optional(),
   addedSubnetIds: subnetIdsSchema.optional(),
@@ -58,6 +65,12 @@ const settingsSchema = z.object({
   newInstancesProtectedFromScaleIn: z.boolean().optional(),
   capacityRebalance: z.boolean().optional(),
   deletionProtection: z.enum(DELETION_PROTECTIONS).optional(),
+  instanceMaintenancePolicy: z
+    .object({
+      policy: instanceMaintenancePolicySchema.nullable(),
+      loaded: loadedMaintenancePolicySchema.nullable(),
+    })
+    .optional(),
 });
 
 const processesSchema = z.array(z.enum(SCALING_PROCESSES)).default([]);

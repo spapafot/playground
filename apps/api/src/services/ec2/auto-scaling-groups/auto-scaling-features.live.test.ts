@@ -281,6 +281,30 @@ describeLive('EC2 Auto Scaling group features against the emulator', () => {
     });
   });
 
+  it('should keep a maintenance policy through other changes until it is removed', async () => {
+    const policy = { minHealthyPercentage: 90, maxHealthyPercentage: 120 };
+    const change = (next: typeof policy | null, loaded: typeof policy | null) =>
+      statusOf('/settings', 'PUT', { instanceMaintenancePolicy: { policy: next, loaded } });
+
+    const created = await change(policy, null);
+    await statusOf('', 'PATCH', { maxSize: 3 });
+    await statusOf('/settings', 'PUT', { defaultCooldown: 200 });
+    const kept = await getGroup();
+    const outdated = await change({ ...policy, minHealthyPercentage: 80 }, null);
+    const removed = await change(null, policy);
+    const after = await getGroup();
+    await statusOf('', 'PATCH', { maxSize: 4 });
+
+    expect([created, removed]).toEqual([204, 204]);
+    expect(kept).toMatchObject({
+      instanceMaintenancePolicy: policy,
+      maxSize: 3,
+      defaultCooldown: 200,
+    });
+    expect(outdated).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(after.instanceMaintenancePolicy).toBeNull();
+  });
+
   it('should send notifications to a topic and refuse a missing one', async () => {
     const types = ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE'];
     const created = await statusOf('/notifications', 'POST', {

@@ -11,7 +11,7 @@ import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { SECONDS_PER_UNIT } from '../../../utils/duration';
 import { useSubnets, useVpcs } from '../shared/network-queries';
-import { parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
+import { hasErrors, parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
 import {
   DEFAULT_VERSION,
   DELETION_PROTECTION_OPTIONS,
@@ -32,6 +32,13 @@ import {
   SubnetZonesField,
   TargetGroupsField,
 } from './GroupFields';
+import {
+  isSameMaintenancePolicy,
+  toMaintenanceDraft,
+  toMaintenancePolicy,
+  validateMaintenance,
+} from './instance-maintenance';
+import { MaintenancePolicyFields } from './MaintenancePolicyFields';
 import { SecondsInput } from './TargetTrackingFields';
 import { useGroupDialogChange } from './use-group-change';
 
@@ -245,6 +252,36 @@ export function EditHealthChecksModal({ group, onDismiss }: GroupModalProps) {
             setGracePeriod(changes.healthCheckGracePeriod);
           }
         }}
+      />
+    </FormModal>
+  );
+}
+
+export function EditMaintenancePolicyModal({ group, onDismiss }: GroupModalProps) {
+  const { save, isSaving, error: saveError } = useSaveSettings({ group, onDismiss });
+  const [loaded] = useState(group.instanceMaintenancePolicy);
+  const [draft, setDraft] = useState(() => toMaintenanceDraft(loaded));
+  const errors = validateMaintenance(draft);
+
+  return (
+    <FormModal
+      header="Edit instance maintenance policy"
+      size="large"
+      saveLabel="Update"
+      saving={isSaving}
+      error={saveError}
+      onSave={() => {
+        if (hasErrors(errors)) return;
+        const policy = toMaintenancePolicy(draft);
+        if (isSameMaintenancePolicy(policy, loaded)) onDismiss();
+        else save({ instanceMaintenancePolicy: { policy, loaded } });
+      }}
+      onDismiss={onDismiss}
+    >
+      <MaintenancePolicyFields
+        draft={draft}
+        errors={errors}
+        onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))}
       />
     </FormModal>
   );

@@ -8,6 +8,7 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { InfoLink } from '../../../../components/InfoLink';
 import { usedByApplicationLoadBalancer } from '../asg-forms';
 import { useTargetGroupOptions } from '../auto-scaling-groups-queries';
+import { MaintenancePolicyFields } from '../MaintenancePolicyFields';
 import { TargetTrackingFields } from '../TargetTrackingFields';
 import {
   attachedTargetGroupArns,
@@ -40,7 +41,7 @@ function CapacityInput({ value, invalid, onChange }: CapacityInputProps) {
   );
 }
 
-/** Step 4: the desired capacity, the scaling limits and an optional target tracking policy. */
+/** Step 4: the size, the scaling limits, target tracking and the instance maintenance policy. */
 export function GroupSizeStep({ values, errors, onChange }: GroupSizeStepProps) {
   const targetGroups = useTargetGroupOptions();
   const attached = new Set(attachedTargetGroupArns(values));
@@ -147,6 +148,23 @@ export function GroupSizeStep({ values, errors, onChange }: GroupSizeStepProps) 
             />
           )}
         </SpaceBetween>
+      </Container>
+      <Container
+        header={
+          <Header
+            variant="h2"
+            info={<InfoLink topic="Instance maintenance policy" />}
+            description="Control how the availability of your group changes while it replaces instances."
+          >
+            Instance maintenance policy
+          </Header>
+        }
+      >
+        <MaintenancePolicyFields
+          draft={values.maintenance}
+          errors={errors.maintenance}
+          onChange={(changes) => onChange({ maintenance: { ...values.maintenance, ...changes } })}
+        />
       </Container>
     </SpaceBetween>
   );

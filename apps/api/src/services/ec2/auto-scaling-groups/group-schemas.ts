@@ -31,6 +31,24 @@ export const subnetIdsSchema = z
   .array(z.string().regex(SUBNET_ID_PATTERN, 'Expected a subnet ID'))
   .min(1, 'Choose at least one subnet');
 
+/** The most that a group may shrink or grow by together while it replaces instances. */
+const MAX_HEALTHY_PERCENTAGE_RANGE = 100;
+
+// Checked here because the emulator also stores a maximum below 100
+export const instanceMaintenancePolicySchema = z
+  .object({
+    minHealthyPercentage: z.number().int().min(0).max(100),
+    maxHealthyPercentage: z.number().int().min(100).max(200),
+  })
+  .refine(
+    ({ minHealthyPercentage, maxHealthyPercentage }) =>
+      maxHealthyPercentage - minHealthyPercentage <= MAX_HEALTHY_PERCENTAGE_RANGE,
+    {
+      path: ['maxHealthyPercentage'],
+      message: 'The percentages must not be more than 100 apart',
+    },
+  );
+
 export const groupTagsSchema = z
   .array(
     z.object({

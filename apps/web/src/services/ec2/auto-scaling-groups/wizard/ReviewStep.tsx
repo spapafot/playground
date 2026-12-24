@@ -13,6 +13,7 @@ import {
   resolveVersion,
   versionLabel,
 } from '../asg-format';
+import { maintenanceBehaviorLabel, shownPercentages } from '../instance-maintenance';
 import {
   useLaunchTemplateOptions,
   useLaunchTemplateVersions,
@@ -75,6 +76,7 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
         ?.targetGroupName ?? arn,
   );
   const policy = values.policy;
+  const maintenance = shownPercentages(values.maintenance);
 
   return (
     <SpaceBetween size="l">
@@ -149,6 +151,22 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
                   { label: 'Scale in', value: policy.disableScaleIn ? 'Disabled' : 'Enabled' },
                 ]
               : []),
+            {
+              label: 'Instance maintenance policy',
+              value: maintenanceBehaviorLabel(values.maintenance.behavior),
+            },
+            ...(values.maintenance.behavior === 'none'
+              ? []
+              : [
+                  {
+                    label: 'Minimum healthy percentage',
+                    value: `${maintenance.minHealthy.trim()}%`,
+                  },
+                  {
+                    label: 'Maximum healthy percentage',
+                    value: `${maintenance.maxHealthy.trim()}%`,
+                  },
+                ]),
           ]}
         />
       </ReviewSection>
