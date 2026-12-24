@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import type { EncryptionChange } from '../shared/EncryptionSection';
 import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
@@ -93,7 +93,7 @@ export function useDeleteTableBucketPolicy(name: string) {
 
 export function useSetTableBucketTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => tableBucketsApi.setBucketTags(name, tags),
+    (change: TagsChange) => tableBucketsApi.setBucketTags(name, change),
     [keys.bucket(name)],
   );
 }
@@ -182,7 +182,7 @@ export function useDeleteTablePolicy(id: TableId) {
 
 export function useSetTableTags(id: TableId) {
   return useInvalidatingMutation(
-    (tags: TagMap) => tableBucketsApi.setTableTags(id, tags),
+    (change: TagsChange) => tableBucketsApi.setTableTags(id, change),
     [keys.table(id)],
   );
 }

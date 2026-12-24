@@ -26,6 +26,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import { toNamespaceName } from './namespaces-service.js';
 import {
   getTableTags,
@@ -331,10 +332,10 @@ export async function deleteTablePolicy(context: S3AreaContext, id: TableId): Pr
 export async function setTagsOfTable(
   context: S3AreaContext,
   id: TableId,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { tableARN = '' } = await context
     .s3Tables()
     .send(new GetTableCommand(await toSdkId(context, id)));
-  await setTableTags(context, tableARN, tags);
+  await setTableTags(context, tableARN, change);
 }

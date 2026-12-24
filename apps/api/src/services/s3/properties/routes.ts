@@ -24,7 +24,11 @@ import { setRequesterPays, setTransferAcceleration } from './transfer-settings.j
 type SwitchSetter = (context: S3Context, bucket: string, enabled: boolean) => Promise<void>;
 
 const switchSchema = z.object({ enabled: z.boolean() });
-const bucketTagsSchema = z.object({ tags: tagsSchema });
+const bucketTagsSchema = z.object({
+  tags: tagsSchema,
+  /** The tags as the page last read them. */
+  loaded: tagsSchema.optional(),
+});
 
 /** The settings that are only on or off, by the last segment of their route. */
 const SWITCHES: Record<string, SwitchSetter> = {
@@ -50,7 +54,7 @@ export function createPropertiesRoutes(context: S3Context): Hono {
   }
 
   routes.put('/buckets/:bucket/tags', validate('json', bucketTagsSchema), async (c) => {
-    await setBucketTags(context, c.req.param('bucket'), c.req.valid('json').tags);
+    await setBucketTags(context, c.req.param('bucket'), c.req.valid('json'));
     return c.body(null, 204);
   });
 

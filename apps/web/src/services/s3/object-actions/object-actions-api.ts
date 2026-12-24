@@ -87,12 +87,14 @@ export const objectActionsApi = {
   editMetadata: (
     bucketName: string,
     targets: ActionTargets,
-    mode: EditMode,
-    metadata: ObjectMetadata,
-  ) => runAction(bucketName, 'metadata', { targets, mode, metadata }),
+    change: { mode: EditMode; metadata: ObjectMetadata; loaded?: ObjectMetadata },
+  ) => runAction(bucketName, 'metadata', { targets, ...change }),
 
-  editTags: (bucketName: string, targets: ActionTargets, mode: EditMode, tags: TagMap) =>
-    runAction(bucketName, 'tags', { targets, mode, tags }),
+  editTags: (
+    bucketName: string,
+    targets: ActionTargets,
+    change: { mode: EditMode; tags: TagMap; loaded?: TagMap },
+  ) => runAction(bucketName, 'tags', { targets, ...change }),
 
   makePublic: (bucketName: string, targets: ActionTargets) =>
     runAction(bucketName, 'make-public', { targets }),

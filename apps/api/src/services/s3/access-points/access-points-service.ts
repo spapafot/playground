@@ -35,6 +35,7 @@ import {
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import { getAccountPublicAccessBlock } from '../account-settings/account-settings-service.js';
+import type { TagsChange } from '../shared/tags-change.js';
 
 const NO_POLICY_ERROR = 'NoSuchAccessPointPolicy';
 const ACCESS_DENIED_ERROR = 'AccessDenied';
@@ -276,11 +277,11 @@ export async function createAccessPoint(
 export async function setAccessPointTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const AccountId = await context.accountId();
   const accessPoint = await context
     .s3Control()
     .send(new GetAccessPointCommand({ AccountId, Name: name }));
-  await setControlTags(context, accessPoint.AccessPointArn ?? '', tags);
+  await setControlTags(context, accessPoint.AccessPointArn ?? '', change);
 }

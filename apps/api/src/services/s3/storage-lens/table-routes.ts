@@ -46,7 +46,7 @@ export const createTableStorageLensRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/storage-lens-tables/:name/tags', validate('json', tagsBodySchema), async (c) => {
-      await setTableDashboardTags(context, c.req.param('name'), c.req.valid('json').tags);
+      await setTableDashboardTags(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .delete('/storage-lens-tables/:name', async (c) => {

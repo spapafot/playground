@@ -106,6 +106,6 @@ export const createDirectoryBucketsRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/directory-buckets/:name/tags', validate('json', tagsBodySchema), async (c) => {
-      await setDirectoryBucketTags(context, c.req.param('name'), c.req.valid('json').tags);
+      await setDirectoryBucketTags(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     });

@@ -28,9 +28,9 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
 
 const FILE_REMOVAL = 'icebergUnreferencedFileRemoval';
-const RESERVED_TAG_PREFIX = 'aws:';
 const DEFAULT_STORAGE_CLASS = 'STANDARD';
 
 export type TableStorageClass = 'STANDARD' | 'INTELLIGENT_TIERING';
@@ -115,32 +115,17 @@ export async function getTableTags(context: S3AreaContext, arn: string): Promise
   return response.tags ?? {};
 }
 
-/** Makes the tags of a table bucket or a table equal to the given ones. */
-/** AWS sets these tags itself: TagResource and UntagResource refuse them. */
-function isReservedTagKey(key: string): boolean {
-  return key.toLowerCase().startsWith(RESERVED_TAG_PREFIX);
-}
-
-/** Replaces the tags users can change; the ones AWS reserves stay as they are. */
+/** The tags of a table bucket, a table or a dashboard of table buckets. */
 export async function setTableTags(
   context: S3AreaContext,
   arn: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
-  const userTags = Object.fromEntries(
-    Object.entries(tags).filter(([key]) => !isReservedTagKey(key)),
-  );
-  const removedKeys = Object.keys(await getTableTags(context, arn)).filter(
-    (key) => !(key in userTags) && !isReservedTagKey(key),
-  );
-  if (removedKeys.length > 0) {
-    await context
-      .s3Tables()
-      .send(new UntagResourceCommand({ resourceArn: arn, tagKeys: removedKeys }));
-  }
-  if (Object.keys(userTags).length > 0) {
-    await context.s3Tables().send(new TagResourceCommand({ resourceArn: arn, tags: userTags }));
-  }
+  const client = context.s3Tables();
+  await saveTagsChange(await getTableTags(context, arn), change, {
+    remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceArn: arn, tagKeys })),
+    set: (tags) => client.send(new TagResourceCommand({ resourceArn: arn, tags })),
+  });
 }
 
 function getBucketPolicy(context: S3AreaContext, tableBucketARN: string): Promise<string | null> {

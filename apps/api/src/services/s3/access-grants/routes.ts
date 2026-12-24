@@ -64,7 +64,7 @@ const createInstanceRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/instance/tags', validate('json', tagsBodySchema), async (c) => {
-      await setInstanceTags(context, c.req.valid('json').tags);
+      await setInstanceTags(context, c.req.valid('json'));
       return c.body(null, 204);
     });
 
@@ -106,7 +106,7 @@ const createGrantRoutes: S3AreaRoutes = (context) =>
       validate('json', tagsBodySchema),
       async (c) => {
         const { kind, id } = c.req.valid('param');
-        await setGrantsResourceTags(context, kind, id, c.req.valid('json').tags);
+        await setGrantsResourceTags(context, kind, id, c.req.valid('json'));
         return c.body(null, 204);
       },
     )

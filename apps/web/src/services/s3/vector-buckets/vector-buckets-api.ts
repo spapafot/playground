@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import type { PolicyInput } from '../shared/PolicyForm';
 import { toEncryptionInput } from '../shared/EncryptionFields';
 import type { LoggingChange } from '../shared/ServerAccessLoggingSection';
@@ -44,8 +44,8 @@ export const vectorBucketsApi = {
   putPolicy: (name: string, input: PolicyInput) =>
     request<void>(`${bucketPath(name)}/policy`, { method: 'PUT', body: input }),
   deletePolicy: (name: string) => request<void>(`${bucketPath(name)}/policy`, { method: 'DELETE' }),
-  setBucketTags: (name: string, tags: TagMap) =>
-    request<void>(`${bucketPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setBucketTags: (name: string, change: TagsChange) =>
+    request<void>(`${bucketPath(name)}/tags`, { method: 'PUT', body: change }),
   putLogging: (name: string, change: LoggingChange) =>
     request<void>(`${bucketPath(name)}/logging`, { method: 'PUT', body: change }),
 
@@ -61,8 +61,8 @@ export const vectorBucketsApi = {
       })
     ).index,
   deleteIndex: (id: VectorIndexId) => request<void>(indexPath(id), { method: 'DELETE' }),
-  setIndexTags: (id: VectorIndexId, tags: TagMap) =>
-    request<void>(`${indexPath(id)}/tags`, { method: 'PUT', body: { tags } }),
+  setIndexTags: (id: VectorIndexId, change: TagsChange) =>
+    request<void>(`${indexPath(id)}/tags`, { method: 'PUT', body: change }),
   addTextSearchField: (id: VectorIndexId, { metadataKey, language }: TextSearchFieldInput) =>
     request<void>(`${indexPath(id)}/text-search-fields/${encodeURIComponent(metadataKey)}`, {
       method: 'PUT',

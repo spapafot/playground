@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import { toEncryptionInput } from '../shared/EncryptionFields';
 import type { EncryptionChange } from '../shared/EncryptionSection';
 import type { PolicyInput } from '../shared/PolicyForm';
@@ -60,7 +60,7 @@ export const tableBucketsApi = {
     put(`${bucketPath(name)}/file-removal`, input),
   putBucketPolicy: (name: string, input: PolicyInput) => put(`${bucketPath(name)}/policy`, input),
   deleteBucketPolicy: (name: string) => remove(`${bucketPath(name)}/policy`),
-  setBucketTags: (name: string, tags: TagMap) => put(`${bucketPath(name)}/tags`, { tags }),
+  setBucketTags: (name: string, change: TagsChange) => put(`${bucketPath(name)}/tags`, change),
 
   listNamespaces: async (bucketName: string) =>
     (await request<{ namespaces: NamespaceSummary[] }>(`${bucketPath(bucketName)}/namespaces`))
@@ -91,5 +91,5 @@ export const tableBucketsApi = {
     put(`${tablePath(id)}/snapshots`, input),
   putTablePolicy: (id: TableId, input: PolicyInput) => put(`${tablePath(id)}/policy`, input),
   deleteTablePolicy: (id: TableId) => remove(`${tablePath(id)}/policy`),
-  setTableTags: (id: TableId, tags: TagMap) => put(`${tablePath(id)}/tags`, { tags }),
+  setTableTags: (id: TableId, change: TagsChange) => put(`${tablePath(id)}/tags`, change),
 };

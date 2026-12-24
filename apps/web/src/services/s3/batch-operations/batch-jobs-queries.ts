@@ -4,7 +4,7 @@ import { type ApiError, isNotFound } from '../../../api/client';
 import type { ServiceRoleChoice } from '../../../components/service-role';
 import { s3Api } from '../s3-api';
 import { createWithServiceRole } from '../shared/new-service-role';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { isFinished } from './batch-job-format';
 import { batchJobsApi } from './batch-jobs-api';
@@ -89,7 +89,7 @@ export function useSetBatchJobPriority() {
 
 export function useSetBatchJobTags(id: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => batchJobsApi.setTags(id, tags),
+    (change: TagsChange) => batchJobsApi.setTags(id, change),
     [batchJobKeys.detail(id)],
   );
 }

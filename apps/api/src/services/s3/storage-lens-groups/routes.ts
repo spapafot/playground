@@ -51,7 +51,7 @@ export const createStorageLensGroupsRoutes: S3AreaRoutes = (context) =>
       validate('param', nameParamSchema),
       validate('json', tagsBodySchema),
       async (c) => {
-        await setStorageLensGroupTags(context, c.req.valid('param').name, c.req.valid('json').tags);
+        await setStorageLensGroupTags(context, c.req.valid('param').name, c.req.valid('json'));
         return c.body(null, 204);
       },
     )

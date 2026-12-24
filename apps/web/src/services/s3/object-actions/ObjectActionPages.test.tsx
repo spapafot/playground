@@ -210,7 +210,7 @@ describe('EditObjectEncryptionPage', () => {
 describe('EditMetadataPage', () => {
   const ROUTE = actionRoute('metadata');
 
-  it('should replace the metadata of a single object, starting from its own', async () => {
+  it('should send the metadata of a single object with the state it started from', async () => {
     const { api, user } = setup('metadata', <EditMetadataPage />, [FILE_ROW], {
       [OBJECT_ROUTE]: { body: { object: createObject() } },
       [ROUTE]: ALL_SUCCEEDED,
@@ -230,8 +230,22 @@ describe('EditMetadataPage', () => {
         targets: FILE_TARGET,
         mode: 'replace',
         metadata: { system: { 'Content-Type': 'text/plain' }, user: { owner: 'you' } },
+        loaded: { system: { 'Content-Type': 'text/plain' }, user: { owner: 'me' } },
       }),
     );
+  });
+
+  it('should go back without a request when nothing changed', async () => {
+    const { api, user } = setup('metadata', <EditMetadataPage />, [FILE_ROW], {
+      [OBJECT_ROUTE]: { body: { object: createObject() } },
+      [ROUTE]: ALL_SUCCEEDED,
+    });
+    await screen.findByRole('textbox', { name: 'Value of metadata 2' });
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?prefix=docs%2F');
+    expect(api.requestsTo(ROUTE)).toHaveLength(0);
   });
 
   it('should add metadata to the objects of a folder', async () => {
@@ -257,10 +271,12 @@ describe('EditMetadataPage', () => {
 });
 
 describe('EditObjectTagsPage', () => {
-  it('should start from the tags of the chosen version and replace them', async () => {
+  it('should send the tags of the chosen version with the ones it started from', async () => {
     const row = { ...FILE_ROW, version: { id: 'v1', isLatest: false, isDeleteMarker: false } };
     const { api, user } = setup('tags', <EditObjectTagsPage />, [row], {
-      [`${OBJECT_ROUTE}&versionId=v1`]: { body: { object: createObject() } },
+      [`${OBJECT_ROUTE}&versionId=v1`]: {
+        body: { object: createObject({ tags: { team: 'docs', 'aws:owner': 'stack' } }) },
+      },
       [actionRoute('tags')]: ALL_SUCCEEDED,
     });
     const value = await screen.findByDisplayValue('docs');
@@ -274,6 +290,7 @@ describe('EditObjectTagsPage', () => {
         targets: { objects: [{ key: 'docs/hello.txt', versionId: 'v1' }], prefixes: [] },
         mode: 'replace',
         tags: { team: 'web' },
+        loaded: { team: 'docs', 'aws:owner': 'stack' },
       }),
     );
   });

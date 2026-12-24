@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagMap, TagsChange } from '../s3-types';
 import type { DashboardSummary } from '../storage-lens/storage-lens-types';
 import type {
   TableDashboard,
@@ -22,7 +22,7 @@ export const tableDashboardsApi = {
     request<unknown>(TABLE_DASHBOARDS_PATH, { method: 'POST', body: input }),
   update: (name: string, change: TableDashboardChange) =>
     request<void>(dashboardPath(name), { method: 'PUT', body: change }),
-  setTags: (name: string, tags: TagMap) =>
-    request<void>(`${dashboardPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (name: string, change: TagsChange) =>
+    request<void>(`${dashboardPath(name)}/tags`, { method: 'PUT', body: change }),
   delete: (name: string) => request<void>(dashboardPath(name), { method: 'DELETE' }),
 };

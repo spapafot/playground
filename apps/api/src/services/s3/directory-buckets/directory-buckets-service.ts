@@ -22,6 +22,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import {
   findDirectoryBucket,
   listDirectoryBuckets,
@@ -181,8 +182,8 @@ export async function deleteDirectoryBucketPolicy(
 export async function setDirectoryBucketTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { arn } = await findDirectoryBucket(context.s3(), context.region, name);
-  await setControlTags(context, arn, tags);
+  await setControlTags(context, arn, change);
 }

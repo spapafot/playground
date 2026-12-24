@@ -8,6 +8,7 @@ import {
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import { collectPages, nullWhenMissing, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import {
   getTableTags,
   isNotFoundException,
@@ -132,9 +133,9 @@ export async function updateTableDashboard(
 export async function setTableDashboardTags(
   context: S3AreaContext,
   name: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
-  await setTableTags(context, await dashboardArn(context, name), tags);
+  await setTableTags(context, await dashboardArn(context, name), change);
 }
 
 export async function deleteTableDashboard(context: S3AreaContext, name: string): Promise<void> {

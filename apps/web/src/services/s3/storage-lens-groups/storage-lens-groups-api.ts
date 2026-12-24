@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagMap, TagsChange } from '../s3-types';
 import type { GroupFilter, GroupFilterChange, StorageLensGroup } from './storage-lens-groups-types';
 
 const GROUPS_PATH = '/s3/storage-lens-groups';
@@ -14,7 +14,7 @@ export const storageLensGroupsApi = {
     request<unknown>(GROUPS_PATH, { method: 'POST', body: input }),
   update: (name: string, change: GroupFilterChange) =>
     request<void>(groupPath(name), { method: 'PUT', body: change }),
-  setTags: (name: string, tags: TagMap) =>
-    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (name: string, change: TagsChange) =>
+    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: change }),
   delete: (name: string) => request<void>(groupPath(name), { method: 'DELETE' }),
 };

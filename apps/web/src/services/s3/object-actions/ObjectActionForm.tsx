@@ -39,8 +39,11 @@ interface ObjectActionFormProps {
   /** Where the objects go, as an S3 URI, once the action ran. */
   destination?: string;
   isSubmitDisabled?: boolean;
-  /** Called on submit; returns null when a field has an error to show first. */
-  prepare: () => (() => Promise<ActionResult>) | null;
+  /**
+   * Called on submit; returns null when a field has an error to show first, and 'unchanged' when
+   * there is nothing to save.
+   */
+  prepare: () => (() => Promise<ActionResult>) | 'unchanged' | null;
   /** The settings of the action, above the objects. */
   children?: ReactNode;
   /** The typed confirmation, below the objects. */
@@ -74,7 +77,11 @@ export function ObjectActionForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     const run = isSubmitDisabled ? null : prepare();
-    if (run) action.mutate(run);
+    if (run === 'unchanged') {
+      navigate(returnPath);
+    } else if (run) {
+      action.mutate(run);
+    }
   }
 
   if (action.isSuccess || action.isError) {

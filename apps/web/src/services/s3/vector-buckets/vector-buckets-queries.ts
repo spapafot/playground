@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import type { PolicyInput } from '../shared/PolicyForm';
 import type { LoggingChange } from '../shared/ServerAccessLoggingSection';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
@@ -71,7 +71,7 @@ export function useDeleteVectorBucketPolicy(name: string) {
 
 export function useSetVectorBucketTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => vectorBucketsApi.setBucketTags(name, tags),
+    (change: TagsChange) => vectorBucketsApi.setBucketTags(name, change),
     [keys.bucket(name)],
   );
 }
@@ -124,7 +124,7 @@ export function useRemoveTextSearchField(id: VectorIndexId) {
 
 export function useSetVectorIndexTags(id: VectorIndexId) {
   return useInvalidatingMutation(
-    (tags: TagMap) => vectorBucketsApi.setIndexTags(id, tags),
+    (change: TagsChange) => vectorBucketsApi.setIndexTags(id, change),
     [keys.index(id)],
   );
 }

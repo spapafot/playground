@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import type { PolicyInput } from '../shared/PolicyForm';
 import type {
   CreatedFileSystem,
@@ -40,8 +40,8 @@ export const fileSystemsApi = {
       method: 'PUT',
       body: change,
     }),
-  setTags: (id: string, tags: TagMap) =>
-    request<void>(`${fileSystemPath(id)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (id: string, change: TagsChange) =>
+    request<void>(`${fileSystemPath(id)}/tags`, { method: 'PUT', body: change }),
 
   listAccessPoints: async (id: string) =>
     (
@@ -62,10 +62,10 @@ export const fileSystemsApi = {
         `${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}`,
       )
     ).accessPoint,
-  setAccessPointTags: (id: string, accessPointId: string, tags: TagMap) =>
+  setAccessPointTags: (id: string, accessPointId: string, change: TagsChange) =>
     request<void>(`${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}/tags`, {
       method: 'PUT',
-      body: { tags },
+      body: change,
     }),
   deleteAccessPoint: (id: string, accessPointId: string) =>
     request<void>(`${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}`, {

@@ -45,6 +45,13 @@ export interface BucketObjectLock {
 
 export type TagMap = Record<string, string>;
 
+/** What a form sends, so that only the tags which the user changed are saved. */
+export interface TagsChange {
+  tags: TagMap;
+  /** The tags that the form was opened with. */
+  loaded: TagMap;
+}
+
 /** Which objects a configuration applies to; empty means every object. */
 export interface ObjectFilter {
   prefix: string;

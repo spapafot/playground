@@ -442,7 +442,7 @@ describe('File system access points', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', `${path}/tags`)).toEqual([
-        { tags: { Name: 'app', team: '' } },
+        { tags: { Name: 'app', team: '' }, loaded: { Name: 'app' } },
       ]);
     });
   });

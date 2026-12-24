@@ -2,6 +2,7 @@ import { GetAccessGrantCommand, GetAccessGrantsLocationCommand } from '@aws-sdk/
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import type { TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 
 /** The two Access Grants resources below the instance that carry their own tags. */
 export type GrantsResourceKind = 'locations' | 'grants';
@@ -36,7 +37,7 @@ export async function setGrantsResourceTags(
   context: S3AreaContext,
   kind: GrantsResourceKind,
   id: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
-  await setControlTags(context, await getResourceArn(context, kind, id), tags);
+  await setControlTags(context, await getResourceArn(context, kind, id), change);
 }

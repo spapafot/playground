@@ -26,6 +26,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
 import {
   createFileSystemAccessPoint,
   deleteFileSystemAccessPoint,
@@ -288,18 +289,16 @@ export async function setSynchronization(
   }
 }
 
+/** The tags of a file system or one of its access points. */
 export async function setFileSystemTags(
   context: S3AreaContext,
   resourceId: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
-  const current = await getTags(context, resourceId);
-  const tagKeys = Object.keys(current).filter((key) => !(key in tags));
-  if (tagKeys.length > 0) {
-    await context.s3Files().send(new UntagResourceCommand({ resourceId, tagKeys }));
-  }
-  const sdkTags = toFileSystemTags(tags);
-  if (sdkTags) {
-    await context.s3Files().send(new TagResourceCommand({ resourceId, tags: sdkTags }));
-  }
+  const client = context.s3Files();
+  await saveTagsChange(await getTags(context, resourceId), change, {
+    remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceId, tagKeys })),
+    set: (tags) =>
+      client.send(new TagResourceCommand({ resourceId, tags: toFileSystemTags(tags) })),
+  });
 }

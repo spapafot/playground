@@ -3,10 +3,18 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { fromTagMap, type TagDraft, toTagMap, validateTags } from '../../../utils/tags';
+import {
+  editableTags,
+  fromTagMap,
+  hasTagChanges,
+  type TagDraft,
+  toTagMap,
+  validateTags,
+} from '../../../utils/tags';
 import { MAX_OBJECT_TAGS, OBJECT_TAGS_DESCRIPTION } from '../object-tags';
-import type { ObjectDetail } from '../s3-types';
+import type { ObjectDetail, TagMap } from '../s3-types';
 import { FOLDER_NOTE } from './edit-notes';
 import { EditModeField } from './EditModeField';
 import { type EditMode, objectActionsApi, toActionTargets } from './object-actions-api';
@@ -32,14 +40,21 @@ interface TagsFormProps {
 function TagsForm({ selection, object }: TagsFormProps) {
   const { bucketName, rows } = selection;
   const [mode, setMode] = useState<EditMode>(object ? 'replace' : 'add');
-  const [tags, setTags] = useState<TagDraft[]>(() => (object ? fromTagMap(object.tags) : []));
+  const [loaded] = useState<TagMap>(object?.tags ?? {});
+  const [tags, setTags] = useState<TagDraft[]>(() => fromTagMap(editableTags(loaded)));
   const [showErrors, setShowErrors] = useState(false);
   const tagErrors = validateTags(tags);
 
   function prepare() {
     setShowErrors(true);
     if (tagErrors.some((error) => error !== null)) return null;
-    return () => objectActionsApi.editTags(bucketName, toActionTargets(rows), mode, toTagMap(tags));
+    const edited = toTagMap(tags);
+    const targets = toActionTargets(rows);
+    if (!object) {
+      return () => objectActionsApi.editTags(bucketName, targets, { mode, tags: edited });
+    }
+    if (!hasTagChanges(loaded, edited)) return 'unchanged' as const;
+    return () => objectActionsApi.editTags(bucketName, targets, { mode, tags: edited, loaded });
   }
 
   return (
@@ -59,6 +74,7 @@ function TagsForm({ selection, object }: TagsFormProps) {
       >
         <SpaceBetween size="l">
           {!object && <EditModeField subject="tags" value={mode} onChange={setMode} />}
+          <ReservedTags tags={loaded} />
           <TagsEditor
             tags={tags}
             onChange={setTags}

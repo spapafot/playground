@@ -132,7 +132,7 @@ const createBucketRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put(`${BUCKET_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
-      await setVectorBucketTags(context, c.req.param('bucket'), c.req.valid('json').tags);
+      await setVectorBucketTags(context, c.req.param('bucket'), c.req.valid('json'));
       return c.body(null, 204);
     })
     .put(`${BUCKET_PATH}/logging`, validate('json', serverAccessLoggingBodySchema), async (c) => {
@@ -158,7 +158,7 @@ const createIndexRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put(`${INDEX_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
-      await setVectorIndexTags(context, readIndexId(c), c.req.valid('json').tags);
+      await setVectorIndexTags(context, readIndexId(c), c.req.valid('json'));
       return c.body(null, 204);
     })
     .put(

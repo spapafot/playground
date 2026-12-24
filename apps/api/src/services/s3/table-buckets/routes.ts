@@ -151,7 +151,7 @@ const createBucketRoutes: S3AreaRoutes = (context) =>
     })
     .put(`${BUCKET_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
       const arn = await tableBucketArn(context, c.req.param('bucket'));
-      await setTableTags(context, arn, c.req.valid('json').tags);
+      await setTableTags(context, arn, c.req.valid('json'));
       return c.body(null, 204);
     })
     .get(`${BUCKET_PATH}/namespaces`, async (c) =>
@@ -215,7 +215,7 @@ const createTableRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put(`${TABLE_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
-      await setTagsOfTable(context, readTableId(c), c.req.valid('json').tags);
+      await setTagsOfTable(context, readTableId(c), c.req.valid('json'));
       return c.body(null, 204);
     });
 

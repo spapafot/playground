@@ -13,7 +13,7 @@ import type {
   ObjectListPage,
   ObjectRef,
   ObjectVersion,
-  TagMap,
+  TagsChange,
   VersionListing,
   VersionListPage,
   VersionMarker,
@@ -96,8 +96,8 @@ export const s3Api = {
   putBucketVersioning: (bucketName: string, enabled: boolean): Promise<void> =>
     request<void>(`${bucketApiPath(bucketName)}/versioning`, { method: 'PUT', body: { enabled } }),
 
-  putBucketTags: (bucketName: string, tags: TagMap): Promise<void> =>
-    request<void>(`${bucketApiPath(bucketName)}/tags`, { method: 'PUT', body: { tags } }),
+  putBucketTags: (bucketName: string, change: TagsChange): Promise<void> =>
+    request<void>(`${bucketApiPath(bucketName)}/tags`, { method: 'PUT', body: change }),
 
   listObjectsPage: (
     bucketName: string,

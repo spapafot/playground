@@ -16,6 +16,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 
 const NO_INSTANCE_ERROR = 'AccessGrantsInstanceNotExistsError';
 const NO_POLICY_ERROR = 'AccessGrantsInstanceResourcePolicyNotExists';
@@ -107,9 +108,9 @@ export async function deleteInstancePolicy(context: S3AreaContext): Promise<void
     .send(new DeleteAccessGrantsInstanceResourcePolicyCommand({ AccountId }));
 }
 
-export async function setInstanceTags(context: S3AreaContext, tags: TagMap): Promise<void> {
+export async function setInstanceTags(context: S3AreaContext, change: TagsChange): Promise<void> {
   const instance = await context
     .s3Control()
     .send(new GetAccessGrantsInstanceCommand({ AccountId: await context.accountId() }));
-  await setControlTags(context, instance.AccessGrantsInstanceArn ?? '', tags);
+  await setControlTags(context, instance.AccessGrantsInstanceArn ?? '', change);
 }

@@ -134,7 +134,7 @@ const createFileSystemRoutes: S3AreaRoutes = (context) =>
       },
     )
     .put(`${FILE_SYSTEM_PATH}/tags`, validate('json', tagsBodySchema), async (c) => {
-      await setFileSystemTags(context, c.req.param('id'), c.req.valid('json').tags);
+      await setFileSystemTags(context, c.req.param('id'), c.req.valid('json'));
       return c.body(null, 204);
     });
 
@@ -163,7 +163,7 @@ const createAttachmentRoutes: S3AreaRoutes = (context) =>
         const { id, accessPointId } = c.req.param();
         // Checks that the access point belongs to this file system
         await getFileSystemAccessPoint(context, id, accessPointId);
-        await setFileSystemTags(context, accessPointId, c.req.valid('json').tags);
+        await setFileSystemTags(context, accessPointId, c.req.valid('json'));
         return c.body(null, 204);
       },
     )

@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import type { PolicyInput } from '../shared/PolicyForm';
 import type {
   AccessPointDetail,
@@ -38,6 +38,6 @@ export const accessPointsApi = {
     request<void>(`${accessPointPath(name)}/policy`, { method: 'DELETE' }),
   putScope: (name: string, change: ScopeChange) =>
     request<void>(`${accessPointPath(name)}/scope`, { method: 'PUT', body: change }),
-  setTags: (name: string, tags: TagMap) =>
-    request<void>(`${accessPointPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (name: string, change: TagsChange) =>
+    request<void>(`${accessPointPath(name)}/tags`, { method: 'PUT', body: change }),
 };

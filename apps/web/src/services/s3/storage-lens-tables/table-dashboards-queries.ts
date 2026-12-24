@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import type { DashboardSummary } from '../storage-lens/storage-lens-types';
 import { tableDashboardsApi } from './table-dashboards-api';
@@ -39,7 +39,7 @@ export function useUpdateTableDashboard(name: string) {
 
 export function useSetTableDashboardTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => tableDashboardsApi.setTags(name, tags),
+    (change: TagsChange) => tableDashboardsApi.setTags(name, change),
     [keys.dashboard(name)],
   );
 }

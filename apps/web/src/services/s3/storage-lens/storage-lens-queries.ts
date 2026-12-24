@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { storageLensApi } from './storage-lens-api';
 import type { Dashboard, DashboardChange, DashboardSummary } from './storage-lens-types';
@@ -38,7 +38,7 @@ export function useUpdateDashboard(name: string) {
 
 export function useSetDashboardTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => storageLensApi.setTags(name, tags),
+    (change: TagsChange) => storageLensApi.setTags(name, change),
     [keys.dashboard(name)],
   );
 }

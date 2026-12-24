@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ApiError } from '../../../api/client';
 import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import { accessPointsApi } from './access-points-api';
 import type {
   AccessPointBucketType,
@@ -67,7 +67,7 @@ export function usePutAccessPointScope(name: string) {
 
 export function useSetAccessPointTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => accessPointsApi.setTags(name, tags),
+    (change: TagsChange) => accessPointsApi.setTags(name, change),
     [accessPointKeys.detail(name)],
   );
 }

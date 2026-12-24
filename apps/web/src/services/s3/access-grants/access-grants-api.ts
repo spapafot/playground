@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagMap, TagsChange } from '../s3-types';
 import type { PolicyInput } from '../shared/PolicyForm';
 import type {
   AccessGrant,
@@ -32,13 +32,13 @@ export const accessGrantsApi = {
         `${ACCESS_GRANTS_PATH}/${kind}/${encodeURIComponent(id)}/tags`,
       )
     ).tags,
-  setResourceTags: (kind: GrantsResourceKind, id: string, tags: TagMap) =>
+  setResourceTags: (kind: GrantsResourceKind, id: string, change: TagsChange) =>
     request<void>(`${ACCESS_GRANTS_PATH}/${kind}/${encodeURIComponent(id)}/tags`, {
       method: 'PUT',
-      body: { tags },
+      body: change,
     }),
-  setTags: (tags: TagMap) =>
-    request<void>(`${INSTANCE_PATH}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (change: TagsChange) =>
+    request<void>(`${INSTANCE_PATH}/tags`, { method: 'PUT', body: change }),
 
   listLocations: async () =>
     (await request<{ locations: AccessGrantsLocation[] }>(LOCATIONS_PATH)).locations,

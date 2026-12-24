@@ -20,7 +20,7 @@ import type {
   ObjectListPage,
   ObjectRef,
   ObjectVersion,
-  TagMap,
+  TagsChange,
   VersionListing,
 } from './s3-types';
 
@@ -179,10 +179,12 @@ export function usePutBucketVersioning(
   });
 }
 
-export function usePutBucketTags(bucketName: string): UseMutationResult<void, ApiError, TagMap> {
+export function usePutBucketTags(
+  bucketName: string,
+): UseMutationResult<void, ApiError, TagsChange> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, TagMap>({
-    mutationFn: (tags) => s3Api.putBucketTags(bucketName, tags),
+  return useMutation<void, ApiError, TagsChange>({
+    mutationFn: (change) => s3Api.putBucketTags(bucketName, change),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: s3QueryKeys.properties(bucketName) }),
   });

@@ -20,7 +20,11 @@ export const tagMapSchema = z
     message: `Up to ${MAX_TAG_COUNT} tags`,
   });
 
-export const tagsBodySchema = z.object({ tags: tagMapSchema });
+export const tagsBodySchema = z.object({
+  tags: tagMapSchema,
+  /** The tags as the page last read them. */
+  loaded: z.record(z.string(), z.string()).optional(),
+});
 
 /** A policy document as text. The emulator checks its content. */
 export const policyTextSchema = z.string().trim().min(1).max(MAX_POLICY_LENGTH);

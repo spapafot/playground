@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { request, type ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagMap, TagsChange } from '../s3-types';
 import { toEncryptionInput, type EncryptionChoice } from '../shared/EncryptionFields';
 import type { EncryptionChange, StoredEncryption } from '../shared/EncryptionSection';
 import type { PolicyInput } from '../shared/PolicyForm';
@@ -111,8 +111,8 @@ export function useSetDirectoryBucketEncryption(name: string) {
 
 export function useSetDirectoryBucketTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) =>
-      request<void>(`${bucketApiPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+    (change: TagsChange) =>
+      request<void>(`${bucketApiPath(name)}/tags`, { method: 'PUT', body: change }),
     [detailKey(name)],
   );
 }

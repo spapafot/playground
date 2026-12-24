@@ -76,6 +76,6 @@ export const createAccessPointsRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/access-points/:name/tags', validate('json', tagsBodySchema), async (c) => {
-      await setAccessPointTags(context, c.req.param('name'), c.req.valid('json').tags);
+      await setAccessPointTags(context, c.req.param('name'), c.req.valid('json'));
       return c.body(null, 204);
     });
