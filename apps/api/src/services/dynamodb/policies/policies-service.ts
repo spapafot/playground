@@ -3,6 +3,7 @@ import {
   GetResourcePolicyCommand,
   PutResourcePolicyCommand,
 } from '@aws-sdk/client-dynamodb';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { describeTable, isErrorNamed, waitUntil } from '../dynamodb-common.js';
 import type { DynamodbContext } from '../dynamodb-context.js';
 
@@ -17,6 +18,8 @@ export interface ResourcePolicy {
 }
 
 const NO_POLICY: ResourcePolicy = { policy: null, revisionId: null };
+/** The ExpectedRevisionId of a policy that may only be saved when the table has none. */
+const NO_POLICY_REVISION = 'NO_POLICY';
 
 /** The policy of a table or stream ARN; a missing policy is an empty result, not an error. */
 export async function readResourcePolicy(
@@ -45,12 +48,44 @@ export function createPoliciesService(context: DynamodbContext) {
     return readResourcePolicy(context, await tableArnOf(context, tableName));
   }
 
+  /** Saves the policy, unless `loaded`, the revision that the page showed, is an old one. */
+  async function savePolicy(
+    tableName: string,
+    resourceArn: string,
+    policy: string,
+    loaded: ResourcePolicy | undefined,
+  ): Promise<string | undefined> {
+    try {
+      const { RevisionId: revisionId } = await context.dynamodb().send(
+        new PutResourcePolicyCommand({
+          ResourceArn: resourceArn,
+          Policy: policy,
+          ExpectedRevisionId: loaded && (loaded.revisionId ?? NO_POLICY_REVISION),
+        }),
+      );
+      return revisionId;
+    } catch (error) {
+      // The name that DynamoDB gives to a policy with another revision, not only to a missing one
+      if (!loaded || !isErrorNamed(error, 'PolicyNotFoundException')) throw error;
+      // The page reads the policy again after this answer, and must not get the old one
+      await waitUntil(
+        async () =>
+          (await readResourcePolicy(context, resourceArn)).revisionId !== loaded.revisionId,
+        POLICY_VISIBILITY_TIMEOUT_MS,
+        POLICY_VISIBILITY_POLL_MS,
+      );
+      throw changedSinceOpenedError(`The resource-based policy of ${tableName}`);
+    }
+  }
+
   /** Saves the policy, then waits until later reads return it. */
-  async function putPolicy(tableName: string, policy: string): Promise<void> {
+  async function putPolicy(
+    tableName: string,
+    policy: string,
+    loaded?: ResourcePolicy,
+  ): Promise<void> {
     const resourceArn = await tableArnOf(context, tableName);
-    const { RevisionId: revisionId } = await context
-      .dynamodb()
-      .send(new PutResourcePolicyCommand({ ResourceArn: resourceArn, Policy: policy }));
+    const revisionId = await savePolicy(tableName, resourceArn, policy, loaded);
     await waitUntil(
       async () => (await readResourcePolicy(context, resourceArn)).revisionId === revisionId,
       POLICY_VISIBILITY_TIMEOUT_MS,

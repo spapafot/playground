@@ -435,7 +435,9 @@ With Customize settings, the containers are, in order: Table class, Read/write c
   - Header h1 "Edit item"; breadcrumbs end with "Edit item".
   - Opens with all of the item's attributes. Key values are read-only.
   - Footer: normal "Cancel", primary "Save and close".
-  - Saving sends a PutItem with the full item; then the page returns to Explore items with a green flash.
+  - Saving changes only the attributes that the user edited, added or removed (UpdateItem), so a value that an application changed meanwhile stays. The page then returns to Explore items with a green flash. Without a change it returns without a request.
+  - When an edited attribute has another stored value by now, nothing is saved: a warning "The item changed since you opened this page" stands above the buttons, with the stored item in "Stored item". The typed values stay, and saving again replaces only the edited attributes.
+  - In plain JSON, an attribute that was not edited keeps its type (a set, a binary value).
 - **Duplicate item**: the Create item page (h1 "Create item"), prefilled with every attribute of the selected item. Key values can be edited. Footer as for Create item.
 
 ## Other pages built without a capture
@@ -449,7 +451,7 @@ With Customize settings, the containers are, in order: Table class, Read/write c
 - **Edit capacity** (`Edit` on Read/write capacity): full-page form.
   - Breadcrumbs: DynamoDB > Tables > <table name> > Edit capacity. h1 "Edit read/write capacity".
   - One container "Read/write capacity settings" holding the same Capacity mode tiles and Provisioned fields as Create table.
-  - Footer: link "Cancel", primary "Save changes".
+  - Footer: link "Cancel", primary "Save changes". Saving sends only what changed: the units that the user left alone keep their current value.
 - **Turn on TTL**: a modal in Playground (the console uses a full page, which was not captured).
   - Header "Turn on Time to Live (TTL)".
   - FormField "TTL attribute name", description "The name of the attribute that will be stored in the TTL timestamp.", placeholder "Enter attribute name".
@@ -460,14 +462,15 @@ With Customize settings, the containers are, in order: Table class, Read/write c
   - Header "Manage tags", AttributeEditor:
     - "Key" (placeholder "Enter key"), "Value - optional" (placeholder "Enter value"), "Remove".
     - Add button "Add new tag"; info "You can add <n> more tags." (50 max).
-  - Footer: link "Cancel", primary "Save changes".
+  - Tags whose key starts with "aws:" stand above the editor, for reading only.
+  - Footer: link "Cancel", primary "Save changes". Saving changes only the tags that the user edited. A refused save shows inside the dialog.
 
 - **Turn on TTL preview** ("Run preview" on TTL): a modal "Preview Time to Live (TTL)". FormFields "TTL attribute name" (prefilled when TTL is on) and "Simulated date and time" (date and time, "In UTC."), then "Run preview". It scans for up to 25 items whose attribute is a number of epoch seconds before that time, and lists them with an "Expires" column in UTC ("December 19, 2026, 09:04:39 (UTC)"), like the time typed. Empty: "No items would be expired by then."
 - **Edit point-in-time recovery settings** (Edit PITR): full-page form, one container. Checkbox "Turn on point-in-time recovery"; when on, "Backup recovery period" (days, 1 to 35, default 35, description "The number of days DynamoDB keeps the continuous backups."). Footer "Cancel", primary "Save changes".
 - **Manage encryption**: full-page form with the Encryption at rest tiles of Create table (description "All user data stored in Amazon DynamoDB is fully encrypted at rest. Choose the key that encrypts this table."). Owned by Amazon DynamoDB, AWS managed key, or a customer managed key with the KMS key field.
 - **Update table class**: full-page form with the Table class tiles of Create table.
 - **Edit warm throughput**: full-page form. The "Warm throughput" container holds the table's "Read units per second" and "Write units per second"; below it, one container per global index (header: the index name, description "Global secondary index") with the same two fields. Saving sends only the values that changed, the table's and the indexes' in one update. Values can only be increased (the form refuses lower values with "Warm throughput can only be increased. Enter <n> or more.").
-- **Resource-based policy** (Edit, or Create table policy): full-page form "Resource-based policy" with the JSON editor "Policy document" (description "The policy must name the table's ARN as its resource."). A new policy starts from a template that allows the account root to read the table. Primary "Create policy" or "Save changes"; it returns to the Permissions tab.
+- **Resource-based policy** (Edit, or Create table policy): full-page form "Resource-based policy" with the JSON editor "Policy document" (description "The policy must name the table's ARN as its resource."). A new policy starts from a template that allows the account root to read the table. Primary "Create policy" or "Save changes"; it returns to the Permissions tab. When the policy changed since the page was opened, nothing is saved and a warning above the buttons shows the stored policy; saving again replaces it.
 - **Create global secondary index** (Create index): full-page form. Container "Index details": "Partition key" and "Sort key - optional" (name and type), "Index name", "Attribute projections" tiles All / Only keys / Include (Include asks for "Projected attributes", comma separated). Provisioned tables give the index the table's capacity. Primary "Create index".
 - **Create vector index**: full-page form. On a provisioned table (opened by URL; the button is disabled) the page shows "Vector indexes need an on-demand table" instead. "Vector attribute", "Dimensions" (1 to 4096), "Distance function" (Cosine, Euclidean, Dot product), "Index name", the projection tiles. Description "Items without the vector attribute, or with a vector of another size, are left out of the index.". Primary "Create vector index".
 - **Create a trigger** (from the Triggers container): full-page form. "Lambda function" (shared function field), "Batch size" (1 to 10000, default 100), checkbox "Turn on trigger". Description "The function's execution role needs dynamodb:DescribeStream, GetRecords, GetShardIterator and ListStreams on the stream.". Primary "Create trigger". With the stream off the page shows "The DynamoDB stream is off".
@@ -527,6 +530,7 @@ What the emulator does that shapes these screens:
 - **Encryption:** "AWS managed key" is the `aws/dynamodb` KMS key.
 - **Warm throughput:** defaults to 12,000 reads and 4,000 writes per second, for the table and for each global index (set at create, on a new index, or later). The table's and several indexes' values can change in one `UpdateTable`; an index update keeps the table UPDATING for about 2 seconds. The emulator also accepts lower values; the form only offers increases, as on AWS.
 - **Streams:** turning a stream off keeps `LatestStreamArn`. A Lambda trigger needs a role with `dynamodb:DescribeStream`, `GetRecords`, `GetShardIterator` and `ListStreams`.
+- **Resource-based policy:** `PutResourcePolicy` with an `ExpectedRevisionId` that is not the current one (or `NO_POLICY` when there is a policy) fails with `PolicyNotFoundException`. Playground shows it as a policy that changed.
 - **Kinesis destinations:** Enable answers ENABLING. With a stream ARN that doesn't exist, the destination turns ENABLE_FAILED about a second later, with the description "Failed to enable Kinesis streaming destination: there is no Kinesis data stream with ARN <arn>". Update and Disable on a failed destination fail with `ValidationException` (the destination must be ACTIVE).
 - **Resource-based policies:** a saved policy shows in `GetResourcePolicy` after about 2 seconds. Invalid policies fail with a readable `ValidationException`.
 - **Backups:** a backup is CREATING for about 2 seconds. Restoring it meanwhile fails with `BackupInUseException`; restoring over an existing table fails as already exists. A restored table has no tags and deletion protection off.

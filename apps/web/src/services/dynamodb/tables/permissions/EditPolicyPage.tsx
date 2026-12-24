@@ -4,14 +4,18 @@ import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { freshData } from '../../../../api/fresh-data';
+import { useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../../components/ChangedPolicyAlert';
 import { InfoLink } from '../../../../components/InfoLink';
 import { JsonEditor } from '../../../../components/JsonEditor';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { isSameJson } from '../../../../utils/json';
 import { dynamodbPaths } from '../../dynamodb-paths';
-import { usePutTablePolicy, useTablePolicy } from '../../dynamodb-queries';
-import type { TableDetail } from '../../dynamodb-types';
+import { dynamodbKeys, usePutTablePolicy, useTablePolicy } from '../../dynamodb-queries';
+import type { ResourcePolicy, TableDetail } from '../../dynamodb-types';
 import { validatePolicyText } from '../create-table/create-table-model';
 import { TableSettingsForm } from '../settings-pages/TableSettingsForm';
 import { TableLoader } from '../TableLoader';
@@ -36,17 +40,13 @@ function policyTemplate(table: TableDetail): string {
   );
 }
 
-function EditPolicyForm({
-  table,
-  initialPolicy,
-}: {
-  table: TableDetail;
-  initialPolicy: string | null;
-}) {
+function EditPolicyForm({ table, openedWith }: { table: TableDetail; openedWith: ResourcePolicy }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const putPolicy = usePutTablePolicy(table.name);
+  const loaded = useLoadedState(dynamodbKeys.policy(table.name), openedWith);
+  const [initialPolicy] = useState(openedWith.policy);
   const [text, setText] = useState(() =>
     initialPolicy ? formatPolicy(initialPolicy) : policyTemplate(table),
   );
@@ -63,16 +63,27 @@ function EditPolicyForm({
     if (validateDocument(text)) {
       return;
     }
-    putPolicy.mutate(text.trim(), {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `The resource-based policy of ${table.name} was saved.`,
-        });
-        navigate(permissionsPath);
+    if (loaded.state.policy !== null && isSameJson(loaded.state.policy, text)) {
+      navigate(permissionsPath);
+      return;
+    }
+    putPolicy.mutate(
+      { policy: text.trim(), loaded: loaded.state },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `The resource-based policy of ${table.name} was saved.`,
+          });
+          navigate(permissionsPath);
+        },
+        onError: (error) => {
+          if (!loaded.reloadAfter(error)) {
+            reportError(error, 'Failed to save the resource-based policy');
+          }
+        },
       },
-      onError: (error) => reportError(error, 'Failed to save the resource-based policy'),
-    });
+    );
   }
 
   return (
@@ -105,25 +116,30 @@ function EditPolicyForm({
           />
         </FormField>
       </Container>
+      {loaded.hasChanged && (
+        <ChangedPolicyAlert policyName="resource-based policy" storedPolicy={loaded.state.policy} />
+      )}
     </TableSettingsForm>
   );
 }
 
 function PolicyLoader({ table }: { table: TableDetail }) {
-  const policy = useTablePolicy(table.name);
-  if (policy.error) {
+  const query = useTablePolicy(table.name);
+  const { error, refetch } = query;
+  const policy = freshData(query);
+  if (error && !policy) {
     return (
       <ResourceErrorAlert
-        error={policy.error}
+        error={error}
         resourceLabel="resource-based policy"
-        onRetry={() => void policy.refetch()}
+        onRetry={() => void refetch()}
       />
     );
   }
-  if (policy.isPending) {
+  if (!policy) {
     return <LoadingState text="Loading policy" />;
   }
-  return <EditPolicyForm table={table} initialPolicy={policy.data.policy} />;
+  return <EditPolicyForm table={table} openedWith={policy} />;
 }
 
 /** Built without a capture: creates or replaces the table's resource-based policy. */

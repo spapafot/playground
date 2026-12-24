@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import {
   errorBody,
   getRequestBodies,
@@ -188,7 +189,85 @@ describe('ItemEditorPage', () => {
         key: EXISTING_KEY,
       });
       expect(getRequestBodies(fetchMock, 'PUT', ITEMS_API_PATH)).toEqual([
-        { mode: 'replace', item: edited },
+        { mode: 'replace', item: edited, loaded: createItem(1) },
+      ]);
+    });
+
+    it('should save an attribute over a change made elsewhere and keep the other changes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const opened = createItem(1);
+      const stored = { ...opened, name: { S: 'Elsewhere' }, visits: { N: '7' } };
+      const fetchMock = mockApi({
+        [TABLES_API_PATH]: { body: { tables: [createTableSummary({ name: 'orders' })] } },
+        [tableApiPath('orders')]: { body: { table: createTableDetail({ name: 'orders' }) } },
+        [`POST ${tableApiPath('orders')}/scan`]: { body: createItemPage([]) },
+        ...changedElsewhere({
+          read: `POST ${GET_ITEM_API_PATH}`,
+          save: `PUT ${ITEMS_API_PATH}`,
+          before: { item: opened },
+          after: { item: stored },
+        }),
+      });
+      renderApp(dynamodbPaths.editItem('orders', EXISTING_KEY));
+      const nameValue = await screen.findByDisplayValue('User 1');
+      await user.clear(nameValue);
+      await user.type(nameValue, 'Mine');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save and close' }));
+      await screen.findByText('The item changed since you opened this page');
+      const typedValue = screen.getByDisplayValue('Mine');
+      const storedItem = screen.getByText(/Elsewhere/).textContent;
+      await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+      // Assert
+      expect(await screen.findByText('The item was saved successfully.')).toBeInTheDocument();
+      expect(typedValue).toBe(nameValue);
+      expect(storedItem).toContain('Elsewhere');
+      expect(getRequestBodies(fetchMock, 'PUT', ITEMS_API_PATH)).toEqual([
+        { mode: 'replace', item: { ...opened, name: { S: 'Mine' } }, loaded: opened },
+        { mode: 'replace', item: { ...stored, name: { S: 'Mine' } }, loaded: stored },
+      ]);
+    });
+
+    it('should send nothing when no attribute was changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const item: Item = { ...createItem(1), lines: { SS: ['one\ntwo', 'three'] } };
+      const fetchMock = mockEditorApi({ status: 204 }, item);
+      renderApp(dynamodbPaths.editItem('orders', EXISTING_KEY));
+      await screen.findByRole('heading', { level: 1, name: 'Edit item' });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { level: 1, name: 'orders' })).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', ITEMS_API_PATH)).toHaveLength(0);
+    });
+
+    it('should keep the types of the attributes that plain JSON cannot show', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const item: Item = { ...createItem(1), tags: { SS: ['a', 'b'] }, blob: { B: 'AQI=' } };
+      const fetchMock = mockEditorApi({ status: 204 }, item);
+      renderApp(dynamodbPaths.editItem('orders', EXISTING_KEY));
+      await screen.findByRole('heading', { level: 1, name: 'Edit item' });
+      await openJsonView(user);
+      await user.click(screen.getByRole('checkbox', { name: 'View DynamoDB JSON' }));
+      const plain = JSON.parse(getJsonEditor().value) as Record<string, unknown>;
+
+      // Act
+      fireEvent.change(getJsonEditor(), {
+        target: { value: JSON.stringify({ ...plain, name: 'Renamed' }) },
+      });
+      await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+      // Assert
+      expect(await screen.findByText('The item was saved successfully.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', ITEMS_API_PATH)).toEqual([
+        { mode: 'replace', item: { ...item, name: { S: 'Renamed' } }, loaded: item },
       ]);
     });
 

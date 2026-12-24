@@ -1,3 +1,5 @@
+import { hashKey } from '@tanstack/react-query';
+
 import type { AttributeValue, Item, KeyType } from '../dynamodb-types';
 import { validateAttributeValue } from './attribute-values';
 
@@ -69,11 +71,21 @@ function plainToKeyAttribute(value: unknown, keyType: KeyType): AttributeValue {
 
 /**
  * Plain JSON to DynamoDB JSON: numbers become N, strings S, arrays L, objects M, booleans BOOL
- * and null NULL. Sets cannot be told from lists in plain JSON, so they come back as lists.
+ * and null NULL. Sets cannot be told from lists in plain JSON, so an edited one comes back as a
+ * list. An attribute that still reads as in `shownItem`, the item that the text was made from,
+ * keeps its type.
  */
-export function plainToItem(plain: Record<string, unknown>, keyTypes: KeyTypeHints): Item {
+export function plainToItem(
+  plain: Record<string, unknown>,
+  keyTypes: KeyTypeHints,
+  shownItem: Item = {},
+): Item {
   return Object.fromEntries(
     Object.entries(plain).map(([name, value]) => {
+      const shownValue = Object.hasOwn(shownItem, name) ? shownItem[name] : undefined;
+      if (shownValue && hashKey([attributeToPlain(shownValue)]) === hashKey([value])) {
+        return [name, shownValue];
+      }
       const keyType = keyTypes[name];
       return [name, keyType ? plainToKeyAttribute(value, keyType) : plainToAttribute(value)];
     }),
@@ -114,12 +126,16 @@ export function parseDynamoDbJson(text: string): ConversionResult<Item> {
 }
 
 /** Parses the editor text in plain JSON and types it as DynamoDB JSON. */
-export function parsePlainJson(text: string, keyTypes: KeyTypeHints): ConversionResult<Item> {
+export function parsePlainJson(
+  text: string,
+  keyTypes: KeyTypeHints,
+  shownItem?: Item,
+): ConversionResult<Item> {
   const parsed = parseJsonObject(text);
   if (!parsed.ok) {
     return parsed;
   }
-  return { ok: true, value: plainToItem(parsed.value, keyTypes) };
+  return { ok: true, value: plainToItem(parsed.value, keyTypes, shownItem) };
 }
 
 /** Parses the editor text in whichever form the "View DynamoDB JSON" toggle shows. */
@@ -127,8 +143,9 @@ export function parseItemJson(
   text: string,
   isDynamoDbJson: boolean,
   keyTypes: KeyTypeHints,
+  shownItem?: Item,
 ): ConversionResult<Item> {
-  return isDynamoDbJson ? parseDynamoDbJson(text) : parsePlainJson(text, keyTypes);
+  return isDynamoDbJson ? parseDynamoDbJson(text) : parsePlainJson(text, keyTypes, shownItem);
 }
 
 /** The editor text for an item in either form. */

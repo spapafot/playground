@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -14,12 +15,20 @@ interface TableLoaderProps {
   children: (table: TableDetail) => ReactNode;
 }
 
-/** The loading, not found and error states every page of one table shares. */
+/** Keeps the table as the form was opened with it: a save is the difference from that. */
+function OpenedTable({ table, children }: TableLoaderProps & { table: TableDetail }) {
+  const [openedTable] = useState(table);
+  return <>{children(openedTable)}</>;
+}
+
+/** The loading, not found and error states every form page of one table shares. */
 export function TableLoader({ children }: TableLoaderProps) {
   const { name: tableName = '' } = useParams();
-  const { data: table, error, refetch } = useTable(tableName);
+  const query = useTable(tableName);
+  const { error, refetch } = query;
+  const table = freshData(query);
 
-  if (error && isNotFound(error)) {
+  if (!table && error && isNotFound(error)) {
     return (
       <NotFoundState
         title="Table not found"
@@ -29,7 +38,7 @@ export function TableLoader({ children }: TableLoaderProps) {
       />
     );
   }
-  if (error) {
+  if (!table && error) {
     return (
       <ResourceErrorAlert error={error} resourceLabel="table" onRetry={() => void refetch()} />
     );
@@ -37,5 +46,9 @@ export function TableLoader({ children }: TableLoaderProps) {
   if (!table) {
     return <LoadingState text="Loading table" />;
   }
-  return <>{children(table)}</>;
+  return (
+    <OpenedTable key={tableName} table={table}>
+      {children}
+    </OpenedTable>
+  );
 }

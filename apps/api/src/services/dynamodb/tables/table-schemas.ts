@@ -155,4 +155,8 @@ export const timeToLiveSchema = z.object({
   attributeName: z.string().min(1).max(MAX_NAME_LENGTH),
 });
 
-export const tableTagsSchema = z.object({ tags: tagsSchema });
+export const tableTagsSchema = z.object({
+  tags: tagsSchema,
+  /** The tags that the page was opened with. Only the difference is saved. */
+  loaded: z.record(z.string(), z.string()).optional(),
+});
