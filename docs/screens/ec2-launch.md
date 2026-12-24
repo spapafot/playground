@@ -31,6 +31,7 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 ### Launch more like this (convention)
 
 - Every setting of the instance is copied except its storage and its additional network interfaces, as in the console, and its IPv6 addresses and prefixes, which the emulator refuses in a launch. Settings that the form has no field for go into the launch as they are.
+- An instance that changed after the page loaded is not copied: "The instance <instance ID> changed since you opened this page. Nothing was saved. Open the page again to see the current state." The same goes for Create template from instance.
 - Info alert above the sections: "The settings are those of <instance ID>. Its storage, its additional network interfaces and its IPv6 addresses and prefixes are not copied."
 
 ### Name and tags
@@ -209,7 +210,7 @@ Auto Scaling guidance on (captured 7:26:09):
 
 ## API
 
-`source` is what a form started from: `{ launchTemplateId, version, settings }` or `{ instanceId, settings }`, where `settings` is the form as it was filled. The API reads the source again and changes only what differs between `settings` and what the form sends.
+`source` is what a form started from: `{ launchTemplateId, version, settings }` or `{ instanceId, settings, loaded }`, where `settings` is the form as it was filled and `loaded` is the answer of `instance-data` that filled it. The API reads the source again and changes only what differs between `settings` and what the form sends.
 
 `/api/ec2/launch-templates`:
 

@@ -111,6 +111,7 @@ export function CreateLaunchTemplatePage() {
     setLoadedSource({
       instanceId: fromInstanceId,
       settings: applyData(instanceData.data, copiedImage),
+      loaded: instanceData.data,
     });
     setIsInstanceApplied(true);
   }, [

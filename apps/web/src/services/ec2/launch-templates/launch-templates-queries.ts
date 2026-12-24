@@ -56,6 +56,8 @@ export function useInstanceTemplateData(
   return useQuery<LaunchTemplateData, ApiError>({
     queryKey: launchTemplateQueryKeys.instanceData(instanceId),
     queryFn: () => launchTemplatesApi.getInstanceData(instanceId),
+    // The form fills itself once, so it must not start from the settings of an earlier visit
+    gcTime: 0,
     enabled: instanceId !== '',
   });
 }

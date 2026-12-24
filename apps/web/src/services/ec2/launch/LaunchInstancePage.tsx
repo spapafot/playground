@@ -200,7 +200,7 @@ export function LaunchInstancePage() {
     const shown = withHibernationEncryption(base);
     setDraft(shown);
     setLoaded({
-      source: { instanceId: fromInstanceId, settings: toLaunchSettings(base) },
+      source: { instanceId: fromInstanceId, settings: toLaunchSettings(base), loaded: data },
       draft: shown,
     });
     setIsPrefilled(true);

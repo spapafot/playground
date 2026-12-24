@@ -5,13 +5,16 @@ import {
   type LaunchTemplateBlockDeviceMappingRequest,
   type LaunchTemplateInstanceNetworkInterfaceSpecificationRequest,
   type RequestLaunchTemplateData,
+  type ResponseLaunchTemplateData,
   type RunInstancesRequest,
 } from '@aws-sdk/client-ec2';
 import { z } from 'zod';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
 import { readInstanceData, readInstanceLaunchData } from './instance-template-data.js';
 import {
   type LaunchSettingsInput,
+  toLaunchTemplateData,
   toRequestLaunchTemplateData,
   toRunInstancesFields,
 } from './launch-settings.js';
@@ -52,10 +55,13 @@ export const templateSourceSchema = z.strictObject({
 export const instanceSourceSchema = z.strictObject({
   instanceId: z.string().regex(/^i-[0-9a-f]+$/, 'Expected an instance ID such as i-0abc'),
   settings: loadedSettingsSchema,
+  /** The settings of the instance as the page loaded them, as the API answered them. */
+  loaded: z.looseObject({}),
 });
 export const settingsSourceSchema = z.union([templateSourceSchema, instanceSourceSchema]);
 
 export type TemplateSource = z.infer<typeof templateSourceSchema>;
+type InstanceSource = z.infer<typeof instanceSourceSchema>;
 export type SettingsSource = z.infer<typeof settingsSourceSchema>;
 
 type Fields = Record<string, unknown>;
@@ -361,6 +367,21 @@ export function mergeSettings(
   return withoutLeftovers(stored, merged);
 }
 
+/** The page shows what it loaded, but the copy would take the settings of the instance now. */
+function assertUnchanged(
+  { instanceId, loaded }: InstanceSource,
+  stored: RequestLaunchTemplateData,
+): void {
+  const current = toLaunchTemplateData(stored as ResponseLaunchTemplateData);
+  if (!isDeepStrictEqual(asJson(current), asJson(loaded))) {
+    throw changedSinceOpened(`The instance ${instanceId}`);
+  }
+}
+
+function asJson(value: object): unknown {
+  return JSON.parse(JSON.stringify(value));
+}
+
 async function readTemplateData(
   client: EC2Client,
   { launchTemplateId, version }: TemplateSource,
@@ -389,10 +410,11 @@ export async function toTemplateDataFrom(
   settings: LaunchSettingsInput,
 ): Promise<RequestLaunchTemplateData> {
   if (!source) return toRequestLaunchTemplateData(settings);
-  const stored =
-    'instanceId' in source
-      ? await readInstanceData(client, source.instanceId)
-      : await readTemplateData(client, source);
+  if (!('instanceId' in source)) {
+    return mergeSettings(await readTemplateData(client, source), source.settings, settings);
+  }
+  const stored = await readInstanceData(client, source.instanceId);
+  assertUnchanged(source, stored);
   return mergeSettings(stored, source.settings, settings);
 }
 
@@ -440,6 +462,7 @@ export async function toLaunchFieldsFrom(
   const toData: ToData = (value) => toRunInstancesFields(value) as RequestLaunchTemplateData;
   if ('instanceId' in source) {
     const stored = await readInstanceLaunchData(client, source.instanceId);
+    assertUnchanged(source, stored);
     const { RamDiskId, ...fields } = mergeSettings(stored, source.settings, settings, toData);
     return { ...(fields as Partial<RunInstancesRequest>), RamdiskId: RamDiskId };
   }

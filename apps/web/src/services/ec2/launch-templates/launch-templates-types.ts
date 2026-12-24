@@ -265,6 +265,8 @@ export interface TemplateSource {
 export interface InstanceSource {
   instanceId: string;
   settings: LaunchSettingsInput;
+  /** As the API answered it; it refuses the copy of an instance that changed since. */
+  loaded: LaunchTemplateData;
 }
 
 export type SettingsSource = TemplateSource | InstanceSource;

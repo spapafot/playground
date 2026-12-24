@@ -19,6 +19,7 @@ import {
   EC2Client,
   type Instance,
   type RequestLaunchTemplateData,
+  ModifyInstanceAttributeCommand,
   RunInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -32,6 +33,7 @@ import type { LaunchResult } from './launch-service.js';
 
 const NAME_PREFIX = 'lc-ec2-source';
 const HTTP_CREATED = 201;
+const HTTP_CONFLICT = 409;
 const STATE_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
 const ROOT_DEVICE = '/dev/xvda';
@@ -78,6 +80,12 @@ async function readVersion(launchTemplateId: string, version: number) {
     }),
   );
   return response.LaunchTemplateVersions?.[0]?.LaunchTemplateData;
+}
+
+/** What the page of "Launch more like this" loads. */
+async function readInstance(instanceId: string): Promise<LaunchTemplateData> {
+  const response = await send(`/launch/instance-data/${instanceId}`);
+  return ((await response.json()) as { data: LaunchTemplateData }).data;
 }
 
 /** The volumes and the addresses show once the instance runs. */
@@ -351,7 +359,8 @@ describeLive('EC2 launches and templates that start from a source', () => {
 
     try {
       // Act
-      const copy = await launch({ count: 1, source: { instanceId, settings }, settings });
+      const source = { instanceId, settings, loaded: await readInstance(instanceId ?? '') };
+      const copy = await launch({ count: 1, source, settings });
 
       // Assert
       expect(copy?.CapacityReservationId).toBe(capacityReservationId);
@@ -468,8 +477,7 @@ describeLive('EC2 launches and templates that start from a source', () => {
     instanceIds.push(sourceId);
 
     // Act
-    const response = await send(`/launch/instance-data/${sourceId}`);
-    const { data } = (await response.json()) as { data: LaunchTemplateData };
+    const data = await readInstance(sourceId);
     const settings = {
       imageId: data.imageId,
       instanceType: data.instanceType,
@@ -481,7 +489,7 @@ describeLive('EC2 launches and templates that start from a source', () => {
     };
     const instance = await launch({
       count: 1,
-      source: { instanceId: sourceId, settings },
+      source: { instanceId: sourceId, settings, loaded: data },
       settings: { ...settings, instanceType: 't3.small' },
     });
 
@@ -504,6 +512,29 @@ describeLive('EC2 launches and templates that start from a source', () => {
       }),
     );
     expect(userData.UserData?.Value).toBe(BINARY_USER_DATA);
+  });
+
+  it('should refuse a copy of an instance that changed after the page loaded', async () => {
+    // Arrange
+    const settings = { imageId, instanceType: 't3.micro', subnetId };
+    const original = await launch({ count: 1, settings });
+    const instanceId = original?.InstanceId ?? '';
+    const source = { instanceId, settings, loaded: await readInstance(instanceId) };
+    await getClient().send(
+      new ModifyInstanceAttributeCommand({
+        InstanceId: instanceId,
+        InstanceInitiatedShutdownBehavior: { Value: 'terminate' },
+      }),
+    );
+
+    // Act
+    const response = await send('/launch', { count: 1, source, settings });
+    const reopened = { ...source, loaded: await readInstance(instanceId) };
+    const copy = await launch({ count: 1, source: reopened, settings });
+
+    // Assert
+    expect(response.status).toBe(HTTP_CONFLICT);
+    expect(copy?.InstanceId).toBeTruthy();
   });
 
   it('should launch like an instance that has IPv6 addresses and a prefix, without them', async () => {
@@ -550,7 +581,7 @@ describeLive('EC2 launches and templates that start from a source', () => {
     // Act
     const response = await send('/launch', {
       count: 1,
-      source: { instanceId: sourceId, settings },
+      source: { instanceId: sourceId, settings, loaded: await readInstance(sourceId) },
       settings,
     });
 

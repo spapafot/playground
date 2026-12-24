@@ -3,10 +3,12 @@ import {
   EC2Client,
   GetLaunchTemplateDataCommand,
   type RequestLaunchTemplateData,
+  type ResponseLaunchTemplateData,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { LaunchSettingsInput } from './launch-settings.js';
+import { readInstanceLaunchData } from './instance-template-data.js';
+import { type LaunchSettingsInput, toLaunchTemplateData } from './launch-settings.js';
 import { mergeSettings, toLaunchFieldsFrom, toTemplateDataFrom } from './settings-source.js';
 
 const TEMPLATE_ID = 'lt-0a';
@@ -33,6 +35,12 @@ async function launchOverrides(
   mockVersion(stored);
   const source = { launchTemplateId: TEMPLATE_ID, version: '1', settings: loaded };
   return toLaunchFieldsFrom(client, source, settings);
+}
+
+/** What the page of "Launch more like this" loaded. */
+async function loadedInstance() {
+  const data = await readInstanceLaunchData(client, 'i-0a');
+  return { ...toLaunchTemplateData(data as ResponseLaunchTemplateData) };
 }
 
 describe('mergeSettings', () => {
@@ -470,7 +478,11 @@ describe('toLaunchFieldsFrom', () => {
     // Act
     const fields = await toLaunchFieldsFrom(
       client,
-      { instanceId: 'i-0a', settings: loaded },
+      {
+        instanceId: 'i-0a',
+        settings: loaded,
+        loaded: await loadedInstance(),
+      },
       { ...loaded, instanceType: 't3.small' },
     );
 
@@ -492,5 +504,24 @@ describe('toLaunchFieldsFrom', () => {
         },
       ],
     });
+  });
+
+  it('should refuse the copy of an instance that changed after the page loaded', async () => {
+    // Arrange
+    ec2Mock
+      .on(GetLaunchTemplateDataCommand)
+      .resolvesOnce({ LaunchTemplateData: { KeyName: 'deploy' } })
+      .resolves({ LaunchTemplateData: { KeyName: 'deploy', KernelId: 'aki-0a' } });
+    const settings: LaunchSettingsInput = { keyName: 'deploy' };
+    const source = { instanceId: 'i-0a', settings, loaded: await loadedInstance() };
+
+    // Act
+    const copies = [
+      toLaunchFieldsFrom(client, source, settings),
+      toTemplateDataFrom(client, source, settings),
+    ];
+
+    // Assert
+    for (const copy of copies) await expect(copy).rejects.toThrow('The instance i-0a changed');
   });
 });

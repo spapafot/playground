@@ -26,6 +26,8 @@ export function useInstanceLaunchData(
   return useQuery<LaunchTemplateData, ApiError>({
     queryKey: ['ec2', 'instances', 'launch-data', instanceId],
     queryFn: () => launchApi.getInstanceData(instanceId),
+    // The form fills itself once, so it must not start from the settings of an earlier visit
+    gcTime: 0,
   });
 }
 

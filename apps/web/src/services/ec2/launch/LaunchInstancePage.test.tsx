@@ -6,7 +6,11 @@ import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/t
 import { createReservation, RESERVATION_ID } from '../capacity-reservations/reservations-test-data';
 import { createHost, HOST_ID } from '../dedicated-hosts/dedicated-hosts-test-data';
 import { ec2Paths } from '../ec2-paths';
-import { createInstanceDetail, INSTANCE_ID } from '../instances/instances-test-data';
+import {
+  createInstanceDetail,
+  createInstanceSummary,
+  INSTANCE_ID,
+} from '../instances/instances-test-data';
 import type { LaunchTemplateData } from '../launch-templates/launch-templates-types';
 import {
   allTrafficFromDefault,
@@ -808,7 +812,7 @@ describe('LaunchInstancePage', () => {
     await screen.findByText(/Successfully initiated launch/);
     const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
       settings: Record<string, unknown>;
-      source: { instanceId: string; settings: Record<string, unknown> };
+      source: unknown;
       createSecurityGroup?: unknown;
       pickSubnet?: unknown;
     }>;
@@ -823,9 +827,52 @@ describe('LaunchInstancePage', () => {
       autoRecovery: 'disabled',
     });
     // The source lets the API keep what the form has no field for
-    expect(body?.source).toEqual({ instanceId: INSTANCE_ID, settings: body?.settings });
+    expect(body?.source).toEqual({
+      instanceId: INSTANCE_ID,
+      settings: body?.settings,
+      loaded: INSTANCE_DATA,
+    });
     expect(body?.createSecurityGroup).toBeUndefined();
     expect(body?.pickSubnet).toBeUndefined();
+  });
+
+  it('should start from the current settings when a copy is opened again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let data = INSTANCE_DATA;
+    const refusal = 'The instance changed since you opened this page.';
+    mockApi(
+      launchFormRoutes({
+        '/api/ec2/instances': { body: { instances: [createInstanceSummary()] } },
+        [`/api/ec2/instances/${INSTANCE_ID}`]: {
+          body: { instance: createInstanceDetail({ vpcId: VPC_ID }) },
+        },
+        [launchApiUrls.instanceData(INSTANCE_ID)]: () => ({ body: { data } }),
+        [`POST ${launchApiUrls.launch}`]: {
+          status: 409,
+          body: errorBody('ChangedSinceOpened', refusal),
+        },
+      }),
+    );
+    renderApp(ec2Paths.launchInstance({ fromInstanceId: INSTANCE_ID }));
+    await screen.findByText(AL2023_TITLE);
+    data = { ...INSTANCE_DATA, instanceType: 't3.small' };
+    await launch(user);
+    await screen.findByText(refusal);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('checkbox', { name: `Select ${INSTANCE_ID}` }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.type(
+      screen.getByRole('combobox', { name: 'Filter actions' }),
+      'Launch more like this',
+    );
+    await user.click(await screen.findByRole('menuitem', { name: /Launch more like this/ }));
+
+    // Assert
+    await screen.findByText(AL2023_TITLE);
+    expect(screen.getByRole('button', { name: /^Instance type/ })).toHaveTextContent('t3.small');
   });
 
   it('should refuse to launch with a key pair that no longer exists', async () => {
