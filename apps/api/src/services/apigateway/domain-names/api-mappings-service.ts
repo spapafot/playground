@@ -15,6 +15,7 @@ import {
   GetApisCommand,
   UpdateApiMappingCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import {
   type ApiMapping,
@@ -32,8 +33,18 @@ export interface ApiMappingInput {
   path: string;
 }
 
+type MappingTarget = Pick<ApiMappingInput, 'apiId' | 'stage'>;
+
 /** Only what changes; the API and its stage go together. */
-export type UpdateApiMappingInput = Partial<ApiMappingInput>;
+export type UpdateApiMappingInput = Partial<ApiMappingInput> & {
+  /** The target that the dialog was opened with, to refuse a save from an older one. */
+  loaded?: MappingTarget;
+};
+
+function assertTarget(input: UpdateApiMappingInput, { apiId, stage }: MappingTarget): void {
+  if (input.apiId === undefined) return;
+  assertLoadedState('The API and stage of the mapping', input.loaded, { apiId, stage });
+}
 
 /** Only the fields that changed; an empty base path maps the root. */
 export function basePathPatches(
@@ -141,6 +152,7 @@ export function createApiMappingsService(context: ApigatewayContext) {
       const current = await context
         .http()
         .send(new GetApiMappingCommand({ DomainName: domainName, ApiMappingId: mappingId }));
+      assertTarget(input, { apiId: current.ApiId ?? '', stage: current.Stage ?? '' });
       await context.http().send(
         new UpdateApiMappingCommand({
           DomainName: domainName,
@@ -159,6 +171,7 @@ export function createApiMappingsService(context: ApigatewayContext) {
         $metadata: { httpStatusCode: 404 },
       });
     }
+    assertTarget(input, current);
     const patchOperations = basePathPatches(current, input);
     if (patchOperations.length === 0) return;
     await context.rest().send(

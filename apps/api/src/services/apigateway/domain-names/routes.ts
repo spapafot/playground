@@ -124,12 +124,16 @@ export function apiMappingSchema(kind: DomainKind) {
 
 /** Only what changes. A stage name says nothing without its API, so the two go together. */
 export function updateApiMappingSchema(kind: DomainKind) {
-  return apiMappingSchema(kind)
-    .partial()
-    .refine((input) => (input.apiId === undefined) === (input.stage === undefined), {
-      message: 'Send the API and the stage together',
-      path: ['stage'],
-    });
+  return (
+    apiMappingSchema(kind)
+      .partial()
+      // A mapping that another tool made can have no stage
+      .extend({ loaded: z.object({ apiId: z.string(), stage: z.string() }).optional() })
+      .refine((input) => (input.apiId === undefined) === (input.stage === undefined), {
+        message: 'Send the API and the stage together',
+        path: ['stage'],
+      })
+  );
 }
 
 const domainParams = z.object({ domainKey: z.string().min(1) });

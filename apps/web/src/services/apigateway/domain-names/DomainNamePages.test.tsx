@@ -12,7 +12,7 @@ import {
 } from '../../../test/test-utils';
 import { createApiSummary, createHttpStage, createRestStage } from '../apigateway-test-data';
 import type { CertificateOption } from '../../../components/certificate-options';
-import type { DomainNameDetail, DomainNameSummary } from './domain-names-types';
+import type { ApiMapping, DomainNameDetail, DomainNameSummary } from './domain-names-types';
 
 const DOMAIN_NAMES_API = '/api/apigateway/domain-names';
 const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c';
@@ -355,7 +355,76 @@ describe('Domain name details page', () => {
     ).toBeInTheDocument();
     expect(
       getRequestBodies(fetchMock, 'PUT', `${DOMAIN_NAMES_API}/rest/api.example.com/mappings/shop`),
-    ).toEqual([{ apiId: 'shopid01', stage: 'prod', path: '' }]);
+    ).toEqual([
+      {
+        apiId: 'shopid01',
+        stage: 'prod',
+        path: '',
+        loaded: { apiId: 'shopid01', stage: 'dev' },
+      },
+    ]);
+  });
+
+  it('should keep the chosen stage when the mapping got another API, and save it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detailPath = `${DOMAIN_NAMES_API}/rest/api.example.com`;
+    let [mapping] = restDetail.mappings as [ApiMapping];
+    const fetchMock = mockDomainNamesApi({
+      [detailPath]: () => ({ body: { domainName: { ...restDetail, mappings: [mapping] } } }),
+      [`PUT ${detailPath}/mappings/shop`]: refuseOnceAsChanged(
+        () => {
+          mapping = { ...mapping, apiId: 'otherid01', apiName: 'other', stage: 'live' };
+        },
+        { body: { mappings: [mapping] } },
+      ),
+    });
+    renderApp('/apigateway/domain-names/rest/api.example.com');
+    await user.click(await screen.findByRole('radio', { name: /shop/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit API mapping' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit API mapping' }));
+    await user.click(dialog.getByRole('button', { name: /^Stage/ }));
+    await user.click(await dialog.findByRole('option', { name: 'prod' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/It is now stage live of other\./)).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: /^Stage/ })).toHaveTextContent('prod');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the API mapping shop.')).toBeVisible();
+    const target = { apiId: 'shopid01', stage: 'prod' };
+    expect(getRequestBodies(fetchMock, 'PUT', `${detailPath}/mappings/shop`)).toEqual([
+      { ...target, loaded: { apiId: 'shopid01', stage: 'dev' } },
+      { ...target, loaded: { apiId: 'otherid01', stage: 'live' } },
+    ]);
+  });
+
+  it('should rename a mapping that has no stage', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detailPath = `${DOMAIN_NAMES_API}/rest/api.example.com`;
+    const [mapping] = restDetail.mappings as [ApiMapping];
+    const fetchMock = mockDomainNamesApi({
+      [detailPath]: {
+        body: { domainName: { ...restDetail, mappings: [{ ...mapping, stage: '' }] } },
+      },
+    });
+    renderApp('/apigateway/domain-names/rest/api.example.com');
+    await user.click(await screen.findByRole('radio', { name: /shop/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit API mapping' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit API mapping' }));
+
+    // Act
+    await user.type(dialog.getByRole('textbox', { name: 'Path' }), '-v2');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated the API mapping shop-v2.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${detailPath}/mappings/shop`)).toEqual([
+      { path: 'shop-v2' },
+    ]);
   });
 
   it('should send only the path of a mapping when its API and stage stay', async () => {

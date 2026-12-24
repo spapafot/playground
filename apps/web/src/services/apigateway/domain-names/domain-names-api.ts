@@ -2,6 +2,7 @@ import { request } from '../../../api/client';
 import type { SaveTagsInput } from '../apigateway-types';
 import type {
   ApiMapping,
+  ApiMappingChanges,
   ApiMappingInput,
   CreateDomainNameInput,
   DomainKind,
@@ -71,7 +72,7 @@ export const domainNamesApi = {
     kind: DomainKind,
     domainKey: string,
     mappingId: string,
-    input: Partial<ApiMappingInput>,
+    input: ApiMappingChanges,
   ): Promise<ApiMapping[]> =>
     (
       await request<{ mappings: ApiMapping[] }>(mappingPath(kind, domainKey, mappingId), {

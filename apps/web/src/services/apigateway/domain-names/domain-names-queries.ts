@@ -11,6 +11,7 @@ import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused
 import type { SaveTagsInput } from '../apigateway-types';
 import { domainNamesApi } from './domain-names-api';
 import type {
+  ApiMappingChanges,
   ApiMappingInput,
   CreateDomainNameInput,
   DomainKind,
@@ -122,8 +123,7 @@ export function useSetDomainNameTags({
 
 export type SaveMappingVariables =
   | { mappingId?: undefined; input: ApiMappingInput }
-  /** Only what changes in the mapping. */
-  | { mappingId: string; input: Partial<ApiMappingInput> };
+  | { mappingId: string; input: ApiMappingChanges };
 
 export function useSaveApiMapping({
   kind,
@@ -135,7 +135,8 @@ export function useSaveApiMapping({
       save.mappingId === undefined
         ? domainNamesApi.createMapping(kind, domainKey, save.input)
         : domainNamesApi.updateMapping(kind, domainKey, save.mappingId, save.input),
-    onSuccess: () =>
+    // The dialog needs the stored mapping after a refused save
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: domainNameKeys.detail(kind, domainKey),
         exact: true,

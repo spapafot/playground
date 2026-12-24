@@ -732,6 +732,30 @@ describe('API mappings', () => {
     });
   });
 
+  it.each(['rest', 'http'])(
+    'should refuse a target when the %s mapping got another one elsewhere',
+    async (kind) => {
+      // Arrange
+      restMock.on(GetBasePathMappingsCommand).resolves({
+        items: [{ basePath: 'shop', restApiId: 'changed-elsewhere', stage: 'live' }],
+      });
+      restMock.on(GetRestApisCommand).resolves({ items: [] });
+      httpMock.on(GetApiMappingCommand).resolves({ ApiId: 'changed-elsewhere', Stage: 'live' });
+
+      // Act
+      const response = await send('PUT', `/domain-names/${kind}/api.example.com/mappings/shop`, {
+        apiId: 'r1',
+        stage: 'prod',
+        loaded: { apiId: 'r1', stage: '' },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(restMock.commandCalls(UpdateBasePathMappingCommand)).toEqual([]);
+      expect(httpMock.commandCalls(UpdateApiMappingCommand)).toEqual([]);
+    },
+  );
+
   it('should refuse a stage without its API and a REST mapping that is gone', async () => {
     // Arrange
     restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });

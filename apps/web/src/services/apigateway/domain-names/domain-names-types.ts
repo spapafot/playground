@@ -76,6 +76,12 @@ export interface ApiMappingInput {
   path: string;
 }
 
+/** Only what changes in a mapping. */
+export type ApiMappingChanges = Partial<ApiMappingInput> & {
+  /** The stored target; the API refuses a new one when that is another one by now. */
+  loaded?: { apiId: string; stage: string };
+};
+
 export interface SavePolicyInput {
   policy: string;
   /** The policy that the dialog was opened with. */
