@@ -10,6 +10,7 @@ import {
   toWizardSecurityGroup,
   validateLaunchDraft,
   withName,
+  type LaunchTagDraft,
 } from './launch-draft';
 import { decodeBase64, encodeBase64 } from './user-data';
 import { newInterface } from './launch-interfaces';
@@ -95,6 +96,42 @@ describe('launch-draft', () => {
 
       // Assert
       expect(settings.userData).toBe('IyEvYmluL2Jhc2g=');
+    });
+  });
+
+  describe('tags', () => {
+    const tag = (value: string, ...resourceTypes: LaunchTagDraft['resourceTypes']) => ({
+      key: 'Name',
+      value,
+      resourceTypes,
+    });
+
+    it('should accept one key with a value for each resource type', () => {
+      // Arrange
+      const tags = [tag('web', 'instance'), tag('web-vol', 'volume')];
+      const draft = { ...createLaunchDraft('launch', image()), tags };
+
+      // Act
+      const errors = validateLaunchDraft(draft, { mode: 'launch', image: image() });
+
+      // Assert
+      expect(errors.tags).toBeUndefined();
+      expect(toLaunchSettings(draft).tagSpecifications).toEqual([
+        { resourceType: 'instance', tags: [{ key: 'Name', value: 'web' }] },
+        { resourceType: 'volume', tags: [{ key: 'Name', value: 'web-vol' }] },
+      ]);
+    });
+
+    it('should refuse one key with two values for the same resource type', () => {
+      // Arrange
+      const tags = [tag('web', 'instance', 'volume'), tag('web-vol', 'volume')];
+      const draft = { ...createLaunchDraft('launch', image()), tags };
+
+      // Act
+      const errors = validateLaunchDraft(draft, { mode: 'launch', image: image() });
+
+      // Assert
+      expect(errors.tags).toEqual([null, 'Tag keys must be unique for each resource type.']);
     });
   });
 

@@ -487,6 +487,37 @@ describe('LaunchInstancePage', () => {
     });
   });
 
+  it('should show and launch the tags that a template sets for each resource type', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+      tagSpecifications: [
+        { resourceType: 'instance', tags: [{ key: 'Name', value: 'web' }] },
+        { resourceType: 'volume', tags: [{ key: 'Name', value: 'web-vol' }] },
+      ],
+    });
+    const fetchMock = mockApi(templateLaunchRoutes(data));
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID, version: '1' }));
+    await waitForTemplateVersion();
+
+    // Act
+    expect(await screen.findByRole('textbox', { name: 'Tag 2 value' })).toHaveValue('web-vol');
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([
+      expect.objectContaining({
+        settings: expect.objectContaining({
+          tagSpecifications: data.tagSpecifications,
+        }) as unknown,
+      }),
+    ]);
+  });
+
   describe('with an AMI that is not public', () => {
     const OWN_IMAGE_ID = 'ami-0000000000000009a';
     const ownImage = image({

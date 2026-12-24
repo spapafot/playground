@@ -241,6 +241,16 @@ export function nameOf(tags: readonly LaunchTagDraft[]): string {
   return tags.find((tag) => tag.key === NAME_TAG_KEY)?.value ?? '';
 }
 
+/** Whether the Name field shows all of the tags: none, or the name of the instances. */
+export function hasOnlyName(tags: readonly LaunchTagDraft[]): boolean {
+  return (
+    tags.length <= 1 &&
+    tags.every(
+      ({ key, resourceTypes }) => key === NAME_TAG_KEY && resourceTypes.join() === 'instance',
+    )
+  );
+}
+
 /** Sets the Name row, which goes to instances unless the user picked other resource types. */
 export function withName(tags: readonly LaunchTagDraft[], name: string): LaunchTagDraft[] {
   const existing = tags.find((tag) => tag.key === NAME_TAG_KEY);
@@ -498,9 +508,14 @@ function validateTagRows(tags: readonly LaunchTagDraft[]): Array<string | null> 
   return tags.map((tag, index) => {
     const key = tag.key.trim();
     if (!key) return 'Enter a tag key.';
-    if (tags.slice(0, index).some((other) => other.key.trim() === key)) {
-      return 'Tag keys must be unique.';
-    }
+    const isTaken = tags
+      .slice(0, index)
+      .some(
+        (other) =>
+          other.key.trim() === key &&
+          other.resourceTypes.some((type) => tag.resourceTypes.includes(type)),
+      );
+    if (isTaken) return 'Tag keys must be unique for each resource type.';
     if (tag.resourceTypes.length === 0) return 'Choose at least one resource type.';
     return null;
   });
