@@ -17,6 +17,7 @@ import { findActiveRoute, type ActiveRoute } from './active-route';
 import { Footer, FOOTER_ELEMENT_ID } from './Footer';
 import { HelpPanelContext, useHelpPanelController } from './help-panel';
 import { HomeNavigation } from './HomeNavigation';
+import { NotificationList } from './NotificationList';
 import { useDismissStaleNotifications, useNotificationItems } from './notifications';
 import { ServiceBreadcrumbs, ServiceSideNavigation } from './ServiceChrome';
 import { ServiceHelpPanel } from './ServiceHelpPanel';
@@ -213,7 +214,9 @@ export function AppShell() {
               />
             )
           }
-          notifications={<Flashbar items={flashbarItems} />}
+          // A result stays in view on a long page
+          stickyNotifications
+          notifications={<NotificationList items={flashbarItems} />}
           content={
             // Only pages register a split panel; the panel itself renders outside the content
             <SplitPanelContext.Provider value={splitPanel.contextValue}>
