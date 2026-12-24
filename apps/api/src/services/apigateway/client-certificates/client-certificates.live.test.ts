@@ -53,12 +53,7 @@ describeLive('REST client certificates against the emulator', () => {
       // Act
       const { stage: updated } = await readJson<{ stage: RestStageDetail }>(
         await sendJson(`${apiPath}/stages/${STAGE}/settings`, 'PUT', {
-          description: '',
-          tracingEnabled: stage.tracingEnabled,
           clientCertificateId: clientCertificate.id,
-          logging: { level: 'OFF', dataTrace: false, detailedMetrics: false },
-          throttling: { enabled: false, rateLimit: 0, burstLimit: 0 },
-          accessLog: null,
         }),
         200,
       );
@@ -67,7 +62,11 @@ describeLive('REST client certificates against the emulator', () => {
       // Assert
       expect(clientCertificate.pemEncodedCertificate).toContain('BEGIN CERTIFICATE');
       expect(clientCertificate.tags).toEqual({ team: 'web' });
-      expect(updated.clientCertificateId).toBe(clientCertificate.id);
+      expect(updated).toEqual({
+        ...stage,
+        clientCertificateId: clientCertificate.id,
+        lastUpdatedDate: updated.lastUpdatedDate,
+      });
       // API Gateway answers BadRequestException with the stage that uses it
       expect(deleteInUse.status).toBe(400);
     } finally {

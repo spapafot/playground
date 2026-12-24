@@ -56,16 +56,7 @@ describeLive('REST API keys and usage plans against the emulator', () => {
       201,
     );
     await expectStatus(
-      await sendJson(`${methodPath}/method-request`, 'PUT', {
-        authorizationType: 'NONE',
-        authorizerId: null,
-        authorizationScopes: [],
-        apiKeyRequired: true,
-        requestValidator: 'NONE',
-        operationName: '',
-        requestParameters: {},
-        requestModels: {},
-      }),
+      await sendJson(`${methodPath}/method-request`, 'PUT', { apiKeyRequired: true }),
       200,
     );
     await expectStatus(
