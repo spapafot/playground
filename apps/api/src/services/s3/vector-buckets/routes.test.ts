@@ -12,6 +12,7 @@ import {
   QueryVectorsCommand,
   S3VectorsClient,
   UpdateMetadataConfigurationCommand,
+  type Index,
 } from '@aws-sdk/client-s3vectors';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +28,17 @@ const vectorsMock = mockClient(S3VectorsClient);
 const BUCKET_ARN = 'arn:aws:s3vectors:us-east-1:000000000000:bucket/demo';
 const INDEX_PATH = '/vector-buckets/demo/indexes/movies';
 const INDEX_ID = { vectorBucketName: 'demo', indexName: 'movies' };
+const INDEX_WITH_TITLE_FIELD: Index = {
+  ...INDEX_ID,
+  indexArn: `${BUCKET_ARN}/index/movies`,
+  creationTime: new Date('2026-12-01T10:00:00Z'),
+  dataType: 'float32',
+  dimension: 2,
+  distanceMetric: 'cosine',
+  metadataConfiguration: {
+    textSearchConfigurations: [{ metadataKey: 'title', language: 'en', status: 'ACTIVE' }],
+  },
+};
 
 function routes() {
   return withApiErrors(createVectorBucketsRoutes(createTestAreaContext()));
@@ -159,6 +171,7 @@ describe('S3 vector bucket routes', () => {
   });
 
   it('should add and remove one full-text search field', async () => {
+    vectorsMock.on(GetIndexCommand).resolves({ index: INDEX_WITH_TITLE_FIELD });
     vectorsMock.on(UpdateMetadataConfigurationCommand).resolves({});
 
     await callRoute(routes(), `${INDEX_PATH}/text-search-fields/plot`, 'PUT', { language: 'fr' });
@@ -171,6 +184,21 @@ describe('S3 vector bucket routes', () => {
       { ...INDEX_ID, add: { textSearchConfigurations: [{ metadataKey: 'plot', language: 'fr' }] } },
       { ...INDEX_ID, delete: { textSearchConfigurations: [{ metadataKey: 'plot' }] } },
     ]);
+  });
+
+  it('should not replace a full-text search field that the page did not know', async () => {
+    vectorsMock.on(GetIndexCommand).resolves({ index: INDEX_WITH_TITLE_FIELD });
+
+    const { status, body } = await callRoute(
+      routes(),
+      `${INDEX_PATH}/text-search-fields/title`,
+      'PUT',
+      { language: null },
+    );
+
+    expect(status).toBe(409);
+    expect(body).toMatchObject({ error: { code: 'ConfigurationAlreadyExists' } });
+    expect(vectorsMock.commandCalls(UpdateMetadataConfigurationCommand)).toHaveLength(0);
   });
 
   it('should send a text query without a vector', async () => {

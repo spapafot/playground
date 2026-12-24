@@ -1,8 +1,10 @@
 import {
+  GetIndexCommand,
   UpdateMetadataConfigurationCommand,
   type TextSearchConfiguration,
 } from '@aws-sdk/client-s3vectors';
 import { z } from 'zod';
+import { assertLoadedConfiguration } from '../s3-named-items.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import type { VectorIndexId } from './vector-indexes-service.js';
 
@@ -60,11 +62,20 @@ export function toSdkTextSearchFields(fields: TextSearchFieldInput[]): TextSearc
   }));
 }
 
+/** The emulator replaces a field with the same metadata key, so a taken key is refused here. */
 export async function addTextSearchField(
   context: S3AreaContext,
   id: VectorIndexId,
   field: TextSearchFieldInput,
 ): Promise<void> {
+  const { index } = await context.s3Vectors().send(new GetIndexCommand(id));
+  const fields = toTextSearchFields(index?.metadataConfiguration?.textSearchConfigurations);
+  assertLoadedConfiguration({
+    itemLabel: 'full-text search field',
+    name: field.metadataKey,
+    loaded: null,
+    stored: fields.find(({ metadataKey }) => metadataKey === field.metadataKey),
+  });
   await context.s3Vectors().send(
     new UpdateMetadataConfigurationCommand({
       ...id,
