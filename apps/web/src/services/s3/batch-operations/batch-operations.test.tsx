@@ -164,6 +164,17 @@ describe('Batch Operations job page', () => {
     expect(screen.getByText('Standard-IA')).toBeInTheDocument();
   });
 
+  it('should show a dash when the job sets no storage class', async () => {
+    mockApi({
+      [DETAIL_PATH]: { body: { job: { ...JOB, operationSettings: [['Storage class', '']] } } },
+    });
+
+    renderApp('/s3/jobs/job-1');
+
+    const label = await screen.findByText('Storage class');
+    expect(label.closest('dt')?.nextElementSibling).toHaveTextContent(/^-$/);
+  });
+
   it('should link the saved object list by its S3 URI', async () => {
     mockApi({
       [DETAIL_PATH]: {
