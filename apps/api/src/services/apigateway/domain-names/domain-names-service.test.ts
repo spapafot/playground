@@ -406,6 +406,46 @@ describe('domain names', () => {
     });
   });
 
+  it('should refuse a truststore version when the truststore changed elsewhere', async () => {
+    // Arrange
+    const settings = { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v1' };
+    restMock.on(GetRestDomainNameCommand).resolves({
+      domainName: 'mtls.example.com',
+      endpointConfiguration: { types: ['REGIONAL'] },
+      mutualTlsAuthentication: settings,
+      ownershipVerificationCertificateArn: CERTIFICATE_ARN,
+    });
+    restMock.on(UpdateRestDomainNameCommand).resolves({});
+    restMock.on(GetBasePathMappingsCommand).resolves({ items: [] });
+    restMock.on(GetRestApisCommand).resolves({ items: [] });
+    httpMock.on(GetHttpDomainNameCommand).resolves({
+      DomainName: 'mtls.example.com',
+      MutualTlsAuthentication: { TruststoreUri: TRUSTSTORE_URI, TruststoreVersion: 'v1' },
+    });
+    httpMock.on(UpdateHttpDomainNameCommand).resolves({});
+    httpMock.on(GetApiMappingsCommand).resolves({ Items: [] });
+    httpMock.on(GetApisCommand).resolves({ Items: [] });
+    const truststoreUri = 's3://lc-apigw-truststores/opened.pem';
+    const save = async (kind: string, loaded: object) => {
+      const response = await send('PUT', `/domain-names/${kind}/mtls.example.com`, {
+        mutualTls: { truststoreUri, truststoreVersion: 'v2' },
+        loaded: { mutualTls: loaded },
+      });
+      return response.status;
+    };
+    const opened = { truststoreUri, truststoreVersion: null };
+
+    // Act
+    const refused = [await save('rest', opened), await save('http', opened)];
+    const saved = [await save('rest', settings), await save('http', settings)];
+
+    // Assert
+    expect(refused).toEqual([409, 409]);
+    expect(saved).toEqual([200, 200]);
+    expect(restMock.commandCalls(UpdateRestDomainNameCommand)).toHaveLength(1);
+    expect(httpMock.commandCalls(UpdateHttpDomainNameCommand)).toHaveLength(1);
+  });
+
   it('should patch the truststore of a REST domain name that already uses mutual TLS', async () => {
     // Arrange
     restMock.on(GetRestDomainNameCommand).resolves({

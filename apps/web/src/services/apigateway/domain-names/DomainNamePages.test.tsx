@@ -558,8 +558,48 @@ describe('Domain name details page', () => {
       await screen.findByText('Successfully updated domain name mtls.example.com.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${DOMAIN_NAMES_API}/http/mtls.example.com`)).toEqual(
-      [{ mutualTls: null }],
+      [{ mutualTls: null, loaded: { mutualTls: mutualTlsDetail.mutualTls } }],
     );
+  });
+
+  it('should keep the typed truststore version when the truststore changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const detailPath = `${DOMAIN_NAMES_API}/http/mtls.example.com`;
+    const elsewhere = {
+      truststoreUri: 's3://lc-apigw-truststores/new.pem',
+      truststoreVersion: '7',
+    };
+    let { mutualTls } = mutualTlsDetail;
+    const fetchMock = mockDomainNamesApi({
+      [detailPath]: () => ({ body: { domainName: { ...mutualTlsDetail, mutualTls } } }),
+      [`PUT ${detailPath}`]: refuseOnceAsChanged(
+        () => {
+          mutualTls = elsewhere;
+        },
+        { body: { domainName: mutualTlsDetail } },
+      ),
+    });
+    renderApp('/apigateway/domain-names/http/mtls.example.com');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByRole('textbox', { name: /Truststore version/ }), 'v2');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+    expect(await dialog.findByText(/new\.pem in version 7 now/)).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: /Truststore version/ })).toHaveValue('v2');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated domain name mtls.example.com.'),
+    ).toBeInTheDocument();
+    const typed = { truststoreUri: TRUSTSTORE_URI, truststoreVersion: 'v2' };
+    expect(getRequestBodies(fetchMock, 'PUT', detailPath)).toEqual([
+      { mutualTls: typed, loaded: { mutualTls: mutualTlsDetail.mutualTls } },
+      { mutualTls: typed, loaded: { mutualTls: elsewhere } },
+    ]);
   });
 
   it('should keep a newer security policy that the edit dialog does not offer', async () => {

@@ -68,6 +68,8 @@ export interface UpdateDomainNameInput {
   /** null turns mutual TLS off. */
   mutualTls?: MutualTlsInput | null;
   ownershipVerificationCertificateArn?: string;
+  /** With new mutual TLS settings: the stored ones, which the API refuses to replace by others. */
+  loaded?: Pick<DomainNameSummary, 'mutualTls'>;
 }
 
 export interface ApiMappingInput {

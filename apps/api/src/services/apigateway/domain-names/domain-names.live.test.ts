@@ -272,11 +272,16 @@ describeLive('custom domain names against the emulator', () => {
     const withoutClientCertificate = await invokeDomain(domainName, certificate, '/').catch(
       (error: unknown) => error,
     );
+    const refused = await sendJson(domainPath, 'PUT', {
+      mutualTls: null,
+      loaded: { mutualTls: { truststoreUri: truststore.uri, truststoreVersion: 'opened' } },
+    });
     const { domainName: afterUpdate } = await readJson<{ domainName: DomainNameDetail }>(
       await sendJson(domainPath, 'PUT', {
         certificateArn: certificate.arn,
         securityPolicy: 'TLS_1_2',
         mutualTls: null,
+        loaded: { mutualTls: domainName.mutualTls },
       }),
       200,
     );
@@ -291,6 +296,7 @@ describeLive('custom domain names against the emulator', () => {
     expect(withoutClientCertificate).toMatchObject({
       code: 'ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED',
     });
+    expect(refused.status).toBe(409);
     expect(afterUpdate.mutualTls).toBeNull();
     expect(afterTurningOff.status).toBe(200);
   });

@@ -100,6 +100,13 @@ export function updateDomainNameSchema(kind: DomainKind) {
     securityPolicy: (kind === 'http' ? z.literal('TLS_1_2') : securityPolicy).optional(),
     mutualTls: mutualTlsSchema.nullable().optional(),
     ownershipVerificationCertificateArn: certificateArn.optional(),
+    loaded: z
+      .object({
+        mutualTls: z
+          .object({ truststoreUri: z.string(), truststoreVersion: z.string().nullable() })
+          .nullable(),
+      })
+      .optional(),
   });
 }
 

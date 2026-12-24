@@ -19,7 +19,7 @@ import {
   UntagResourceCommand as UntagHttpResourceCommand,
   UpdateDomainNameCommand as UpdateHttpDomainNameCommand,
 } from '@aws-sdk/client-apigatewayv2';
-import { assertLoadedPolicy } from '../../shared/loaded-state.js';
+import { assertLoadedPolicy, assertLoadedState } from '../../shared/loaded-state.js';
 import { diffTags } from '../../shared/tags.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { setRestResourceTags } from '../rest-resource-tags.js';
@@ -63,6 +63,8 @@ export interface UpdateDomainNameInput {
   /** null turns mutual TLS off. */
   mutualTls?: MutualTlsInput | null;
   ownershipVerificationCertificateArn?: string;
+  /** The mutual TLS settings that the page was opened with: a truststore and its version. */
+  loaded?: Pick<DomainNameSummary, 'mutualTls'>;
 }
 
 export interface CertificateOption {
@@ -170,6 +172,16 @@ function httpConfigurationUpdate(
     OwnershipVerificationCertificateArn:
       input.ownershipVerificationCertificateArn ?? current?.OwnershipVerificationCertificateArn,
   };
+}
+
+/** A version belongs to its truststore, so both are only replaced as the page showed them. */
+function assertMutualTls(input: UpdateDomainNameInput, current: DomainNameSummary): void {
+  if (input.mutualTls === undefined || !input.loaded) return;
+  assertLoadedState(
+    `The mutual TLS settings of ${current.domainName}`,
+    input.loaded.mutualTls,
+    current.mutualTls,
+  );
 }
 
 export function createDomainNamesService(
@@ -312,6 +324,7 @@ export function createDomainNamesService(
       const current = await context
         .http()
         .send(new GetHttpDomainNameCommand({ DomainName: domainName }));
+      assertMutualTls(input, toHttpDomainName(current));
       await context.http().send(
         new UpdateHttpDomainNameCommand({
           DomainName: domainName,
@@ -323,7 +336,9 @@ export function createDomainNamesService(
       );
       return getDomainName(kind, key);
     }
-    const patchOperations = restDomainPatches(await getSummary(kind, key), input);
+    const current = await getSummary(kind, key);
+    assertMutualTls(input, current);
+    const patchOperations = restDomainPatches(current, input);
     if (patchOperations.length > 0) {
       await context
         .rest()

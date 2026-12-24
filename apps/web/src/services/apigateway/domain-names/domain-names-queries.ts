@@ -72,6 +72,9 @@ export function useUpdateDomainName({
       queryClient.setQueryData(domainNameKeys.detail(kind, domainKey), domainName);
       await queryClient.invalidateQueries({ queryKey: domainNameKeys.all, exact: true });
     },
+    // The form needs the stored domain name after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: domainNameKeys.detail(kind, domainKey) }),
   });
 }
 
