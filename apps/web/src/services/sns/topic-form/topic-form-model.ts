@@ -208,6 +208,12 @@ function parseWholeNumber(text: string): number | null {
   return WHOLE_NUMBER_PATTERN.test(trimmed) ? Number(trimmed) : null;
 }
 
+/** The CLI can set any number of bytes, so a part of a KiB is valid when it is whole bytes. */
+function parseKibibytes(text: string): number | null {
+  const kibibytes = Number(text.trim() || Number.NaN);
+  return Number.isInteger(kibibytes * BYTES_PER_KIBIBYTE) ? kibibytes : null;
+}
+
 function isWithin(value: number | null, limits: { min: number; max: number }): boolean {
   return value !== null && value >= limits.min && value <= limits.max;
 }
@@ -562,7 +568,7 @@ export function validateTopicForm(values: TopicFormValues, mode: TopicFormMode):
   if (values.displayName.trim().length > MAX_DISPLAY_NAME_LENGTH) {
     fields.displayName = CONSTRAINTS.displayName;
   }
-  if (!isWithin(parseWholeNumber(values.maximumMessageSizeKib), LIMITS.maximumMessageSizeKib)) {
+  if (!isWithin(parseKibibytes(values.maximumMessageSizeKib), LIMITS.maximumMessageSizeKib)) {
     fields.maximumMessageSize = CONSTRAINTS.maximumMessageSize;
   }
   if (values.encryptionEnabled && values.kmsKeyId.trim() === '') {
