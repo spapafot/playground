@@ -90,6 +90,13 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 - Description: "A tag is a label assigned to an AWS resource. Use tags to search and filter your resources or track your AWS costs."
 - AttributeEditor: "Key" (placeholder "Enter key"), "Value - optional" (placeholder "Enter value"), button "Remove". Add button "Add new tag". Info text "You can add 49 more tags." (50 max).
 
+## Edit queue (built without a capture)
+
+- The Create queue form, prefilled, with the type and the name for reading only. h1 "Edit <queue name>", footer "Cancel" / primary "Save".
+- **Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"):** a save sends only the attributes and tags that the user changed, in one request. When SQS refuses the attributes, the tags are set back. The access policy, the redrive allow policy and the dead-letter queue are JSON documents that SQS replaces as a whole: when one that the user edited changed since the page was opened, nothing is saved, an alert above the buttons shows the stored one ("The access policy changed since you opened this page"), and a second save goes through. A save without a change goes back and sends nothing.
+- "Maximum message size" shows a part of a KiB when the CLI set a size that is not a whole number of KiB.
+- The tags of AWS services are listed for reading only.
+
 ## Send and receive messages
 
 - Title: "Send and receive messages | Simple Queue Service | <region>". Breadcrumbs: Amazon SQS > Queues > <queue name> > Send and receive messages.

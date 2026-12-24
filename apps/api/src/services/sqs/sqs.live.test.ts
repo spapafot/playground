@@ -1,4 +1,13 @@
+import {
+  GetQueueAttributesCommand,
+  ListQueueTagsCommand,
+  SetQueueAttributesCommand,
+  TagQueueCommand,
+} from '@aws-sdk/client-sqs';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../config.js';
+import { ClientFactory } from '../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { MetricSeries } from '../cloudwatch/metrics/metrics-service.js';
 import type { MessageMoveTask } from './message-move-tasks.js';
@@ -16,6 +25,8 @@ const REDRIVE_NAME_PREFIX = 'lc-evt-redrive';
 const MAX_RECEIVES = 1;
 
 const app = liveApp();
+const config = loadConfig();
+const { sqs } = new ClientFactory(config, new EmulatorConnection(config));
 const createdQueues: string[] = [];
 
 function sendJson(path: string, method: string, body: unknown) {
@@ -61,6 +72,18 @@ async function createQueue(attributes?: Record<string, string>): Promise<QueueDe
   return ((await response.json()) as { queue: QueueDetail }).queue;
 }
 
+/** Everything that SQS stores for a queue, but not when it changed last. */
+async function readStored({ url }: QueueDetail) {
+  const [{ Attributes = {} }, { Tags = {} }] = await Promise.all([
+    sqs().send(new GetQueueAttributesCommand({ QueueUrl: url, AttributeNames: ['All'] })),
+    sqs().send(new ListQueueTagsCommand({ QueueUrl: url })),
+  ]);
+  const attributes = Object.entries(Attributes).filter(
+    ([name]) => name !== 'LastModifiedTimestamp',
+  );
+  return { attributes: Object.fromEntries(attributes), tags: Tags };
+}
+
 async function receive(queueName: string, visibilityTimeout?: number): Promise<ReceivedMessage[]> {
   const response = await sendJson(`/api/sqs/queues/${queueName}/receive`, 'POST', {
     visibilityTimeout,
@@ -97,6 +120,79 @@ afterAll(async () => {
 }, LIVE_TEST_TIMEOUT_MS);
 
 describeLive('SQS against the emulator', () => {
+  it('should change one attribute and one tag and keep what was set elsewhere', async () => {
+    // Arrange
+    const deadLetterQueue = await createQueue();
+    const opened = await createQueue();
+    await sqs().send(
+      new SetQueueAttributesCommand({
+        QueueUrl: opened.url,
+        Attributes: {
+          KmsMasterKeyId: 'alias/aws/sqs',
+          KmsDataKeyReusePeriodSeconds: '600',
+          DelaySeconds: '7',
+          RedrivePolicy: JSON.stringify({
+            deadLetterTargetArn: deadLetterQueue.arn,
+            maxReceiveCount: 4,
+          }),
+        },
+      }),
+    );
+    await sqs().send(new TagQueueCommand({ QueueUrl: opened.url, Tags: { added: 'cli' } }));
+    const before = await readStored(opened);
+
+    // Act
+    const response = await sendJson(`/api/sqs/queues/${opened.name}`, 'PATCH', {
+      attributes: { VisibilityTimeout: '45' },
+      tags: { team: 'a' },
+      loaded: { attributes: opened.attributes, tags: opened.tags },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(await readStored(opened)).toEqual({
+      attributes: { ...before.attributes, VisibilityTimeout: '45' },
+      tags: { added: 'cli', team: 'a' },
+    });
+  });
+
+  it('should refuse a policy that changed since, and take the tags of a refused save back', async () => {
+    // Arrange
+    const opened = await createQueue();
+    const policyFor = (sid: string) =>
+      JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          { Sid: sid, Effect: 'Allow', Principal: '*', Action: 'sqs:*', Resource: opened.arn },
+        ],
+      });
+    await sqs().send(
+      new SetQueueAttributesCommand({
+        QueueUrl: opened.url,
+        Attributes: { Policy: policyFor('cli') },
+      }),
+    );
+    await sqs().send(new TagQueueCommand({ QueueUrl: opened.url, Tags: { team: 'a' } }));
+    const before = await readStored(opened);
+    const save = (attributes: Record<string, string>) =>
+      sendJson(`/api/sqs/queues/${opened.name}`, 'PATCH', {
+        attributes,
+        tags: { env: 'dev' },
+        loaded: { attributes: opened.attributes, tags: before.tags },
+      });
+
+    // Act
+    const changedPolicy = await save({ Policy: policyFor('page') });
+    const afterChangedPolicy = await readStored(opened);
+    const refusedAttribute = await save({ DelaySeconds: '5000' });
+
+    // Assert
+    expect(changedPolicy.status).toBe(409);
+    expect(afterChangedPolicy).toEqual(before);
+    expect(refusedAttribute.status).toBe(400);
+    expect(await readStored(opened)).toEqual(before);
+  });
+
   it(
     'should graph the messages sent to and received from a queue',
     async () => {

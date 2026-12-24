@@ -132,7 +132,9 @@ export function ReceiveMessagesContainer({ queue }: { queue: QueueDetail }) {
       selection: { trackBy: 'messageId' },
     });
 
-  const selectedMessages = collectionProps.selectedItems ?? [];
+  // A message received again has a new receipt handle, and the collection keeps the old row
+  const selectedIds = new Set(collectionProps.selectedItems?.map(({ messageId }) => messageId));
+  const selectedMessages = poller.messages.filter(({ messageId }) => selectedIds.has(messageId));
   const singleSelectedMessage = selectedMessages.length === 1 ? selectedMessages[0] : undefined;
   const receivesPerSecond = poller.progress.receivesPerSecond.toFixed(RATE_DECIMALS);
 

@@ -12,6 +12,7 @@ import type {
   SendMessageInput,
   SentMessage,
   ServiceSummary,
+  UpdateQueueInput,
 } from './types';
 
 export const API_BASE_PATH = '/api';
@@ -198,12 +199,9 @@ export const apiClient = {
   createQueue: (input: CreateQueueInput): Promise<CreatedQueue> =>
     request<CreatedQueue>('/sqs/queues', { method: 'POST', body: input }),
 
-  updateQueue: (name: string, attributes: Record<string, string>): Promise<void> =>
-    request<void>(queuePath(name), { method: 'PATCH', body: { attributes } }),
-
-  /** Replaces the whole tag set of the queue; an empty object removes every tag. */
-  setQueueTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${queuePath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  /** Changes only the attributes and tags passed, or nothing at all when SQS refuses them. */
+  updateQueue: (name: string, input: UpdateQueueInput): Promise<void> =>
+    request<void>(queuePath(name), { method: 'PATCH', body: input }),
 
   deleteQueue: (name: string): Promise<void> =>
     request<void>(queuePath(name), { method: 'DELETE' }),

@@ -2,7 +2,13 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import { apiClient, type ApiError } from './client';
 import { queryKeys } from './queries';
-import type { CreatedQueue, CreateQueueInput, SendMessageInput, SentMessage } from './types';
+import type {
+  CreatedQueue,
+  CreateQueueInput,
+  SendMessageInput,
+  SentMessage,
+  UpdateQueueInput,
+} from './types';
 
 /** Queue lists, queue details and the dashboard counts all change after a queue mutation. */
 export function useInvalidateQueues(): () => Promise<void> {
@@ -23,22 +29,11 @@ export function useCreateQueue(): UseMutationResult<CreatedQueue, ApiError, Crea
   });
 }
 
-export interface QueueUpdate {
-  attributes: Record<string, string>;
-  /** The complete new tag set. Leave out when the tags did not change. */
-  tags?: Record<string, string>;
-}
-
-export function useUpdateQueue(name: string): UseMutationResult<void, ApiError, QueueUpdate> {
+export function useUpdateQueue(name: string): UseMutationResult<void, ApiError, UpdateQueueInput> {
   const invalidateQueues = useInvalidateQueues();
-  return useMutation<void, ApiError, QueueUpdate>({
-    mutationFn: async ({ attributes, tags }) => {
-      await apiClient.updateQueue(name, attributes);
-      if (tags) {
-        await apiClient.setQueueTags(name, tags);
-      }
-    },
-    // Also after a failure: the attributes may have been saved before the tags failed.
+  return useMutation<void, ApiError, UpdateQueueInput>({
+    mutationFn: (input) => apiClient.updateQueue(name, input),
+    // Also after a failure: the form then offers to save over the new state
     onSettled: invalidateQueues,
   });
 }
