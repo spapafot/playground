@@ -6,7 +6,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { FormModal } from '../../../components/FormModal';
-import { hasErrors, parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
+import {
+  hasErrors,
+  type HealthyPercentageErrors,
+  parseWholeNumber,
+  validateHealthyPercentages,
+  WHOLE_NUMBER_ERROR,
+} from './asg-forms';
 import { DEFAULT_VERSION, usesNumberedVersion } from './asg-format';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import type {
@@ -18,7 +24,6 @@ import { SecondsInput } from './TargetTrackingFields';
 import { useGroupDialogChange } from './use-group-change';
 
 const FULL_PERCENTAGE = 100;
-const MAX_HEALTHY_PERCENTAGE = 200;
 const DEFAULT_MIN_HEALTHY = '90';
 const DEFAULT_MAX_HEALTHY = '100';
 
@@ -34,22 +39,11 @@ interface RefreshDraft {
   version: string;
 }
 
-type RefreshErrors = Partial<
-  Record<'minHealthy' | 'maxHealthy' | 'instanceWarmup' | 'launchTemplateId', string>
->;
+type RefreshErrors = HealthyPercentageErrors &
+  Partial<Record<'instanceWarmup' | 'launchTemplateId', string>>;
 
 function validateRefresh(draft: RefreshDraft): RefreshErrors {
-  const errors: RefreshErrors = {};
-  const min = parseWholeNumber(draft.minHealthy);
-  const max = parseWholeNumber(draft.maxHealthy);
-  if (min === null || min > FULL_PERCENTAGE) {
-    errors.minHealthy = `Enter a whole number from 0 to ${FULL_PERCENTAGE}.`;
-  }
-  if (max === null || max < FULL_PERCENTAGE || max > MAX_HEALTHY_PERCENTAGE) {
-    errors.maxHealthy = `Enter a whole number from ${FULL_PERCENTAGE} to ${MAX_HEALTHY_PERCENTAGE}.`;
-  } else if (min !== null && max - min > FULL_PERCENTAGE) {
-    errors.maxHealthy = `Enter at most ${FULL_PERCENTAGE} more than the minimum.`;
-  }
+  const errors: RefreshErrors = validateHealthyPercentages(draft.minHealthy, draft.maxHealthy);
   if (draft.instanceWarmup.trim() !== '' && parseWholeNumber(draft.instanceWarmup) === null) {
     errors.instanceWarmup = WHOLE_NUMBER_ERROR;
   }
@@ -81,9 +75,11 @@ interface StartInstanceRefreshModalProps {
 
 /** Replaces the instances of the group in steps, optionally with another template version. */
 export function StartInstanceRefreshModal({ group, onDismiss }: StartInstanceRefreshModalProps) {
+  const maintenancePolicy = group.instanceMaintenancePolicy;
   const [draft, setDraft] = useState<RefreshDraft>({
-    minHealthy: DEFAULT_MIN_HEALTHY,
-    maxHealthy: DEFAULT_MAX_HEALTHY,
+    // A refresh that names percentages overrides the policy of the group, so it starts from them
+    minHealthy: String(maintenancePolicy?.minHealthyPercentage ?? DEFAULT_MIN_HEALTHY),
+    maxHealthy: String(maintenancePolicy?.maxHealthyPercentage ?? DEFAULT_MAX_HEALTHY),
     instanceWarmup: '',
     skipMatching: false,
     autoRollback: false,

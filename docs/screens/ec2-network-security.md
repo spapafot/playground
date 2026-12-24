@@ -215,7 +215,8 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 
 - Header h1 "Network interfaces" + Info, counter "(n)" when there are interfaces. Multi selection.
 - Actions: refresh (aria "Refresh network interfaces"), "Actions", primary "Create network interface".
-- Actions menu, verbatim, working items: "Attach", "Detach", "Delete"; group "Networking": "Manage IP addresses", "Manage prefixes", "Associate address", "Disassociate address", "Modify public hostname type", "Manage ENA Express", "Manage ENA queues"; group "Security": "Change security groups", "Change source/dest. check"; group "Settings": "Change termination behavior", "Change description", "Modify idle connection tracking timeout", "Manage tags". Left out: "Monitoring" (flow logs).
+- Actions menu, verbatim, working items: "Attach", "Detach", "Delete"; group "Networking": "Manage IP addresses", "Manage prefixes", "Associate address", "Disassociate address", "Modify public hostname type", "Manage ENA Express", "Manage ENA queues"; group "Security": "Change security groups", "Change source/dest. check"; group "Monitoring": "Create flow log"; group "Settings": "Change termination behavior", "Change description", "Modify idle connection tracking timeout", "Manage tags".
+  - Create flow log: one or more interfaces. It opens the form of the VPC pages (`vpc.md` "Create flow log").
   - Modify public hostname type: one interface with a public IPv4 or an IPv6 address. Manage ENA Express and Manage ENA queues: one attached interface (reason "The network interface is not attached."). Disassociate address: one interface with an Elastic IP address (reason "The network interface has no Elastic IP address."). Attach: one available interface. Detach: one attached interface that is not the primary (device index 0) of its instance. Change termination behavior: one attached interface. Delete: one or more.
 - Filter placeholder "Search" (captured), properties from the columns.
 - Columns, verbatim, visible by default: Name | Network interface ID | Subnet ID | VPC ID | Availability Zone | Security group names | Security group IDs | Interface Type | Description | Instance ID | Status | Public IPv4 address | Primary private IPv4 address. In Preferences, hidden by default: Secondary private IPv4 addresses | IPv6 addresses | IPv4 prefix | IPv6 prefix | ENA Express | ENA Express UDP | ENA queues | Owner ID | Managed. Name is editable inline (pencil), as captured. Left out (always empty in the emulator): Secondary public IPv4 addresses, Primary IPv6 address, Outpost ID, Operator.
@@ -245,7 +246,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 
 - h1 the interface ID. Actions: the list's menu.
 - Container "Details": Network interface ID, Description, Interface type, Status, Subnet ID, VPC ID, Availability Zone, Security groups, Instance ID, Attachment status, Device index, Delete on termination, ENA Express, ENA Express UDP, ENA queues ("Default" until a number is set), Source/dest. check, MAC address, Primary private IPv4 address, Private IPv4 DNS name, Secondary private IPv4 addresses, Public IPv4 address, Public IPv4 DNS name, Public hostname type, Elastic IP address allocation ID, IPv6 addresses, IPv4 prefixes, IPv6 prefixes, TCP established timeout, UDP stream timeout, UDP timeout ("Default" until one is set, otherwise "`<n>` seconds"), Owner ID, Requester-managed.
-- Container "Tags" with "Manage tags".
+- Tabs (built without a capture): "Flow logs", the shared tab of `vpc.md` "Flow logs tab", and "Tags" with "Manage tags".
 - Not found: "Network interface not found" / "The network interface `<id>` does not exist in this Region." with "Back to Network interfaces".
 
 ### Actions (convention)

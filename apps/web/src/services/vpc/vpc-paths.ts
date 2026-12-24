@@ -23,7 +23,7 @@ export const VPC_SEARCH_PARAMS = {
   transitGatewayId: 'transitGatewayId',
   /** Create endpoint: the endpoint service to connect to. */
   serviceName: 'serviceName',
-  /** Create flow log: the VPCs or subnets to record, separated by commas. */
+  /** Create flow log: the VPCs, subnets or network interfaces, separated by commas. */
   resourceIds: 'resourceIds',
 } as const;
 

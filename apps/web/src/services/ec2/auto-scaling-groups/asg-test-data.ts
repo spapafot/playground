@@ -86,6 +86,7 @@ export function group(overrides: Partial<AutoScalingGroupSummary> = {}): AutoSca
     capacityRebalance: false,
     newInstancesProtectedFromScaleIn: false,
     deletionProtection: 'none',
+    instanceMaintenancePolicy: null,
     enabledMetrics: [],
     instances: [groupInstance()],
     tags: [{ key: 'Name', value: 'web', propagateAtLaunch: true }],

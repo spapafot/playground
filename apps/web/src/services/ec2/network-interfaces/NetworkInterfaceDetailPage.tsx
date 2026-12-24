@@ -11,6 +11,8 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsTable } from '../../../components/TagsTable';
+import { DetailTabs } from '../../vpc/components/DetailTabs';
+import { FlowLogsTab } from '../../vpc/flow-logs/FlowLogsTab';
 import { ManageTagsModal } from '../components/ManageTagsModal';
 import { ec2Paths } from '../ec2-paths';
 import { NetworkInterfaceActions } from './NetworkInterfaceActions';
@@ -60,9 +62,25 @@ export function NetworkInterfaceDetailPage() {
         {isPending && <LoadingState text="Loading network interface" />}
         {data && <NetworkInterfaceDetailsContainer networkInterface={data} />}
         {data && (
-          <TagsTable
-            tags={Object.fromEntries(data.tags.map((tag) => [tag.key, tag.value]))}
-            actions={<Button onClick={() => setIsManagingTags(true)}>Manage tags</Button>}
+          <DetailTabs
+            ariaLabel="Network interface details tabs"
+            tabs={[
+              {
+                id: 'flow-logs',
+                label: 'Flow logs',
+                content: <FlowLogsTab resourceId={data.networkInterfaceId} />,
+              },
+              {
+                id: 'tags',
+                label: 'Tags',
+                content: (
+                  <TagsTable
+                    tags={Object.fromEntries(data.tags.map((tag) => [tag.key, tag.value]))}
+                    actions={<Button onClick={() => setIsManagingTags(true)}>Manage tags</Button>}
+                  />
+                ),
+              },
+            ]}
           />
         )}
       </SpaceBetween>

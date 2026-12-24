@@ -37,6 +37,12 @@ export interface MixedInstancesSummary {
 
 export type DeletionProtection = 'none' | 'prevent-force-deletion' | 'prevent-all-deletion';
 
+/** Percentages of the desired capacity that a group keeps to while it replaces instances. */
+export interface InstanceMaintenancePolicy {
+  minHealthyPercentage: number;
+  maxHealthyPercentage: number;
+}
+
 export interface AutoScalingGroupSummary {
   name: string;
   arn: string | null;
@@ -63,6 +69,7 @@ export interface AutoScalingGroupSummary {
   capacityRebalance: boolean;
   newInstancesProtectedFromScaleIn: boolean;
   deletionProtection: DeletionProtection;
+  instanceMaintenancePolicy: InstanceMaintenancePolicy | null;
   /** The group metrics CloudWatch collects; empty when they are off. */
   enabledMetrics: string[];
   instances: AutoScalingGroupInstance[];
@@ -336,6 +343,11 @@ export interface GroupSettingsInput {
   newInstancesProtectedFromScaleIn?: boolean;
   capacityRebalance?: boolean;
   deletionProtection?: DeletionProtection;
+  /** null removes the policy. The save is refused when the loaded one is no longer current. */
+  instanceMaintenancePolicy?: {
+    policy: InstanceMaintenancePolicy | null;
+    loaded: InstanceMaintenancePolicy | null;
+  };
 }
 
 export interface SuspendedProcessChanges {
@@ -466,6 +478,7 @@ export interface CreateAutoScalingGroupInput extends GroupSizeInput {
   healthCheckType: 'EC2' | 'ELB';
   healthCheckGracePeriod: number;
   tags: AutoScalingGroupTag[];
+  instanceMaintenancePolicy?: InstanceMaintenancePolicy;
   scalingPolicy?: TargetTrackingPolicyInput;
   notifications?: GroupNotification[];
 }

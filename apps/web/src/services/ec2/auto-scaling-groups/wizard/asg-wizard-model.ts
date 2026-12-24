@@ -3,6 +3,7 @@ import {
   ALB_REQUEST_COUNT_METRIC,
   createTargetTrackingDraft,
   hasErrors,
+  type HealthyPercentageErrors,
   parseWholeNumber,
   toGroupSize,
   toTargetTrackingInput,
@@ -15,6 +16,12 @@ import {
   type TargetTrackingErrors,
 } from '../asg-forms';
 import { DEFAULT_VERSION } from '../asg-format';
+import {
+  type MaintenanceDraft,
+  toMaintenanceDraft,
+  toMaintenancePolicy,
+  validateMaintenance,
+} from '../instance-maintenance';
 import {
   toNotification,
   validateNotification,
@@ -76,6 +83,7 @@ export interface AsgWizardValues extends GroupSizeDraft {
   healthCheckGracePeriod: string;
   scaling: ScalingChoice;
   policy: TargetTrackingDraft;
+  maintenance: MaintenanceDraft;
   notifications: WizardNotification[];
   tags: WizardTag[];
 }
@@ -93,6 +101,7 @@ export type IntegrationsErrors = Partial<
 export interface GroupSizeStepErrors {
   size: GroupSizeErrors;
   policy: TargetTrackingErrors;
+  maintenance: HealthyPercentageErrors;
 }
 
 export interface TagErrors {
@@ -116,6 +125,7 @@ export function createInitialValues(): AsgWizardValues {
     maxSize: DEFAULT_CAPACITY,
     scaling: 'none',
     policy: createTargetTrackingDraft(),
+    maintenance: toMaintenanceDraft(null),
     notifications: [],
     tags: [],
   };
@@ -175,7 +185,9 @@ export function attachedTargetGroupArns(values: AsgWizardValues): string[] {
 }
 
 export function validateGroupSizeStep(values: AsgWizardValues): GroupSizeStepErrors {
-  if (values.scaling !== 'target-tracking') return { size: validateGroupSize(values), policy: {} };
+  const size = validateGroupSize(values);
+  const maintenance = validateMaintenance(values.maintenance);
+  if (values.scaling !== 'target-tracking') return { size, policy: {}, maintenance };
   const policy = validateTargetTracking(values.policy);
   const target = values.policy.targetGroupArn;
   if (
@@ -185,7 +197,7 @@ export function validateGroupSizeStep(values: AsgWizardValues): GroupSizeStepErr
   ) {
     policy.targetGroupArn = 'Choose a target group.';
   }
-  return { size: validateGroupSize(values), policy };
+  return { size, policy, maintenance };
 }
 
 /** One set of errors per notification. A topic can be in only one of them. */
@@ -232,7 +244,7 @@ export function isStepValid(
       return !hasErrors(validateIntegrations(values));
     case STEP_INDEX.groupSize: {
       const errors = validateGroupSizeStep(values);
-      return !hasErrors(errors.size) && !hasErrors(errors.policy);
+      return ![errors.size, errors.policy, errors.maintenance].some(hasErrors);
     }
     case STEP_INDEX.notifications:
       return !validateNotifications(values.notifications).some(hasErrors);
@@ -289,5 +301,6 @@ export function toCreateInput(values: AsgWizardValues): CreateAutoScalingGroupIn
     tags: values.tags.map((tag) => ({ ...tag, key: tag.key.trim() })),
     scalingPolicy:
       values.scaling === 'target-tracking' ? toTargetTrackingInput(values.policy) : undefined,
+    instanceMaintenancePolicy: toMaintenancePolicy(values.maintenance) ?? undefined,
   };
 }

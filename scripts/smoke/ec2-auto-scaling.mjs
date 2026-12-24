@@ -1,8 +1,9 @@
 // Browser smoke test for the EC2 Auto Scaling groups screens: the list, the create wizard, the
-// detail page with its tabs, Edit group size (scale out and in), Create dynamic scaling policy, a
-// predictive scaling policy, the features in lib/ec2-auto-scaling-features.mjs and Delete. Needs the API, the web dev server
-// and the emulator running. It creates its own launch template, target group, topic and alarm
-// with the SDK and removes everything it made at the end.
+// detail page with its tabs, the instance maintenance policy, Edit group size (scale out and in),
+// Create dynamic scaling policy, a predictive scaling policy, the features in
+// lib/ec2-auto-scaling-features.mjs and Delete. Needs the API, the web dev server and the emulator
+// running. It creates its own launch template, target group, topic and alarm with the SDK and
+// removes everything it made at the end.
 // Usage: node scripts/smoke/ec2-auto-scaling.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
@@ -345,6 +346,7 @@ async function createGroup(page) {
   await page.getByRole('spinbutton', { name: 'Min desired capacity' }).fill('0');
   await page.getByRole('spinbutton', { name: 'Max desired capacity' }).fill('2');
   await page.getByRole('radio', { name: /Target tracking scaling policy/ }).check();
+  await page.getByRole('radio', { name: /^Launch before terminating/ }).check();
   await screenshot(page, 'wizard-group-size');
   await next(page);
 
@@ -390,6 +392,28 @@ async function showDetail(page) {
   await openTab(page, 'Automatic scaling');
   await page.getByText('As required to maintain Average CPU utilization at 50').waitFor();
   await screenshot(page, 'detail-automatic-scaling');
+}
+
+async function removeMaintenancePolicy(page) {
+  log('Change and remove the instance maintenance policy');
+  await openTab(page, 'Details');
+  await page.getByText('110%', { exact: true }).waitFor();
+  const change = async (behavior) => {
+    await page.getByRole('button', { name: 'Edit instance maintenance policy' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit instance maintenance policy' });
+    await dialog.getByRole('radio', { name: behavior }).check();
+    await screenshot(page, 'edit-maintenance-policy');
+    await dialog.getByRole('button', { name: 'Update' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    return (await rememberGroupInstances()).instanceMaintenancePolicy;
+  };
+  const custom = await change(/^Custom policy/);
+  if (custom?.minHealthyPercentage !== 90 || custom.maxHealthyPercentage !== 110) {
+    throw new Error(`Unexpected maintenance policy: ${JSON.stringify(custom)}`);
+  }
+  if ((await change(/^No instance maintenance policy/)) !== null) {
+    throw new Error('The group still has a maintenance policy');
+  }
 }
 
 async function editGroupSize(page, desiredCapacity) {
@@ -582,6 +606,7 @@ async function run() {
     await openWizardFromTemplate(page);
     await createGroup(page);
     await showDetail(page);
+    await removeMaintenancePolicy(page);
     await scaleOutAndIn(page);
     await createPolicy(page);
     await usePredictivePolicy(page);

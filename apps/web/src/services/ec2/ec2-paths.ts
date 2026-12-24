@@ -52,6 +52,9 @@ export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = {
 /** "Manage CloudWatch alarms": the metric of a new alarm, or the alarm to edit. */
 export const MANAGE_INSTANCE_ALARMS_SEARCH_PARAMS = { metric: 'metric', alarm: 'alarm' } as const;
 
+/** Tabs of the network interface page, kept in ?tab=, so a tab can be linked. */
+export type NetworkInterfaceDetailTab = 'flow-logs' | 'tags';
+
 /** The tab of the Recycle Bin, and the resource type of its Resources tab. */
 export const RECYCLE_BIN_SEARCH_PARAMS = { tab: 'tab', type: 'type' } as const;
 export const RETENTION_RULES_TAB = 'rules';
@@ -166,8 +169,8 @@ export const ec2Paths = {
   networkInterfaces: NETWORK_INTERFACES_PATH,
   createNetworkInterface: `${NETWORK_INTERFACES_PATH}/create`,
   networkInterfacePattern: `${NETWORK_INTERFACES_PATH}/:networkInterfaceId`,
-  networkInterface: (networkInterfaceId: string) =>
-    child(NETWORK_INTERFACES_PATH, networkInterfaceId),
+  networkInterface: (networkInterfaceId: string, tab?: NetworkInterfaceDetailTab) =>
+    withQuery(child(NETWORK_INTERFACES_PATH, networkInterfaceId), { tab }),
 
   loadBalancers: LOAD_BALANCERS_PATH,
   /** "Compare and select load balancer", which leads to the four create forms. */

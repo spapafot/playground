@@ -225,6 +225,91 @@ describe('Auto Scaling settings routes', () => {
       // Assert
       expect(response.status).toBe(400);
     });
+
+    it.each([
+      { policy: { minHealthyPercentage: 100, maxHealthyPercentage: 110 }, sent: [100, 110] },
+      { policy: null, sent: [-1, -1] },
+    ])('should send $sent for the maintenance policy $policy', async ({ policy, sent }) => {
+      // Arrange
+      stubGroup({
+        InstanceMaintenancePolicy: { MinHealthyPercentage: 90, MaxHealthyPercentage: 120 },
+      });
+      const loaded = { minHealthyPercentage: 90, maxHealthyPercentage: 120 };
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        instanceMaintenancePolicy: { policy, loaded },
+      });
+
+      // Assert
+      const input = autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input;
+      expect(response.status).toBe(204);
+      expect(JSON.parse(JSON.stringify(input))).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        InstanceMaintenancePolicy: { MinHealthyPercentage: sent[0], MaxHealthyPercentage: sent[1] },
+      });
+    });
+
+    it('should set the first maintenance policy of a group whose old one was removed', async () => {
+      // Arrange
+      stubGroup({
+        InstanceMaintenancePolicy: { MinHealthyPercentage: -1, MaxHealthyPercentage: -1 },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        instanceMaintenancePolicy: {
+          policy: { minHealthyPercentage: 90, maxHealthyPercentage: 100 },
+          loaded: null,
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)).toHaveLength(1);
+    });
+
+    it('should refuse a maintenance policy when the group got another one meanwhile', async () => {
+      // Arrange
+      stubGroup({
+        InstanceMaintenancePolicy: { MinHealthyPercentage: 90, MaxHealthyPercentage: 150 },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        instanceMaintenancePolicy: {
+          policy: { minHealthyPercentage: 80, maxHealthyPercentage: 120 },
+          loaded: { minHealthyPercentage: 90, maxHealthyPercentage: 120 },
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        error: {
+          code: 'ChangedSinceOpened',
+          message: expect.stringContaining(`The instance maintenance policy of ${GROUP_NAME}`),
+        },
+      });
+      expect(autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      { minHealthyPercentage: 90, maxHealthyPercentage: 99 },
+      { minHealthyPercentage: 0, maxHealthyPercentage: 101 },
+      { minHealthyPercentage: 90, maxHealthyPercentage: 201 },
+      { minHealthyPercentage: -1, maxHealthyPercentage: 100 },
+      { minHealthyPercentage: 90 },
+    ])('should refuse the maintenance policy %o', async (policy) => {
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        instanceMaintenancePolicy: { policy, loaded: null },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)).toHaveLength(0);
+    });
   });
 
   describe('PATCH /:autoScalingGroupName/suspended-processes', () => {

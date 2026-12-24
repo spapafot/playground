@@ -180,7 +180,7 @@ export function CreateAutoScalingGroupPage() {
           errors={
             showsErrors(STEP_INDEX.groupSize)
               ? validateGroupSizeStep(values)
-              : { size: {}, policy: {} }
+              : { size: {}, policy: {}, maintenance: {} }
           }
           onChange={change}
         />

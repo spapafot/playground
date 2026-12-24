@@ -1,7 +1,8 @@
 import { lazy } from 'react';
 
 import type { Breadcrumb, ServiceRoute } from '../../types';
-import { VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
+import { vpcPaths } from '../vpc-paths';
+import { readResourceIds, resourceKindOf } from './flow-log-resources';
 
 const CreateFlowLogPage = lazy(async () => ({
   default: (await import('./CreateFlowLogPage')).CreateFlowLogPage,
@@ -9,26 +10,13 @@ const CreateFlowLogPage = lazy(async () => ({
 
 const CREATE_TITLE = 'Create flow log';
 
-/** The VPCs or subnets of ?resourceIds=. */
-export function readResourceIds(searchParams: URLSearchParams): string[] {
-  const ids = (searchParams.get(VPC_SEARCH_PARAMS.resourceIds) ?? '').split(',');
-  return [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
-}
-
-export function isSubnetId(resourceId: string | undefined): boolean {
-  return resourceId?.startsWith('subnet-') ?? false;
-}
-
 /** The list the resources are on, and the details page of a single one. */
 function resourceCrumbs(resourceIds: readonly string[]): Breadcrumb[] {
   const [firstId] = resourceIds;
-  const isSubnet = isSubnetId(firstId);
-  const listCrumb = isSubnet
-    ? { text: 'Subnets', href: vpcPaths.subnets }
-    : { text: 'Your VPCs', href: vpcPaths.vpcs };
+  const kind = resourceKindOf(resourceIds);
+  const listCrumb = { text: kind.listTitle, href: kind.listPath };
   if (!firstId || resourceIds.length > 1) return [listCrumb];
-  const href = isSubnet ? vpcPaths.subnet(firstId) : vpcPaths.vpc(firstId);
-  return [listCrumb, { text: firstId, href }];
+  return [listCrumb, { text: firstId, href: kind.detailPath(firstId) }];
 }
 
 export const flowLogsRoutes: ServiceRoute[] = [
