@@ -19,6 +19,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
+import { withReportedRollback } from '../reported-rollback.js';
 import { ec2Error, toTagSpecifications } from './network-security-helpers.js';
 
 const ALL_PROTOCOLS = '-1';
@@ -523,34 +524,36 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
       const rule = before.find((candidate) => candidate.ruleId === ruleId);
       return rule ? [{ ruleId, rule: toRuleInput(rule) }] : [];
     });
-    await modifyRules(groupId, changes.modify);
-    let addedRuleIds: string[] = [];
+    const leftoverText =
+      `Some of the changes could not be undone and stayed. Check the ${direction} rules of ` +
+      `${groupId} before you save again.`;
     try {
-      addedRuleIds = await authorizeRules(groupId, direction, changes.authorize);
-      await revokeRules(groupId, direction, changes.revokeRuleIds);
+      await withReportedRollback(leftoverText, async (onFailure) => {
+        await modifyRules(groupId, changes.modify);
+        onFailure(() => modifyRules(groupId, undoModify));
+        const addedRuleIds = await authorizeRules(groupId, direction, changes.authorize);
+        onFailure(() => revokeRules(groupId, direction, addedRuleIds));
+        await revokeRules(groupId, direction, changes.revokeRuleIds);
+      });
     } catch (error) {
-      await revokeRules(groupId, direction, addedRuleIds);
-      await modifyRules(groupId, undoModify);
       throw changes.revokeRuleIds.length > 0 ? withLimitAdvice(error) : error;
     }
   }
 
   /**
    * Makes the group's rules of one direction match the editor's list. `loaded` are the rules that
-   * the editor started from: rules added elsewhere since then stay. Without them the list replaces
-   * every rule.
+   * the editor started from: rules added elsewhere since then stay.
    */
   async function saveRules(
     groupId: string,
     direction: RuleDirection,
     desired: readonly RuleInput[],
-    loaded?: readonly LoadedRule[],
+    loaded: readonly LoadedRule[],
   ): Promise<void> {
     const current = await listRules(groupId, direction);
-    const before = loaded ?? current;
-    const changes = planRuleChanges(before, desired);
-    assertRulesUnchanged(groupId, direction, before, current, changes);
-    await applyRuleChanges(groupId, direction, before, changes);
+    const changes = planRuleChanges(loaded, desired);
+    assertRulesUnchanged(groupId, direction, loaded, current, changes);
+    await applyRuleChanges(groupId, direction, loaded, changes);
   }
 
   /** The changes that saveRules would make, without making them. */
@@ -558,14 +561,13 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
     groupId: string,
     direction: RuleDirection,
     desired: readonly RuleInput[],
-    loaded?: readonly LoadedRule[],
+    loaded: readonly LoadedRule[],
   ): Promise<RuleChangesPreview> {
     const group = await getSecurityGroup(groupId);
     const current = direction === 'inbound' ? group.inboundRules : group.outboundRules;
     const currentById = new Map(current.map((rule) => [rule.ruleId, rule]));
-    const before = loaded ?? current;
-    const changes = planRuleChanges(before, desired);
-    assertRulesUnchanged(groupId, direction, before, current, changes);
+    const changes = planRuleChanges(loaded, desired);
+    assertRulesUnchanged(groupId, direction, loaded, current, changes);
     const names = await describeGroupNames(
       getClient(),
       desired.flatMap((rule) => rule.referencedGroupId ?? []),
@@ -600,14 +602,20 @@ export function createSecurityGroupsService(getClient: () => EC2Client) {
       }),
     );
     const groupId = created.GroupId ?? '';
-    try {
-      await saveRules(groupId, 'inbound', input.inboundRules);
-      await saveRules(groupId, 'outbound', input.outboundRules);
-    } catch (error) {
-      await deleteSecurityGroup(groupId);
-      throw error;
-    }
-    return { groupId };
+    return withReportedRollback(
+      `The new security group ${groupId} could not be deleted again and stayed.`,
+      async (onFailure) => {
+        onFailure(() => deleteSecurityGroup(groupId));
+        // EC2 gives a new group an outbound rule, which the form's list replaces
+        for (const [direction, rules] of [
+          ['inbound', input.inboundRules],
+          ['outbound', input.outboundRules],
+        ] as const) {
+          await saveRules(groupId, direction, rules, await listRules(groupId, direction));
+        }
+        return { groupId };
+      },
+    );
   }
 
   return {

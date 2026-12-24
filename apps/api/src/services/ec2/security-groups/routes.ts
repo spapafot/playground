@@ -66,7 +66,7 @@ const loadedRulesSchema = z.array(
   }),
 );
 
-const saveRulesSchema = z.object({ rules: rulesSchema, loaded: loadedRulesSchema.optional() });
+const saveRulesSchema = z.object({ rules: rulesSchema, loaded: loadedRulesSchema });
 
 const direction = z.enum(['inbound', 'outbound']);
 

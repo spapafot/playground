@@ -414,6 +414,22 @@ describe('EC2 security groups routes', () => {
       // Act
       const response = await callRoutes(routes, `/${GROUP_ID}/rule-changes`, 'POST', {
         direction: 'inbound',
+        loaded: [
+          {
+            ruleId: 'sgr-00000000000000022',
+            ipProtocol: 'tcp',
+            fromPort: 22,
+            toPort: 22,
+            cidrIpv4: '10.0.0.0/8',
+          },
+          {
+            ruleId: 'sgr-00000000000000080',
+            ipProtocol: 'tcp',
+            fromPort: 80,
+            toPort: 80,
+            cidrIpv4: '10.0.0.0/8',
+          },
+        ],
         rules: [
           {
             ruleId: 'sgr-00000000000000022',
@@ -483,6 +499,22 @@ describe('EC2 security groups routes', () => {
 
       // Act
       const response = await callRoutes(routes, `/${GROUP_ID}/inbound-rules`, 'PUT', {
+        loaded: [
+          {
+            ruleId: 'sgr-00000000000000022',
+            ipProtocol: 'tcp',
+            fromPort: 22,
+            toPort: 22,
+            cidrIpv4: '10.0.0.0/8',
+          },
+          {
+            ruleId: 'sgr-00000000000000080',
+            ipProtocol: 'tcp',
+            fromPort: 80,
+            toPort: 80,
+            cidrIpv4: '10.0.0.0/8',
+          },
+        ],
         rules: [
           {
             ruleId: 'sgr-00000000000000022',
@@ -633,6 +665,38 @@ describe('EC2 security groups routes', () => {
         ).toEqual([2222, 22]);
       });
 
+      it('should report the refusal and try every undo step when one of them fails', async () => {
+        // Arrange
+        ec2Mock
+          .on(DescribeSecurityGroupRulesCommand)
+          .resolves({ SecurityGroupRules: [described(ssh), described(http)] });
+        ec2Mock
+          .on(AuthorizeSecurityGroupIngressCommand)
+          .resolves({ SecurityGroupRules: [{ SecurityGroupRuleId: 'sgr-0a' }] });
+        ec2Mock
+          .on(RevokeSecurityGroupIngressCommand)
+          .rejectsOnce(new Error('The deletion was refused.'))
+          .rejects(new Error('The undo was refused.'));
+
+        // Act
+        const response = await save(
+          [ssh, http],
+          [{ ...ssh, fromPort: 2222, toPort: 2222 }, newRule],
+        );
+
+        // Assert
+        expect(response.body).toMatchObject({
+          error: {
+            message: `The deletion was refused. Some of the changes could not be undone and stayed. Check the inbound rules of ${GROUP_ID} before you save again.`,
+          },
+        });
+        expect(
+          ec2Mock
+            .commandCalls(ModifySecurityGroupRulesCommand)
+            .map((call) => call.args[0].input.SecurityGroupRules?.[0]?.SecurityGroupRule?.FromPort),
+        ).toEqual([2222, 22]);
+      });
+
       it('should take the new rules back when the deletion is refused', async () => {
         // Arrange
         ec2Mock
@@ -659,23 +723,35 @@ describe('EC2 security groups routes', () => {
       });
     });
 
+    it.each(['inbound-rules', 'outbound-rules'])(
+      'should refuse %s without the rules that the page started from',
+      async (path) => {
+        // Act
+        const response = await callRoutes(routes, `/${GROUP_ID}/${path}`, 'PUT', { rules: [] });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(ec2Mock.calls()).toHaveLength(0);
+      },
+    );
+
     it('should change nothing when the rules are unchanged', async () => {
       // Arrange
+      const defaultEgressInput = {
+        ruleId: 'sgr-0000000000000000e',
+        ipProtocol: '-1',
+        fromPort: null,
+        toPort: null,
+        cidrIpv4: '0.0.0.0/0',
+      };
       ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
         SecurityGroupRules: [defaultEgressRule],
       });
 
       // Act
       const response = await callRoutes(routes, `/${GROUP_ID}/outbound-rules`, 'PUT', {
-        rules: [
-          {
-            ruleId: 'sgr-0000000000000000e',
-            ipProtocol: '-1',
-            fromPort: null,
-            toPort: null,
-            cidrIpv4: '0.0.0.0/0',
-          },
-        ],
+        loaded: [defaultEgressInput],
+        rules: [defaultEgressInput],
       });
 
       // Assert

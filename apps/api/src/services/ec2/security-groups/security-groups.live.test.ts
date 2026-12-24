@@ -1,6 +1,8 @@
 import {
+  AuthorizeSecurityGroupEgressCommand,
   AuthorizeSecurityGroupIngressCommand,
   CreateLaunchTemplateCommand,
+  CreateSecurityGroupCommand,
   CreateTagsCommand,
   DeleteLaunchTemplateCommand,
   DeleteSecurityGroupCommand,
@@ -18,7 +20,7 @@ import {
   RegisterTaskDefinitionCommand,
 } from '@aws-sdk/client-ecs';
 import { CreateDBClusterCommand, DeleteDBClusterCommand, RDSClient } from '@aws-sdk/client-rds';
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
@@ -170,7 +172,10 @@ describeLive('EC2 security groups against the emulator', () => {
       { ruleId: https.ruleId, ipProtocol: 'tcp', fromPort: 443, toPort: 443, cidrIpv6: '::/0' },
       { ipProtocol: '-1', fromPort: null, toPort: null, referencedGroupId: groupId },
     ];
-    const response = await send(`/${groupId}/inbound-rules`, 'PUT', { rules });
+    const response = await send(`/${groupId}/inbound-rules`, 'PUT', {
+      loaded: before.inboundRules,
+      rules,
+    });
 
     // Assert
     expect(response.status).toBe(HTTP_NO_CONTENT);
@@ -198,7 +203,8 @@ describeLive('EC2 security groups against the emulator', () => {
       description: 'Playground live test',
       inboundRules: [{ ipProtocol: 'tcp', fromPort: 22, toPort: 22, cidrIpv4: '10.0.0.0/8' }],
     });
-    const ruleId = (await getGroup(groupId)).inboundRules[0]?.ruleId ?? '';
+    const loaded = (await getGroup(groupId)).inboundRules;
+    const ruleId = loaded[0]?.ruleId ?? '';
     const tagged = await app.request(`/api/ec2/tags/${ruleId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -210,7 +216,7 @@ describeLive('EC2 security groups against the emulator', () => {
     const rules: RuleInput[] = [
       { ruleId, ipProtocol: 'tcp', fromPort: 2222, toPort: 2222, cidrIpv4: '10.0.0.0/8' },
     ];
-    const response = await send(`/${groupId}/inbound-rules`, 'PUT', { rules });
+    const response = await send(`/${groupId}/inbound-rules`, 'PUT', { loaded, rules });
 
     // Assert
     expect(response.status).toBe(HTTP_NO_CONTENT);
@@ -223,6 +229,95 @@ describeLive('EC2 security groups against the emulator', () => {
       }),
     ]);
   });
+
+  describe.each([['inbound'], ['outbound']] as const)(
+    'a group made through the SDK with %s rules',
+    (direction) => {
+      const path = `${direction}-rules`;
+
+      async function createSdkGroup(): Promise<string> {
+        const created = await getSeedClient().send(
+          new CreateSecurityGroupCommand({
+            GroupName: uniqueName(NAME_PREFIX),
+            Description: 'Playground live test',
+          }),
+        );
+        const groupId = created.GroupId ?? '';
+        createdGroupIds.add(groupId);
+        return groupId;
+      }
+
+      async function authorize(groupId: string, port: number, cidr: string): Promise<void> {
+        const input = {
+          GroupId: groupId,
+          IpPermissions: [
+            { IpProtocol: 'tcp', FromPort: port, ToPort: port, IpRanges: [{ CidrIp: cidr }] },
+          ],
+        };
+        if (direction === 'inbound') {
+          await getSeedClient().send(new AuthorizeSecurityGroupIngressCommand(input));
+        } else {
+          await getSeedClient().send(new AuthorizeSecurityGroupEgressCommand(input));
+        }
+      }
+
+      async function rulesOf(groupId: string): Promise<SecurityGroupRuleSummary[]> {
+        const group = await getGroup(groupId);
+        return direction === 'inbound' ? group.inboundRules : group.outboundRules;
+      }
+
+      it('should keep a rule that was added while the editor was open', async () => {
+        // Arrange
+        const groupId = await createSdkGroup();
+        await authorize(groupId, 22, '10.0.0.0/8');
+        const loaded = await rulesOf(groupId);
+        await authorize(groupId, 9998, '10.9.0.0/16');
+
+        // Act
+        const saved = await send(`/${groupId}/${path}`, 'PUT', {
+          loaded,
+          rules: loaded.map((rule) => ({
+            ...ruleInputOf(rule),
+            description: rule.fromPort === 22 ? 'office' : undefined,
+          })),
+        });
+
+        // Assert
+        expect(saved.status).toBe(HTTP_NO_CONTENT);
+        const after = await rulesOf(groupId);
+        expect(after).toHaveLength(loaded.length + 1);
+        expect(after).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ fromPort: 9998, cidrIpv4: '10.9.0.0/16' }),
+            expect.objectContaining({ fromPort: 22, description: 'office' }),
+          ]),
+        );
+      });
+
+      it('should keep the removed rules when a new rule names a group that is gone', async () => {
+        // Arrange
+        const groupId = await createSdkGroup();
+        await authorize(groupId, 22, '10.0.0.0/8');
+        const loaded = await rulesOf(groupId);
+        const goneGroupId = await createSdkGroup();
+        await getSeedClient().send(new DeleteSecurityGroupCommand({ GroupId: goneGroupId }));
+
+        // Act
+        const saved = await send(`/${groupId}/${path}`, 'PUT', {
+          loaded,
+          rules: [
+            { ipProtocol: 'tcp', fromPort: 443, toPort: 443, referencedGroupId: goneGroupId },
+          ],
+        });
+
+        // Assert
+        expect(saved.status).toBeGreaterThanOrEqual(HTTP_BAD_REQUEST);
+        const { error } = (await saved.json()) as { error: { message: string } };
+        expect(error.message).toContain(goneGroupId);
+        expect(await rulesOf(groupId)).toEqual(loaded);
+      });
+    },
+  );
 
   it('should keep rules and tags that another client added after the page loaded', async () => {
     // Arrange
