@@ -238,4 +238,4 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
 | `POST /:imageId/copy` with `{ name, description?, copyTags, encrypted?, tags }` | 201 `{ imageId }` (CopyImage in us-east-1)                                  |
 | `DELETE /:imageId?deleteSnapshots=true\|false`                                  | `{ deletedSnapshots: [{ snapshotId, returnCode }] }`                        |
 | `PUT /:imageId/deprecation` (`{ deprecateAt }`, null disables it)               | 204                                                                         |
-| `GET` / `PUT /:imageId/launch-permissions` (`{ public, accountIds, loaded? }`)  | `{ launchPermissions }` / 204 (one ModifyImageAttribute with the changes)   |
+| `GET` / `PUT /:imageId/launch-permissions` (`{ public, accountIds, loaded }`)   | `{ launchPermissions }` / 204 (one ModifyImageAttribute with the changes)   |
