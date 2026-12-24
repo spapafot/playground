@@ -865,6 +865,21 @@ describe('LaunchInstancePage', () => {
       expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
     });
 
+    it('should say that the AMI of the link is missing when its ID is not one', async () => {
+      // Arrange
+      mockApi(launchFormRoutes());
+
+      // Act
+      renderApp(ec2Paths.launchInstance({ imageId: 'nonsense' }));
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'The AMI nonsense does not exist in this Region, or you have no permission to use it. Select another AMI.',
+        ),
+      ).toBeInTheDocument();
+    });
+
     it('should size the root volume of a copied instance after its own AMI', async () => {
       // Arrange
       mockApi(

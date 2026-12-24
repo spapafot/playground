@@ -30,10 +30,23 @@ export function useLaunchImage(imageId: string | null | undefined): LaunchImage 
   };
 }
 
+function unknownImageText(imageId: string): string {
+  return `The AMI ${imageId} does not exist in this Region, or you have no permission to use it. Select another AMI.`;
+}
+
 /** Why a form has no AMI for an ID, or null. */
 export function missingImageText(imageId: string | null, error: ApiError | null): string | null {
   if (!imageId || !error) return null;
   return isNotFound(error)
-    ? `The AMI ${imageId} does not exist in this Region, or you have no permission to use it. Select another AMI.`
+    ? unknownImageText(imageId)
     : `The AMI ${imageId} could not be loaded: ${error.message}`;
+}
+
+/** The same for the ?imageId= of a link, which names an AMI and never a parameter. */
+export function missingLinkedImageText(
+  imageId: string | null,
+  { image, isReady, error }: LaunchImage,
+): string | null {
+  if (!imageId || !isReady || image) return null;
+  return missingImageText(imageId, error) ?? unknownImageText(imageId);
 }

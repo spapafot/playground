@@ -53,7 +53,7 @@ import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useAlertFocus } from './use-alert-focus';
 import { useLaunchForm, type LaunchForm } from './use-launch-form';
-import { missingImageText, useLaunchImage } from './use-launch-image';
+import { missingLinkedImageText, useLaunchImage } from './use-launch-image';
 import { useSourceTemplate } from './use-source-template';
 import { usePresetInstanceType } from './use-preset-instance-type';
 
@@ -428,7 +428,7 @@ export function LaunchInstancePage() {
               image={form.image}
               problem={
                 form.imageProblem ??
-                (draft.imageId === null ? missingImageText(imageIdParam, linkedImage.error) : null)
+                (draft.imageId === null ? missingLinkedImageText(imageIdParam, linkedImage) : null)
               }
               loading={images.isPending}
               error={images.error}

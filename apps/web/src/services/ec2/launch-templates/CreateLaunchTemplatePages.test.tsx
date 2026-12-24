@@ -359,6 +359,26 @@ describe('CreateLaunchTemplatePage', () => {
     expect(message).not.toBeInTheDocument();
   });
 
+  it('should say that the AMI of a link is missing when its ID is not one', async () => {
+    // Arrange
+    mockApi(launchFormRoutes());
+
+    // Act
+    renderApp(ec2Paths.createLaunchTemplate({ imageId: 'nonsense' }));
+
+    // Assert
+    expect(await screen.findByText(/^The AMI nonsense does not exist/)).toBeInTheDocument();
+  });
+});
+
+describe('CreateLaunchTemplateVersionPage', () => {
+  const sourceData = emptyTemplateData({
+    imageId: 'ami-0000000000000004c',
+    instanceType: 't3.micro',
+    securityGroupIds: [DEFAULT_GROUP_ID],
+    monitoring: true,
+  });
+
   function mockVersionApi(data: LaunchTemplateData = sourceData) {
     return mockApi(
       launchFormRoutes({

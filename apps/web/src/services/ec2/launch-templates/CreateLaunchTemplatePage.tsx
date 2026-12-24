@@ -32,7 +32,7 @@ import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
 import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
-import { missingImageText, useLaunchImage } from '../launch/use-launch-image';
+import { missingLinkedImageText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { validateEc2Tags } from '../shared/ec2-tags';
 import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
@@ -290,7 +290,7 @@ export function CreateLaunchTemplatePage() {
               autoScalingGuidance={autoScalingGuidance}
               imageProblem={
                 form.draft.imageId === null
-                  ? missingImageText(imageIdParam, linkedImage.error)
+                  ? missingLinkedImageText(imageIdParam, linkedImage)
                   : null
               }
             />
