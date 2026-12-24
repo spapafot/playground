@@ -34,6 +34,10 @@ import {
   launchFormRoutes,
   launchTemplate,
 } from './launch-test-data';
+// The routes load both pages on demand. Under load that can take longer than a query waits, so
+// they are loaded before the tests.
+import '../instances/InstanceListPage';
+import './LaunchInstancePage';
 
 type User = ReturnType<typeof userEvent.setup>;
 
