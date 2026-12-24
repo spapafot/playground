@@ -406,7 +406,7 @@ describe('AppClientDetailPage', () => {
 });
 
 describe('EditAppClientInformationPage', () => {
-  it('should save the name, flows and token expirations together', async () => {
+  it('should save only the changed name, flows and token expiration', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockPool({
@@ -434,16 +434,91 @@ describe('EditAppClientInformationPage', () => {
           'ALLOW_USER_PASSWORD_AUTH',
           'ALLOW_REFRESH_TOKEN_AUTH',
         ],
-        tokenValidity: {
-          refreshToken: { value: 7, unit: 'days' },
-          accessToken: { value: 60, unit: 'minutes' },
-          idToken: { value: 60, unit: 'minutes' },
-        },
-        authSessionValidityMinutes: 3,
-        enableTokenRevocation: true,
-        preventUserExistenceErrors: true,
+        tokenValidity: { refreshToken: { value: 7, unit: 'days' } },
+        loaded: { explicitAuthFlows: webClient.explicitAuthFlows },
       },
     ]);
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient: webClient } },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/app-client-information`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' });
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([]);
+  });
+
+  it('should show the older flows of a client and refuse a mix with the others', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const appClient = createAppClientDetail({ explicitAuthFlows: ['ADMIN_NO_SRP_AUTH'] });
+    const fetchMock = mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient } },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/app-client-information`);
+    expect(await screen.findByRole('checkbox', { name: /ADMIN_NO_SRP_AUTH/ })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: /Sign in with username and password/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      screen.getByText(
+        "Older flows can't be combined with the others. Clear ADMIN_NO_SRP_AUTH first.",
+      ),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([]);
+  });
+
+  it('should keep the older flows of a client when only its name changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const appClient = createAppClientDetail({ explicitAuthFlows: ['ADMIN_NO_SRP_AUTH'] });
+    const fetchMock = mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient } },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/app-client-information`);
+    await user.type(await screen.findByLabelText('App client name'), '-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('App client lc-cog-apps-web-2 updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      { clientName: 'lc-cog-apps-web-2' },
+    ]);
+  });
+
+  it('should show a refused save above the buttons and keep the typed name', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Unsupported configuration of auth flows.';
+    mockPool({
+      [applicationsApiUrls.appClient()]: { body: { appClient: webClient } },
+      [`PATCH ${applicationsApiUrls.appClient()}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', message),
+      },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/app-client-information`);
+    await user.type(await screen.findByLabelText('App client name'), '-2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByLabelText('App client name')).toHaveValue('lc-cog-apps-web-2');
   });
 });
 
@@ -478,10 +553,62 @@ describe('EditLoginPagesPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
       {
         callbackUrls: ['https://example.com/callback', 'http://localhost:3000'],
-        logoutUrls: [],
-        supportedIdentityProviders: ['COGNITO'],
         allowedOAuthFlows: ['code', 'implicit'],
         allowedOAuthScopes: ['openid', 'email', 'phone', 'profile'],
+        loaded: {
+          callbackUrls: ['https://example.com/callback'],
+          allowedOAuthFlows: ['code'],
+          allowedOAuthScopes: expect.arrayContaining(['email', 'openid', 'phone']),
+        },
+      },
+    ]);
+  });
+
+  it('should send nothing when the user changed nothing', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockLoginPages();
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { name: 'App client: lc-cog-apps-web' });
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([]);
+  });
+
+  it('should keep the scopes of a resource server that is gone when another is added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const appClient = createAppClientDetail({
+      allowedOAuthScopes: ['openid', 'https://gone.example.com/read'],
+    });
+    const fetchMock = mockLoginPages({
+      [applicationsApiUrls.appClient()]: { body: { appClient } },
+      [applicationsApiUrls.resourceServers]: {
+        body: { resourceServers: [createResourceServer()] },
+      },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+    await user.click(await screen.findByRole('button', { name: /Custom scopes/ }));
+    await user.click(
+      await screen.findByRole('option', { name: /https:\/\/api.example.com\/read/ }),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Login pages of lc-cog-apps-web updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      {
+        allowedOAuthScopes: [
+          'openid',
+          'https://gone.example.com/read',
+          'https://api.example.com/read',
+        ],
+        loaded: { allowedOAuthScopes: ['openid', 'https://gone.example.com/read'] },
       },
     ]);
   });

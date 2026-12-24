@@ -199,6 +199,39 @@ describe('EditDomainPage', () => {
     ]);
   });
 
+  it('should send nothing when the branding version did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool();
+    renderApp(`${DOMAIN_PAGE}/cognito/edit/branding`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { name: 'Domain', level: 1 });
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.domain)).toEqual([]);
+  });
+
+  it('should show a refused save above the buttons', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPool({
+      [`PATCH ${applicationsApiUrls.domain}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'The domain is being updated.'),
+      },
+    });
+    renderApp(`${DOMAIN_PAGE}/cognito/edit/branding`);
+    await user.click(await screen.findByRole('radio', { name: /Hosted UI \(classic\)/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('alert')).toHaveTextContent('The domain is being updated.');
+  });
+
   it('should say that there is nothing to edit without a domain', async () => {
     // Arrange
     mockPool({ [applicationsApiUrls.domain]: { body: { domain: null } } });

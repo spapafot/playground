@@ -1,8 +1,8 @@
 import { request } from '../../../api/client';
 import { userPoolApiPath } from '../cognito-queries';
 import type {
+  AppClientChanges,
   AppClientDetail,
-  AppClientSettings,
   AppClientSummary,
   ClientSecretSummary,
   CreateAppClientInput,
@@ -14,7 +14,7 @@ import type {
   ManagedLoginVersion,
   PoolDomain,
   ResourceServer,
-  ResourceServerScope,
+  ResourceServerChanges,
   TermsDocument,
   UiCustomization,
 } from './applications-types';
@@ -58,12 +58,12 @@ export const applicationsApi = {
   updateAppClient: async (
     poolId: string,
     clientId: string,
-    settings: AppClientSettings,
+    changes: AppClientChanges,
   ): Promise<AppClientDetail> =>
     (
       await request<{ appClient: AppClientDetail }>(appClientPath(poolId, clientId), {
         method: 'PATCH',
-        body: settings,
+        body: changes,
       })
     ).appClient,
 
@@ -116,12 +116,12 @@ export const applicationsApi = {
   updateResourceServer: async (
     poolId: string,
     identifier: string,
-    input: { name: string; scopes: ResourceServerScope[] },
+    changes: ResourceServerChanges,
   ): Promise<ResourceServer> =>
     (
       await request<{ resourceServer: ResourceServer }>(resourceServerPath(poolId, identifier), {
         method: 'PUT',
-        body: input,
+        body: changes,
       })
     ).resourceServer,
 
@@ -202,11 +202,16 @@ export const applicationsApi = {
       )
     ).uiCustomization,
 
-  setUiCustomization: async (poolId: string, css: string): Promise<UiCustomization> =>
+  /** `loaded` is the CSS that the form was opened with. */
+  setUiCustomization: async (
+    poolId: string,
+    css: string,
+    loaded: string,
+  ): Promise<UiCustomization> =>
     (
       await request<{ uiCustomization: UiCustomization }>(
         managedLoginPath(poolId, 'ui-customization'),
-        { method: 'PUT', body: { css } },
+        { method: 'PUT', body: { css, loaded } },
       )
     ).uiCustomization,
 };

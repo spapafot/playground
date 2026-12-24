@@ -18,6 +18,7 @@ import { applicationsPaths } from '../applications-paths';
 import { useDeleteStyle, useStyles } from '../applications-queries';
 import type { ManagedLoginStyle } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
+import { findSelectedRow } from '../../selected-row';
 import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'styles';
@@ -120,7 +121,11 @@ export function StylesTable({ poolId }: { poolId: string }) {
       pagination: { pageSize },
       selection: { trackBy: 'managedLoginBrandingId' },
     });
-  const [selectedStyle] = collectionProps.selectedItems ?? [];
+  const selectedStyle = findSelectedRow(
+    styles,
+    collectionProps.selectedItems,
+    'managedLoginBrandingId',
+  );
 
   return (
     <SpaceBetween size="m">

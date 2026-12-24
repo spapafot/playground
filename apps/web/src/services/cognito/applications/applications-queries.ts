@@ -4,8 +4,8 @@ import type { ApiError } from '../../../api/client';
 import { cognitoKeys, useCognitoMutation } from '../cognito-queries';
 import { applicationsApi } from './applications-api';
 import type {
+  AppClientChanges,
   AppClientDetail,
-  AppClientSettings,
   AppClientSummary,
   ClientSecretSummary,
   CreateAppClientInput,
@@ -16,7 +16,7 @@ import type {
   ManagedLoginVersion,
   PoolDomain,
   ResourceServer,
-  ResourceServerScope,
+  ResourceServerChanges,
   TermsDocument,
   UiCustomization,
 } from './applications-types';
@@ -131,7 +131,7 @@ export function useCreateAppClient(poolId: string) {
 /** Client names show in the styles and terms tables too. */
 export function useUpdateAppClient(poolId: string, clientId: string) {
   return useCognitoMutation(
-    (settings: AppClientSettings) => applicationsApi.updateAppClient(poolId, clientId, settings),
+    (changes: AppClientChanges) => applicationsApi.updateAppClient(poolId, clientId, changes),
     () => [
       applicationsKeys.appClients(poolId),
       applicationsKeys.styles(poolId),
@@ -176,8 +176,8 @@ export function useCreateResourceServer(poolId: string) {
 
 export function useUpdateResourceServer(poolId: string, identifier: string) {
   return useCognitoMutation(
-    (input: { name: string; scopes: ResourceServerScope[] }) =>
-      applicationsApi.updateResourceServer(poolId, identifier, input),
+    (changes: ResourceServerChanges) =>
+      applicationsApi.updateResourceServer(poolId, identifier, changes),
     () => [applicationsKeys.resourceServers(poolId)],
   );
 }
@@ -251,7 +251,8 @@ export function useDeleteTerms(poolId: string) {
 
 export function useSetUiCustomization(poolId: string) {
   return useCognitoMutation(
-    (css: string) => applicationsApi.setUiCustomization(poolId, css),
+    ({ css, loaded }: { css: string; loaded: string }) =>
+      applicationsApi.setUiCustomization(poolId, css, loaded),
     () => [applicationsKeys.uiCustomization(poolId)],
   );
 }

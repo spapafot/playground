@@ -8,12 +8,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
-import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { type FailureMessage, useNotifications } from '../../../../shell/notifications';
+import { changesSince } from '../../changes-since';
+import { EditFormLoader } from '../../EditFormLoader';
 import { applicationsPaths } from '../applications-paths';
 import {
   useCreateResourceServer,
@@ -44,6 +45,8 @@ interface ResourceServerFormProps {
   isSubmitting: boolean;
   /** An error the API gave for the identifier, shown under the field. */
   identifierError?: string;
+  /** Why the last save was refused, shown above the buttons. */
+  failure?: FailureMessage;
   onSubmit: (server: ResourceServer) => void;
   onCancel: () => void;
 }
@@ -112,6 +115,7 @@ function ResourceServerForm({
   isEdit,
   isSubmitting,
   identifierError,
+  failure,
   onSubmit,
   onCancel,
 }: ResourceServerFormProps) {
@@ -183,6 +187,7 @@ function ResourceServerForm({
               onChange={(scopes) => update({ scopes })}
             />
           </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>
@@ -194,24 +199,17 @@ export function CreateResourceServerPage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createServer = useCreateResourceServer(poolId);
-  const [rejection, setRejection] = useState<string | undefined>();
+  const rejection = createServer.error?.message.includes(TAKEN_IDENTIFIER_TEXT)
+    ? createServer.error.message
+    : undefined;
   const listPath = applicationsPaths.resourceServers(poolId);
 
   function create(server: ResourceServer): void {
-    setRejection(undefined);
     createServer.mutate(server, {
       onSuccess: () => {
         notify({ type: 'success', content: `Resource server ${server.name} created.` });
         navigate(listPath);
-      },
-      onError: (error: ApiError) => {
-        if (error.message.includes(TAKEN_IDENTIFIER_TEXT)) {
-          setRejection(error.message);
-          return;
-        }
-        reportError(error, 'Failed to create resource server');
       },
     });
   }
@@ -224,6 +222,11 @@ export function CreateResourceServerPage() {
       isEdit={false}
       isSubmitting={createServer.isPending}
       identifierError={rejection}
+      failure={
+        rejection
+          ? undefined
+          : dialogFailure(createServer.error, 'Failed to create resource server')
+      }
       onSubmit={create}
       onCancel={() => navigate(listPath)}
     />
@@ -233,21 +236,21 @@ export function CreateResourceServerPage() {
 function EditResourceServerForm({ poolId, server }: { poolId: string; server: ResourceServer }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateServer = useUpdateResourceServer(poolId, server.identifier);
   const listPath = applicationsPaths.resourceServers(poolId);
 
-  function save(changed: ResourceServer): void {
-    updateServer.mutate(
-      { name: changed.name, scopes: changed.scopes },
-      {
-        onSuccess: () => {
-          notify({ type: 'success', content: `Resource server ${changed.name} updated.` });
-          navigate(listPath);
-        },
-        onError: (error) => reportError(error, 'Failed to update resource server'),
+  function save({ name, scopes }: ResourceServer): void {
+    const changes = changesSince({ name: server.name, scopes: server.scopes }, { name, scopes });
+    if (!changes) {
+      navigate(listPath);
+      return;
+    }
+    updateServer.mutate(changes.scopes ? { ...changes, loadedScopes: server.scopes } : changes, {
+      onSuccess: () => {
+        notify({ type: 'success', content: `Resource server ${name} updated.` });
+        navigate(listPath);
       },
-    );
+    });
   }
 
   return (
@@ -257,6 +260,7 @@ function EditResourceServerForm({ poolId, server }: { poolId: string; server: Re
       initialState={server}
       isEdit
       isSubmitting={updateServer.isPending}
+      failure={dialogFailure(updateServer.error, 'Failed to update resource server')}
       onSubmit={save}
       onCancel={() => navigate(listPath)}
     />
@@ -266,27 +270,20 @@ function EditResourceServerForm({ poolId, server }: { poolId: string; server: Re
 /** Built without a capture. The identifier is read-only: Cognito cannot change it. */
 export function EditResourceServerPage() {
   const { poolId = '', identifier = '' } = useParams();
-  const { data: server, error, refetch } = useResourceServer(poolId, identifier);
-
-  if (isNotFound(error)) {
-    return (
-      <NotFoundState
-        title="Resource server not found"
-        message={`The resource server ${identifier} does not exist in this user pool.`}
-        backHref={applicationsPaths.resourceServers(poolId)}
-        backText="Go to Resource servers"
-      />
-    );
-  }
-  if (error) {
-    return (
-      <ResourceErrorAlert
-        error={error}
-        resourceLabel="resource server"
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (!server) return <LoadingState text="Loading resource server" />;
-  return <EditResourceServerForm poolId={poolId} server={server} />;
+  return (
+    <EditFormLoader
+      query={useResourceServer(poolId, identifier)}
+      resourceLabel="resource server"
+      notFound={
+        <NotFoundState
+          title="Resource server not found"
+          message={`The resource server ${identifier} does not exist in this user pool.`}
+          backHref={applicationsPaths.resourceServers(poolId)}
+          backText="Go to Resource servers"
+        />
+      }
+    >
+      {(server) => <EditResourceServerForm poolId={poolId} server={server} />}
+    </EditFormLoader>
+  );
 }

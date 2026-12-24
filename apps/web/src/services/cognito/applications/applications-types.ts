@@ -46,10 +46,11 @@ export interface AppClientDetail {
   allowedOAuthScopes: string[];
 }
 
-/** What the create and edit pages send; a missing member keeps its value. */
+/** The settings of the create and edit forms. */
 export interface AppClientSettings {
   clientName?: string;
-  explicitAuthFlows?: ExplicitAuthFlow[];
+  /** ExplicitAuthFlow, or an older flow that the client has already. */
+  explicitAuthFlows?: string[];
   tokenValidity?: TokenValidities;
   authSessionValidityMinutes?: number;
   enableTokenRevocation?: boolean;
@@ -59,6 +60,24 @@ export interface AppClientSettings {
   supportedIdentityProviders?: string[];
   allowedOAuthFlows?: OAuthFlow[];
   allowedOAuthScopes?: string[];
+}
+
+export type AppClientLists = Partial<
+  Record<
+    | 'explicitAuthFlows'
+    | 'callbackUrls'
+    | 'logoutUrls'
+    | 'supportedIdentityProviders'
+    | 'allowedOAuthFlows'
+    | 'allowedOAuthScopes',
+    string[]
+  >
+>;
+
+/** What an edit page sends: the changed settings, and how it was opened with the changed lists. */
+export interface AppClientChanges extends Omit<AppClientSettings, 'tokenValidity'> {
+  tokenValidity?: Partial<TokenValidities>;
+  loaded?: AppClientLists;
 }
 
 export interface CreateAppClientInput extends AppClientSettings {
@@ -89,6 +108,14 @@ export interface ResourceServer {
   identifier: string;
   name: string;
   scopes: ResourceServerScope[];
+}
+
+/** What the edit page sends: the changed settings only. */
+export interface ResourceServerChanges {
+  name?: string;
+  scopes?: ResourceServerScope[];
+  /** The scopes that the form was opened with. */
+  loadedScopes?: ResourceServerScope[];
 }
 
 /** 1 is the classic hosted UI, 2 is managed login. */

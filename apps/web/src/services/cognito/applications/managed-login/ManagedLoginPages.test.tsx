@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import {
@@ -17,6 +18,11 @@ import {
 
 const PAGE = `/cognito/user-pools/${TEST_POOL_ID}/branding/managed-login`;
 const CSS = '.banner-customizable { background-color: #262420; }';
+const uiCustomization = {
+  css: CSS,
+  lastModifiedDate: '2026-11-20T10:00:00.000Z',
+  requiresDomain: false,
+};
 const spaClient = createAppClientSummary({ clientId: 'spaclient', clientName: 'lc-cog-apps-spa' });
 
 type Routes = Parameters<typeof mockApi>[0];
@@ -32,15 +38,7 @@ function mockPool(routes: Routes = {}) {
     [applicationsApiUrls.appClients]: {
       body: { appClients: [createAppClientSummary(), spaClient] },
     },
-    [applicationsApiUrls.uiCustomization]: {
-      body: {
-        uiCustomization: {
-          css: CSS,
-          lastModifiedDate: '2026-11-20T10:00:00.000Z',
-          requiresDomain: false,
-        },
-      },
-    },
+    [applicationsApiUrls.uiCustomization]: { body: { uiCustomization } },
     ...routes,
   });
 }
@@ -295,7 +293,52 @@ describe('EditHostedUiPage', () => {
     // Assert
     expect(await screen.findByText('Hosted UI (classic) customization updated.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', applicationsApiUrls.uiCustomization)).toEqual([
-      { css: newCss },
+      { css: newCss, loaded: uiCustomization.css },
+    ]);
+  });
+
+  it('should send nothing when the CSS did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPool();
+    renderApp(`${PAGE}/hosted-ui/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('tab', { name: /Hosted UI/ });
+    expect(getRequestBodies(fetchMock, 'PUT', applicationsApiUrls.uiCustomization)).toEqual([]);
+  });
+
+  it('should keep the typed CSS after a change elsewhere and save it on purpose', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const typedCss = '.submitButton-customizable { background-color: #295eff; }';
+    const newCss = '.banner-customizable { background-color: #000000; }';
+    const fetchMock = mockPool(
+      changedElsewhere({
+        read: applicationsApiUrls.uiCustomization,
+        save: `PUT ${applicationsApiUrls.uiCustomization}`,
+        before: { uiCustomization },
+        after: { uiCustomization: { ...uiCustomization, css: newCss } },
+        saved: { status: 200, body: { uiCustomization } },
+      }),
+    );
+    renderApp(`${PAGE}/hosted-ui/edit`);
+    fireEvent.change(await screen.findByLabelText('CSS'), { target: { value: typedCss } });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/changed since you opened/i)).toBeVisible();
+    expect(screen.getByLabelText('CSS')).toHaveValue(typedCss);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Hosted UI (classic) customization updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', applicationsApiUrls.uiCustomization)).toEqual([
+      { css: typedCss, loaded: uiCustomization.css },
+      { css: typedCss, loaded: newCss },
     ]);
   });
 });

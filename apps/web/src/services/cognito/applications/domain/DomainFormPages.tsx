@@ -11,14 +11,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { type ApiError, isNotFound } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
-import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
-import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { DEFAULT_REGION } from '../../../../config';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { useUserPool } from '../../cognito-queries';
+import { EditFormLoader } from '../../EditFormLoader';
 import { applicationsPaths, cognitoDomainUrl } from '../applications-paths';
 import {
   useCreateDomain,
@@ -69,21 +69,23 @@ export function CreateDomainPage() {
   const { poolId = '' } = useParams();
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createDomain = useCreateDomain(poolId);
   const [prefix, setPrefix] = useState('');
   const [version, setVersion] = useState<ManagedLoginVersion>(MANAGED_LOGIN_VERSION);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [rejection, setRejection] = useState<{ prefix: string; message: string } | null>(null);
   const { data: pool } = useUserPool(poolId);
   const domainPath = applicationsPaths.domain(poolId);
   const trimmed = prefix.trim();
-  const prefixError =
-    rejection?.prefix === trimmed
-      ? rejection.message
-      : hasSubmitted
-        ? validateDomainPrefix(prefix)
-        : undefined;
+  // A taken prefix or a reserved word: the emulator's message belongs under the field
+  const isPrefixRejected = createDomain.error?.status === HTTP_BAD_REQUEST;
+  const rejection =
+    isPrefixRejected && createDomain.variables?.prefix === trimmed
+      ? createDomain.error?.message
+      : undefined;
+  const prefixError = rejection ?? (hasSubmitted ? validateDomainPrefix(prefix) : undefined);
+  const failure = isPrefixRejected
+    ? undefined
+    : dialogFailure(createDomain.error, 'Failed to create the Cognito domain');
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -98,14 +100,6 @@ export function CreateDomainPage() {
             content: `Domain ${cognitoDomainUrl(domain.prefix)} created.`,
           });
           navigate(domainPath);
-        },
-        onError: (error: ApiError) => {
-          // A taken prefix or a reserved word: the emulator's message belongs under the field
-          if (error.status === HTTP_BAD_REQUEST) {
-            setRejection({ prefix: trimmed, message: error.message });
-            return;
-          }
-          reportError(error, 'Failed to create the Cognito domain');
         },
       },
     );
@@ -141,24 +135,27 @@ export function CreateDomainPage() {
           />
         }
       >
-        <Container header={<Header variant="h2">Cognito domain</Header>}>
-          <SpaceBetween size="l">
-            <FormField
-              label="Cognito domain"
-              description="Enter the prefix of the domain that hosts your managed login pages."
-              constraintText={DOMAIN_PREFIX_CONSTRAINT}
-              errorText={prefixError}
-              secondaryControl={<Box padding={{ top: 'xxs' }}>{DOMAIN_SUFFIX}</Box>}
-            >
-              <Input
-                value={prefix}
-                placeholder="my-app"
-                onChange={({ detail }) => setPrefix(detail.value)}
-              />
-            </FormField>
-            <BrandingVersionField value={version} onChange={setVersion} />
-          </SpaceBetween>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Cognito domain</Header>}>
+            <SpaceBetween size="l">
+              <FormField
+                label="Cognito domain"
+                description="Enter the prefix of the domain that hosts your managed login pages."
+                constraintText={DOMAIN_PREFIX_CONSTRAINT}
+                errorText={prefixError}
+                secondaryControl={<Box padding={{ top: 'xxs' }}>{DOMAIN_SUFFIX}</Box>}
+              >
+                <Input
+                  value={prefix}
+                  placeholder="my-app"
+                  onChange={({ detail }) => setPrefix(detail.value)}
+                />
+              </FormField>
+              <BrandingVersionField value={version} onChange={setVersion} />
+            </SpaceBetween>
+          </Container>
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -167,19 +164,22 @@ export function CreateDomainPage() {
 function EditDomainForm({ poolId, domain }: { poolId: string; domain: PoolDomain }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateDomain = useUpdateDomain(poolId);
   const [version, setVersion] = useState(domain.managedLoginVersion);
   const domainPath = applicationsPaths.domain(poolId);
+  const failure = dialogFailure(updateDomain.error, 'Failed to update the Cognito domain');
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    if (version === domain.managedLoginVersion) {
+      navigate(domainPath);
+      return;
+    }
     updateDomain.mutate(version, {
       onSuccess: () => {
         notify({ type: 'success', content: `Domain ${domain.prefix} updated.` });
         navigate(domainPath);
       },
-      onError: (error) => reportError(error, 'Failed to update the Cognito domain'),
     });
   }
 
@@ -195,14 +195,17 @@ function EditDomainForm({ poolId, domain }: { poolId: string; domain: PoolDomain
           />
         }
       >
-        <Container header={<Header variant="h2">Cognito domain</Header>}>
-          <SpaceBetween size="l">
-            <FormField label="Domain">
-              <Box>{cognitoDomainUrl(domain.prefix)}</Box>
-            </FormField>
-            <BrandingVersionField value={version} onChange={setVersion} />
-          </SpaceBetween>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Cognito domain</Header>}>
+            <SpaceBetween size="l">
+              <FormField label="Domain">
+                <Box>{cognitoDomainUrl(domain.prefix)}</Box>
+              </FormField>
+              <BrandingVersionField value={version} onChange={setVersion} />
+            </SpaceBetween>
+          </Container>
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -211,44 +214,40 @@ function EditDomainForm({ poolId, domain }: { poolId: string; domain: PoolDomain
 /** Built without a capture; the console's path is .../domain/cognito/edit/branding. */
 export function EditDomainPage() {
   const { poolId = '' } = useParams();
-  const { data: domain, error, refetch } = useDomain(poolId);
-  const domainPath = applicationsPaths.domain(poolId);
-
-  if (domain === null || isNotFound(error)) {
-    return (
-      <NotFoundState
-        title="No Cognito domain"
-        message="This user pool has no Cognito domain to edit."
-        backHref={domainPath}
-        backText="Go to Domain"
-      />
-    );
-  }
-  if (error) {
-    return (
-      <ResourceErrorAlert error={error} resourceLabel="domain" onRetry={() => void refetch()} />
-    );
-  }
-  if (!domain) return <LoadingState text="Loading domain" />;
-  return <EditDomainForm poolId={poolId} domain={domain} />;
+  const noDomain = (
+    <NotFoundState
+      title="No Cognito domain"
+      message="This user pool has no Cognito domain to edit."
+      backHref={applicationsPaths.domain(poolId)}
+      backText="Go to Domain"
+    />
+  );
+  return (
+    <EditFormLoader query={useDomain(poolId)} resourceLabel="domain" notFound={noDomain}>
+      {(domain) => (domain ? <EditDomainForm poolId={poolId} domain={domain} /> : noDomain)}
+    </EditFormLoader>
+  );
 }
 
 function EditIssuerForm({ poolId, issuerType }: { poolId: string; issuerType: IssuerType }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateIssuer = useUpdateIssuer(poolId);
   const [value, setValue] = useState<IssuerType>(issuerType);
   const domainPath = applicationsPaths.domain(poolId);
+  const failure = dialogFailure(updateIssuer.error, 'Failed to update the issuer');
 
   function submit(event: FormEvent): void {
     event.preventDefault();
+    if (value === issuerType) {
+      navigate(domainPath);
+      return;
+    }
     updateIssuer.mutate(value, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Issuer updated.' });
         navigate(domainPath);
       },
-      onError: (error) => reportError(error, 'Failed to update the issuer'),
     });
   }
 
@@ -264,16 +263,19 @@ function EditIssuerForm({ poolId, issuerType }: { poolId: string; issuerType: Is
           />
         }
       >
-        <Container header={<Header variant="h2">Issuer</Header>}>
-          <FormField label="Issuer type">
-            <RadioGroup
-              ariaLabel="Issuer type"
-              value={value}
-              items={ISSUER_TYPE_OPTIONS.map((option) => ({ ...option }))}
-              onChange={({ detail }) => setValue(detail.value as IssuerType)}
-            />
-          </FormField>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Issuer</Header>}>
+            <FormField label="Issuer type">
+              <RadioGroup
+                ariaLabel="Issuer type"
+                value={value}
+                items={ISSUER_TYPE_OPTIONS.map((option) => ({ ...option }))}
+                onChange={({ detail }) => setValue(detail.value as IssuerType)}
+              />
+            </FormField>
+          </Container>
+          {failure && <DialogError error={failure} />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -282,22 +284,20 @@ function EditIssuerForm({ poolId, issuerType }: { poolId: string; issuerType: Is
 /** Built without a capture. Saves IssuerConfiguration through updateUserPool. */
 export function EditIssuerPage() {
   const { poolId = '' } = useParams();
-  const { data: pool, error, refetch } = useUserPool(poolId);
-  if (isNotFound(error)) {
-    return (
-      <NotFoundState
-        title="User pool not found"
-        message={`The user pool ${poolId} does not exist.`}
-        backHref={applicationsPaths.domain(poolId)}
-        backText="Go to Domain"
-      />
-    );
-  }
-  if (error) {
-    return (
-      <ResourceErrorAlert error={error} resourceLabel="issuer" onRetry={() => void refetch()} />
-    );
-  }
-  if (!pool) return <LoadingState text="Loading issuer" />;
-  return <EditIssuerForm poolId={poolId} issuerType={pool.issuerType} />;
+  return (
+    <EditFormLoader
+      query={useUserPool(poolId)}
+      resourceLabel="issuer"
+      notFound={
+        <NotFoundState
+          title="User pool not found"
+          message={`The user pool ${poolId} does not exist.`}
+          backHref={applicationsPaths.domain(poolId)}
+          backText="Go to Domain"
+        />
+      }
+    >
+      {(pool) => <EditIssuerForm poolId={poolId} issuerType={pool.issuerType} />}
+    </EditFormLoader>
+  );
 }
