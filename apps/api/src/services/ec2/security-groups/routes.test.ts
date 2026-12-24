@@ -790,6 +790,50 @@ describe('EC2 security groups routes', () => {
       },
     );
 
+    describe('with many rules', () => {
+      const inputs = (count: number) =>
+        Array.from({ length: count }, (_unused, index) => ({
+          ipProtocol: 'tcp',
+          fromPort: 1000 + index,
+          toPort: 1000 + index,
+          ...(index < 60 ? { cidrIpv4: '10.0.0.0/8' } : { cidrIpv6: '::/0' }),
+        }));
+
+      it('should leave it to EC2 to count the IPv4 and the IPv6 rules', async () => {
+        // Arrange
+        ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({ SecurityGroupRules: [] });
+        ec2Mock.on(AuthorizeSecurityGroupIngressCommand).resolves({ SecurityGroupRules: [] });
+
+        // Act
+        const response = await callRoutes(routes, `/${GROUP_ID}/inbound-rules`, 'PUT', {
+          loaded: [],
+          rules: inputs(61),
+        });
+
+        // Assert
+        expect(response.status).toBe(204);
+      });
+
+      it('should name the limit when there are more rules than EC2 can ever take', async () => {
+        // Act
+        const response = await callRoutes(routes, `/${GROUP_ID}/inbound-rules`, 'PUT', {
+          loaded: [],
+          rules: inputs(121),
+        });
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 400,
+          body: {
+            error: {
+              message:
+                'rules: A security group can have up to 60 rules for IPv4 and 60 for IPv6 in each direction',
+            },
+          },
+        });
+      });
+    });
+
     it('should change nothing when the rules are unchanged', async () => {
       // Arrange
       const defaultEgressInput = {

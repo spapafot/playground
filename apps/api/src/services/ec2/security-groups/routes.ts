@@ -16,9 +16,10 @@ const VPC_ID_PATTERN = /^vpc-[0-9a-f]+$/;
 const PROTOCOL_PATTERN = /^(-1|tcp|udp|icmp|icmpv6|\d{1,3})$/;
 const MAX_PORT = 65535;
 const MIN_PORT = -1;
-// EC2 limits: group names and descriptions up to 255 characters, 60 rules per direction
+// EC2 limits: group names and descriptions up to 255 characters, and in each direction 60 rules
+// for IPv4 and 60 for IPv6. EC2 counts them itself, since a group as the source counts for both.
 const MAX_TEXT_LENGTH = 255;
-const MAX_RULES = 60;
+const MAX_RULES = 120;
 const RESERVED_NAME_PREFIX = 'sg-';
 
 const groupParam = z.object({
@@ -53,7 +54,9 @@ const ruleSchema = z
     { message: 'A rule needs exactly one source or destination' },
   );
 
-const rulesSchema = z.array(ruleSchema).max(MAX_RULES);
+const rulesSchema = z.array(ruleSchema).max(MAX_RULES, {
+  message: 'A security group can have up to 60 rules for IPv4 and 60 for IPv6 in each direction',
+});
 
 /** The rules that the editor started from, as the API answered them. */
 const loadedRulesSchema = z.array(
