@@ -5,7 +5,8 @@ import { useState } from 'react';
 
 import { getAccountGrantErrors, hasPublicGrant } from '../acl/acl-grants';
 import { AclEditor } from '../acl/AclEditor';
-import { QueryGate } from '../components/QueryGate';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
+import { FormGate } from '../components/FormGate';
 import { SettingForm } from '../components/SettingForm';
 import { useObjectAcl } from '../object/use-object-acl';
 import { objectActionsApi } from '../object-actions/object-actions-api';
@@ -14,23 +15,30 @@ import { OBJECT_ACL_DESCRIPTION } from '../permissions/permission-descriptions';
 import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import type { AccessControlList, AclGrant, ObjectRef } from '../s3-types';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { ObjectSettingPage } from './ObjectSettingPage';
 
 interface ObjectAclFormProps {
   bucketName: string;
   object: ObjectRef;
   current: AccessControlList;
+  reload: () => Promise<AccessControlList | undefined>;
 }
 
-function ObjectAclForm({ bucketName, object, current }: ObjectAclFormProps) {
+function ObjectAclForm({ bucketName, object, current, reload }: ObjectAclFormProps) {
   const [grants, setGrants] = useState(current.grants);
   const [isAcknowledged, setIsAcknowledged] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.object(bucketName, object, 'permissions');
-  const { save, isSaving, errorText } = useSaveBucketSetting<AclGrant[]>({
+  const { save, isSaving, errorText, hasChanged } = useSaveLoadedSetting<
+    AclGrant[],
+    AccessControlList
+  >({
     bucketName,
-    save: (input) => objectActionsApi.putAcl(bucketName, object, input),
+    openedWith: current,
+    openedInput: current.grants,
+    reload,
+    save: (input, loaded) => objectActionsApi.putAcl(bucketName, object, input, loaded),
     successText: 'Successfully edited access control list (ACL).',
     returnPath,
   });
@@ -47,6 +55,7 @@ function ObjectAclForm({ bucketName, object, current }: ObjectAclFormProps) {
       isSaving={isSaving}
       isSaveDisabled={hasPublicGrant(grants) && !isAcknowledged}
       errorText={errorText}
+      notice={hasChanged && <ChangedSettingAlert setting="The access control list (ACL)" />}
       onSave={submit}
     >
       <Container
@@ -70,10 +79,13 @@ function ObjectAclForm({ bucketName, object, current }: ObjectAclFormProps) {
   );
 }
 
-function ObjectAclEditor({ bucketName, object }: Omit<ObjectAclFormProps, 'current'>) {
+function ObjectAclEditor({
+  bucketName,
+  object,
+}: Pick<ObjectAclFormProps, 'bucketName' | 'object'>) {
   const acl = useObjectAcl(bucketName, object);
   return (
-    <QueryGate query={useBucketPermissions(bucketName)} resourceLabel="bucket permissions">
+    <FormGate query={useBucketPermissions(bucketName)} resourceLabel="bucket permissions">
       {({ ownership }) =>
         ownership.status === 'ok' && !areAclsEnabled(ownership.value) ? (
           <Alert type="info" header="ACLs are disabled for this bucket">
@@ -81,14 +93,19 @@ function ObjectAclEditor({ bucketName, object }: Omit<ObjectAclFormProps, 'curre
             bucket policies to control access, or edit Object Ownership to enable ACLs first.
           </Alert>
         ) : (
-          <QueryGate query={acl} resourceLabel="access control list">
-            {(current) => (
-              <ObjectAclForm bucketName={bucketName} object={object} current={current} />
+          <FormGate query={acl} resourceLabel="access control list">
+            {(current, reload) => (
+              <ObjectAclForm
+                bucketName={bucketName}
+                object={object}
+                current={current}
+                reload={reload}
+              />
             )}
-          </QueryGate>
+          </FormGate>
         )
       }
-    </QueryGate>
+    </FormGate>
   );
 }
 

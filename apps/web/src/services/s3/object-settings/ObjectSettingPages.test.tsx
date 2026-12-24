@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody } from '../../../test/test-utils';
 import { createObject, OBJECT_KEY, OBJECT_ROUTE } from '../object-test-data';
 import {
@@ -117,11 +118,22 @@ describe('EditObjectAclPage', () => {
         ...OWNER_ONLY_ACL.grants,
         { grantee: 'everyone', canonicalId: null, permissions: ['READ'] },
       ],
+      loaded: OWNER_ONLY_ACL,
     });
   });
 });
 
 describe('EditLegalHoldPage', () => {
+  it('should send nothing when the legal hold was not changed', async () => {
+    const route = 'PUT /api/s3/buckets/demo/object/legal-hold?key=docs%2Fhello.txt';
+    const { api, user } = setup('legalhold', <EditLegalHoldPage />, { [route]: NO_CONTENT });
+
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await expectLocation('/s3/buckets/demo/object?prefix=docs%2Fhello.txt');
+    expect(api.requestsTo(route)).toHaveLength(0);
+  });
+
   it('should turn the legal hold on', async () => {
     const route = 'PUT /api/s3/buckets/demo/object/legal-hold?key=docs%2Fhello.txt';
     const { api, user } = setup('legalhold', <EditLegalHoldPage />, { [route]: NO_CONTENT });
@@ -164,6 +176,57 @@ describe('EditRetentionPage', () => {
     expect(api.requestsTo(ROUTE)[0]?.body).toEqual({
       retention: { mode: 'GOVERNANCE', retainUntil: '2099-01-01T14:59:59.000Z' },
       bypassGovernance: false,
+      loaded: null,
+    });
+  });
+
+  it('should keep the chosen date when the retention was changed elsewhere', async () => {
+    const opened = { mode: 'GOVERNANCE', retainUntil: '2099-01-01T00:00:00.000Z' } as const;
+    const changed = { mode: 'COMPLIANCE', retainUntil: '2100-01-01T00:00:00.000Z' } as const;
+    const routes = changedElsewhere({
+      read: OBJECT_ROUTE,
+      save: ROUTE,
+      before: { object: createObject({ retention: opened }) },
+      after: { object: createObject({ retention: changed }) },
+    });
+    const { api, user } = setup(
+      'retention',
+      <EditRetentionPage />,
+      routes as Record<string, MockRoute>,
+    );
+    const date = await screen.findByRole('textbox', { name: /Retain until date/ });
+    await user.clear(date);
+    await user.type(date, '2101/01/01');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(date).toHaveValue('2101/01/01');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await expectLocation('/s3/buckets/demo/object');
+    const retention = { mode: 'GOVERNANCE', retainUntil: '2101-01-01T14:59:59.000Z' };
+    expect(api.requestsTo(ROUTE).map(({ body }) => body)).toEqual([
+      { retention, bypassGovernance: true, loaded: opened },
+      // S3 refuses to shorten or weaken a compliance retention, whoever asks
+      { retention, bypassGovernance: false, loaded: changed },
+    ]);
+  });
+
+  it('should keep the stored time when only the mode changes', async () => {
+    const retention = { mode: 'GOVERNANCE', retainUntil: '2099-01-01T05:30:00.000Z' } as const;
+    const { api, user } = setup(
+      'retention',
+      <EditRetentionPage />,
+      { [ROUTE]: NO_CONTENT },
+      { retention },
+    );
+    await user.click(await screen.findByRole('radio', { name: /Compliance/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await expectLocation('/s3/buckets/demo/object');
+    expect(api.requestsTo(ROUTE)[0]?.body).toMatchObject({
+      retention: { mode: 'COMPLIANCE', retainUntil: retention.retainUntil },
     });
   });
 
@@ -179,7 +242,11 @@ describe('EditRetentionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() =>
-      expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ retention: null, bypassGovernance: true }),
+      expect(api.requestsTo(ROUTE)[0]?.body).toEqual({
+        retention: null,
+        bypassGovernance: true,
+        loaded: { mode: 'GOVERNANCE', retainUntil: '2099-01-01T00:00:00.000Z' },
+      }),
     );
   });
 });

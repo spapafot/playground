@@ -1,8 +1,10 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { s3Paths } from '../s3-paths';
@@ -24,15 +26,24 @@ function PublicAccessForm({
   bucketName: string;
   current: PublicAccessBlock;
 }) {
+  const navigate = useNavigate();
   const [settings, setSettings] = useState(current);
   const [isConfirming, setIsConfirming] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'permissions');
-  const { save, isSaving, errorText } = useSaveBucketSetting<PublicAccessBlock>({
+  const { save, isSaving, errorText } = useSaveBucketSetting<Partial<PublicAccessBlock>>({
     bucketName,
-    save: (input) => permissionsApi.putPublicAccessBlock(bucketName, input),
+    save: (input) => permissionsApi.changePublicAccessBlock(bucketName, input),
     successText: 'Successfully edited Block Public Access settings for this bucket.',
     returnPath,
   });
+
+  // Only these are sent, so a setting that was turned on elsewhere since then stays on
+  const changes = changedFields(current, settings);
+
+  function submit(): void {
+    if (Object.keys(changes).length > 0) setIsConfirming(true);
+    else navigate(returnPath);
+  }
 
   return (
     <>
@@ -40,7 +51,7 @@ function PublicAccessForm({
         cancelPath={returnPath}
         isSaving={isSaving}
         errorText={errorText}
-        onSave={() => setIsConfirming(true)}
+        onSave={submit}
       >
         <Container
           header={
@@ -60,7 +71,7 @@ function PublicAccessForm({
         confirmLabel="Confirm"
         onConfirm={() => {
           setIsConfirming(false);
-          save(settings);
+          save(changes);
         }}
         onDismiss={() => setIsConfirming(false)}
       >

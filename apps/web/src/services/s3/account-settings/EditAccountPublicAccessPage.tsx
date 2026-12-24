@@ -6,24 +6,26 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { LoadingState } from '../../../components/LoadingState';
-import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
+import { FormGate } from '../components/FormGate';
 import type { PublicAccessBlock } from '../s3-types';
 import { PublicAccessBlockFields } from '../shared/PublicAccessBlockFields';
 import { accountSettingsPaths } from './account-settings-paths';
-import { useAccountSettings, usePutAccountPublicAccessBlock } from './account-settings-queries';
+import { useAccountSettings, useChangeAccountPublicAccessBlock } from './account-settings-queries';
 
 function EditPublicAccessForm({ initialSettings }: { initialSettings: PublicAccessBlock }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const putSettings = usePutAccountPublicAccessBlock();
+  const putSettings = useChangeAccountPublicAccessBlock();
   const [settings, setSettings] = useState(initialSettings);
   const [isConfirming, setIsConfirming] = useState(false);
+  // Only these are sent, so a setting that was turned on elsewhere since then stays on
+  const changes = changedFields(initialSettings, settings);
 
   function save(): void {
-    putSettings.mutate(settings, {
+    putSettings.mutate(changes, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -39,7 +41,8 @@ function EditPublicAccessForm({ initialSettings }: { initialSettings: PublicAcce
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        setIsConfirming(true);
+        if (Object.keys(changes).length > 0) setIsConfirming(true);
+        else navigate(accountSettingsPaths.overview);
       }}
     >
       <Form
@@ -85,21 +88,15 @@ function EditPublicAccessForm({ initialSettings }: { initialSettings: PublicAcce
 }
 
 export function EditAccountPublicAccessPage() {
-  const { data: settings, error, isPending, refetch } = useAccountSettings();
+  const query = useAccountSettings();
 
   return (
     <ContentLayout
       header={<Header variant="h1">Edit Block Public Access settings for this account</Header>}
     >
-      {isPending && <LoadingState text="Loading account settings" />}
-      {error && (
-        <ResourceErrorAlert
-          error={error}
-          resourceLabel="account settings"
-          onRetry={() => void refetch()}
-        />
-      )}
-      {settings && <EditPublicAccessForm initialSettings={settings.publicAccessBlock} />}
+      <FormGate query={query} resourceLabel="account settings">
+        {(settings) => <EditPublicAccessForm initialSettings={settings.publicAccessBlock} />}
+      </FormGate>
     </ContentLayout>
   );
 }

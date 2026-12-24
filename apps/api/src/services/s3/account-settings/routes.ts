@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
-import { publicAccessBlockSchema } from '../shared/public-access-block.js';
+import { publicAccessBlockChangesSchema } from '../shared/public-access-block.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
 import {
   getAccountPublicAccessBlock,
-  putAccountPublicAccessBlock,
+  changeAccountPublicAccessBlock,
 } from './account-settings-service.js';
 
 export const createAccountSettingsRoutes: S3AreaRoutes = (context) =>
@@ -14,9 +14,9 @@ export const createAccountSettingsRoutes: S3AreaRoutes = (context) =>
     )
     .put(
       '/account-settings/public-access-block',
-      validate('json', publicAccessBlockSchema),
+      validate('json', publicAccessBlockChangesSchema),
       async (c) => {
-        await putAccountPublicAccessBlock(context, c.req.valid('json'));
+        await changeAccountPublicAccessBlock(context, c.req.valid('json'));
         return c.body(null, 204);
       },
     );

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { QueryGate } from '../components/QueryGate';
+import { FormGate } from '../components/FormGate';
 import { toObjectRef } from '../s3-format';
 import { useObject } from '../s3-queries';
 import type { FileRow, ObjectDetail } from '../s3-types';
@@ -16,9 +16,9 @@ function LoadedObject({
   children: (object: ObjectDetail) => ReactNode;
 }) {
   return (
-    <QueryGate query={useObject(bucketName, toObjectRef(row))} resourceLabel="object">
+    <FormGate query={useObject(bucketName, toObjectRef(row))} resourceLabel="object">
       {children}
-    </QueryGate>
+    </FormGate>
   );
 }
 

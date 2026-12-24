@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody } from '../../../test/test-utils';
 import { LocationProbe, renderSettingsRoute } from '../properties/render-settings-route';
 import { s3Paths, type BucketSettingId } from '../s3-paths';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
-import type { BucketPermissions } from '../s3-types';
+import type { AccessControlList, BucketPermissions } from '../s3-types';
 import { EditBucketAclPage } from './EditBucketAclPage';
 import { EditBucketPolicyPage } from './EditBucketPolicyPage';
 import { EditCorsPage } from './EditCorsPage';
@@ -34,6 +35,17 @@ function setup(
     { path: s3Paths.bucketPattern, element: <LocationProbe /> },
   ]);
   return { api, user: userEvent.setup() };
+}
+
+/** Somebody else changes the permissions while the page is open, so its first save is refused. */
+function setupChangedElsewhere(
+  settingId: BucketSettingId,
+  page: ReactElement,
+  saveRoute: string,
+  { before, after }: { before: BucketPermissions; after: BucketPermissions },
+) {
+  const routes = changedElsewhere({ read: PERMISSIONS_ROUTE, save: saveRoute, before, after });
+  return setup(settingId, page, before, routes as Record<string, MockRoute>);
 }
 
 function saveButton(): HTMLElement {
@@ -65,12 +77,27 @@ describe('EditPublicAccessPage', () => {
 
     // Assert
     await expectPermissionsTab();
+    // The setting that stayed on is left out, so the save can't undo a change of it
     expect(api.requestsTo(ROUTE)[0]?.body).toEqual({
       blockPublicAcls: false,
-      ignorePublicAcls: true,
       blockPublicPolicy: false,
       restrictPublicBuckets: false,
     });
+  });
+
+  it('should return to the tab without a request when nothing was changed', async () => {
+    // Arrange
+    const { api, user } = setup('bpa', <EditPublicAccessPage />, createPermissions(), {
+      [ROUTE]: NO_CONTENT,
+    });
+    await screen.findByRole('checkbox', { name: /Block all public access/ });
+
+    // Act
+    await user.click(saveButton());
+
+    // Assert
+    await expectPermissionsTab();
+    expect(api.requestsTo(ROUTE)).toHaveLength(0);
   });
 });
 
@@ -90,7 +117,47 @@ describe('EditBucketPolicyPage', () => {
     // Assert
     await expectPermissionsTab();
     expect(screen.getByText('Successfully edited bucket policy.')).toBeInTheDocument();
-    expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ policy: '{"a":1}' });
+    expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ policy: '{"a":1}', loaded: null });
+  });
+
+  it('should show the policy somebody else saved and replace it with the second save', async () => {
+    // Arrange
+    const { api, user } = setupChangedElsewhere('policy', <EditBucketPolicyPage />, ROUTE, {
+      before: createPermissions({ policy: { status: 'ok', value: '{"a":1}' } }),
+      after: createPermissions({ policy: { status: 'ok', value: '{"b":2}' } }),
+    });
+    fireEvent.change(await screen.findByLabelText('Policy'), { target: { value: '{"c":3}' } });
+
+    // Act
+    await user.click(saveButton());
+
+    // Assert
+    expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Policy')).toHaveValue('{"c":3}');
+    await user.click(saveButton());
+    await expectPermissionsTab();
+    expect(api.requestsTo(ROUTE).map(({ body }) => body)).toEqual([
+      { policy: '{"c":3}', loaded: '{"a":1}' },
+      { policy: '{"c":3}', loaded: '{"b":2}' },
+    ]);
+  });
+
+  it('should send nothing when the policy holds the same as before', async () => {
+    // Arrange
+    const policy = { status: 'ok', value: '{"a":1,"b":2}' } as const;
+    const { api, user } = setup('policy', <EditBucketPolicyPage />, createPermissions({ policy }), {
+      [ROUTE]: NO_CONTENT,
+    });
+    fireEvent.change(await screen.findByLabelText('Policy'), {
+      target: { value: '{ "b": 2, "a": 1 }' },
+    });
+
+    // Act
+    await user.click(saveButton());
+
+    // Assert
+    await expectPermissionsTab();
+    expect(api.requestsTo(ROUTE)).toHaveLength(0);
   });
 
   it('should keep Save disabled while the policy is empty or not valid JSON', async () => {
@@ -197,7 +264,41 @@ describe('EditBucketAclPage', () => {
         { grantee: 'everyone', canonicalId: null, permissions: ['READ'] },
         { grantee: 'account', canonicalId: OTHER_ACCOUNT_ID, permissions: ['READ_ACP'] },
       ],
+      loaded: OWNER_ONLY_ACL,
     });
+  });
+
+  it('should keep the chosen grants when the list was changed elsewhere', async () => {
+    // Arrange
+    const LOGS = { grantee: 'log-delivery', canonicalId: null, permissions: ['WRITE'] } as const;
+    const changedAcl: AccessControlList = {
+      ...OWNER_ONLY_ACL,
+      grants: [...OWNER_ONLY_ACL.grants, { ...LOGS, permissions: ['WRITE'] }],
+    };
+    const { api, user } = setupChangedElsewhere('acl', <EditBucketAclPage />, ROUTE, {
+      before: aclsEnabled,
+      after: { ...aclsEnabled, acl: { status: 'ok', value: changedAcl } },
+    });
+    const checkbox = await screen.findByRole('checkbox', {
+      name: /^S3 log delivery.*: Objects Write$/,
+    });
+    await user.click(checkbox);
+    await user.click(
+      screen.getByRole('checkbox', { name: /^S3 log delivery.*: Bucket ACL Read$/ }),
+    );
+
+    // Act
+    await user.click(saveButton());
+
+    // Assert
+    expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(checkbox).toBeChecked();
+    await user.click(saveButton());
+    await expectPermissionsTab();
+    expect(api.requestsTo(ROUTE).map(({ body }) => (body as { loaded: unknown }).loaded)).toEqual([
+      OWNER_ONLY_ACL,
+      changedAcl,
+    ]);
   });
 
   it('should refuse a malformed canonical ID and a row without permissions', async () => {
@@ -263,7 +364,34 @@ describe('EditCorsPage', () => {
 
     // Assert
     await expectPermissionsTab();
-    expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ rules: [rule] });
+    expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ rules: [rule], loaded: null });
+  });
+
+  it('should show the rules somebody else saved and replace them with the second save', async () => {
+    // Arrange
+    const stored = JSON.stringify([rule]);
+    const changed = JSON.stringify([{ ...rule, ID: 'changed-elsewhere' }]);
+    const { api, user } = setupChangedElsewhere('cors', <EditCorsPage />, ROUTE, {
+      before: createPermissions({ cors: { status: 'ok', value: stored } }),
+      after: createPermissions({ cors: { status: 'ok', value: changed } }),
+    });
+    const entered = [{ ...rule, AllowedOrigins: ['https://example.com'] }];
+    const editor = await screen.findByLabelText(EDITOR_NAME);
+    fireEvent.change(editor, { target: { value: JSON.stringify(entered) } });
+
+    // Act
+    await user.click(saveButton());
+
+    // Assert
+    expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(screen.getByText(/changed-elsewhere/)).toBeInTheDocument();
+    expect(editor).toHaveValue(JSON.stringify(entered));
+    await user.click(saveButton());
+    await expectPermissionsTab();
+    expect(api.requestsTo(ROUTE).map(({ body }) => body)).toEqual([
+      { rules: entered, loaded: stored },
+      { rules: entered, loaded: changed },
+    ]);
   });
 
   it('should send no rules when the editor is cleared', async () => {
@@ -279,7 +407,10 @@ describe('EditCorsPage', () => {
 
     // Assert
     await expectPermissionsTab();
-    expect(api.requestsTo(ROUTE)[0]?.body).toEqual({ rules: [] });
+    expect(api.requestsTo(ROUTE)[0]?.body).toEqual({
+      rules: [],
+      loaded: JSON.stringify([rule]),
+    });
   });
 
   it('should say in plain words which rule misses AllowedOrigins', async () => {

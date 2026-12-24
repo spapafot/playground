@@ -5,13 +5,14 @@ import { useState } from 'react';
 
 import { getAccountGrantErrors, hasPublicGrant } from '../acl/acl-grants';
 import { AclEditor } from '../acl/AclEditor';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import type { AccessControlList, AclGrant } from '../s3-types';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { areAclsEnabled } from './object-ownership';
 import { ACL_DESCRIPTION } from './permission-descriptions';
 import { permissionsApi } from './permissions-api';
@@ -19,16 +20,23 @@ import { permissionsApi } from './permissions-api';
 interface BucketAclFormProps {
   bucketName: string;
   current: AccessControlList;
+  reload: () => Promise<AccessControlList | undefined>;
 }
 
-function BucketAclForm({ bucketName, current }: BucketAclFormProps) {
+function BucketAclForm({ bucketName, current, reload }: BucketAclFormProps) {
   const [grants, setGrants] = useState(current.grants);
   const [isAcknowledged, setIsAcknowledged] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'permissions');
-  const { save, isSaving, errorText } = useSaveBucketSetting<AclGrant[]>({
+  const { save, isSaving, errorText, hasChanged } = useSaveLoadedSetting<
+    AclGrant[],
+    AccessControlList
+  >({
     bucketName,
-    save: (input) => permissionsApi.putAcl(bucketName, input),
+    openedWith: current,
+    openedInput: current.grants,
+    reload,
+    save: (input, loaded) => permissionsApi.putAcl(bucketName, input, loaded),
     successText: 'Successfully edited access control list (ACL).',
     returnPath,
   });
@@ -45,6 +53,7 @@ function BucketAclForm({ bucketName, current }: BucketAclFormProps) {
       isSaving={isSaving}
       isSaveDisabled={hasPublicGrant(grants) && !isAcknowledged}
       errorText={errorText}
+      notice={hasChanged && <ChangedSettingAlert setting="The access control list (ACL)" />}
       onSave={submit}
     >
       <Container
@@ -78,14 +87,14 @@ export function EditBucketAclPage() {
       resourceLabel="bucket permissions"
       selectSection={(permissions) => permissions.acl}
     >
-      {(acl, { settings: { ownership } }) =>
+      {(acl, { settings: { ownership }, reload }) =>
         ownership.status === 'ok' && !areAclsEnabled(ownership.value) ? (
           <Alert type="info" header="ACLs are disabled for this bucket">
             This bucket has the bucket owner enforced setting applied for Object Ownership. Edit
             Object Ownership to enable ACLs first.
           </Alert>
         ) : (
-          <BucketAclForm bucketName={bucketName} current={acl} />
+          <BucketAclForm bucketName={bucketName} current={acl} reload={reload} />
         )
       }
     </EditSettingPage>

@@ -5,6 +5,7 @@ import {
   HeadObjectCommand,
   ListObjectsV2Command,
   ListObjectVersionsCommand,
+  PutObjectAclCommand,
   PutObjectRetentionCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -146,6 +147,52 @@ describe('S3 objects routes', () => {
       { Key: 'docs/deep/b.txt' },
       { Key: 'locked.txt', VersionId: 'v1' },
     ]);
+  });
+
+  it('should not undo a retention that was extended since the page was opened', async () => {
+    s3Mock.on(PutObjectRetentionCommand).resolves({});
+    s3Mock.on(HeadObjectCommand).resolves({
+      ObjectLockMode: 'GOVERNANCE',
+      ObjectLockRetainUntilDate: NEWER,
+    });
+    const path = '/object/retention?key=a.txt';
+    const body = { retention: null, bypassGovernance: true };
+    const opened = { mode: 'GOVERNANCE', retainUntil: OLDER.toISOString() };
+
+    const outdated = await call('PUT', path, { ...body, loaded: opened });
+    const putsBefore = s3Mock.commandCalls(PutObjectRetentionCommand).length;
+    const current = await call('PUT', path, {
+      ...body,
+      loaded: { ...opened, retainUntil: NEWER.toISOString() },
+    });
+
+    expect(outdated).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(putsBefore).toBe(0);
+    expect(current.status).toBe(204);
+  });
+
+  it('should not replace an object ACL that changed since the page was opened', async () => {
+    s3Mock.on(GetObjectAclCommand).resolves({ Owner: { ID: 'owner-id' }, Grants: [] });
+    s3Mock.on(PutObjectAclCommand).resolves({});
+    const everyone = { grantee: 'everyone', canonicalId: null, permissions: ['READ'] };
+    const path = '/object/acl?key=a.txt';
+
+    const outdated = await call('PUT', path, {
+      grants: [everyone],
+      loaded: { ownerId: 'owner-id', grants: [everyone] },
+    });
+    const putsBefore = s3Mock.commandCalls(PutObjectAclCommand).length;
+    const current = await call('PUT', path, {
+      grants: [everyone],
+      loaded: { ownerId: 'owner-id', grants: [] },
+    });
+
+    expect(outdated.status).toBe(409);
+    expect(putsBefore).toBe(0);
+    expect(current.status).toBe(204);
   });
 
   it('should send an empty retention to remove one', async () => {

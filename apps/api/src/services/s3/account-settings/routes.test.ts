@@ -23,13 +23,12 @@ function routes() {
 describe('S3 account settings routes', () => {
   beforeEach(() => {
     controlMock.reset();
-  });
-
-  it('should read an account without settings as blocking nothing', async () => {
     controlMock
       .on(GetPublicAccessBlockCommand)
       .rejects(awsError('NoSuchPublicAccessBlockConfiguration', 404));
+  });
 
+  it('should read an account without settings as blocking nothing', async () => {
     const response = await callRoute(routes(), '/account-settings');
 
     expect(response).toEqual({
@@ -69,10 +68,30 @@ describe('S3 account settings routes', () => {
     });
   });
 
-  it('should refuse incomplete settings', async () => {
-    const response = await callRoute(routes(), '/account-settings/public-access-block', 'PUT', {
-      blockPublicAcls: true,
+  it('should keep the settings that a request leaves out', async () => {
+    controlMock.on(PutPublicAccessBlockCommand).resolves({});
+    controlMock.on(GetPublicAccessBlockCommand).resolves({
+      PublicAccessBlockConfiguration: { BlockPublicPolicy: true, RestrictPublicBuckets: true },
     });
+
+    const response = await callRoute(routes(), '/account-settings/public-access-block', 'PUT', {
+      restrictPublicBuckets: false,
+    });
+
+    expect(response.status).toBe(204);
+    const { input } = controlMock.commandCalls(PutPublicAccessBlockCommand)[0]!.args[0];
+    expect(input.PublicAccessBlockConfiguration).toEqual({
+      BlockPublicAcls: false,
+      IgnorePublicAcls: false,
+      BlockPublicPolicy: true,
+      RestrictPublicBuckets: false,
+    });
+  });
+
+  it('should refuse a request without a setting', async () => {
+    const path = '/account-settings/public-access-block';
+
+    const response = await callRoute(routes(), path, 'PUT', {});
 
     expect(response.status).toBe(400);
   });

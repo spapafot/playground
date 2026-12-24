@@ -6,15 +6,16 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { JsonEditor } from '../../../components/JsonEditor';
-import { getJsonErrorText } from '../../../utils/json';
+import { getJsonErrorText, isSameJson } from '../../../utils/json';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { s3Paths } from '../s3-paths';
 import { useBucketPermissions } from '../s3-queries';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { formatJsonDocument } from '../json-document';
 import { POLICY_DESCRIPTION } from './permission-descriptions';
 import { permissionsApi } from './permissions-api';
@@ -25,14 +26,21 @@ const EDITOR_HEIGHT_PX = 400;
 interface BucketPolicyFormProps {
   bucketName: string;
   current: string | null;
+  reload: () => Promise<string | null | undefined>;
 }
 
-function BucketPolicyForm({ bucketName, current }: BucketPolicyFormProps) {
+function BucketPolicyForm({ bucketName, current, reload }: BucketPolicyFormProps) {
   const [policyText, setPolicyText] = useState(formatJsonDocument(current));
   const returnPath = s3Paths.bucketTab(bucketName, 'permissions');
-  const { save, isSaving, errorText } = useSaveBucketSetting<string>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    string,
+    string | null
+  >({
     bucketName,
-    save: (input) => permissionsApi.putPolicy(bucketName, input),
+    openedWith: current,
+    openedInput: isSameJson(policyText, current ?? '') ? policyText : undefined,
+    reload,
+    save: (input, stored) => permissionsApi.putPolicy(bucketName, input, stored),
     successText: 'Successfully edited bucket policy.',
     returnPath,
   });
@@ -45,6 +53,7 @@ function BucketPolicyForm({ bucketName, current }: BucketPolicyFormProps) {
       isSaving={isSaving}
       isSaveDisabled={isIncomplete}
       errorText={errorText}
+      notice={hasChanged && <ChangedPolicyAlert policyName="bucket policy" storedPolicy={loaded} />}
       onSave={() => save(policyText)}
     >
       <Container
@@ -91,7 +100,9 @@ export function EditBucketPolicyPage() {
       resourceLabel="bucket permissions"
       selectSection={(permissions) => permissions.policy}
     >
-      {(policy) => <BucketPolicyForm bucketName={bucketName} current={policy} />}
+      {(policy, { reload }) => (
+        <BucketPolicyForm bucketName={bucketName} current={policy} reload={reload} />
+      )}
     </EditSettingPage>
   );
 }
