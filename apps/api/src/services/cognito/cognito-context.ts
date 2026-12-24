@@ -1,3 +1,4 @@
+import type { CognitoIdentityClient } from '@aws-sdk/client-cognito-identity';
 import type { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import type { NodeHttpHandler } from '@smithy/node-http-handler';
@@ -9,7 +10,9 @@ import type { Hono } from 'hono';
  */
 export interface CognitoContext {
   cognito: () => CognitoIdentityProviderClient;
-  /** For role pickers and the roles Cognito needs (SMS, user import); IAM keeps its own client. */
+  /** Identity pools have an API of their own. */
+  cognitoIdentity: () => CognitoIdentityClient;
+  /** For role pickers and the roles Cognito needs (SMS, user import, identity pools); IAM keeps its own client. */
   iam: () => IAMClient;
   /**
    * The emulator's HTTPS handler (it trusts the emulator CA), for plain requests such as the

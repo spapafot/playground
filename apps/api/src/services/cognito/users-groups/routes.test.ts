@@ -1,3 +1,4 @@
+import type { CognitoIdentityClient } from '@aws-sdk/client-cognito-identity';
 import {
   AdminCreateUserCommand,
   AdminDisableUserCommand,
@@ -27,6 +28,7 @@ const iamMock = mockClient(IAMClient);
 function createApp() {
   const context: CognitoContext = {
     cognito: () => new CognitoIdentityProviderClient({ region: 'us-east-1', credentials }),
+    cognitoIdentity: () => ({}) as CognitoIdentityClient,
     iam: () => new IAMClient({ region: 'us-east-1', credentials }),
     emulatorHttp: () => ({ handle: async () => ({}) }) as unknown as NodeHttpHandler,
     emulatorEndpoint: 'https://127.0.0.1:9297',

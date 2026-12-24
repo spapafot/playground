@@ -1,3 +1,4 @@
+import type { CognitoIdentityClient } from '@aws-sdk/client-cognito-identity';
 import {
   CognitoIdentityProviderClient,
   CreateResourceServerCommand,
@@ -27,6 +28,7 @@ const cognito = new CognitoIdentityProviderClient({ region: 'us-east-1' });
 function createApp(): Hono {
   const context: CognitoContext = {
     cognito: () => cognito,
+    cognitoIdentity: () => ({}) as CognitoIdentityClient,
     iam: () => ({}) as IAMClient,
     emulatorHttp: () => ({}) as NodeHttpHandler,
     emulatorEndpoint: 'https://127.0.0.1:9297',
