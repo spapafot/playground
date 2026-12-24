@@ -5,6 +5,7 @@ import {
   createLaunchDraft,
   draftFromTemplateData,
   keptTemplateSettings,
+  nameOf,
   nextLaunchWizardName,
   toLaunchSettings,
   toWizardSecurityGroup,
@@ -132,6 +133,61 @@ describe('launch-draft', () => {
 
       // Assert
       expect(errors.tags).toEqual([null, 'Tag keys must be unique for each resource type.']);
+    });
+  });
+
+  describe('the Name field', () => {
+    const nameTag = (value: string, ...resourceTypes: LaunchTagDraft['resourceTypes']) => ({
+      key: 'Name',
+      value,
+      resourceTypes,
+    });
+    const volumeName = nameTag('data', 'volume');
+
+    it('should show, change and clear the name of the instances when the volumes come first', () => {
+      // Arrange
+      const tags = [volumeName, nameTag('web', 'instance')];
+
+      // Act
+      const shown = nameOf(tags);
+      const renamed = withName(tags, 'api');
+      const cleared = withName(tags, '');
+
+      // Assert
+      expect(shown).toBe('web');
+      expect(renamed).toEqual([volumeName, nameTag('api', 'instance')]);
+      expect(cleared).toEqual([volumeName]);
+    });
+
+    it('should be empty and add a tag for the instances when only the volumes have a name', () => {
+      // Arrange
+      const tags = [volumeName];
+
+      // Act
+      const shown = nameOf(tags);
+      const named = withName(tags, 'web');
+      const cleared = withName(tags, '');
+
+      // Assert
+      expect(shown).toBe('');
+      expect(named).toEqual([nameTag('web', 'instance'), volumeName]);
+      expect(cleared).toEqual([volumeName]);
+    });
+
+    it('should show and change the one tag that instances and volumes share', () => {
+      // Arrange
+      const tags = [nameTag('web', 'volume', 'instance')];
+
+      // Act
+      const shown = nameOf(tags);
+      const renamed = withName(tags, 'api');
+      const cleared = withName(tags, '');
+
+      // Assert
+      expect(shown).toBe('web');
+      expect(renamed).toEqual([nameTag('api', 'volume', 'instance')]);
+      // The row stays, so that it keeps its resource types while the user types a new name
+      expect(cleared).toEqual([nameTag('', 'volume', 'instance')]);
     });
   });
 

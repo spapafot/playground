@@ -37,7 +37,7 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 ### Name and tags
 
 - Container h2 `Name and tags` + Info. `Name`, placeholder `e.g. My Web Server`, and the link `Add additional tags`.
-- Add additional tags (convention): an attribute editor with `Key`, `Value - optional` and `Resource types` (multiselect of `Instances`, `Volumes`, `Network interfaces`), "Add new tag", "Remove", "You can add up to <n> more tags." The Name row is the first row and goes to `Instances` by default. The editor opens by itself when the tags of a template or an instance are more than a name for the instances. One key can have a value for each resource type: "Tag keys must be unique for each resource type."
+- Add additional tags (convention): an attribute editor with `Key`, `Value - optional` and `Resource types` (multiselect of `Instances`, `Volumes`, `Network interfaces`), "Add new tag", "Remove", "You can add up to <n> more tags." The Name row is the first row and goes to `Instances` by default. The editor opens by itself when the tags of a template or an instance are more than a name for the instances. The `Name` field is the Name tag of the instances: a Name tag that only volumes or network interfaces have is not shown there and stays as it is. One key can have a value for each resource type: "Tag keys must be unique for each resource type."
 
 ### Application and OS Images (Amazon Machine Image)
 

@@ -596,6 +596,39 @@ describe('LaunchInstancePage', () => {
     ]);
   });
 
+  it.each([
+    {
+      order: 'the volumes before the instances',
+      tagSpecifications: [
+        { resourceType: 'volume', tags: [{ key: 'Name', value: 'data' }] },
+        { resourceType: 'instance', tags: [{ key: 'Name', value: 'web' }] },
+      ],
+    },
+    {
+      order: 'only the volumes',
+      tagSpecifications: [{ resourceType: 'volume', tags: [{ key: 'Name', value: 'data' }] }],
+    },
+  ])(
+    'should show the name in the tag rows when a template names $order',
+    async ({ tagSpecifications }) => {
+      // Arrange
+      const data = emptyTemplateData({
+        imageId: 'ami-0000000000000004c',
+        instanceType: 't3.micro',
+        tagSpecifications,
+      });
+      mockApi(templateLaunchRoutes(data));
+
+      // Act
+      renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID, version: '1' }));
+      await waitForTemplateVersion();
+
+      // Assert
+      expect(await screen.findByRole('textbox', { name: 'Tag 1 value' })).toHaveValue('data');
+      expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument();
+    },
+  );
+
   it('should create the security group in the VPC of the subnet of the template', async () => {
     // Arrange
     const user = userEvent.setup();

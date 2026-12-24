@@ -251,8 +251,13 @@ export function withHibernationEncryption(draft: LaunchDraft): LaunchDraft {
     : draft;
 }
 
+/** The Name tag of the instances; other resource types can have one with another value. */
+function instanceNameTag(tags: readonly LaunchTagDraft[]): LaunchTagDraft | undefined {
+  return tags.find((tag) => tag.key === NAME_TAG_KEY && tag.resourceTypes.includes('instance'));
+}
+
 export function nameOf(tags: readonly LaunchTagDraft[]): string {
-  return tags.find((tag) => tag.key === NAME_TAG_KEY)?.value ?? '';
+  return instanceNameTag(tags)?.value ?? '';
 }
 
 /** Whether the Name field shows all of the tags: none, or the name of the instances. */
@@ -265,9 +270,12 @@ export function hasOnlyName(tags: readonly LaunchTagDraft[]): boolean {
   );
 }
 
-/** Sets the Name row, which goes to instances unless the user picked other resource types. */
+/**
+ * Sets the name of the instances and leaves a Name tag of other resource types alone. A row that
+ * instances share with other types keeps its types, also while it is empty.
+ */
 export function withName(tags: readonly LaunchTagDraft[], name: string): LaunchTagDraft[] {
-  const existing = tags.find((tag) => tag.key === NAME_TAG_KEY);
+  const existing = instanceNameTag(tags);
   if (existing) {
     return name || existing.resourceTypes.length !== 1
       ? tags.map((tag) => (tag === existing ? { ...tag, value: name } : tag))
