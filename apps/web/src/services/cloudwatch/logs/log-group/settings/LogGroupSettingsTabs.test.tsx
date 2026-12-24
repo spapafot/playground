@@ -11,6 +11,7 @@ import {
 } from '../../../../../test/test-utils';
 import { createLogGroupDetail, LAMBDA_GROUP_NAME, logsApiUrls } from '../../logs-test-data';
 import {
+  createIndexPolicy,
   createMetricFilter,
   createSettingsDetail,
   createSubscriptionFilter,
@@ -193,7 +194,7 @@ describe('log group settings tabs', () => {
       await screen.findByText(`The data protection policy of ${LAMBDA_GROUP_NAME} was saved.`),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', urls.dataProtection(LAMBDA_GROUP_NAME))).toEqual([
-      { dataIdentifiers: ['EmailAddress'], auditLogGroupName: null },
+      { dataIdentifiers: ['EmailAddress'], auditLogGroupName: null, loaded: null },
     ]);
   });
 
@@ -202,7 +203,7 @@ describe('log group settings tabs', () => {
     mockGroup({
       [urls.fieldIndexes(LAMBDA_GROUP_NAME)]: {
         body: {
-          indexPolicy: { fields: ['requestId'], source: 'LOG_GROUP', lastUpdateTime: null },
+          indexPolicy: createIndexPolicy(['requestId']),
           fieldIndexes: [
             {
               name: 'requestId',

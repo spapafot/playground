@@ -14,8 +14,11 @@ import {
   LAMBDA_GROUP_NAME,
   logsApiUrls,
 } from '../../logs-test-data';
-import type { ContributorInsightsRule } from './log-settings-types';
-import { createSettingsDetail, logSettingsApiUrls as urls } from './log-settings-test-data';
+import {
+  createContributorInsightsRule as createRule,
+  createSettingsDetail,
+  logSettingsApiUrls as urls,
+} from './log-settings-test-data';
 
 const GROUP_PATH = `/cloudwatch/log-groups/${encodeURIComponent(LAMBDA_GROUP_NAME)}`;
 const OTHER_GROUP = '/aws/lambda/billing';
@@ -23,21 +26,6 @@ const RULE_URL = '/api/cloudwatch/contributor-insights-rules/top-users';
 const NOW = Date.parse('2026-12-19T10:00:00.000Z');
 const HOUR_MS = 3_600_000;
 const PERIOD_SECONDS = 300;
-
-function createRule(overrides: Partial<ContributorInsightsRule> = {}): ContributorInsightsRule {
-  return {
-    name: 'top-users',
-    logGroupNames: [LAMBDA_GROUP_NAME],
-    logFormat: 'JSON',
-    keys: ['$.user'],
-    aggregateOn: 'Count',
-    valueField: null,
-    filters: [{ match: '$.status', operator: 'In', values: ['500'] }],
-    enabled: false,
-    definition: '{}',
-    ...overrides,
-  };
-}
 
 function mockGroup(extra: Record<string, MockApiResponse> = {}) {
   return mockApi({
@@ -97,6 +85,14 @@ describe('Contributor Insights rules', () => {
         aggregateOn: 'Count',
         filters: [{ match: '$.status', operator: 'In', values: ['500'] }],
         enabled: false,
+        loaded: {
+          logGroupNames: [LAMBDA_GROUP_NAME],
+          logFormat: 'JSON',
+          keys: ['$.user'],
+          aggregateOn: 'Count',
+          filters: [{ match: '$.status', operator: 'In', values: ['500'] }],
+          enabled: false,
+        },
       },
     ]);
   });

@@ -45,7 +45,8 @@ export function mergeEdit<Settings extends object>(
   }
   function mergeField(field: keyof Settings): unknown {
     const [now, before, after] = [current[field], loaded?.[field], edited[field]];
-    if (lists.includes(field)) {
+    // The list as sent when nobody else changed it, which also keeps a new order
+    if (lists.includes(field) && !isDeepStrictEqual(now, before)) {
       return applyListEdit(
         (now ?? []) as string[],
         (before ?? []) as string[],

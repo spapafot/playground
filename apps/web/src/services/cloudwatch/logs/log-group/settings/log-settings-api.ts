@@ -3,25 +3,30 @@ import { logGroupApiPath, toQueryString } from '../../logs-api';
 import type {
   Anomaly,
   AnomalyDetector,
+  AnomalyDetectorEdit,
   ContributorInsightsRule,
+  ContributorInsightsRuleEdit,
   ContributorInsightsRuleInput,
   ContributorReport,
   CreateAnomalyDetectorInput,
   CreateSubscriptionFilterInput,
   DataProtectionPolicy,
-  DataProtectionPolicyInput,
+  DataProtectionPolicyEdit,
   DataSourceSummary,
   FieldIndexSettings,
+  IndexPolicyEdit,
   LogGroupSettingsDetail,
   LogGroupSettingsSummary,
   MetricFilter,
+  MetricFilterEdit,
   MetricFilterInput,
   MetricFilterTestMatch,
   SubscriptionFilter,
+  SubscriptionFilterEdit,
   TransformedEvent,
   Transformer,
+  TransformerEdit,
   TransformerProcessor,
-  UpdateAnomalyDetectorInput,
 } from './log-settings-types';
 
 function metricFilterPath(logGroupName: string, filterName: string): string {
@@ -69,7 +74,7 @@ export const logSettingsApi = {
         { method: 'POST', body: input },
       )
     ).metricFilter,
-  updateMetricFilter: async (logGroupName: string, filterName: string, input: MetricFilterInput) =>
+  updateMetricFilter: async (logGroupName: string, filterName: string, input: MetricFilterEdit) =>
     (
       await request<{ metricFilter: MetricFilter }>(metricFilterPath(logGroupName, filterName), {
         method: 'PUT',
@@ -102,7 +107,7 @@ export const logSettingsApi = {
   updateSubscriptionFilter: async (
     logGroupName: string,
     filterName: string,
-    input: Omit<CreateSubscriptionFilterInput, 'name'>,
+    input: SubscriptionFilterEdit,
   ) =>
     (
       await request<{ subscriptionFilter: SubscriptionFilter }>(
@@ -122,11 +127,14 @@ export const logSettingsApi = {
         `${logGroupApiPath(logGroupName)}/data-protection-policy`,
       )
     ).policy,
-  putDataProtectionPolicy: async (logGroupName: string, input: DataProtectionPolicyInput) =>
+  putDataProtectionPolicy: async (
+    logGroupName: string,
+    { policy, loaded }: DataProtectionPolicyEdit,
+  ) =>
     (
       await request<{ policy: DataProtectionPolicy }>(
         `${logGroupApiPath(logGroupName)}/data-protection-policy`,
-        { method: 'PUT', body: input },
+        { method: 'PUT', body: { ...policy, loaded } },
       )
     ).policy,
   deleteDataProtectionPolicy: (logGroupName: string) =>
@@ -134,11 +142,8 @@ export const logSettingsApi = {
 
   getFieldIndexes: (logGroupName: string) =>
     request<FieldIndexSettings>(`${logGroupApiPath(logGroupName)}/field-indexes`),
-  putIndexPolicy: (logGroupName: string, fields: string[]) =>
-    request<void>(`${logGroupApiPath(logGroupName)}/index-policy`, {
-      method: 'PUT',
-      body: { fields },
-    }),
+  putIndexPolicy: (logGroupName: string, edit: IndexPolicyEdit) =>
+    request<void>(`${logGroupApiPath(logGroupName)}/index-policy`, { method: 'PUT', body: edit }),
   deleteIndexPolicy: (logGroupName: string) =>
     request<void>(`${logGroupApiPath(logGroupName)}/index-policy`, { method: 'DELETE' }),
 
@@ -148,11 +153,8 @@ export const logSettingsApi = {
         `${logGroupApiPath(logGroupName)}/transformer`,
       )
     ).transformer,
-  putTransformer: (logGroupName: string, processors: TransformerProcessor[]) =>
-    request<void>(`${logGroupApiPath(logGroupName)}/transformer`, {
-      method: 'PUT',
-      body: { processors },
-    }),
+  putTransformer: (logGroupName: string, edit: TransformerEdit) =>
+    request<void>(`${logGroupApiPath(logGroupName)}/transformer`, { method: 'PUT', body: edit }),
   deleteTransformer: (logGroupName: string) =>
     request<void>(`${logGroupApiPath(logGroupName)}/transformer`, { method: 'DELETE' }),
   testTransformer: async (processors: TransformerProcessor[], logEventMessages: string[]) =>
@@ -178,7 +180,7 @@ export const logSettingsApi = {
         body: input,
       })
     ).anomalyDetector,
-  updateAnomalyDetector: (arn: string, input: UpdateAnomalyDetectorInput) =>
+  updateAnomalyDetector: (arn: string, input: AnomalyDetectorEdit) =>
     request<void>(detectorPath(arn), { method: 'PUT', body: input }),
   deleteAnomalyDetector: (arn: string) => request<void>(detectorPath(arn), { method: 'DELETE' }),
   listAnomalies: async () =>
@@ -197,10 +199,7 @@ export const logSettingsApi = {
         body: input,
       })
     ).rule,
-  updateContributorInsightsRule: async (
-    name: string,
-    input: Omit<ContributorInsightsRuleInput, 'name'>,
-  ) =>
+  updateContributorInsightsRule: async (name: string, input: ContributorInsightsRuleEdit) =>
     (
       await request<{ rule: ContributorInsightsRule }>(rulePath(name), {
         method: 'PUT',

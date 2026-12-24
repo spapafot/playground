@@ -5,26 +5,28 @@ import { queryKeys } from '../../../../../api/queries';
 import { serviceRolesQueryKey } from '../../../../../components/service-role';
 import { logsQueryKeys } from '../../logs-queries';
 import { logSettingsApi } from './log-settings-api';
+import { ruleSettings } from './rule-form';
 import type {
   Anomaly,
   AnomalyDetector,
+  AnomalyDetectorEdit,
   ContributorInsightsRule,
   ContributorInsightsRuleInput,
   ContributorReport,
   CreateAnomalyDetectorInput,
   CreateSubscriptionFilterInput,
   DataProtectionPolicy,
-  DataProtectionPolicyInput,
+  DataProtectionPolicyEdit,
   DataSourceSummary,
   FieldIndexSettings,
+  IndexPolicyEdit,
   LogGroupSettingsDetail,
   LogGroupSettingsSummary,
   MetricFilter,
   MetricFilterInput,
   SubscriptionFilter,
   Transformer,
-  TransformerProcessor,
-  UpdateAnomalyDetectorInput,
+  TransformerEdit,
 } from './log-settings-types';
 
 /** A group's settings sit under its detail key, so refreshing the group refreshes them too. */
@@ -93,6 +95,8 @@ export function useMetricFilters(logGroupName: string) {
   });
 }
 
+type SavedMetricFilterInput = MetricFilterInput & { name: string };
+
 export function useMetricFilter(logGroupName: string, filterName: string | undefined) {
   return useQuery<MetricFilter, ApiError>({
     queryKey: logSettingsQueryKeys.metricFilter(logGroupName, filterName ?? ''),
@@ -101,13 +105,15 @@ export function useMetricFilter(logGroupName: string, filterName: string | undef
   });
 }
 
-export function useSaveMetricFilter(logGroupName: string, editedName?: string) {
+/** Creates a filter, or changes the one named in `edited`. */
+export function useSaveMetricFilter(logGroupName: string, edited?: SavedMetricFilterInput) {
   const queryClient = useQueryClient();
-  return useMutation<MetricFilter, ApiError, MetricFilterInput & { name: string }>({
-    mutationFn: (input: MetricFilterInput & { name: string }) =>
-      editedName
-        ? logSettingsApi.updateMetricFilter(logGroupName, editedName, input)
-        : logSettingsApi.createMetricFilter(logGroupName, input),
+  return useMutation<MetricFilter, ApiError, SavedMetricFilterInput>({
+    mutationFn: (input) => {
+      if (!edited) return logSettingsApi.createMetricFilter(logGroupName, input);
+      const { name, ...loaded } = edited;
+      return logSettingsApi.updateMetricFilter(logGroupName, name, { ...input, loaded });
+    },
     onSuccess: () => refreshGroup(queryClient, logGroupName),
   });
 }
@@ -128,18 +134,22 @@ export function useSubscriptionFilters(logGroupName: string) {
   });
 }
 
-/** Creates a filter, or replaces the one named editedName. */
-export function useSaveSubscriptionFilter(logGroupName: string, editedName?: string) {
+/** Creates a filter, or changes the edited one, given as the dialog was opened with it. */
+export function useSaveSubscriptionFilter(logGroupName: string, edited?: SubscriptionFilter) {
   const queryClient = useQueryClient();
   return useMutation<SubscriptionFilter, ApiError, CreateSubscriptionFilterInput>({
     mutationFn: (input: CreateSubscriptionFilterInput) => {
-      if (editedName === undefined)
-        return logSettingsApi.createSubscriptionFilter(logGroupName, input);
-      const { filterPattern, destination, distribution } = input;
-      return logSettingsApi.updateSubscriptionFilter(logGroupName, editedName, {
-        filterPattern,
-        destination,
-        distribution,
+      if (!edited) return logSettingsApi.createSubscriptionFilter(logGroupName, input);
+      return logSettingsApi.updateSubscriptionFilter(logGroupName, edited.name, {
+        filterPattern: input.filterPattern,
+        destination: input.destination,
+        distribution: input.distribution,
+        loaded: {
+          filterPattern: edited.filterPattern,
+          destinationArn: edited.destinationArn,
+          roleArn: edited.roleArn,
+          distribution: edited.distribution,
+        },
       });
     },
     // A failed create may have made and removed a role, which the role picker lists
@@ -169,10 +179,10 @@ export function useDataProtectionPolicy(logGroupName: string) {
 
 export function useSaveDataProtectionPolicy(logGroupName: string) {
   const queryClient = useQueryClient();
-  return useMutation<DataProtectionPolicy, ApiError, DataProtectionPolicyInput>({
-    mutationFn: (input: DataProtectionPolicyInput) =>
-      logSettingsApi.putDataProtectionPolicy(logGroupName, input),
-    onSuccess: () => refreshGroup(queryClient, logGroupName),
+  return useMutation<DataProtectionPolicy, ApiError, DataProtectionPolicyEdit>({
+    mutationFn: (edit) => logSettingsApi.putDataProtectionPolicy(logGroupName, edit),
+    // Also after a failure: the policy may have changed elsewhere
+    onSettled: () => refreshGroup(queryClient, logGroupName),
   });
 }
 
@@ -193,9 +203,9 @@ export function useFieldIndexes(logGroupName: string) {
 
 export function useSaveIndexPolicy(logGroupName: string) {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string[]>({
-    mutationFn: (fields: string[]) => logSettingsApi.putIndexPolicy(logGroupName, fields),
-    onSuccess: () => refreshGroup(queryClient, logGroupName),
+  return useMutation<void, ApiError, IndexPolicyEdit>({
+    mutationFn: (edit) => logSettingsApi.putIndexPolicy(logGroupName, edit),
+    onSettled: () => refreshGroup(queryClient, logGroupName),
   });
 }
 
@@ -216,10 +226,9 @@ export function useTransformer(logGroupName: string) {
 
 export function useSaveTransformer(logGroupName: string) {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, TransformerProcessor[]>({
-    mutationFn: (processors: TransformerProcessor[]) =>
-      logSettingsApi.putTransformer(logGroupName, processors),
-    onSuccess: () => refreshGroup(queryClient, logGroupName),
+  return useMutation<void, ApiError, TransformerEdit>({
+    mutationFn: (edit) => logSettingsApi.putTransformer(logGroupName, edit),
+    onSettled: () => refreshGroup(queryClient, logGroupName),
   });
 }
 
@@ -259,9 +268,8 @@ export function useCreateAnomalyDetector() {
 
 export function useUpdateAnomalyDetector() {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, { arn: string; input: UpdateAnomalyDetectorInput }>({
-    mutationFn: ({ arn, input }: { arn: string; input: UpdateAnomalyDetectorInput }) =>
-      logSettingsApi.updateAnomalyDetector(arn, input),
+  return useMutation<void, ApiError, { arn: string; input: AnomalyDetectorEdit }>({
+    mutationFn: ({ arn, input }) => logSettingsApi.updateAnomalyDetector(arn, input),
     onSuccess: () => refreshDetectors(queryClient, []),
   });
 }
@@ -297,7 +305,7 @@ function refreshRules(queryClient: QueryClient, logGroupNames: readonly string[]
 }
 
 /**
- * Creates a rule, or replaces the edited one. The groups the edited rule covered are refreshed
+ * Creates a rule, or changes the edited one, given as the dialog was opened with it. The groups the edited rule covered are refreshed
  * too, as a group taken out of the rule no longer lists it.
  */
 export function useSaveContributorInsightsRule(edited?: ContributorInsightsRule) {
@@ -314,6 +322,7 @@ export function useSaveContributorInsightsRule(edited?: ContributorInsightsRule)
         valueField,
         filters,
         enabled,
+        loaded: ruleSettings(edited),
       });
     },
     onSuccess: (_rule, input) =>

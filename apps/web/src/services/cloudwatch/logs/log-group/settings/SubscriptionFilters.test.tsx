@@ -75,7 +75,16 @@ describe('subscription filters', () => {
     // Assert
     expect(await screen.findByText('Subscription filter ship was saved.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${FILTERS_URL}/ship`)).toEqual([
-      { filterPattern: 'WARN', destination: { type: 'lambda', functionArn: FUNCTION_ARN } },
+      {
+        filterPattern: 'WARN',
+        destination: { type: 'lambda', functionArn: FUNCTION_ARN },
+        loaded: {
+          filterPattern: 'ERROR',
+          destinationArn: FUNCTION_ARN,
+          roleArn: null,
+          distribution: 'ByLogStream',
+        },
+      },
     ]);
   });
 
@@ -197,15 +206,46 @@ describe('subscription filters', () => {
     await user.click(await screen.findByRole('radio', { name: /ship/ }));
     await user.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
+    await user.type(
+      within(dialog).getByRole('textbox', { name: 'Subscription filter pattern' }),
+      'WARN',
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     // Assert
     expect(await screen.findByText('Subscription filter ship was saved.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${FILTERS_URL}/ship`)).toEqual([
       {
-        filterPattern: '',
+        filterPattern: 'WARN',
         destination: { type: 'firehose', streamArn, role: { roleArn: ROLE_ARN } },
+        loaded: {
+          filterPattern: '',
+          destinationArn: streamArn,
+          roleArn: ROLE_ARN,
+          distribution: 'ByLogStream',
+        },
       },
     ]);
+  });
+
+  it('should send nothing when the edited filter is unchanged', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockGroup({
+      [`GET ${FILTERS_URL}`]: {
+        body: { subscriptionFilters: [createSubscriptionFilter('ship')] },
+      },
+    });
+    renderApp(`${GROUP_PATH}?tab=subscription-filters`);
+    await user.click(await screen.findByRole('radio', { name: /ship/ }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${FILTERS_URL}/ship`)).toEqual([]);
   });
 });

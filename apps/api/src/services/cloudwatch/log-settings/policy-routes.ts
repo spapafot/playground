@@ -12,28 +12,44 @@ const MAX_INDEXED_FIELDS = 20;
 const MAX_FIELD_NAME_LENGTH = 100;
 const MAX_PROCESSORS = 20;
 
-const dataProtectionSchema = z.object({
-  dataIdentifiers: z
-    .array(z.enum(MANAGED_DATA_IDENTIFIERS))
-    .min(1, 'Choose at least one data identifier'),
-  auditLogGroupName: logGroupName.nullable().optional(),
-});
+const dataProtectionSchema = z
+  .object({
+    dataIdentifiers: z.array(z.enum(MANAGED_DATA_IDENTIFIERS)),
+    auditLogGroupName: logGroupName.nullable().optional(),
+    // The document that the form was opened with, null for no policy
+    loaded: z.string().nullable().optional(),
+  })
+  // A stored policy may have identifiers that the form doesn't offer
+  .refine((input) => input.dataIdentifiers.length > 0 || typeof input.loaded === 'string', {
+    path: ['dataIdentifiers'],
+    message: 'Choose at least one data identifier',
+  });
 
-const indexPolicySchema = z.object({
-  fields: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1, 'Enter a field name')
-        .max(MAX_FIELD_NAME_LENGTH, `Field names can be up to ${MAX_FIELD_NAME_LENGTH} characters`),
-    )
-    .min(1, 'Add at least one field')
-    .max(MAX_INDEXED_FIELDS, `Index up to ${MAX_INDEXED_FIELDS} fields`)
-    .refine((fields) => new Set(fields).size === fields.length, {
-      message: 'Each field can be indexed once',
-    }),
-});
+const indexPolicySchema = z
+  .object({
+    fields: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1, 'Enter a field name')
+          .max(
+            MAX_FIELD_NAME_LENGTH,
+            `Field names can be up to ${MAX_FIELD_NAME_LENGTH} characters`,
+          ),
+      )
+      .max(MAX_INDEXED_FIELDS, `Index up to ${MAX_INDEXED_FIELDS} fields`)
+      .refine((fields) => new Set(fields).size === fields.length, {
+        message: 'Each field can be indexed once',
+      }),
+    // The fields that the form was opened with
+    loaded: z.array(z.string()).optional(),
+  })
+  // A stored policy may have fields with a type, which the form doesn't show
+  .refine((input) => input.fields.length > 0 || input.loaded !== undefined, {
+    path: ['fields'],
+    message: 'Add at least one field',
+  });
 
 /** Processors are checked by the service itself, which names the processor at fault. */
 const processors = z
@@ -42,7 +58,15 @@ const processors = z
   .max(MAX_PROCESSORS, `A transformer can have up to ${MAX_PROCESSORS} processors`)
   .transform((value) => value as Processor[]);
 
-const transformerSchema = z.object({ processors });
+const transformerSchema = z.object({
+  processors,
+  // The processors that the form was opened with, null for no transformer
+  loaded: z
+    .array(z.record(z.string(), z.unknown()))
+    .transform((value) => value as Processor[])
+    .nullable()
+    .optional(),
+});
 const testTransformerSchema = z.object({ processors, logEventMessages });
 
 export interface PolicyServices {
@@ -62,10 +86,14 @@ export function createPolicyRoutes({ dataProtection, fieldIndexes, transformer }
       validate('json', dataProtectionSchema),
       async (context) => {
         const input = context.req.valid('json');
-        const policy = await dataProtection.putPolicy(context.req.param('name'), {
-          dataIdentifiers: input.dataIdentifiers,
-          auditLogGroupName: input.auditLogGroupName ?? null,
-        });
+        const policy = await dataProtection.putPolicy(
+          context.req.param('name'),
+          {
+            dataIdentifiers: input.dataIdentifiers,
+            auditLogGroupName: input.auditLogGroupName ?? null,
+          },
+          input.loaded,
+        );
         return context.json({ policy });
       },
     )
@@ -78,10 +106,8 @@ export function createPolicyRoutes({ dataProtection, fieldIndexes, transformer }
       return context.json({ indexPolicy: settings.policy, fieldIndexes: settings.fieldIndexes });
     })
     .put('/log-groups/:name/index-policy', validate('json', indexPolicySchema), async (context) => {
-      await fieldIndexes.putIndexPolicy(
-        context.req.param('name'),
-        context.req.valid('json').fields,
-      );
+      const { fields, loaded } = context.req.valid('json');
+      await fieldIndexes.putIndexPolicy(context.req.param('name'), fields, loaded);
       return context.body(null, 204);
     })
     .delete('/log-groups/:name/index-policy', async (context) => {
@@ -92,10 +118,8 @@ export function createPolicyRoutes({ dataProtection, fieldIndexes, transformer }
       context.json({ transformer: await transformer.getTransformer(context.req.param('name')) }),
     )
     .put('/log-groups/:name/transformer', validate('json', transformerSchema), async (context) => {
-      await transformer.putTransformer(
-        context.req.param('name'),
-        context.req.valid('json').processors,
-      );
+      const input = context.req.valid('json');
+      await transformer.putTransformer(context.req.param('name'), input.processors, input.loaded);
       return context.body(null, 204);
     })
     .delete('/log-groups/:name/transformer', async (context) => {

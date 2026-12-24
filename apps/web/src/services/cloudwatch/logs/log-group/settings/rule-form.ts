@@ -1,6 +1,8 @@
+import { isSameValue } from '../../../../../utils/changed-fields';
 import type {
   ContributorInsightsRule,
   ContributorInsightsRuleInput,
+  ContributorInsightsRuleSettings,
   RuleFilter,
   RuleFilterOperator,
 } from './log-settings-types';
@@ -117,7 +119,37 @@ export function draftFromRule(rule: ContributorInsightsRule): RuleDraft {
   };
 }
 
-export function toRuleInput(draft: RuleDraft): ContributorInsightsRuleInput {
+/** The settings of a stored rule, in the shape that a save takes. */
+export function ruleSettings(rule: ContributorInsightsRule): ContributorInsightsRuleSettings {
+  const { logGroupNames, logFormat, keys, aggregateOn, valueField, filters, enabled } = rule;
+  return {
+    logGroupNames,
+    logFormat,
+    keys,
+    aggregateOn,
+    ...(valueField === null ? {} : { valueField }),
+    filters,
+    enabled,
+  };
+}
+
+function toRuleFilter(filter: FilterDraft, storedFilters: RuleFilter[]): RuleFilter {
+  // The text of the form can't tell 500 from "500", so an unchanged filter goes back as stored
+  const stored = storedFilters.find((item) => isSameValue(filterDraftOf(item), filter));
+  return (
+    stored ?? {
+      match: filter.match.trim(),
+      operator: filter.operator,
+      values: filterValues(filter) ?? [],
+    }
+  );
+}
+
+/** `rule` is the stored rule when the draft edits one. */
+export function toRuleInput(
+  draft: RuleDraft,
+  rule?: ContributorInsightsRule,
+): ContributorInsightsRuleInput {
   return {
     name: draft.name.trim(),
     logGroupNames: draft.logGroupNames,
@@ -125,11 +157,7 @@ export function toRuleInput(draft: RuleDraft): ContributorInsightsRuleInput {
     keys: draft.keys.map((key) => key.trim()),
     aggregateOn: draft.aggregateOn,
     ...(draft.aggregateOn === 'Sum' ? { valueField: draft.valueField.trim() } : {}),
-    filters: draft.filters.map((filter) => ({
-      match: filter.match.trim(),
-      operator: filter.operator,
-      values: filterValues(filter) ?? [],
-    })),
+    filters: draft.filters.map((filter) => toRuleFilter(filter, rule?.filters ?? [])),
     enabled: draft.enabled,
   };
 }

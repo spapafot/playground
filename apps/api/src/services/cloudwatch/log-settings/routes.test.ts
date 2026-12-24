@@ -57,7 +57,9 @@ describe('log settings routes', () => {
     expect(response.status).toBe(200);
     expect(service.updateMetricFilter).toHaveBeenCalledWith(
       '/aws/lambda/orders',
-      expect.objectContaining({ name: 'errors' }),
+      'errors',
+      expect.objectContaining({ metricName: 'Errors' }),
+      undefined,
     );
   });
 
@@ -101,10 +103,12 @@ describe('log settings routes', () => {
 
     // Assert
     expect(response.status).toBe(200);
-    expect(service.updateSubscriptionFilter).toHaveBeenCalledWith('/aws/lambda/orders', 'ship', {
-      filterPattern: 'ERROR',
-      destination: { type: 'lambda', functionArn },
-    });
+    expect(service.updateSubscriptionFilter).toHaveBeenCalledWith(
+      '/aws/lambda/orders',
+      'ship',
+      { filterPattern: 'ERROR', destination: { type: 'lambda', functionArn } },
+      undefined,
+    );
   });
 
   it('should refuse a subscription destination of the wrong service', async () => {
@@ -159,10 +163,11 @@ describe('log settings routes', () => {
     );
 
     expect(response.status).toBe(204);
-    expect(service.updateDetector).toHaveBeenCalledWith(DETECTOR_ARN, {
-      enabled: false,
-      evaluationFrequency: 'FIVE_MIN',
-    });
+    expect(service.updateDetector).toHaveBeenCalledWith(
+      DETECTOR_ARN,
+      { enabled: false, evaluationFrequency: 'FIVE_MIN' },
+      undefined,
+    );
   });
 
   it('should refuse an anomaly visibility shorter than a week', async () => {
@@ -214,6 +219,6 @@ describe('log settings routes', () => {
 
     // Assert
     expect(response.status).toBe(200);
-    expect(service.updateRule).toHaveBeenCalledWith('top', settings);
+    expect(service.updateRule).toHaveBeenCalledWith('top', settings, undefined);
   });
 });

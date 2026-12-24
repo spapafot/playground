@@ -13,6 +13,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { useNotifications } from '../../../../../shell/notifications';
+import { isSameValue } from '../../../../../utils/changed-fields';
 import { useLogGroups } from '../../logs-queries';
 import { useSaveContributorInsightsRule } from './log-settings-queries';
 import {
@@ -30,6 +31,7 @@ import {
   type RuleDraft,
   type RuleErrors,
   ruleErrors,
+  ruleSettings,
   toRuleInput,
 } from './rule-form';
 
@@ -52,7 +54,9 @@ interface CreateRuleModalProps {
  */
 export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleModalProps) {
   const { notify } = useNotifications();
-  const save = useSaveContributorInsightsRule(rule);
+  // A refetch while the dialog is open changes neither the fields nor what they are compared with
+  const [opened] = useState(rule);
+  const save = useSaveContributorInsightsRule(opened);
   const logGroups = useLogGroups();
   const [draft, setDraft] = useState<RuleDraft>(() =>
     rule ? draftFromRule(rule) : emptyRuleDraft(logGroupName),
@@ -80,23 +84,31 @@ export function CreateRuleModal({ logGroupName, rule, onDismiss }: CreateRuleMod
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setFormError(undefined);
-    save.mutate(toRuleInput(draft), {
-      onSuccess: (saved) => {
-        const action = rule ? 'saved' : 'created';
-        notify({
-          type: 'success',
-          content: `Contributor Insights rule ${saved.name} was ${action}.`,
-        });
-        onDismiss();
+    const { name, ...settings } = toRuleInput(draft, opened);
+    if (opened && isSameValue(settings, ruleSettings(opened))) {
+      onDismiss();
+      return;
+    }
+    save.mutate(
+      { name, ...settings },
+      {
+        onSuccess: (saved) => {
+          const action = rule ? 'saved' : 'created';
+          notify({
+            type: 'success',
+            content: `Contributor Insights rule ${saved.name} was ${action}.`,
+          });
+          onDismiss();
+        },
+        onError: (error) => {
+          if (error.code === RULE_EXISTS_CODE) {
+            setErrors({ name: 'A rule with this name already exists.' });
+            return;
+          }
+          setFormError(error.message);
+        },
       },
-      onError: (error) => {
-        if (error.code === RULE_EXISTS_CODE) {
-          setErrors({ name: 'A rule with this name already exists.' });
-          return;
-        }
-        setFormError(error.message);
-      },
-    });
+    );
   }
 
   return (

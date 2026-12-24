@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   DeleteInsightRulesCommand,
   DisableInsightRulesCommand,
@@ -7,6 +8,7 @@ import {
   PutInsightRuleCommand,
   paginateDescribeInsightRules,
 } from '@aws-sdk/client-cloudwatch';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import type { LogSettingsClients } from './log-settings-clients.js';
 
@@ -50,6 +52,7 @@ export interface ContributorInsightsRule extends Omit<ContributorInsightsRuleInp
   valueField: string | null;
   /** The rule body, pretty-printed. */
   definition: string;
+  applyOnTransformedLogs: boolean;
 }
 
 export interface ContributorPoint {
@@ -63,6 +66,9 @@ export interface ContributorReport {
   uniqueContributors: number;
   contributors: Array<{ keys: string[]; value: number; points: ContributorPoint[] }>;
 }
+
+/** What a form edits. The name of a rule can't change. */
+export type ContributorInsightsRuleSettings = Omit<ContributorInsightsRuleInput, 'name'>;
 
 interface RuleBody {
   LogGroupNames?: unknown;
@@ -107,6 +113,20 @@ export function toContributorInsightsRule(rule: InsightRule): ContributorInsight
     valueField: typeof body.Contribution?.ValueOf === 'string' ? body.Contribution.ValueOf : null,
     filters: readFilters(body.Contribution?.Filters),
     definition: JSON.stringify(body, null, 2),
+    applyOnTransformedLogs: rule.ApplyOnTransformedLogs ?? false,
+  };
+}
+
+function toRuleSettings(rule: ContributorInsightsRule): ContributorInsightsRuleSettings {
+  const { enabled, logGroupNames, logFormat, keys, aggregateOn, valueField, filters } = rule;
+  return {
+    enabled,
+    logGroupNames,
+    logFormat,
+    keys,
+    aggregateOn,
+    valueField: valueField ?? undefined,
+    filters,
   };
 }
 
@@ -119,6 +139,10 @@ function filterValue(filter: RuleFilter): unknown {
   return isComparison ? values[0] : values;
 }
 
+function toFilterEntry(filter: RuleFilter): Record<string, unknown> {
+  return { Match: filter.match, [filter.operator]: filterValue(filter) };
+}
+
 export function buildRuleBody(input: ContributorInsightsRuleInput): string {
   return JSON.stringify({
     Schema: RULE_SCHEMA,
@@ -127,29 +151,76 @@ export function buildRuleBody(input: ContributorInsightsRuleInput): string {
     Contribution: {
       Keys: input.keys,
       ...(input.aggregateOn === 'Sum' && input.valueField ? { ValueOf: input.valueField } : {}),
-      Filters: input.filters.map((filter) => ({
-        Match: filter.match,
-        [filter.operator]: filterValue(filter),
-      })),
+      Filters: input.filters.map(toFilterEntry),
     },
     AggregateOn: input.aggregateOn,
   });
 }
 
+/** The stored filters with the edit of the user. A filter that Playground can't read stays. */
+function editFilters(stored: unknown, edited: RuleFilter[], loaded: RuleFilter[]): unknown[] {
+  const includes = (filters: RuleFilter[], filter: RuleFilter) =>
+    filters.some((candidate) => isDeepStrictEqual(candidate, filter));
+  const kept = (Array.isArray(stored) ? stored : []).filter((entry: unknown) => {
+    const [filter] = readFilters([entry]);
+    return !filter || includes(edited, filter) || !includes(loaded, filter);
+  });
+  const added = edited.filter(
+    (filter) => !includes(readFilters(kept), filter) && !includes(loaded, filter),
+  );
+  return [...kept, ...added.map(toFilterEntry)];
+}
+
+/**
+ * The stored rule body with what the user changed since `loaded`. The parts that the form doesn't
+ * have stay, such as the names of the fields of a log format and log groups named by their ARN.
+ */
+export function editRuleBody(
+  definition: string,
+  current: ContributorInsightsRuleSettings,
+  edited: ContributorInsightsRuleSettings,
+  loaded: ContributorInsightsRuleSettings,
+): string {
+  const body = JSON.parse(definition) as RuleBody;
+  const settings = mergeEdit(current, edited, loaded, {
+    lists: ['logGroupNames', 'keys'],
+    groups: [['aggregateOn', 'valueField']],
+  });
+  const contribution = { ...body.Contribution };
+  delete contribution.ValueOf;
+  return JSON.stringify({
+    ...body,
+    ...(body.LogGroupNames !== undefined || settings.logGroupNames.length > 0
+      ? { LogGroupNames: settings.logGroupNames }
+      : {}),
+    LogFormat: settings.logFormat,
+    Contribution: {
+      ...contribution,
+      Keys: settings.keys,
+      ...(settings.valueField ? { ValueOf: settings.valueField } : {}),
+      Filters: editFilters(contribution.Filters, edited.filters, loaded.filters),
+    },
+    AggregateOn: settings.aggregateOn,
+  });
+}
+
 export function createContributorInsightsService(clients: LogSettingsClients) {
-  async function listRules(): Promise<ContributorInsightsRule[]> {
-    const rules: ContributorInsightsRule[] = [];
+  async function describeRules(): Promise<InsightRule[]> {
+    const rules: InsightRule[] = [];
     const pages = paginateDescribeInsightRules(
       { client: clients.cloudwatch(), stopOnSameToken: true },
       {},
     );
     for await (const page of pages) {
-      for (const rule of page.InsightRules ?? []) {
-        const parsed = toContributorInsightsRule(rule);
-        if (parsed) rules.push(parsed);
-      }
+      rules.push(...(page.InsightRules ?? []));
     }
     return rules;
+  }
+
+  async function listRules(): Promise<ContributorInsightsRule[]> {
+    return (await describeRules())
+      .map(toContributorInsightsRule)
+      .filter((rule): rule is ContributorInsightsRule => rule !== null);
   }
 
   async function listRulesOfLogGroup(logGroupName: string): Promise<ContributorInsightsRule[]> {
@@ -177,17 +248,26 @@ export function createContributorInsightsService(clients: LogSettingsClients) {
     return getRule(input.name);
   }
 
-  /** PutInsightRule with an existing name replaces the rule's definition and state. */
+  /**
+   * PutInsightRule with an existing name replaces the rule's definition and state, so it gets the
+   * stored ones with what differs from `loaded`, the settings that the form was opened with.
+   * Without it, for other clients of the API, the rule gets all of `edited`.
+   */
   async function updateRule(
     name: string,
-    input: Omit<ContributorInsightsRuleInput, 'name'>,
+    edited: ContributorInsightsRuleSettings,
+    loaded?: ContributorInsightsRuleSettings,
   ): Promise<ContributorInsightsRule> {
-    await getRule(name);
+    const current = await getRule(name);
+    const isEnabled = edited.enabled === loaded?.enabled ? current.enabled : edited.enabled;
     await clients.cloudwatch().send(
       new PutInsightRuleCommand({
         RuleName: name,
-        RuleState: input.enabled ? 'ENABLED' : 'DISABLED',
-        RuleDefinition: buildRuleBody({ ...input, name }),
+        RuleState: isEnabled ? 'ENABLED' : 'DISABLED',
+        RuleDefinition: loaded
+          ? editRuleBody(current.definition, toRuleSettings(current), edited, loaded)
+          : buildRuleBody({ ...edited, name }),
+        ApplyOnTransformedLogs: current.applyOnTransformedLogs,
       }),
     );
     return getRule(name);

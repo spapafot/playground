@@ -51,7 +51,21 @@ const VALUE_FIELD_ISSUE = { path: ['valueField'], message: 'Enter the field to s
 const createRuleSchema = ruleSettings
   .extend({ name: ruleName })
   .refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
-const updateRuleSchema = ruleSettings.refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
+/** Read from a stored rule, which may break the rules for what a user enters. */
+const loadedRule = ruleSettings.extend({
+  logGroupNames: z.array(z.string()),
+  keys: z.array(z.string()),
+  valueField: z.string().optional(),
+  filters: z.array(
+    ruleFilter.extend({
+      values: z.union([z.array(z.union([z.string(), z.number()])), z.boolean()]),
+    }),
+  ),
+});
+const updateRuleSchema = ruleSettings
+  // What the form was opened with: only what differs from it is saved
+  .extend({ loaded: loadedRule.optional() })
+  .refine(sumNeedsValueField, VALUE_FIELD_ISSUE);
 
 const ruleStateSchema = z.object({ enabled: z.boolean() });
 
@@ -82,7 +96,8 @@ export function createContributorInsightsRoutes(service: ContributorInsightsServ
       '/contributor-insights-rules/:rule',
       validate('json', updateRuleSchema),
       async (context) => {
-        const rule = await service.updateRule(context.req.param('rule'), context.req.valid('json'));
+        const { loaded, ...edited } = context.req.valid('json');
+        const rule = await service.updateRule(context.req.param('rule'), edited, loaded);
         return context.json({ rule });
       },
     )

@@ -12,6 +12,7 @@ import { LambdaFunctionField } from '../../../../../components/LambdaFunctionFie
 import { ServiceRoleField } from '../../../../../components/ServiceRoleField';
 import { suggestRoleName } from '../../../../../components/service-role';
 import { useNotifications } from '../../../../../shell/notifications';
+import { isSameValue } from '../../../../../utils/changed-fields';
 import { useSaveSubscriptionFilter } from './log-settings-queries';
 import type { SubscriptionFilter } from './log-settings-types';
 import {
@@ -49,9 +50,11 @@ export function CreateSubscriptionFilterModal({
   onDismiss,
 }: CreateSubscriptionFilterModalProps) {
   const { notify } = useNotifications();
-  const save = useSaveSubscriptionFilter(logGroupName, filter?.name);
+  // A refetch while the dialog is open changes neither the fields nor what they are compared with
+  const [opened] = useState(filter);
+  const save = useSaveSubscriptionFilter(logGroupName, opened);
   const [defaultRoleName] = useState(() => suggestRoleName('CWLtoKinesisRole'));
-  const [draft, setDraft] = useState<SubscriptionFilterDraft>(() => {
+  const [initialDraft] = useState<SubscriptionFilterDraft>(() => {
     const defaultRole = { mode: 'new' as const, roleName: defaultRoleName };
     if (filter) return draftFromFilter(filter, defaultRole);
     return {
@@ -62,6 +65,7 @@ export function CreateSubscriptionFilterModal({
       distribution: 'ByLogStream',
     };
   });
+  const [draft, setDraft] = useState(initialDraft);
   const [errors, setErrors] = useState<SubscriptionFilterErrors>({});
   const [formError, setFormError] = useState<string | undefined>();
   const label = DESTINATION_LABELS[kind];
@@ -75,6 +79,10 @@ export function CreateSubscriptionFilterModal({
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     setFormError(undefined);
+    if (opened && isSameValue(draft, initialDraft)) {
+      onDismiss();
+      return;
+    }
     save.mutate(toCreateSubscriptionFilterInput(kind, draft), {
       onSuccess: (saved) => {
         const action = filter ? 'saved' : 'created';
