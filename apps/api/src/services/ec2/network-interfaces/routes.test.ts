@@ -12,6 +12,7 @@ import {
   DisassociateAddressCommand,
   EC2Client,
   EC2ServiceException,
+  ModifyInstanceAttributeCommand,
   ModifyNetworkInterfaceAttributeCommand,
   UnassignIpv6AddressesCommand,
   UnassignPrivateIpAddressesCommand,
@@ -26,6 +27,7 @@ const INSTANCE_ID = 'i-0000000000000000a';
 const SUBNET_ID = 'subnet-0000000000000000a';
 const GROUP_ID = 'sg-0000000000000000a';
 const ATTACHMENT_ID = 'eni-attach-0000000000000000a';
+const ATTACHMENT = { AttachmentId: ATTACHMENT_ID, InstanceId: INSTANCE_ID };
 
 const ec2Mock = mockClient(EC2Client);
 const routes = createNetworkInterfacesRoutes(createTestContext());
@@ -302,15 +304,14 @@ describe('EC2 network interfaces routes', () => {
   });
 
   describe('PATCH /:networkInterfaceId', () => {
-    it.each([
-      [{ description: 'new' }, { Description: { Value: 'new' } }],
-      [{ sourceDestCheck: false }, { SourceDestCheck: { Value: false } }],
-    ])('should send %j as one attribute change', async (body, expected) => {
+    it('should send a description as one attribute change', async () => {
       // Arrange
       ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', body);
+      const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+        description: 'new',
+      });
 
       // Assert
       expect(response.status).toBe(204);
@@ -318,9 +319,48 @@ describe('EC2 network interfaces routes', () => {
         ec2Mock.commandCalls(ModifyNetworkInterfaceAttributeCommand)[0]?.args[0].input,
       ).toEqual({
         NetworkInterfaceId: NETWORK_INTERFACE_ID,
-        ...expected,
+        Description: { Value: 'new' },
       });
     });
+
+    it.each([
+      ['the primary interface', { ...ATTACHMENT, DeviceIndex: 0 }, 1],
+      ['a secondary interface', { ...ATTACHMENT, DeviceIndex: 1 }, 0],
+      ['an interface that is not attached', undefined, 0],
+    ])(
+      'should change the source/destination check of %s',
+      async (_, Attachment, instanceChanges) => {
+        // Arrange
+        ec2Mock.on(DescribeNetworkInterfacesCommand).resolves({
+          NetworkInterfaces: [{ NetworkInterfaceId: NETWORK_INTERFACE_ID, Attachment }],
+        });
+        ec2Mock.on(ModifyNetworkInterfaceAttributeCommand).resolves({});
+        ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+        // Act
+        const response = await callRoutes(routes, `/${NETWORK_INTERFACE_ID}`, 'PATCH', {
+          sourceDestCheck: false,
+        });
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(
+          ec2Mock
+            .commandCalls(ModifyNetworkInterfaceAttributeCommand)
+            .map(({ args }) => args[0].input),
+        ).toEqual([
+          { NetworkInterfaceId: NETWORK_INTERFACE_ID, SourceDestCheck: { Value: false } },
+        ]);
+        expect(
+          ec2Mock.commandCalls(ModifyInstanceAttributeCommand).map(({ args }) => args[0].input),
+        ).toEqual(
+          Array(instanceChanges).fill({
+            InstanceId: INSTANCE_ID,
+            SourceDestCheck: { Value: false },
+          }),
+        );
+      },
+    );
 
     it('should send the current idle timeouts with the changed one', async () => {
       // Arrange

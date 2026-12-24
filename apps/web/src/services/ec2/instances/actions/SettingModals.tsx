@@ -178,7 +178,7 @@ function SourceDestCheckForm({ instance, onDismiss }: FormProps) {
     >
       <FormField
         label="Source / destination checking"
-        description="Turn it off for instances that route traffic, such as NAT instances."
+        description="The check of the primary network interface. Turn it off for instances that route traffic, such as NAT instances."
       >
         <Checkbox checked={stopped} onChange={({ detail }) => setStopped(detail.checked)}>
           Stop

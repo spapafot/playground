@@ -261,7 +261,7 @@ An existing rule shows the named type whose protocol and port match (tcp 22 is "
 - "Associate Elastic IP address": Network interface ID; an info alert when it already has one ("The network interface already has the Elastic IP address `<ip>`. It will be disassociated, but it stays allocated to your account."); "Elastic IP address" select of the addresses without an association; link "Allocate Elastic IP address"; "Private IPv4 address" select, the primary one chosen; "Cancel", "Associate". A refusal stays in the dialog. Flash "Successfully associated the Elastic IP address with network interface `<id>`".
 - "Disassociate address": the dialog of the Elastic IP pages.
 - "Change security groups": "Network interface ID", security group multiselect "Associated security groups" (the interface's VPC); "Cancel", "Save". At least one group (error "Select at least one security group."). A group that another client added after the dialog opened stays.
-- "Change source/dest. check": "Source/destination checking" checkbox "Enable"; "Cancel", "Save".
+- "Change source/dest. check": "Source/destination checking" checkbox "Enable"; "Cancel", "Save". On the primary interface it changes the instance too (see `ec2-instances.md`).
 - "Change termination behavior": "Delete on termination" checkbox "Enable"; "Cancel", "Save".
 - "Change description": "Description" input; "Cancel", "Save".
 - "Delete network interface": "Are you sure that you want to delete the following network interfaces?" and the IDs; "Cancel", "Delete". An attached interface answers `InvalidParameterValue` "Network interface `<id>` is currently in use.", shown as an error flash.

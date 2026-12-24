@@ -25,6 +25,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { setPrimarySourceDestCheck } from '../instances/source-dest-check.js';
 import { applyListEdit } from '../list-edits.js';
 import { withReportedRollback } from '../reported-rollback.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
@@ -457,6 +458,17 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
         udp: change.idleTimeouts.udp ?? idleTimeouts.udp,
       });
       return;
+    }
+    if ('sourceDestCheck' in change) {
+      const { attachment, sourceDestCheck } = await getNetworkInterface(networkInterfaceId);
+      if (attachment?.instanceId && attachment.deviceIndex === 0) {
+        await setPrimarySourceDestCheck(
+          getClient(),
+          { instanceId: attachment.instanceId, networkInterfaceId, isEnabled: sourceDestCheck },
+          change.sourceDestCheck,
+        );
+        return;
+      }
     }
     let command: ModifyNetworkInterfaceAttributeCommand;
     if ('description' in change) {
