@@ -399,6 +399,25 @@ describe('InstanceListPage', () => {
   });
 
   describe('Actions', () => {
+    it.each([
+      ['Instance state', 'Terminate (delete) instance'],
+      ['Actions', 'Monitor and troubleshoot'],
+    ])('should open %s outside the page, where no split panel covers it', async (menu, item) => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({ [instancesApiUrls.list]: { body: { instances: [createInstanceSummary()] } } });
+      renderApp(ec2Paths.instances);
+      await selectInstance(user, INSTANCE_ID);
+
+      // Act
+      await openMenu(user, menu);
+
+      // Assert
+      expect(screen.getByRole('main')).not.toContainElement(
+        screen.getByRole('menuitem', { name: item }),
+      );
+    });
+
     it('should turn on detailed monitoring from Monitor and troubleshoot', async () => {
       // Arrange
       const user = userEvent.setup();

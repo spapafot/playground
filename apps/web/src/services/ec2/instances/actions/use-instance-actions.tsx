@@ -402,6 +402,7 @@ export function useInstanceActions(instances: readonly InstanceSummary[]): Insta
 
   const stateMenu = (
     <ButtonDropdown
+      expandToViewport
       disabled={instances.length === 0}
       items={stateItems(instances)}
       onItemClick={({ detail }) => open(detail.id)}
@@ -412,6 +413,8 @@ export function useInstanceActions(instances: readonly InstanceSummary[]): Insta
 
   const actionsMenu = (
     <ButtonDropdown
+      // The split panel of the list would cover the lower items
+      expandToViewport
       expandableGroups
       filteringType="auto"
       filteringPlaceholder="Filter actions"
