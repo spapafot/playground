@@ -14,9 +14,12 @@ import {
   type TargetHealthDescription,
   paginateDescribeTargetGroups,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { MetricSeries, MetricWindow } from '../../shared/metric-data.js';
 import type { Ec2Context } from '../ec2-context.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
+import { getTargetGroupMetrics } from '../load-balancers/load-balancer-metrics.js';
 import {
+  assertNameIsFree,
   getElbv2Tags,
   type KeyValueAttribute,
   LoadBalancingRequestError,
@@ -25,7 +28,11 @@ import {
   setElbv2Tags,
   toElbv2Tags,
   toKeyValueAttributes,
+  withPlainError,
 } from '../load-balancers/load-balancing-helpers.js';
+import { grantTargetInvoke, revokeTargetInvoke } from './lambda-targets.js';
+
+const TARGET_GROUP_NAME = { label: 'target group', errorName: 'DuplicateTargetGroupName' };
 
 export type TargetType = 'instance' | 'ip' | 'lambda' | 'alb';
 
@@ -60,6 +67,8 @@ export interface TargetGroupSummary {
   protocolVersion: string | null;
   ipAddressType: string | null;
   vpcId: string | null;
+  /** The target optimizer's port, or null when the optimizer is off. */
+  targetControlPort: number | null;
   loadBalancers: TargetGroupLoadBalancer[];
   healthCheck: TargetGroupHealthCheck;
 }
@@ -81,9 +90,12 @@ export interface TargetInput {
 }
 
 export interface HealthCheckInput {
-  protocol: string;
+  /** Only Lambda target groups can turn their health checks off. */
+  enabled?: boolean;
+  /** Left out for Lambda target groups, as is the port. */
+  protocol?: string;
   /** "traffic-port" or a port number as text. */
-  port: string;
+  port?: string;
   path?: string;
   healthyThreshold: number;
   unhealthyThreshold: number;
@@ -101,6 +113,7 @@ export interface CreateTargetGroupInput {
   ipAddressType?: 'ipv4' | 'ipv6';
   vpcId?: string;
   healthCheck?: HealthCheckInput;
+  targetControlPort?: number;
   tags: Ec2Tag[];
   targets: TargetInput[];
 }
@@ -115,6 +128,7 @@ export function toTargetGroupSummary(group: TargetGroup): TargetGroupSummary {
     protocolVersion: group.ProtocolVersion ?? null,
     ipAddressType: group.IpAddressType ?? null,
     vpcId: group.VpcId ?? null,
+    targetControlPort: group.TargetControlPort ?? null,
     loadBalancers: (group.LoadBalancerArns ?? []).map((arn) => ({
       arn,
       name: nameFromArn(arn),
@@ -146,15 +160,17 @@ export function toRegisteredTarget(description: TargetHealthDescription): Regist
 }
 
 /** The ModifyTargetGroup / CreateTargetGroup health check fields of a form's settings. */
-function healthCheckFields(healthCheck: HealthCheckInput, protocolVersion?: string) {
-  const isHttp = healthCheck.protocol === 'HTTP' || healthCheck.protocol === 'HTTPS';
+function healthCheckFields(healthCheck: Partial<HealthCheckInput>, protocolVersion?: string) {
+  // Without a protocol it is a Lambda target group, which is checked with an HTTP-like event
+  const isHttp = healthCheck.protocol !== 'TCP';
   const matcher = healthCheck.successCodes
     ? protocolVersion === 'GRPC'
       ? { GrpcCode: healthCheck.successCodes }
       : { HttpCode: healthCheck.successCodes }
     : undefined;
   return {
-    HealthCheckProtocol: healthCheck.protocol as ProtocolEnum,
+    HealthCheckEnabled: healthCheck.enabled,
+    HealthCheckProtocol: healthCheck.protocol as ProtocolEnum | undefined,
     HealthCheckPort: healthCheck.port,
     HealthCheckPath: isHttp ? healthCheck.path : undefined,
     HealthyThresholdCount: healthCheck.healthyThreshold,
@@ -169,7 +185,9 @@ function toSdkTargets(targets: readonly TargetInput[]) {
   return targets.map((target) => ({ Id: target.id, Port: target.port }));
 }
 
-export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2'>) {
+export function createTargetGroupsService(
+  clients: Pick<Ec2Context, 'elbv2' | 'lambda' | 'cloudWatch'>,
+) {
   const getClient: () => ElasticLoadBalancingV2Client = clients.elbv2;
 
   async function findTargetGroup(name: string): Promise<TargetGroup> {
@@ -200,8 +218,44 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2'>) {
     return toTargetGroupSummary(await findTargetGroup(name));
   }
 
-  /** CreateTargetGroup, then RegisterTargets for the targets of the wizard's step 2. */
+  /** RegisterTargets, after the permission a function needs. A failure takes it back. */
+  async function register(group: TargetGroup, targets: readonly TargetInput[]): Promise<void> {
+    const groupArn = group.TargetGroupArn ?? '';
+    const granted: string[] = [];
+    try {
+      if (group.TargetType === 'lambda') {
+        for (const target of targets) {
+          if (await grantTargetInvoke(clients.lambda(), target.id, groupArn))
+            granted.push(target.id);
+        }
+      }
+      await getClient().send(
+        new RegisterTargetsCommand({ TargetGroupArn: groupArn, Targets: toSdkTargets(targets) }),
+      );
+    } catch (error) {
+      await revokeInvoke(granted, groupArn);
+      throw error;
+    }
+  }
+
+  /**
+   * Takes the permission of this target group off the functions it no longer has. It is a clean-up:
+   * a failure, for example of a function that was deleted, is not what the user needs to read.
+   */
+  async function revokeInvoke(functionArns: readonly string[], groupArn: string): Promise<void> {
+    await Promise.allSettled(
+      functionArns.map((functionArn) =>
+        revokeTargetInvoke(clients.lambda(), functionArn, groupArn),
+      ),
+    );
+  }
+
+  /**
+   * CreateTargetGroup, then RegisterTargets for the targets of the wizard's step 2. When a target
+   * is refused the new group is deleted again, so the form can be sent a second time.
+   */
   async function createTargetGroup(input: CreateTargetGroupInput): Promise<TargetGroupSummary> {
+    await assertNameIsFree(TARGET_GROUP_NAME, input.name, findTargetGroup);
     const isLambda = input.targetType === 'lambda';
     const response = await getClient().send(
       new CreateTargetGroupCommand({
@@ -212,59 +266,79 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2'>) {
         ProtocolVersion: input.protocolVersion,
         IpAddressType: input.ipAddressType,
         VpcId: isLambda ? undefined : input.vpcId,
+        TargetControlPort: input.targetControlPort,
         ...(input.healthCheck ? healthCheckFields(input.healthCheck, input.protocolVersion) : {}),
         Tags: input.tags.length > 0 ? toElbv2Tags(input.tags) : undefined,
       }),
     );
     const group = response.TargetGroups?.[0] ?? {};
     if (input.targets.length > 0) {
-      await getClient().send(
-        new RegisterTargetsCommand({
-          TargetGroupArn: group.TargetGroupArn,
-          Targets: toSdkTargets(input.targets),
-        }),
-      );
+      try {
+        await register(group, input.targets);
+      } catch (error) {
+        await Promise.allSettled([
+          getClient().send(new DeleteTargetGroupCommand({ TargetGroupArn: group.TargetGroupArn })),
+        ]);
+        throw error;
+      }
     }
     return toTargetGroupSummary(group);
   }
 
   async function deleteTargetGroup(name: string): Promise<void> {
-    await getClient().send(
-      new DeleteTargetGroupCommand({ TargetGroupArn: await targetGroupArn(name) }),
+    const group = await findTargetGroup(name);
+    const groupArn = group.TargetGroupArn ?? '';
+    const functions = group.TargetType === 'lambda' ? await describeTargets(groupArn) : [];
+    await withPlainError(
+      'ResourceInUseException',
+      () => `A listener or a rule forwards to ${name}. Change that listener or rule first.`,
+      () => getClient().send(new DeleteTargetGroupCommand({ TargetGroupArn: groupArn })),
+    );
+    await revokeInvoke(
+      functions.map((target) => target.id),
+      groupArn,
     );
   }
 
-  async function listTargets(name: string): Promise<RegisteredTarget[]> {
+  async function describeTargets(groupArn: string): Promise<RegisteredTarget[]> {
     const response = await getClient().send(
-      new DescribeTargetHealthCommand({ TargetGroupArn: await targetGroupArn(name) }),
+      new DescribeTargetHealthCommand({ TargetGroupArn: groupArn }),
     );
     return (response.TargetHealthDescriptions ?? []).map(toRegisteredTarget);
   }
 
+  async function listTargets(name: string): Promise<RegisteredTarget[]> {
+    return describeTargets(await targetGroupArn(name));
+  }
+
   async function registerTargets(name: string, targets: TargetInput[]): Promise<void> {
-    await getClient().send(
-      new RegisterTargetsCommand({
-        TargetGroupArn: await targetGroupArn(name),
-        Targets: toSdkTargets(targets),
-      }),
-    );
+    await register(await findTargetGroup(name), targets);
   }
 
   async function deregisterTargets(name: string, targets: TargetInput[]): Promise<void> {
+    const group = await findTargetGroup(name);
+    const groupArn = group.TargetGroupArn ?? '';
     await getClient().send(
-      new DeregisterTargetsCommand({
-        TargetGroupArn: await targetGroupArn(name),
-        Targets: toSdkTargets(targets),
-      }),
+      new DeregisterTargetsCommand({ TargetGroupArn: groupArn, Targets: toSdkTargets(targets) }),
     );
+    if (group.TargetType === 'lambda') {
+      await revokeInvoke(
+        targets.map((target) => target.id),
+        groupArn,
+      );
+    }
   }
 
-  async function setHealthCheck(name: string, healthCheck: HealthCheckInput): Promise<void> {
+  /** ModifyTargetGroup keeps what is left out, and checks the times against the current ones. */
+  async function changeHealthCheck(
+    name: string,
+    changes: Partial<HealthCheckInput>,
+  ): Promise<void> {
     const group = await findTargetGroup(name);
     await getClient().send(
       new ModifyTargetGroupCommand({
         TargetGroupArn: group.TargetGroupArn,
-        ...healthCheckFields(healthCheck, group.ProtocolVersion),
+        ...healthCheckFields(changes, group.ProtocolVersion),
       }),
     );
   }
@@ -285,6 +359,18 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2'>) {
     );
   }
 
+  /** CloudWatch files them under the load balancer, so a group without one has none. */
+  async function getMetrics(name: string, window: MetricWindow): Promise<MetricSeries[]> {
+    const group = await findTargetGroup(name);
+    const [loadBalancerArn] = group.LoadBalancerArns ?? [];
+    if (!loadBalancerArn) return [];
+    return getTargetGroupMetrics(clients.cloudWatch(), {
+      loadBalancerArn,
+      targetGroupArn: group.TargetGroupArn ?? '',
+      window,
+    });
+  }
+
   async function getTags(name: string): Promise<Ec2Tag[]> {
     return getElbv2Tags(getClient(), await targetGroupArn(name));
   }
@@ -301,9 +387,10 @@ export function createTargetGroupsService(clients: Pick<Ec2Context, 'elbv2'>) {
     listTargets,
     registerTargets,
     deregisterTargets,
-    setHealthCheck,
+    changeHealthCheck,
     getAttributes,
     setAttributes,
+    getMetrics,
     getTags,
     setTags,
   };

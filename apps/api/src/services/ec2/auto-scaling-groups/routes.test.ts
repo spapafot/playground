@@ -2,6 +2,7 @@ import {
   AutoScalingClient,
   AutoScalingServiceException,
   type AutoScalingGroup,
+  type Instance as AutoScalingInstance,
   CreateAutoScalingGroupCommand,
   DeleteAutoScalingGroupCommand,
   DescribeAutoScalingGroupsCommand,
@@ -28,8 +29,8 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
-import { albResourceLabel } from './auto-scaling-groups-service.js';
 import { createAutoScalingGroupsRoutes } from './routes.js';
+import { albResourceLabel } from './target-group-options.js';
 
 const GROUP_NAME = 'lc-ec2-asg-web';
 const TEMPLATE_ID = 'lt-0000000000000012d';
@@ -272,11 +273,14 @@ describe('EC2 Auto Scaling groups routes', () => {
       // Arrange
       autoScalingMock.on(CreateAutoScalingGroupCommand).resolves({});
       autoScalingMock.on(PutScalingPolicyCommand).resolves({ PolicyARN: 'arn:policy' });
-      autoScalingMock.on(DescribePoliciesCommand).resolves({
-        ScalingPolicies: [
-          { PolicyName: 'Target Tracking Policy', PolicyType: 'TargetTrackingScaling' },
-        ],
-      });
+      autoScalingMock
+        .on(DescribePoliciesCommand)
+        .resolvesOnce({ ScalingPolicies: [] })
+        .resolves({
+          ScalingPolicies: [
+            { PolicyName: 'Target Tracking Policy', PolicyType: 'TargetTrackingScaling' },
+          ],
+        });
       autoScalingMock
         .on(DescribeAutoScalingGroupsCommand)
         .resolves({ AutoScalingGroups: [group({ Instances: [] })] });
@@ -288,6 +292,7 @@ describe('EC2 Auto Scaling groups routes', () => {
       const response = await callRoutes(routes, '/', 'POST', {
         ...validBody,
         scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
           policyName: 'Target Tracking Policy',
           metricType: 'ALBRequestCountPerTarget',
           targetValue: 1000,
@@ -316,6 +321,35 @@ describe('EC2 Auto Scaling groups routes', () => {
       });
     });
 
+    it('should delete the new group when its scaling policy is refused', async () => {
+      // Arrange
+      autoScalingMock.on(CreateAutoScalingGroupCommand).resolves({});
+      autoScalingMock.on(DeleteAutoScalingGroupCommand).resolves({});
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [] });
+      autoScalingMock
+        .on(PutScalingPolicyCommand)
+        .rejects(autoScalingError('ValidationError', 'Bad target value'));
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group({ Instances: [] })] });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        ...validBody,
+        scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
+          policyName: 'cpu',
+          metricType: 'ASGAverageCPUUtilization',
+          targetValue: 50,
+          disableScaleIn: false,
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(autoScalingMock.commandCalls(DeleteAutoScalingGroupCommand)).toHaveLength(1);
+    });
+
     it('should refuse a desired capacity outside the min and max', async () => {
       // Act
       const response = await callRoutes(routes, '/', 'POST', {
@@ -340,6 +374,7 @@ describe('EC2 Auto Scaling groups routes', () => {
       const response = await callRoutes(routes, '/', 'POST', {
         ...validBody,
         scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
           policyName: 'p',
           metricType: 'ALBRequestCountPerTarget',
           targetValue: 10,
@@ -381,28 +416,72 @@ describe('EC2 Auto Scaling groups routes', () => {
   });
 
   describe('PATCH /:autoScalingGroupName', () => {
-    it('should update the size and delete the root volumes of the scaled-in instance', async () => {
+    const scaleIn = { minSize: 0, maxSize: 2, desiredCapacity: 1 };
+
+    it('should change only the size that is sent', async () => {
       // Arrange
       autoScalingMock
         .on(DescribeAutoScalingGroupsCommand)
-        .resolvesOnce({ AutoScalingGroups: [group()] })
-        .resolves({
-          AutoScalingGroups: [
-            group({
-              DesiredCapacity: 1,
-              Instances: group().Instances?.map((instance) =>
-                instance.InstanceId === OTHER_INSTANCE_ID
-                  ? { ...instance, LifecycleState: 'Terminating' }
-                  : instance,
-              ),
-            }),
-          ],
-        });
+        .resolves({ AutoScalingGroups: [group()] });
+      autoScalingMock.on(UpdateAutoScalingGroupCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', { maxSize: 5 });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const input = autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input;
+      expect(JSON.parse(JSON.stringify(input))).toEqual({
+        AutoScalingGroupName: GROUP_NAME,
+        MaxSize: 5,
+      });
+    });
+
+    it('should say in plain words that a number cannot be read', async () => {
+      // Arrange
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group()] });
+      autoScalingMock.on(UpdateAutoScalingGroupCommand).rejects(
+        new AutoScalingServiceException({
+          name: 'MalformedInput',
+          message: 'Unknown',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}/settings`, 'PUT', {
+        defaultCooldown: 99_999_999_999,
+      });
+
+      // Assert
+      expect(response).toEqual({
+        status: 400,
+        body: {
+          error: { code: 'MalformedInput', message: expect.stringMatching(/enter a smaller one/) },
+        },
+      });
+    });
+
+    it('should update the size and delete the root volumes of the scaled-in instance', async () => {
+      // Arrange
+      const staying = {
+        ...ec2Instance(INSTANCE_ID, 'running'),
+        BlockDeviceMappings: [
+          { DeviceName: '/dev/xvda', Ebs: { VolumeId: 'vol-kept', DeleteOnTermination: true } },
+        ],
+      };
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolves({ AutoScalingGroups: [group()] });
       autoScalingMock.on(UpdateAutoScalingGroupCommand).resolves({});
       ec2Mock
         .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(staying, ec2Instance(OTHER_INSTANCE_ID, 'running')))
+        .resolvesOnce(reservationsOf(staying, ec2Instance(OTHER_INSTANCE_ID, 'shutting-down')))
         .resolves(reservationsOf(ec2Instance(OTHER_INSTANCE_ID, 'terminated')));
-      ec2Mock.on(TerminateInstancesCommand).resolves({});
       ec2Mock
         .on(DescribeVolumesCommand)
         .resolvesOnce({ Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'in-use' }] })
@@ -411,23 +490,64 @@ describe('EC2 Auto Scaling groups routes', () => {
       ec2Mock.on(DeleteVolumeCommand).resolves({});
 
       // Act
-      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', {
-        minSize: 0,
-        maxSize: 2,
-        desiredCapacity: 1,
-      });
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', scaleIn);
 
       // Assert
       expect(response.status).toBe(204);
       expect(autoScalingMock.commandCalls(UpdateAutoScalingGroupCommand)[0]?.args[0].input).toEqual(
         { AutoScalingGroupName: GROUP_NAME, MinSize: 0, MaxSize: 2, DesiredCapacity: 1 },
       );
-      expect(ec2Mock.commandCalls(TerminateInstancesCommand)[0]?.args[0].input).toEqual({
-        InstanceIds: [OTHER_INSTANCE_ID],
-      });
+      expect(ec2Mock.commandCalls(TerminateInstancesCommand)).toHaveLength(0);
       expect(ec2Mock.commandCalls(DeleteVolumeCommand).map((call) => call.args[0].input)).toEqual([
         { VolumeId: ROOT_VOLUME_ID },
       ]);
+    });
+
+    it.each([
+      ['a termination hook holds', 'Terminating:Wait', 'running'],
+      ['the warm pool takes back', undefined, 'stopped'],
+    ])('should leave alone an instance that %s', async (_reason, lifecycleState, ec2State) => {
+      // Arrange
+      const [staying, leaving] = group().Instances ?? [];
+      const held = lifecycleState && leaving && { ...leaving, LifecycleState: lifecycleState };
+      autoScalingMock
+        .on(DescribeAutoScalingGroupsCommand)
+        .resolvesOnce({ AutoScalingGroups: [group()] })
+        .resolves({
+          AutoScalingGroups: [
+            group({
+              DesiredCapacity: 1,
+              Instances: [staying, held].flatMap((instance) =>
+                instance ? [instance as AutoScalingInstance] : [],
+              ),
+            }),
+          ],
+        });
+      autoScalingMock.on(UpdateAutoScalingGroupCommand).resolves({});
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolvesOnce(
+          reservationsOf(
+            ec2Instance(INSTANCE_ID, 'running'),
+            ec2Instance(OTHER_INSTANCE_ID, 'running'),
+          ),
+        )
+        .resolves(
+          reservationsOf(
+            ec2Instance(INSTANCE_ID, 'running'),
+            ec2Instance(OTHER_INSTANCE_ID, ec2State),
+          ),
+        );
+      ec2Mock.on(TerminateInstancesCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_NAME}`, 'PATCH', scaleIn);
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(TerminateInstancesCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
     });
 
     it('should touch no instance when the group grows', async () => {
@@ -459,9 +579,9 @@ describe('EC2 Auto Scaling groups routes', () => {
       autoScalingMock.on(DeleteAutoScalingGroupCommand).resolves({});
       ec2Mock
         .on(DescribeInstancesCommand)
+        .resolvesOnce(reservationsOf(ec2Instance(INSTANCE_ID, 'running')))
         .resolvesOnce(reservationsOf(ec2Instance(INSTANCE_ID, 'shutting-down')))
         .resolves(reservationsOf(ec2Instance(INSTANCE_ID, 'terminated')));
-      ec2Mock.on(TerminateInstancesCommand).resolves({});
       ec2Mock.on(DescribeVolumesCommand).resolves({
         Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'available' }],
       });
@@ -475,6 +595,7 @@ describe('EC2 Auto Scaling groups routes', () => {
       expect(autoScalingMock.commandCalls(DeleteAutoScalingGroupCommand)[0]?.args[0].input).toEqual(
         { AutoScalingGroupName: GROUP_NAME, ForceDelete: true },
       );
+      expect(ec2Mock.commandCalls(TerminateInstancesCommand)).toHaveLength(0);
       expect(ec2Mock.commandCalls(DeleteVolumeCommand).map((call) => call.args[0].input)).toEqual([
         { VolumeId: ROOT_VOLUME_ID },
       ]);
@@ -572,8 +693,12 @@ describe('EC2 Auto Scaling groups routes', () => {
               disableScaleIn: false,
               customizedMetric: false,
             },
+            predictive: null,
             adjustmentType: null,
             scalingAdjustment: null,
+            minAdjustmentMagnitude: null,
+            metricAggregationType: null,
+            steps: [],
             cooldown: null,
             alarmNames: ['TargetTracking-high'],
           },
@@ -583,6 +708,7 @@ describe('EC2 Auto Scaling groups routes', () => {
 
     it('should refuse the request count metric for a target group without an ALB', async () => {
       // Arrange
+      autoScalingMock.on(DescribePoliciesCommand).resolves({ ScalingPolicies: [] });
       elbv2Mock.on(DescribeTargetGroupsCommand).resolves({
         TargetGroups: [
           { TargetGroupArn: TARGET_GROUP_ARN, TargetGroupName: 'tg', LoadBalancerArns: [] },
@@ -591,6 +717,7 @@ describe('EC2 Auto Scaling groups routes', () => {
 
       // Act
       const response = await callRoutes(routes, `/${GROUP_NAME}/policies`, 'POST', {
+        policyType: 'TargetTrackingScaling',
         policyName: 'requests',
         metricType: 'ALBRequestCountPerTarget',
         targetValue: 100,

@@ -1,3 +1,4 @@
+import { ACMClient } from '@aws-sdk/client-acm';
 import { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
@@ -12,8 +13,10 @@ import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balanci
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import { STSClient } from '@aws-sdk/client-sts';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { AwsClientStub } from 'aws-sdk-client-mock';
 import type { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
@@ -51,6 +54,9 @@ export function createTestEcsContext(): EcsContext {
   const ec2 = new EC2Client(TEST_CLIENT_CONFIG);
   const elbv2 = new ElasticLoadBalancingV2Client(TEST_CLIENT_CONFIG);
   const elb = new ElasticLoadBalancingClient(TEST_CLIENT_CONFIG);
+  const acm = new ACMClient(TEST_CLIENT_CONFIG);
+  const lambda = new LambdaClient(TEST_CLIENT_CONFIG);
+  const wafv2 = new WAFV2Client(TEST_CLIENT_CONFIG);
   const cloudMap = new ServiceDiscoveryClient(TEST_CLIENT_CONFIG);
   const sts = new STSClient(TEST_CLIENT_CONFIG);
   const eventbridge = new EventBridgeClient(TEST_CLIENT_CONFIG);
@@ -63,6 +69,10 @@ export function createTestEcsContext(): EcsContext {
     ec2: () => ec2,
     elbv2: () => elbv2,
     elb: () => elb,
+    acm: () => acm,
+    lambda: () => lambda,
+    wafv2: () => wafv2,
+    apiHost: '127.0.0.1',
     cloudMap: () => cloudMap,
     sts: () => sts,
     eventBridge: {

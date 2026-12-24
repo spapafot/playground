@@ -1,20 +1,19 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 
-import { LoadingState } from '../../../components/LoadingState';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
+import { FormModal } from '../components/FormModal';
+import { LoadingModal } from '../components/LoadingModal';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
 import { ElbTagsModal } from './ElbTags';
 import { LOAD_BALANCER_ATTRIBUTES, type AttributeDefinition } from './load-balancer-format';
@@ -23,6 +22,7 @@ import type {
   Elbv2LoadBalancerType,
   KeyValueAttribute,
   LoadBalancerSummary,
+  SecurityGroupChanges,
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import {
@@ -41,48 +41,6 @@ const MAX_IDLE_TIMEOUT = 4000;
 interface LoadBalancerModalProps {
   loadBalancer: LoadBalancerSummary;
   onDismiss: () => void;
-}
-
-interface FormModalProps {
-  header: string;
-  saving: boolean;
-  onSave: () => void;
-  onDismiss: () => void;
-  children: ReactNode;
-  saveLabel?: string;
-}
-
-/** A modal with the console's "Cancel" and primary "Save" footer. */
-export function FormModal({
-  header,
-  saving,
-  onSave,
-  onDismiss,
-  children,
-  saveLabel = 'Save changes',
-}: FormModalProps) {
-  return (
-    <Modal
-      visible
-      header={header}
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saving} onClick={onSave}>
-              {saveLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
-    >
-      {children}
-    </Modal>
-  );
 }
 
 export function DeleteLoadBalancerModal({
@@ -122,7 +80,10 @@ export function DeleteLoadBalancerModal({
             onDismiss();
             onDeleted?.();
           },
-          onError: (error) => reportError(error, 'Failed to delete load balancer'),
+          onError: (error) => {
+            reportError(error, 'Failed to delete load balancer');
+            onDismiss();
+          },
         })
       }
     >
@@ -134,13 +95,14 @@ export function DeleteLoadBalancerModal({
 
 export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalancerModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [groupIds, setGroupIds] = useState<string[]>(loadBalancer.securityGroups);
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loadedIds] = useState(loadBalancer.securityGroups);
+  const [groupIds, setGroupIds] = useState<string[]>(loadedIds);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation((ids: string[]) =>
+  const save = useLoadBalancingMutation((changes: SecurityGroupChanges) =>
     loadBalancer.type === 'classic'
-      ? loadBalancersApi.setClassicSecurityGroups(loadBalancer.name, ids)
-      : loadBalancersApi.setSecurityGroups(loadBalancer.name, ids),
+      ? loadBalancersApi.changeClassicSecurityGroups(loadBalancer.name, changes)
+      : loadBalancersApi.changeSecurityGroups(loadBalancer.name, changes),
   );
   const error = groupIds.length === 0 ? 'Select at least one security group.' : undefined;
 
@@ -148,17 +110,23 @@ export function EditSecurityGroupsModal({ loadBalancer, onDismiss }: LoadBalance
     <FormModal
       header="Edit security groups"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update security groups')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
         if (error) return;
-        save.mutate(groupIds, {
-          onSuccess: () => {
-            notify({ type: 'success', content: 'Successfully updated security groups.' });
-            onDismiss();
+        save.mutate(
+          {
+            addedGroupIds: groupIds.filter((id) => !loadedIds.includes(id)),
+            removedGroupIds: loadedIds.filter((id) => !groupIds.includes(id)),
           },
-          onError: (failure) => reportError(failure, 'Failed to update security groups'),
-        });
+          {
+            onSuccess: () => {
+              notify({ type: 'success', content: 'Successfully updated security groups.' });
+              onDismiss();
+            },
+          },
+        );
       }}
     >
       <FormField
@@ -264,8 +232,8 @@ function AttributesForm({
   onDismiss,
 }: AttributesFormProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [values, setValues] = useState<Record<string, string>>(() =>
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loadedValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       definitions.map((definition) => [
         definition.key,
@@ -273,8 +241,10 @@ function AttributesForm({
       ]),
     ),
   );
+  const [values, setValues] = useState(loadedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<ApiError | null>(null);
   const errors = Object.fromEntries(
     definitions.map((definition) => [
       definition.key,
@@ -287,28 +257,32 @@ function AttributesForm({
     if (Object.values(errors).some(Boolean)) return;
     const changed = definitions
       .map((definition) => ({ key: definition.key, value: values[definition.key] ?? '' }))
-      .filter(
-        (attribute) =>
-          attributes.find((existing) => existing.key === attribute.key)?.value !== attribute.value,
-      );
+      .filter((attribute) => attribute.value !== loadedValues[attribute.key]);
     if (changed.length === 0) {
       onDismiss();
       return;
     }
     setSaving(true);
+    setSaveError(null);
     try {
       await onSave(changed);
       notify({ type: 'success', content: 'Successfully updated the attributes.' });
       onDismiss();
     } catch (error) {
-      reportError(error as ApiError, 'Failed to update the attributes');
+      setSaveError(error as ApiError);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <FormModal header={header} saving={saving} onDismiss={onDismiss} onSave={() => void submit()}>
+    <FormModal
+      header={header}
+      saving={saving}
+      error={dialogFailure(saveError, 'Failed to update the attributes')}
+      onDismiss={onDismiss}
+      onSave={() => void submit()}
+    >
       <SpaceBetween size="l">
         {definitions.map((definition) => (
           <AttributeField
@@ -336,9 +310,12 @@ export function EditAttributesModal({
 }) {
   if (!attributes.data) {
     return (
-      <FormModal header={header} saving onSave={() => {}} onDismiss={onDismiss}>
-        <LoadingState text="Loading attributes" />
-      </FormModal>
+      <LoadingModal
+        header={header}
+        subject="the attributes"
+        error={attributes.error}
+        onDismiss={onDismiss}
+      />
     );
   }
   return (
@@ -377,16 +354,16 @@ function ClassicAttributesForm({
   onDismiss,
 }: LoadBalancerModalProps & { attributes: ClassicAttributes }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [crossZone, setCrossZone] = useState(attributes.crossZoneLoadBalancing);
-  const [draining, setDraining] = useState(attributes.connectionDraining.enabled);
-  const [drainingTimeout, setDrainingTimeout] = useState(
-    String(attributes.connectionDraining.timeout),
-  );
-  const [idleTimeout, setIdleTimeout] = useState(String(attributes.idleTimeout));
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(attributes);
+  const loadedDraining = loaded.connectionDraining;
+  const [crossZone, setCrossZone] = useState(loaded.crossZoneLoadBalancing);
+  const [draining, setDraining] = useState(loadedDraining.enabled);
+  const [drainingTimeout, setDrainingTimeout] = useState(String(loadedDraining.timeout));
+  const [idleTimeout, setIdleTimeout] = useState(String(loaded.idleTimeout));
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const save = useLoadBalancingMutation((input: ClassicAttributes) =>
-    loadBalancersApi.setClassicAttributes(loadBalancer.name, input),
+  const save = useLoadBalancingMutation((changes: Partial<ClassicAttributes>) =>
+    loadBalancersApi.changeClassicAttributes(loadBalancer.name, changes),
   );
   const drainingError = inRange(drainingTimeout, MIN_DRAINING_TIMEOUT, MAX_DRAINING_TIMEOUT)
     ? undefined
@@ -398,18 +375,21 @@ function ClassicAttributesForm({
   function submit(): void {
     setHasSubmitted(true);
     if (drainingError || idleError) return;
+    const isDrainingChanged =
+      draining !== loadedDraining.enabled || Number(drainingTimeout) !== loadedDraining.timeout;
     save.mutate(
       {
-        crossZoneLoadBalancing: crossZone,
-        connectionDraining: { enabled: draining, timeout: Number(drainingTimeout) },
-        idleTimeout: Number(idleTimeout),
+        crossZoneLoadBalancing: crossZone === loaded.crossZoneLoadBalancing ? undefined : crossZone,
+        connectionDraining: isDrainingChanged
+          ? { enabled: draining, timeout: Number(drainingTimeout) }
+          : undefined,
+        idleTimeout: Number(idleTimeout) === loaded.idleTimeout ? undefined : Number(idleTimeout),
       },
       {
         onSuccess: () => {
           notify({ type: 'success', content: 'Successfully updated load balancer attributes.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update load balancer attributes'),
       },
     );
   }
@@ -418,6 +398,7 @@ function ClassicAttributesForm({
     <FormModal
       header="Edit load balancer attributes"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update load balancer attributes')}
       onDismiss={onDismiss}
       onSave={submit}
     >
@@ -469,14 +450,12 @@ export function EditClassicAttributesModal({ loadBalancer, onDismiss }: LoadBala
   const attributes = useClassicAttributes(loadBalancer.name);
   if (!attributes.data) {
     return (
-      <FormModal
+      <LoadingModal
         header="Edit load balancer attributes"
-        saving
-        onSave={() => {}}
+        subject="the attributes"
+        error={attributes.error}
         onDismiss={onDismiss}
-      >
-        <LoadingState text="Loading attributes" />
-      </FormModal>
+      />
     );
   }
   return (
@@ -495,9 +474,12 @@ export function LoadBalancerTagsModal({ loadBalancer, onDismiss }: LoadBalancerM
   );
   if (!tags.data) {
     return (
-      <FormModal header="Manage tags" saving onSave={() => {}} onDismiss={onDismiss}>
-        <LoadingState text="Loading tags" />
-      </FormModal>
+      <LoadingModal
+        header="Manage tags"
+        subject="the tags"
+        error={tags.error}
+        onDismiss={onDismiss}
+      />
     );
   }
   return <ElbTagsModal tags={tags.data} onSave={save.mutateAsync} onDismiss={onDismiss} />;

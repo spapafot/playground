@@ -1,6 +1,8 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { metricTimeWindow, type MetricTimeRangeId } from '../../../components/metric-time-range';
+import type { MetricsResult } from '../components/MetricsContainer';
 import { ec2QueryKeys } from '../ec2-query-keys';
 import type { KeyValueAttribute } from '../load-balancers/load-balancer-types';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
@@ -19,6 +21,8 @@ export const targetGroupQueryKeys = {
   targets: (name: string) => [...targetGroupQueryKeys.detail(name), 'targets'] as const,
   attributes: (name: string) => [...targetGroupQueryKeys.detail(name), 'attributes'] as const,
   tags: (name: string) => [...targetGroupQueryKeys.detail(name), 'tags'] as const,
+  metrics: (name: string, range: string) =>
+    [...targetGroupQueryKeys.detail(name), 'metrics', range] as const,
 };
 
 export function useTargetGroups(): UseQueryResult<TargetGroupSummary[], ApiError> {
@@ -35,7 +39,9 @@ export function useTargetGroup(name: string): UseQueryResult<TargetGroupSummary,
   });
 }
 
-export function targetsPollInterval(targets: readonly RegisteredTarget[] | undefined) {
+export function targetsPollInterval(
+  targets: ReadonlyArray<Pick<RegisteredTarget, 'state'>> | undefined,
+) {
   if (targets?.some((target) => target.state === 'initial')) return INITIAL_POLL_INTERVAL_MS;
   if (targets?.some((target) => target.state === 'draining')) return DRAINING_POLL_INTERVAL_MS;
   return false;
@@ -62,5 +68,18 @@ export function useTargetGroupTags(name: string): UseQueryResult<Ec2Tag[], ApiEr
   return useQuery<Ec2Tag[], ApiError>({
     queryKey: targetGroupQueryKeys.tags(name),
     queryFn: () => targetGroupsApi.getTags(name),
+  });
+}
+
+export function useTargetGroupMetrics(
+  name: string,
+  range: MetricTimeRangeId,
+): UseQueryResult<MetricsResult, ApiError> {
+  return useQuery<MetricsResult, ApiError>({
+    queryKey: targetGroupQueryKeys.metrics(name, range),
+    queryFn: async () => {
+      const window = metricTimeWindow(range);
+      return { window, metrics: await targetGroupsApi.getMetrics(name, window) };
+    },
   });
 }

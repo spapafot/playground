@@ -3,8 +3,10 @@ import {
   CreateSnapshotCommand,
   CreateSnapshotsCommand,
   DeleteSnapshotCommand,
+  DescribeSnapshotTierStatusCommand,
   DescribeSnapshotsCommand,
   EC2Client,
+  RegisterImageCommand,
 } from '@aws-sdk/client-ec2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -21,6 +23,7 @@ const routes = createSnapshotsRoutes(createTestContext());
 
 beforeEach(() => {
   ec2Mock.reset();
+  ec2Mock.on(DescribeSnapshotTierStatusCommand).resolves({ SnapshotTierStatuses: [] });
 });
 
 describe('EC2 snapshots routes', () => {
@@ -48,6 +51,15 @@ describe('EC2 snapshots routes', () => {
           NextToken: 'page-2',
         })
         .resolvesOnce({ Snapshots: [{ SnapshotId: 'snap-0000000000000000b' }] });
+      ec2Mock.on(DescribeSnapshotTierStatusCommand).resolves({
+        SnapshotTierStatuses: [
+          {
+            SnapshotId: 'snap-0000000000000000b',
+            LastTieringOperationStatus: 'archival-in-progress',
+            LastTieringProgress: 40,
+          },
+        ],
+      });
 
       // Act
       const response = await callRoutes(routes, '/');
@@ -67,6 +79,10 @@ describe('EC2 snapshots routes', () => {
         progress: '100%',
         startTime: STARTED.toISOString(),
         encrypted: true,
+        tiering: null,
+      });
+      expect(snapshots[1]).toMatchObject({
+        tiering: { status: 'archival-in-progress', progress: 40 },
       });
       expect(ec2Mock.commandCalls(DescribeSnapshotsCommand)[0]?.args[0].input.OwnerIds).toEqual([
         'self',
@@ -199,6 +215,45 @@ describe('EC2 snapshots routes', () => {
 
       // Assert
       expect(response.status).toBe(404);
+    });
+  });
+
+  describe('POST /:snapshotId/image', () => {
+    it('should register an AMI with the snapshot as its root volume', async () => {
+      // Arrange
+      ec2Mock.on(RegisterImageCommand).resolves({ ImageId: 'ami-0000000000000000a' });
+
+      // Act
+      const response = await callRoutes(routes, `/${SNAPSHOT_ID}/image`, 'POST', {
+        name: 'web (v1)',
+        architecture: 'x86_64',
+        rootDeviceName: '/dev/xvda',
+        volumeType: 'gp3',
+        sizeGiB: 10,
+        deleteOnTermination: true,
+        tags: [{ key: 'env', value: 'test' }],
+      });
+
+      // Assert
+      expect(response).toEqual({ status: 201, body: { imageId: 'ami-0000000000000000a' } });
+      expect(ec2Mock.commandCalls(RegisterImageCommand)[0]?.args[0].input).toMatchObject({
+        Name: 'web (v1)',
+        Architecture: 'x86_64',
+        RootDeviceName: '/dev/xvda',
+        VirtualizationType: 'hvm',
+        BlockDeviceMappings: [
+          {
+            DeviceName: '/dev/xvda',
+            Ebs: {
+              SnapshotId: SNAPSHOT_ID,
+              VolumeType: 'gp3',
+              VolumeSize: 10,
+              DeleteOnTermination: true,
+            },
+          },
+        ],
+        TagSpecifications: [{ ResourceType: 'image', Tags: [{ Key: 'env', Value: 'test' }] }],
+      });
     });
   });
 });

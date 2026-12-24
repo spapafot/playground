@@ -8,12 +8,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { CertificateSelect } from '../../../components/CertificateSelect';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
-import { CertificateSelect } from './CertificateSelect';
 import {
   buildCreateDomainNameInput,
   createDefaultDomainNameValues,
@@ -158,6 +158,7 @@ export function CreateDomainNamePage() {
               errorText={shownErrors.certificateArn}
             >
               <CertificateSelect
+                notIssuedReason="API Gateway needs an issued certificate."
                 certificateArn={values.certificateArn}
                 invalid={shownErrors.certificateArn !== undefined}
                 onChange={(certificateArn) => change({ certificateArn })}

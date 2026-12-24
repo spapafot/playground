@@ -8,39 +8,43 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Table from '@cloudscape-design/components/table';
 import Tiles from '@cloudscape-design/components/tiles';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { EmptyState } from '../../../components/EmptyState';
 import { VpcSelect } from '../components/VpcSelect';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
+import { ElbNameField, isNameTaken, takenNameError } from '../load-balancers/ElbNameField';
 import { fromTagDrafts } from '../load-balancers/ElbTags';
-import { InstanceTable } from '../load-balancers/InstancePicker';
 import { validatePort } from '../load-balancers/listener-protocols';
-import {
-  useInstanceOptions,
-  useLoadBalancingMutation,
-} from '../load-balancers/load-balancers-queries';
+import { useLoadBalancingMutation } from '../load-balancers/load-balancers-queries';
 import {
   LoadBalancerTagsSection,
   nameConstraint,
   tagLines,
   validateElbName,
 } from '../load-balancers/LoadBalancerFormSections';
+import { validatePlainTags } from '../shared/plain-tags';
 import {
   defaultHealthCheck,
   HealthCheckFields,
+  isGrpc,
   toHealthCheckInput,
   validateHealthCheck,
   type HealthCheckDraft,
 } from './HealthCheckFields';
-import { validateIpAddress } from './TargetGroupModals';
+import {
+  NO_TARGETS,
+  RegisterTargetsStep,
+  type TargetsDraft,
+  validateTargets,
+} from './RegisterTargetsStep';
+import { isSingleTargetType, toSingleTarget } from './SingleTargetField';
 import type { CreateTargetGroupInput, TargetInput, TargetType } from './target-group-types';
 import { targetGroupsApi } from './target-groups-api';
 
@@ -130,6 +134,8 @@ interface Settings {
   ipAddressType: 'ipv4' | 'ipv6';
   vpcId: string | null;
   protocolVersion: string;
+  hasTargetOptimizer: boolean;
+  targetControlPort: string;
   healthCheck: HealthCheckDraft;
   tags: TagDraft[];
 }
@@ -142,7 +148,9 @@ const INITIAL_SETTINGS: Settings = {
   ipAddressType: 'ipv4',
   vpcId: null,
   protocolVersion: 'HTTP1',
-  healthCheck: defaultHealthCheck('HTTP'),
+  hasTargetOptimizer: false,
+  targetControlPort: '',
+  healthCheck: defaultHealthCheck({ targetType: 'instance', protocol: 'HTTP' }),
   tags: [],
 };
 
@@ -154,23 +162,86 @@ function protocolsFor(targetType: TargetType): readonly string[] {
   return targetType === 'alb' ? ['TCP'] : PROTOCOLS;
 }
 
+/** Only Application Load Balancers limit the requests of instances and IP addresses. */
+function offersTargetOptimizer(settings: Settings): boolean {
+  return !isSingleTargetType(settings.targetType) && isHttp(settings.protocol);
+}
+
+function usesTargetOptimizer(settings: Settings): boolean {
+  return offersTargetOptimizer(settings) && settings.hasTargetOptimizer;
+}
+
 function validateSettings(settings: Settings) {
   const isLambda = settings.targetType === 'lambda';
-  const healthCheckErrors = isLambda ? {} : validateHealthCheck(settings.healthCheck);
   return {
     name: validateElbName(settings.name, 'target group'),
     port: isLambda ? undefined : validatePort(settings.port),
     vpc: isLambda || settings.vpcId ? undefined : 'Choose a VPC.',
-    healthCheck: healthCheckErrors,
-    tags: validateTags(settings.tags),
+    targetControlPort: usesTargetOptimizer(settings)
+      ? validatePort(settings.targetControlPort)
+      : undefined,
+    healthCheck: validateHealthCheck(settings.healthCheck, settings),
+    tags: validatePlainTags(settings.tags),
   };
 }
 
 function hasSettingsErrors(errors: ReturnType<typeof validateSettings>): boolean {
   return (
-    Boolean(errors.name || errors.port || errors.vpc) ||
+    Boolean(errors.name || errors.port || errors.vpc || errors.targetControlPort) ||
     Object.keys(errors.healthCheck).length > 0 ||
     errors.tags.some(Boolean)
+  );
+}
+
+function TargetOptimizerSection({
+  settings,
+  onChange,
+  errorText,
+}: {
+  settings: Settings;
+  onChange: (changes: Partial<Settings>) => void;
+  errorText?: string;
+}) {
+  return (
+    <Container
+      header={
+        <Header
+          variant="h2"
+          description="Limits how many requests each target handles at a time. It needs the target optimizer agent on every target."
+        >
+          Target optimizer - <i>optional</i>
+        </Header>
+      }
+    >
+      <SpaceBetween size="l">
+        <RadioGroup
+          ariaLabel="Target optimizer"
+          value={settings.hasTargetOptimizer ? 'on' : 'off'}
+          onChange={({ detail }) => onChange({ hasTargetOptimizer: detail.value === 'on' })}
+          items={[
+            { value: 'off', label: 'Off' },
+            { value: 'on', label: 'On' },
+          ]}
+        />
+        {settings.hasTargetOptimizer && (
+          <FormField
+            label="Target control port"
+            controlId="target-control-port"
+            description="The port on which the agent and the load balancer exchange management traffic. It can't be changed later."
+            constraintText="1-65535"
+            errorText={errorText}
+          >
+            <Input
+              controlId="target-control-port"
+              type="number"
+              inputMode="numeric"
+              value={settings.targetControlPort}
+              onChange={({ detail }) => onChange({ targetControlPort: detail.value })}
+            />
+          </FormField>
+        )}
+      </SpaceBetween>
+    </Container>
   );
 }
 
@@ -178,10 +249,12 @@ function SettingsStep({
   settings,
   onChange,
   showErrors,
+  takenError,
 }: {
   settings: Settings;
   onChange: (settings: Settings) => void;
   showErrors: boolean;
+  takenError?: string;
 }) {
   const errors = validateSettings(settings);
   const update = (changes: Partial<Settings>) => onChange({ ...settings, ...changes });
@@ -191,7 +264,7 @@ function SettingsStep({
     update({
       protocol,
       port: protocol === 'GENEVE' ? GENEVE_PORT : settings.port,
-      healthCheck: defaultHealthCheck(protocol),
+      healthCheck: defaultHealthCheck({ ...settings, protocol }),
     });
   }
 
@@ -199,7 +272,23 @@ function SettingsStep({
     const protocol = protocolsFor(targetType).includes(settings.protocol)
       ? settings.protocol
       : (protocolsFor(targetType)[0] ?? 'TCP');
-    update({ targetType, protocol, healthCheck: defaultHealthCheck(protocol) });
+    update({
+      targetType,
+      protocol,
+      healthCheck: defaultHealthCheck({ ...settings, targetType, protocol }),
+    });
+  }
+
+  function changeProtocolVersion(protocolVersion: string): void {
+    const target = { ...settings, protocolVersion };
+    const { path, successCodes } = defaultHealthCheck(target);
+    update({
+      protocolVersion,
+      healthCheck:
+        isGrpc(target) === isGrpc(settings)
+          ? settings.healthCheck
+          : { ...settings.healthCheck, path, successCodes },
+    });
   }
 
   return (
@@ -228,19 +317,16 @@ function SettingsStep({
               onChange={({ detail }) => changeTargetType(detail.value as TargetType)}
             />
           </FormField>
-          <FormField
+          <ElbNameField
             label="Target group name"
             controlId="target-group-name"
             description="Name must be unique per Region per AWS account."
             constraintText={nameConstraint(settings.name)}
+            value={settings.name}
+            onChange={(name) => update({ name })}
             errorText={showErrors ? errors.name : undefined}
-          >
-            <Input
-              controlId="target-group-name"
-              value={settings.name}
-              onChange={({ detail }) => update({ name: detail.value })}
-            />
-          </FormField>
+            takenError={takenError}
+          />
           {!isLambda && (
             <SpaceBetween direction="horizontal" size="m">
               <FormField
@@ -326,32 +412,37 @@ function SettingsStep({
               <RadioGroup
                 ariaLabel="Protocol version"
                 value={settings.protocolVersion}
-                onChange={({ detail }) => update({ protocolVersion: detail.value })}
+                onChange={({ detail }) => changeProtocolVersion(detail.value)}
                 items={PROTOCOL_VERSIONS}
               />
             </FormField>
           )}
         </SpaceBetween>
       </Container>
-      {!isLambda && (
-        <Container
-          header={
-            <Header
-              variant="h2"
-              description="The associated load balancer periodically sends requests, per the settings below, to the registered targets to test their status."
-            >
-              Health checks
-            </Header>
-          }
-        >
-          <HealthCheckFields
-            targetGroupProtocol={settings.protocol}
-            value={settings.healthCheck}
-            onChange={(healthCheck) => update({ healthCheck })}
-            errors={showErrors ? errors.healthCheck : {}}
-          />
-        </Container>
+      {offersTargetOptimizer(settings) && (
+        <TargetOptimizerSection
+          settings={settings}
+          onChange={update}
+          errorText={showErrors ? errors.targetControlPort : undefined}
+        />
       )}
+      <Container
+        header={
+          <Header
+            variant="h2"
+            description="The associated load balancer periodically sends requests, per the settings below, to the registered targets to test their status."
+          >
+            Health checks
+          </Header>
+        }
+      >
+        <HealthCheckFields
+          target={settings}
+          value={settings.healthCheck}
+          onChange={(healthCheck) => update({ healthCheck })}
+          errors={showErrors ? errors.healthCheck : {}}
+        />
+      </Container>
       <Container
         header={
           <Header
@@ -369,209 +460,6 @@ function SettingsStep({
         tags={settings.tags}
         onChange={(tags) => update({ tags })}
         showErrors={showErrors}
-      />
-    </SpaceBetween>
-  );
-}
-
-function TargetsStep({
-  settings,
-  pending,
-  onPendingChange,
-}: {
-  settings: Settings;
-  pending: TargetInput[];
-  onPendingChange: (targets: TargetInput[]) => void;
-}) {
-  const instances = useInstanceOptions();
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [port, setPort] = useState(settings.port);
-  const [ipAddress, setIpAddress] = useState('');
-  const [showErrors, setShowErrors] = useState(false);
-  const [selectedPending, setSelectedPending] = useState<TargetInput[]>([]);
-  const portError = validatePort(port);
-  const available = (instances.data ?? []).filter((instance) => instance.vpcId === settings.vpcId);
-  const nameOf = (id: string) =>
-    instances.data?.find((instance) => instance.instanceId === id)?.name ?? null;
-  const zoneOf = (id: string) =>
-    instances.data?.find((instance) => instance.instanceId === id)?.availabilityZone ?? null;
-
-  if (settings.targetType === 'lambda' || settings.targetType === 'alb') {
-    return (
-      <Container header={<Header variant="h2">Register targets</Header>}>
-        <Box>Register targets after the target group is created.</Box>
-      </Container>
-    );
-  }
-
-  function includeAsPending(ids: string[]): void {
-    setShowErrors(true);
-    if (portError || ids.length === 0) return;
-    const added = ids
-      .map((id) => ({ id, port: Number(port) }))
-      .filter(
-        (target) =>
-          !pending.some((existing) => existing.id === target.id && existing.port === target.port),
-      );
-    onPendingChange([...pending, ...added]);
-    setSelectedIds([]);
-    setIpAddress('');
-    setShowErrors(false);
-  }
-
-  const ipError = validateIpAddress(ipAddress);
-  const portField = (
-    <FormField
-      label={settings.targetType === 'instance' ? 'Ports for the selected instances' : 'Ports'}
-      controlId="pending-targets-port"
-      description="Ports for routing traffic to the selected instances."
-      constraintText="1-65535"
-      errorText={showErrors ? portError : undefined}
-    >
-      <Input
-        controlId="pending-targets-port"
-        type="number"
-        inputMode="numeric"
-        value={port}
-        onChange={({ detail }) => setPort(detail.value)}
-      />
-    </FormField>
-  );
-
-  return (
-    <SpaceBetween size="l">
-      {settings.targetType === 'instance' ? (
-        <SpaceBetween size="m">
-          <InstanceTable
-            instances={available}
-            loading={instances.isPending}
-            selectedIds={selectedIds}
-            onSelectionChange={setSelectedIds}
-            filterable
-            header={
-              <Header variant="h2" counter={`(${available.length})`}>
-                Available instances
-              </Header>
-            }
-            empty={
-              <EmptyState
-                title="No instances"
-                description="There are no running or stopped instances in this VPC."
-              />
-            }
-          />
-          <SpaceBetween direction="horizontal" size="m" alignItems="end">
-            {portField}
-            <Button
-              formAction="none"
-              disabled={selectedIds.length === 0}
-              onClick={() => includeAsPending(selectedIds)}
-            >
-              Include as pending below
-            </Button>
-          </SpaceBetween>
-        </SpaceBetween>
-      ) : (
-        <Container header={<Header variant="h2">IP addresses</Header>}>
-          <SpaceBetween direction="horizontal" size="m" alignItems="end">
-            <FormField
-              label="IP address"
-              controlId="pending-target-ip"
-              errorText={showErrors ? ipError : undefined}
-            >
-              <Input
-                controlId="pending-target-ip"
-                placeholder="172.31.0.10"
-                value={ipAddress}
-                onChange={({ detail }) => setIpAddress(detail.value)}
-              />
-            </FormField>
-            {portField}
-            <Button
-              formAction="none"
-              onClick={() => {
-                setShowErrors(true);
-                if (!ipError) includeAsPending([ipAddress.trim()]);
-              }}
-            >
-              Include as pending below
-            </Button>
-          </SpaceBetween>
-        </Container>
-      )}
-      <Table
-        items={pending}
-        trackBy={(target) => `${target.id}:${target.port ?? ''}`}
-        selectionType="multi"
-        selectedItems={selectedPending}
-        onSelectionChange={({ detail }) => setSelectedPending(detail.selectedItems)}
-        ariaLabels={{
-          selectionGroupLabel: 'Pending targets selection',
-          allItemsSelectionLabel: () => 'Select all pending targets',
-          itemSelectionLabel: (_selection, target) => `Select pending ${target.id}`,
-        }}
-        header={
-          <Header
-            variant="h2"
-            counter={`(${pending.length})`}
-            description="Review targets"
-            actions={
-              <SpaceBetween direction="horizontal" size="xs">
-                <Button
-                  formAction="none"
-                  disabled={selectedPending.length === 0}
-                  onClick={() => {
-                    onPendingChange(pending.filter((target) => !selectedPending.includes(target)));
-                    setSelectedPending([]);
-                  }}
-                >
-                  Remove
-                </Button>
-                <Button
-                  formAction="none"
-                  disabled={pending.length === 0}
-                  onClick={() => {
-                    onPendingChange([]);
-                    setSelectedPending([]);
-                  }}
-                >
-                  Remove all pending
-                </Button>
-              </SpaceBetween>
-            }
-          >
-            Targets
-          </Header>
-        }
-        empty={
-          <EmptyState
-            title="No pending targets"
-            description="Include targets as pending above to register them with the target group."
-          />
-        }
-        columnDefinitions={[
-          {
-            id: 'id',
-            header: settings.targetType === 'instance' ? 'Instance ID' : 'IP address',
-            cell: (target) => target.id,
-            isRowHeader: true,
-          },
-          ...(settings.targetType === 'instance'
-            ? [
-                {
-                  id: 'name',
-                  header: 'Name',
-                  cell: (target: TargetInput) => formatValue(nameOf(target.id)),
-                },
-                {
-                  id: 'zone',
-                  header: 'Zone',
-                  cell: (target: TargetInput) => formatValue(zoneOf(target.id)),
-                },
-              ]
-            : []),
-          { id: 'port', header: 'Port', cell: (target) => formatValue(target.port) },
-        ]}
       />
     </SpaceBetween>
   );
@@ -618,22 +506,33 @@ function ReviewStep({
             {!isLambda &&
               isHttp(settings.protocol) &&
               line('Protocol version', settings.protocolVersion)}
-          </SpaceBetween>
-          {!isLambda && (
-            <SpaceBetween size="xxs">
-              <Box variant="awsui-key-label">Health checks</Box>
-              {line('Protocol', healthCheck.protocol)}
-              {healthCheck.path !== undefined && line('Path', healthCheck.path)}
-              {line(
-                'Port',
-                healthCheck.port === 'traffic-port' ? 'Traffic port' : healthCheck.port,
+            {offersTargetOptimizer(settings) &&
+              line(
+                'Target optimizer',
+                settings.hasTargetOptimizer
+                  ? `On, target control port ${settings.targetControlPort}`
+                  : 'Off',
               )}
-              {line('Healthy threshold', healthCheck.healthyThreshold)}
-              {line('Unhealthy threshold', healthCheck.unhealthyThreshold)}
-              {line('Timeout', `${healthCheck.timeout} seconds`)}
-              {line('Interval', `${healthCheck.interval} seconds`)}
-            </SpaceBetween>
-          )}
+          </SpaceBetween>
+          <SpaceBetween size="xxs">
+            <Box variant="awsui-key-label">Health checks</Box>
+            {isLambda && line('Health checks', healthCheck.enabled ? 'Enabled' : 'Disabled')}
+            {healthCheck.enabled !== false && (
+              <SpaceBetween size="xxs">
+                {!isLambda && line('Protocol', healthCheck.protocol)}
+                {healthCheck.path !== undefined && line('Path', healthCheck.path)}
+                {!isLambda &&
+                  line(
+                    'Port',
+                    healthCheck.port === 'traffic-port' ? 'Traffic port' : healthCheck.port,
+                  )}
+                {line('Healthy threshold', healthCheck.healthyThreshold)}
+                {line('Unhealthy threshold', healthCheck.unhealthyThreshold)}
+                {line('Timeout', `${healthCheck.timeout} seconds`)}
+                {line('Interval', `${healthCheck.interval} seconds`)}
+              </SpaceBetween>
+            )}
+          </SpaceBetween>
           <SpaceBetween size="xxs">
             <Box variant="awsui-key-label">Tags</Box>
             {tagLines(settings.tags).map((tag) => (
@@ -658,7 +557,7 @@ function ReviewStep({
         ) : (
           pending.map((target) => (
             <Box key={`${target.id}:${target.port ?? ''}`}>
-              {target.id}:{target.port}
+              {target.port === undefined ? target.id : `${target.id}:${target.port}`}
             </Box>
           ))
         )}
@@ -667,30 +566,48 @@ function ReviewStep({
   );
 }
 
+function collectTargets(settings: Settings, draft: TargetsDraft): TargetInput[] {
+  if (!isSingleTargetType(settings.targetType)) return draft.pending;
+  if (!draft.singleTargetId.trim()) return [];
+  return [toSingleTarget(settings.targetType, draft.singleTargetId, Number(settings.port))];
+}
+
 export function CreateTargetGroupPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [settings, setSettings] = useState<Settings>(INITIAL_SETTINGS);
-  const [pending, setPending] = useState<TargetInput[]>([]);
+  const [targetsDraft, setTargetsDraft] = useState<TargetsDraft>(NO_TARGETS);
+  const wizard = useRef<HTMLDivElement>(null);
   const [activeStepIndex, setActiveStepIndex] = useState(STEP_SETTINGS);
   const [showErrors, setShowErrors] = useState(false);
   const create = useLoadBalancingMutation((input: CreateTargetGroupInput) =>
     targetGroupsApi.createTargetGroup(input),
   );
 
-  function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
-    if (requestedStepIndex > STEP_SETTINGS && hasSettingsErrors(validateSettings(settings))) {
-      setShowErrors(true);
-      setActiveStepIndex(STEP_SETTINGS);
-      return;
+  const targets = collectTargets(settings, targetsDraft);
+
+  /** Targets belong to a type and a VPC, so a change of either starts step 2 again. */
+  function changeSettings(next: Settings): void {
+    if (next.targetType !== settings.targetType || next.vpcId !== settings.vpcId) {
+      setTargetsDraft(NO_TARGETS);
     }
-    setActiveStepIndex(requestedStepIndex);
+    setSettings(next);
+  }
+
+  function navigateTo({ requestedStepIndex }: WizardProps.NavigateDetail): void {
+    const firstStepWithErrors = hasSettingsErrors(validateSettings(settings))
+      ? STEP_SETTINGS
+      : validateTargets(settings.targetType, targetsDraft)
+        ? STEP_TARGETS
+        : undefined;
+    const isBlocked = firstStepWithErrors !== undefined && requestedStepIndex > firstStepWithErrors;
+    setShowErrors(isBlocked);
+    setActiveStepIndex(isBlocked ? firstStepWithErrors : requestedStepIndex);
   }
 
   function submit(): void {
     const isLambda = settings.targetType === 'lambda';
-    const canRegister = settings.targetType === 'instance' || settings.targetType === 'ip';
     create.mutate(
       {
         name: settings.name,
@@ -699,11 +616,14 @@ export function CreateTargetGroupPage() {
         port: isLambda ? undefined : Number(settings.port),
         protocolVersion:
           !isLambda && isHttp(settings.protocol) ? settings.protocolVersion : undefined,
-        ipAddressType: canRegister ? settings.ipAddressType : undefined,
+        ipAddressType: isSingleTargetType(settings.targetType) ? undefined : settings.ipAddressType,
         vpcId: isLambda ? undefined : (settings.vpcId ?? undefined),
-        healthCheck: isLambda ? undefined : toHealthCheckInput(settings.healthCheck),
+        healthCheck: toHealthCheckInput(settings.healthCheck),
+        targetControlPort: usesTargetOptimizer(settings)
+          ? Number(settings.targetControlPort)
+          : undefined,
         tags: fromTagDrafts(settings.tags),
-        targets: canRegister ? pending : [],
+        targets,
       },
       {
         onSuccess: () => {
@@ -713,40 +633,61 @@ export function CreateTargetGroupPage() {
           });
           navigate(ec2Paths.targetGroup(settings.name));
         },
-        onError: (error) => reportError(error, 'Failed to create target group'),
+        onError: (error) => {
+          if (!isNameTaken(error)) {
+            reportError(error, 'Failed to create target group');
+            return;
+          }
+          setActiveStepIndex(STEP_SETTINGS);
+          if (wizard.current) focusInvalidField(wizard.current);
+        },
       },
     );
   }
 
   return (
-    <Wizard
-      i18nStrings={I18N_STRINGS}
-      activeStepIndex={activeStepIndex}
-      isLoadingNextStep={create.isPending}
-      onNavigate={({ detail }) => navigateTo(detail)}
-      onCancel={() => navigate(ec2Paths.targetGroups)}
-      onSubmit={submit}
-      steps={[
-        {
-          title: 'Create target group',
-          description:
-            'A target group can be made up of one or more targets. Your load balancer routes requests to the targets in a target group and performs health checks on the targets.',
-          content: (
-            <SettingsStep settings={settings} onChange={setSettings} showErrors={showErrors} />
-          ),
-        },
-        {
-          title: 'Register targets',
-          isOptional: true,
-          content: (
-            <TargetsStep settings={settings} pending={pending} onPendingChange={setPending} />
-          ),
-        },
-        {
-          title: 'Review and create',
-          content: <ReviewStep settings={settings} pending={pending} onEdit={setActiveStepIndex} />,
-        },
-      ]}
-    />
+    <div ref={wizard}>
+      <Wizard
+        i18nStrings={I18N_STRINGS}
+        activeStepIndex={activeStepIndex}
+        isLoadingNextStep={create.isPending}
+        onNavigate={({ detail }) => navigateTo(detail)}
+        onCancel={() => navigate(ec2Paths.targetGroups)}
+        onSubmit={submit}
+        steps={[
+          {
+            title: 'Create target group',
+            description:
+              'A target group can be made up of one or more targets. Your load balancer routes requests to the targets in a target group and performs health checks on the targets.',
+            content: (
+              <SettingsStep
+                settings={settings}
+                onChange={changeSettings}
+                showErrors={showErrors}
+                takenError={takenNameError(create, settings.name)}
+              />
+            ),
+          },
+          {
+            title: 'Register targets',
+            isOptional: true,
+            content: (
+              <RegisterTargetsStep
+                settings={settings}
+                draft={targetsDraft}
+                onChange={setTargetsDraft}
+                showErrors={showErrors}
+              />
+            ),
+          },
+          {
+            title: 'Review and create',
+            content: (
+              <ReviewStep settings={settings} pending={targets} onEdit={setActiveStepIndex} />
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }

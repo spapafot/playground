@@ -21,7 +21,12 @@ import { formatGiB, formatListDate, formatValue, MISSING_VALUE } from '../ec2-fo
 import { ec2Paths } from '../ec2-paths';
 import { useSnapshots } from '../snapshots/snapshots-queries';
 import type { SnapshotSummary } from '../snapshots/snapshots-types';
-import { useListPreferences, ListPreferences, type ColumnOption } from './list-preferences';
+import {
+  useListPreferences,
+  ListPreferences,
+  TEXT_COLUMN_MAX_WIDTH,
+  type ColumnOption,
+} from './list-preferences';
 import { encryptionLabel, resourceTitle, yesNo } from './volume-format';
 import { VolumeActions } from './VolumeActions';
 import { AttachedResources, StatusCheck, VolumeDetails, VolumeStatusChecks } from './VolumeDetails';
@@ -38,6 +43,7 @@ const COLUMNS: Column[] = [
     header: 'Name',
     cell: (volume) => formatValue(volume.name),
     sortingField: 'name',
+    maxWidth: TEXT_COLUMN_MAX_WIDTH,
   },
   {
     id: 'volumeId',
@@ -316,6 +322,9 @@ export function VolumeListPage() {
                 ariaLabel="Refresh volumes"
                 onClick={() => void volumes.refetch()}
               />
+              <Button onClick={() => navigate(ec2Paths.recycleBinResources('EBS_VOLUME'))}>
+                Recycle Bin
+              </Button>
               <VolumeActions volumes={selected} />
               <Button variant="primary" onClick={() => navigate(ec2Paths.createVolume)}>
                 Create volume

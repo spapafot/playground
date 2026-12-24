@@ -1,5 +1,5 @@
 import { bytesToGiB, formatGiB, formatStateLabel, MISSING_VALUE } from '../ec2-format';
-import type { SnapshotSummary } from './snapshots-types';
+import type { SnapshotLock, SnapshotSummary } from './snapshots-types';
 
 /** The console's limit for snapshot descriptions. */
 export const MAX_SNAPSHOT_DESCRIPTION_LENGTH = 255;
@@ -20,4 +20,26 @@ export function fullSnapshotSize(snapshot: SnapshotSummary): string {
 
 export function storageTierLabel(storageTier: string | null): string {
   return storageTier ? formatStateLabel(storageTier) : MISSING_VALUE;
+}
+
+/** "archival-in-progress" as "Archival in progress". */
+export function tieringStatusLabel(status: string | null | undefined): string {
+  return status ? formatStateLabel(status.replaceAll('-', ' ')) : MISSING_VALUE;
+}
+
+const LOCK_STATE_LABELS: Readonly<Record<string, string>> = {
+  governance: 'Locked in governance mode',
+  compliance: 'Locked in compliance mode',
+  'compliance-cooloff': 'Locked in compliance mode, in the cooling-off period',
+  expired: 'Expired',
+};
+
+export function lockStateLabel(lock: SnapshotLock | null | undefined): string {
+  if (!lock?.state) return 'Not locked';
+  return LOCK_STATE_LABELS[lock.state] ?? formatStateLabel(lock.state);
+}
+
+/** A compliance lock is final once its cooling-off period ends; a governance lock never is. */
+export function canUnlock(lock: SnapshotLock | null | undefined): boolean {
+  return lock?.state === 'governance' || lock?.state === 'compliance-cooloff';
 }

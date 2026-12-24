@@ -228,7 +228,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 ### Shared components
 
-Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `DateTimeField` (a date and a time; the form decides the time zone), `ResourceCount` (a linked resource count on a service dashboard), `focusInvalidField` (moves the focus to the first field with an error, for an answer of the API that belongs at a field).
+Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `CertificateSelect` (the account's ACM certificates; only issued ones can be chosen), `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `DateTimeField` (a date and a time; the form decides the time zone), `ResourceCount` (a linked resource count on a service dashboard), `ResourceMapGraph` (`resource-map/`: columns of linked resources with connector lines; hovering, focusing or pressing one highlights its chain), `focusInvalidField` (moves the focus to the first field with an error, for an answer of the API that belongs at a field).
 
 ### Metric graphs
 
@@ -241,7 +241,9 @@ EC2 has its own shared components in `apps/web/src/services/ec2/components`:
 
 - `useEc2Collection`: the property filter list hook (see "Resource list").
 - `Ec2StateIndicator`: the state of an instance, volume, load balancer or Auto Scaling resource, capitalised as captured ("Running", "In-use"), with the matching status icon.
+- `FormModal`: a dialog with "Cancel" and a primary button. Pass it why the last save failed as `error` (`dialogFailure`): a flash message would stand behind the dialog.
 - `ManageTagsModal`: "Manage tags" for any EC2 resource ID, saved through `PUT /api/ec2/tags/:resourceId`.
+- `MetricsContainer`: the graphs of a Monitoring tab, three in a row, under the time range and refresh controls, with loading, error and empty states.
 - `VpcSelect`, `SubnetSelect`, `AvailabilityZoneSelect`, `SecurityGroupMultiselect`: the network pickers of the create and launch forms, read from `/api/ec2/network/*`, with the console's "No preference" option and a zone limit (`zoneNames`) where the form needs them.
 - `lookupStatusProps` (`network-select-status.ts`): the loading, error and Retry props the network pickers share.
 - `renderWithProviders` (`ec2-component-test-utils.tsx`): renders a component with the query client, router and notifications in tests.

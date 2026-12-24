@@ -3,6 +3,7 @@ import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import Tabs from '@cloudscape-design/components/tabs';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -17,6 +18,7 @@ import { ec2Paths } from '../ec2-paths';
 import { resourceTitle } from '../volumes/volume-format';
 import { SnapshotActions } from './SnapshotActions';
 import { SnapshotDetails } from './SnapshotDetails';
+import { SnapshotSettingsTab, StorageTierDetails } from './SnapshotSettingsTabs';
 import { useSnapshot } from './snapshots-queries';
 
 // Amazon's AMI snapshots are listed under Public snapshots and cannot be changed
@@ -49,6 +51,16 @@ export function SnapshotDetailPage() {
   const data = snapshot.data;
   const owned = data.ownerAlias !== AMAZON_OWNER_ALIAS;
 
+  const tagsTable = (
+    <TagsTable
+      tags={Object.fromEntries(data.tags.map((tag) => [tag.key, tag.value]))}
+      emptyDescription="There are no tags associated with this snapshot."
+      actions={
+        owned ? <Button onClick={() => setIsManagingTags(true)}>Manage tags</Button> : undefined
+      }
+    />
+  );
+
   return (
     <ContentLayout
       header={
@@ -78,13 +90,30 @@ export function SnapshotDetailPage() {
         <Container header={<Header variant="h2">Details</Header>}>
           <SnapshotDetails snapshot={data} />
         </Container>
-        <TagsTable
-          tags={Object.fromEntries(data.tags.map((tag) => [tag.key, tag.value]))}
-          emptyDescription="There are no tags associated with this snapshot."
-          actions={
-            owned ? <Button onClick={() => setIsManagingTags(true)}>Manage tags</Button> : undefined
-          }
-        />
+        {owned ? (
+          <Tabs
+            ariaLabel="Snapshot"
+            tabs={[
+              {
+                id: 'settings',
+                label: 'Snapshot settings',
+                content: <SnapshotSettingsTab snapshot={data} />,
+              },
+              {
+                id: 'storage-tier',
+                label: 'Storage tier',
+                content: (
+                  <Container header={<Header variant="h2">Storage tier</Header>}>
+                    <StorageTierDetails snapshot={data} />
+                  </Container>
+                ),
+              },
+              { id: 'tags', label: 'Tags', content: tagsTable },
+            ]}
+          />
+        ) : (
+          tagsTable
+        )}
       </SpaceBetween>
       {isManagingTags && (
         <ManageTagsModal

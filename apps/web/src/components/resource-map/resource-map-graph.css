@@ -1,0 +1,161 @@
+/* White column cards on a grey canvas that scrolls sideways when the columns do not fit. */
+.playground-map-graph-scroll {
+  overflow-x: auto;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--playground-color-background-hover);
+}
+
+.playground-map-graph {
+  position: relative;
+  min-width: max-content;
+}
+
+.playground-map-graph-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.playground-map-graph-line {
+  fill: none;
+  stroke: var(--playground-color-border-control);
+  stroke-width: 1;
+  opacity: 0.6;
+  transition: stroke 135ms cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+.playground-map-graph-line[data-only-highlighted='true']:not([data-highlighted='true']) {
+  opacity: 0;
+}
+
+.playground-map-graph-line[data-highlighted='true'] {
+  stroke: var(--playground-color-accent);
+  stroke-width: 2;
+  opacity: 1;
+}
+
+.playground-map-graph-columns {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(240px, max-content);
+  grid-auto-flow: column;
+  column-gap: 56px;
+  align-items: start;
+}
+
+.playground-map-graph[data-narrow='true'] .playground-map-graph-columns {
+  column-gap: 36px;
+}
+
+/* No column takes more than its share, and all of them scroll once a share gets too small. */
+.playground-map-graph[data-fits-width='true'] {
+  min-width: min-content;
+}
+
+.playground-map-graph[data-fits-width='true'] .playground-map-graph-columns {
+  grid-auto-columns: minmax(172px, 1fr);
+  column-gap: 28px;
+}
+
+.playground-map-graph[data-fits-width='true'] .playground-map-graph-node-control button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.playground-map-graph-column {
+  padding: 12px;
+  border: 1px solid var(--playground-color-border);
+  border-radius: 8px;
+  background: var(--playground-color-background-surface);
+}
+
+.playground-map-graph-column-header {
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+
+.playground-map-graph-group + .playground-map-graph-group {
+  margin-top: 12px;
+}
+
+.playground-map-graph-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.playground-map-graph-node-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  background: var(--playground-color-background-surface);
+}
+
+.playground-map-graph-node-control > :first-child {
+  flex: 1;
+}
+
+.playground-map-graph-node-control button {
+  width: 100%;
+  text-align: start;
+  white-space: nowrap;
+}
+
+/* A focused node comes into view with its link and the edge of its column, not only its label. */
+.playground-map-graph-node-control :is(button, a):focus-visible {
+  scroll-margin: 16px 64px;
+}
+
+.playground-map-graph-node[data-status='error'] .playground-map-graph-node-control {
+  outline: 2px solid var(--playground-color-status-error);
+  outline-offset: 1px;
+}
+
+.playground-map-graph-node[data-highlighted='true'] .playground-map-graph-node-control {
+  outline: 2px solid var(--playground-color-accent);
+  outline-offset: 1px;
+  background: var(--playground-color-background-selected);
+}
+
+.playground-map-graph[data-active='true']
+  .playground-map-graph-node:not([data-highlighted='true']) {
+  opacity: 0.55;
+}
+
+/* Long text wraps under its node: the width of zero keeps it from widening the column. */
+.playground-map-graph-node-detail {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  padding: 2px 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.playground-map-graph-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--playground-color-status-success);
+  color: var(--playground-color-background-surface);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.playground-map-graph-badge[data-kind='private'] {
+  border-radius: 3px;
+  background: var(--playground-color-accent);
+}

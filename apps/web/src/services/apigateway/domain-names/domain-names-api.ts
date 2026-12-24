@@ -1,6 +1,5 @@
 import { request } from '../../../api/client';
 import type {
-  AcmCertificate,
   ApiMapping,
   ApiMappingInput,
   CreateDomainNameInput,
@@ -23,9 +22,6 @@ function mappingPath(kind: DomainKind, domainKey: string, mappingId: string): st
 export const domainNamesApi = {
   list: async (): Promise<DomainNameSummary[]> =>
     (await request<{ domainNames: DomainNameSummary[] }>(DOMAIN_NAMES_PATH)).domainNames,
-  listCertificates: async (): Promise<AcmCertificate[]> =>
-    (await request<{ certificates: AcmCertificate[] }>(`${DOMAIN_NAMES_PATH}/certificates`))
-      .certificates,
   get: async (kind: DomainKind, domainKey: string): Promise<DomainNameDetail> =>
     (await request<{ domainName: DomainNameDetail }>(domainPath(kind, domainKey))).domainName,
   create: async (input: CreateDomainNameInput): Promise<DomainNameSummary> =>

@@ -2,7 +2,9 @@ import type { TargetGroupSummary } from '../target-groups/target-group-types';
 import type {
   ClassicLoadBalancerDetail,
   InstanceOption,
+  ListenerSummary,
   LoadBalancerSummary,
+  RuleSummary,
 } from './load-balancer-types';
 
 export const VPC_ID = 'vpc-00000000000000001';
@@ -14,6 +16,9 @@ export const ALB_ARN =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web/91ed53c2';
 export const TG_ARN =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web-tg/c11b0633';
+export const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/11111111-aaaa';
+export const LISTENER_ID = 'be79804c';
+export const RULE_ID = 'c4c03042';
 const CREATED_TIME = '2026-11-15T12:26:39.251Z';
 
 export const loadBalancingUrls = {
@@ -117,6 +122,63 @@ export function createLoadBalancer(
   };
 }
 
+export function createListener(overrides: Partial<ListenerSummary> = {}): ListenerSummary {
+  return {
+    listenerId: LISTENER_ID,
+    arn: `${ALB_ARN.replace(':loadbalancer/', ':listener/')}/${LISTENER_ID}`,
+    protocol: 'HTTP',
+    port: 80,
+    defaultActions: [
+      {
+        type: 'forward',
+        targetGroups: [{ arn: TG_ARN, name: 'web-tg', weight: 1 }],
+        stickinessSeconds: null,
+        redirect: null,
+        fixedResponse: null,
+      },
+    ],
+    sslPolicy: null,
+    certificateArn: null,
+    mutualAuthentication: null,
+    alpnPolicy: null,
+    ...overrides,
+  };
+}
+
+/** A rule for /api/* that forwards as the default action of createListener does. */
+export function createRule(overrides: Partial<RuleSummary> = {}): RuleSummary {
+  const listener = createListener();
+  const ruleId = overrides.ruleId ?? RULE_ID;
+  return {
+    ruleId,
+    arn: `${listener.arn}/${ruleId}`,
+    name: null,
+    priority: '10',
+    isDefault: false,
+    conditions: [
+      {
+        field: 'path-pattern',
+        values: ['/api/*'],
+        queryStrings: [],
+        headerName: null,
+        isRegex: false,
+      },
+    ],
+    transforms: [],
+    actions: listener.defaultActions,
+    ...overrides,
+  };
+}
+
+export function createDefaultRule(): RuleSummary {
+  return createRule({
+    ruleId: '96b4d072',
+    priority: 'default',
+    isDefault: true,
+    conditions: [],
+  });
+}
+
 export function createClassicLoadBalancer(
   overrides: Partial<ClassicLoadBalancerDetail> = {},
 ): ClassicLoadBalancerDetail {
@@ -129,7 +191,15 @@ export function createClassicLoadBalancer(
       ipAddressType: null,
       dnsName: '127.0.0.1:35649',
     }),
-    listeners: [{ protocol: 'HTTP', port: 80, instanceProtocol: 'HTTP', instancePort: 80 }],
+    listeners: [
+      {
+        protocol: 'HTTP',
+        port: 80,
+        instanceProtocol: 'HTTP',
+        instancePort: 80,
+        certificateArn: null,
+      },
+    ],
     healthCheck: {
       target: 'HTTP:80/index.html',
       interval: 5,
@@ -152,6 +222,7 @@ export function createTargetGroup(overrides: Partial<TargetGroupSummary> = {}): 
     protocolVersion: 'HTTP1',
     ipAddressType: 'ipv4',
     vpcId: VPC_ID,
+    targetControlPort: null,
     loadBalancers: [],
     healthCheck: {
       enabled: true,

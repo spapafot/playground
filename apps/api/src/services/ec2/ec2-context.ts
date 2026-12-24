@@ -1,9 +1,15 @@
+import type { ACMClient } from '@aws-sdk/client-acm';
 import type { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
+import type { RbinClient } from '@aws-sdk/client-rbin';
+import type { S3Client } from '@aws-sdk/client-s3';
+import type { SNSClient } from '@aws-sdk/client-sns';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { Hono } from 'hono';
 
 /**
@@ -21,6 +27,20 @@ export interface Ec2Context {
   iam: () => IAMClient;
   /** For the instance Monitoring tab; the CloudWatch module keeps its own client. */
   cloudWatch: () => CloudWatchClient;
+  /** For certificates imported in a listener form. */
+  acm: () => ACMClient;
+  /** For the topics of Auto Scaling notifications. */
+  sns: () => SNSClient;
+  /** For the permission a function needs before a target group can invoke it. */
+  lambda: () => LambdaClient;
+  /** For the web ACL that protects an Application Load Balancer. */
+  wafv2: () => WAFV2Client;
+  /** For the CA bundles and revocation lists of trust stores. */
+  s3: () => S3Client;
+  /** The retention rules of the Recycle Bin, which have an API of their own. */
+  rbin: () => RbinClient;
+  /** The address the API listens on; in a container it is not a loopback one. */
+  apiHost: string;
 }
 
 /** The signature of every routes.ts under ec2/<area>/; mounted at /api/ec2/<area>. */

@@ -7,7 +7,12 @@ import {
   ENTITY_NAME_PATTERN,
   MAX_ENTITY_NAME_LENGTH,
 } from '../iam-schemas.js';
-import { PEM_MESSAGES, reencodedPemField, toCertificatePem, toSshPublicKey } from '../pem.js';
+import {
+  PEM_MESSAGES,
+  reencodedPemField,
+  toCertificatePem,
+  toSshPublicKey,
+} from '../../shared/pem.js';
 import {
   disableConsoleAccess,
   getLoginProfile,

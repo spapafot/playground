@@ -23,6 +23,7 @@ import { formatGiB, formatListDate, formatValue, MISSING_VALUE } from '../ec2-fo
 import { ec2Paths } from '../ec2-paths';
 import {
   ListPreferences,
+  TEXT_COLUMN_MAX_WIDTH,
   SCOPE_FILTER_GRID,
   useListPreferences,
   type ColumnOption,
@@ -31,6 +32,7 @@ import { encryptionLabel, resourceTitle } from '../volumes/volume-format';
 import { fullSnapshotSize, snapshotProgress, storageTierLabel } from './snapshot-format';
 import { SnapshotActions } from './SnapshotActions';
 import { SnapshotDetails } from './SnapshotDetails';
+import { StorageTierDetails } from './SnapshotSettingsTabs';
 import { useSnapshots } from './snapshots-queries';
 import { createSnapshotPath } from './snapshots-routes';
 import type { SnapshotScope, SnapshotSummary } from './snapshots-types';
@@ -46,7 +48,13 @@ const SCOPE_OPTIONS: Array<{ value: SnapshotScope; label: string }> = [
 type Column = TableProps.ColumnDefinition<SnapshotSummary> & { id: string; header: string };
 
 const COLUMNS: Column[] = [
-  { id: 'name', header: 'Name', cell: (item) => formatValue(item.name), sortingField: 'name' },
+  {
+    id: 'name',
+    header: 'Name',
+    cell: (item) => formatValue(item.name),
+    sortingField: 'name',
+    maxWidth: TEXT_COLUMN_MAX_WIDTH,
+  },
   {
     id: 'snapshotId',
     header: 'Snapshot ID',
@@ -73,6 +81,7 @@ const COLUMNS: Column[] = [
     header: 'Description',
     cell: (item) => formatValue(item.description),
     sortingField: 'description',
+    maxWidth: TEXT_COLUMN_MAX_WIDTH,
   },
   {
     id: 'storageTier',
@@ -129,6 +138,11 @@ function splitPanelFor(selected: readonly SnapshotSummary[]): SplitPanelDefiniti
         <Tabs
           tabs={[
             { id: 'details', label: 'Details', content: <SnapshotDetails snapshot={first} /> },
+            {
+              id: 'storage-tier',
+              label: 'Storage tier',
+              content: <StorageTierDetails snapshot={first} />,
+            },
             {
               id: 'tags',
               label: 'Tags',
@@ -234,6 +248,9 @@ export function SnapshotListPage() {
                 ariaLabel="Refresh snapshots"
                 onClick={() => void snapshots.refetch()}
               />
+              <Button onClick={() => navigate(ec2Paths.recycleBinResources('EBS_SNAPSHOT'))}>
+                Recycle Bin
+              </Button>
               <SnapshotActions snapshots={selected} owned={scope === 'self'} />
               <Button variant="primary" onClick={() => navigate(createSnapshotPath())}>
                 Create snapshot

@@ -32,6 +32,8 @@ export interface TargetGroupSummary {
   protocolVersion: string | null;
   ipAddressType: string | null;
   vpcId: string | null;
+  /** The target optimizer's port, or null when the optimizer is off. */
+  targetControlPort: number | null;
   loadBalancers: TargetGroupLoadBalancer[];
   healthCheck: TargetGroupHealthCheck;
 }
@@ -52,8 +54,11 @@ export interface TargetInput {
 }
 
 export interface HealthCheckInput {
-  protocol: string;
-  port: string;
+  /** Only Lambda target groups can turn their health checks off. */
+  enabled?: boolean;
+  /** Left out for Lambda target groups, as is the port. */
+  protocol?: string;
+  port?: string;
   path?: string;
   healthyThreshold: number;
   unhealthyThreshold: number;
@@ -71,6 +76,7 @@ export interface CreateTargetGroupInput {
   ipAddressType?: 'ipv4' | 'ipv6';
   vpcId?: string;
   healthCheck?: HealthCheckInput;
+  targetControlPort?: number;
   tags: Ec2Tag[];
   targets: TargetInput[];
 }

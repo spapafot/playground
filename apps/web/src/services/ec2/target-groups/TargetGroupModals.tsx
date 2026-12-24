@@ -6,8 +6,11 @@ import ButtonDropdown, {
 } from '@cloudscape-design/components/button-dropdown';
 import { useState, type ReactNode } from 'react';
 
-import { LoadingState } from '../../../components/LoadingState';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { plural } from '../ec2-format';
+import { dialogFailure } from '../components/dialog-failure';
+import { FormModal } from '../components/FormModal';
+import { LoadingModal } from '../components/LoadingModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import { InstancePickerModal } from '../load-balancers/InstancePicker';
 import { validatePort } from '../load-balancers/listener-protocols';
@@ -16,14 +19,21 @@ import {
   useDeleteLoadBalancingResource,
   useLoadBalancingMutation,
 } from '../load-balancers/load-balancers-queries';
-import { EditAttributesModal, FormModal } from '../load-balancers/LoadBalancerModals';
+import { EditAttributesModal } from '../load-balancers/LoadBalancerModals';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import {
   HealthCheckFields,
+  toHealthCheckChanges,
   toHealthCheckDraft,
-  toHealthCheckInput,
   validateHealthCheck,
 } from './HealthCheckFields';
+import {
+  isSingleTargetType,
+  SingleTargetField,
+  type SingleTargetType,
+  toSingleTarget,
+  validateSingleTarget,
+} from './SingleTargetField';
 import { targetGroupAttributes } from './target-group-format';
 import type { TargetGroupSummary, TargetInput } from './target-group-types';
 import { targetGroupsApi } from './target-groups-api';
@@ -53,7 +63,6 @@ export function DeleteTargetGroupModal({
   onDeleted,
 }: TargetGroupModalProps & { onDeleted?: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const remove = useDeleteLoadBalancingResource(
     () => targetGroupsApi.deleteTargetGroup(targetGroup.name),
     targetGroupQueryKeys.detail(targetGroup.name),
@@ -63,6 +72,7 @@ export function DeleteTargetGroupModal({
       header="Delete target group"
       saveLabel="Delete"
       saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete target group')}
       onDismiss={onDismiss}
       onSave={() =>
         remove.mutate(undefined, {
@@ -74,7 +84,6 @@ export function DeleteTargetGroupModal({
             onDismiss();
             onDeleted?.();
           },
-          onError: (error) => reportError(error, 'Failed to delete target group'),
         })
       }
     >
@@ -85,17 +94,19 @@ export function DeleteTargetGroupModal({
 
 export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [draft, setDraft] = useState(() => toHealthCheckDraft(targetGroup.healthCheck));
+  // Kept as loaded: an edit sends only what the user changed since then
+  const [loaded] = useState(() => toHealthCheckDraft(targetGroup.healthCheck, targetGroup));
+  const [draft, setDraft] = useState(loaded);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateHealthCheck(draft);
+  const errors = validateHealthCheck(draft, targetGroup);
   const save = useLoadBalancingMutation(() =>
-    targetGroupsApi.setHealthCheck(targetGroup.name, toHealthCheckInput(draft)),
+    targetGroupsApi.changeHealthCheck(targetGroup.name, toHealthCheckChanges(draft, loaded)),
   );
   return (
     <FormModal
       header="Edit health check settings"
       saving={save.isPending}
+      error={dialogFailure(save.error, 'Failed to update the health check settings')}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -105,12 +116,11 @@ export function EditHealthCheckModal({ targetGroup, onDismiss }: TargetGroupModa
             notify({ type: 'success', content: 'Successfully updated the health check settings.' });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to update the health check settings'),
         });
       }}
     >
       <HealthCheckFields
-        targetGroupProtocol={targetGroup.protocol ?? 'TCP'}
+        target={targetGroup}
         value={draft}
         onChange={setDraft}
         errors={hasSubmitted ? errors : {}}
@@ -142,22 +152,82 @@ export function TargetGroupTagsModal({ targetGroup, onDismiss }: TargetGroupModa
   );
   if (!tags.data) {
     return (
-      <FormModal header="Manage tags" saving onSave={() => {}} onDismiss={onDismiss}>
-        <LoadingState text="Loading tags" />
-      </FormModal>
+      <LoadingModal
+        header="Manage tags"
+        subject="the tags"
+        error={tags.error}
+        onDismiss={onDismiss}
+      />
     );
   }
   return <ElbTagsModal tags={tags.data} onSave={save.mutateAsync} onDismiss={onDismiss} />;
 }
 
+/** Registers the one target of a Lambda or Application Load Balancer target group. */
+function RegisterSingleTargetModal({
+  targetGroup,
+  targetType,
+  onDismiss,
+}: TargetGroupModalProps & { targetType: SingleTargetType }) {
+  const { notify } = useNotifications();
+  const [targetId, setTargetId] = useState('');
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const errorText = validateSingleTarget(targetType, targetId);
+  const register = useLoadBalancingMutation(() =>
+    targetGroupsApi.registerTargets(targetGroup.name, [
+      toSingleTarget(targetType, targetId, targetGroup.port),
+    ]),
+  );
+  return (
+    <FormModal
+      header="Register target"
+      saveLabel="Register target"
+      saving={register.isPending}
+      error={dialogFailure(register.error, 'Failed to register the target')}
+      onDismiss={onDismiss}
+      onSave={() => {
+        setHasSubmitted(true);
+        if (errorText) return;
+        register.mutate(undefined, {
+          onSuccess: () => {
+            notify({ type: 'success', content: 'Successfully registered the target.' });
+            onDismiss();
+          },
+        });
+      }}
+    >
+      <SingleTargetField
+        targetType={targetType}
+        vpcId={targetGroup.vpcId}
+        port={targetGroup.port}
+        value={targetId}
+        onChange={setTargetId}
+        errorText={hasSubmitted ? errorText : undefined}
+      />
+    </FormModal>
+  );
+}
+
+interface RegisterTargetsModalProps extends TargetGroupModalProps {
+  registeredIds: readonly string[];
+}
+
+export function RegisterTargetsModal(props: RegisterTargetsModalProps) {
+  const { targetType } = props.targetGroup;
+  return isSingleTargetType(targetType) ? (
+    <RegisterSingleTargetModal {...props} targetType={targetType} />
+  ) : (
+    <RegisterPendingTargetsModal {...props} />
+  );
+}
+
 /** Register targets of an instance or IP target group. */
-export function RegisterTargetsModal({
+function RegisterPendingTargetsModal({
   targetGroup,
   registeredIds,
   onDismiss,
-}: TargetGroupModalProps & { registeredIds: readonly string[] }) {
+}: RegisterTargetsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [port, setPort] = useState(String(targetGroup.port ?? ''));
   const [ipAddress, setIpAddress] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -165,6 +235,7 @@ export function RegisterTargetsModal({
     targetGroupsApi.registerTargets(targetGroup.name, targets),
   );
   const portError = validatePort(port);
+  const failure = dialogFailure(register.error, 'Failed to register targets');
 
   function registerTargets(ids: string[]): void {
     setHasSubmitted(true);
@@ -173,10 +244,12 @@ export function RegisterTargetsModal({
       ids.map((id) => ({ id, port: Number(port) })),
       {
         onSuccess: () => {
-          notify({ type: 'success', content: `Successfully registered ${ids.length} targets.` });
+          notify({
+            type: 'success',
+            content: `Successfully registered ${plural(ids.length, 'target')}.`,
+          });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to register targets'),
       },
     );
   }
@@ -207,6 +280,7 @@ export function RegisterTargetsModal({
         excludeIds={registeredIds}
         confirmLabel="Register pending targets"
         loading={register.isPending}
+        error={failure}
         onDismiss={onDismiss}
         onConfirm={registerTargets}
       >
@@ -221,6 +295,7 @@ export function RegisterTargetsModal({
       header="Register targets"
       saveLabel="Register pending targets"
       saving={register.isPending}
+      error={failure}
       onDismiss={onDismiss}
       onSave={() => {
         setHasSubmitted(true);
@@ -253,15 +328,15 @@ export function useTargetGroupActions(
   targetGroup: TargetGroupSummary | undefined,
   options: { ariaLabel?: string; onDeleted?: () => void } = {},
 ): { actionsMenu: ReactNode; modal: ReactNode } {
-  const [open, setOpen] = useState<ActionId | null>(null);
+  // The modal keeps its own target group: a delete takes the row, and so the selection, away
+  const [open, setOpen] = useState<{ action: ActionId; target: TargetGroupSummary } | null>(null);
   const close = () => setOpen(null);
   const items: ButtonDropdownProps.Item[] = [
     { id: 'delete', text: 'Delete', disabled: !targetGroup },
     {
       id: 'edit-health-check',
       text: 'Edit health check settings',
-      // Lambda target groups have health checks turned off on the emulator
-      disabled: !targetGroup || targetGroup.targetType === 'lambda',
+      disabled: !targetGroup,
     },
     { id: 'edit-attributes', text: 'Edit target group attributes', disabled: !targetGroup },
     { id: 'manage-tags', text: 'Manage tags', disabled: !targetGroup },
@@ -272,27 +347,29 @@ export function useTargetGroupActions(
       ariaLabel={options.ariaLabel ?? 'Actions for target groups'}
       disabled={!targetGroup}
       items={items}
-      onItemClick={({ detail }) => setOpen(detail.id as ActionId)}
+      onItemClick={({ detail }) =>
+        targetGroup && setOpen({ action: detail.id as ActionId, target: targetGroup })
+      }
     >
       Actions
     </ButtonDropdown>
   );
 
   let modal: ReactNode = null;
-  if (targetGroup && open === 'delete') {
+  if (open?.action === 'delete') {
     modal = (
       <DeleteTargetGroupModal
-        targetGroup={targetGroup}
+        targetGroup={open.target}
         onDismiss={close}
         onDeleted={options.onDeleted}
       />
     );
-  } else if (targetGroup && open === 'edit-health-check') {
-    modal = <EditHealthCheckModal targetGroup={targetGroup} onDismiss={close} />;
-  } else if (targetGroup && open === 'edit-attributes') {
-    modal = <EditTargetGroupAttributesModal targetGroup={targetGroup} onDismiss={close} />;
-  } else if (targetGroup && open === 'manage-tags') {
-    modal = <TargetGroupTagsModal targetGroup={targetGroup} onDismiss={close} />;
+  } else if (open?.action === 'edit-health-check') {
+    modal = <EditHealthCheckModal targetGroup={open.target} onDismiss={close} />;
+  } else if (open?.action === 'edit-attributes') {
+    modal = <EditTargetGroupAttributesModal targetGroup={open.target} onDismiss={close} />;
+  } else if (open?.action === 'manage-tags') {
+    modal = <TargetGroupTagsModal targetGroup={open.target} onDismiss={close} />;
   }
   return { actionsMenu, modal };
 }

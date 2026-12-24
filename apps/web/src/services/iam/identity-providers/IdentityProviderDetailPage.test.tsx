@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { PEM_MESSAGES } from '../../../components/pem';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createOidcDetail,
@@ -11,7 +12,6 @@ import {
   providerUrl,
   SAML_ARN,
 } from './identity-providers-test-data';
-import { PEM_MESSAGES } from '../pem';
 
 describe('IdentityProviderDetailPage', () => {
   it('should show the not-found state for a provider opened by URL that does not exist', async () => {
@@ -90,6 +90,35 @@ describe('IdentityProviderDetailPage', () => {
       expect(getRequestBodies(fetchMock, 'PATCH', providerUrl(SAML_ARN, '/encryption'))).toEqual(
         [],
       );
+    });
+
+    it('should show what the API found in the private key at its field', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi({
+        [`GET ${providerUrl(SAML_ARN)}`]: { body: { identityProvider: createSamlDetail() } },
+        [`PATCH ${providerUrl(SAML_ARN, '/encryption')}`]: {
+          status: 400,
+          body: errorBody('VALIDATION_ERROR', `addPrivateKey: ${PEM_MESSAGES.privateKey}`),
+        },
+      });
+      renderApp(providerPage(SAML_ARN));
+      await user.click(await screen.findByRole('button', { name: 'Add private key' }));
+      const dialogElement = await screen.findByRole('dialog', { name: 'Add private key' });
+      const privateKey = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n';
+      const fileInput = dialogElement.querySelector<HTMLInputElement>('input[type="file"]')!;
+      await user.upload(
+        fileInput,
+        new File([privateKey], 'key.pem', { type: 'application/x-pem-file' }),
+      );
+
+      // Act
+      await user.click(within(dialogElement).getByRole('button', { name: 'Add private key' }));
+
+      // Assert
+      expect(await within(dialogElement).findByText(PEM_MESSAGES.privateKey)).toBeVisible();
+      await waitFor(() => expect(fileInput).toHaveFocus());
+      expect(screen.queryByText('Failed to add the private key')).not.toBeInTheDocument();
     });
 
     it('should keep Required disabled without a private key', async () => {

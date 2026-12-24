@@ -171,12 +171,15 @@ export function ResourceTable<Item>({
           </Header>
         }
         filter={
-          <SpaceBetween direction="horizontal" size="xs">
+          // A select with an inline label is higher than the search box
+          <SpaceBetween direction="horizontal" size="xs" alignItems="end">
             <TextFilter
               {...filterProps}
               filteringPlaceholder={`Find ${resourceLabel}`}
               filteringAriaLabel={`Find ${resourceLabel}`}
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={
+                filteredItemsCount === 1 ? '1 match' : `${filteredItemsCount ?? 0} matches`
+              }
             />
             {filters}
           </SpaceBetween>

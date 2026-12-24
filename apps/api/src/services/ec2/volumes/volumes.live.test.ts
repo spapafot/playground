@@ -167,4 +167,36 @@ describeLive('EC2 volumes against the emulator', () => {
     );
     expect(available.attachments).toEqual([]);
   });
+
+  it('should copy a volume with a larger size and keep auto-enabled I/O', async () => {
+    const name = uniqueName(EBS_TEST_PREFIX);
+    const source = await createVolume(name);
+
+    const copied = await send(`/api/ec2/volumes/${source.volumeId}/copy`, 'POST', {
+      volumeType: 'gp3',
+      sizeGiB: 2,
+      tags: [{ key: 'Name', value: `${name}-copy` }],
+    });
+    expect(copied.status).toBe(201);
+    const { volume } = (await copied.json()) as { volume: VolumeSummary };
+    createdVolumeIds.push(volume.volumeId);
+    const copy = await waitFor(
+      () => getVolume(volume.volumeId),
+      (current) => current.state === 'available',
+    );
+    expect(copy).toMatchObject({
+      name: `${name}-copy`,
+      volumeType: 'gp3',
+      sizeGiB: 2,
+      sourceVolumeId: source.volumeId,
+      availabilityZone: TEST_ZONE,
+    });
+
+    const attributeUrl = `/api/ec2/volumes/${volume.volumeId}/auto-enable-io`;
+    const before = await app.request(attributeUrl);
+    expect(await before.json()).toEqual({ autoEnableIo: false });
+    expect((await send(attributeUrl, 'PUT', { autoEnableIo: true })).status).toBe(204);
+    const after = await app.request(attributeUrl);
+    expect(await after.json()).toEqual({ autoEnableIo: true });
+  });
 });

@@ -54,6 +54,7 @@ export async function prepareLoadBalancing(
   onFailure: OnFailure,
 ): Promise<LoadBalancer[]> {
   const loadBalancers = createLoadBalancersService(context);
+  const { listeners } = loadBalancers;
   const targetGroups = createTargetGroupsService(context);
   const protocol = LISTENER_PROTOCOLS[input.type];
 
@@ -111,37 +112,27 @@ export async function prepareLoadBalancing(
     onFailure(() => loadBalancers.deleteLoadBalancer(loadBalancer.name));
   }
 
-  /** A repeated create answers the existing listener, which an undo would then delete. */
-  async function requireFreePort(port: number): Promise<void> {
-    const listeners = await loadBalancers.listListeners(input.loadBalancer.name);
-    if (listeners.some((listener) => listener.port === port)) {
-      throw conflict(
-        'DuplicateListenerException',
-        `The load balancer ${input.loadBalancer.name} already has a listener on port ${port}.`,
-      );
-    }
-  }
-
   async function connectListener(targetGroupArn: string): Promise<void> {
     const { listener, targetGroup } = input;
     const loadBalancerName = input.loadBalancer.name;
+    const action = { type: 'forward' as const, targetGroups: [{ arn: targetGroupArn }] };
     if (listener.kind === 'new') {
-      if (input.loadBalancer.kind === 'existing') await requireFreePort(listener.port);
-      const created = await loadBalancers.addListener(loadBalancerName, {
+      // Refuses a port in use, so the undo never deletes a listener that was there before
+      const created = await listeners.addListener(loadBalancerName, {
         protocol,
         port: listener.port,
-        targetGroupArn,
+        action,
       });
-      onFailure(() => loadBalancers.deleteListener(loadBalancerName, created.listenerId));
+      onFailure(() => listeners.deleteListener(loadBalancerName, created.listenerId));
       return;
     }
     if (targetGroup.kind === 'new' && targetGroup.rule) {
-      const rule = await loadBalancers.createRule(loadBalancerName, listener.listenerId, {
+      const rule = await listeners.createRule(loadBalancerName, listener.listenerId, {
         priority: targetGroup.rule.priority,
-        pathPatterns: [targetGroup.rule.pathPattern],
-        targetGroupArn,
+        conditions: [{ field: 'path-pattern', values: [targetGroup.rule.pathPattern] }],
+        action,
       });
-      onFailure(() => loadBalancers.deleteRule(loadBalancerName, listener.listenerId, rule.ruleId));
+      onFailure(() => listeners.deleteRule(loadBalancerName, listener.listenerId, rule.ruleId));
     }
   }
 

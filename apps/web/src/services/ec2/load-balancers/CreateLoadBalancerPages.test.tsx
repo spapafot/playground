@@ -16,11 +16,12 @@ import {
   SUBNET_A,
   SUBNET_B,
   TG_ARN,
+  VPC_ID,
 } from './load-balancing-test-data';
 
 type User = ReturnType<typeof userEvent.setup>;
 
-function mockFormApi() {
+function mockFormApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     ...networkLookups,
     [loadBalancingUrls.targetGroups]: {
@@ -43,6 +44,7 @@ function mockFormApi() {
     [loadBalancingUrls.elbv2('web')]: { body: { loadBalancer: createLoadBalancer() } },
     [loadBalancingUrls.elbv2('web', '/listeners')]: { body: { listeners: [] } },
     [loadBalancingUrls.classic('old')]: { body: { loadBalancer: createClassicLoadBalancer() } },
+    ...extraRoutes,
   });
 }
 
@@ -101,7 +103,13 @@ describe('Create Application Load Balancer', () => {
         ipAddressType: 'ipv4',
         subnetIds: [SUBNET_A, SUBNET_B],
         securityGroupIds: [GROUP_ID],
-        listeners: [{ protocol: 'HTTP', port: 80, targetGroupArn: TG_ARN }],
+        listeners: [
+          {
+            protocol: 'HTTP',
+            port: 80,
+            action: { type: 'forward', targetGroups: [{ arn: TG_ARN }] },
+          },
+        ],
         tags: [],
       },
     ]);
@@ -123,6 +131,168 @@ describe('Create Application Load Balancer', () => {
     expect(await screen.findByText('Select at least two Availability Zones.')).toBeInTheDocument();
     expect(screen.getByText('Choose a target group.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toEqual([]);
+  });
+
+  it('should send an HTTP listener that redirects to HTTPS without a target group', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockFormApi();
+    renderApp(ec2Paths.createApplicationLoadBalancer);
+    await user.type(await screen.findByLabelText('Load balancer name'), 'web');
+    await screen.findByRole('checkbox', { name: /us-east-1b/ });
+    await checkZones(user, 'us-east-1a', 'us-east-1b');
+    await screen.findByRole('button', { name: /Remove default/ });
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Redirect to URL' }));
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created load balancer: web')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toMatchObject([
+      {
+        listeners: [
+          {
+            protocol: 'HTTP',
+            port: 80,
+            action: {
+              type: 'redirect',
+              protocol: 'HTTPS',
+              host: '#{host}',
+              port: '443',
+              path: '/#{path}',
+              query: '#{query}',
+              statusCode: 'HTTP_301',
+            },
+          },
+        ],
+      },
+    ]);
+  });
+});
+
+describe('Create a load balancer with a taken name', () => {
+  const MESSAGE = "A load balancer named 'web' already exists. Enter another name.";
+  const taken = {
+    status: 409,
+    body: { error: { code: 'DuplicateLoadBalancerName', message: MESSAGE } },
+  };
+
+  it.each([
+    ['Network', ec2Paths.createNetworkLoadBalancer, loadBalancingUrls.loadBalancers],
+    ['Classic', ec2Paths.createClassicLoadBalancer, loadBalancingUrls.classicCreate],
+  ])('should say it at the name field of the %s form', async (_type, path, url) => {
+    // Arrange
+    const user = userEvent.setup();
+    mockFormApi({ [`POST ${url}`]: taken });
+    renderApp(path);
+    const nameField = await screen.findByLabelText('Load balancer name');
+    await user.type(nameField, 'web');
+    await screen.findByRole('checkbox', { name: /us-east-1a/ });
+    await checkZones(user, 'us-east-1a');
+    await screen.findByRole('button', { name: /Remove default/ });
+    if (url === loadBalancingUrls.loadBalancers) {
+      await user.click(screen.getByLabelText('Protocol'));
+      await user.click(await screen.findByRole('option', { name: 'UDP' }));
+      await chooseTargetGroup(user, 'udp-tg');
+    }
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    await waitFor(() => expect(nameField).toHaveAccessibleDescription(new RegExp(MESSAGE)));
+    await waitFor(() => expect(nameField).toHaveFocus());
+    expect(screen.queryByText('Failed to create load balancer')).not.toBeInTheDocument();
+
+    // Act
+    await user.type(nameField, '2');
+
+    // Assert
+    expect(nameField).not.toHaveAccessibleDescription(new RegExp(MESSAGE));
+  });
+});
+
+describe('Create a dualstack or protected Application Load Balancer', () => {
+  const subnetsUrl = `/api/ec2/network/subnets?vpcId=${VPC_ID}`;
+
+  it('should offer only zones with an IPv6 subnet once dualstack is chosen', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const { subnets } = networkLookups[subnetsUrl]?.body as {
+      subnets: Array<{ subnetId: string }>;
+    };
+    mockFormApi({
+      [subnetsUrl]: {
+        body: {
+          subnets: subnets.map((subnet) => ({
+            ...subnet,
+            ipv6CidrBlock: subnet.subnetId === SUBNET_A ? '2001:db8:0:1::/64' : null,
+          })),
+        },
+      },
+    });
+    renderApp(ec2Paths.createApplicationLoadBalancer);
+    await screen.findByRole('checkbox', { name: /us-east-1b/ });
+    await checkZones(user, 'us-east-1a', 'us-east-1b');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Dualstack' }));
+
+    // Assert
+    expect(screen.getByRole('checkbox', { name: /us-east-1a/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /us-east-1b/ })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /us-east-1b/ })).toBeDisabled();
+    expect(screen.getByText('IP address type: Dualstack')).toBeInTheDocument();
+  });
+
+  it('should leave "without public IPv4" when the scheme becomes internal', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockFormApi();
+    renderApp(ec2Paths.createApplicationLoadBalancer);
+    await user.click(await screen.findByRole('radio', { name: 'Dualstack without public IPv4' }));
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: /Internal/ }));
+
+    // Assert
+    expect(screen.getByRole('radio', { name: 'Dualstack' })).toBeChecked();
+    expect(
+      screen.queryByRole('radio', { name: 'Dualstack without public IPv4' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should send the chosen web ACL', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const webAclArn = 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/shield/1111';
+    const fetchMock = mockFormApi({
+      [`${loadBalancingUrls.loadBalancers}/web-acls`]: {
+        body: { webAcls: [{ name: 'shield', arn: webAclArn, description: null }] },
+      },
+    });
+    renderApp(ec2Paths.createApplicationLoadBalancer);
+    await user.type(await screen.findByLabelText('Load balancer name'), 'web');
+    await screen.findByRole('checkbox', { name: /us-east-1b/ });
+    await checkZones(user, 'us-east-1a', 'us-east-1b');
+    await screen.findByRole('button', { name: /Remove default/ });
+    await chooseTargetGroup(user, 'web-tg');
+    await user.click(screen.getByRole('checkbox', { name: /AWS Web Application Firewall/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+    expect(await screen.findByText('Choose a web ACL.')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /Select a web ACL/ }));
+    await user.click(await screen.findByRole('option', { name: 'shield' }));
+    expect(screen.getByText('AWS WAF: shield')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create load balancer' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully created load balancer: web')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', loadBalancingUrls.loadBalancers)).toMatchObject([
+      { webAclArn },
+    ]);
   });
 });
 

@@ -1,14 +1,13 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState, type ReactNode } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
+import type { FailureMessage } from '../../../shell/notifications';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
+import { FormModal } from '../components/FormModal';
 import { formatListDate, formatValue } from '../ec2-format';
 import type { InstanceOption } from './load-balancer-types';
 import { useInstanceOptions } from './load-balancers-queries';
@@ -122,6 +121,8 @@ interface InstancePickerModalProps {
   excludeIds?: readonly string[];
   confirmLabel: string;
   loading?: boolean;
+  /** Why the instances were refused. */
+  error?: FailureMessage;
   /** Extra fields under the table, for example the port of the targets. */
   children?: ReactNode;
   onConfirm: (instanceIds: string[]) => void;
@@ -135,6 +136,7 @@ export function InstancePickerModal({
   excludeIds = [],
   confirmLabel,
   loading = false,
+  error,
   children,
   onConfirm,
   onDismiss,
@@ -146,29 +148,15 @@ export function InstancePickerModal({
   );
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="max"
       header={title}
-      closeAriaLabel="Close dialog"
+      saveLabel={confirmLabel}
+      saveDisabled={selectedIds.length === 0}
+      saving={loading}
+      error={error}
+      onSave={() => onConfirm(selectedIds)}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={selectedIds.length === 0}
-              loading={loading}
-              onClick={() => onConfirm(selectedIds)}
-            >
-              {confirmLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <InstanceTable
@@ -195,6 +183,6 @@ export function InstancePickerModal({
         />
         {children}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

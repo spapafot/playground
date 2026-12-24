@@ -1,7 +1,9 @@
 import type {
+  GroupSizeChanges,
   GroupSizeInput,
   TargetGroupOption,
   TargetTrackingMetricType,
+  TargetTrackingPolicyChanges,
   TargetTrackingPolicyInput,
 } from './auto-scaling-groups-types';
 
@@ -80,6 +82,20 @@ export function toGroupSize(draft: GroupSizeDraft): GroupSizeInput {
   };
 }
 
+/** Only the sizes that differ from the loaded ones. Call after validateGroupSize found no errors. */
+export function toGroupSizeChanges(
+  draft: GroupSizeDraft,
+  loaded: GroupSizeDraft,
+): GroupSizeChanges {
+  const next = toGroupSize(draft);
+  return {
+    desiredCapacity:
+      draft.desiredCapacity === loaded.desiredCapacity ? undefined : next.desiredCapacity,
+    minSize: draft.minSize === loaded.minSize ? undefined : next.minSize,
+    maxSize: draft.maxSize === loaded.maxSize ? undefined : next.maxSize,
+  };
+}
+
 export function createTargetTrackingDraft(): TargetTrackingDraft {
   return {
     policyName: DEFAULT_POLICY_NAME,
@@ -98,7 +114,7 @@ export function usedByApplicationLoadBalancer(targetGroup: TargetGroupOption): b
   );
 }
 
-function parsePositiveNumber(text: string): number | null {
+export function parsePositiveNumber(text: string): number | null {
   const value = Number(text.trim());
   return text.trim() !== '' && Number.isFinite(value) && value > 0 ? value : null;
 }
@@ -107,31 +123,42 @@ function parsePositiveNumber(text: string): number | null {
  * existingPolicyNames: the emulator replaces a policy with the same name instead of refusing
  * it, so the form catches the clash.
  */
+export function policyNameError(
+  policyName: string,
+  existingPolicyNames: readonly string[],
+): string | undefined {
+  const name = policyName.trim();
+  if (!name) return 'Enter a scaling policy name.';
+  if (name.length > MAX_POLICY_NAME_LENGTH) return 'The name must be no more than 255 characters.';
+  if (existingPolicyNames.includes(name)) return 'A scaling policy with this name already exists.';
+  return undefined;
+}
+
+/** An empty time is not sent, so the one of the group counts. */
+export function optionalSecondsError(text: string): string | undefined {
+  return text.trim() !== '' && parseWholeNumber(text) === null ? WHOLE_NUMBER_ERROR : undefined;
+}
+
 export function validateTargetTracking(
   draft: TargetTrackingDraft,
   existingPolicyNames: readonly string[] = [],
 ): TargetTrackingErrors {
   const errors: TargetTrackingErrors = {};
-  const name = draft.policyName.trim();
-  if (!name) errors.policyName = 'Enter a scaling policy name.';
-  else if (name.length > MAX_POLICY_NAME_LENGTH) {
-    errors.policyName = 'The name must be no more than 255 characters.';
-  } else if (existingPolicyNames.includes(name)) {
-    errors.policyName = 'A scaling policy with this name already exists.';
-  }
+  errors.policyName = policyNameError(draft.policyName, existingPolicyNames);
   if (draft.metricType === ALB_REQUEST_COUNT_METRIC && !draft.targetGroupArn) {
     errors.targetGroupArn = 'Choose a target group.';
   }
   if (parsePositiveNumber(draft.targetValue) === null) {
     errors.targetValue = 'Enter a number greater than 0.';
   }
-  if (parseWholeNumber(draft.instanceWarmup) === null) errors.instanceWarmup = WHOLE_NUMBER_ERROR;
+  errors.instanceWarmup = optionalSecondsError(draft.instanceWarmup);
   return errors;
 }
 
 /** Call after validateTargetTracking found no errors. */
 export function toTargetTrackingInput(draft: TargetTrackingDraft): TargetTrackingPolicyInput {
   return {
+    policyType: 'TargetTrackingScaling',
     policyName: draft.policyName.trim(),
     metricType: draft.metricType,
     targetValue: parsePositiveNumber(draft.targetValue) ?? 0,
@@ -141,5 +168,25 @@ export function toTargetTrackingInput(draft: TargetTrackingDraft): TargetTrackin
       draft.metricType === ALB_REQUEST_COUNT_METRIC
         ? (draft.targetGroupArn ?? undefined)
         : undefined,
+  };
+}
+
+/** Only the settings that differ from the loaded ones. The metric goes with its target group. */
+export function toTargetTrackingChanges(
+  draft: TargetTrackingDraft,
+  loadedDraft: TargetTrackingDraft,
+): TargetTrackingPolicyChanges {
+  const next = toTargetTrackingInput(draft);
+  const loaded = toTargetTrackingInput(loadedDraft);
+  const isMetricChanged =
+    next.metricType !== loaded.metricType || next.targetGroupArn !== loaded.targetGroupArn;
+  return {
+    policyType: next.policyType,
+    metricType: isMetricChanged ? next.metricType : undefined,
+    targetGroupArn: isMetricChanged ? next.targetGroupArn : undefined,
+    targetValue: next.targetValue === loaded.targetValue ? undefined : next.targetValue,
+    disableScaleIn: next.disableScaleIn === loaded.disableScaleIn ? undefined : next.disableScaleIn,
+    instanceWarmup:
+      next.instanceWarmup === loaded.instanceWarmup ? undefined : (next.instanceWarmup ?? null),
   };
 }

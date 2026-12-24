@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { validatePort } from './listener-protocols';
 import type { ClassicHealthCheck } from './load-balancer-types';
+import { isWholeNumberIn } from '../shared/whole-number';
 
 const PING_PROTOCOLS = ['HTTP', 'HTTPS', 'TCP', 'SSL'];
 const MIN_TIMEOUT = 2;
@@ -78,9 +79,21 @@ export function toClassicHealthCheck(draft: ClassicHealthCheckDraft): ClassicHea
   };
 }
 
-function wholeNumberIn(text: string, min: number, max: number): boolean {
-  const value = Number(text);
-  return text.trim() !== '' && Number.isInteger(value) && value >= min && value <= max;
+/** Only the settings that differ from the loaded ones. */
+export function toClassicHealthCheckChanges(
+  draft: ClassicHealthCheckDraft,
+  loaded: ClassicHealthCheck | null,
+): Partial<ClassicHealthCheck> {
+  const next = toClassicHealthCheck(draft);
+  return {
+    target: next.target === loaded?.target ? undefined : next.target,
+    timeout: next.timeout === loaded?.timeout ? undefined : next.timeout,
+    interval: next.interval === loaded?.interval ? undefined : next.interval,
+    unhealthyThreshold:
+      next.unhealthyThreshold === loaded?.unhealthyThreshold ? undefined : next.unhealthyThreshold,
+    healthyThreshold:
+      next.healthyThreshold === loaded?.healthyThreshold ? undefined : next.healthyThreshold,
+  };
 }
 
 export type ClassicHealthCheckErrors = Partial<Record<keyof ClassicHealthCheckDraft, string>>;
@@ -94,10 +107,10 @@ export function validateClassicHealthCheck(
   if (usesPath(draft.protocol) && !draft.path.trim().startsWith('/')) {
     errors.path = 'The ping path must start with /.';
   }
-  if (!wholeNumberIn(draft.timeout, MIN_TIMEOUT, MAX_TIMEOUT)) {
+  if (!isWholeNumberIn(draft.timeout, MIN_TIMEOUT, MAX_TIMEOUT)) {
     errors.timeout = '2-60 seconds. Must be less than the health check interval.';
   }
-  if (!wholeNumberIn(draft.interval, MIN_INTERVAL, MAX_INTERVAL)) {
+  if (!isWholeNumberIn(draft.interval, MIN_INTERVAL, MAX_INTERVAL)) {
     errors.interval = '5-300 seconds. Must be greater than the health check response timeout.';
   }
   if (!errors.timeout && !errors.interval && Number(draft.timeout) >= Number(draft.interval)) {

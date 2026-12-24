@@ -1,3 +1,4 @@
+import Box from '@cloudscape-design/components/box';
 import StatusIndicator, {
   type StatusIndicatorProps,
 } from '@cloudscape-design/components/status-indicator';
@@ -10,6 +11,7 @@ import type {
   ListenerSummary,
   LoadBalancerType,
   RuleCondition,
+  RuleTransform,
 } from './load-balancer-types';
 
 export const LOAD_BALANCER_TYPE_LABELS: Readonly<Record<LoadBalancerType, string>> = {
@@ -37,9 +39,38 @@ export function listenerLabel(listener: Pick<ListenerSummary, 'protocol' | 'port
   return listener.protocol ? `${listener.protocol}:${listener.port ?? ''}` : 'IP listener';
 }
 
+/** "listener HTTP:80" in a sentence, or only "listener" for the one of a Gateway Load Balancer. */
+export function namedListener(listener: Pick<ListenerSummary, 'protocol' | 'port'>): string {
+  return listener.protocol ? `listener ${listenerLabel(listener)}` : 'listener';
+}
+
+/** The part of the traffic a target group gets, for example "25%". */
+export function weightPercent(weights: readonly number[], index: number): string {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const share = total === 0 ? 0 : ((weights[index] ?? 0) / total) * 100;
+  return `${Number(share.toFixed(1))}%`;
+}
+
+/** " (weight 1, 25%)" next to a target group that shares the traffic, otherwise nothing. */
+export function weightSuffix(weights: readonly number[], index: number): string {
+  return weights.length > 1
+    ? ` (weight ${weights[index] ?? 0}, ${weightPercent(weights, index)})`
+    : '';
+}
+
+/** Actions that run before the routing action. Playground shows them and cannot write them. */
+const PRE_ROUTING_ACTION_LABELS: Readonly<Record<string, string>> = {
+  'authenticate-oidc': 'Authenticate users: OpenID Connect',
+  'authenticate-cognito': 'Authenticate users: Amazon Cognito',
+  'jwt-validation': 'Validate tokens: JSON web token (JWT)',
+};
+
 export function describeAction(action: ListenerAction): string {
   if (action.type === 'forward') {
-    const names = action.targetGroups.map((group) => group.name).join(', ');
+    const weights = action.targetGroups.map((group) => group.weight ?? 0);
+    const names = action.targetGroups
+      .map((group, index) => `${group.name}${weightSuffix(weights, index)}`)
+      .join(', ');
     return `Forward to target group: ${names || MISSING_VALUE}`;
   }
   if (action.type === 'redirect' && action.redirect) {
@@ -50,7 +81,7 @@ export function describeAction(action: ListenerAction): string {
   if (action.type === 'fixed-response' && action.fixedResponse) {
     return `Return fixed response: ${action.fixedResponse.statusCode ?? ''}`;
   }
-  return action.type;
+  return PRE_ROUTING_ACTION_LABELS[action.type] ?? action.type;
 }
 
 const CONDITION_LABELS: Readonly<Record<string, string>> = {
@@ -66,7 +97,27 @@ export function describeCondition(condition: RuleCondition): string {
     condition.field === 'http-header'
       ? `HTTP header ${condition.headerName ?? ''}`
       : (CONDITION_LABELS[condition.field] ?? condition.field);
-  return `${label} is ${condition.values.join(' or ')}`;
+  const values =
+    condition.field === 'query-string'
+      ? condition.queryStrings.map(({ key, value }) => (key ? `${key}=${value}` : value))
+      : condition.values;
+  const verb = condition.isRegex ? 'matches the regular expression' : 'is';
+  return `${label} ${verb} ${values.join(' or ')}`;
+}
+
+const TRANSFORM_LABELS: Readonly<Record<string, string>> = {
+  'url-rewrite': 'URL rewrite',
+  'host-header-rewrite': 'Host header rewrite',
+};
+
+export function describeTransform({ type, regex, replace }: RuleTransform): string {
+  return `${TRANSFORM_LABELS[type] ?? type}: ${regex} to ${replace}`;
+}
+
+/** The conditions, transforms and actions of a rule, for the tables that list rules. */
+export function TextLines({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return <>{MISSING_VALUE}</>;
+  return lines.map((line, index) => <Box key={index}>{line}</Box>);
 }
 
 export interface AttributeDefinition {

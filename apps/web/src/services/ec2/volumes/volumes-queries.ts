@@ -12,6 +12,7 @@ import { queryKeys } from '../../../api/queries';
 import { ec2QueryKeys, invalidateEc2Areas, type Ec2QueryArea } from '../ec2-query-keys';
 import { volumesApi } from './volumes-api';
 import type {
+  CopyVolumeInput,
   CreateVolumeInput,
   InstanceOption,
   ModifyVolumeInput,
@@ -31,6 +32,8 @@ export const volumeQueryKeys = {
   detail: (volumeId: string) => ec2QueryKeys.resource('volumes', volumeId),
   modifications: (volumeId: string) =>
     [...ec2QueryKeys.resource('volumes', volumeId), 'modifications'] as const,
+  autoEnableIo: (volumeId: string) =>
+    [...ec2QueryKeys.resource('volumes', volumeId), 'auto-enable-io'] as const,
   instanceOptions: (availabilityZone?: string) =>
     [...ec2QueryKeys.area('volumes'), 'instance-options', availabilityZone ?? 'all'] as const,
 };
@@ -112,6 +115,31 @@ export function useCreateVolume(): UseMutationResult<VolumeSummary, ApiError, Cr
   const queryClient = useQueryClient();
   return useMutation<VolumeSummary, ApiError, CreateVolumeInput>({
     mutationFn: volumesApi.createVolume,
+    onSuccess: () => invalidateEc2Areas(queryClient, ['volumes']),
+  });
+}
+
+export function useCopyVolume(
+  volumeId: string,
+): UseMutationResult<VolumeSummary, ApiError, CopyVolumeInput> {
+  const queryClient = useQueryClient();
+  return useMutation<VolumeSummary, ApiError, CopyVolumeInput>({
+    mutationFn: (input) => volumesApi.copyVolume(volumeId, input),
+    onSuccess: () => invalidateEc2Areas(queryClient, ['volumes']),
+  });
+}
+
+export function useAutoEnableIo(volumeId: string): UseQueryResult<boolean, ApiError> {
+  return useQuery<boolean, ApiError>({
+    queryKey: volumeQueryKeys.autoEnableIo(volumeId),
+    queryFn: () => volumesApi.getAutoEnableIo(volumeId),
+  });
+}
+
+export function useSetAutoEnableIo(volumeId: string): UseMutationResult<void, ApiError, boolean> {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, boolean>({
+    mutationFn: (enabled) => volumesApi.setAutoEnableIo(volumeId, enabled),
     onSuccess: () => invalidateEc2Areas(queryClient, ['volumes']),
   });
 }

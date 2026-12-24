@@ -10,6 +10,12 @@ import {
   RegisterTargetsCommand,
   type TargetGroup,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import {
+  AddPermissionCommand,
+  LambdaClient,
+  RemovePermissionCommand,
+  ResourceConflictException,
+} from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoutes, createTestContext } from '../ec2-test-context.js';
@@ -20,7 +26,10 @@ const ALB_ARN = 'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalance
 const VPC_ID = 'vpc-00000000000000001';
 const INSTANCE_ID = 'i-00000000000000023';
 
+const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:hello';
+
 const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
+const lambdaMock = mockClient(LambdaClient);
 const routes = createTargetGroupsRoutes(createTestContext());
 
 function targetGroup(overrides: Partial<TargetGroup> = {}): TargetGroup {
@@ -58,8 +67,22 @@ const HEALTH_CHECK = {
   successCodes: '200-299',
 };
 
+function elbError(name: string, message: string) {
+  return new ElasticLoadBalancingV2ServiceException({
+    name,
+    message,
+    $fault: 'client',
+    $metadata: { httpStatusCode: 400 },
+  });
+}
+
 beforeEach(() => {
   elbv2Mock.reset();
+  lambdaMock.reset();
+  // A create looks its name up first
+  elbv2Mock
+    .on(DescribeTargetGroupsCommand)
+    .rejects(elbError('TargetGroupNotFoundException', 'One or more target groups not found'));
 });
 
 describe('target group routes', () => {
@@ -82,6 +105,7 @@ describe('target group routes', () => {
           protocolVersion: 'HTTP1',
           ipAddressType: 'ipv4',
           vpcId: VPC_ID,
+          targetControlPort: null,
           loadBalancers: [{ arn: ALB_ARN, name: 'web', type: 'application' }],
           healthCheck: {
             enabled: true,
@@ -162,6 +186,249 @@ describe('target group routes', () => {
     expect(elbv2Mock.commandCalls(RegisterTargetsCommand)).toHaveLength(0);
   });
 
+  it('should turn the target optimizer on with the port of the control agent', async () => {
+    // Arrange
+    elbv2Mock
+      .on(CreateTargetGroupCommand)
+      .resolves({ TargetGroups: [targetGroup({ TargetControlPort: 9000 })] });
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      name: 'web-tg',
+      targetType: 'instance',
+      protocol: 'HTTP',
+      port: 80,
+      vpcId: VPC_ID,
+      targetControlPort: 9000,
+    });
+
+    // Assert
+    expect(response.body).toMatchObject({ targetGroup: { targetControlPort: 9000 } });
+    expect(
+      elbv2Mock.commandCalls(CreateTargetGroupCommand)[0]?.args[0].input.TargetControlPort,
+    ).toBe(9000);
+  });
+
+  it('should delete the new target group again when a target is refused', async () => {
+    // Arrange
+    elbv2Mock.on(CreateTargetGroupCommand).resolves({ TargetGroups: [targetGroup()] });
+    elbv2Mock.on(DeleteTargetGroupCommand).resolves({});
+    elbv2Mock.on(RegisterTargetsCommand).rejects(
+      new ElasticLoadBalancingV2ServiceException({
+        name: 'InvalidTargetException',
+        message: 'The following targets are not in a running state',
+        $fault: 'client',
+        $metadata: { httpStatusCode: 400 },
+      }),
+    );
+
+    // Act
+    const response = await callRoutes(routes, '/', 'POST', {
+      name: 'web-tg',
+      targetType: 'instance',
+      protocol: 'HTTP',
+      port: 80,
+      vpcId: VPC_ID,
+      targets: [{ id: INSTANCE_ID, port: 80 }],
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 400,
+      body: { error: { message: 'The following targets are not in a running state' } },
+    });
+    expect(elbv2Mock.commandCalls(DeleteTargetGroupCommand)[0]?.args[0].input).toEqual({
+      TargetGroupArn: TG_ARN,
+    });
+  });
+
+  // The emulator answers CreateTargetGroup with the existing group when the settings match, so the
+  // targets would go to that one and a clean-up would delete it
+  it.each(['accepted', 'refused'])(
+    'should leave an existing target group alone when its new target would be %s',
+    async (targetResult) => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [targetGroup()] });
+      elbv2Mock.on(CreateTargetGroupCommand).resolves({ TargetGroups: [targetGroup()] });
+      elbv2Mock.on(DeleteTargetGroupCommand).resolves({});
+      const register = elbv2Mock.on(RegisterTargetsCommand);
+      if (targetResult === 'accepted') register.resolves({});
+      else register.rejects(elbError('InvalidTargetException', 'The target is not running'));
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        name: 'web-tg',
+        targetType: 'instance',
+        protocol: 'HTTP',
+        port: 80,
+        vpcId: VPC_ID,
+        targets: [{ id: INSTANCE_ID, port: 80 }],
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: {
+          error: {
+            code: 'DuplicateTargetGroupName',
+            message: "A target group named 'web-tg' already exists. Enter another name.",
+          },
+        },
+      });
+      expect(elbv2Mock.commandCalls(CreateTargetGroupCommand)).toHaveLength(0);
+      expect(elbv2Mock.commandCalls(RegisterTargetsCommand)).toHaveLength(0);
+      expect(elbv2Mock.commandCalls(DeleteTargetGroupCommand)).toHaveLength(0);
+    },
+  );
+
+  describe('with a Lambda function as the target', () => {
+    const lambdaGroup = targetGroup({ TargetType: 'lambda', Protocol: undefined });
+
+    it('should give the target group permission to invoke the function first', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(RegisterTargetsCommand).resolves({});
+      lambdaMock.on(AddPermissionCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/web-tg/targets', 'POST', {
+        targets: [{ id: FUNCTION_ARN }],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toEqual({
+        FunctionName: FUNCTION_ARN,
+        StatementId: 'AWS-ALB_Invoke-targetgroup-web-tg-c11b0633',
+        Action: 'lambda:InvokeFunction',
+        Principal: 'elasticloadbalancing.amazonaws.com',
+        SourceArn: TG_ARN,
+      });
+      expect(elbv2Mock.commandCalls(RegisterTargetsCommand)[0]?.args[0].input.Targets).toEqual([
+        { Id: FUNCTION_ARN },
+      ]);
+    });
+
+    it('should register a function that has the permission already', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(RegisterTargetsCommand).resolves({});
+      lambdaMock.on(AddPermissionCommand).rejects(
+        new ResourceConflictException({
+          message: 'The statement id provided already exists',
+          $metadata: { httpStatusCode: 409 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, '/web-tg/targets', 'POST', {
+        targets: [{ id: FUNCTION_ARN }],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+    });
+
+    it('should take the permission back when the function cannot be registered', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(RegisterTargetsCommand).rejects(
+        new ElasticLoadBalancingV2ServiceException({
+          name: 'TooManyTargetsException',
+          message: 'The maximum number of targets has been reached',
+          $fault: 'client',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+      lambdaMock.on(AddPermissionCommand).resolves({});
+      lambdaMock.on(RemovePermissionCommand).resolves({});
+
+      // Act
+      const response = await callRoutes(routes, '/web-tg/targets', 'POST', {
+        targets: [{ id: FUNCTION_ARN }],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(lambdaMock.commandCalls(RemovePermissionCommand)[0]?.args[0].input).toEqual({
+        FunctionName: FUNCTION_ARN,
+        StatementId: 'AWS-ALB_Invoke-targetgroup-web-tg-c11b0633',
+      });
+    });
+
+    it.each([
+      { action: 'deregistered', path: '/web-tg/targets/deregister', method: 'POST' },
+      { action: 'deleted with its group', path: '/web-tg', method: 'DELETE' },
+    ])('should take the permission back when the function is $action', async (testCase) => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(DescribeTargetHealthCommand).resolves({
+        TargetHealthDescriptions: [{ Target: { Id: FUNCTION_ARN } }],
+      });
+      elbv2Mock.on(DeregisterTargetsCommand).resolves({});
+      elbv2Mock.on(DeleteTargetGroupCommand).resolves({});
+      // A function that was deleted meanwhile must not fail the request
+      lambdaMock.on(RemovePermissionCommand).rejects(new Error('Function not found'));
+      const body = testCase.method === 'POST' ? { targets: [{ id: FUNCTION_ARN }] } : undefined;
+
+      // Act
+      const response = await callRoutes(routes, testCase.path, testCase.method, body);
+
+      // Assert
+      expect(response.status).toBe(204);
+      const revoked = lambdaMock.commandCalls(RemovePermissionCommand);
+      expect(revoked.map((call) => call.args[0].input)).toEqual([
+        { FunctionName: FUNCTION_ARN, StatementId: 'AWS-ALB_Invoke-targetgroup-web-tg-c11b0633' },
+      ]);
+    });
+
+    it('should keep the permission when the target group cannot be deleted', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(DescribeTargetHealthCommand).resolves({
+        TargetHealthDescriptions: [{ Target: { Id: FUNCTION_ARN } }],
+      });
+      elbv2Mock.on(DeleteTargetGroupCommand).rejects(elbError('ResourceInUse', 'It is in use'));
+
+      // Act
+      await callRoutes(routes, '/web-tg', 'DELETE');
+
+      // Assert
+      expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(0);
+    });
+
+    it('should turn the health checks on without a protocol or port', async () => {
+      // Arrange
+      elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: [lambdaGroup] });
+      elbv2Mock.on(ModifyTargetGroupCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, '/web-tg/health-check', 'PATCH', {
+        healthCheck: {
+          enabled: true,
+          path: '/health',
+          healthyThreshold: 5,
+          unhealthyThreshold: 2,
+          timeout: 30,
+          interval: 35,
+          successCodes: '200',
+        },
+      });
+
+      // Assert
+      expect(elbv2Mock.commandCalls(ModifyTargetGroupCommand)[0]?.args[0].input).toEqual({
+        TargetGroupArn: TG_ARN,
+        HealthCheckEnabled: true,
+        HealthCheckPath: '/health',
+        HealthyThresholdCount: 5,
+        UnhealthyThresholdCount: 2,
+        HealthCheckTimeoutSeconds: 30,
+        HealthCheckIntervalSeconds: 35,
+        Matcher: { HttpCode: '200' },
+      });
+    });
+  });
+
   it('should refuse an instance target group without a protocol', async () => {
     // Act
     const response = await callRoutes(routes, '/', 'POST', {
@@ -181,7 +448,7 @@ describe('target group routes', () => {
     elbv2Mock.on(DeleteTargetGroupCommand).rejects(
       new ElasticLoadBalancingV2ServiceException({
         name: 'ResourceInUseException',
-        message: 'Target group is currently in use by a listener or a rule',
+        message: `Target group '${TG_ARN}' is currently in use by a listener or a rule`,
         $fault: 'client',
         $metadata: { httpStatusCode: 400 },
       }),
@@ -191,7 +458,15 @@ describe('target group routes', () => {
     const response = await callRoutes(routes, '/web-tg', 'DELETE');
 
     // Assert
-    expect(response.status).toBe(409);
+    expect(response).toEqual({
+      status: 409,
+      body: {
+        error: {
+          code: 'ResourceInUseException',
+          message: 'A listener or a rule forwards to web-tg. Change that listener or rule first.',
+        },
+      },
+    });
   });
 
   it('should answer 404 for a missing target group', async () => {
@@ -272,24 +547,16 @@ describe('target group routes', () => {
     elbv2Mock.on(ModifyTargetGroupCommand).resolves({});
 
     // Act
-    const response = await callRoutes(routes, '/web-tg/health-check', 'PUT', {
-      healthCheck: { ...HEALTH_CHECK, successCodes: '0-99' },
+    const response = await callRoutes(routes, '/web-tg/health-check', 'PATCH', {
+      healthCheck: { successCodes: '0-99' },
     });
 
     // Assert
     expect(response.status).toBe(204);
-    expect(elbv2Mock.commandCalls(ModifyTargetGroupCommand)[0]?.args[0].input.Matcher).toEqual({
-      GrpcCode: '0-99',
+    const input = elbv2Mock.commandCalls(ModifyTargetGroupCommand)[0]?.args[0].input;
+    expect(JSON.parse(JSON.stringify(input))).toEqual({
+      TargetGroupArn: TG_ARN,
+      Matcher: { GrpcCode: '0-99' },
     });
-  });
-
-  it('should refuse a health check timeout that is not less than the interval', async () => {
-    // Act
-    const response = await callRoutes(routes, '/web-tg/health-check', 'PUT', {
-      healthCheck: { ...HEALTH_CHECK, timeout: 30, interval: 30 },
-    });
-
-    // Assert
-    expect(response.status).toBe(400);
   });
 });

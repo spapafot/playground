@@ -38,6 +38,34 @@ describe('SnapshotListPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should delete the selected snapshot after the typed confirmation', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let isDeleted = false;
+    mockApi({
+      '/api/ec2/snapshots?scope=self': () => ({
+        body: { snapshots: isDeleted ? [] : [snapshot()] },
+      }),
+      [`DELETE /api/ec2/snapshots/${SNAPSHOT_ID}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
+    });
+    renderApp(ec2Paths.snapshots);
+    await user.click(await screen.findByRole('checkbox', { name: SNAPSHOT_ID }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete snapshot' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete snapshot' }));
+
+    // Act
+    await user.type(dialog.getByRole('textbox'), 'delete');
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully deleted snapshot ${SNAPSHOT_ID}.`)).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it("should list Amazon's snapshots as public and keep them read-only", async () => {
     // Arrange
     const user = userEvent.setup();

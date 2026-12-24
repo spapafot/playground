@@ -31,9 +31,9 @@ import type {
   LaunchTemplateOption,
   LaunchTemplateVersionSummary,
   ScalingActivitySummary,
-  ScalingPolicySummary,
-  TargetGroupOption,
 } from './auto-scaling-groups-service.js';
+import type { ScalingPolicySummary } from './scaling-policies-service.js';
+import type { TargetGroupOption } from './target-group-options.js';
 
 const NAME_PREFIX = 'lc-ec2-asg';
 const HTTP_OK = 200;
@@ -258,6 +258,7 @@ describeLive('EC2 Auto Scaling groups against the emulator', () => {
         { key: 'team', value: 'playground', propagateAtLaunch: false },
       ],
       scalingPolicy: {
+        policyType: 'TargetTrackingScaling',
         policyName: 'Target Tracking Policy',
         metricType: 'ASGAverageCPUUtilization',
         targetValue: 50,

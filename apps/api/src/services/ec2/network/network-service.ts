@@ -12,6 +12,8 @@ import {
 } from '@aws-sdk/client-ec2';
 import { nameFromTags } from '../ec2-mappers.js';
 
+const ASSOCIATED_STATE = 'associated';
+
 export interface VpcSummary {
   vpcId: string;
   /** The "Name" tag, or null. */
@@ -28,6 +30,7 @@ export interface SubnetSummary {
   availabilityZone: string | null;
   availabilityZoneId: string | null;
   cidrBlock: string | null;
+  ipv6CidrBlock: string | null;
   availableIpAddressCount: number | null;
   defaultForAz: boolean;
   mapPublicIpOnLaunch: boolean;
@@ -68,6 +71,10 @@ export function toSubnetSummary(subnet: Subnet): SubnetSummary {
     availabilityZone: subnet.AvailabilityZone ?? null,
     availabilityZoneId: subnet.AvailabilityZoneId ?? null,
     cidrBlock: subnet.CidrBlock ?? null,
+    ipv6CidrBlock:
+      subnet.Ipv6CidrBlockAssociationSet?.find(
+        (association) => association.Ipv6CidrBlockState?.State === ASSOCIATED_STATE,
+      )?.Ipv6CidrBlock ?? null,
     availableIpAddressCount: subnet.AvailableIpAddressCount ?? null,
     defaultForAz: subnet.DefaultForAz ?? false,
     mapPublicIpOnLaunch: subnet.MapPublicIpOnLaunch ?? false,

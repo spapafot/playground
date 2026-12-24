@@ -1,16 +1,16 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
+import { FormModal } from '../components/FormModal';
 import {
   hasErrors,
-  toGroupSize,
+  toGroupSizeChanges,
   toGroupSizeDraft,
   validateGroupSize,
   type GroupSizeDraft,
@@ -81,9 +81,9 @@ export function DeleteAutoScalingGroupModal({
 
 export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateGroupSize = useUpdateGroupSize(group.name);
-  const [draft, setDraft] = useState<GroupSizeDraft>(() => toGroupSizeDraft(group));
+  const [loaded] = useState(() => toGroupSizeDraft(group));
+  const [draft, setDraft] = useState<GroupSizeDraft>(loaded);
   const [showErrors, setShowErrors] = useState(false);
   const errors = showErrors ? validateGroupSize(draft) : {};
 
@@ -94,38 +94,27 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
   function submit(): void {
     setShowErrors(true);
     if (hasErrors(validateGroupSize(draft))) return;
-    updateGroupSize.mutate(toGroupSize(draft), {
+    updateGroupSize.mutate(toGroupSizeChanges(draft, loaded), {
       onSuccess: () => {
-        notify({
-          // A second edit replaces the flash of the first instead of stacking it
-          id: `asg-updated-${group.name}`,
-          type: 'success',
-          content: `Successfully updated Auto Scaling group ${group.name}.`,
-        });
+        const content = `Successfully updated Auto Scaling group ${group.name}.`;
+        // The text is the id, so a second edit replaces the flash of the first
+        notify({ id: content, type: 'success', content });
         onDismiss();
       },
-      onError: (error) => reportError(error, `Failed to update Auto Scaling group ${group.name}`),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit group size"
-      closeAriaLabel="Close dialog"
+      saveLabel="Update"
+      saving={updateGroupSize.isPending}
+      error={dialogFailure(
+        updateGroupSize.error,
+        `Failed to update Auto Scaling group ${group.name}`,
+      )}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateGroupSize.isPending} onClick={submit}>
-              Update
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="Desired capacity" errorText={errors.desiredCapacity}>
@@ -164,6 +153,6 @@ export function EditGroupSizeModal({ group, onDismiss }: GroupModalProps) {
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

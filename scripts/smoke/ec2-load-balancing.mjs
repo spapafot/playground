@@ -1,16 +1,16 @@
 // Browser smoke test for the EC2 load balancing screens: target groups, Application and Classic
 // Load Balancers and trust stores. Needs the API, the web dev server and the emulator running.
 // It launches one instance with the SDK as a target, uploads a generated CA bundle to a new
-// bucket through the API, creates everything through the forms, deletes it through the UI and
-// cleans up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
+// bucket through the API, creates a web ACL with the SDK, imports a generated certificate with an
+// HTTPS listener, creates everything else through the forms, deletes it through the UI and cleans
+// up what is left. Usage: node scripts/smoke/ec2-load-balancing.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_DIR (default ~/.aws/emulator).
-import { Buffer } from 'node:buffer';
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
+import { ACMClient, DeleteCertificateCommand, ListCertificatesCommand } from '@aws-sdk/client-acm';
 import {
   DeleteVolumeCommand,
   DescribeImagesCommand,
@@ -24,6 +24,8 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { createCaCertificate, createRevocationList } from './lib/test-certificates.mjs';
+import { createWebAcl, useLoadBalancerFeatures } from './lib/ec2-load-balancing-features.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -40,6 +42,8 @@ const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const CA_KEY = 'ca/bundle.pem';
+const CRL_KEY = 'crl/revoked.pem';
+const CA_NAME = 'lc-ec2-lb-smoke-ca';
 
 const emulatorDirectory = path.join(
   process.env.EMULATOR_DIR ?? path.join(os.homedir(), '.aws', 'emulator'),
@@ -56,7 +60,9 @@ const albName = `lc-ec2-lb-alb-${suffix}`;
 const classicName = `lc-ec2-lb-clb-${suffix}`;
 const targetGroupName = `lc-ec2-lb-tg-${suffix}`;
 const trustStoreName = `lc-ec2-lb-ts-${suffix}`;
+const certificateDomain = `lc-ec2-lb-${suffix}.example.com`;
 const bucketName = `lc-ec2-lb-ca-${suffix}`;
+const webAclName = `lc-ec2-lb-acl-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -66,6 +72,8 @@ let screenshotIndex = 0;
 let instanceId = '';
 let rootVolumeId = '';
 let bucketCreated = false;
+let webAcl = null;
+let albUrl = null;
 
 function log(message) {
   console.log(`[ec2-load-balancing smoke] ${message}`);
@@ -94,7 +102,7 @@ function readCredentials() {
   };
 }
 
-const ec2 = new EC2Client({
+const clientSettings = {
   endpoint: EMULATOR_ENDPOINT,
   region: REGION,
   credentials: readCredentials(),
@@ -102,74 +110,12 @@ const ec2 = new EC2Client({
     httpsAgent: new https.Agent({ ca: readFileSync(path.join(emulatorDirectory, 'ca.pem')) }),
   }),
   disableHostPrefix: true,
-});
+};
+const ec2 = new EC2Client(clientSettings);
+const acm = new ACMClient(clientSettings);
 
 function sleep(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-// A minimal DER encoder for one self-signed CA certificate (the CA bundle of the trust store);
-// apps/api/src/services/ec2/trust-stores/test-ca-certificate.ts is the typed twin
-function tlv(tag, ...contents) {
-  const content = Buffer.concat(contents);
-  const length =
-    content.length < 0x80
-      ? Buffer.from([content.length])
-      : Buffer.from([0x82, content.length >> 8, content.length & 0xff]);
-  return Buffer.concat([Buffer.from([tag]), length, content]);
-}
-
-function oid(dotted) {
-  const [first, second, ...rest] = dotted.split('.').map(Number);
-  const bytes = [first * 40 + second];
-  for (const arc of rest) {
-    const groups = [];
-    for (let value = arc; ; value = Math.floor(value / 0x80)) {
-      groups.unshift(value % 0x80);
-      if (value < 0x80) break;
-    }
-    bytes.push(...groups.map((group, index) => (index < groups.length - 1 ? group | 0x80 : group)));
-  }
-  return tlv(0x06, Buffer.from(bytes));
-}
-
-function createCaCertificate(commonName) {
-  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const algorithm = tlv(0x30, oid('1.2.840.113549.1.1.11'), tlv(0x05));
-  const name = tlv(0x30, tlv(0x31, tlv(0x30, oid('2.5.4.3'), tlv(0x0c, Buffer.from(commonName)))));
-  const utcTime = (date) =>
-    tlv(0x17, Buffer.from(`${date.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z`));
-  const now = new Date();
-  const info = tlv(
-    0x30,
-    tlv(0xa0, tlv(0x02, Buffer.from([2]))),
-    tlv(0x02, Buffer.from([1])),
-    algorithm,
-    name,
-    tlv(0x30, utcTime(now), utcTime(new Date(now.getTime() + 86_400_000))),
-    name,
-    publicKey.export({ type: 'spki', format: 'der' }),
-    tlv(
-      0xa3,
-      tlv(
-        0x30,
-        tlv(
-          0x30,
-          oid('2.5.29.19'),
-          tlv(0x01, Buffer.from([0xff])),
-          tlv(0x04, tlv(0x30, tlv(0x01, Buffer.from([0xff])))),
-        ),
-      ),
-    ),
-  );
-  const certificate = tlv(
-    0x30,
-    info,
-    algorithm,
-    tlv(0x03, Buffer.from([0]), sign('sha256', info, privateKey)),
-  );
-  const lines = certificate.toString('base64').match(/.{1,64}/g) ?? [];
-  return `-----BEGIN CERTIFICATE-----\n${lines.join('\n')}\n-----END CERTIFICATE-----\n`;
 }
 
 async function api(method, apiPath, body, contentType = 'application/json') {
@@ -184,6 +130,16 @@ async function api(method, apiPath, body, contentType = 'application/json') {
           : body,
   });
   return response;
+}
+
+async function uploadPem(key, text) {
+  const response = await api(
+    'PUT',
+    `/s3/buckets/${bucketName}/object?key=${encodeURIComponent(key)}`,
+    text,
+    'application/x-pem-file',
+  );
+  if (!response.ok) throw new Error(`${key} was refused: ${await response.text()}`);
 }
 
 async function prepare() {
@@ -220,16 +176,12 @@ async function prepare() {
   log(`Launched ${instanceId} with root volume ${rootVolumeId}`);
 
   const bucket = await api('POST', '/s3/buckets', { name: bucketName });
-  if (bucket.status !== 201) throw new Error(`Creating the bucket answered ${bucket.status}`);
+  if (!bucket.ok) throw new Error(`The bucket was refused: ${await bucket.text()}`);
   bucketCreated = true;
-  const upload = await api(
-    'PUT',
-    `/s3/buckets/${bucketName}/object?key=${encodeURIComponent(CA_KEY)}`,
-    createCaCertificate('lc-ec2-lb-smoke-ca'),
-    'application/x-pem-file',
-  );
-  if (upload.status !== 201) throw new Error(`Uploading the CA bundle answered ${upload.status}`);
-  log(`Uploaded a CA bundle to s3://${bucketName}/${CA_KEY}`);
+  const ca = createCaCertificate(CA_NAME);
+  await uploadPem(CA_KEY, ca.certificate);
+  await uploadPem(CRL_KEY, createRevocationList(CA_NAME, ca.privateKey, [7, 9]));
+  log(`Uploaded a CA bundle and a revocation list to s3://${bucketName}`);
 }
 
 async function screenshot(page, label) {
@@ -363,14 +315,26 @@ async function createApplicationLoadBalancer(page) {
   await page.getByRole('radio', { name: 'Select HTTP:80' }).check();
   await page.getByText('If no other rule applies').waitFor();
   await page.getByRole('button', { name: 'Add rule' }).click();
-  const dialog = page.getByRole('dialog', { name: /Add rule/ });
-  await dialog.getByLabel('Priority').fill('10');
-  await dialog.getByLabel('Path pattern').fill('/api/*');
-  await dialog.getByRole('button', { name: /Select a target group/ }).click();
-  await page.getByRole('option', { name: new RegExp(targetGroupName) }).click();
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByText('Path pattern is /api/*').waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Add rule' }).waitFor();
+  await page.getByLabel('Name - optional').fill('api');
+  await page.getByLabel('Priority').fill('10');
+  await page.getByLabel('Path value 1').fill('/api/*');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.getByRole('menuitem', { name: 'Query string' }).click();
+  await page.getByLabel('Query string key 1').fill('version');
+  await page.getByLabel('Query string value 1').fill('2');
+  await chooseTargetGroup(page);
+  await screenshot(page, 'add-rule');
+  await page.getByRole('button', { name: 'Add rule', exact: true }).click();
+  await expectFlash(page, 'Successfully added the rule.');
+  await page.getByText('Query string is version=2').waitFor();
   await screenshot(page, 'listener-rules');
+  await page.getByRole('button', { name: 'Reprioritize rules' }).click();
+  await page.getByLabel('Priority of the rule with priority 10').fill('5');
+  await screenshot(page, 'reprioritize-rules');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Successfully saved the rule priorities.');
+  await page.getByRole('radio', { name: 'Select rule 5' }).waitFor();
   for (const [tab, readyText] of [
     ['Network mapping', 'Mappings'],
     ['Security', 'Security group ID'],
@@ -381,6 +345,56 @@ async function createApplicationLoadBalancer(page) {
     await page.getByText(readyText).first().waitFor();
     await screenshot(page, `load-balancer-tab-${tab.toLowerCase().replaceAll(' ', '-')}`);
   }
+}
+
+async function addSecureListener(page) {
+  log('HTTPS listener with an imported certificate');
+  const imported = createCaCertificate(certificateDomain);
+  await page.getByRole('tab', { name: 'Listeners and rules' }).click();
+  await page.getByRole('button', { name: 'Add listener' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Add listener' }).waitFor();
+  await page.getByRole('button', { name: /^Protocol/ }).click();
+  await page.getByRole('option', { name: 'HTTPS', exact: true }).click();
+  await page.getByLabel('Port', { exact: true }).fill('443');
+  await page.getByText('Return fixed response').click();
+  await page.getByLabel('Response body').fill('Not here');
+  await page.getByRole('button', { name: 'Import certificate' }).click();
+  await page.getByLabel('Certificate private key').fill(imported.privateKey);
+  await page.getByLabel('Certificate body').fill(imported.certificate);
+  await screenshot(page, 'add-https-listener');
+  await page.getByRole('button', { name: 'Add listener', exact: true }).click();
+  await expectFlash(page, 'Successfully added the listener.');
+  await page.getByRole('radio', { name: 'Select HTTPS:443' }).check();
+  await page.getByRole('heading', { name: /^Listener certificates/ }).waitFor();
+  await screenshot(page, 'listener-certificates');
+
+  log('Edit the listener');
+  await page.getByRole('button', { name: 'Edit listener' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit listener HTTPS:443' }).waitFor();
+  await page.getByLabel('Response code').fill('404');
+  await screenshot(page, 'edit-listener');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, 'Successfully saved listener HTTPS:443.');
+  await page.getByText('Return fixed response: 404').first().waitFor();
+
+  const answer = await api('GET', `/ec2/load-balancers/elbv2/${albName}/url`);
+  ({ url: albUrl } = await answer.json());
+  if (albUrl) await page.getByRole('link', { name: `Open ${albUrl}` }).waitFor();
+  else log('The listener ports are not published here, so the DNS name is no link.');
+  await screenshot(page, 'load-balancer-link');
+}
+
+async function useFeatures(page) {
+  webAcl = await createWebAcl(clientSettings, webAclName);
+  await useLoadBalancerFeatures({
+    page,
+    log,
+    flash: (text) => expectFlash(page, text),
+    screenshot: (label) => screenshot(page, label),
+    targetGroupName,
+    webAclName,
+    url: albUrl,
+  });
 }
 
 async function checkTargetHealth(page) {
@@ -442,13 +456,39 @@ async function createTrustStore(page) {
     page.getByRole('heading', { level: 1, name: 'Create trust store' }),
   );
   await page.getByPlaceholder('Enter trust store name').fill(trustStoreName);
-  await page.getByPlaceholder('s3://bucket/prefix/object').fill(`s3://${bucketName}/${CA_KEY}`);
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/${CA_KEY}`);
+  await page.getByRole('button', { name: 'Add new CRL' }).click();
+  const crlUri = `s3://${bucketName}/${CRL_KEY}`;
+  await page.getByRole('textbox', { name: 'S3 URI of CRL 1' }).fill(crlUri);
   await screenshot(page, 'create-trust-store');
   await page.getByRole('button', { name: 'Create trust store', exact: true }).click();
   await expectFlash(page, `Successfully created trust store: ${trustStoreName}`);
   await page.getByRole('heading', { level: 1, name: trustStoreName }).waitFor();
   await page.getByText('Active', { exact: true }).waitFor();
   await screenshot(page, 'trust-store-details');
+
+  log('Download the CA bundle, then add and remove a revocation list');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Download CA bundle' }).click();
+  const fileName = (await download).suggestedFilename();
+  if (fileName !== `${trustStoreName}-ca-bundle.pem`) problems.push(`downloaded ${fileName}`);
+  await page.getByRole('tab', { name: 'Certificate revocation lists' }).click();
+  await page.getByRole('radio', { name: 'Select revocation 1' }).waitFor();
+  await page.getByRole('button', { name: 'Add CRL', exact: true }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add certificate revocation list' });
+  await addDialog.getByRole('textbox', { name: 'S3 URI' }).fill(crlUri);
+  await screenshot(page, 'add-revocation-list');
+  await addDialog.getByRole('button', { name: 'Add CRL', exact: true }).click();
+  await expectFlash(page, 'Successfully added certificate revocation list 2.');
+  await page.getByRole('radio', { name: 'Select revocation 2' }).check();
+  await screenshot(page, 'revocation-lists');
+  await page.getByRole('button', { name: 'Remove CRL' }).click();
+  await page
+    .getByRole('dialog', { name: 'Remove certificate revocation list' })
+    .getByRole('button', { name: 'Remove', exact: true })
+    .click();
+  await expectFlash(page, 'Successfully removed certificate revocation list 2.');
   await openPage(
     page,
     `${BASE_URL}/ec2/trust-stores`,
@@ -495,12 +535,23 @@ async function deleteEverything(page) {
   await expectFlash(page, `Successfully deleted target group ${targetGroupName}`);
 }
 
+async function deleteImportedCertificate() {
+  const listed = await acm.send(new ListCertificatesCommand({ MaxItems: 1000 }));
+  for (const certificate of listed.CertificateSummaryList ?? []) {
+    if (certificate.DomainName !== certificateDomain) continue;
+    await acm.send(new DeleteCertificateCommand({ CertificateArn: certificate.CertificateArn }));
+    log('Deleted the imported certificate');
+  }
+}
+
 async function cleanUp() {
   await api('DELETE', `/ec2/trust-stores/${trustStoreName}`).catch(() => {});
   await api('DELETE', `/ec2/load-balancers/elbv2/${albName}`).catch(() => {});
   await api('DELETE', `/ec2/load-balancers/classic/${classicName}`).catch(() => {});
   await sleep(SETTLE_MS);
   await api('DELETE', `/ec2/target-groups/${targetGroupName}`).catch(() => {});
+  await webAcl?.remove().catch((error) => log(`Web ACL kept: ${error.message}`));
+  await deleteImportedCertificate().catch((error) => log(`Certificate kept: ${error.message}`));
   if (bucketCreated) {
     await api('POST', `/s3/buckets/${bucketName}/empty`).catch(() => {});
     await api('DELETE', `/s3/buckets/${bucketName}`).catch(() => {});
@@ -539,11 +590,16 @@ async function run() {
     await warmUp(page);
     await createTargetGroup(page);
     await createApplicationLoadBalancer(page);
+    await addSecureListener(page);
+    await useFeatures(page);
     await checkTargetHealth(page);
     await createClassicLoadBalancer(page);
     await showList(page);
     await createTrustStore(page);
     await deleteEverything(page);
+    // Fails while the web ACL still protects a load balancer
+    await webAcl.remove();
+    webAcl = null;
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

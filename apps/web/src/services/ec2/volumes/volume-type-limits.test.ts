@@ -44,6 +44,35 @@ describe('volume type limits', () => {
     });
   });
 
+  it.each([
+    ['gp3', '10', '5001', 'A volume of 10 GiB can have at most 5000 IOPS (500 per GiB).'],
+    ['gp3', '1', '3001', 'A volume of 1 GiB can have at most 3000 IOPS.'],
+    ['io1', '4', '201', 'A volume of 4 GiB can have at most 200 IOPS (50 per GiB).'],
+    ['io2', '4', '4001', 'A volume of 4 GiB can have at most 4000 IOPS (1000 per GiB).'],
+  ] as const)('should refuse the IOPS that a %s volume of %s GiB cannot have', (...row) => {
+    const [volumeType, size, iops, message] = row;
+    const draft = { volumeType, size, iops, throughput: '125' };
+
+    expect(validateVolumeSettings(draft)).toEqual({ iops: message });
+    expect(validateVolumeSettings({ ...draft, iops: String(Number(iops) - 1) })).toEqual({});
+  });
+
+  it('should tie the throughput of a gp3 volume to its IOPS', () => {
+    const draft = { volumeType: 'gp3', size: '100', iops: '3000', throughput: '751' } as const;
+
+    expect(validateVolumeSettings(draft)).toEqual({
+      throughput: 'With 3000 IOPS, the throughput can be at most 750 MiB/s (0.25 per IOPS).',
+    });
+    expect(validateVolumeSettings({ ...draft, throughput: '750' })).toEqual({});
+  });
+
+  it('should start a small volume with IOPS that it can have', () => {
+    const small = { ...defaultVolumeSettingsDraft(), size: '8' };
+
+    expect(changeVolumeType(small, 'io1').iops).toBe('400');
+    expect(changeVolumeType(small, 'io2').iops).toBe('3000');
+  });
+
   it('should refuse a size below the current size when modifying', () => {
     const errors = validateVolumeSettings(
       { volumeType: 'gp2', size: '10', iops: '', throughput: '' },

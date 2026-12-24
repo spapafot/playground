@@ -16,6 +16,15 @@ const CopySnapshotPage = lazy(async () => ({
   default: (await import('./CopySnapshotPage')).CopySnapshotPage,
 }));
 
+const CreateImageFromSnapshotPage = lazy(async () => ({
+  default: (await import('./CreateImageFromSnapshotPage')).CreateImageFromSnapshotPage,
+}));
+const ModifySnapshotPermissionsPage = lazy(async () => ({
+  default: (await import('./ModifySnapshotPermissionsPage')).ModifySnapshotPermissionsPage,
+}));
+
+const CREATE_IMAGE_PATTERN = `${ec2Paths.snapshotPattern}/create-image`;
+const PERMISSIONS_PATTERN = `${ec2Paths.snapshotPattern}/permissions`;
 const COPY_SNAPSHOT_PATTERN = `${ec2Paths.snapshotPattern}/copy`;
 
 /** Query parameters of Create snapshot; volumeId preselects the volume. */
@@ -29,6 +38,14 @@ export function createSnapshotPath(options: { volumeId?: string } = {}): string 
 
 export function copySnapshotPath(snapshotId: string): string {
   return `${ec2Paths.snapshot(snapshotId)}/copy`;
+}
+
+export function createImageFromSnapshotPath(snapshotId: string): string {
+  return `${ec2Paths.snapshot(snapshotId)}/create-image`;
+}
+
+export function snapshotPermissionsPath(snapshotId: string): string {
+  return `${ec2Paths.snapshot(snapshotId)}/permissions`;
 }
 
 const SNAPSHOTS_BREADCRUMB: Breadcrumb = { text: 'Snapshots', href: ec2Paths.snapshots };
@@ -73,6 +90,31 @@ export const snapshotsRoutes: ServiceRoute[] = [
       SNAPSHOTS_BREADCRUMB,
       snapshotBreadcrumb(params),
       { text: 'Copy snapshot', href: copySnapshotPath(snapshotIdOf(params)) },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: CREATE_IMAGE_PATTERN,
+    component: CreateImageFromSnapshotPage,
+    pageTitle: () => 'Create image from snapshot',
+    breadcrumbs: (params) => [
+      SNAPSHOTS_BREADCRUMB,
+      snapshotBreadcrumb(params),
+      {
+        text: 'Create image from snapshot',
+        href: createImageFromSnapshotPath(snapshotIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: PERMISSIONS_PATTERN,
+    component: ModifySnapshotPermissionsPage,
+    pageTitle: () => 'Modify permissions',
+    breadcrumbs: (params) => [
+      SNAPSHOTS_BREADCRUMB,
+      snapshotBreadcrumb(params),
+      { text: 'Modify permissions', href: snapshotPermissionsPath(snapshotIdOf(params)) },
     ],
     closesNavigation: true,
   },

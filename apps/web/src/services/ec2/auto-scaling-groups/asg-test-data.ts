@@ -2,10 +2,15 @@ import type { SubnetSummary, VpcSummary } from '../shared/ec2-shared-types';
 import type {
   AutoScalingGroupInstance,
   AutoScalingGroupSummary,
+  InstanceRefreshSummary,
   LaunchTemplateOption,
   LaunchTemplateVersionSummary,
+  LifecycleHookSummary,
+  ScalingAlarmOption,
   ScalingPolicySummary,
+  ScheduledActionSummary,
   TargetGroupOption,
+  WarmPoolSummary,
 } from './auto-scaling-groups-types';
 
 export const GROUP_NAME = 'lc-ec2-asg-web';
@@ -20,12 +25,15 @@ export const TARGET_GROUP_ARN =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:targetgroup/web-tg/9a08756c34866993';
 export const LOAD_BALANCER_ARN =
   'arn:aws:elasticloadbalancing:us-east-1:000000000000:loadbalancer/app/web-alb/4052b9b020d88046';
+export const TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:ops';
 export const CREATED = '2026-11-15T09:26:23.389Z';
 
 export const GROUPS_PATH = '/api/ec2/auto-scaling-groups';
 export const groupApiPath = (name = GROUP_NAME) => `${GROUPS_PATH}/${encodeURIComponent(name)}`;
 export const LAUNCH_TEMPLATES_PATH = `${GROUPS_PATH}/options/launch-templates`;
 export const VERSIONS_PATH = `${LAUNCH_TEMPLATES_PATH}/${TEMPLATE_ID}/versions`;
+export const ALARMS_PATH = `${GROUPS_PATH}/options/alarms`;
+export const TOPICS_PATH = `${GROUPS_PATH}/options/topics`;
 export const TARGET_GROUPS_PATH = `${GROUPS_PATH}/options/target-groups`;
 
 export function groupInstance(
@@ -59,6 +67,7 @@ export function group(overrides: Partial<AutoScalingGroupSummary> = {}): AutoSca
       launchTemplateName: TEMPLATE_NAME,
       version: '$Default',
     },
+    mixedInstancesPolicy: null,
     launchConfigurationName: null,
     minSize: 1,
     maxSize: 2,
@@ -76,6 +85,8 @@ export function group(overrides: Partial<AutoScalingGroupSummary> = {}): AutoSca
     maxInstanceLifetime: null,
     capacityRebalance: false,
     newInstancesProtectedFromScaleIn: false,
+    deletionProtection: 'none',
+    enabledMetrics: [],
     instances: [groupInstance()],
     tags: [{ key: 'Name', value: 'web', propagateAtLaunch: true }],
     ...overrides,
@@ -144,10 +155,93 @@ export function policy(overrides: Partial<ScalingPolicySummary> = {}): ScalingPo
       disableScaleIn: false,
       customizedMetric: false,
     },
+    predictive: null,
     adjustmentType: null,
     scalingAdjustment: null,
+    minAdjustmentMagnitude: null,
+    metricAggregationType: null,
+    steps: [],
     cooldown: null,
     alarmNames: ['TargetTracking-high', 'TargetTracking-low'],
+    ...overrides,
+  };
+}
+
+export function scalingAlarm(overrides: Partial<ScalingAlarmOption> = {}): ScalingAlarmOption {
+  return {
+    alarmName: 'cpu-high',
+    state: 'OK',
+    namespace: 'AWS/EC2',
+    metricName: 'CPUUtilization',
+    comparisonOperator: 'GreaterThanThreshold',
+    threshold: 70,
+    ...overrides,
+  };
+}
+
+export function scheduledAction(
+  overrides: Partial<ScheduledActionSummary> = {},
+): ScheduledActionSummary {
+  return {
+    name: 'office-hours',
+    minSize: 1,
+    maxSize: 3,
+    desiredCapacity: null,
+    recurrence: '0 9 * * 1-5',
+    timeZone: 'Europe/Athens',
+    startTime: '2026-12-24T07:00:00.000Z',
+    endTime: null,
+    ...overrides,
+  };
+}
+
+export function lifecycleHook(overrides: Partial<LifecycleHookSummary> = {}): LifecycleHookSummary {
+  return {
+    name: 'prepare',
+    transition: 'autoscaling:EC2_INSTANCE_LAUNCHING',
+    heartbeatTimeout: 300,
+    defaultResult: 'CONTINUE',
+    notificationMetadata: 'install the agent',
+    ...overrides,
+  };
+}
+
+export function warmPool(overrides: Partial<WarmPoolSummary> = {}): WarmPoolSummary {
+  return {
+    minSize: 1,
+    maxPreparedCapacity: null,
+    poolState: 'Stopped',
+    reuseOnScaleIn: false,
+    status: null,
+    instances: [
+      {
+        instanceId: OTHER_INSTANCE_ID,
+        lifecycleState: 'Warmed:Stopped',
+        availabilityZone: 'us-east-1b',
+        instanceType: 't3.micro',
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function instanceRefresh(
+  overrides: Partial<InstanceRefreshSummary> = {},
+): InstanceRefreshSummary {
+  return {
+    instanceRefreshId: 'r-1',
+    status: 'Successful',
+    statusReason: null,
+    startTime: CREATED,
+    endTime: CREATED,
+    percentageComplete: 100,
+    instancesToUpdate: 0,
+    minHealthyPercentage: 90,
+    maxHealthyPercentage: 100,
+    instanceWarmup: null,
+    skipMatching: false,
+    autoRollback: false,
+    launchTemplateVersion: null,
     ...overrides,
   };
 }

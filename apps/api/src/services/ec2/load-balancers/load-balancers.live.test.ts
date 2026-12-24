@@ -22,12 +22,9 @@ import type {
   ClassicInstanceHealth,
   ClassicLoadBalancerDetail,
 } from './classic-load-balancers-service.js';
-import type {
-  InstanceOption,
-  ListenerSummary,
-  LoadBalancerSummary,
-  RuleSummary,
-} from './load-balancers-service.js';
+import type { RuleSummary } from './listener-actions.js';
+import type { ListenerSummary } from './listeners-service.js';
+import type { InstanceOption, LoadBalancerSummary } from './load-balancers-service.js';
 
 const NAME_PREFIX = 'lc-ec2-lb';
 const MAX_NAME_LENGTH = 32;
@@ -59,6 +56,10 @@ let subnetIds: string[] = [];
 let groupId = '';
 let targetGroupArn = '';
 let geneveGroupArn = '';
+
+function forwardTo(arn: string) {
+  return { type: 'forward', targetGroups: [{ arn }] };
+}
 
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -215,7 +216,7 @@ describeLive('EC2 load balancers against the emulator', () => {
       scheme: 'internet-facing',
       subnetIds: subnetIds.slice(0, 2),
       securityGroupIds: [groupId],
-      listeners: [{ protocol: 'HTTP', port: 80, targetGroupArn }],
+      listeners: [{ protocol: 'HTTP', port: 80, action: forwardTo(targetGroupArn) }],
       tags: [{ key: 'env', value: 'live' }],
     });
     const active = await waitFor(
@@ -235,7 +236,6 @@ describeLive('EC2 load balancers against the emulator', () => {
     expect(group.status).toBe(201);
     expect(created.status).toBe(201);
     expect(active).toMatchObject({ type: 'application', scheme: 'internet-facing', vpcId });
-    // The emulator's address inside its container, not reachable from the host
     expect(active.dnsName).toMatch(/^127\.0\.0\.1:\d+$/);
     expect(loadBalancers.map((loadBalancer) => loadBalancer.name)).toContain(albName);
     expect(targetGroup.loadBalancers.map((loadBalancer) => loadBalancer.name)).toEqual([albName]);
@@ -257,20 +257,23 @@ describeLive('EC2 load balancers against the emulator', () => {
     const response = await send(`/target-groups/${targetGroupName}`, 'DELETE');
 
     expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { message: expect.stringContaining(`forwards to ${targetGroupName}.`) as string },
+    });
   });
 
   it('should add a listener with a path rule, then delete the rule and the listener', async () => {
     const added = await send(`/load-balancers/elbv2/${albName}/listeners`, 'POST', {
       protocol: 'HTTP',
       port: 8080,
-      targetGroupArn,
+      action: forwardTo(targetGroupArn),
     });
     const { listener } = (await added.json()) as { listener: ListenerSummary };
     const rulePath = `/load-balancers/elbv2/${albName}/listeners/${listener.listenerId}/rules`;
     const rule = await send(rulePath, 'POST', {
       priority: 10,
-      pathPatterns: ['/api/*'],
-      targetGroupArn,
+      conditions: [{ field: 'path-pattern', values: ['/api/*'] }],
+      action: forwardTo(targetGroupArn),
     });
     const { rules } = await getJson<{ rules: RuleSummary[] }>(rulePath);
     const ruleId = rules[0]?.ruleId ?? '';
@@ -287,7 +290,13 @@ describeLive('EC2 load balancers against the emulator', () => {
     expect(rule.status).toBe(201);
     expect(rules.map((entry) => entry.priority)).toEqual(['10', 'default']);
     expect(rules[0]?.conditions).toEqual([
-      { field: 'path-pattern', values: ['/api/*'], headerName: null },
+      {
+        field: 'path-pattern',
+        values: ['/api/*'],
+        queryStrings: [],
+        headerName: null,
+        isRegex: false,
+      },
     ]);
     expect(deletedRule.status).toBe(204);
     expect(deletedListener.status).toBe(204);
@@ -328,11 +337,17 @@ describeLive('EC2 load balancers against the emulator', () => {
 
   it('should set the security groups and replace the tags', async () => {
     const path = `/load-balancers/elbv2/${albName}`;
-    const groups = await send(`${path}/security-groups`, 'PUT', { securityGroupIds: [groupId] });
+    const { loadBalancer: before } = await getJson<{ loadBalancer: LoadBalancerSummary }>(path);
+    const groups = await send(`${path}/security-groups`, 'PATCH', {
+      addedGroupIds: [groupId],
+      removedGroupIds: before.securityGroups.filter((id) => id !== groupId),
+    });
+    const { loadBalancer: after } = await getJson<{ loadBalancer: LoadBalancerSummary }>(path);
     const tagged = await send(`${path}/tags`, 'PUT', { tags: [{ key: 'team', value: 'b5' }] });
     const tags = await getJson<{ tags: unknown }>(`${path}/tags`);
 
     expect(groups.status).toBe(204);
+    expect(after.securityGroups).toEqual([groupId]);
     expect(tagged.status).toBe(204);
     expect(tags).toEqual({ tags: [{ key: 'team', value: 'b5' }] });
   });
@@ -358,7 +373,7 @@ describeLive('EC2 load balancers against the emulator', () => {
       name: gatewayName,
       type: 'gateway',
       subnetIds: subnetIds.slice(0, 1),
-      listeners: [{ targetGroupArn: geneveGroupArn }],
+      listeners: [{ action: forwardTo(geneveGroupArn) }],
     });
     const { listeners } = await getJson<{ listeners: ListenerSummary[] }>(
       `/load-balancers/elbv2/${gatewayName}/listeners`,
@@ -428,20 +443,17 @@ describeLive('EC2 load balancers against the emulator', () => {
       instancePort: 8080,
     });
     const removedListener = await send(`${path}/listeners/8080`, 'DELETE');
-    const healthCheck = await send(`${path}/health-check`, 'PUT', {
-      healthCheck: {
-        target: 'TCP:80',
-        interval: 30,
-        timeout: 5,
-        unhealthyThreshold: 3,
-        healthyThreshold: 4,
-      },
+    const healthCheck = await send(`${path}/health-check`, 'PATCH', {
+      healthCheck: { target: 'TCP:80', unhealthyThreshold: 3 },
     });
-    const attributes = await send(`${path}/attributes`, 'PUT', {
+    const secondHealthCheck = await send(`${path}/health-check`, 'PATCH', {
+      healthCheck: { healthyThreshold: 4 },
+    });
+    const attributes = await send(`${path}/attributes`, 'PATCH', {
       crossZoneLoadBalancing: false,
       connectionDraining: { enabled: false, timeout: 60 },
-      idleTimeout: 90,
     });
+    const secondAttributes = await send(`${path}/attributes`, 'PATCH', { idleTimeout: 90 });
     const deregistered = await send(`${path}/instances/deregister`, 'POST', {
       instanceIds: [instanceId],
     });
@@ -449,13 +461,17 @@ describeLive('EC2 load balancers against the emulator', () => {
     const read = await getJson<{ attributes: ClassicAttributes }>(`${path}/attributes`);
     const tags = await getJson<{ tags: unknown }>(`${path}/tags`);
 
-    expect(listener.status).toBe(201);
+    expect(listener.status).toBe(204);
     expect(removedListener.status).toBe(204);
-    expect(healthCheck.status).toBe(204);
-    expect(attributes.status).toBe(204);
+    expect([healthCheck.status, secondHealthCheck.status]).toEqual([204, 204]);
+    expect([attributes.status, secondAttributes.status]).toEqual([204, 204]);
     expect(deregistered.status).toBe(204);
     expect(loadBalancer.listeners.map((entry) => entry.port)).toEqual([80]);
-    expect(loadBalancer.healthCheck).toMatchObject({ target: 'TCP:80', healthyThreshold: 4 });
+    expect(loadBalancer.healthCheck).toMatchObject({
+      target: 'TCP:80',
+      unhealthyThreshold: 3,
+      healthyThreshold: 4,
+    });
     expect(loadBalancer.instanceIds).toEqual([]);
     expect(read.attributes).toEqual({
       crossZoneLoadBalancing: false,
@@ -463,6 +479,26 @@ describeLive('EC2 load balancers against the emulator', () => {
       idleTimeout: 90,
     });
     expect(tags).toEqual({ tags: [{ key: 'env', value: 'live' }] });
+  });
+
+  it('should move a Classic Load Balancer to other subnets', async () => {
+    const path = `/load-balancers/classic/${classicName}`;
+    const zoneIds = async () => {
+      const { loadBalancer } = await getJson<{ loadBalancer: ClassicLoadBalancerDetail }>(path);
+      return loadBalancer.availabilityZones.map((zone) => zone.subnetId).sort();
+    };
+    const [firstId] = await zoneIds();
+    const added = await send(`${path}/subnets`, 'PATCH', {
+      addedSubnetIds: subnetIds.filter((id) => id !== firstId),
+    });
+    const both = await zoneIds();
+    const moved = await send(`${path}/subnets`, 'PATCH', {
+      removedSubnetIds: subnetIds.slice(0, 1),
+    });
+
+    expect([added.status, moved.status]).toEqual([204, 204]);
+    expect(both).toEqual([...subnetIds].sort());
+    expect(await zoneIds()).toEqual(subnetIds.slice(1));
   });
 
   it('should delete the load balancers and answer 404 afterwards', async () => {

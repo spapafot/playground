@@ -189,7 +189,9 @@ describe('load balancing form model', () => {
     // Arrange
     const rules = [{ ruleId: '1', arn: '', priority: '1', isDefault: false }].map((item) => ({
       ...item,
+      name: null,
       conditions: [],
+      transforms: [],
       actions: [],
     }));
 
@@ -215,7 +217,17 @@ describe('load balancing form model', () => {
       { ...EXISTING_LISTENER, listenerMode: 'new' },
       {
         listeners: [
-          { listenerId: '2222', arn: '', protocol: 'HTTP', port: 80, defaultActions: [] },
+          {
+            listenerId: '2222',
+            arn: '',
+            protocol: 'HTTP',
+            port: 80,
+            defaultActions: [],
+            sslPolicy: null,
+            certificateArn: null,
+            mutualAuthentication: null,
+            alpnPolicy: null,
+          },
         ],
       },
     );

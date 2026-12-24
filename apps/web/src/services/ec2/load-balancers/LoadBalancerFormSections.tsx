@@ -1,32 +1,25 @@
 import Box from '@cloudscape-design/components/box';
-import Checkbox from '@cloudscape-design/components/checkbox';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import Container from '@cloudscape-design/components/container';
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
-import RadioGroup from '@cloudscape-design/components/radio-group';
-import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Tiles from '@cloudscape-design/components/tiles';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { MAX_TAG_COUNT, validateTags, type TagDraft } from '../../../utils/tags';
+import { MAX_TAG_COUNT, type TagDraft } from '../../../utils/tags';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
-import { toSubnetOption } from '../components/SubnetSelect';
 import { VpcSelect } from '../components/VpcSelect';
 import { ec2Paths } from '../ec2-paths';
-import {
-  useAvailabilityZones,
-  useSecurityGroupOptions,
-  useSubnets,
-} from '../shared/network-queries';
+import { useSecurityGroupOptions } from '../shared/network-queries';
+import { validatePlainTags } from '../shared/plain-tags';
+import { ElbNameField } from './ElbNameField';
 import type { LoadBalancerScheme } from './load-balancer-types';
+import { ZoneSubnetsField, type ZoneSubnets } from './ZoneSubnetsField';
 
 export const MAX_NAME_LENGTH = 32;
 const NAME_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/;
@@ -73,25 +66,24 @@ export function LoadBalancerNameField({
   value,
   onChange,
   errorText,
+  takenError,
 }: {
   value: string;
   onChange: (value: string) => void;
   errorText?: string;
+  takenError?: string;
 }) {
   return (
-    <FormField
+    <ElbNameField
       label="Load balancer name"
       controlId="load-balancer-name"
       description="Name must be unique within your AWS account and can't be changed after the load balancer is created."
       constraintText={nameConstraint(value)}
+      value={value}
+      onChange={onChange}
       errorText={errorText}
-    >
-      <Input
-        controlId="load-balancer-name"
-        value={value}
-        onChange={({ detail }) => onChange(detail.value)}
-      />
-    </FormField>
+      takenError={takenError}
+    />
   );
 }
 
@@ -148,35 +140,6 @@ export function SchemeField({
   );
 }
 
-export function IpAddressTypeField({ description }: { description: string }) {
-  return (
-    <FormField
-      label="Load balancer IP address type"
-      info={<InfoLink topic="Load balancer IP address type" />}
-      description={description}
-    >
-      <RadioGroup
-        ariaLabel="Load balancer IP address type"
-        value="ipv4"
-        items={[{ value: 'ipv4', label: 'IPv4', description: 'Includes only IPv4 addresses.' }]}
-      />
-    </FormField>
-  );
-}
-
-/** Zone name -> chosen subnet ID; a zone is selected while it has an entry. */
-export type ZoneSubnets = Readonly<Record<string, string | null>>;
-
-export function validateZones(zones: ZoneSubnets, minZones: number): string | undefined {
-  const entries = Object.values(zones);
-  if (entries.length < minZones) {
-    return minZones > 1
-      ? `Select at least ${minZones === 2 ? 'two' : minZones} Availability Zones.`
-      : 'Select at least one Availability Zone.';
-  }
-  return entries.some((subnetId) => !subnetId) ? 'Choose a subnet.' : undefined;
-}
-
 interface NetworkMappingSectionProps {
   description: string;
   vpcDescription: ReactNode;
@@ -186,6 +149,8 @@ interface NetworkMappingSectionProps {
   zones: ZoneSubnets;
   onZonesChange: (zones: ZoneSubnets) => void;
   zonesError?: string;
+  /** Offers only subnets with an IPv6 CIDR block, for a dualstack load balancer. */
+  requiresIpv6?: boolean;
 }
 
 /** VPC, then one checkbox per Availability Zone with a subnet select under a checked zone. */
@@ -198,20 +163,8 @@ export function NetworkMappingSection({
   zones,
   onZonesChange,
   zonesError,
+  requiresIpv6,
 }: NetworkMappingSectionProps) {
-  const availabilityZones = useAvailabilityZones();
-  const subnets = useSubnets(vpcId ?? undefined);
-  // Until the VPC and its subnets load, every zone would look as if it had no subnet
-  const isLoading = !vpcId || subnets.isPending || availabilityZones.isPending;
-  const subnetsOf = (zoneName: string) =>
-    (subnets.data ?? []).filter((subnet) => subnet.availabilityZone === zoneName);
-
-  function toggleZone(zoneName: string, checked: boolean): void {
-    const others = Object.entries(zones).filter(([name]) => name !== zoneName);
-    const added = checked ? [[zoneName, subnetsOf(zoneName)[0]?.subnetId ?? null] as const] : [];
-    onZonesChange(Object.fromEntries([...others, ...added]));
-  }
-
   return (
     <Container
       header={
@@ -237,58 +190,14 @@ export function NetworkMappingSection({
             }}
           />
         </FormField>
-        <FormField
-          label="Availability Zones and subnets"
-          info={<InfoLink topic="Availability Zones and subnets" />}
+        <ZoneSubnetsField
           description={zonesDescription}
+          vpcId={vpcId}
+          zones={zones}
+          onChange={onZonesChange}
+          requiresIpv6={requiresIpv6}
           errorText={zonesError}
-          stretch
-        >
-          {isLoading ? (
-            <StatusIndicator type="loading">Loading Availability Zones</StatusIndicator>
-          ) : (
-            <SpaceBetween size="m">
-              {(availabilityZones.data ?? []).map((zone) => {
-                const zoneSubnets = subnetsOf(zone.zoneName);
-                const checked = zone.zoneName in zones;
-                const options = zoneSubnets.map(toSubnetOption);
-                const controlId = `subnet-${zone.zoneName}`;
-                return (
-                  <SpaceBetween key={zone.zoneName} size="xs">
-                    <Checkbox
-                      checked={checked}
-                      disabled={zoneSubnets.length === 0}
-                      description={zoneSubnets.length === 0 ? 'No subnets in this zone' : undefined}
-                      onChange={({ detail }) => toggleZone(zone.zoneName, detail.checked)}
-                    >
-                      <Box variant="span" fontWeight="bold">
-                        {zone.zoneId ? `${zone.zoneName} (${zone.zoneId})` : zone.zoneName}
-                      </Box>
-                    </Checkbox>
-                    {checked && (
-                      <FormField label="Subnet" controlId={controlId}>
-                        <Select
-                          controlId={controlId}
-                          options={options}
-                          selectedOption={
-                            options.find((option) => option.value === zones[zone.zoneName]) ?? null
-                          }
-                          placeholder="Select a subnet"
-                          onChange={({ detail }) =>
-                            onZonesChange({
-                              ...zones,
-                              [zone.zoneName]: detail.selectedOption.value ?? null,
-                            })
-                          }
-                        />
-                      </FormField>
-                    )}
-                  </SpaceBetween>
-                );
-              })}
-            </SpaceBetween>
-          )}
-        </FormField>
+        />
       </SpaceBetween>
     </Container>
   );
@@ -385,7 +294,7 @@ export function LoadBalancerTagsSection({
       <TagsEditor
         tags={tags}
         onChange={onChange}
-        keyErrors={showErrors ? validateTags(tags) : {}}
+        keyErrors={showErrors ? validatePlainTags(tags) : {}}
         empty={empty}
         additionalInfo={(remaining) =>
           remaining === MAX_TAG_COUNT

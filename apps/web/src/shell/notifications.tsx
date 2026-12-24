@@ -97,21 +97,30 @@ export function useDismissStaleNotifications(): () => void {
   return useNotificationsContext().dismissStale;
 }
 
+export interface FailureMessage {
+  type: 'error' | 'info';
+  header: string;
+  content: string;
+}
+
 /**
- * Reports a failed action as a flash message. Operations the emulator has not implemented
- * get the standard informational wording instead of an error.
+ * The texts of a failed action. Operations the emulator has not implemented get the standard
+ * informational wording instead of an error.
  */
+export function describeFailure(error: ApiError, failureHeader: string): FailureMessage {
+  const unsupported = isUnsupported(error);
+  return {
+    type: unsupported ? 'info' : 'error',
+    header: unsupported ? 'Not supported by the emulator' : failureHeader,
+    content: error.message,
+  };
+}
+
+/** Reports a failed action as a flash message. */
 export function useReportError(): (error: ApiError, failureHeader: string) => void {
   const { notify } = useNotifications();
   return useCallback(
-    (error: ApiError, failureHeader: string) => {
-      const unsupported = isUnsupported(error);
-      notify({
-        type: unsupported ? 'info' : 'error',
-        header: unsupported ? 'Not supported by the emulator' : failureHeader,
-        content: error.message,
-      });
-    },
+    (error: ApiError, failureHeader: string) => notify(describeFailure(error, failureHeader)),
     [notify],
   );
 }

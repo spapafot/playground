@@ -90,7 +90,8 @@ export function formatDetailDate(value: DateInput, timeZone?: string): string {
   return zoneName ? `${text} (${zoneName})` : text;
 }
 
-function plural(count: number, unit: string): string {
+/** "1 target", "2 targets": for words that only take an s. */
+export function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? '' : 's'}`;
 }
 

@@ -13,10 +13,12 @@ const NETWORK_INTERFACES_PATH = `${EC2_BASE_PATH}/network-interfaces`;
 const LOAD_BALANCERS_PATH = `${EC2_BASE_PATH}/load-balancers`;
 const TARGET_GROUPS_PATH = `${EC2_BASE_PATH}/target-groups`;
 const TRUST_STORES_PATH = `${EC2_BASE_PATH}/trust-stores`;
+const RECYCLE_BIN_PATH = `${EC2_BASE_PATH}/recycle-bin`;
+const RETENTION_RULES_PATH = `${RECYCLE_BIN_PATH}/rules`;
 const AUTO_SCALING_GROUPS_PATH = `${EC2_BASE_PATH}/auto-scaling-groups`;
 
 /** Classic Load Balancers share the detail path; this query value tells the page which API. */
-export const LOAD_BALANCER_SEARCH_PARAMS = { type: 'type' } as const;
+export const LOAD_BALANCER_SEARCH_PARAMS = { type: 'type', listener: 'listener' } as const;
 export const CLASSIC_LOAD_BALANCER_TYPE = 'classic';
 
 /** Query parameters of "Launch an instance"; each one prefills the form. */
@@ -35,6 +37,11 @@ export const LAUNCH_INSTANCE_SEARCH_PARAMS = {
   version: 'version',
   fromInstanceId: 'fromInstanceId',
 } as const satisfies Record<keyof LaunchInstanceOptions, string>;
+
+/** The tab of the Recycle Bin, and the resource type of its Resources tab. */
+export const RECYCLE_BIN_SEARCH_PARAMS = { tab: 'tab', type: 'type' } as const;
+export const RETENTION_RULES_TAB = 'rules';
+export type RecycleBinResourceType = 'EBS_SNAPSHOT' | 'EC2_IMAGE' | 'EBS_VOLUME';
 
 export const CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS = { imageId: 'imageId' } as const;
 
@@ -101,6 +108,19 @@ export const ec2Paths = {
   snapshotPattern: `${SNAPSHOTS_PATH}/:snapshotId`,
   snapshot: (snapshotId: string) => child(SNAPSHOTS_PATH, snapshotId),
 
+  recycleBin: RECYCLE_BIN_PATH,
+  /** The deleted resources of one type; the "Recycle Bin" button of each list opens it. */
+  recycleBinResources: (resourceType: RecycleBinResourceType) =>
+    withQuery(RECYCLE_BIN_PATH, { [RECYCLE_BIN_SEARCH_PARAMS.type]: resourceType }),
+  retentionRules: withQuery(RECYCLE_BIN_PATH, {
+    [RECYCLE_BIN_SEARCH_PARAMS.tab]: RETENTION_RULES_TAB,
+  }),
+  createRetentionRule: `${RETENTION_RULES_PATH}/create`,
+  retentionRulePattern: `${RETENTION_RULES_PATH}/:ruleId`,
+  retentionRule: (ruleId: string) => child(RETENTION_RULES_PATH, ruleId),
+  editRetentionRulePattern: `${RETENTION_RULES_PATH}/:ruleId/edit`,
+  editRetentionRule: (ruleId: string) => `${child(RETENTION_RULES_PATH, ruleId)}/edit`,
+
   securityGroups: SECURITY_GROUPS_PATH,
   createSecurityGroup: `${SECURITY_GROUPS_PATH}/create`,
   securityGroupPattern: `${SECURITY_GROUPS_PATH}/:groupId`,
@@ -137,9 +157,13 @@ export const ec2Paths = {
   createClassicLoadBalancer: `${LOAD_BALANCERS_PATH}/create/classic`,
   loadBalancerPattern: `${LOAD_BALANCERS_PATH}/:loadBalancerName`,
   /** Classic Load Balancers have no ARN and their own API, so their links add ?type=classic. */
-  loadBalancer: (loadBalancerName: string, options: { classic?: boolean } = {}) =>
+  loadBalancer: (
+    loadBalancerName: string,
+    options: { classic?: boolean; listenerId?: string } = {},
+  ) =>
     withQuery(child(LOAD_BALANCERS_PATH, loadBalancerName), {
       [LOAD_BALANCER_SEARCH_PARAMS.type]: options.classic ? CLASSIC_LOAD_BALANCER_TYPE : undefined,
+      [LOAD_BALANCER_SEARCH_PARAMS.listener]: options.listenerId,
     }),
 
   targetGroups: TARGET_GROUPS_PATH,

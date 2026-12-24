@@ -75,15 +75,20 @@ export interface InstanceOption {
   deviceNames: string[];
 }
 
-export interface CreateVolumeInput {
+export interface CopyVolumeInput {
   volumeType: VolumeTypeName;
   sizeGiB: number;
   iops?: number;
   throughput?: number;
-  availabilityZone: string;
   encrypted?: boolean;
   multiAttachEnabled?: boolean;
   tags: Ec2Tag[];
+}
+
+export interface CreateVolumeInput extends CopyVolumeInput {
+  /** An own snapshot whose data the volume starts with. */
+  snapshotId?: string;
+  availabilityZone: string;
 }
 
 export interface ModifyVolumeInput {

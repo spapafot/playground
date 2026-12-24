@@ -63,16 +63,7 @@ function TypeCard({ card }: { card: LoadBalancerTypeCard }) {
 /** "Compare and select load balancer type": the three current types and the Classic one. */
 export function CreateLoadBalancerPage() {
   return (
-    <ContentLayout
-      header={
-        <Header
-          variant="h1"
-          description="A complete feature-by-feature comparison along with detailed highlights is also available."
-        >
-          Compare and select load balancer type
-        </Header>
-      }
-    >
+    <ContentLayout header={<Header variant="h1">Compare and select load balancer type</Header>}>
       <SpaceBetween size="l">
         <Container header={<Header variant="h2">Load balancer types</Header>}>
           <ColumnLayout columns={CARDS.length} variant="text-grid">

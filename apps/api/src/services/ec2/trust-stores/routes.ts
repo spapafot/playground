@@ -12,11 +12,14 @@ import { createTrustStoresService } from './trust-stores-service.js';
 // S3 limits: bucket names of 3-63 characters, keys of 1024 bytes
 const MAX_S3_URI_LENGTH = 1100;
 const MAX_OBJECT_VERSION_LENGTH = 1024;
+// The Elastic Load Balancing quota per trust store
+const MAX_REVOCATION_LISTS = 30;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\/.+$/;
 
 const nameParam = z.object({ name: loadBalancerNameSchema });
+const revocationParam = nameParam.extend({ revocationId: z.coerce.number().int().positive() });
 
-const caBundleSchema = z.object({
+const pemObjectSchema = z.object({
   s3Uri: z
     .string()
     .max(MAX_S3_URI_LENGTH)
@@ -24,8 +27,9 @@ const caBundleSchema = z.object({
   objectVersion: z.string().max(MAX_OBJECT_VERSION_LENGTH).optional(),
 });
 
-const createTrustStoreSchema = caBundleSchema.extend({
+const createTrustStoreSchema = pemObjectSchema.extend({
   name: loadBalancerNameSchema,
+  revocations: z.array(pemObjectSchema).max(MAX_REVOCATION_LISTS).default([]),
   tags: tagsSchema.default([]),
 });
 
@@ -44,12 +48,49 @@ export function createTrustStoresRoutes(clients: Ec2Context) {
       await service.deleteTrustStore(context.req.valid('param').name);
       return context.body(null, 204);
     })
+    .get('/:name/ca-bundle', validate('param', nameParam), async (context) =>
+      context.json({ caBundle: await service.getCaBundle(context.req.valid('param').name) }),
+    )
     .put(
       '/:name/ca-bundle',
       validate('param', nameParam),
-      validate('json', caBundleSchema),
+      validate('json', pemObjectSchema),
       async (context) => {
         await service.updateCaBundle(context.req.valid('param').name, context.req.valid('json'));
+        return context.body(null, 204);
+      },
+    )
+    .get('/:name/revocations', validate('param', nameParam), async (context) =>
+      context.json({
+        revocations: await service.listRevocations(context.req.valid('param').name),
+      }),
+    )
+    .post(
+      '/:name/revocations',
+      validate('param', nameParam),
+      validate('json', pemObjectSchema),
+      async (context) => {
+        const { name } = context.req.valid('param');
+        const revocation = await service.addRevocation(name, context.req.valid('json'));
+        return context.json({ revocation }, 201);
+      },
+    )
+    .get(
+      '/:name/revocations/:revocationId/content',
+      validate('param', revocationParam),
+      async (context) => {
+        const { name, revocationId } = context.req.valid('param');
+        return context.json({
+          revocationList: await service.getRevocationContent(name, revocationId),
+        });
+      },
+    )
+    .delete(
+      '/:name/revocations/:revocationId',
+      validate('param', revocationParam),
+      async (context) => {
+        const { name, revocationId } = context.req.valid('param');
+        await service.removeRevocation(name, revocationId);
         return context.body(null, 204);
       },
     )

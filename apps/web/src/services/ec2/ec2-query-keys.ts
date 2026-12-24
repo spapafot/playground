@@ -18,6 +18,7 @@ export type Ec2QueryArea =
   | 'load-balancers'
   | 'target-groups'
   | 'trust-stores'
+  | 'recycle-bin'
   | 'auto-scaling-groups'
   | 'settings'
   | 'dashboard'

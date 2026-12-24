@@ -6,7 +6,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 
 import { formatValue, MISSING_VALUE } from '../../ec2-format';
-import { metricTypeLabel, formatList, resolveVersion, versionLabel } from '../asg-format';
+import {
+  formatList,
+  metricTypeLabel,
+  notificationTypesLabel,
+  resolveVersion,
+  versionLabel,
+} from '../asg-format';
 import {
   useLaunchTemplateOptions,
   useLaunchTemplateVersions,
@@ -144,6 +150,19 @@ export function ReviewStep({ values, onEdit }: ReviewStepProps) {
                 ]
               : []),
           ]}
+        />
+      </ReviewSection>
+      <ReviewSection stepIndex={STEP_INDEX.notifications} onEdit={onEdit}>
+        <KeyValuePairs
+          columns={REVIEW_COLUMNS}
+          items={
+            values.notifications.length === 0
+              ? [{ label: 'Notifications', value: MISSING_VALUE }]
+              : values.notifications.map((notification) => ({
+                  label: notification.topicArn?.split(':').at(-1) ?? MISSING_VALUE,
+                  value: notificationTypesLabel(notification.types),
+                }))
+          }
         />
       </ReviewSection>
       <ReviewSection stepIndex={STEP_INDEX.tags} onEdit={onEdit}>

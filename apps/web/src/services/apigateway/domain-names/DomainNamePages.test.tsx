@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createApiSummary, createHttpStage, createRestStage } from '../apigateway-test-data';
-import type { AcmCertificate, DomainNameDetail, DomainNameSummary } from './domain-names-types';
+import type { CertificateOption } from '../../../components/certificate-options';
+import type { DomainNameDetail, DomainNameSummary } from './domain-names-types';
 
 const DOMAIN_NAMES_API = '/api/apigateway/domain-names';
 const CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/0f1e2d3c';
 const PENDING_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/9a8b7c6d';
 
-const certificates: AcmCertificate[] = [
+const certificates: CertificateOption[] = [
   { arn: CERTIFICATE_ARN, domainName: '*.example.com', status: 'ISSUED' },
   { arn: PENDING_ARN, domainName: 'new.example.com', status: 'PENDING_VALIDATION' },
 ];

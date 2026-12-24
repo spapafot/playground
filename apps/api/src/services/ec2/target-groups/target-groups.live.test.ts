@@ -9,6 +9,7 @@ const TARGET_IP = '172.31.0.200';
 
 const app = liveApp();
 const name = uniqueName(NAME_PREFIX).slice(0, MAX_NAME_LENGTH);
+const takenName = `lc-ec2s-${uniqueName('g').slice(-10)}`;
 let created = false;
 
 function send(path: string, method = 'GET', body?: unknown) {
@@ -36,6 +37,7 @@ async function defaultVpcId(): Promise<string> {
 describeLive('EC2 target groups against the emulator', () => {
   afterAll(async () => {
     if (created) await send(`/${name}`, 'DELETE');
+    await send(`/${takenName}`, 'DELETE');
   });
 
   it('should create an IP target group with a registered target', async () => {
@@ -78,19 +80,49 @@ describeLive('EC2 target groups against the emulator', () => {
     ]);
   });
 
+  // CreateTargetGroup answers with the existing group when the settings are the same
+  it('should not touch the group when its name is used again', async () => {
+    const again = (targets: unknown[]) =>
+      send('', 'POST', {
+        name: takenName,
+        targetType: 'ip',
+        protocol: 'HTTP',
+        port: 80,
+        vpcId,
+        targets,
+      });
+    const vpcId = await defaultVpcId();
+    const first = await again([{ id: TARGET_IP, port: 8080 }]);
+    const before = await getJson<{ targetGroup: TargetGroupSummary }>(`/${takenName}`);
+
+    const accepted = await again([{ id: TARGET_IP, port: 9090 }]);
+    const refused = await again([{ id: 'not-an-address', port: 80 }]);
+
+    const after = await getJson<{ targetGroup: TargetGroupSummary }>(`/${takenName}`);
+    const { targets } = await getJson<{ targets: RegisteredTarget[] }>(`/${takenName}/targets`);
+    expect(first.status).toBe(201);
+    expect([accepted.status, refused.status]).toEqual([409, 409]);
+    expect(await accepted.json()).toMatchObject({ error: { code: 'DuplicateTargetGroupName' } });
+    expect(after).toEqual(before);
+    expect(targets.map(({ port }) => port)).toEqual([8080]);
+  });
+
   it('should change the health check and the attributes', async () => {
-    const healthCheck = await send(`/${name}/health-check`, 'PUT', {
+    const healthCheck = await send(`/${name}/health-check`, 'PATCH', {
       healthCheck: {
         protocol: 'HTTP',
         port: '8081',
         path: '/ready',
-        healthyThreshold: 4,
         unhealthyThreshold: 3,
         timeout: 6,
         interval: 20,
         successCodes: '200',
       },
     });
+    const secondHealthCheck = await send(`/${name}/health-check`, 'PATCH', {
+      healthCheck: { healthyThreshold: 4 },
+    });
+    const refused = await send(`/${name}/health-check`, 'PATCH', { healthCheck: { timeout: 25 } });
     const attributes = await send(`/${name}/attributes`, 'PUT', {
       attributes: [
         { key: 'deregistration_delay.timeout_seconds', value: '10' },
@@ -102,9 +134,17 @@ describeLive('EC2 target groups against the emulator', () => {
       `/${name}/attributes`,
     );
 
-    expect(healthCheck.status).toBe(204);
+    expect([healthCheck.status, secondHealthCheck.status]).toEqual([204, 204]);
+    // The current interval is 20 seconds
+    expect(refused.status).toBe(400);
     expect(attributes.status).toBe(204);
-    expect(targetGroup.healthCheck).toMatchObject({ port: '8081', path: '/ready', interval: 20 });
+    expect(targetGroup.healthCheck).toMatchObject({
+      port: '8081',
+      path: '/ready',
+      healthyThreshold: 4,
+      unhealthyThreshold: 3,
+      interval: 20,
+    });
     expect(read.attributes).toEqual(
       expect.arrayContaining([
         { key: 'deregistration_delay.timeout_seconds', value: '10' },

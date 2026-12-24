@@ -5,9 +5,11 @@ import {
   RemoveTagsCommand,
   type Tag,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { toApiError } from '../../../emulator/errors.js';
 import { type Ec2Tag, toTags } from '../ec2-mappers.js';
 
 const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
 
 /**
  * An error shaped like an SDK service error, so toApiError maps it by name: a name ending in
@@ -20,6 +22,66 @@ export class LoadBalancingRequestError extends Error {
     super(message);
     this.name = name;
   }
+}
+
+/**
+ * Runs a request and replaces one error of the emulator, whose text names resources by their
+ * ARNs, with a message in plain words. The code stays, and with it the status of the answer.
+ */
+export async function withPlainError<Result>(
+  errorName: string,
+  toMessage: (emulatorMessage: string) => string,
+  request: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== errorName) throw error;
+    throw new LoadBalancingRequestError(errorName, toMessage(error.message));
+  }
+}
+
+/**
+ * Answers 409 when a resource has the name already. The create operations return an existing load
+ * balancer or target group when its settings match, so the caller could change it, or delete it
+ * in a clean-up, as if it were new.
+ */
+export async function assertNameIsFree(
+  resource: { label: string; errorName: string },
+  name: string,
+  find: (name: string) => Promise<unknown>,
+): Promise<void> {
+  try {
+    await find(name);
+  } catch (error) {
+    if (toApiError(error).status === HTTP_NOT_FOUND) return;
+    throw error;
+  }
+  throw new LoadBalancingRequestError(
+    resource.errorName,
+    `A ${resource.label} named '${name}' already exists. Enter another name.`,
+  );
+}
+
+/** Application, Network and Gateway Load Balancers share their names; Classic ones have their own. */
+export const LOAD_BALANCER_NAME = {
+  label: 'load balancer',
+  errorName: 'DuplicateLoadBalancerName',
+} as const;
+
+/**
+ * Answers 409 when another listener has the port. The create operations answer a repeated call with
+ * the listener that exists, so nothing would be created, and a clean-up could delete that listener.
+ */
+export function assertPortIsFree(
+  port: number | undefined,
+  usedPorts: ReadonlyArray<number | undefined>,
+): void {
+  if (port === undefined || !usedPorts.includes(port)) return;
+  throw new LoadBalancingRequestError(
+    'DuplicateListenerException',
+    `The load balancer already has a listener on port ${port}. Enter another port.`,
+  );
 }
 
 /** The last "/" segment of an ARN: the ID of a listener or rule. */
@@ -79,6 +141,28 @@ export async function setElbv2Tags(
       new AddTagsCommand({ ResourceArns: [resourceArn], Tags: toElbv2Tags(changed) }),
     );
   }
+}
+
+/**
+ * The current IDs with the changes of an edit. The dialogs do not send a choice of too few, so when
+ * too few are left, the load balancer changed after the dialog had loaded it.
+ */
+export function changedIds(
+  current: readonly string[],
+  added: readonly string[],
+  removed: readonly string[],
+  label: string,
+  minimum = 1,
+): string[] {
+  const kept = current.filter((id) => !removed.includes(id));
+  const next = [...new Set([...kept, ...added])];
+  if (next.length < minimum) {
+    throw new LoadBalancingRequestError(
+      'ValidationError',
+      `The load balancer has changed since you opened this dialog, so your change would leave it with too few ${label}s. Close the dialog and open it again.`,
+    );
+  }
+  return next;
 }
 
 export interface KeyValueAttribute {

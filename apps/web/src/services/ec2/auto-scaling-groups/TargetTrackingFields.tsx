@@ -14,8 +14,11 @@ import {
 import { METRIC_TYPE_LABELS } from './asg-format';
 import type { TargetGroupOption, TargetTrackingMetricType } from './auto-scaling-groups-types';
 
-const NO_TARGET_GROUP_REASON =
+export const NO_TARGET_GROUP_REASON =
   'Attach a target group that an Application Load Balancer uses to choose this metric.';
+
+export const DEFAULT_WARMUP_TEXT =
+  'Leave it empty for the default instance warmup of the group, or its default cooldown.';
 
 interface SecondsInputProps {
   value: string;
@@ -44,6 +47,8 @@ interface TargetTrackingFieldsProps {
   errors: TargetTrackingErrors;
   /** Target groups an Application Load Balancer uses, for the request count metric. */
   targetGroups: readonly TargetGroupOption[];
+  /** The name identifies the policy, so an edit keeps it. */
+  isNameFixed?: boolean;
   onChange: (changes: Partial<TargetTrackingDraft>) => void;
 }
 
@@ -52,6 +57,7 @@ export function TargetTrackingFields({
   draft,
   errors,
   targetGroups,
+  isNameFixed = false,
   onChange,
 }: TargetTrackingFieldsProps) {
   const metricOptions: SelectProps.Option[] = (
@@ -76,6 +82,7 @@ export function TargetTrackingFields({
         <Input
           value={draft.policyName}
           invalid={Boolean(errors.policyName)}
+          disabled={isNameFixed}
           onChange={({ detail }) => onChange({ policyName: detail.value })}
         />
       </FormField>
@@ -119,6 +126,7 @@ export function TargetTrackingFields({
       <FormField
         label="Instance warmup"
         info={<InfoLink topic="Instance warmup" />}
+        constraintText={DEFAULT_WARMUP_TEXT}
         errorText={errors.instanceWarmup}
       >
         <SecondsInput

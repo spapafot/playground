@@ -14,6 +14,8 @@ import {
   TARGET_GROUPS_PATH,
   TEMPLATE_ID,
   TEMPLATE_NAME,
+  TOPIC_ARN,
+  TOPICS_PATH,
   VERSIONS_PATH,
   VPC_ID,
   group,
@@ -39,6 +41,7 @@ function mockWizardApi(existingGroups = [group({ name: 'existing-group' })]) {
         ],
       },
     },
+    [TOPICS_PATH]: { body: { topics: [{ topicArn: TOPIC_ARN, name: 'ops' }] } },
     '/api/ec2/network/vpcs': { body: { vpcs: [vpc] } },
     [`/api/ec2/network/subnets?vpcId=${VPC_ID}`]: {
       body: { subnets: [subnet(SUBNET_A, 'us-east-1a'), subnet(SUBNET_B, 'us-east-1b')] },
@@ -119,7 +122,65 @@ describe('CreateAutoScalingGroupPage', () => {
     expect(screen.getByText('web-key')).toBeInTheDocument();
   });
 
-  it('should create the group with target groups, a policy and tags', async () => {
+  it('should choose the template and the version of the link', async () => {
+    // Arrange
+    mockWizardApi();
+
+    // Act
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=${TEMPLATE_ID}&version=2`);
+
+    // Assert
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`^Launch template.*${TEMPLATE_NAME}`) }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('t3.small')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Version 2/ })).toBeInTheDocument();
+  });
+
+  it('should choose the default version when the link names only the template', async () => {
+    // Arrange
+    mockWizardApi();
+
+    // Act
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=${TEMPLATE_ID}`);
+
+    // Assert
+    expect(await screen.findByRole('button', { name: /^Version Default \(1\)/ })).toBeVisible();
+  });
+
+  it('should ask for a template when the one of the link is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWizardApi();
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=lt-gone&version=2`);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Version/ })).not.toBeInTheDocument(),
+    );
+
+    // Act
+    await next(user);
+
+    // Assert
+    expect(await screen.findByText('Choose a launch template.')).toBeInTheDocument();
+  });
+
+  it('should ask for a version when the one of the link is gone', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockWizardApi();
+    renderApp(`${ec2Paths.createAutoScalingGroup}?launchTemplateId=${TEMPLATE_ID}&version=9`);
+    expect(await screen.findByText('Select a version')).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: /Auto Scaling group name/ }), 'web');
+
+    // Act
+    await next(user);
+
+    // Assert
+    expect(await screen.findByText('Choose a version.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Choose launch template/ })).toBeVisible();
+  });
+
+  it('should create the group with target groups, a policy, a notification and tags', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockWizardApi();
@@ -165,6 +226,16 @@ describe('CreateAutoScalingGroupPage', () => {
     await next(user);
 
     // Step 5
+    await user.click(await screen.findByRole('button', { name: 'Add notification' }));
+    await next(user);
+    expect(await screen.findByText('Choose an SNS topic.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^SNS topic/ }));
+    await user.click(await screen.findByRole('option', { name: /ops/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Fail to launch/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Fail to terminate/ }));
+    await next(user);
+
+    // Step 6
     await user.click(await screen.findByRole('button', { name: 'Add tag' }));
     await user.type(screen.getByPlaceholderText('Enter key'), 'team');
     await user.type(screen.getByPlaceholderText('Enter value'), 'web');
@@ -190,8 +261,15 @@ describe('CreateAutoScalingGroupPage', () => {
         desiredCapacity: 2,
         minSize: 1,
         maxSize: 2,
+        notifications: [
+          {
+            topicArn: TOPIC_ARN,
+            types: ['autoscaling:EC2_INSTANCE_LAUNCH', 'autoscaling:EC2_INSTANCE_TERMINATE'],
+          },
+        ],
         tags: [{ key: 'team', value: 'web', propagateAtLaunch: false }],
         scalingPolicy: {
+          policyType: 'TargetTrackingScaling',
           policyName: 'Target Tracking Policy',
           metricType: 'ALBRequestCountPerTarget',
           targetValue: 100,

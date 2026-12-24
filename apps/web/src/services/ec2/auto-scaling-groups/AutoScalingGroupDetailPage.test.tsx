@@ -46,6 +46,7 @@ function mockGroup(overrides: Parameters<typeof group>[0] = {}) {
       },
     },
     [POLICIES_PATH]: { body: { policies: [policy()] } },
+    [`${groupApiPath()}/notifications`]: { body: { notifications: [] } },
     [`DELETE ${groupApiPath()}`]: { status: 204 },
     [GROUPS_PATH]: { body: { autoScalingGroups: [] } },
   });
@@ -110,7 +111,7 @@ describe('AutoScalingGroupDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Create dynamic scaling policy' })).toBeEnabled();
   });
 
-  it('should warn about instances terminated outside the group', async () => {
+  it('should show an instance that was terminated outside the group', async () => {
     // Arrange
     const user = userEvent.setup();
     mockGroup({
@@ -126,9 +127,6 @@ describe('AutoScalingGroupDetailPage', () => {
     await user.click(await screen.findByRole('tab', { name: 'Instance management' }));
 
     // Assert
-    expect(
-      screen.getByText(/Some instances were terminated outside this Auto Scaling group/),
-    ).toBeInTheDocument();
     const row = screen.getByRole('link', { name: OTHER_INSTANCE_ID }).closest('tr') as HTMLElement;
     expect(within(row).getByText('InService')).toBeInTheDocument();
     expect(within(row).getByText('Terminated')).toBeInTheDocument();

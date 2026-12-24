@@ -1,45 +1,54 @@
 import { type EC2Client, type Instance, paginateDescribeInstances } from '@aws-sdk/client-ec2';
 import {
-  type Action,
-  CreateListenerCommand,
   CreateLoadBalancerCommand,
-  CreateRuleCommand,
-  DeleteListenerCommand,
   DeleteLoadBalancerCommand,
-  DeleteRuleCommand,
   DescribeLoadBalancerAttributesCommand,
   DescribeLoadBalancersCommand,
   type ElasticLoadBalancingV2Client,
-  type Listener,
+  type IpAddressType,
   type LoadBalancer,
   ModifyLoadBalancerAttributesCommand,
-  type Rule,
-  type RuleCondition,
+  SetIpAddressTypeCommand,
   SetSecurityGroupsCommand,
-  paginateDescribeListeners,
+  SetSubnetsCommand,
   paginateDescribeLoadBalancers,
-  paginateDescribeRules,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { MetricSeries, MetricWindow } from '../../shared/metric-data.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime } from '../ec2-mappers.js';
 import { createClassicLoadBalancersService } from './classic-load-balancers-service.js';
+import { createListenersService, type ListenerInput } from './listeners-service.js';
+import { getLoadBalancerMetrics } from './load-balancer-metrics.js';
 import {
-  arnId,
+  assertNameIsFree,
+  changedIds,
   getElbv2Tags,
   type KeyValueAttribute,
+  LOAD_BALANCER_NAME,
   LoadBalancingRequestError,
-  nameFromArn,
   setElbv2Tags,
   toElbv2Tags,
   toKeyValueAttributes,
 } from './load-balancing-helpers.js';
+import {
+  describeTargetGroupTargets,
+  listAttachedTargetGroups,
+  type ResourceMap,
+} from './resource-map.js';
+import {
+  deleteWithoutWebAcl,
+  getWebAcl as getAssociatedWebAcl,
+  listWebAcls,
+  setWebAcl as associateWebAcl,
+  type WebAclSummary,
+} from './web-acls.js';
 
 export type LoadBalancerType = 'application' | 'network' | 'gateway' | 'classic';
 export type Elbv2LoadBalancerType = Exclude<LoadBalancerType, 'classic'>;
 
+const MIN_APPLICATION_SUBNETS = 2;
 /** Instances that can still be registered: not terminated or shutting down. */
 const REGISTRABLE_INSTANCE_STATES = ['pending', 'running', 'stopping', 'stopped'];
-const FORWARD_ACTION = 'forward';
 
 export interface LoadBalancerZone {
   zoneName: string;
@@ -65,54 +74,6 @@ export interface LoadBalancerSummary {
   createdTime: string | null;
 }
 
-export interface ListenerTargetGroup {
-  arn: string;
-  name: string;
-  weight: number | null;
-}
-
-export interface ListenerAction {
-  type: string;
-  targetGroups: ListenerTargetGroup[];
-  redirect: {
-    protocol: string | null;
-    host: string | null;
-    port: string | null;
-    path: string | null;
-    query: string | null;
-    statusCode: string | null;
-  } | null;
-  fixedResponse: { statusCode: string | null; contentType: string | null } | null;
-}
-
-export interface ListenerSummary {
-  /** The last segment of the ARN; the routes address listeners by it. */
-  listenerId: string;
-  arn: string;
-  /** null for a Gateway Load Balancer's IP listener. */
-  protocol: string | null;
-  port: number | null;
-  defaultActions: ListenerAction[];
-}
-
-export interface RuleConditionSummary {
-  /** path-pattern, host-header, http-header, query-string, http-request-method, source-ip */
-  field: string;
-  values: string[];
-  /** The header name of an http-header condition. */
-  headerName: string | null;
-}
-
-export interface RuleSummary {
-  ruleId: string;
-  arn: string;
-  /** A number as text, or "default". */
-  priority: string;
-  isDefault: boolean;
-  conditions: RuleConditionSummary[];
-  actions: ListenerAction[];
-}
-
 /** What the target and instance pickers show about an instance. */
 export interface InstanceOption {
   instanceId: string;
@@ -128,28 +89,17 @@ export interface InstanceOption {
   launchTime: string | null;
 }
 
-export interface ListenerInput {
-  /** Left out for a Gateway Load Balancer, whose listener takes every IP packet. */
-  protocol?: string;
-  port?: number;
-  targetGroupArn: string;
-}
-
 export interface CreateLoadBalancerInput {
   name: string;
   type: Elbv2LoadBalancerType;
   scheme?: 'internet-facing' | 'internal';
-  ipAddressType: 'ipv4';
+  ipAddressType: IpAddressType;
   subnetIds: string[];
   securityGroupIds: string[];
   listeners: ListenerInput[];
+  /** Application Load Balancers only. */
+  webAclArn?: string;
   tags: Ec2Tag[];
-}
-
-export interface CreateRuleInput {
-  priority: number;
-  pathPatterns: string[];
-  targetGroupArn: string;
 }
 
 export function toLoadBalancerSummary(loadBalancer: LoadBalancer): LoadBalancerSummary {
@@ -173,81 +123,6 @@ export function toLoadBalancerSummary(loadBalancer: LoadBalancer): LoadBalancerS
   };
 }
 
-export function toListenerAction(action: Action): ListenerAction {
-  const weighted = action.ForwardConfig?.TargetGroups ?? [];
-  const targetGroups: ListenerTargetGroup[] =
-    weighted.length > 0
-      ? weighted.map((group) => ({
-          arn: group.TargetGroupArn ?? '',
-          name: nameFromArn(group.TargetGroupArn ?? ''),
-          weight: group.Weight ?? null,
-        }))
-      : action.TargetGroupArn
-        ? [{ arn: action.TargetGroupArn, name: nameFromArn(action.TargetGroupArn), weight: null }]
-        : [];
-  const redirect = action.RedirectConfig;
-  const fixedResponse = action.FixedResponseConfig;
-  return {
-    type: action.Type ?? '',
-    targetGroups,
-    redirect: redirect
-      ? {
-          protocol: redirect.Protocol ?? null,
-          host: redirect.Host ?? null,
-          port: redirect.Port ?? null,
-          path: redirect.Path ?? null,
-          query: redirect.Query ?? null,
-          statusCode: redirect.StatusCode ?? null,
-        }
-      : null,
-    fixedResponse: fixedResponse
-      ? {
-          statusCode: fixedResponse.StatusCode ?? null,
-          contentType: fixedResponse.ContentType ?? null,
-        }
-      : null,
-  };
-}
-
-export function toListenerSummary(listener: Listener): ListenerSummary {
-  const arn = listener.ListenerArn ?? '';
-  return {
-    listenerId: arnId(arn),
-    arn,
-    protocol: listener.Protocol ?? null,
-    port: listener.Port ?? null,
-    defaultActions: (listener.DefaultActions ?? []).map(toListenerAction),
-  };
-}
-
-export function toRuleCondition(condition: RuleCondition): RuleConditionSummary {
-  const field = condition.Field ?? '';
-  const values =
-    condition.PathPatternConfig?.Values ??
-    condition.HostHeaderConfig?.Values ??
-    condition.HttpHeaderConfig?.Values ??
-    condition.HttpRequestMethodConfig?.Values ??
-    condition.SourceIpConfig?.Values ??
-    condition.QueryStringConfig?.Values?.map((pair) =>
-      pair.Key ? `${pair.Key}=${pair.Value ?? ''}` : (pair.Value ?? ''),
-    ) ??
-    condition.Values ??
-    [];
-  return { field, values, headerName: condition.HttpHeaderConfig?.HttpHeaderName ?? null };
-}
-
-export function toRuleSummary(rule: Rule): RuleSummary {
-  const arn = rule.RuleArn ?? '';
-  return {
-    ruleId: arnId(arn),
-    arn,
-    priority: rule.Priority ?? '',
-    isDefault: rule.IsDefault ?? false,
-    conditions: (rule.Conditions ?? []).map(toRuleCondition),
-    actions: (rule.Actions ?? []).map(toListenerAction),
-  };
-}
-
 export function toInstanceOption(instance: Instance): InstanceOption {
   return {
     instanceId: instance.InstanceId ?? '',
@@ -267,16 +142,14 @@ export function toInstanceOption(instance: Instance): InstanceOption {
   };
 }
 
-function forwardAction(targetGroupArn: string): Action[] {
-  return [{ Type: FORWARD_ACTION, TargetGroupArn: targetGroupArn }];
-}
-
 function byName(left: { name: string }, right: { name: string }): number {
   return left.name.localeCompare(right.name);
 }
 
 /** Application, Network and Gateway Load Balancers, plus the merged list and instance lookup. */
-export function createLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'elbv2' | 'elb'>) {
+export function createLoadBalancersService(
+  clients: Pick<Ec2Context, 'ec2' | 'elbv2' | 'elb' | 'cloudWatch' | 'acm' | 'wafv2' | 'apiHost'>,
+) {
   const getClient: () => ElasticLoadBalancingV2Client = clients.elbv2;
   const getEc2Client: () => EC2Client = clients.ec2;
   const classic = createClassicLoadBalancersService(clients);
@@ -302,6 +175,8 @@ export function createLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'el
     return loadBalancer;
   }
 
+  const listeners = createListenersService(clients, findLoadBalancer);
+
   async function loadBalancerArn(name: string): Promise<string> {
     return (await findLoadBalancer(name)).LoadBalancerArn ?? '';
   }
@@ -310,25 +185,17 @@ export function createLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'el
     return toLoadBalancerSummary(await findLoadBalancer(name));
   }
 
-  async function createListener(
-    arn: string,
-    type: string,
-    listener: ListenerInput,
-  ): Promise<ListenerSummary> {
-    // A Gateway Load Balancer's listener has no protocol or port: it takes every IP packet
-    const isGateway = type === 'gateway';
-    const response = await getClient().send(
-      new CreateListenerCommand({
-        LoadBalancerArn: arn,
-        Protocol: isGateway ? undefined : (listener.protocol as Listener['Protocol']),
-        Port: isGateway ? undefined : listener.port,
-        DefaultActions: forwardAction(listener.targetGroupArn),
-      }),
-    );
-    return toListenerSummary(response.Listeners?.[0] ?? {});
+  /** Undoes a create, so the form can be sent again under the same name. */
+  async function removeNewLoadBalancer(arn: string, hasWebAcl: boolean): Promise<void> {
+    // The emulator keeps the association of a deleted load balancer, see deleteWithoutWebAcl
+    if (hasWebAcl) await associateWebAcl(clients.wafv2(), arn, null).catch(() => undefined);
+    await getClient()
+      .send(new DeleteLoadBalancerCommand({ LoadBalancerArn: arn }))
+      .catch(() => undefined);
   }
 
   async function createLoadBalancer(input: CreateLoadBalancerInput): Promise<LoadBalancerSummary> {
+    await assertNameIsFree(LOAD_BALANCER_NAME, input.name, findLoadBalancer);
     const response = await getClient().send(
       new CreateLoadBalancerCommand({
         Name: input.name,
@@ -345,101 +212,93 @@ export function createLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'el
     );
     const loadBalancer = response.LoadBalancers?.[0];
     const arn = loadBalancer?.LoadBalancerArn ?? '';
-    for (const listener of input.listeners) {
-      await createListener(arn, input.type, listener);
+    try {
+      for (const listener of input.listeners) {
+        await listeners.createListener(arn, input.type, listener);
+      }
+      if (input.webAclArn) await associateWebAcl(clients.wafv2(), arn, input.webAclArn);
+    } catch (error) {
+      await removeNewLoadBalancer(arn, Boolean(input.webAclArn));
+      throw error;
     }
     return toLoadBalancerSummary(loadBalancer ?? {});
   }
 
   async function deleteLoadBalancer(name: string): Promise<void> {
-    await getClient().send(
-      new DeleteLoadBalancerCommand({ LoadBalancerArn: await loadBalancerArn(name) }),
-    );
+    const { LoadBalancerArn: arn = '', Type: type } = await findLoadBalancer(name);
+    const remove = () => getClient().send(new DeleteLoadBalancerCommand({ LoadBalancerArn: arn }));
+    if (type === 'application') await deleteWithoutWebAcl(clients.wafv2(), arn, remove);
+    else await remove();
   }
 
-  async function describeListeners(arn: string): Promise<Listener[]> {
-    const listeners: Listener[] = [];
-    for await (const page of paginateDescribeListeners(
-      { client: getClient() },
-      { LoadBalancerArn: arn },
-    )) {
-      listeners.push(...(page.Listeners ?? []));
-    }
-    return listeners;
-  }
-
-  async function listListeners(name: string): Promise<ListenerSummary[]> {
-    const listeners = await describeListeners(await loadBalancerArn(name));
-    return listeners
-      .map(toListenerSummary)
-      .sort((left, right) => (left.port ?? 0) - (right.port ?? 0));
-  }
-
-  async function addListener(name: string, listener: ListenerInput): Promise<ListenerSummary> {
+  /** Replaces the subnets, one per Availability Zone, and can change the IP address type too. */
+  async function changeSubnets(name: string, added: string[], removed: string[]): Promise<void> {
     const loadBalancer = await findLoadBalancer(name);
-    return createListener(loadBalancer.LoadBalancerArn ?? '', loadBalancer.Type ?? '', listener);
-  }
-
-  async function findListenerArn(name: string, listenerId: string): Promise<string> {
-    const listeners = await describeListeners(await loadBalancerArn(name));
-    const listener = listeners.find(
-      (candidate) => arnId(candidate.ListenerArn ?? '') === listenerId,
+    const current = (loadBalancer.AvailabilityZones ?? []).flatMap((zone) =>
+      zone.SubnetId ? [zone.SubnetId] : [],
     );
-    if (!listener?.ListenerArn) {
-      throw new LoadBalancingRequestError('ListenerNotFound', `Listener '${listenerId}' not found`);
-    }
-    return listener.ListenerArn;
-  }
-
-  async function deleteListener(name: string, listenerId: string): Promise<void> {
     await getClient().send(
-      new DeleteListenerCommand({ ListenerArn: await findListenerArn(name, listenerId) }),
-    );
-  }
-
-  async function describeRules(listenerArn: string): Promise<Rule[]> {
-    const rules: Rule[] = [];
-    for await (const page of paginateDescribeRules(
-      { client: getClient() },
-      { ListenerArn: listenerArn },
-    )) {
-      rules.push(...(page.Rules ?? []));
-    }
-    return rules;
-  }
-
-  async function listRules(name: string, listenerId: string): Promise<RuleSummary[]> {
-    const rules = await describeRules(await findListenerArn(name, listenerId));
-    // Numbered rules in priority order, the default rule last, as the console lists them
-    return rules.map(toRuleSummary).sort((left, right) => {
-      if (left.isDefault !== right.isDefault) return left.isDefault ? 1 : -1;
-      return Number(left.priority) - Number(right.priority);
-    });
-  }
-
-  async function createRule(
-    name: string,
-    listenerId: string,
-    input: CreateRuleInput,
-  ): Promise<RuleSummary> {
-    const response = await getClient().send(
-      new CreateRuleCommand({
-        ListenerArn: await findListenerArn(name, listenerId),
-        Priority: input.priority,
-        Conditions: [{ Field: 'path-pattern', PathPatternConfig: { Values: input.pathPatterns } }],
-        Actions: forwardAction(input.targetGroupArn),
+      new SetSubnetsCommand({
+        LoadBalancerArn: loadBalancer.LoadBalancerArn,
+        Subnets: changedIds(
+          current,
+          added,
+          removed,
+          'subnet',
+          loadBalancer.Type === 'application' ? MIN_APPLICATION_SUBNETS : undefined,
+        ),
       }),
     );
-    return toRuleSummary(response.Rules?.[0] ?? {});
   }
 
-  async function deleteRule(name: string, listenerId: string, ruleId: string): Promise<void> {
-    const rules = await describeRules(await findListenerArn(name, listenerId));
-    const rule = rules.find((candidate) => arnId(candidate.RuleArn ?? '') === ruleId);
-    if (!rule?.RuleArn) {
-      throw new LoadBalancingRequestError('RuleNotFound', `Rule '${ruleId}' not found`);
-    }
-    await getClient().send(new DeleteRuleCommand({ RuleArn: rule.RuleArn }));
+  async function setIpAddressType(name: string, ipAddressType: IpAddressType): Promise<void> {
+    await getClient().send(
+      new SetIpAddressTypeCommand({
+        LoadBalancerArn: await loadBalancerArn(name),
+        IpAddressType: ipAddressType,
+      }),
+    );
+  }
+
+  /** null when it has none; WAF protects no other type of load balancer. */
+  async function getWebAcl(name: string): Promise<WebAclSummary | null> {
+    const { LoadBalancerArn: arn = '', Type: type } = await findLoadBalancer(name);
+    return type === 'application' ? getAssociatedWebAcl(clients.wafv2(), arn) : null;
+  }
+
+  async function setWebAcl(name: string, webAclArn: string | null): Promise<void> {
+    await associateWebAcl(clients.wafv2(), await loadBalancerArn(name), webAclArn);
+  }
+
+  async function getMetrics(name: string, window: MetricWindow): Promise<MetricSeries[]> {
+    const arn = await loadBalancerArn(name);
+    const groups = await listAttachedTargetGroups(getClient(), arn);
+    return getLoadBalancerMetrics(
+      clients.cloudWatch(),
+      arn,
+      groups.map((group) => group.TargetGroupArn ?? ''),
+      window,
+    );
+  }
+
+  /** Everything the resource map draws. Only Application listeners have rules worth a column. */
+  async function getResourceMap(name: string): Promise<ResourceMap> {
+    const { LoadBalancerArn: arn = '', Type: type } = await findLoadBalancer(name);
+    const [ownListeners, groups] = await Promise.all([
+      listeners.listListeners(name),
+      listAttachedTargetGroups(getClient(), arn),
+    ]);
+    return {
+      listeners: await Promise.all(
+        ownListeners.map(async (listener) => ({
+          ...listener,
+          rules: type === 'application' ? await listeners.listRules(name, listener.listenerId) : [],
+        })),
+      ),
+      targetGroups: await Promise.all(
+        groups.map((group) => describeTargetGroupTargets(getClient(), group)),
+      ),
+    };
   }
 
   async function getAttributes(name: string): Promise<KeyValueAttribute[]> {
@@ -458,11 +317,17 @@ export function createLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'el
     );
   }
 
-  async function setSecurityGroups(name: string, securityGroupIds: string[]): Promise<void> {
+  async function changeSecurityGroups(
+    name: string,
+    added: string[],
+    removed: string[],
+  ): Promise<void> {
+    const loadBalancer = await findLoadBalancer(name);
+    const current = loadBalancer.SecurityGroups ?? [];
     await getClient().send(
       new SetSecurityGroupsCommand({
-        LoadBalancerArn: await loadBalancerArn(name),
-        SecurityGroups: securityGroupIds,
+        LoadBalancerArn: loadBalancer.LoadBalancerArn,
+        SecurityGroups: changedIds(current, added, removed, 'security group'),
       }),
     );
   }
@@ -493,19 +358,21 @@ export function createLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'el
     getLoadBalancer,
     createLoadBalancer,
     deleteLoadBalancer,
-    listListeners,
-    addListener,
-    deleteListener,
-    listRules,
-    createRule,
-    deleteRule,
     getAttributes,
     setAttributes,
-    setSecurityGroups,
+    changeSecurityGroups,
+    changeSubnets,
+    setIpAddressType,
+    listWebAcls: () => listWebAcls(clients.wafv2()),
+    getWebAcl,
+    setWebAcl,
+    getMetrics,
+    getResourceMap,
     getTags,
     setTags,
     listInstanceOptions,
     classic,
+    listeners,
   };
 }
 

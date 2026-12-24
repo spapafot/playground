@@ -1,9 +1,15 @@
+import { ACMClient } from '@aws-sdk/client-acm';
 import { AutoScalingClient } from '@aws-sdk/client-auto-scaling';
 import { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import { EC2Client } from '@aws-sdk/client-ec2';
 import { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { LambdaClient } from '@aws-sdk/client-lambda';
+import { RbinClient } from '@aws-sdk/client-rbin';
+import { S3Client } from '@aws-sdk/client-s3';
+import { SNSClient } from '@aws-sdk/client-sns';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import { Hono } from 'hono';
 import { toApiError } from '../../emulator/errors.js';
 import type { Ec2Context } from './ec2-context.js';
@@ -21,6 +27,12 @@ export function createTestContext(): Ec2Context {
   const autoScaling = new AutoScalingClient({ region: TEST_REGION });
   const iam = new IAMClient({ region: TEST_REGION });
   const cloudWatch = new CloudWatchClient({ region: TEST_REGION });
+  const acm = new ACMClient({ region: TEST_REGION });
+  const sns = new SNSClient({ region: TEST_REGION });
+  const lambda = new LambdaClient({ region: TEST_REGION });
+  const wafv2 = new WAFV2Client({ region: TEST_REGION });
+  const rbin = new RbinClient({ region: TEST_REGION });
+  const s3 = new S3Client({ region: TEST_REGION });
   return {
     ec2: () => ec2,
     elbv2: () => elbv2,
@@ -28,6 +40,13 @@ export function createTestContext(): Ec2Context {
     autoScaling: () => autoScaling,
     iam: () => iam,
     cloudWatch: () => cloudWatch,
+    acm: () => acm,
+    sns: () => sns,
+    lambda: () => lambda,
+    wafv2: () => wafv2,
+    s3: () => s3,
+    rbin: () => rbin,
+    apiHost: '127.0.0.1',
   };
 }
 

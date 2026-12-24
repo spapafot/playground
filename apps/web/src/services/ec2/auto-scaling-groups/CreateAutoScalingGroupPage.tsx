@@ -1,21 +1,29 @@
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ec2Paths } from '../ec2-paths';
-import { useAutoScalingGroups, useCreateAutoScalingGroup } from './auto-scaling-groups-queries';
+import { resolveVersion } from './asg-format';
+import {
+  useAutoScalingGroups,
+  useCreateAutoScalingGroup,
+  useLaunchTemplateOptions,
+  useLaunchTemplateVersions,
+} from './auto-scaling-groups-queries';
 import {
   createInitialValues,
   isStepValid,
   STEP_INDEX,
   STEP_TITLES,
+  templateFromLink,
   toCreateInput,
   validateGroupSizeStep,
   validateIntegrations,
   validateLaunchOptions,
   validateLaunchTemplate,
+  validateNotifications,
   validateWizardTags,
   type AsgWizardValues,
 } from './wizard/asg-wizard-model';
@@ -23,6 +31,7 @@ import { GroupSizeStep } from './wizard/GroupSizeStep';
 import { IntegrationsStep } from './wizard/IntegrationsStep';
 import { LaunchOptionsStep } from './wizard/LaunchOptionsStep';
 import { LaunchTemplateStep } from './wizard/LaunchTemplateStep';
+import { NotificationsStep } from './wizard/NotificationsStep';
 import { ReviewStep } from './wizard/ReviewStep';
 import { TagsStep } from './wizard/TagsStep';
 
@@ -45,14 +54,31 @@ export function CreateAutoScalingGroupPage() {
   const reportError = useReportError();
   const groups = useAutoScalingGroups();
   const createGroup = useCreateAutoScalingGroup();
-  const [values, setValues] = useState<AsgWizardValues>(createInitialValues);
+  const templates = useLaunchTemplateOptions();
+  const [searchParams] = useSearchParams();
+  const [draft, setDraft] = useState<AsgWizardValues>(() => ({
+    ...createInitialValues(),
+    ...templateFromLink(searchParams),
+  }));
+  const versions = useLaunchTemplateVersions(draft.launchTemplateId);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.launchTemplate);
   // A step shows its errors once the user has tried to leave it
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
   const existingNames = (groups.data ?? []).map((group) => group.name);
+  // A link can name a template that is gone: the user then chooses one, as without a link
+  const isTemplateGone =
+    templates.data?.every((item) => item.launchTemplateId !== draft.launchTemplateId) ?? false;
+  // The same for its version, which is empty until the user chooses one
+  const isVersionGone =
+    versions.isSuccess && !resolveVersion(versions.data, draft.launchTemplateVersion);
+  const values = {
+    ...draft,
+    launchTemplateId: isTemplateGone ? null : draft.launchTemplateId,
+    launchTemplateVersion: isVersionGone ? '' : draft.launchTemplateVersion,
+  };
 
   function change(changes: Partial<AsgWizardValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
+    setDraft((current) => ({ ...current, ...changes }));
   }
 
   function findInvalidStep(targetStepIndex: number): number | undefined {
@@ -157,6 +183,22 @@ export function CreateAutoScalingGroupPage() {
               : { size: {}, policy: {} }
           }
           onChange={change}
+        />
+      ),
+    },
+    {
+      title: STEP_TITLES[STEP_INDEX.notifications],
+      info: <InfoLink topic="Add notifications" />,
+      description:
+        'Send notifications to SNS topics whenever Amazon EC2 Auto Scaling launches or terminates the EC2 instances in your Auto Scaling group.',
+      isOptional: true,
+      content: (
+        <NotificationsStep
+          notifications={values.notifications}
+          errors={
+            showsErrors(STEP_INDEX.notifications) ? validateNotifications(values.notifications) : []
+          }
+          onChange={(notifications) => change({ notifications })}
         />
       ),
     },

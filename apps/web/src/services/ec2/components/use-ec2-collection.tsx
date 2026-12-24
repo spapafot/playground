@@ -150,7 +150,10 @@ export function useEc2Collection<Item>(
       i18nStrings: PROPERTY_FILTER_I18N_STRINGS,
       filteringPlaceholder: options.filteringPlaceholder,
       filteringAriaLabel: options.filteringPlaceholder,
-      countText: `${collection.filteredItemsCount ?? 0} matches`,
+      countText:
+        collection.filteredItemsCount === 1
+          ? '1 match'
+          : `${collection.filteredItemsCount ?? 0} matches`,
       expandToViewport: true,
     },
   };

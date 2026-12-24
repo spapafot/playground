@@ -31,7 +31,7 @@ import {
   toHttpDomainName,
   toRestDomainName,
 } from './domain-name-mappers.js';
-import { checkTruststore } from './truststore.js';
+import { checkTruststore } from '../../shared/truststore.js';
 
 export type SecurityPolicy = 'TLS_1_0' | 'TLS_1_2';
 

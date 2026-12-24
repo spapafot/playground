@@ -43,6 +43,7 @@ import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js'
 
 const HTTP_BAD_REQUEST = 400;
 const TERMINATED_STATE = 'terminated';
+const ENDING_STATES = new Set<string | undefined>(['shutting-down', TERMINATED_STATE]);
 const AVAILABLE_VOLUME_STATE = 'available';
 const IN_USE_VOLUME_STATE = 'in-use';
 /** The tag Auto Scaling puts on the instances it launches. */
@@ -526,6 +527,9 @@ function decodeBase64(value: string | undefined): string {
   return value ? Buffer.from(value, 'base64').toString('utf8') : '';
 }
 
+/** Volume IDs by instance ID. */
+type OwnedVolumes = ReadonlyMap<string, string[]>;
+
 export function createInstancesService(
   clients: Pick<Ec2Context, 'ec2' | 'iam'>,
   options: InstancesServiceOptions = {},
@@ -712,27 +716,51 @@ export function createInstancesService(
   }
 
   /**
-   * Terminates the instances, then deletes their DeleteOnTermination volumes once they are
-   * terminated, because the emulator leaves those volumes in-use on the terminated instance.
+   * The instances that are not ending yet, with the volumes that belong to their life
+   * (DeleteOnTermination). A terminated instance no longer names its volumes.
    */
-  async function terminateInstances(instanceIds: string[]): Promise<void> {
+  async function listOwnedVolumes(instanceIds: readonly string[]): Promise<OwnedVolumes> {
+    if (instanceIds.length === 0) return new Map();
     const instances = await describeInstancesById(instanceIds);
-    const volumeIds = instances.flatMap((instance) =>
-      (instance.BlockDeviceMappings ?? []).flatMap((mapping) =>
-        mapping.Ebs?.DeleteOnTermination && mapping.Ebs.VolumeId ? [mapping.Ebs.VolumeId] : [],
-      ),
+    return new Map(
+      instances
+        .filter((instance) => !ENDING_STATES.has(instance.State?.Name))
+        .map((instance) => [
+          instance.InstanceId ?? '',
+          (instance.BlockDeviceMappings ?? []).flatMap((mapping) =>
+            mapping.Ebs?.DeleteOnTermination && mapping.Ebs.VolumeId ? [mapping.Ebs.VolumeId] : [],
+          ),
+        ]),
     );
-    await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+  }
+
+  /**
+   * Older releases of the emulator leave the DeleteOnTermination volumes in-use on a terminated
+   * instance. Deletes the ones of the instances that are ending now, and waits for that. It ends
+   * no instance itself, and leaves the others alone with their volumes.
+   */
+  async function deleteVolumesOfEnded(volumes: OwnedVolumes): Promise<void> {
+    if (volumes.size === 0) return;
+    const endingIds = (await describeInstancesById([...volumes.keys()]))
+      .filter((instance) => ENDING_STATES.has(instance.State?.Name))
+      .map((instance) => instance.InstanceId ?? '');
+    const volumeIds = endingIds.flatMap((instanceId) => volumes.get(instanceId) ?? []);
     if (volumeIds.length === 0) return;
     const terminated = await waitUntil(
       async () =>
-        (await describeInstancesById(instanceIds)).every(
+        (await describeInstancesById(endingIds)).every(
           (instance) => instance.State?.Name === TERMINATED_STATE,
         ),
       waitTimeoutMs,
       pollIntervalMs,
     );
     if (terminated) await deleteLeftoverVolumes(volumeIds);
+  }
+
+  async function terminateInstances(instanceIds: string[]): Promise<void> {
+    const volumes = await listOwnedVolumes(instanceIds);
+    await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+    await deleteVolumesOfEnded(volumes);
   }
 
   async function getUserData(instanceId: string): Promise<string> {
@@ -901,6 +929,8 @@ export function createInstancesService(
     stopInstances,
     rebootInstances,
     terminateInstances,
+    listOwnedVolumes,
+    deleteVolumesOfEnded,
     getUserData,
     setUserData,
     setInstanceType,

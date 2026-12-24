@@ -23,6 +23,7 @@ import {
   DescribeTargetGroupsCommand,
   ElasticLoadBalancingV2Client,
 } from '@aws-sdk/client-elastic-load-balancing-v2';
+import { GetWebACLForResourceCommand, WAFV2Client } from '@aws-sdk/client-wafv2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -37,6 +38,7 @@ import { createServicesRoutes } from '../services/routes.js';
 const ecsMock = mockClient(ECSClient);
 const elbv2Mock = mockClient(ElasticLoadBalancingV2Client);
 const elbMock = mockClient(ElasticLoadBalancingClient);
+const wafMock = mockClient(WAFV2Client);
 
 const ELB_ARN = 'arn:aws:elasticloadbalancing:us-east-1:000000000000';
 const TARGET_GROUP = {
@@ -145,6 +147,7 @@ function mockEmptyAccount(): void {
 }
 
 function mockExistingLoadBalancer(targetGroups: (typeof TARGET_GROUP)[]): void {
+  elbv2Mock.on(DescribeListenersCommand).resolves({ Listeners: [LISTENER] });
   elbv2Mock.on(DescribeTargetGroupsCommand).resolves({ TargetGroups: targetGroups });
   elbv2Mock.on(DescribeLoadBalancersCommand).resolves({ LoadBalancers: [LOAD_BALANCER] });
 }
@@ -158,8 +161,13 @@ describe('ECS service load balancing', () => {
     ecsMock.reset();
     elbv2Mock.reset();
     elbMock.reset();
+    wafMock.reset();
+    wafMock.on(GetWebACLForResourceCommand).resolves({});
     elbMock.on(DescribeClassicLoadBalancersCommand).resolves({ LoadBalancerDescriptions: [] });
-    elbv2Mock.on(DescribeListenersCommand).resolves({ Listeners: [LISTENER] });
+    // A new load balancer has no listener before the create
+    elbv2Mock.on(DescribeListenersCommand).callsFake(() => ({
+      Listeners: elbv2Mock.commandCalls(CreateListenerCommand).length > 0 ? [LISTENER] : [],
+    }));
     elbv2Mock.on(CreateTargetGroupCommand).resolves({ TargetGroups: [TARGET_GROUP] });
     elbv2Mock.on(CreateListenerCommand).resolves({ Listeners: [LISTENER] });
     elbv2Mock.on(CreateRuleCommand).resolves({ Rules: [RULE] });
@@ -348,7 +356,7 @@ describe('ECS service load balancing', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { message: 'The load balancer front already has a listener on port 80.' } },
+      body: { error: { code: 'DuplicateListenerException' } },
     });
     expect(elbv2Mock.commandCalls(CreateListenerCommand)).toHaveLength(0);
     expect(elbv2Mock.commandCalls(DeleteListenerCommand)).toHaveLength(0);

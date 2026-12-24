@@ -1,10 +1,27 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { MetricChart, type MetricSeries } from './MetricChart';
+import { formatMetricValue, MetricChart, type MetricSeries } from './MetricChart';
 
 const START = new Date('2026-11-15T09:00:00.000Z');
 const END = new Date('2026-11-15T10:00:00.000Z');
+
+describe('formatMetricValue', () => {
+  it.each([
+    [12, '12'],
+    [12.345, '12.35'],
+    [1.5, '1.5'],
+    [0.5, '0.5'],
+    [0.0025, '0.0025'],
+    [0.000751234, '0.000751'],
+  ])('should show %d as %s', (value, expected) => {
+    // Act
+    const text = formatMetricValue(value);
+
+    // Assert
+    expect(text).toBe(expected);
+  });
+});
 
 describe('MetricChart', () => {
   it('should show the console empty text when no series has points', () => {

@@ -4,38 +4,49 @@ import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
-import Link from '@cloudscape-design/components/link';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Tiles from '@cloudscape-design/components/tiles';
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
+import { plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
-import { useSecurityGroupOptions } from '../shared/network-queries';
+import {
+  isCertificateRefused,
+  refusedCertificateErrors,
+  withCertificateErrors,
+} from './certificate-draft';
+import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
 import { useTargetGroups } from '../target-groups/target-groups-queries';
+import { validatePlainTags } from '../shared/plain-tags';
+import { isNameTaken, takenNameError } from './ElbNameField';
 import { fromTagDrafts } from './ElbTags';
 import {
-  DEFAULT_LISTENER_PORT,
-  LISTENER_PROTOCOLS,
-  targetGroupProtocolsFor,
-  validatePort,
-} from './listener-protocols';
+  emptyListenerDraft,
+  hasMessages,
+  toListenerInput,
+  validateListener,
+  type ListenerDraft,
+  type ListenerErrors,
+} from './listener-draft';
+import { canOmitPublicIpv4, IpAddressTypeField, ipAddressTypeLabel } from './IpAddressTypeField';
+import { ListenerFields } from './ListenerFields';
+import { targetGroupProtocolsFor } from './listener-protocols';
 import type {
   CreateLoadBalancerInput,
   Elbv2LoadBalancerType,
+  LoadBalancerIpAddressType,
   LoadBalancerScheme,
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
-import { useLoadBalancingMutation } from './load-balancers-queries';
+import { useLoadBalancingMutation, useWebAcls } from './load-balancers-queries';
 import {
   HowItWorks,
-  IpAddressTypeField,
   LoadBalancerNameField,
   LoadBalancerTagsSection,
   NetworkMappingSection,
@@ -45,11 +56,16 @@ import {
   tagLines,
   useDefaultSecurityGroup,
   validateElbName,
-  validateZones,
   zoneLines,
-  type ZoneSubnets,
 } from './LoadBalancerFormSections';
+import {
+  NO_FIREWALL,
+  ServiceIntegrationsSection,
+  validateFirewall,
+  type FirewallDraft,
+} from './ServiceIntegrationsSection';
 import { TargetGroupField } from './TargetGroupField';
+import { chosenSubnetIds, validateZones, withIpv6Only, type ZoneSubnets } from './ZoneSubnetsField';
 
 const MAX_LISTENERS = 50;
 
@@ -146,50 +162,36 @@ const FORM_CONFIG: Readonly<Record<Elbv2LoadBalancerType, FormConfig>> = {
   },
 };
 
-interface ListenerDraft {
+/** One listener of the form; the key keeps its fields when another listener is removed. */
+interface ListenerEntry {
   key: number;
-  protocol: string;
-  port: string;
-  targetGroupArn: string | null;
+  draft: ListenerDraft;
 }
 
-interface ListenerErrors {
-  port?: string;
-  targetGroup?: string;
+function validateEntries(entries: readonly ListenerEntry[]): ListenerErrors[] {
+  return entries.map((entry, index) =>
+    validateListener(
+      entry.draft,
+      new Set(entries.slice(0, index).map((earlier) => Number(earlier.draft.port))),
+    ),
+  );
 }
 
-function validateListeners(
-  listeners: readonly ListenerDraft[],
-  hasPorts: boolean,
-): ListenerErrors[] {
-  return listeners.map((listener, index) => {
-    const repeated = listeners.some(
-      (other, otherIndex) => otherIndex < index && other.port === listener.port,
-    );
-    return {
-      port: hasPorts
-        ? (validatePort(listener.port) ??
-          (repeated ? 'Each listener needs its own port.' : undefined))
-        : undefined,
-      targetGroup: listener.targetGroupArn ? undefined : 'Choose a target group.',
-    };
-  });
+/** Target groups belong to a VPC, so a new VPC clears the ones chosen before. */
+function withoutTargetGroups(draft: ListenerDraft): ListenerDraft {
+  return {
+    ...draft,
+    action: {
+      ...draft.action,
+      targetGroups: draft.action.targetGroups.map((group) => ({ ...group, arn: null })),
+    },
+  };
 }
-
-const FORWARD_DESCRIPTION = (
-  <>
-    Choose a target group and specify routing weight or{' '}
-    <Link href={ec2Paths.createTargetGroup} external variant="primary" fontSize="inherit">
-      create target group
-    </Link>
-    .
-  </>
-);
 
 function ListenerContainer({
   type,
   vpcId,
-  listener,
+  entry,
   index,
   canRemove,
   errors,
@@ -198,15 +200,14 @@ function ListenerContainer({
 }: {
   type: Elbv2LoadBalancerType;
   vpcId: string | null;
-  listener: ListenerDraft;
+  entry: ListenerEntry;
   index: number;
   canRemove: boolean;
   errors: ListenerErrors;
-  onChange: (listener: ListenerDraft) => void;
+  onChange: (draft: ListenerDraft) => void;
   onRemove: () => void;
 }) {
-  const label = `${listener.protocol}:${listener.port}`;
-  const protocolOptions = LISTENER_PROTOCOLS[type].map((value) => ({ value, label: value }));
+  const label = `${entry.draft.protocol}:${entry.draft.port}`;
   return (
     <Container
       header={
@@ -227,63 +228,14 @@ function ListenerContainer({
         </Header>
       }
     >
-      <SpaceBetween size="l">
-        <SpaceBetween direction="horizontal" size="m">
-          <FormField label="Protocol" controlId={`listener-${listener.key}-protocol`}>
-            <Select
-              controlId={`listener-${listener.key}-protocol`}
-              options={protocolOptions}
-              selectedOption={{ value: listener.protocol, label: listener.protocol }}
-              onChange={({ detail }) =>
-                onChange({
-                  ...listener,
-                  protocol: detail.selectedOption.value ?? listener.protocol,
-                  targetGroupArn: null,
-                })
-              }
-            />
-          </FormField>
-          <FormField
-            label="Port"
-            controlId={`listener-${listener.key}-port`}
-            constraintText="1-65535"
-            errorText={errors.port}
-          >
-            <Input
-              controlId={`listener-${listener.key}-port`}
-              type="number"
-              inputMode="numeric"
-              value={listener.port}
-              onChange={({ detail }) => onChange({ ...listener, port: detail.value })}
-            />
-          </FormField>
-        </SpaceBetween>
-        {type === 'application' && (
-          <FormField
-            label="Default action"
-            info={<InfoLink topic="Default action" />}
-            description="The default action is used if no other rules apply. Choose the default action for traffic on this listener."
-            stretch
-          >
-            <Tiles
-              ariaLabel="Routing action"
-              value="forward"
-              items={[{ value: 'forward', label: 'Forward to target groups' }]}
-            />
-          </FormField>
-        )}
-        <TargetGroupField
-          controlId={`listener-${listener.key}-target-group`}
-          label="Forward to target group"
-          description={FORWARD_DESCRIPTION}
-          vpcId={vpcId}
-          protocols={targetGroupProtocolsFor(type, listener.protocol)}
-          includeLambda={type === 'application'}
-          selectedArn={listener.targetGroupArn}
-          onChange={(targetGroupArn) => onChange({ ...listener, targetGroupArn })}
-          errorText={errors.targetGroup}
-        />
-      </SpaceBetween>
+      <ListenerFields
+        idPrefix={`listener-${entry.key}`}
+        type={type}
+        vpcId={vpcId}
+        draft={entry.draft}
+        errors={errors}
+        onChange={onChange}
+      />
     </Container>
   );
 }
@@ -297,20 +249,18 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
   const targetGroups = useTargetGroups();
   const [name, setName] = useState('');
   const [scheme, setScheme] = useState<LoadBalancerScheme>('internet-facing');
+  const [ipAddressType, setIpAddressType] = useState<LoadBalancerIpAddressType>('ipv4');
   const [vpcId, setVpcId] = useState<string | null>(null);
+  const subnets = useSubnets(vpcId ?? undefined);
   const [zones, setZones] = useState<ZoneSubnets>({});
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const groups = useSecurityGroupOptions(vpcId ?? undefined);
+  const webAcls = useWebAcls(type === 'application');
   const [nextKey, setNextKey] = useState(1);
-  const defaultProtocol = LISTENER_PROTOCOLS[type][0] ?? '';
-  const [listeners, setListeners] = useState<ListenerDraft[]>([
-    {
-      key: 0,
-      protocol: defaultProtocol,
-      port: String(DEFAULT_LISTENER_PORT),
-      targetGroupArn: null,
-    },
+  const [listeners, setListeners] = useState<ListenerEntry[]>([
+    { key: 0, draft: emptyListenerDraft(type) },
   ]);
+  const [firewall, setFirewall] = useState<FirewallDraft>(NO_FIREWALL);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const create = useLoadBalancingMutation((input: CreateLoadBalancerInput) =>
@@ -328,45 +278,50 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
     config.securityGroups?.required && groupIds.length === 0
       ? 'Select at least one security group.'
       : undefined;
-  const listenerErrors = validateListeners(listeners, hasPorts);
-  const tagErrors = validateTags(tags);
+  const firewallError = validateFirewall(firewall);
+  const listenerErrors = validateEntries(listeners);
+  const tagErrors = validatePlainTags(tags);
   const hasErrors =
-    Boolean(nameError || zonesError || groupsError) ||
-    listenerErrors.some((errors) => errors.port || errors.targetGroup) ||
+    Boolean(nameError || zonesError || groupsError || firewallError) ||
+    listenerErrors.some(hasMessages) ||
     tagErrors.some(Boolean);
 
-  function updateListener(index: number, listener: ListenerDraft): void {
-    setListeners(listeners.map((current, other) => (other === index ? listener : current)));
+  function changeScheme(next: LoadBalancerScheme): void {
+    setScheme(next);
+    if (ipAddressType === 'dualstack-without-public-ipv4' && !canOmitPublicIpv4(type, next)) {
+      setIpAddressType('dualstack');
+    }
+  }
+
+  function changeIpAddressType(next: LoadBalancerIpAddressType): void {
+    setIpAddressType(next);
+    if (next !== 'ipv4') setZones(withIpv6Only(zones, subnets.data ?? []));
+  }
+
+  function updateListener(key: number, draft: ListenerDraft): void {
+    setListeners(listeners.map((entry) => (entry.key === key ? { key, draft } : entry)));
   }
 
   function addListener(): void {
-    setListeners([
-      ...listeners,
-      { key: nextKey, protocol: defaultProtocol, port: '', targetGroupArn: null },
-    ]);
+    setListeners([...listeners, { key: nextKey, draft: emptyListenerDraft(type, '') }]);
     setNextKey(nextKey + 1);
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
+    const form = event.currentTarget;
     setHasSubmitted(true);
     if (hasErrors) return;
-    const subnetIds = Object.entries(zones)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([, subnetId]) => subnetId ?? '');
     create.mutate(
       {
         name,
         type,
         scheme: config.hasScheme ? scheme : undefined,
-        ipAddressType: 'ipv4',
-        subnetIds,
+        ipAddressType,
+        subnetIds: chosenSubnetIds(zones),
         securityGroupIds: config.securityGroups ? groupIds : [],
-        listeners: listeners.map((listener) => ({
-          protocol: hasPorts ? listener.protocol : undefined,
-          port: hasPorts ? Number(listener.port) : undefined,
-          targetGroupArn: listener.targetGroupArn ?? '',
-        })),
+        listeners: listeners.map((entry) => toListenerInput(entry.draft)),
+        webAclArn: firewall.isOn ? (firewall.webAclArn ?? undefined) : undefined,
         tags: fromTagDrafts(tags),
       },
       {
@@ -374,13 +329,25 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
           notify({ type: 'success', content: `Successfully created load balancer: ${name}` });
           navigate(ec2Paths.loadBalancer(name));
         },
-        onError: (error) => reportError(error, 'Failed to create load balancer'),
+        onError: (error) => {
+          if (isNameTaken(error) || isCertificateRefused(error)) focusInvalidField(form);
+          else reportError(error, 'Failed to create load balancer');
+        },
       },
     );
   }
 
-  const targetGroupName = (arn: string | null) =>
-    targetGroups.data?.find((group) => group.arn === arn)?.name;
+  const targetGroupNames = (draft: ListenerDraft) =>
+    draft.action.targetGroups
+      .map(({ arn }) => targetGroups.data?.find((group) => group.arn === arn)?.name)
+      .filter((groupName) => groupName !== undefined)
+      .join(', ');
+  const actionSummary = (draft: ListenerDraft) => {
+    if (draft.action.type === 'redirect') return 'Redirect to URL';
+    if (draft.action.type === 'fixed-response') return 'Return fixed response';
+    return targetGroupNames(draft) || 'Forward to target group';
+  };
+  const webAclName = webAcls.data?.find((webAcl) => webAcl.arn === firewall.webAclArn)?.name;
   const groupLines = groupIds.map((groupId) => {
     const group = groups.data?.find((candidate) => candidate.groupId === groupId);
     return group ? `${group.groupName} ${groupId}` : groupId;
@@ -416,15 +383,22 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                 value={name}
                 onChange={setName}
                 errorText={hasSubmitted ? nameError : undefined}
+                takenError={takenNameError(create, name)}
               />
               {config.hasScheme && (
                 <SchemeField
                   value={scheme}
-                  onChange={setScheme}
+                  onChange={changeScheme}
                   internalNote={config.internalNote}
                 />
               )}
-              <IpAddressTypeField description={config.ipAddressTypeDescription} />
+              <IpAddressTypeField
+                description={config.ipAddressTypeDescription}
+                type={type}
+                scheme={config.hasScheme ? scheme : null}
+                value={ipAddressType}
+                onChange={changeIpAddressType}
+              />
             </SpaceBetween>
           </Container>
           <NetworkMappingSection
@@ -434,11 +408,14 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
             vpcId={vpcId}
             onVpcChange={(next) => {
               setVpcId(next);
-              setListeners(listeners.map((listener) => ({ ...listener, targetGroupArn: null })));
+              setListeners(
+                listeners.map(({ key, draft }) => ({ key, draft: withoutTargetGroups(draft) })),
+              );
             }}
             zones={zones}
             onZonesChange={setZones}
             zonesError={hasSubmitted ? zonesError : undefined}
+            requiresIpv6={ipAddressType !== 'ipv4'}
           />
           {config.securityGroups && (
             <SecurityGroupsSection
@@ -464,17 +441,31 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
               }
             >
               <SpaceBetween size="l">
-                {listeners.map((listener, index) => (
+                {listeners.map((entry, index) => (
                   <ListenerContainer
-                    key={listener.key}
+                    key={entry.key}
                     type={type}
                     vpcId={vpcId}
-                    listener={listener}
+                    entry={entry}
                     index={index}
                     canRemove={listeners.length > 1}
-                    errors={hasSubmitted ? (listenerErrors[index] ?? {}) : {}}
-                    onChange={(next) => updateListener(index, next)}
-                    onRemove={() => setListeners(listeners.filter((_, other) => other !== index))}
+                    errors={
+                      hasSubmitted
+                        ? withCertificateErrors(
+                            listenerErrors[index] ?? {},
+                            refusedCertificateErrors(
+                              create.error,
+                              create.variables?.listeners[index],
+                              entry.draft.certificate,
+                              `listeners.${index}.`,
+                            ),
+                          )
+                        : {}
+                    }
+                    onChange={(draft) => updateListener(entry.key, draft)}
+                    onRemove={() =>
+                      setListeners(listeners.filter((other) => other.key !== entry.key))
+                    }
                   />
                 ))}
                 <SpaceBetween size="xxs">
@@ -486,7 +477,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                     Add listener
                   </Button>
                   <Box variant="small" color="text-body-secondary">
-                    You can add up to {MAX_LISTENERS - listeners.length} more listeners.
+                    You can add up to {plural(MAX_LISTENERS - listeners.length, 'more listener')}.
                   </Box>
                 </SpaceBetween>
               </SpaceBetween>
@@ -522,16 +513,33 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                   controlId="gateway-target-group"
                   vpcId={vpcId}
                   protocols={targetGroupProtocolsFor('gateway', undefined)}
-                  selectedArn={listeners[0]?.targetGroupArn ?? null}
-                  onChange={(targetGroupArn) =>
-                    setListeners(listeners.map((listener) => ({ ...listener, targetGroupArn })))
+                  selectedArn={listeners[0]?.draft.action.targetGroups[0]?.arn ?? null}
+                  onChange={(arn) =>
+                    setListeners(
+                      listeners.map(({ key, draft }) => ({
+                        key,
+                        draft: {
+                          ...draft,
+                          action: { ...draft.action, targetGroups: [{ arn, weight: '1' }] },
+                        },
+                      })),
+                    )
                   }
-                  errorText={hasSubmitted ? listenerErrors[0]?.targetGroup : undefined}
+                  errorText={
+                    hasSubmitted ? listenerErrors[0]?.action?.targetGroups?.[0]?.arn : undefined
+                  }
                 />
               </SpaceBetween>
             </Container>
           )}
           <LoadBalancerTagsSection tags={tags} onChange={setTags} showErrors={hasSubmitted} />
+          {type === 'application' && (
+            <ServiceIntegrationsSection
+              firewall={firewall}
+              onChange={setFirewall}
+              errorText={hasSubmitted ? firewallError : undefined}
+            />
+          )}
           <SummarySection
             columns={[
               {
@@ -541,7 +549,7 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                   ...(config.hasScheme
                     ? [`Scheme: ${scheme === 'internal' ? 'Internal' : 'Internet-facing'}`]
                     : []),
-                  'IP address type: IPv4',
+                  `IP address type: ${ipAddressTypeLabel(ipAddressType)}`,
                 ],
               },
               {
@@ -555,10 +563,8 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                 ? {
                     title: 'Listeners and routing',
                     lines: listeners.map(
-                      (listener) =>
-                        `${listener.protocol}:${listener.port || '-'} | ${
-                          targetGroupName(listener.targetGroupArn) ?? 'Forward to target group'
-                        }`,
+                      ({ draft }) =>
+                        `${draft.protocol}:${draft.port || '-'} | ${actionSummary(draft)}`,
                     ),
                   }
                 : {
@@ -566,9 +572,17 @@ export function Elbv2LoadBalancerForm({ type }: { type: Elbv2LoadBalancerType })
                     lines: [
                       'All IP packets across all ports',
                       'Forward to target group',
-                      `Target group: ${targetGroupName(listeners[0]?.targetGroupArn ?? null) ?? '-'}`,
+                      `Target group: ${(listeners[0] && targetGroupNames(listeners[0].draft)) || '-'}`,
                     ],
                   },
+              ...(type === 'application'
+                ? [
+                    {
+                      title: 'Service integrations',
+                      lines: [`AWS WAF: ${firewall.isOn ? (webAclName ?? '-') : '-'}`],
+                    },
+                  ]
+                : []),
               { title: 'Tags', lines: tagLines(tags) },
             ]}
           />

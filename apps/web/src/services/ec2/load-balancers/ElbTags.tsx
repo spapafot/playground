@@ -1,7 +1,6 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -10,20 +9,12 @@ import type { ApiError } from '../../../api/client';
 import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { useNotifications } from '../../../shell/notifications';
+import type { TagDraft } from '../../../utils/tags';
+import { dialogFailure } from '../components/dialog-failure';
+import { FormModal } from '../components/FormModal';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
-
-/** ELB accepts tag keys of up to 128 characters. */
-const MAX_KEY_LENGTH = 128;
-
-function validateElbTags(tags: TagDraft[]): Array<string | null> {
-  return validateTags(tags).map((error, index) => {
-    if (error) return error;
-    const key = tags[index]?.key.trim() ?? '';
-    return key.length > MAX_KEY_LENGTH ? `Keys can have up to ${MAX_KEY_LENGTH} characters.` : null;
-  });
-}
+import { validatePlainTags } from '../shared/plain-tags';
 
 export function toTagDrafts(tags: readonly Ec2Tag[]): TagDraft[] {
   return tags.map((tag) => ({ key: tag.key, value: tag.value }));
@@ -43,46 +34,37 @@ interface ElbTagsModalProps {
 /** "Manage tags" for a load balancer, target group or trust store. Mount it only while open. */
 export function ElbTagsModal({ tags, onSave, onDismiss }: ElbTagsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [drafts, setDrafts] = useState<TagDraft[]>(() => toTagDrafts(tags));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
-  const errors = validateElbTags(drafts);
+  const [saveError, setSaveError] = useState<ApiError | null>(null);
+  const errors = validatePlainTags(drafts);
 
   async function save(): Promise<void> {
     setHasSubmitted(true);
     if (errors.some((error) => error !== null)) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await onSave(fromTagDrafts(drafts));
       notify({ type: 'success', content: 'Tags saved successfully.' });
       onDismiss();
     } catch (error) {
-      reportError(error as ApiError, 'Failed to save tags');
+      setSaveError(error as ApiError);
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={saving}
+      error={dialogFailure(saveError, 'Failed to save tags')}
+      onSave={() => void save()}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saving} onClick={() => void save()}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <Box variant="p">
@@ -96,7 +78,7 @@ export function ElbTagsModal({ tags, onSave, onDismiss }: ElbTagsModalProps) {
           onChange={setDrafts}
         />
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
 

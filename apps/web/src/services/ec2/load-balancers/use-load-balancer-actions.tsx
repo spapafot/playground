@@ -11,8 +11,15 @@ import {
   EditSecurityGroupsModal,
   LoadBalancerTagsModal,
 } from './LoadBalancerModals';
+import { EditIpAddressTypeModal, EditSubnetsModal } from './NetworkSettingsModals';
 
-type ActionId = 'edit-security-groups' | 'edit-attributes' | 'manage-tags' | 'delete';
+type ActionId =
+  | 'edit-ip-address-type'
+  | 'edit-subnets'
+  | 'edit-security-groups'
+  | 'edit-attributes'
+  | 'manage-tags'
+  | 'delete';
 
 /** A Network Load Balancer can only change security groups when it was created with some. */
 export function canEditSecurityGroups(loadBalancer: LoadBalancerSummary): boolean {
@@ -29,10 +36,14 @@ export function useLoadBalancerActions(
   loadBalancer: LoadBalancerSummary | undefined,
   options: { ariaLabel?: string; onDeleted?: () => void } = {},
 ): { actionsMenu: ReactNode; modal: ReactNode } {
-  const [open, setOpen] = useState<ActionId | null>(null);
+  // The modal keeps its own load balancer: a delete takes the row, and so the selection, away
+  const [open, setOpen] = useState<{ action: ActionId; target: LoadBalancerSummary } | null>(null);
   const close = () => setOpen(null);
-  // Classic's RemoveTags is a stub on the emulator, so its tags cannot be managed
+  // A Classic Load Balancer has no IP address type, and its RemoveTags is a stub on the emulator
+  const isElbv2 = loadBalancer !== undefined && loadBalancer.type !== 'classic';
   const items: ButtonDropdownProps.Item[] = [
+    { id: 'edit-ip-address-type', text: 'Edit IP address type', disabled: !isElbv2 },
+    { id: 'edit-subnets', text: 'Edit subnets', disabled: !loadBalancer },
     {
       id: 'edit-security-groups',
       text: 'Edit security groups',
@@ -42,7 +53,7 @@ export function useLoadBalancerActions(
     {
       id: 'manage-tags',
       text: 'Manage tags',
-      disabled: !loadBalancer || loadBalancer.type === 'classic',
+      disabled: !isElbv2,
     },
     { id: 'delete', text: 'Delete load balancer', disabled: !loadBalancer },
   ];
@@ -52,32 +63,38 @@ export function useLoadBalancerActions(
       ariaLabel={options.ariaLabel ?? 'Actions for load balancers'}
       disabled={!loadBalancer}
       items={items}
-      onItemClick={({ detail }) => setOpen(detail.id as ActionId)}
+      onItemClick={({ detail }) =>
+        loadBalancer && setOpen({ action: detail.id as ActionId, target: loadBalancer })
+      }
     >
       Actions
     </ButtonDropdown>
   );
 
   let modal: ReactNode = null;
-  if (loadBalancer && open === 'delete') {
+  if (open?.action === 'delete') {
     modal = (
       <DeleteLoadBalancerModal
-        loadBalancer={loadBalancer}
+        loadBalancer={open.target}
         onDismiss={close}
         onDeleted={options.onDeleted}
       />
     );
-  } else if (loadBalancer && open === 'edit-security-groups') {
-    modal = <EditSecurityGroupsModal loadBalancer={loadBalancer} onDismiss={close} />;
-  } else if (loadBalancer && open === 'edit-attributes') {
+  } else if (open?.action === 'edit-ip-address-type') {
+    modal = <EditIpAddressTypeModal loadBalancer={open.target} onDismiss={close} />;
+  } else if (open?.action === 'edit-subnets') {
+    modal = <EditSubnetsModal loadBalancer={open.target} onDismiss={close} />;
+  } else if (open?.action === 'edit-security-groups') {
+    modal = <EditSecurityGroupsModal loadBalancer={open.target} onDismiss={close} />;
+  } else if (open?.action === 'edit-attributes') {
     modal =
-      loadBalancer.type === 'classic' ? (
-        <EditClassicAttributesModal loadBalancer={loadBalancer} onDismiss={close} />
+      open.target.type === 'classic' ? (
+        <EditClassicAttributesModal loadBalancer={open.target} onDismiss={close} />
       ) : (
-        <EditLoadBalancerAttributesModal loadBalancer={loadBalancer} onDismiss={close} />
+        <EditLoadBalancerAttributesModal loadBalancer={open.target} onDismiss={close} />
       );
-  } else if (loadBalancer && open === 'manage-tags') {
-    modal = <LoadBalancerTagsModal loadBalancer={loadBalancer} onDismiss={close} />;
+  } else if (open?.action === 'manage-tags') {
+    modal = <LoadBalancerTagsModal loadBalancer={open.target} onDismiss={close} />;
   }
   return { actionsMenu, modal };
 }

@@ -1,6 +1,7 @@
 import { DescribeSubnetsCommand, type EC2Client } from '@aws-sdk/client-ec2';
 import {
   ApplySecurityGroupsToLoadBalancerCommand,
+  AttachLoadBalancerToSubnetsCommand,
   ConfigureHealthCheckCommand,
   CreateLoadBalancerCommand,
   CreateLoadBalancerListenersCommand,
@@ -11,9 +12,11 @@ import {
   DescribeLoadBalancerAttributesCommand,
   DescribeLoadBalancersCommand,
   DescribeTagsCommand,
+  DetachLoadBalancerFromSubnetsCommand,
   type ElasticLoadBalancingClient,
   type HealthCheck,
   type InstanceState,
+  type Listener,
   type LoadBalancerAttributes,
   type LoadBalancerDescription,
   ModifyLoadBalancerAttributesCommand,
@@ -22,7 +25,15 @@ import {
 } from '@aws-sdk/client-elastic-load-balancing';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, toIsoTime, toTags } from '../ec2-mappers.js';
+import { type CertificateSource, withCertificate } from './listener-certificates.js';
 import type { LoadBalancerSummary, LoadBalancerZone } from './load-balancers-service.js';
+import {
+  assertNameIsFree,
+  assertPortIsFree,
+  changedIds,
+  LOAD_BALANCER_NAME,
+  LoadBalancingRequestError,
+} from './load-balancing-helpers.js';
 
 /** Classic's API only has CreateLoadBalancer's Scheme "internal"; leaving it out is internet-facing. */
 const INTERNAL_SCHEME = 'internal';
@@ -31,6 +42,15 @@ const DEFAULT_IDLE_TIMEOUT_SECONDS = 60;
 const DEFAULT_DRAINING_TIMEOUT_SECONDS = 300;
 
 export interface ClassicListener {
+  protocol: string;
+  port: number;
+  instanceProtocol: string;
+  instancePort: number;
+  /** The certificate of an HTTPS or SSL listener. */
+  certificateArn: string | null;
+}
+
+export interface ClassicListenerInput extends CertificateSource {
   protocol: string;
   port: number;
   instanceProtocol: string;
@@ -71,7 +91,7 @@ export interface CreateClassicLoadBalancerInput {
   scheme: 'internet-facing' | 'internal';
   subnetIds: string[];
   securityGroupIds: string[];
-  listeners: ClassicListener[];
+  listeners: ClassicListenerInput[];
   healthCheck: ClassicHealthCheck;
   instanceIds: string[];
   attributes: Pick<ClassicAttributes, 'crossZoneLoadBalancing' | 'connectionDraining'>;
@@ -86,6 +106,7 @@ export function toClassicListener(
     port: listener?.LoadBalancerPort ?? 0,
     instanceProtocol: listener?.InstanceProtocol ?? listener?.Protocol ?? '',
     instancePort: listener?.InstancePort ?? 0,
+    certificateArn: listener?.SSLCertificateId ?? null,
   };
 }
 
@@ -175,12 +196,16 @@ export function toClassicAttributes(
   };
 }
 
-function toSdkListener(listener: ClassicListener) {
+function toSdkListener(
+  listener: ClassicListenerInput,
+  certificateArn: string | undefined,
+): Listener {
   return {
     Protocol: listener.protocol,
     LoadBalancerPort: listener.port,
     InstanceProtocol: listener.instanceProtocol,
     InstancePort: listener.instancePort,
+    SSLCertificateId: certificateArn,
   };
 }
 
@@ -195,19 +220,17 @@ function toSdkHealthCheck(healthCheck: ClassicHealthCheck): HealthCheck {
 }
 
 /** Classic Load Balancers, which have their own API, no ARN and are addressed by name. */
-export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2' | 'elb'>) {
+export function createClassicLoadBalancersService(
+  clients: Pick<Ec2Context, 'ec2' | 'elb' | 'acm'>,
+) {
   const getClient: () => ElasticLoadBalancingClient = clients.elb;
   const getEc2Client: () => EC2Client = clients.ec2;
 
-  async function subnetZonesOf(
-    descriptions: readonly LoadBalancerDescription[],
-  ): Promise<Map<string, string>> {
-    const subnetIds = [
-      ...new Set(descriptions.flatMap((description) => description.Subnets ?? [])),
-    ];
-    if (subnetIds.length === 0) return new Map();
+  async function readSubnetZones(subnetIds: readonly string[]): Promise<Map<string, string>> {
+    const values = [...new Set(subnetIds)];
+    if (values.length === 0) return new Map();
     const response = await getEc2Client().send(
-      new DescribeSubnetsCommand({ Filters: [{ Name: 'subnet-id', Values: subnetIds }] }),
+      new DescribeSubnetsCommand({ Filters: [{ Name: 'subnet-id', Values: values }] }),
     );
     return new Map(
       (response.Subnets ?? []).map((subnet) => [
@@ -215,6 +238,12 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
         subnet.AvailabilityZone ?? '',
       ]),
     );
+  }
+
+  function subnetZonesOf(
+    descriptions: readonly LoadBalancerDescription[],
+  ): Promise<Map<string, string>> {
+    return readSubnetZones(descriptions.flatMap((description) => description.Subnets ?? []));
   }
 
   async function describe(name: string): Promise<LoadBalancerDescription> {
@@ -280,27 +309,64 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
     );
   }
 
+  /** ConfigureHealthCheck replaces the health check, so the current settings go along. */
+  async function changeHealthCheck(name: string, changes: Partial<ClassicHealthCheck>) {
+    const current = toClassicHealthCheck((await describe(name)).HealthCheck);
+    const next = { ...current, ...changes } as ClassicHealthCheck;
+    if (next.timeout >= next.interval) {
+      throw new LoadBalancingRequestError(
+        'ValidationError',
+        'The timeout must be less than the interval.',
+      );
+    }
+    await configureHealthCheck(name, next);
+  }
+
+  /** Imports the certificates of the listeners one inside the other, so a failure drops all. */
+  async function withListeners<Result>(
+    inputs: readonly ClassicListenerInput[],
+    use: (listeners: Listener[]) => Promise<Result>,
+    ready: Listener[] = [],
+  ): Promise<Result> {
+    const [next, ...rest] = inputs;
+    if (!next) return use(ready);
+    return withCertificate(clients.acm(), next, (certificateArn) =>
+      withListeners(rest, use, [...ready, toSdkListener(next, certificateArn)]),
+    );
+  }
+
   /** CreateLoadBalancer, then the health check, attributes and instances the form sets. */
   async function createLoadBalancer(
     input: CreateClassicLoadBalancerInput,
   ): Promise<ClassicLoadBalancerDetail> {
-    await getClient().send(
-      new CreateLoadBalancerCommand({
-        LoadBalancerName: input.name,
-        Scheme: input.scheme === INTERNAL_SCHEME ? INTERNAL_SCHEME : undefined,
-        Subnets: input.subnetIds,
-        SecurityGroups: input.securityGroupIds.length > 0 ? input.securityGroupIds : undefined,
-        Listeners: input.listeners.map(toSdkListener),
-        Tags:
-          input.tags.length > 0
-            ? input.tags.map((tag) => ({ Key: tag.key, Value: tag.value }))
-            : undefined,
-      }),
-    );
-    await configureHealthCheck(input.name, input.healthCheck);
-    await setAttributes(input.name, input.attributes);
-    if (input.instanceIds.length > 0) await registerInstances(input.name, input.instanceIds);
-    return getLoadBalancer(input.name);
+    await assertNameIsFree(LOAD_BALANCER_NAME, input.name, describe);
+    return withListeners(input.listeners, async (listeners) => {
+      await getClient().send(
+        new CreateLoadBalancerCommand({
+          LoadBalancerName: input.name,
+          Scheme: input.scheme === INTERNAL_SCHEME ? INTERNAL_SCHEME : undefined,
+          Subnets: input.subnetIds,
+          SecurityGroups: input.securityGroupIds.length > 0 ? input.securityGroupIds : undefined,
+          Listeners: listeners,
+          Tags:
+            input.tags.length > 0
+              ? input.tags.map((tag) => ({ Key: tag.key, Value: tag.value }))
+              : undefined,
+        }),
+      );
+      try {
+        await configureHealthCheck(input.name, input.healthCheck);
+        await setAttributes(input.name, input.attributes);
+        if (input.instanceIds.length > 0) await registerInstances(input.name, input.instanceIds);
+        return await getLoadBalancer(input.name);
+      } catch (error) {
+        // The form can be sent again under the same name; the first error is the one to show
+        await getClient()
+          .send(new DeleteLoadBalancerCommand({ LoadBalancerName: input.name }))
+          .catch(() => undefined);
+        throw error;
+      }
+    });
   }
 
   async function deleteLoadBalancer(name: string): Promise<void> {
@@ -309,12 +375,16 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
     await getClient().send(new DeleteLoadBalancerCommand({ LoadBalancerName: name }));
   }
 
-  async function addListener(name: string, listener: ClassicListener): Promise<void> {
-    await getClient().send(
-      new CreateLoadBalancerListenersCommand({
-        LoadBalancerName: name,
-        Listeners: [toSdkListener(listener)],
-      }),
+  async function addListener(name: string, input: ClassicListenerInput): Promise<void> {
+    const { ListenerDescriptions: existing = [] } = await describe(name);
+    assertPortIsFree(
+      input.port,
+      existing.map(({ Listener: listener }) => listener?.LoadBalancerPort),
+    );
+    await withListeners([input], (listeners) =>
+      getClient().send(
+        new CreateLoadBalancerListenersCommand({ LoadBalancerName: name, Listeners: listeners }),
+      ),
     );
   }
 
@@ -347,13 +417,50 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
     return toClassicAttributes(response.LoadBalancerAttributes);
   }
 
-  async function setSecurityGroups(name: string, securityGroupIds: string[]): Promise<void> {
+  async function changeSecurityGroups(
+    name: string,
+    added: string[],
+    removed: string[],
+  ): Promise<void> {
+    const current = (await describe(name)).SecurityGroups ?? [];
     await getClient().send(
       new ApplySecurityGroupsToLoadBalancerCommand({
         LoadBalancerName: name,
-        SecurityGroups: securityGroupIds,
+        SecurityGroups: changedIds(current, added, removed, 'security group'),
       }),
     );
+  }
+
+  /**
+   * Classic attaches and detaches subnets apart. It takes one subnet per zone and never zero
+   * subnets, so new zones come first and the subnet of a zone is detached before its replacement.
+   */
+  async function changeSubnets(
+    name: string,
+    addedIds: string[],
+    removedIds: string[],
+  ): Promise<void> {
+    const current = (await describe(name)).Subnets ?? [];
+    const next = changedIds(current, addedIds, removedIds, 'subnet');
+    const removed = current.filter((subnetId) => !next.includes(subnetId));
+    const added = next.filter((subnetId) => !current.includes(subnetId));
+    const zones = await readSubnetZones([...removed, ...added]);
+    const removedZones = new Set(removed.map((subnetId) => zones.get(subnetId)));
+    const isReplacement = (subnetId: string) => removedZones.has(zones.get(subnetId));
+
+    const attach = async (subnets: string[]) => {
+      if (subnets.length === 0) return;
+      await getClient().send(
+        new AttachLoadBalancerToSubnetsCommand({ LoadBalancerName: name, Subnets: subnets }),
+      );
+    };
+    await attach(added.filter((subnetId) => !isReplacement(subnetId)));
+    if (removed.length > 0) {
+      await getClient().send(
+        new DetachLoadBalancerFromSubnetsCommand({ LoadBalancerName: name, Subnets: removed }),
+      );
+    }
+    await attach(added.filter(isReplacement));
   }
 
   async function getTags(name: string): Promise<Ec2Tag[]> {
@@ -368,13 +475,14 @@ export function createClassicLoadBalancersService(clients: Pick<Ec2Context, 'ec2
     deleteLoadBalancer,
     addListener,
     deleteListener,
-    configureHealthCheck,
+    changeHealthCheck,
     registerInstances,
     deregisterInstances,
     listInstanceHealth,
     getAttributes,
     setAttributes,
-    setSecurityGroups,
+    changeSecurityGroups,
+    changeSubnets,
     getTags,
   };
 }

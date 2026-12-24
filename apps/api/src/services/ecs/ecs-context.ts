@@ -1,3 +1,4 @@
+import type { ACMClient } from '@aws-sdk/client-acm';
 import type { ApplicationAutoScalingClient } from '@aws-sdk/client-application-auto-scaling';
 import type { CloudWatchClient } from '@aws-sdk/client-cloudwatch';
 import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
@@ -5,8 +6,10 @@ import type { EC2Client } from '@aws-sdk/client-ec2';
 import type { ECSClient } from '@aws-sdk/client-ecs';
 import type { ElasticLoadBalancingClient } from '@aws-sdk/client-elastic-load-balancing';
 import type { ElasticLoadBalancingV2Client } from '@aws-sdk/client-elastic-load-balancing-v2';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { ServiceDiscoveryClient } from '@aws-sdk/client-servicediscovery';
 import type { STSClient } from '@aws-sdk/client-sts';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { Hono } from 'hono';
 import type { EventBridgeContext } from '../eventbridge/eventbridge-context.js';
 
@@ -25,10 +28,14 @@ export interface EcsContext {
   cloudWatch: () => CloudWatchClient;
   /** Service auto scaling: the scalable target, its policies and activities. */
   applicationAutoScaling: () => ApplicationAutoScalingClient;
-  /** The EC2 module's load balancer functions run on these three. */
+  /** The EC2 module's load balancer and target group functions run on these. */
   ec2: () => EC2Client;
   elbv2: () => ElasticLoadBalancingV2Client;
   elb: () => ElasticLoadBalancingClient;
+  acm: () => ACMClient;
+  lambda: () => LambdaClient;
+  wafv2: () => WAFV2Client;
+  apiHost: string;
   /** AWS Cloud Map: the namespaces of Service Connect and the services of service discovery. */
   cloudMap: () => ServiceDiscoveryClient;
   /** The caller's identity, shown on Account settings. */

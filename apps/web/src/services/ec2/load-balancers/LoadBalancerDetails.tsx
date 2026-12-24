@@ -1,13 +1,35 @@
 import Box from '@cloudscape-design/components/box';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import Link from '@cloudscape-design/components/link';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { SubnetLink, VpcLink } from '../../vpc/components/network-links';
 import { formatDetailDate, formatValue, MISSING_VALUE } from '../ec2-format';
 import { LOAD_BALANCER_TYPE_LABELS, LoadBalancerStateIndicator } from './load-balancer-format';
 import type { LoadBalancerSummary } from './load-balancer-types';
+import { useLoadBalancerUrl } from './load-balancers-queries';
 
 const DETAIL_COLUMNS = 3;
+
+/** The DNS name, as a link when a browser on this machine can open the load balancer. */
+function DnsName({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) {
+  const url = useLoadBalancerUrl(
+    loadBalancer.name,
+    loadBalancer.type === 'application' && loadBalancer.state === 'active',
+  );
+  if (!loadBalancer.dnsName) return <>{MISSING_VALUE}</>;
+  return (
+    <SpaceBetween size="xxs">
+      <CopyableValue label="DNS name" value={loadBalancer.dnsName} />
+      {url.data && (
+        <Link href={url.data} external>
+          Open {url.data}
+        </Link>
+      )}
+    </SpaceBetween>
+  );
+}
 
 /** The "Details" key-value pairs of a load balancer, on the detail page and in the split panel. */
 export function LoadBalancerDetails({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) {
@@ -67,13 +89,8 @@ export function LoadBalancerDetails({ loadBalancer }: { loadBalancer: LoadBalanc
           ),
         },
         {
-          // Plain text: the Application and Classic DNS name is an emulator-internal address
           label: 'DNS name',
-          value: loadBalancer.dnsName ? (
-            <CopyableValue label="DNS name" value={loadBalancer.dnsName} />
-          ) : (
-            MISSING_VALUE
-          ),
+          value: <DnsName loadBalancer={loadBalancer} />,
         },
       ]}
     />

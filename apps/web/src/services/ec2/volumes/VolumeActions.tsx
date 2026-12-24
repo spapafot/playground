@@ -8,14 +8,18 @@ import { ManageTagsModal } from '../components/ManageTagsModal';
 import { ec2Paths } from '../ec2-paths';
 import { createSnapshotPath } from '../snapshots/snapshots-routes';
 import { canDetach } from './volume-format';
-import { DeleteVolumesModal, DetachVolumeModal } from './VolumeModals';
-import { attachVolumePath, modifyVolumePath } from './volumes-routes';
+import { AutoEnabledIoModal, DeleteVolumesModal, DetachVolumeModal } from './VolumeModals';
+import { attachVolumePath, copyVolumePath, modifyVolumePath } from './volumes-routes';
 import type { VolumeSummary } from './volumes-types';
 
 const ROOT_DETACH_REASON =
   'The root volume of an instance that is not stopped cannot be detached: the emulator would leave the instance without block devices.';
 
-type OpenModal = 'delete' | 'detach' | 'force-detach' | 'tags' | null;
+/** An open modal keeps the volumes it was opened for: a delete takes their rows away. */
+type OpenModal =
+  | { action: 'delete'; volumes: readonly VolumeSummary[] }
+  | { action: 'detach' | 'force-detach' | 'tags' | 'auto-enable-io'; volume: VolumeSummary }
+  | null;
 
 interface VolumeActionsProps {
   /** The selected volumes; most actions need exactly one. */
@@ -43,6 +47,7 @@ export function VolumeActions({ volumes, onDeleted }: VolumeActionsProps) {
   const items: ButtonDropdownProps.ItemOrGroup[] = [
     { id: 'create', text: 'Create volume' },
     { id: 'modify', text: 'Modify volume', disabled: !isSettled },
+    { id: 'copy', text: 'Copy volume', disabled: !isSettled },
     { id: 'delete', text: 'Delete volume', disabled: volumes.length === 0 },
     {
       id: 'attachment',
@@ -71,30 +76,37 @@ export function VolumeActions({ volumes, onDeleted }: VolumeActionsProps) {
     {
       id: 'settings',
       text: 'Settings',
-      items: [{ id: 'manage-tags', text: 'Manage tags', disabled: !single }],
+      items: [
+        { id: 'manage-tags', text: 'Manage tags', disabled: !single },
+        { id: 'auto-enable-io', text: 'Manage auto-enabled I/O', disabled: !isSettled },
+      ],
     },
   ];
 
   function onItemClick(id: string): void {
     if (id === 'create') navigate(ec2Paths.createVolume);
-    if (!single && id !== 'delete') return;
+    if (id === 'delete') setOpenModal({ action: 'delete', volumes });
+    if (!single) return;
     switch (id) {
       case 'modify':
-        navigate(modifyVolumePath(single?.volumeId ?? ''));
+        navigate(modifyVolumePath(single.volumeId));
+        break;
+      case 'copy':
+        navigate(copyVolumePath(single.volumeId));
         break;
       case 'attach':
-        navigate(attachVolumePath({ volumeId: single?.volumeId }));
+        navigate(attachVolumePath({ volumeId: single.volumeId }));
         break;
       case 'create-snapshot':
-        navigate(createSnapshotPath({ volumeId: single?.volumeId }));
+        navigate(createSnapshotPath({ volumeId: single.volumeId }));
         break;
-      case 'delete':
       case 'detach':
       case 'force-detach':
-        setOpenModal(id);
+      case 'auto-enable-io':
+        setOpenModal({ action: id, volume: single });
         break;
       case 'manage-tags':
-        setOpenModal('tags');
+        setOpenModal({ action: 'tags', volume: single });
         break;
     }
   }
@@ -104,27 +116,30 @@ export function VolumeActions({ volumes, onDeleted }: VolumeActionsProps) {
       <ButtonDropdown items={items} onItemClick={({ detail }) => onItemClick(detail.id)}>
         Actions
       </ButtonDropdown>
-      {openModal === 'delete' && (
+      {openModal?.action === 'delete' && (
         <DeleteVolumesModal
-          volumes={volumes}
+          volumes={openModal.volumes}
           onDeleted={onDeleted}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {(openModal === 'detach' || openModal === 'force-detach') && single && (
+      {(openModal?.action === 'detach' || openModal?.action === 'force-detach') && (
         <DetachVolumeModal
-          volume={single}
-          force={openModal === 'force-detach'}
+          volume={openModal.volume}
+          force={openModal.action === 'force-detach'}
           onDismiss={() => setOpenModal(null)}
         />
       )}
-      {openModal === 'tags' && single && (
+      {openModal?.action === 'tags' && (
         <ManageTagsModal
-          resourceId={single.volumeId}
-          tags={single.tags}
+          resourceId={openModal.volume.volumeId}
+          tags={openModal.volume.tags}
           invalidates={['volumes']}
           onDismiss={() => setOpenModal(null)}
         />
+      )}
+      {openModal?.action === 'auto-enable-io' && (
+        <AutoEnabledIoModal volume={openModal.volume} onDismiss={() => setOpenModal(null)} />
       )}
     </>
   );

@@ -51,14 +51,18 @@ const COLUMNS: Column[] = [
   {
     id: 'launchTemplate',
     header: 'Launch template/configuration',
-    cell: (group) =>
-      group.launchTemplate?.launchTemplateId ? (
-        <RouterLink href={ec2Paths.launchTemplate(group.launchTemplate.launchTemplateId)}>
-          {group.launchTemplateLabel}
-        </RouterLink>
-      ) : (
-        group.launchTemplateLabel
-      ),
+    cell: (group) => (
+      <>
+        {group.launchTemplate?.launchTemplateId ? (
+          <RouterLink href={ec2Paths.launchTemplate(group.launchTemplate.launchTemplateId)}>
+            {group.launchTemplateLabel}
+          </RouterLink>
+        ) : (
+          group.launchTemplateLabel
+        )}
+        {group.mixedInstancesPolicy && <Box variant="small">Mixed instances policy</Box>}
+      </>
+    ),
     sortingField: 'launchTemplateLabel',
   },
   {

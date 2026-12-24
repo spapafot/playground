@@ -1,27 +1,32 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
-import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { ec2Paths } from '../ec2-paths';
+import { useNotifications } from '../../../shell/notifications';
+import { dialogFailure } from '../components/dialog-failure';
+import { FormModal } from '../components/FormModal';
+import { formatValue, MISSING_VALUE } from '../ec2-format';
+import { ec2Paths, LOAD_BALANCER_SEARCH_PARAMS } from '../ec2-paths';
+import { ListenerCertificates } from './ListenerCertificates';
+import { listenerPaths } from './listener-paths';
+import { isSecureProtocol } from './listener-protocols';
 import {
-  DEFAULT_LISTENER_PORT,
-  LISTENER_PROTOCOLS,
-  targetGroupProtocolsFor,
-  validatePort,
-} from './listener-protocols';
-import { describeAction, describeCondition, listenerLabel } from './load-balancer-format';
+  describeAction,
+  describeCondition,
+  describeTransform,
+  listenerLabel,
+  namedListener,
+  weightSuffix,
+  TextLines,
+} from './load-balancer-format';
 import type {
-  Elbv2LoadBalancerType,
   ListenerAction,
   ListenerSummary,
   LoadBalancerSummary,
@@ -29,16 +34,12 @@ import type {
 } from './load-balancer-types';
 import { loadBalancersApi } from './load-balancers-api';
 import { useListeners, useLoadBalancingMutation, useRules } from './load-balancers-queries';
-import { FormModal } from './LoadBalancerModals';
-import { TargetGroupField } from './TargetGroupField';
-
-const MIN_RULE_PRIORITY = 1;
-const MAX_RULE_PRIORITY = 50_000;
 
 function ActionText({ action }: { action: ListenerAction }) {
   if (action.type !== 'forward' || action.targetGroups.length === 0) {
     return <>{describeAction(action)}</>;
   }
+  const weights = action.targetGroups.map((group) => group.weight ?? 0);
   return (
     <>
       Forward to target group:{' '}
@@ -46,203 +47,99 @@ function ActionText({ action }: { action: ListenerAction }) {
         <span key={group.arn}>
           {index > 0 && ', '}
           <RouterLink href={ec2Paths.targetGroup(group.name)}>{group.name}</RouterLink>
+          {weightSuffix(weights, index)}
         </span>
       ))}
     </>
   );
 }
 
-function AddListenerModal({
+const MUTUAL_AUTHENTICATION_LABELS: Readonly<Record<string, string>> = {
+  off: 'Off',
+  passthrough: 'Passthrough',
+  verify: 'Verify with trust store',
+};
+
+function mutualAuthenticationText({ mutualAuthentication }: ListenerSummary): string {
+  if (!mutualAuthentication) return MISSING_VALUE;
+  return MUTUAL_AUTHENTICATION_LABELS[mutualAuthentication.mode] ?? mutualAuthentication.mode;
+}
+
+function DeleteRuleModal({
   loadBalancer,
-  listeners,
+  listener,
+  rule,
   onDismiss,
+  onDeleted,
 }: {
   loadBalancer: LoadBalancerSummary;
-  listeners: readonly ListenerSummary[];
+  listener: ListenerSummary;
+  rule: RuleSummary;
   onDismiss: () => void;
+  onDeleted: () => void;
 }) {
-  const type = loadBalancer.type as Elbv2LoadBalancerType;
-  const protocols = LISTENER_PROTOCOLS[type];
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [protocol, setProtocol] = useState(protocols[0]);
-  const usedPorts = new Set(listeners.map((listener) => listener.port));
-  const [port, setPort] = useState(
-    usedPorts.has(DEFAULT_LISTENER_PORT) ? '' : String(DEFAULT_LISTENER_PORT),
+  const remove = useLoadBalancingMutation(() =>
+    loadBalancersApi.deleteRule(loadBalancer.name, listener.listenerId, rule.ruleId),
   );
-  const [targetGroupArn, setTargetGroupArn] = useState<string | null>(null);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const add = useLoadBalancingMutation(() =>
-    loadBalancersApi.addListener(loadBalancer.name, {
-      protocol,
-      port: protocol ? Number(port) : undefined,
-      targetGroupArn: targetGroupArn ?? '',
-    }),
-  );
-  const portError =
-    protocol === undefined
-      ? undefined
-      : (validatePort(port) ??
-        (usedPorts.has(Number(port)) ? 'Each listener needs its own port.' : undefined));
-  const targetGroupError = targetGroupArn ? undefined : 'Choose a target group.';
-
-  function submit(): void {
-    setHasSubmitted(true);
-    if (portError || targetGroupError) return;
-    add.mutate(undefined, {
-      onSuccess: () => {
-        notify({ type: 'success', content: 'Successfully added the listener.' });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to add the listener'),
-    });
-  }
-
   return (
     <FormModal
-      header="Add listener"
-      saveLabel="Add"
-      saving={add.isPending}
-      onSave={submit}
+      header="Delete rule"
+      saveLabel="Delete"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete the rule')}
       onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(undefined, {
+          onSuccess: () => {
+            notify({ type: 'success', content: 'Successfully deleted the rule.' });
+            onDismiss();
+            onDeleted();
+          },
+        })
+      }
     >
-      <SpaceBetween size="l">
-        {protocol !== undefined && (
-          <SpaceBetween direction="horizontal" size="m">
-            <FormField label="Protocol" controlId="add-listener-protocol">
-              <Select
-                controlId="add-listener-protocol"
-                options={protocols.map((value) => ({ value, label: value }))}
-                selectedOption={{ value: protocol, label: protocol }}
-                onChange={({ detail }) => {
-                  setProtocol(detail.selectedOption.value ?? protocol);
-                  setTargetGroupArn(null);
-                }}
-              />
-            </FormField>
-            <FormField
-              label="Port"
-              controlId="add-listener-port"
-              constraintText="1-65535"
-              errorText={hasSubmitted ? portError : undefined}
-            >
-              <Input
-                controlId="add-listener-port"
-                type="number"
-                inputMode="numeric"
-                value={port}
-                onChange={({ detail }) => setPort(detail.value)}
-              />
-            </FormField>
-          </SpaceBetween>
-        )}
-        <TargetGroupField
-          controlId="add-listener-target-group"
-          label="Forward to target group"
-          vpcId={loadBalancer.vpcId}
-          protocols={targetGroupProtocolsFor(type, protocol)}
-          includeLambda={type === 'application'}
-          selectedArn={targetGroupArn}
-          onChange={setTargetGroupArn}
-          errorText={hasSubmitted ? targetGroupError : undefined}
-        />
-      </SpaceBetween>
+      Delete the rule with priority {rule.priority}? You can&apos;t undo this action.
     </FormModal>
   );
 }
 
-function AddRuleModal({
+function DeleteListenerModal({
   loadBalancer,
   listener,
   onDismiss,
+  onDeleted,
 }: {
   loadBalancer: LoadBalancerSummary;
   listener: ListenerSummary;
   onDismiss: () => void;
+  onDeleted: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [priority, setPriority] = useState('');
-  const [pathPattern, setPathPattern] = useState('');
-  const [targetGroupArn, setTargetGroupArn] = useState<string | null>(null);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
-  const create = useLoadBalancingMutation(() =>
-    loadBalancersApi.createRule(loadBalancer.name, listener.listenerId, {
-      priority: Number(priority),
-      pathPatterns: [pathPattern.trim()],
-      targetGroupArn: targetGroupArn ?? '',
-    }),
+  const remove = useLoadBalancingMutation(() =>
+    loadBalancersApi.deleteListener(loadBalancer.name, listener.listenerId),
   );
-  const priorityNumber = Number(priority);
-  const priorityError =
-    Number.isInteger(priorityNumber) &&
-    priorityNumber >= MIN_RULE_PRIORITY &&
-    priorityNumber <= MAX_RULE_PRIORITY
-      ? undefined
-      : 'Enter a priority from 1 to 50000.';
-  const pathError = pathPattern.trim() ? undefined : 'Enter a path pattern, for example /api/*.';
-  const targetGroupError = targetGroupArn ? undefined : 'Choose a target group.';
-
-  function submit(): void {
-    setHasSubmitted(true);
-    if (priorityError || pathError || targetGroupError) return;
-    create.mutate(undefined, {
-      onSuccess: () => {
-        notify({ type: 'success', content: 'Successfully added the rule.' });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to add the rule'),
-    });
-  }
-
   return (
     <FormModal
-      header={`Add rule to ${listenerLabel(listener)}`}
-      saveLabel="Add"
-      saving={create.isPending}
-      onSave={submit}
+      header="Delete listener"
+      saveLabel="Delete"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to delete the listener')}
       onDismiss={onDismiss}
+      onSave={() =>
+        remove.mutate(undefined, {
+          onSuccess: () => {
+            notify({
+              type: 'success',
+              content: `Successfully deleted ${namedListener(listener)}.`,
+            });
+            onDismiss();
+            onDeleted();
+          },
+        })
+      }
     >
-      <SpaceBetween size="l">
-        <FormField
-          label="Priority"
-          controlId="add-rule-priority"
-          description="Rules are evaluated in priority order, from the lowest value to the highest value."
-          constraintText="1-50000"
-          errorText={hasSubmitted ? priorityError : undefined}
-        >
-          <Input
-            controlId="add-rule-priority"
-            type="number"
-            inputMode="numeric"
-            value={priority}
-            onChange={({ detail }) => setPriority(detail.value)}
-          />
-        </FormField>
-        <FormField
-          label="Path pattern"
-          controlId="add-rule-path"
-          constraintText="Up to 128 characters. Use * and ? as wildcards."
-          errorText={hasSubmitted ? pathError : undefined}
-        >
-          <Input
-            controlId="add-rule-path"
-            placeholder="/api/*"
-            value={pathPattern}
-            onChange={({ detail }) => setPathPattern(detail.value)}
-          />
-        </FormField>
-        <TargetGroupField
-          controlId="add-rule-target-group"
-          label="Forward to target group"
-          vpcId={loadBalancer.vpcId}
-          protocols={targetGroupProtocolsFor('application', 'HTTP')}
-          includeLambda
-          selectedArn={targetGroupArn}
-          onChange={setTargetGroupArn}
-          errorText={hasSubmitted ? targetGroupError : undefined}
-        />
-      </SpaceBetween>
+      Delete the {namedListener(listener)} and its rules? You can&apos;t undo this action.
     </FormModal>
   );
 }
@@ -254,14 +151,10 @@ function RulesTable({
   loadBalancer: LoadBalancerSummary;
   listener: ListenerSummary;
 }) {
+  const navigate = useNavigate();
   const rules = useRules(loadBalancer.name, listener.listenerId);
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const [selected, setSelected] = useState<RuleSummary | undefined>();
-  const [open, setOpen] = useState<'add' | 'delete' | null>(null);
-  const remove = useLoadBalancingMutation((rule: RuleSummary) =>
-    loadBalancersApi.deleteRule(loadBalancer.name, listener.listenerId, rule.ruleId),
-  );
+  const [deletingRule, setDeletingRule] = useState<RuleSummary | undefined>();
 
   return (
     <>
@@ -286,17 +179,50 @@ function RulesTable({
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   disabled={!selected || selected.isDefault}
-                  onClick={() => setOpen('delete')}
+                  onClick={() => setDeletingRule(selected)}
                 >
                   Delete rule
                 </Button>
-                <Button onClick={() => setOpen('add')}>Add rule</Button>
+                <Button
+                  disabled={!selected || selected.isDefault}
+                  onClick={() =>
+                    selected &&
+                    navigate(
+                      listenerPaths.editRule(
+                        loadBalancer.name,
+                        listener.listenerId,
+                        selected.ruleId,
+                      ),
+                    )
+                  }
+                >
+                  Edit rule
+                </Button>
+                <Button
+                  disabled={!rules.data?.some((rule) => !rule.isDefault)}
+                  onClick={() =>
+                    navigate(
+                      listenerPaths.reprioritizeRules(loadBalancer.name, listener.listenerId),
+                    )
+                  }
+                >
+                  Reprioritize rules
+                </Button>
+                <Button
+                  onClick={() =>
+                    navigate(listenerPaths.addRule(loadBalancer.name, listener.listenerId))
+                  }
+                >
+                  Add rule
+                </Button>
               </SpaceBetween>
             }
           >
             Listener rules
           </Header>
         }
+        // The conditions, transforms and actions of a rule are long: together they fit when they wrap
+        wrapLines
         empty={<EmptyState title="No rules" description="This listener has no rules." />}
         columnDefinitions={[
           {
@@ -305,15 +231,21 @@ function RulesTable({
             cell: (rule) => (rule.isDefault ? 'Default' : rule.priority),
             isRowHeader: true,
           },
+          { id: 'name', header: 'Name', cell: (rule) => formatValue(rule.name) },
           {
             id: 'conditions',
             header: 'Conditions (If)',
             cell: (rule) =>
-              rule.isDefault
-                ? 'If no other rule applies'
-                : rule.conditions.map((condition) => (
-                    <Box key={condition.field}>{describeCondition(condition)}</Box>
-                  )),
+              rule.isDefault ? (
+                'If no other rule applies'
+              ) : (
+                <TextLines lines={rule.conditions.map(describeCondition)} />
+              ),
+          },
+          {
+            id: 'transforms',
+            header: 'Transforms',
+            cell: (rule) => <TextLines lines={rule.transforms.map(describeTransform)} />,
           },
           {
             id: 'actions',
@@ -327,32 +259,14 @@ function RulesTable({
           },
         ]}
       />
-      {open === 'add' && (
-        <AddRuleModal
+      {deletingRule && (
+        <DeleteRuleModal
           loadBalancer={loadBalancer}
           listener={listener}
-          onDismiss={() => setOpen(null)}
+          rule={deletingRule}
+          onDismiss={() => setDeletingRule(undefined)}
+          onDeleted={() => setSelected(undefined)}
         />
-      )}
-      {open === 'delete' && selected && (
-        <FormModal
-          header="Delete rule"
-          saveLabel="Delete"
-          saving={remove.isPending}
-          onDismiss={() => setOpen(null)}
-          onSave={() =>
-            remove.mutate(selected, {
-              onSuccess: () => {
-                notify({ type: 'success', content: 'Successfully deleted the rule.' });
-                setSelected(undefined);
-                setOpen(null);
-              },
-              onError: (error) => reportError(error, 'Failed to delete the rule'),
-            })
-          }
-        >
-          Delete the rule with priority {selected.priority}? You can&apos;t undo this action.
-        </FormModal>
       )}
     </>
   );
@@ -361,13 +275,13 @@ function RulesTable({
 /** "Listeners and rules": the listeners, and the rules of the selected Application listener. */
 export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSummary }) {
   const listeners = useListeners(loadBalancer.name);
-  const { notify } = useNotifications();
-  const reportError = useReportError();
-  const [selectedId, setSelectedId] = useState<string | undefined>();
-  const [open, setOpen] = useState<'add' | 'delete' | null>(null);
-  const remove = useLoadBalancingMutation((listener: ListenerSummary) =>
-    loadBalancersApi.deleteListener(loadBalancer.name, listener.listenerId),
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // The form pages come back with the listener they changed
+  const [selectedId, setSelectedId] = useState(
+    searchParams.get(LOAD_BALANCER_SEARCH_PARAMS.listener) ?? undefined,
   );
+  const [deletingListener, setDeletingListener] = useState<ListenerSummary | undefined>();
   const selected = listeners.data?.find((listener) => listener.listenerId === selectedId);
   // A Gateway Load Balancer has a single IP listener
   const canAdd = loadBalancer.type !== 'gateway' || (listeners.data?.length ?? 0) === 0;
@@ -398,10 +312,22 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
                   ariaLabel="Refresh listeners"
                   onClick={() => void listeners.refetch()}
                 />
-                <Button disabled={!selected} onClick={() => setOpen('delete')}>
+                <Button disabled={!selected} onClick={() => setDeletingListener(selected)}>
                   Delete
                 </Button>
-                <Button disabled={!canAdd} onClick={() => setOpen('add')}>
+                <Button
+                  disabled={!selected}
+                  onClick={() =>
+                    selected &&
+                    navigate(listenerPaths.editListener(loadBalancer.name, selected.listenerId))
+                  }
+                >
+                  Edit listener
+                </Button>
+                <Button
+                  disabled={!canAdd}
+                  onClick={() => navigate(listenerPaths.addListener(loadBalancer.name))}
+                >
                   Add listener
                 </Button>
               </SpaceBetween>
@@ -435,6 +361,34 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
                 </Box>
               )),
           },
+          ...(loadBalancer.type === 'gateway'
+            ? []
+            : [
+                {
+                  id: 'securityPolicy',
+                  header: 'Security policy',
+                  cell: (listener: ListenerSummary) => listener.sslPolicy ?? 'Not applicable',
+                },
+                {
+                  id: 'certificate',
+                  header: 'Default SSL/TLS certificate',
+                  cell: (listener: ListenerSummary) =>
+                    listener.certificateArn ? (
+                      <CopyableValue label="Certificate ARN" value={listener.certificateArn} />
+                    ) : (
+                      'Not applicable'
+                    ),
+                },
+              ]),
+          ...(loadBalancer.type === 'application'
+            ? [
+                {
+                  id: 'mutualAuthentication',
+                  header: 'mTLS',
+                  cell: (listener: ListenerSummary) => mutualAuthenticationText(listener),
+                },
+              ]
+            : []),
           {
             id: 'arn',
             header: 'ARN',
@@ -445,36 +399,20 @@ export function ListenersTab({ loadBalancer }: { loadBalancer: LoadBalancerSumma
       {loadBalancer.type === 'application' && selected && (
         <RulesTable key={selected.listenerId} loadBalancer={loadBalancer} listener={selected} />
       )}
-      {open === 'add' && (
-        <AddListenerModal
-          loadBalancer={loadBalancer}
-          listeners={listeners.data ?? []}
-          onDismiss={() => setOpen(null)}
+      {selected && isSecureProtocol(selected.protocol ?? '') && (
+        <ListenerCertificates
+          key={`certificates-${selected.listenerId}`}
+          loadBalancerName={loadBalancer.name}
+          listener={selected}
         />
       )}
-      {open === 'delete' && selected && (
-        <FormModal
-          header="Delete listener"
-          saveLabel="Delete"
-          saving={remove.isPending}
-          onDismiss={() => setOpen(null)}
-          onSave={() =>
-            remove.mutate(selected, {
-              onSuccess: () => {
-                notify({
-                  type: 'success',
-                  content: `Successfully deleted listener ${listenerLabel(selected)}.`,
-                });
-                setSelectedId(undefined);
-                setOpen(null);
-              },
-              onError: (error) => reportError(error, 'Failed to delete the listener'),
-            })
-          }
-        >
-          Delete the listener {listenerLabel(selected)} and its rules? You can&apos;t undo this
-          action.
-        </FormModal>
+      {deletingListener && (
+        <DeleteListenerModal
+          loadBalancer={loadBalancer}
+          listener={deletingListener}
+          onDismiss={() => setDeletingListener(undefined)}
+          onDeleted={() => setSelectedId(undefined)}
+        />
       )}
     </SpaceBetween>
   );

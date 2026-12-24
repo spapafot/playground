@@ -16,7 +16,7 @@ import {
   setThumbprints,
   updateSamlEncryption,
 } from './identity-providers-service.js';
-import { PEM_MESSAGES, reencodedPemField, toPrivateKeyPem } from '../pem.js';
+import { PEM_MESSAGES, reencodedPemField, toPrivateKeyPem } from '../../shared/pem.js';
 
 const MAX_SAML_NAME_LENGTH = 128;
 const MIN_METADATA_LENGTH = 1000;

@@ -6,8 +6,8 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { CertificateSelect } from '../../../components/CertificateSelect';
 import { useFormFlash } from '../use-form-flash';
-import { CertificateSelect } from './CertificateSelect';
 import { useUpdateDomainName } from './domain-names-queries';
 import type { DomainNameDetail, SecurityPolicy } from './domain-names-types';
 import {
@@ -89,6 +89,7 @@ export function EditDomainNameModal({
       <SpaceBetween size="l">
         <FormField label="ACM certificate" errorText={hasSubmitted ? certificateError : undefined}>
           <CertificateSelect
+            notIssuedReason="API Gateway needs an issued certificate."
             certificateArn={certificateArn}
             invalid={hasSubmitted && certificateError !== undefined}
             onChange={setCertificateArn}
