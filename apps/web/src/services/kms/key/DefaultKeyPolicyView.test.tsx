@@ -173,6 +173,34 @@ describe('Key policy default view', () => {
       expect(state.policy).toContain(USER_ARN);
     });
 
+    it('should show the current policy after a refused one-click change', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const { state } = changingPolicy();
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+      const deletion = await screen.findByRole('checkbox', {
+        name: 'Allow key administrators to delete this key.',
+      });
+      state.policy = otherAdminPolicy;
+
+      // Act
+      await user.click(deletion);
+
+      // Assert
+      expect(
+        await screen.findByText(
+          'Nothing was saved. This page now shows the current policy. Check it and try again.',
+        ),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('elsewhere')).toBeInTheDocument();
+      await user.click(
+        screen.getByRole('checkbox', { name: 'Allow key administrators to delete this key.' }),
+      );
+      await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`);
+      expect(state.policy).toContain('role/elsewhere');
+      expect(state.policy).not.toContain('kms:ScheduleKeyDeletion');
+    });
+
     it('should say why nothing was saved when the new policy has no default view', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -187,7 +215,10 @@ describe('Key policy default view', () => {
       await user.click(deletion);
 
       // Assert
-      expect(await screen.findByText('Failed to update the key policy')).toBeInTheDocument();
+      expect(
+        await screen.findByText('The key policy changed since you opened this page'),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/^Nothing was saved\./)).toBeInTheDocument();
       expect(state.policy).toBe(customPolicy);
       expect(await activeTabPanel().findByRole('button', { name: 'Edit' })).toBeEnabled();
     });

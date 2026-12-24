@@ -238,7 +238,16 @@ export function DefaultKeyPolicyView({
       if (fromDialog) setAddingRole(null);
     } catch (error) {
       if (fromDialog && isStillDefault()) return;
-      if (error instanceof ApiError) reportError(error, SAVE_FAILURE_HEADER);
+      if (isChangedSinceOpened(error)) {
+        notify({
+          type: 'error',
+          header: 'The key policy changed since you opened this page',
+          content:
+            'Nothing was saved. This page now shows the current policy. Check it and try again.',
+        });
+      } else if (error instanceof ApiError) {
+        reportError(error, SAVE_FAILURE_HEADER);
+      }
     }
   }
 
