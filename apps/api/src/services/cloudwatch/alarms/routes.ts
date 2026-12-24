@@ -183,6 +183,8 @@ const createAlarmSchema = metricAlarmSettings
   .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
 
 const updateAlarmSchema = metricAlarmSettings
+  // The settings that the page was filled from: the save then changes only what differs from them
+  .extend({ loaded: metricAlarmSettings.optional() })
   .refine(datapointsWithinPeriods.check, datapointsWithinPeriods.options)
   .refine(thresholdMatchesOperator.check, thresholdMatchesOperator.options)
   .refine(mathTakesStaticThreshold.check, mathTakesStaticThreshold.options);
@@ -330,11 +332,12 @@ export function createAlarmsRoutes(service: AlarmsService) {
     .get('/alarms/:name', async (context) =>
       context.json({ alarm: await service.getAlarm(context.req.param('name')) }),
     )
-    .put('/alarms/:name', validate('json', updateAlarmSchema), async (context) =>
-      context.json({
-        alarm: await service.updateAlarm(context.req.param('name'), context.req.valid('json')),
-      }),
-    )
+    .put('/alarms/:name', validate('json', updateAlarmSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      return context.json({
+        alarm: await service.updateAlarm(context.req.param('name'), settings, loaded),
+      });
+    })
     .delete('/alarms/:name', async (context) => {
       await service.deleteAlarm(context.req.param('name'));
       return context.body(null, 204);

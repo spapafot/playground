@@ -128,7 +128,8 @@ function ManageAlarmsForm({
       {
         name,
         settings: toInstanceAlarmSettings(instanceId, values, edited),
-        edited,
+        // An alarm that changed while the page was open keeps those changes
+        loaded: edited ? toInstanceAlarmSettings(instanceId, base, edited) : null,
         newTopicName:
           values.notifies && values.topicArn === NEW_TOPIC ? values.newTopicName.trim() : null,
       },

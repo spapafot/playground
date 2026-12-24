@@ -127,7 +127,7 @@ API: every area is mounted at `/api/ec2/<area>` (`apps/api/src/services/ec2/rout
 These rules hold for every edit and delete of the EC2 areas in Playground:
 
 - **A save sends only what the user changed**, compared with what the page showed. A dialog with one setting offers its save button only for a changed value. EC2 takes some lists only as a whole (security groups, rules, launch permissions): the request carries the list that the page showed as well, and the API applies the difference to the current one.
-- **409 `ChangedSinceOpened`** when that is not possible, because EC2 replaces the whole setting (user data, Allowed AMIs, an instance's alarm) or the edited entry itself changed: "`<subject>` changed since you opened this page. Nothing was saved. Open the page again to see the current state." (convention).
+- **409 `ChangedSinceOpened`** when that is not possible, because EC2 replaces the whole setting (user data, Allowed AMIs) or the edited entry itself changed: "`<subject>` changed since you opened this page. Nothing was saved. Open the page again to see the current state." (convention).
 - **A change of several EC2 calls is undone when one of them is refused**, newest step first, and only what the request itself added or removed. The answer is the error of the refused call. When an undo step fails too, the message also says what stayed. A first step that is final, such as a purchase or the cancellation of a Spot request, is not undone: the message starts with what is done.
 - **A failed save reads the data again**, so the page or the dialog shows the current state when it is opened again.
 

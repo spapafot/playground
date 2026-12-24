@@ -20,6 +20,15 @@ export function notFoundError(message: string): CloudwatchRequestError {
   return new CloudwatchRequestError('ResourceNotFoundException', message, HTTP_NOT_FOUND);
 }
 
+/** The answer to an edit that no longer fits the alarm, dashboard or query as it is now. */
+export function changedSinceOpenedError(subject: string): CloudwatchRequestError {
+  return new CloudwatchRequestError(
+    'ChangedSinceOpened',
+    `${subject} changed since you opened this page. Nothing was saved. Open the page again to see the current state.`,
+    HTTP_CONFLICT,
+  );
+}
+
 export function alreadyExistsError(message: string): CloudwatchRequestError {
   return new CloudwatchRequestError('ResourceAlreadyExistsException', message, HTTP_CONFLICT);
 }

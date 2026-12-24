@@ -22,7 +22,7 @@ import type {
   LogAlarmSettings,
   QueryAlarmSettings,
   CreateMuteRuleInput,
-  MetricAlarmSettings,
+  MetricAlarmEdit,
   MutedAlarm,
   MuteRuleDetail,
   MuteRuleSettings,
@@ -191,11 +191,12 @@ async function invalidateAfterSave(queryClient: QueryClient): Promise<void> {
 
 export function useUpdateAlarm(
   name: string,
-): UseMutationResult<AlarmSummary, ApiError, MetricAlarmSettings> {
+): UseMutationResult<AlarmSummary, ApiError, MetricAlarmEdit> {
   const queryClient = useQueryClient();
-  return useMutation<AlarmSummary, ApiError, MetricAlarmSettings>({
-    mutationFn: (settings) => alarmsApi.updateAlarm(name, settings),
-    onSuccess: () => invalidateAfterSave(queryClient),
+  return useMutation<AlarmSummary, ApiError, MetricAlarmEdit>({
+    mutationFn: (edit) => alarmsApi.updateAlarm(name, edit),
+    // Also after a failure: the alarm may have changed elsewhere
+    onSettled: () => invalidateAfterSave(queryClient),
   });
 }
 

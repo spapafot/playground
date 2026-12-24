@@ -194,7 +194,7 @@ Built without a capture, from the EC2 User Guide pages "Create a CloudWatch alar
 - `Alarm action`: a toggle, then `Action` (Recover, Stop, Terminate, Reboot) with a note on what the emulator does with it.
 - `Alarm thresholds`: `Group samples by` (Average, Minimum, Maximum, Sum, Sample count) · `Type of data to sample` (the 13 metrics; `CPU utilization` at first) · `Alarm when` (>=, >, <=, <) · the threshold, labelled with the metric's unit (`Percent`, `Bytes`, `Count`) · `Consecutive period` · `Period` (1 and 5 minutes, 15 minutes, 1 and 6 hours, 1 day) · `Alarm name`, which starts as `awsec2-<instance id>-<comparison>-<metric>` and cannot change later. The periods can cover one day together, or seven days with periods of an hour or more (CloudWatch's limit).
 - `Sample metric data`: the graph of the metric with the threshold as a line, a time range control (3h default) and `Add to dashboard`.
-- Saving an edited alarm keeps what the page does not show: its description, its treatment of missing data, its other actions, and the actions of the OK and Insufficient data states.
+- Saving an edited alarm changes only what the user edited, on top of the alarm as it is at that moment: what the page does not show (its description, its treatment of missing data, its other actions, the actions of the OK and Insufficient data states) and what was changed elsewhere meanwhile stay, and an action that was removed elsewhere does not come back. Another metric drops the unit of the old one, because CloudWatch would find no data with it.
 - Flash `Successfully created alarm <name> for <id>` (or updated), then the instance's page.
 
 ## Create image (`/ec2/instances/:instanceId/create-image`, convention)

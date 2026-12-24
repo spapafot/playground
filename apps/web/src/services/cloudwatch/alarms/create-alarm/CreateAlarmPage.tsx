@@ -83,9 +83,10 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   const createQueryAlarm = useCreateQueryAlarm();
   const updateQueryAlarm = useUpdateQueryAlarm(alarm?.name ?? '');
   const alarms = useAlarms();
-  const [values, setValues] = useState<AlarmWizardValues>(() =>
+  const [initialValues] = useState<AlarmWizardValues>(() =>
     alarm ? valuesFromAlarm(alarm) : { ...createInitialValues(), metric: initialMetric ?? null },
   );
+  const [values, setValues] = useState(initialValues);
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.metric);
   // A step shows its errors once the user has tried to leave it
   const [validatedSteps, setValidatedSteps] = useState<ReadonlySet<number>>(new Set());
@@ -163,7 +164,11 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
     } else if (isQueryAlarm(values)) {
       updateQueryAlarm.mutate(toQueryAlarmSettings(values), handlers);
     } else {
-      updateAlarm.mutate(toAlarmSettings(values), handlers);
+      const loaded =
+        initialValues.metric && !isQueryAlarm(initialValues)
+          ? toAlarmSettings(initialValues)
+          : undefined;
+      updateAlarm.mutate({ settings: toAlarmSettings(values), loaded }, handlers);
     }
   }
 

@@ -210,7 +210,6 @@ describe('ManageAlarmsPage', () => {
         okActions: [TOPIC_ARN],
       });
       const fetchMock = mockAlarmApi([alarm, createAlarm('other-service')], {
-        [`GET ${cloudwatchApiUrls.alarm('busy')}`]: { body: { alarm } },
         [`PUT ${cloudwatchApiUrls.alarm('busy')}`]: { body: { alarm } },
       });
       renderApp(ec2Paths.manageInstanceAlarms(INSTANCE_ID));
@@ -235,33 +234,14 @@ describe('ManageAlarmsPage', () => {
           threshold: 55,
           alarmActions: [LAMBDA_ARN, TOPIC_ARN],
           okActions: [TOPIC_ARN],
+          // The API changes only what differs from what the page showed
+          loaded: expect.objectContaining({
+            description: 'Too busy',
+            threshold: alarm.threshold,
+            alarmActions: [LAMBDA_ARN, TOPIC_ARN, STOP_ARN],
+          }) as unknown,
         }),
       ]);
-    });
-
-    it('should save nothing when the alarm changed after the page loaded', async () => {
-      // Arrange
-      const user = userEvent.setup();
-      const alarm = createInstanceAlarm('busy', {
-        configurationUpdatedTimestamp: '2026-01-01T00:00:00.000Z',
-      });
-      const fetchMock = mockAlarmApi([alarm], {
-        [`GET ${cloudwatchApiUrls.alarm('busy')}`]: {
-          body: { alarm: { ...alarm, configurationUpdatedTimestamp: '2026-01-02T00:00:00.000Z' } },
-        },
-        [`PUT ${cloudwatchApiUrls.alarm('busy')}`]: { body: { alarm } },
-      });
-      renderApp(ec2Paths.manageInstanceAlarms(INSTANCE_ID, { alarm: 'busy' }));
-
-      // Act
-      await replace(user, await screen.findByRole('textbox', { name: /^Percent/ }), '55');
-      await submit(user, 'Update');
-
-      // Assert
-      expect(
-        await screen.findByText(/^The alarm busy changed since you opened this page/),
-      ).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'PUT', cloudwatchApiUrls.alarm('busy'))).toEqual([]);
     });
 
     it('should send an alarm on a percentile to CloudWatch', async () => {

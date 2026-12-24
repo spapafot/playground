@@ -327,11 +327,11 @@ describe('CloudWatch alarms routes', () => {
     delete settings.name;
 
     // Act
-    const response = await call(routes, alarmPath, 'PUT', settings);
+    const response = await call(routes, alarmPath, 'PUT', { ...settings, loaded: settings });
 
     // Assert
     expect(response).toEqual({ status: 200, body: { alarm: { name: ALARM_NAME } } });
-    expect(service.updateAlarm).toHaveBeenCalledWith(ALARM_NAME, settings);
+    expect(service.updateAlarm).toHaveBeenCalledWith(ALARM_NAME, settings, settings);
   });
 
   it('should create and edit a composite alarm', async () => {
