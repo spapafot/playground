@@ -6,6 +6,7 @@ import {
   UpdateAliasCommand,
   paginateListAliases,
 } from '@aws-sdk/client-lambda';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
 
 const PERCENT = 100;
@@ -37,6 +38,8 @@ export interface UpdateAliasInput {
   description?: string;
   /** Null for an alias that points to one version only. */
   additionalVersion?: AliasInput['additionalVersion'] | null;
+  /** The weights that the form was opened with, to refuse a save from older ones. */
+  loaded?: Pick<FunctionAlias, 'additionalVersionWeights'>;
 }
 
 export function toFunctionAlias(alias: AliasConfiguration): FunctionAlias {
@@ -109,6 +112,15 @@ export async function updateAlias(
   aliasName: string,
   input: UpdateAliasInput,
 ): Promise<FunctionAlias> {
+  // The version and its weight belong together, and Lambda replaces both
+  if (input.additionalVersion !== undefined && input.loaded) {
+    const { additionalVersionWeights } = await getAlias(context, functionName, aliasName);
+    assertLoadedState(
+      `The weighted version of the alias ${aliasName}`,
+      input.loaded.additionalVersionWeights,
+      additionalVersionWeights,
+    );
+  }
   const alias = await context.lambda().send(
     new UpdateAliasCommand({
       FunctionName: functionName,

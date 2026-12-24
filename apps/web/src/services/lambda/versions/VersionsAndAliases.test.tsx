@@ -223,7 +223,10 @@ describe('EditAliasPage', () => {
 
     // Assert
     await screen.findByText('Successfully updated alias live.');
-    expect(getRequestBodies(fetchMock, 'PATCH', ALIAS_URL)).toEqual([{ additionalVersion: null }]);
+    const { additionalVersionWeights } = weightedAlias;
+    expect(getRequestBodies(fetchMock, 'PATCH', ALIAS_URL)).toEqual([
+      { additionalVersion: null, loaded: { additionalVersionWeights } },
+    ]);
   });
 });
 

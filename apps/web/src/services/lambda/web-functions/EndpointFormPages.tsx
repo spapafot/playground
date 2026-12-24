@@ -12,6 +12,8 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { FormQueryState, QueryState } from '../components/QueryState';
@@ -34,7 +36,10 @@ import {
   useUpdateWebEndpoint,
   useWebEndpoint,
   useWebFunction,
+  webKeys,
+  type RevisionWeight,
   type WebAuthType,
+  type WebEndpointDetail,
   type WebRevisionSummary,
 } from './web-functions-api';
 
@@ -207,15 +212,21 @@ interface EndpointFormProps {
   revisions: WebRevisionSummary[];
   initial: EndpointDraft;
   isNew: boolean;
+  /** The weights of an endpoint that is edited. */
+  weights?: RevisionWeight[];
 }
 
-function EndpointForm({ name, revisions, initial, isNew }: EndpointFormProps) {
+function EndpointForm({ name, revisions, initial, isNew, weights = [] }: EndpointFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createEndpoint = useCreateWebEndpoint(name);
   const updateEndpoint = useUpdateWebEndpoint(name, initial.name);
   const [draft, setDraft] = useState(initial);
+  const { state, hasChanged, reloadAfter } = useLoadedState<
+    Pick<WebEndpointDetail, 'revisionWeights'>
+  >(webKeys.endpoint(name, initial.name), { revisionWeights: weights });
+  const storedWeights = state.revisionWeights;
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = validateEndpoint(draft, isNew);
   const backPath = lambdaPaths.webFunction(name, 'endpoints');
@@ -233,14 +244,16 @@ function EndpointForm({ name, revisions, initial, isNew }: EndpointFormProps) {
         });
         navigate(backPath);
       },
-      onError: (error: ApiError) =>
-        reportError(error, `Failed to ${isNew ? 'create' : 'update'} the endpoint`),
+      onError: (error: ApiError) => {
+        if (reloadAfter(error)) return;
+        reportError(error, `Failed to ${isNew ? 'create' : 'update'} the endpoint`);
+      },
     };
     if (isNew) {
       createEndpoint.mutate(toCreateEndpointInput(draft), callbacks);
       return;
     }
-    const changes = toEndpointChanges(initial, draft);
+    const changes = toEndpointChanges(initial, draft, storedWeights);
     if (Object.keys(changes).length === 0) navigate(backPath);
     else updateEndpoint.mutate(changes, callbacks);
   }
@@ -261,13 +274,24 @@ function EndpointForm({ name, revisions, initial, isNew }: EndpointFormProps) {
           />
         }
       >
-        <EndpointFields
-          draft={draft}
-          errors={isSubmitted ? errors : {}}
-          revisions={revisions}
-          isNew={isNew}
-          onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))}
-        />
+        <SpaceBetween size="l">
+          <EndpointFields
+            draft={draft}
+            errors={isSubmitted ? errors : {}}
+            revisions={revisions}
+            isNew={isNew}
+            onChange={(changes) => setDraft((current) => ({ ...current, ...changes }))}
+          />
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The revision weights of this endpoint">
+              They are now{' '}
+              {storedWeights
+                .map(({ revisionId, weight }) => `${weight}% to ${revisionId}`)
+                .join(', ')}
+              . Saving again replaces them with yours.
+            </ChangedElsewhereAlert>
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -313,6 +337,7 @@ function EditEndpointForm({ name, endpointName }: { name: string; endpointName: 
           revisions={webFunction.data?.revisions ?? []}
           initial={toEndpointDraft(detail)}
           isNew={false}
+          weights={detail.revisionWeights}
         />
       )}
     </FormQueryState>

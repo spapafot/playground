@@ -116,6 +116,12 @@ export interface EndpointSettings {
   maxEnvironments?: number | null;
 }
 
+/** Only the settings that change. */
+export interface EndpointChanges extends Partial<EndpointSettings> {
+  /** With new weights: the stored ones, which the API refuses to replace by others. */
+  loaded?: Pick<WebEndpointDetail, 'revisionWeights'>;
+}
+
 export interface CreateEndpointInput extends EndpointSettings {
   name: string;
 }
@@ -260,7 +266,7 @@ export function useCreateWebEndpoint(name: string) {
 }
 
 export function useUpdateWebEndpoint(name: string, endpoint: string) {
-  return useWebMutation((settings: Partial<EndpointSettings>) =>
+  return useWebMutation((settings: EndpointChanges) =>
     request<void>(webFunctionApiPath(name, `/endpoints/${encodeURIComponent(endpoint)}`), {
       method: 'PUT',
       body: settings,

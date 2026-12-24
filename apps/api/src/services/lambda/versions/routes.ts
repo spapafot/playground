@@ -31,6 +31,7 @@ const aliasFieldsSchema = z.object({
 /** Only what changes; an additional version of null takes the second version off the alias. */
 const updateAliasSchema = aliasFieldsSchema.partial().extend({
   additionalVersion: aliasFieldsSchema.shape.additionalVersion.nullable(),
+  loaded: z.object({ additionalVersionWeights: z.record(z.string(), z.number()) }).optional(),
 });
 
 const createAliasSchema = aliasFieldsSchema.extend({

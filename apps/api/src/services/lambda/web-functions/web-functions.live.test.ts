@@ -199,6 +199,20 @@ describeLive('Lambda Web Functions (live)', () => {
       });
       await live.expectOk(`${path}/endpoints/private`, 'PUT', { description: '' });
       expect((await readEndpoint()).description ?? '').toBe('');
+      // A split of the traffic that the page did not show is not replaced
+      const weights = [{ revisionId, weight: 100 }];
+      const refused = await live.send(`${path}/endpoints/private`, 'PUT', {
+        revisionWeights: weights,
+        loaded: { revisionWeights: [{ revisionId: 'opened-with-this', weight: 100 }] },
+      });
+      expect(refused).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      await live.expectOk(`${path}/endpoints/private`, 'PUT', {
+        revisionWeights: weights,
+        loaded: { revisionWeights: (await readEndpoint()).revisionWeights },
+      });
       // Clearing a limit in Edit endpoint removes it
       await live.expectOk(`${path}/endpoints/private`, 'PUT', {
         rateLimit: null,

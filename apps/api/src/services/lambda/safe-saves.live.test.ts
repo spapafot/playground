@@ -1,10 +1,14 @@
 import {
+  CreateAliasCommand,
   CreateFunctionUrlConfigCommand,
+  GetAliasCommand,
   GetFunctionUrlConfigCommand,
   GetFunctionConfigurationCommand,
   type GetFunctionConfigurationCommandOutput,
   LambdaClient,
   PublishLayerVersionCommand,
+  PublishVersionCommand,
+  UpdateAliasCommand,
   UpdateFunctionConfigurationCommand,
   type UpdateFunctionConfigurationCommandInput,
   waitUntilFunctionUpdatedV2,
@@ -211,6 +215,89 @@ describeLive('Lambda saves of a function that changed elsewhere', () => {
       expect(afterCors).toEqual({ ...before, Cors: cors });
       expect(await read()).toEqual({ ...before, Cors: cors, InvokeMode: 'BUFFERED' });
       expect(secondCreate.status).toBe(HTTP_CONFLICT);
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should refuse an alias weight and a log level that no longer fit',
+    async () => {
+      // Arrange
+      const functionName = await live.createFunction();
+      for (const description of ['one', 'two', 'three']) {
+        await changeWithSdk(functionName, { Description: description });
+        await lambdaClient().send(new PublishVersionCommand({ FunctionName: functionName }));
+      }
+      const alias = { FunctionName: functionName, Name: 'live' };
+      await lambdaClient().send(
+        new CreateAliasCommand({
+          ...alias,
+          FunctionVersion: '1',
+          RoutingConfig: { AdditionalVersionWeights: { 2: 0.25 } },
+        }),
+      );
+      const readWeights = async () =>
+        (await lambdaClient().send(new GetAliasCommand(alias))).RoutingConfig
+          ?.AdditionalVersionWeights;
+      const saveWeight = (additionalVersionWeights: Record<string, number>) =>
+        live.send(`/lambda/functions/${functionName}/aliases/live`, 'PATCH', {
+          additionalVersion: { version: '2', weight: 55 },
+          loaded: { additionalVersionWeights },
+        });
+      const configurationPath = `/lambda/functions/${functionName}/configuration`;
+
+      // Act: the forms opened with 25% for version 2 and with JSON logs
+      await lambdaClient().send(
+        new UpdateAliasCommand({
+          ...alias,
+          RoutingConfig: { AdditionalVersionWeights: { 3: 0.1 } },
+        }),
+      );
+      const refusedWeight = await saveWeight({ 2: 25 });
+      const keptWeights = await readWeights();
+      const savedWeight = await saveWeight({ 3: 10 });
+      const refusedLevel = await live.send(configurationPath, 'PATCH', {
+        logging: { applicationLogLevel: 'ERROR' },
+        loaded: { logFormat: 'JSON' },
+      });
+      await live.expectOk(configurationPath, 'PATCH', {
+        logging: { logFormat: 'JSON', applicationLogLevel: 'ERROR', systemLogLevel: 'WARN' },
+        loaded: { logFormat: 'Text' },
+      });
+
+      // Assert
+      expect(refusedWeight).toMatchObject({ status: HTTP_CONFLICT, body: CHANGED_ERROR });
+      expect(keptWeights).toEqual({ 3: 0.1 });
+      expect(savedWeight.status).toBe(200);
+      expect(await readWeights()).toEqual({ 2: 0.55 });
+      expect(refusedLevel).toMatchObject({ status: HTTP_CONFLICT, body: CHANGED_ERROR });
+      expect((await readWithSdk(functionName)).LoggingConfig).toMatchObject({
+        LogFormat: 'JSON',
+        ApplicationLogLevel: 'ERROR',
+        SystemLogLevel: 'WARN',
+      });
+    },
+    LIVE_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should say in plain words that the function was deleted',
+    async () => {
+      // Arrange
+      const functionName = live.uniqueName();
+
+      // Act
+      const answer = await live.send(`/lambda/functions/${functionName}/configuration`, 'PATCH', {
+        timeout: 5,
+      });
+
+      // Assert
+      expect(answer).toMatchObject({
+        status: 404,
+        body: {
+          error: { message: expect.stringContaining(`function ${functionName} does not exist`) },
+        },
+      });
     },
     LIVE_TEST_TIMEOUT_MS,
   );

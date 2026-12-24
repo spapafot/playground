@@ -411,7 +411,8 @@ export function useUpdateAlias(
   const queryClient = useQueryClient();
   return useMutation<FunctionAlias, ApiError, UpdateAliasInput>({
     mutationFn: (input) => lambdaApi.updateAlias(functionName, aliasName, input),
-    onSuccess: async () => {
+    // The form needs the stored alias after a refused save
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: lambdaQueryKeys.aliases(functionName) });
     },
   });

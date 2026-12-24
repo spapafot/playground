@@ -5,6 +5,7 @@ import {
   CreateWebFunctionRevisionCommand,
   GetResourcePolicyCommand,
   GetWebFunctionCommand,
+  GetWebFunctionEndpointCommand,
   GetWebFunctionRevisionCommand,
   LambdaWebClient,
   ListTagsCommand,
@@ -196,6 +197,33 @@ describe('Lambda Web Functions routes', () => {
       revisionWeights: weights,
       throttleConfig: { rateLimit: RATE_LIMIT },
     });
+  });
+
+  it('should refuse new weights when the traffic was moved elsewhere', async () => {
+    // Arrange
+    const moved = [{ revisionId: SECOND_REVISION, weight: 100 }];
+    webMock.on(GetWebFunctionEndpointCommand).resolves({ revisionWeights: moved });
+    webMock.on(UpdateWebFunctionEndpointCommand).resolves({});
+    const save = (revisionWeights: { revisionId: string; weight: number }[]) =>
+      callRoute(routes, `/web-functions/${NAME}/endpoints/canary`, 'PUT', {
+        revisionWeights: [
+          { revisionId: FIRST_REVISION, weight: 80 },
+          { revisionId: SECOND_REVISION, weight: 20 },
+        ],
+        loaded: { revisionWeights },
+      });
+
+    // Act
+    const refused = await save([{ revisionId: FIRST_REVISION, weight: 100 }]);
+    const saved = await save(moved);
+
+    // Assert
+    expect(refused).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(saved.status).toBe(204);
+    expect(webMock.commandCalls(UpdateWebFunctionEndpointCommand)).toHaveLength(1);
   });
 
   it('should remove the limits that an edit clears', async () => {

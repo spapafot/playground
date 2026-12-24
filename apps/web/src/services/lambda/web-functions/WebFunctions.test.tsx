@@ -422,6 +422,53 @@ describe('Web Function endpoints and revisions', () => {
     ]);
   });
 
+  it('should keep the typed weights when the traffic moved elsewhere, then save them', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const split = [
+      { revisionId: FIRST_REVISION, weight: 90 },
+      { revisionId: SECOND_REVISION, weight: 10 },
+    ];
+    const moved = [{ revisionId: SECOND_REVISION, weight: 100 }];
+    let revisionWeights = split;
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [FUNCTION_URL]: { body: { webFunction: detail } },
+      [`${FUNCTION_URL}/endpoints/live`]: () => ({
+        body: { endpoint: { ...endpoint, revisionWeights } },
+      }),
+      [`PUT ${FUNCTION_URL}/endpoints/live`]: refuseOnceAsChanged(
+        () => {
+          revisionWeights = moved;
+        },
+        { status: 204 },
+      ),
+    });
+    renderApp('/lambda/web-functions/shop/endpoints/live/edit');
+    const [first, second] = await screen.findAllByRole('spinbutton', { name: /Weight/ });
+    fireEvent.change(first!, { target: { value: '80' } });
+    fireEvent.change(second!, { target: { value: '20' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(new RegExp(`They are now 100% to ${SECOND_REVISION}\\.`)),
+    ).toBeVisible();
+    expect(first).toHaveValue(80);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('The endpoint live was updated.')).toBeVisible();
+    const typed = [
+      { revisionId: FIRST_REVISION, weight: 80 },
+      { revisionId: SECOND_REVISION, weight: 20 },
+    ];
+    expect(getRequestBodies(fetchMock, 'PUT', `${FUNCTION_URL}/endpoints/live`)).toEqual([
+      { revisionWeights: typed, loaded: { revisionWeights: split } },
+      { revisionWeights: typed, loaded: { revisionWeights: moved } },
+    ]);
+  });
+
   it('should offer only the rate limits the service takes', async () => {
     // Arrange
     const user = userEvent.setup();

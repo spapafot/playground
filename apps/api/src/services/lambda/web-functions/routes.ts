@@ -120,7 +120,13 @@ const endpointSettingsSchema = endpointModesSchema.extend({
     .optional(),
 });
 /** What is left out stays as it is. */
-const updateEndpointSchema = endpointSettingsSchema.partial();
+const updateEndpointSchema = endpointSettingsSchema.partial().extend({
+  loaded: z
+    .object({
+      revisionWeights: z.array(z.object({ revisionId: z.string(), weight: z.number() })),
+    })
+    .optional(),
+});
 const policySchema = z.object({
   policy: z.string().refine((text) => {
     try {
