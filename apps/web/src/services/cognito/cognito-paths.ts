@@ -38,6 +38,7 @@ function poolPath(poolId: string): string {
  */
 export const cognitoPaths = {
   userPools: USER_POOLS_PATH,
+  identityPools: `${COGNITO_BASE_PATH}/identity-pools`,
   // Static segments: register these before the :poolId patterns.
   provisionedLimits: `${USER_POOLS_PATH}/provisioned-limits`,
   setUpApplication: `${COGNITO_BASE_PATH}/set-up-your-application`,

@@ -10,7 +10,7 @@ const POOL_CRUMB_INDEX = 1;
 /**
  * The console's pool side navigation, with only the items Playground builds. Left out: MCP
  * auth (no emulator API), the whole Security section (AWS WAF, threat protection, log
- * streaming), Multi-Region replication, Point-in-time recovery and Identity pools.
+ * streaming), Multi-Region replication and Point-in-time recovery.
  */
 export function buildPoolNavItems(
   poolId: string,
@@ -78,6 +78,7 @@ export function buildPoolNavItems(
         link('User pool security', 'userPoolSecurity'),
       ],
     },
+    { type: 'link', text: 'Identity pools', href: cognitoPaths.identityPools },
   ];
 }
 

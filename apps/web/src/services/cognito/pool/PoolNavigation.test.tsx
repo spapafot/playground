@@ -53,10 +53,13 @@ describe('Cognito pool navigation', () => {
       'Log streaming',
       'Multi-Region replication',
       'Point-in-time recovery',
-      'Identity pools',
     ]) {
       expect(sideNavigation.queryByRole('link', { name })).not.toBeInTheDocument();
     }
+    expect(sideNavigation.getByRole('link', { name: 'Identity pools' })).toHaveAttribute(
+      'href',
+      '/cognito/identity-pools',
+    );
   });
 
   it('should show the pool name in the breadcrumbs once loaded', async () => {

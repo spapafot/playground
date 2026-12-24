@@ -1,12 +1,13 @@
 # Amazon Cognito screen specs
 
-Cognito user pools (Wave 4). Labels are verbatim from the real console unless marked "(convention)". Identity pools are out of scope. `docs/service-coverage/cognito.md` records what is built.
+Cognito user pools and identity pools. Labels are verbatim from the real console unless marked "(convention)". `docs/service-coverage/cognito.md` records what is built.
 
 ## Captures
 
 The captures are git-ignored: they hold account IDs, ARNs, pool and client IDs, pool and user names, emails, domain prefixes, style IDs and role names. Never copy a value from them into the repo; write `<pool name>`, `<pool id>`, `<client id>` and so on instead. Extract with a small Node script kept outside the repo, never read a capture whole. Cognito pages have no content iframe: the page content is inline in `<main>`, and SingleFile drops optional closing tags such as `</td>`.
 
-- **First set** (saved console pages of 2026-11-20): `01-user-pools`, `02-provisioned-limits`, `05-set-up-application` (the real create wizard, `/cognito/v2/idp/set-up-your-application`), `06-user-pool-overview-denied` (pool side nav plus an access-denied flash). `03` and `04` are identity pools, left out.
+- **First set** (saved console pages of 2026-11-20): `01-user-pools`, `02-provisioned-limits`, `05-set-up-application` (the real create wizard, `/cognito/v2/idp/set-up-your-application`), `06-user-pool-overview-denied` (pool side nav plus an access-denied flash). `03` and `04` are identity pools.
+- **Identity pool wizard** (saved console pages of 2026-12-24): all five steps, with the messages of a step that is not filled in.
 - **`admin/cognito/01-19`** (saved console pages of 2026-11-20, same pool): overview, app clients, resource servers, MCP auth, users, groups, authentication methods, sign-in, sign-up, social and custom providers, extensions, AWS WAF, threat protection, log streaming, domain, managed login, message templates, feature plan, multi-Region replication.
 - What rendered and what is only a feature state: threat protection and log streaming are Plus-plan upsells, the feature plan is Essentials, AWS WAF is Inactive and the Multi-Region replication steps are Pending.
 
@@ -23,7 +24,7 @@ Not captured (built from console conventions):
 
 - **Browser title:** the console reads `<page> > <pool name> > User pools > Amazon Cognito > <region> | Cognito | <region>`. Playground builds `<page> | Cognito | us-east-1`; pool pages put the pool id in the page part (`Users | <pool id>`), because route titles cannot wait for the pool name.
 - **Breadcrumbs:** "Amazon Cognito" > "User pools" > `<pool name>` > `<page>`. The view-only overview showed the pool id in the third crumb because the pool could not be read; Playground shows the name once loaded and the id until then. The wizard: "Amazon Cognito" > "Set up resources for your application". Provisioned limits: "Amazon Cognito" > "User pools" > "Provisioned limits".
-- **Service side nav** (list pages): title "Amazon Cognito", items "User pools", "Identity pools". Playground shows "User pools" only.
+- **Service side nav** (list pages): title "Amazon Cognito", items "User pools", "Identity pools".
 - **Pool side nav** (every pool page; only the current item moves):
   - Title "Amazon Cognito".
   - "Current user pool", then a link "View all" (to the list), then a button with `<pool name>` (a pool switcher).
@@ -36,7 +37,7 @@ Not captured (built from console conventions):
   - Section "Settings": "Feature plan", "Multi-Region replication" [New], "Point-in-time recovery", "Tags", "User pool security".
   - "Identity pools" at the bottom, outside the sections.
   - [New] is a badge after the link that opens a popover (content not captured).
-- **Playground pool nav:** the same order with the left-out items removed: no "MCP auth", no "Security" section (all three items left out), no "Multi-Region replication", no "Point-in-time recovery", no "Identity pools". The pool switcher is shown as the pool name (convention: a link to the overview), not a menu.
+- **Playground pool nav:** the same order with the left-out items removed: no "MCP auth", no "Security" section (all three items left out), no "Multi-Region replication", no "Point-in-time recovery". The pool switcher is shown as the pool name (convention: a link to the overview), not a menu.
 - **Flashbar:** the console shows an info item "Introducing Multi-Region replication" / "You can now host a replica of your user pool in a second AWS Region. Multi-Region replication includes DNS failover and automatic sync of your user directory between instances." with "Get started" and "Dismiss" on the list and the overview. Left out (replication is not built).
 - **Info links:** "Info" with aria-label `Display more information in the sidebar about the topic: <topic>.`. The console's help panel was empty in every capture; Playground's `InfoLink` opens the service help.
 - **Dates:** the list shows relative times ("`<n>` weeks ago", "`<n>` months ago"); the overview shows `November 8, 2026 at 18:46 GMT+2` (local time, 24-hour clock).
@@ -333,6 +334,99 @@ Convention, from the console's links (`.../user-pool-security/edit/encryption-at
 
 - Container "Deletion protection" + "Edit" (full page `.../user-pool-security/edit/deletion-protection`, checkbox "Activate deletion protection"): "Deletion protection" "Active" / "Inactive" (UpdateUserPool `DeletionProtection`). Flash "Deletion protection for user pool `<name>` updated.".
 - Container "Encryption at rest", read-only: "Encryption key type" "AWS owned key" / "Customer managed key", "KMS key ARN". Editing is left out: Playground has no KMS client, so customer managed keys were not probed.
+
+## Identity pools
+
+The wizard is verbatim from saved console pages of 2026-12-24. All other identity pool pages are built without a capture: the tab names come from the AWS documentation, and their fields and texts are those of the wizard.
+
+### Playground routes
+
+`:identityPoolId` is the identity pool ID and `:providerKey` the login name or ARN of a provider, both URL-encoded.
+
+| Path                                                                                | Page                                                                       |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `/cognito/identity-pools`                                                           | Identity pools list                                                        |
+| `/cognito/identity-pools/create`                                                    | Create identity pool                                                       |
+| `/cognito/identity-pools/:identityPoolId[?tab=...]`                                 | Identity pool: User access, `identity-browser`, `identity-pool-properties` |
+| `/cognito/identity-pools/:identityPoolId/authenticated-access/edit`                 | Edit authenticated access                                                  |
+| `/cognito/identity-pools/:identityPoolId/guest-access/edit`                         | Edit guest access                                                          |
+| `/cognito/identity-pools/:identityPoolId/providers/add`                             | Add identity provider                                                      |
+| `/cognito/identity-pools/:identityPoolId/providers/:providerKey`                    | Identity provider                                                          |
+| `/cognito/identity-pools/:identityPoolId/providers/:providerKey/role-settings/edit` | Edit role settings                                                         |
+| `/cognito/identity-pools/:identityPoolId/providers/:providerKey/attributes/edit`    | Edit attributes for access control                                         |
+| `/cognito/identity-pools/:identityPoolId/identities/:identityId`                    | Identity                                                                   |
+
+### Create identity pool
+
+Breadcrumbs "Amazon Cognito" > "Identity pools" > "Create identity pool". A wizard with "Cancel", "Previous", "Next" and, on the last step, "Create identity pool". The step links read "Configure identity pool trust", "Configure permissions", "Connect identity providers", "Configure properties", "Review and create". Every step title has an "Info" link.
+
+**Configure identity pool trust.** Container "Authentication" / "Choose the sources that your identity pool trusts to generate identities and issue credentials."
+
+- "User access" (Info) / "Configure your identity pool to generate credentials for users authenticated by third parties, and optionally, unauthenticated guests." Two checkboxes side by side:
+  - "Authenticated access" / "Issue credentials to authenticated users from trusted identity providers."
+  - "Guest access" / "Issue guest-access credentials to anyone with internet access. Use guest access with AWS resources such as public APIs and graphics assets."
+- With guest access, a warning: "An identity pool with guest access distributes AWS credentials that authorize access to resources in your AWS account. Your IAM policy for guest users must permit access only to resources that you want to be available to anyone on the internet." "Learn more".
+- "Authenticated identity sources" (Info) / "Configure identity providers to be the source of your authenticated identities. Amazon Cognito issues temporary credentials in exchange for tokens or assertions from your providers." Checkboxes in three columns:
+  - "Amazon Cognito user pool" / "Issue credentials to users who authenticate through an Amazon Cognito user pool. Your users can sign in to a user pool using the built-in user directory or through a third-party identity provider."
+  - "Facebook", "Google", "Apple", "Amazon", "Twitter" / "Exchange AWS credentials for `<provider>` OAuth tokens."
+  - "OpenID Connect (OIDC)" / "Exchange AWS credentials for OAuth tokens from a custom OpenIDConnect (OIDC) provider."
+  - "SAML" / "Exchange AWS credentials for assertions from a custom SAML provider."
+  - "Custom developer provider" / "Issue credentials to users who authenticate with your own developer provider."
+- Playground: "Authenticated access" starts checked and the sources show only with it. "Choose at least one identity source" and "Choose authenticated access, guest access or both" are Playground's own messages.
+
+**Configure permissions.** "Each Amazon Cognito identity pool can have a default AWS Identity and Access Management (IAM) role for authenticated and unauthenticated identities. If you don't change the default authenticated role for an identity provider, your users will receive credentials for the authenticated identities role."
+
+- Container "Authenticated role" (Info) / "Configure the default IAM role that your users assume through your identity pool."; container "Guest role" (Info) / "Configure the default IAM role that your anonymous guest users will assume through your identity pool." Only the roles of the chosen access show.
+- "IAM permissions" / "To access other AWS services and resources you need an IAM role. Choose a role with the right permissions.": tiles "Create default role", "Use another role".
+- Create default role: "A new role will be created with the necessary permissions.", "Role name" (placeholder "Enter role name") / "Maximum 64 characters. Use alphanumeric and +=,.@-\_ characters.", info alert "You're creating an IAM role with initial minimum permissions and a trust relationship with your identity pool. After you create your identity pool, add permissions in the IAM console.", and in the footer "View policy document" / "View the policy document that Amazon Cognito has generated." The policy allows `cognito-identity:GetCredentialsForIdentity` on `*`.
+- Use another role: a select "Choose an existing role" with the groups "Cognito can acquire role" and "Additional roles", refresh, "Create new role", and for a chosen role the links "Edit role" and "View role details in IAM".
+
+**Connect identity providers.** "Amazon Cognito issues credentials for SAML assertions and tokens from trusted identity providers (IdPs). When you trust an Amazon Cognito user pool that uses third-party IdPs, you only need to configure trust between your user pool and identity pool." One expandable container per source with "Skip for now". A skipped one reads "`<source>` - skipped" / "Identity provider configuration skipped. This provider won't be available to your app. You can add more identity providers from the User access tab after you create your identity pool." with "Configure". The step is left out for a pool with guest access only.
+
+| Source                   | Description                                                                                                                    | Section                                                                             | Fields                                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Amazon Cognito user pool | "Configure your Cognito identity pool to accept users that sign in with a Cognito user pool."                                  | "User pool details" / "Select a user pool ID and app client ID."                    | "User pool ID" ("Enter user pool ID", the list is headed "Select user pool or type the ID of user pool in different region and account"), "App client ID" |
+| Google                   | "Configure Google as an identity provider for your identity pool. Registration and creation of an app takes about 10 minutes." | "Register your app with Google", "Set up Google federation with this identity pool" | "Client ID" / "Enter the client ID provided by Google."                                                                                                   |
+| OpenID Connect (OIDC)    | "Amazon Cognito identity pools can trust OIDC identity providers that you configure in AWS IAM."                               | "OIDC details"                                                                      | "OIDC identity provider" / "Choose an OIDC identity provider that you want your identity pool to trust.", "Create new provider"                           |
+| SAML                     | "Amazon Cognito identity pools can trust SAML identity providers that you configure in AWS IAM."                               | "SAML details"                                                                      | "SAML identity provider" / "Choose a SAML identity provider that you want your identity pool to trust.", "Create new provider"                            |
+
+Not captured, built like Google: Facebook ("App ID"), Apple ("Services ID"), Amazon ("App ID"), Twitter ("Consumer key", "Consumer secret"), and the custom developer provider ("Developer provider name", without role settings and attributes).
+
+- "Role settings" (Info) / "Choose how you want Amazon Cognito to identify the user's role when the service issues session credentials. You can use the default role or choose a role based on user claims."
+  - "Role selection": "Use default authenticated role", "Choose role with rules", and for a user pool "Choose role with preferred_role claim in tokens".
+  - With rules, "Role assignment" / "When Amazon Cognito assigns a role to your user, it evaluates the rules you enter in order, starting from the top. To reorder your role-assignment rules, remove and re-add rules or adjust the order in a SetIdentityPoolRoles API request." Rows of "Claim", "Operator" ("Equals", "Not Equal", "Starts With", "Contains"), "Value", "Role"; "Claim must be 64 characters or fewer", "Value must be 128 characters or fewer"; "Add another" / "You can add `<n>` more rules" (25 in all).
+  - With rules or tokens, "Role resolution": "Use default authenticated role", "Deny request".
+- "Attributes for access control" (Info) / "Map claims from your identity provider to principal tags that control access to your AWS resources. Amazon Cognito applies principal tags to your user's temporary session."
+  - Info alert "Amazon Cognito can pass attributes for access control session tags to an IAM role only when you permit the action sts:TagSession in the role trust policy." and for a user pool "Attributes for access control settings for Amazon Cognito user pools apply to all app clients that you link from the same user pool. You can apply different user pool attributes for access control settings only to separate user pools."
+  - "Claim mapping": "Inactive", "Use default mappings" (username: sub, client: aud, read-only), "Use custom mappings". "Attribute map" with "Tag key" ("Enter a tag key") and "Claim" ("Enter a claim"); "Add another" / "You can add `<n>` more mappings" (50 in all).
+- Messages: "User pool ID is required", "App client ID is required", "Client ID is required", "OIDC provider is required", "SAML provider is required", "Enter a value for this required field.", "A tag key is required for session tags.", "A claim is required for session tags."
+
+**Configure properties.**
+
+- "Identity pool name" / "Create a friendly name for your identity pool.": "Name" ("Enter a name") / "Identity pool names are limited to 128 characters or less. Names may only contain alphanumeric characters, spaces, and the following special characters: + = , . @ -".
+- "Basic (classic) authentication" (Info) / "Activate the classic authentication flow if your app relies on separate API requests to retrieve an identity token, and then to assume a role using that token. When you activate the classic flow, you can still use the recommended enhanced flow.": "Basic authentication", checkbox "Activate basic flow", and when checked the warning "Basic (classic) authentication replaces identity pool role-based access control. The basic authentication flow delegates the logic of IAM role selection to your application. This can lead to unintended access to resources in your AWS account." "Learn more".
+- "Tags (`<n>`) - optional" (Info) / "Tags are key-value pairs you can add to AWS resources to help identify, organize, or search for resources. Choose any tags you want to associate with this identity pool."
+
+**Review and create.** "Step 1: Configure identity pool trust" (container "Authentication": "User access", "Authenticated identity sources"), "Step 2: Configure permissions" (per role "IAM role name", "View policy document"), "Step 3: Connect identity providers", "Step 4: Configure identity pool properties" ("Identity pool name", "Basic (classic) authentication" with "Active" or "Inactive", "Tags"). Each has "Edit". A configured provider was not captured; it shows its details, role settings and claim mapping as key-value pairs.
+
+A create that fails on a later step deletes the pool and the roles that it made.
+
+### Pages without a capture
+
+- **List:** "Identity pools (`<n>`)" with "Identity pool name" and "Identity pool ID", "Delete" (typed name) and "Create identity pool". ListIdentityPools gives only these two values.
+- **Identity pool:** "Identity pool overview" (name, ID, ARN) over the tabs. **User access** has the "Identity providers" table ("Delete", "Add identity provider") and the "Authenticated access" and "Guest access" containers. **Identity browser** lists identities 60 at a time ("Load more identities"), and deletes the selected ones. **Identity pool properties** edits the name, basic authentication and tags in dialogs. The "User statistics" tab is left out, because Cognito has no public API for it.
+- **Guest access:** "Edit guest access" activates it with the role that is chosen; "Deactivate" keeps the role and the identities.
+- **Identity provider:** "Identity provider details", "Role settings" and "Attributes for access control", each with "Edit". The IDs of a user pool, OIDC or SAML provider identify it, so only the app ID of a social provider can change. A custom developer provider cannot be changed or deleted.
+- **Saves:** role settings and attributes are one document each. When they changed since the page was opened, the page says so, and a second "Save changes" replaces them. All other saves send only what the user changed.
+
+### Emulator behaviour of identity pools
+
+- Every operation works. Pool names need not be unique. Roles, providers and user pools are not checked when a pool is saved, so a wrong one shows only when a user asks for credentials.
+- UpdateIdentityPool replaces everything except the developer provider name and the tags. The developer provider name can never be changed or cleared.
+- SetIdentityPoolRoles replaces the roles and all role mappings. A mapping for a provider that the pool does not have is refused, and removing a provider leaves its mapping behind. Playground removes the mappings of a provider first.
+- The role mapping of an OIDC provider is keyed by its issuer or its ARN. Playground writes the issuer, which is what a sign-in names, and reads both.
+- GetPrincipalTagAttributeMap answers ResourceNotFoundException when nothing is set. There is no delete, so "Inactive" is saved as a mapping without tags.
+- Guest identities stay in the list after guest access is turned off. DeleteIdentities ignores IDs that do not exist.
 
 ## Saves (Playground behaviour)
 
