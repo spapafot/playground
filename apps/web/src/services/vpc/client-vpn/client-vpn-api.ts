@@ -7,11 +7,16 @@ import { createResourceApi } from '../resource-api';
 export type ClientVpnIpAddressType = 'ipv4' | 'dual-stack';
 export type ClientVpnTransportProtocol = 'udp' | 'tcp';
 
+export interface ConnectionLog {
+  logGroupName: string;
+  logStreamName: string | null;
+}
+
 /** The settings that can change later. */
 export interface ClientVpnSettings {
   description: string;
   serverCertificateArn: string;
-  connectionLog: { logGroupName: string; logStreamName: string | null } | null;
+  connectionLog: ConnectionLog | null;
   clientConnectHandlerArn: string | null;
   dnsServers: string[];
   splitTunnel: boolean;
@@ -61,10 +66,11 @@ export interface QuickstartSetup {
   serverCertificateArn: string;
 }
 
-/** The settings to change. The API keeps the ones that are left out. */
+/** The settings to change. The API keeps the ones that are left out, also inside the log. */
 export interface ModifyClientVpnInput extends Partial<
-  Omit<ClientVpnSettings, 'securityGroupIds' | 'dnsServers'>
+  Omit<ClientVpnSettings, 'securityGroupIds' | 'dnsServers' | 'connectionLog'>
 > {
+  connectionLog?: Partial<ConnectionLog> | null;
   securityGroupIds?: ListEdit;
   /** `previous` is what the page showed when it opened: the API refuses the save when it changed. */
   dnsServers?: { servers: string[]; previous: string[] };

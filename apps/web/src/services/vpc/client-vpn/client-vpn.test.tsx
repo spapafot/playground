@@ -343,6 +343,30 @@ describe('Modify Client VPN endpoint', () => {
     ]);
   });
 
+  it('should send only the log stream when the log group did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...LOOKUPS,
+      ...mockEndpoint({ connectionLog: { logGroupName: '/vpn/clients', logStreamName: 'all' } }),
+      [`PATCH ${ENDPOINT_API}`]: { status: 204 },
+    });
+    renderApp(`${DETAILS_PATH}/modify`);
+    const stream = await screen.findByRole('textbox', { name: /^CloudWatch Logs log stream/ });
+
+    // Act
+    await user.clear(stream);
+    await user.type(stream, 'staff');
+    await user.click(screen.getByRole('button', { name: 'Modify Client VPN endpoint' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', ENDPOINT_API)).toEqual([
+        { connectionLog: { logStreamName: 'staff' } },
+      ]),
+    );
+  });
+
   it('should ask for a security group of a new VPC', async () => {
     // Arrange
     const user = userEvent.setup();

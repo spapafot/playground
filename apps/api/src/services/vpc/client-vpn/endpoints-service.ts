@@ -15,7 +15,7 @@ import {
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
 import { toBlockers, withDetail } from '../deletion-blockers.js';
 import { editedList, type ListEdit } from '../list-edits.js';
-import { assertUnchanged } from '../stale-edits.js';
+import { assertUnchanged, completeChange } from '../stale-edits.js';
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
@@ -29,6 +29,8 @@ export interface ConnectionLog {
   logGroupName: string;
   logStreamName: string | null;
 }
+
+const CONNECTION_LOG_KEYS: ReadonlyArray<keyof ConnectionLog> = ['logGroupName', 'logStreamName'];
 
 /** What the create and modify forms share. */
 export interface ClientVpnSettings {
@@ -278,8 +280,10 @@ async function assertCanUseVpc(
 
 /** The settings to change. EC2 keeps the ones that are left out. */
 export interface ModifyClientVpnEndpointInput extends Partial<
-  Omit<ClientVpnSettings, 'securityGroupIds' | 'dnsServers'>
+  Omit<ClientVpnSettings, 'securityGroupIds' | 'dnsServers' | 'connectionLog'>
 > {
+  /** While connections are logged, the log group or the stream can change alone. */
+  connectionLog?: Partial<ConnectionLog> | null;
   securityGroupIds?: ListEdit;
   /** `previous` holds the servers that the page showed when it opened. */
   dnsServers?: { servers: string[]; previous: string[] };
@@ -289,14 +293,27 @@ export interface ModifyClientVpnEndpointInput extends Partial<
 export async function modifyClientVpnEndpoint(
   client: EC2Client,
   endpointId: string,
-  { dnsServers, securityGroupIds: groupsEdit, ...settings }: ModifyClientVpnEndpointInput,
+  {
+    dnsServers,
+    securityGroupIds: groupsEdit,
+    connectionLog: logChange,
+    ...settings
+  }: ModifyClientVpnEndpointInput,
 ): Promise<void> {
   const saved = await describeEndpoint(client, endpointId);
   const endpoint = await withAppliedGroups(client, toClientVpnEndpointSummary(saved));
   if (dnsServers) {
     assertUnchanged(`The DNS servers of ${endpointId}`, endpoint.dnsServers, dnsServers.previous);
   }
-  const { vpcId = endpoint.vpcId, connectionLog } = settings;
+  const connectionLog =
+    logChange &&
+    completeChange(
+      `The connection log of ${endpointId}`,
+      CONNECTION_LOG_KEYS,
+      logChange,
+      endpoint.connectionLog,
+    );
+  const { vpcId = endpoint.vpcId } = settings;
   const securityGroupIds = groupsEdit && editedList(endpoint.securityGroupIds, groupsEdit);
   if (securityGroupIds?.length === 0) {
     throw invalidInputError('Choose at least one security group.');

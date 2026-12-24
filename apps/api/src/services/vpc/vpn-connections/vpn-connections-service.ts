@@ -9,6 +9,7 @@ import {
   ModifyVpnConnectionOptionsCommand,
   ModifyVpnTunnelCertificateCommand,
   ModifyVpnTunnelOptionsCommand,
+  type TunnelOption,
   type VpnConnection,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
@@ -24,9 +25,11 @@ import { assertUnchanged } from '../stale-edits.js';
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import {
+  completeTunnelChange,
   type InsideIpVersion,
   toTunnelSpecification,
   toVpnTunnel,
+  type TunnelChange,
   type TunnelSettings,
   type VpnTunnel,
 } from './tunnel-options.js';
@@ -435,26 +438,31 @@ async function describeConnectionOfTunnel(
   client: EC2Client,
   connectionId: string,
   outsideIpAddress: string,
-): Promise<VpnConnection> {
+): Promise<{ connection: VpnConnection; tunnel: TunnelOption }> {
   const connection = await describeVpnConnection(client, connectionId);
-  const hasTunnel = connection.Options?.TunnelOptions?.some(
-    (tunnel) => tunnel.OutsideIpAddress === outsideIpAddress,
+  const tunnel = connection.Options?.TunnelOptions?.find(
+    ({ OutsideIpAddress }) => OutsideIpAddress === outsideIpAddress,
   );
-  if (!hasTunnel) {
+  if (!tunnel) {
     throw notFoundError('InvalidVpnTunnel.NotFound', 'VPN tunnel', outsideIpAddress);
   }
-  return connection;
+  return { connection, tunnel };
 }
 
-/** EC2 keeps every option that `settings` leaves out. */
+/** EC2 keeps every option that the change leaves out. */
 export async function updateTunnel(
   client: EC2Client,
   connectionId: string,
   outsideIpAddress: string,
-  settings: TunnelSettings,
+  change: TunnelChange,
 ): Promise<void> {
-  const connection = await describeConnectionOfTunnel(client, connectionId, outsideIpAddress);
-  if (Object.values(settings).every((value) => value === undefined)) return;
+  const { connection, tunnel } = await describeConnectionOfTunnel(
+    client,
+    connectionId,
+    outsideIpAddress,
+  );
+  if (Object.values(change).every((value) => value === undefined)) return;
+  const settings = completeTunnelChange(change, tunnel);
   await withInsideCidrCheck(
     client.send(
       new ModifyVpnTunnelOptionsCommand({

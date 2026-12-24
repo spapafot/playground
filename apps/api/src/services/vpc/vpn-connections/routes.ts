@@ -7,7 +7,7 @@ import {
   connectionOptionsSchema,
   createVpnConnectionSchema,
   staticRoutesSchema,
-  tunnelSettingsSchema,
+  tunnelChangeSchema,
 } from './vpn-connection-schemas.js';
 import {
   createVpnConnection,
@@ -82,7 +82,7 @@ export function createVpnConnectionsRoutes(context: VpcContext) {
     .patch(
       '/:connectionId/tunnels/:outsideIpAddress',
       validate('param', tunnelParam),
-      validate('json', tunnelSettingsSchema),
+      validate('json', tunnelChangeSchema),
       async (request) => {
         const { connectionId, outsideIpAddress } = request.req.valid('param');
         await updateTunnel(

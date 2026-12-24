@@ -137,6 +137,22 @@ describe('changedTunnelSettings', () => {
     expect(changed).toEqual({ ikeVersions: ['ikev2'], bgpLog: null });
   });
 
+  it('should hold only the setting of a log that changed, and a log that goes on whole', () => {
+    const log = { isEnabled: true, logGroupArn: LOG_GROUP_ARN, outputFormat: 'json' };
+    const saved = draft({ bgpLog: log });
+
+    const changed = changedTunnelSettings(saved, {
+      ...saved,
+      activityLog: log,
+      bgpLog: { ...log, outputFormat: 'text' },
+    });
+
+    expect(changed).toEqual({
+      activityLog: { logGroupArn: LOG_GROUP_ARN, outputFormat: 'json' },
+      bgpLog: { outputFormat: 'text' },
+    });
+  });
+
   it('should keep the saved block and key when their fields are emptied', () => {
     const saved = draft({ insideCidr: '169.254.10.0/30', preSharedKey: 'example_key_1' });
 

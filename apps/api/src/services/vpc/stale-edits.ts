@@ -28,3 +28,20 @@ export function assertUnchanged(
 ): void {
   if (!isSameSet(current, previous)) throw changedSinceOpenedError(subject);
 }
+
+/**
+ * A change of settings that EC2 takes together, such as the group and the format of a log. The
+ * ones that the page left out come from EC2, so that it cannot write back an older value. Only a
+ * change with all of them can turn on what is off now.
+ */
+export function completeChange<Settings extends object>(
+  subject: string,
+  keys: ReadonlyArray<keyof Settings>,
+  change: Partial<Settings>,
+  current: Settings | null,
+): Settings {
+  if (!current && keys.some((key) => change[key] === undefined)) {
+    throw changedSinceOpenedError(subject);
+  }
+  return { ...current, ...change } as Settings;
+}

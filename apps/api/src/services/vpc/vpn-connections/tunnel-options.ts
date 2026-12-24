@@ -6,6 +6,7 @@ import type {
   VpnTunnelOptionsSpecification,
 } from '@aws-sdk/client-ec2';
 import { toIsoTime } from '../../ec2/ec2-mappers.js';
+import { completeChange } from '../stale-edits.js';
 
 export type InsideIpVersion = 'ipv4' | 'ipv6';
 
@@ -41,6 +42,12 @@ export interface TunnelSettings {
   /** The BGP session and its routes; null turns the log off. */
   bgpLog?: TunnelLog | null;
 }
+
+type TunnelLogKey = 'activityLog' | 'bgpLog';
+
+/** A log that is on can change one of its settings; the other one stays as it is. */
+export type TunnelChange = Omit<TunnelSettings, TunnelLogKey> &
+  Partial<Record<TunnelLogKey, Partial<TunnelLog> | null>>;
 
 export interface VpnTunnel {
   outsideIpAddress: string;
@@ -115,6 +122,28 @@ export function toVpnTunnel(tunnel: TunnelOption, telemetry: readonly VgwTelemet
     lastStatusChange: toIsoTime(status?.LastStatusChange),
     certificateArn: status?.CertificateArn ?? null,
     acceptedRouteCount: status?.AcceptedRouteCount ?? 0,
+  };
+}
+
+const TUNNEL_LOG_KEYS: ReadonlyArray<keyof TunnelLog> = ['logGroupArn', 'outputFormat'];
+
+/** The change with whole logs. EC2 keeps every other option that it leaves out. */
+export function completeTunnelChange(
+  { activityLog, bgpLog, ...change }: TunnelChange,
+  tunnel: TunnelOption,
+): TunnelSettings {
+  const current = toTunnelSettings(tunnel);
+  const complete = (name: string, log: Partial<TunnelLog>, currentLog: TunnelLog | null = null) =>
+    completeChange(
+      `The ${name} log of tunnel ${tunnel.OutsideIpAddress}`,
+      TUNNEL_LOG_KEYS,
+      log,
+      currentLog,
+    );
+  return {
+    ...change,
+    activityLog: activityLog && complete('activity', activityLog, current.activityLog),
+    bgpLog: bgpLog && complete('BGP', bgpLog, current.bgpLog),
   };
 }
 

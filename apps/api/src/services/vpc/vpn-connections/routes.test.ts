@@ -658,6 +658,54 @@ describe('changes of a VPN connection', () => {
     });
   });
 
+  it('should keep the current log group of a tunnel when only the format changes', async () => {
+    // Arrange
+    const logs = { LogEnabled: true, LogGroupArn: LOG_GROUP_ARN, LogOutputFormat: 'json' };
+    ec2Mock.on(DescribeVpnConnectionsCommand).resolves({
+      VpnConnections: [
+        connection({
+          Options: {
+            TunnelOptions: [
+              { OutsideIpAddress: TUNNEL_ADDRESS, LogOptions: { CloudWatchLogOptions: logs } },
+            ],
+          },
+        }),
+      ],
+    });
+    ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});
+
+    // Act
+    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PATCH', {
+      activityLog: { outputFormat: 'text' },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    const [change] = ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand);
+    expect(change?.args[0].input.TunnelOptions?.LogOptions).toEqual({
+      CloudWatchLogOptions: { ...logs, LogOutputFormat: 'text' },
+    });
+  });
+
+  it('should refuse a new format for a tunnel log that was turned off elsewhere', async () => {
+    // Act
+    const response = await call(`/${CONNECTION_ID}/tunnels/${TUNNEL_ADDRESS}`, 'PATCH', {
+      bgpLog: { outputFormat: 'text' },
+    });
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'CHANGED_SINCE_OPENED',
+          message: expect.stringContaining(`The BGP log of tunnel ${TUNNEL_ADDRESS} changed`),
+        },
+      },
+    });
+    expect(ec2Mock.commandCalls(ModifyVpnTunnelOptionsCommand)).toHaveLength(0);
+  });
+
   it('should leave the logs of a tunnel alone when the change does not name them', async () => {
     // Arrange
     ec2Mock.on(ModifyVpnTunnelOptionsCommand).resolves({});

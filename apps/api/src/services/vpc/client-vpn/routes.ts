@@ -78,15 +78,15 @@ function oneOf(values: readonly number[]) {
   return z.number().refine((value) => values.includes(value), `Expected ${values.join(', ')}`);
 }
 
+const connectionLogSchema = z.object({
+  logGroupName: z.string().trim().min(1).max(MAX_LOG_NAME_LENGTH),
+  logStreamName: z.string().trim().min(1).max(MAX_LOG_NAME_LENGTH).nullable(),
+});
+
 const settingsSchema = z.object({
   description: descriptionSchema,
   serverCertificateArn: certificateArnSchema,
-  connectionLog: z
-    .object({
-      logGroupName: z.string().trim().min(1).max(MAX_LOG_NAME_LENGTH),
-      logStreamName: z.string().trim().min(1).max(MAX_LOG_NAME_LENGTH).nullable(),
-    })
-    .nullable(),
+  connectionLog: connectionLogSchema.nullable(),
   clientConnectHandlerArn: handlerArnSchema.nullable(),
   dnsServers: dnsServersSchema,
   splitTunnel: z.boolean(),
@@ -128,6 +128,8 @@ const securityGroupsSchema = z.object({ securityGroupIds: listEditSchema(securit
 const modifySchema = changesSchema({
   ...settingsSchema.shape,
   description: descriptionTextSchema,
+  /** While connections are logged, the log group or the stream can change alone. */
+  connectionLog: connectionLogSchema.partial().nullable(),
   securityGroupIds: listEditSchema(securityGroupIdSchema),
   /** `previous` holds the servers that the page showed when it opened. */
   dnsServers: z.object({ servers: dnsServersSchema, previous: z.array(z.string()) }),

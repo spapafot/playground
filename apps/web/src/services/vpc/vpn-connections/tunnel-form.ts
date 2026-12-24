@@ -1,5 +1,5 @@
 import type { ApiError } from '../../../api/client';
-import { changedValues } from '../components/changed-values';
+import { changedTogether, changedValues } from '../components/changed-values';
 import {
   containsCidr,
   formatIpv4Cidr,
@@ -8,7 +8,12 @@ import {
   parseIpv4Cidr,
 } from '../components/cidr';
 import { containsIpv6Cidr, normalizeIpv6Cidr, parseIpv6Cidr } from '../components/ipv6-cidr';
-import type { InsideIpVersion, TunnelLog, TunnelSettings } from './vpn-connections-api';
+import type {
+  InsideIpVersion,
+  TunnelChange,
+  TunnelLog,
+  TunnelSettings,
+} from './vpn-connections-api';
 
 export type TunnelListKey =
   | 'phase1EncryptionAlgorithms'
@@ -361,8 +366,16 @@ export function toTunnelSettings(draft: TunnelDraft): TunnelSettings {
  * The options that the user changed. EC2 keeps the others, so an option that changed elsewhere
  * in the meantime, or that the form shows as something else, stays as it is.
  */
-export function changedTunnelSettings(saved: TunnelDraft, draft: TunnelDraft): TunnelSettings {
-  return changedValues(toTunnelSettings(saved), toTunnelSettings(draft));
+export function changedTunnelSettings(saved: TunnelDraft, draft: TunnelDraft): TunnelChange {
+  const opened = toTunnelSettings(saved);
+  const { activityLog, bgpLog, ...changes } = changedValues(opened, toTunnelSettings(draft));
+  return {
+    ...changes,
+    ...(activityLog !== undefined && {
+      activityLog: changedTogether(opened.activityLog, activityLog),
+    }),
+    ...(bgpLog !== undefined && { bgpLog: changedTogether(opened.bgpLog, bgpLog) }),
+  };
 }
 
 /** The saved options of a tunnel; EC2's default stands in for an option it does not report. */

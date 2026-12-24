@@ -27,3 +27,14 @@ export function changedValues<Values extends object>(
 export function orUnchanged<Changes extends object>(changes: Changes): Changes | Unchanged {
   return Object.values(changes).some((value) => value !== undefined) ? changes : UNCHANGED;
 }
+
+/**
+ * The change of settings that belong together, such as the group and the format of a log. The API
+ * completes it with the current ones. Settings that were off go whole, and null turns them off.
+ */
+export function changedTogether<Values extends object>(
+  opened: Values | null | undefined,
+  next: Values | null,
+): Partial<Values> | null {
+  return opened && next ? changedValues<Values>(opened, next) : next;
+}

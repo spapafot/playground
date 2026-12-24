@@ -39,6 +39,12 @@ export interface TunnelSettings {
   bgpLog?: TunnelLog | null;
 }
 
+type TunnelLogKey = 'activityLog' | 'bgpLog';
+
+/** The options to change. The API keeps the ones that are left out, also inside a log. */
+export type TunnelChange = Omit<TunnelSettings, TunnelLogKey> &
+  Partial<Record<TunnelLogKey, Partial<TunnelLog> | null>>;
+
 export interface VpnTunnel {
   outsideIpAddress: string;
   settings: TunnelSettings;
@@ -147,9 +153,9 @@ export const vpnConnectionsApi = {
       `${pathOf(input.connectionId)}/tunnels/${encodeURIComponent(input.outsideIpAddress)}/certificate`,
       { method: 'POST' },
     ),
-  updateTunnel: (connectionId: string, outsideIpAddress: string, settings: TunnelSettings) =>
+  updateTunnel: (connectionId: string, outsideIpAddress: string, change: TunnelChange) =>
     request<void>(`${pathOf(connectionId)}/tunnels/${encodeURIComponent(outsideIpAddress)}`, {
       method: 'PATCH',
-      body: settings,
+      body: change,
     }),
 };

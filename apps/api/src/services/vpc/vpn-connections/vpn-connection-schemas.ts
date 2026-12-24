@@ -64,6 +64,14 @@ export const tunnelSettingsSchema = z.object({
   bgpLog: tunnelLogSchema.nullable().optional(),
 });
 
+const tunnelLogChangeSchema = tunnelLogSchema.partial().nullable().optional();
+
+/** A log that is on can change its log group or its format alone. */
+export const tunnelChangeSchema = tunnelSettingsSchema.extend({
+  activityLog: tunnelLogChangeSchema,
+  bgpLog: tunnelLogChangeSchema,
+});
+
 const networkCidrsSchema = z.object({
   localNetworkCidr: networkCidrSchema,
   remoteNetworkCidr: networkCidrSchema,

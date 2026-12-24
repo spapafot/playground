@@ -367,6 +367,45 @@ describe('PATCH /:endpointId', () => {
     });
   });
 
+  it('should keep the current log group when only the log stream changes', async () => {
+    mockEndpoint({
+      ConnectionLogOptions: {
+        Enabled: true,
+        CloudwatchLogGroup: '/vpn/new',
+        CloudwatchLogStream: 'all',
+        IncludeAuthorizationPolicyContext: true,
+      },
+    });
+
+    await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
+      connectionLog: { logStreamName: 'staff' },
+    });
+
+    expect(sentInput(ModifyClientVpnEndpointCommand)).toEqual({
+      ClientVpnEndpointId: ENDPOINT_ID,
+      ConnectionLogOptions: {
+        Enabled: true,
+        CloudwatchLogGroup: '/vpn/new',
+        CloudwatchLogStream: 'staff',
+        IncludeAuthorizationPolicyContext: true,
+      },
+    });
+  });
+
+  it('should refuse another log stream when the log was turned off elsewhere', async () => {
+    mockEndpoint();
+
+    const response = await callRoutes(routes(), `/${ENDPOINT_ID}`, 'PATCH', {
+      connectionLog: { logStreamName: 'staff' },
+    });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
+    expect(ec2Mock.commandCalls(ModifyClientVpnEndpointCommand)).toHaveLength(0);
+  });
+
   it('should turn the settings off that are null', async () => {
     mockEndpoint({ DnsServers: ['10.60.0.2'] });
 

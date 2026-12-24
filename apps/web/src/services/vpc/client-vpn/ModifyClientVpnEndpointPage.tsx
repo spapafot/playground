@@ -4,7 +4,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { changedValues, orUnchanged, type Unchanged } from '../components/changed-values';
+import {
+  changedTogether,
+  changedValues,
+  orUnchanged,
+  type Unchanged,
+} from '../components/changed-values';
 import { DescriptionField } from '../components/DescriptionField';
 import { EditResourceForm } from '../components/EditResourceForm';
 import { EmulatorLimitAlert } from '../components/EmulatorLimitAlert';
@@ -51,9 +56,15 @@ function ModifyForm({ endpoint }: { endpoint: ClientVpnEndpointSummary }) {
   function toInput(): ModifyClientVpnInput | Unchanged | null {
     if (!isValid(errors)) return null;
     const saved = toSettings(toSettingsDraft(opened));
-    const { securityGroupIds, dnsServers, ...changes } = changedValues(saved, toSettings(draft));
+    const { securityGroupIds, dnsServers, connectionLog, ...changes } = changedValues(
+      saved,
+      toSettings(draft),
+    );
     return orUnchanged({
       ...changes,
+      ...(connectionLog !== undefined && {
+        connectionLog: changedTogether(saved.connectionLog, connectionLog),
+      }),
       ...(securityGroupIds && {
         securityGroupIds: toListEdit(saved.securityGroupIds, securityGroupIds),
       }),

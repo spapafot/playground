@@ -342,10 +342,16 @@ describeLive('edits of resources made elsewhere (live)', () => {
 
     // Act
     const { status } = await live.send(path, 'PATCH', { description: 'Changed' });
+    const described = await describe();
+    await live.send(path, 'PATCH', { connectionLog: { logStreamName: 'staff' } });
 
     // Assert
     expect(status).toBe(204);
-    expect(await describe()).toMatchObject({ ...before, Description: 'Changed' });
+    expect(described).toMatchObject({ ...before, Description: 'Changed' });
+    expect((await describe())?.ConnectionLogOptions).toEqual({
+      ...before?.ConnectionLogOptions,
+      CloudwatchLogStream: 'staff',
+    });
   });
 
   it('should keep the DNS options and a security group that an endpoint got elsewhere', async () => {
@@ -441,6 +447,13 @@ describeLive('edits of resources made elsewhere (live)', () => {
               Phase1LifetimeSeconds: 7200,
               Phase2EncryptionAlgorithms: [{ Value: 'AES256' }],
               StartupAction: 'start',
+              LogOptions: {
+                CloudWatchLogOptions: {
+                  LogEnabled: true,
+                  LogGroupArn: 'arn:aws:logs:us-east-1:000000000000:log-group:/lc-vpc/edits',
+                  LogOutputFormat: 'json',
+                },
+              },
             },
           ],
         },
@@ -461,14 +474,16 @@ describeLive('edits of resources made elsewhere (live)', () => {
     const { status } = await live.send(
       `vpc/vpn-connections/${VpnConnectionId}/tunnels/${tunnel?.OutsideIpAddress}`,
       'PATCH',
-      { dpdTimeoutSeconds: 60 },
+      { dpdTimeoutSeconds: 60, activityLog: { outputFormat: 'text' } },
     );
 
     // Assert
     expect(status).toBe(204);
+    const logs = tunnel?.LogOptions?.CloudWatchLogOptions;
     expect((await describe())?.Options?.TunnelOptions?.[0]).toEqual({
       ...tunnel,
       DpdTimeoutSeconds: 60,
+      LogOptions: { CloudWatchLogOptions: { ...logs, LogOutputFormat: 'text' } },
     });
   });
 });

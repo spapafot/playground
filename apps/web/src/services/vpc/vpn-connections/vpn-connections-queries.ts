@@ -7,7 +7,7 @@ import { useVpcMutation } from '../vpc-mutations';
 import { type VpcQueryArea, vpcQueryKeys } from '../vpc-query-keys';
 import {
   type ConnectionOptionsInput,
-  type TunnelSettings,
+  type TunnelChange,
   type VpnConnectionDetail,
   vpnConnectionsApi,
 } from './vpn-connections-api';
@@ -62,8 +62,8 @@ export function useUpdateVpnConnectionOptions(connectionId: string) {
 
 export function useUpdateVpnTunnel(connectionId: string, outsideIpAddress: string) {
   return useVpcMutation(
-    (settings: TunnelSettings) =>
-      vpnConnectionsApi.updateTunnel(connectionId, outsideIpAddress, settings),
+    (change: TunnelChange) =>
+      vpnConnectionsApi.updateTunnel(connectionId, outsideIpAddress, change),
     { vpc: [AREA] },
   );
 }
