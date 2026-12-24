@@ -8,6 +8,7 @@ import {
   UpdateModelCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { ONE_WAY_ROUTE_KEYS } from './schemas.js';
 
@@ -33,9 +34,10 @@ export interface CreateWebSocketModelInput {
   schema: string;
 }
 
+/** Only what changes. */
 export interface UpdateWebSocketModelInput {
-  description: string;
-  schema: string;
+  description?: string;
+  schema?: string;
 }
 
 export function toWebSocketModel(model: Partial<Model>): WebSocketModel {
@@ -51,6 +53,12 @@ export function toWebSocketModel(model: Partial<Model>): WebSocketModel {
 export interface RequestModelsInput {
   modelSelectionExpression: string | null;
   models: { key: string; modelName: string }[];
+  loaded?: { modelSelectionExpression: string | null; requestModels: Record<string, string> };
+}
+
+/** "$default" picks the $default model for every message, which Playground shows as no expression. */
+export function toModelSelectionExpression(expression: string | undefined): string | null {
+  return !expression || expression === DEFAULT_MODEL_KEY ? null : expression;
 }
 
 export function createWebSocketModelsService(context: ApigatewayContext) {
@@ -108,8 +116,10 @@ export function createWebSocketModelsService(context: ApigatewayContext) {
     await client().send(new DeleteModelCommand({ ApiId: apiId, ModelId: modelId }));
   }
 
-  /** Empty values clear the model: UpdateRoute keeps what it is not given. */
-  /** Replaces the models the route's messages are checked against; none stops the check. */
+  /**
+   * Replaces the models the route's messages are checked against; none stops the check. Empty
+   * values clear them: UpdateRoute keeps what it is not given.
+   */
   async function setRequestModels(
     apiId: string,
     routeId: string,
@@ -122,6 +132,10 @@ export function createWebSocketModelsService(context: ApigatewayContext) {
         $metadata: { httpStatusCode: 400 },
       });
     }
+    assertLoadedState(`The request models of route ${route.RouteKey}`, input.loaded, {
+      modelSelectionExpression: toModelSelectionExpression(route.ModelSelectionExpression),
+      requestModels: route.RequestModels ?? {},
+    });
     const requestModels = Object.fromEntries(
       input.models.map((model) => [model.key, model.modelName]),
     );

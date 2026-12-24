@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { metricsQuerySchema, toMetricWindow } from '../../shared/metrics-query.js';
 import { validate } from '../../../validation.js';
-import { accessLogSchema } from '../http-logging/routes.js';
+import { saveAccessLogSchema } from '../http-logging/routes.js';
 import { createModelSchema, updateModelSchema } from '../rest-models/schemas.js';
 import {
   connectAuthorizationSchema,
@@ -11,6 +11,7 @@ import {
   deployStageSchema,
   requestModelsSchema,
   updateRouteSchema,
+  updateWebSocketAuthorizerSchema,
   updateWebSocketApiSchema,
   webSocketAuthorizerSchema,
 } from './schemas.js';
@@ -124,7 +125,7 @@ export function createWebSocketApiRoutes({
     })
     .put(
       '/:apiId/authorizers/:authorizerId',
-      validate('json', webSocketAuthorizerSchema),
+      validate('json', updateWebSocketAuthorizerSchema),
       async (context) => {
         const authorizer = await authorizers.updateAuthorizer(
           context.req.param('apiId'),
@@ -157,7 +158,7 @@ export function createWebSocketApiRoutes({
     })
     .put(
       '/:apiId/stages/:stageName/access-log',
-      validate('json', accessLogSchema),
+      validate('json', saveAccessLogSchema),
       async (context) => {
         const apiId = context.req.param('apiId');
         await stageSettings.setAccessLog(

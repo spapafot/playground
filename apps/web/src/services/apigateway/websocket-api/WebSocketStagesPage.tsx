@@ -17,6 +17,7 @@ import {
   useDeleteWebSocketStage,
   useSaveWebSocketAccessLog,
   useWebSocketStages,
+  webSocketKeys,
 } from './websocket-queries';
 import type { WebSocketStage } from './websocket-types';
 
@@ -137,6 +138,7 @@ export function WebSocketStagesPage() {
           )}
           {modal?.kind === 'accessLog' && (
             <EditAccessLogModal
+              stagesKey={webSocketKeys.stages(apiId)}
               stage={modal.stage}
               save={saveAccessLog}
               formats={WEBSOCKET_ACCESS_LOG_FORMATS}

@@ -1,16 +1,25 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
-import { useSetConnectAuthorization, useWebSocketAuthorizers } from './websocket-queries';
-import type { ConnectAuthorizationType, WebSocketRoute } from './websocket-types';
+import {
+  useLoadedRoute,
+  useSetConnectAuthorization,
+  useWebSocketAuthorizers,
+} from './websocket-queries';
+import type {
+  ConnectAuthorizationType,
+  WebSocketAuthorizer,
+  WebSocketRoute,
+} from './websocket-types';
 
 const AUTHORIZATION_ITEMS = [
   { value: 'NONE', label: 'None', description: 'Any client can connect.' },
@@ -30,6 +39,22 @@ function toAuthorizationType(value: string): ConnectAuthorizationType {
   return value === 'AWS_IAM' || value === 'CUSTOM' ? value : 'NONE';
 }
 
+/** For a save that was refused: the authorization that is stored now. */
+function describeAuthorization(
+  route: WebSocketRoute,
+  authorizers: readonly WebSocketAuthorizer[],
+): string {
+  const type = toAuthorizationType(route.authorizationType);
+  const label = AUTHORIZATION_ITEMS.find((item) => item.value === type)?.label;
+  const name = authorizers.find((item) => item.id === route.authorizerId)?.name;
+  const apiKey = route.apiKeyRequired ? 'an API key is required' : 'no API key is required';
+  return `It is now ${label}${name ? ` (${name})` : ''}, and ${apiKey}.`;
+}
+
+function authorizationOf({ authorizationType, authorizerId, apiKeyRequired }: WebSocketRoute) {
+  return { authorizationType, authorizerId, apiKeyRequired };
+}
+
 /** Built without a capture: how the $connect route checks clients. Mount it only while open. */
 export function ConnectAuthorizationModal({
   apiId,
@@ -43,6 +68,8 @@ export function ConnectAuthorizationModal({
   const flash = useFormFlash('apigateway-websocket-api-connect-authorization-modal');
   const authorizers = useWebSocketAuthorizers(apiId);
   const setAuthorization = useSetConnectAuthorization(apiId);
+  const { loadedRoute, hasChanged, reloadAfter } = useLoadedRoute(apiId, route);
+  const [opened] = useState(() => authorizationOf(route));
   const [authorizationType, setAuthorizationType] = useState(() =>
     toAuthorizationType(route.authorizationType),
   );
@@ -63,46 +90,43 @@ export function ConnectAuthorizationModal({
   function save(): void {
     setHasSubmitted(true);
     if (authorizerError) return;
+    const edited = {
+      authorizationType,
+      authorizerId: authorizationType === 'CUSTOM' ? authorizerId : null,
+      apiKeyRequired,
+    };
+    if (!hasChanged && Object.keys(changedFields<object>(opened, edited)).length === 0) {
+      onDismiss();
+      return;
+    }
+    const input = { ...edited, loaded: authorizationOf(loadedRoute) };
     setAuthorization.mutate(
-      {
-        routeId: route.id,
-        input: {
-          authorizationType,
-          authorizerId: authorizationType === 'CUSTOM' ? authorizerId : null,
-          apiKeyRequired,
-        },
-      },
+      { routeId: route.id, input },
       {
         onSuccess: () => {
           flash.reportSuccess('Successfully updated the authorization of $connect.');
           onDismiss();
         },
-        onError: (error) =>
-          flash.reportFailure(error, 'Failed to update the authorization of $connect'),
+        onError: (error) => void reloadAfter(error),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit authorization"
-      closeAriaLabel="Close dialog"
+      saving={setAuthorization.isPending}
+      error={saveFailure(setAuthorization.error, 'Failed to update the authorization of $connect')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setAuthorization.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The authorization of $connect">
+            {describeAuthorization(loadedRoute, authorizers.data ?? [])} Saving again replaces it
+            with yours.
+          </ChangedElsewhereAlert>
+        )}
         <FormField
           label="Authorization"
           description="Applies to the $connect route, which every client passes when it connects. Stages without auto-deploy use it after their next deployment."
@@ -138,6 +162,6 @@ export function ConnectAuthorizationModal({
           API key required
         </Checkbox>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

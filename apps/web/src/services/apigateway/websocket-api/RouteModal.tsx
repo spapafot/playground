@@ -1,26 +1,32 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { saveFailure } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
+import { formatWebSocketIntegration } from './websocket-format';
 import { RouteIntegrationFields } from './RouteIntegrationFields';
 import {
   createRouteDraft,
   hasErrors,
   type RouteDraft,
   type RouteErrors,
+  toIntegrationInput,
   toRouteDraft,
   toRouteInput,
   validateIntegration,
   validateRouteKey,
 } from './websocket-model';
-import { useCreateWebSocketRoute, useUpdateWebSocketRoute } from './websocket-queries';
-import type { WebSocketRoute } from './websocket-types';
+import {
+  useCreateWebSocketRoute,
+  useLoadedRoute,
+  useUpdateWebSocketRoute,
+} from './websocket-queries';
+import type { UpdateWebSocketRouteInput, WebSocketRoute } from './websocket-types';
 
 interface RouteModalProps {
   apiId: string;
@@ -30,11 +36,10 @@ interface RouteModalProps {
   onDismiss: () => void;
 }
 
-function validate(draft: RouteDraft, takenKeys: readonly string[], isNew: boolean): RouteErrors {
-  return {
-    routeKey: isNew ? validateRouteKey(draft.routeKey.trim(), takenKeys) : undefined,
-    ...validateIntegration(draft.integration, draft.routeKey),
-  };
+/** What the user changed since the dialog was opened. */
+function draftChanges(opened: RouteDraft, draft: RouteDraft) {
+  const partsOf = ({ integration, twoWay }: RouteDraft) => ({ integration, twoWay });
+  return changedFields(partsOf(opened), partsOf(draft));
 }
 
 /** Built without a capture: create a route, or change the integration of one. */
@@ -43,64 +48,75 @@ export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalPro
   const createRoute = useCreateWebSocketRoute(apiId);
   const updateRoute = useUpdateWebSocketRoute(apiId);
   const isNew = route === null;
-  const [draft, setDraft] = useState<RouteDraft>(() =>
-    route ? toRouteDraft(route) : createRouteDraft(''),
-  );
+  const { loadedRoute, hasChanged, reloadAfter } = useLoadedRoute(apiId, route);
+  const [opened] = useState<RouteDraft>(() => (route ? toRouteDraft(route) : createRouteDraft('')));
+  const [draft, setDraft] = useState(opened);
   const [showErrors, setShowErrors] = useState(false);
-  const errors = showErrors ? validate(draft, takenKeys, isNew) : {};
+  const changes = draftChanges(opened, draft);
+  const formErrors: RouteErrors = {
+    ...(isNew && { routeKey: validateRouteKey(draft.routeKey.trim(), takenKeys) }),
+    // An integration that stays as it is needs no check, also when the form cannot show it
+    ...((isNew || changes.integration) && validateIntegration(draft.integration, draft.routeKey)),
+  };
+  const errors = showErrors ? formErrors : {};
   const isPending = createRoute.isPending || updateRoute.isPending;
 
   function submit(): void {
     setShowErrors(true);
-    if (hasErrors(validate(draft, takenKeys, isNew))) return;
-    const input = toRouteInput(draft);
-    const onError = (error: ApiError) =>
-      flash.reportFailure(
-        error,
-        `Failed to ${isNew ? 'create' : 'update'} route ${input.routeKey}`,
-      );
+    if (hasErrors(formErrors)) return;
     if (isNew) {
+      const input = toRouteInput(draft);
       createRoute.mutate(input, {
         onSuccess: () => {
           flash.reportSuccess(`Successfully created route ${input.routeKey}.`);
           onDismiss();
         },
-        onError,
       });
       return;
     }
+    if (Object.keys(changes).length === 0) {
+      onDismiss();
+      return;
+    }
+    const input: UpdateWebSocketRouteInput = {
+      ...(changes.integration && {
+        integration: toIntegrationInput(changes.integration),
+        loaded: loadedRoute?.integration ?? null,
+      }),
+      ...(changes.twoWay !== undefined && { twoWay: changes.twoWay }),
+    };
     updateRoute.mutate(
-      { routeId: route.id, input: { integration: input.integration, twoWay: input.twoWay } },
+      { routeId: route.id, input },
       {
         onSuccess: () => {
-          flash.reportSuccess(`Successfully updated route ${input.routeKey}.`);
+          flash.reportSuccess(`Successfully updated route ${route.routeKey}.`);
           onDismiss();
         },
-        onError,
+        onError: (error) => void reloadAfter(error),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="medium"
       header={isNew ? 'Create route' : `Edit route ${route.routeKey}`}
+      saveLabel={isNew ? 'Create route' : undefined}
+      saving={isPending}
+      error={saveFailure(
+        createRoute.error ?? updateRoute.error,
+        `Failed to ${isNew ? 'create' : 'update'} route ${draft.routeKey.trim()}`,
+      )}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isPending} onClick={submit}>
-              {isNew ? 'Create route' : 'Save changes'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The integration of this route">
+            It is now {formatWebSocketIntegration(loadedRoute?.integration ?? null)}. Saving again
+            replaces it with yours.
+          </ChangedElsewhereAlert>
+        )}
         {isNew && (
           <FormField
             label="Route key"
@@ -120,6 +136,6 @@ export function RouteModal({ apiId, route, takenKeys, onDismiss }: RouteModalPro
           onChange={(changes) => setDraft({ ...draft, ...changes })}
         />
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

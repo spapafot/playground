@@ -9,12 +9,12 @@ import {
 import { type ApiError, request } from '../../../api/client';
 import { apigatewayKeys } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
-import { type AccessLogInput, httpLoggingApi } from './http-logging-api';
+import { httpLoggingApi, type SaveAccessLogInput } from './http-logging-api';
 
 export interface AccessLogChange {
   stageName: string;
   /** The new settings, or null to stop writing access logs. */
-  input: AccessLogInput | null;
+  input: SaveAccessLogInput | null;
 }
 
 export function useSaveAccessLog(
@@ -26,7 +26,8 @@ export function useSaveAccessLog(
       input === null
         ? httpLoggingApi.remove(apiId, stageName)
         : httpLoggingApi.update(apiId, stageName, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: apigatewayKeys.httpStages(apiId) }),
+    // The dialog needs the stored settings after a refused save
+    onSettled: () => queryClient.invalidateQueries({ queryKey: apigatewayKeys.httpStages(apiId) }),
   });
 }
 

@@ -88,7 +88,20 @@ export const createRouteSchema = routeFields
     path: ['integration'],
   });
 
-export const updateRouteSchema = routeFields;
+const loadedIntegrationSchema = z.object({
+  id: z.string(),
+  type: z.enum(['lambda', 'http', 'mock', 'other']),
+  functionArn: z.string().nullable(),
+  method: z.string().nullable(),
+  url: z.string().nullable(),
+  responseBody: z.string().nullable(),
+  templates: z.object({ request: z.string(), response: z.string().nullable() }).nullable(),
+});
+
+/** Only what changes, and the integration that the dialog was opened with. */
+export const updateRouteSchema = routeFields.partial().extend({
+  loaded: loadedIntegrationSchema.nullable().optional(),
+});
 
 export const stageNameSchema = z
   .string()
@@ -118,12 +131,15 @@ export const createWebSocketApiSchema = z
     { message: 'Each route key can be used once', path: ['routes'] },
   );
 
-export const updateWebSocketApiSchema = z.object({
-  name: apiName,
-  description: z.string().max(1024),
-  routeSelectionExpression: routeSelectionExpressionSchema,
-  apiKeySelectionExpression: z.enum(API_KEY_SELECTION_EXPRESSIONS),
-});
+/** Only the settings that change. */
+export const updateWebSocketApiSchema = z
+  .object({
+    name: apiName,
+    description: z.string().max(1024),
+    routeSelectionExpression: routeSelectionExpressionSchema,
+    apiKeySelectionExpression: z.enum(API_KEY_SELECTION_EXPRESSIONS),
+  })
+  .partial();
 
 export const createStageSchema = z.object({
   name: stageNameSchema,
@@ -164,11 +180,22 @@ export const webSocketAuthorizerSchema = z.object({
     .max(MAX_IDENTITY_SOURCES),
 });
 
+/** Only the settings that change. */
+export const updateWebSocketAuthorizerSchema = webSocketAuthorizerSchema.partial();
+
 export const connectAuthorizationSchema = z
   .object({
     authorizationType: z.enum(['NONE', 'AWS_IAM', 'CUSTOM']),
     authorizerId: z.string().min(1).nullable(),
     apiKeyRequired: z.boolean(),
+    /** What the dialog was opened with; the three settings belong together. */
+    loaded: z
+      .object({
+        authorizationType: z.string(),
+        authorizerId: z.string().nullable(),
+        apiKeyRequired: z.boolean(),
+      })
+      .optional(),
   })
   .refine((input) => input.authorizationType !== 'CUSTOM' || input.authorizerId !== null, {
     message: 'Choose an authorizer',
@@ -191,6 +218,13 @@ export const requestModelsSchema = z
         }),
       )
       .max(MAX_REQUEST_MODELS),
+    /** What the dialog was opened with; the keys are values of the expression. */
+    loaded: z
+      .object({
+        modelSelectionExpression: z.string().nullable(),
+        requestModels: z.record(z.string(), z.string()),
+      })
+      .optional(),
   })
   .refine((input) => new Set(input.models.map((model) => model.key)).size === input.models.length, {
     message: 'Each model key can be used once',

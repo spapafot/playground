@@ -1,11 +1,17 @@
-import { DeleteAccessLogSettingsCommand, UpdateStageCommand } from '@aws-sdk/client-apigatewayv2';
+import {
+  DeleteAccessLogSettingsCommand,
+  GetStageCommand,
+  UpdateStageCommand,
+} from '@aws-sdk/client-apigatewayv2';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import {
   getResourceMetrics,
   type MetricSeries,
   type MetricWindow,
 } from '../../shared/metric-data.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
-import type { AccessLogInput } from '../http-logging/http-logging-service.js';
+import { accessLogSubject, type SaveAccessLogInput } from '../http-logging/http-logging-service.js';
+import { toWebSocketStage } from './websocket-mappers.js';
 
 const API_GATEWAY_NAMESPACE = 'AWS/ApiGateway';
 
@@ -40,13 +46,20 @@ export function createWebSocketStageSettingsService(context: ApigatewayContext) 
   async function setAccessLog(
     apiId: string,
     stageName: string,
-    input: AccessLogInput | null,
+    input: SaveAccessLogInput | null,
   ): Promise<void> {
     if (input === null) {
       await context
         .http()
         .send(new DeleteAccessLogSettingsCommand({ ApiId: apiId, StageName: stageName }));
       return;
+    }
+    if (input.loaded !== undefined) {
+      const stage = await context
+        .http()
+        .send(new GetStageCommand({ ApiId: apiId, StageName: stageName }));
+      const { accessLog } = toWebSocketStage({ ...stage, StageName: stageName }, null);
+      assertLoadedState(accessLogSubject(stageName), input.loaded, accessLog);
     }
     await context.http().send(
       new UpdateStageCommand({

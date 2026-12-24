@@ -3,8 +3,17 @@ import {
   GetDomainNameCommand as GetRestDomainNameCommand,
 } from '@aws-sdk/client-api-gateway';
 import {
+  CreateApiCommand,
   CreateDomainNameCommand as CreateHttpDomainNameCommand,
+  CreateIntegrationCommand,
+  CreateIntegrationResponseCommand,
+  CreateRouteCommand,
+  DeleteApiCommand,
   GetDomainNameCommand as GetHttpDomainNameCommand,
+  GetIntegrationCommand,
+  GetIntegrationResponsesCommand,
+  GetIntegrationsCommand,
+  GetRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
@@ -14,6 +23,7 @@ import {
   httpSdkClient,
   importTestCertificate,
   LIVE_NAME_PREFIX,
+  readJson,
   restSdkClient,
   sendJson,
 } from './apigateway-live-helpers.js';
@@ -102,5 +112,126 @@ describeLive('saves that keep what the user did not change, against the emulator
         OwnershipVerificationCertificateArn: first.arn,
       }),
     ]);
+  });
+
+  it('should keep the timeout and the other templates of a WebSocket integration', async () => {
+    // Arrange
+    const client = httpSdkClient();
+    const api = await client.send(
+      new CreateApiCommand({
+        Name: uniqueName(LIVE_NAME_PREFIX),
+        ProtocolType: 'WEBSOCKET',
+        RouteSelectionExpression: '$request.body.action',
+      }),
+    );
+    const ApiId = api.ApiId ?? '';
+    cleanups.push(() => client.send(new DeleteApiCommand({ ApiId })));
+    const { IntegrationId } = await client.send(
+      new CreateIntegrationCommand({
+        ApiId,
+        IntegrationType: 'MOCK',
+        TimeoutInMillis: 5000,
+        TemplateSelectionExpression: '$request.body.kind',
+        RequestTemplates: { $default: '{"statusCode": 200}', image: '{"statusCode": 201}' },
+      }),
+    );
+    await client.send(
+      new CreateIntegrationResponseCommand({
+        ApiId,
+        IntegrationId,
+        IntegrationResponseKey: '$default',
+        TemplateSelectionExpression: '\\$default',
+        ResponseTemplates: { $default: 'old', image: 'an image' },
+      }),
+    );
+    const { RouteId } = await client.send(
+      new CreateRouteCommand({
+        ApiId,
+        RouteKey: 'ping',
+        Target: `integrations/${IntegrationId}`,
+        OperationName: 'Ping',
+      }),
+    );
+    const routesPath = `${API}/websocket-apis/${ApiId}/routes`;
+    const readIntegration = () => client.send(new GetIntegrationCommand({ ApiId, IntegrationId }));
+    const readRoute = () => client.send(new GetRouteCommand({ ApiId, RouteId }));
+    const [integrationBefore, routeBefore] = [await readIntegration(), await readRoute()];
+    const { routes } = await readJson<{ routes: { integration: { responseBody: string } }[] }>(
+      await app.request(routesPath),
+      200,
+    );
+    const save = (responseBody: string) =>
+      sendJson(`${routesPath}/${RouteId}`, 'PUT', {
+        integration: { type: 'mock', responseBody },
+        loaded: routes[0]?.integration,
+      });
+
+    // Act
+    await expectStatus(await save('new'), 200);
+    await expectStatus(await save('newer'), 409);
+
+    // Assert
+    const [integrationAfter, routeAfter] = [await readIntegration(), await readRoute()];
+    expect(integrationAfter).toEqual({
+      ...integrationBefore,
+      $metadata: integrationAfter.$metadata,
+    });
+    expect(routeAfter).toEqual({ ...routeBefore, $metadata: routeAfter.$metadata });
+    const responses = await client.send(
+      new GetIntegrationResponsesCommand({ ApiId, IntegrationId }),
+    );
+    expect(responses.Items?.[0]?.ResponseTemplates).toEqual({
+      $default: 'new',
+      image: 'an image',
+    });
+  });
+
+  it('should copy a WebSocket integration that another route uses', async () => {
+    // Arrange
+    const client = httpSdkClient();
+    const api = await client.send(
+      new CreateApiCommand({
+        Name: uniqueName(LIVE_NAME_PREFIX),
+        ProtocolType: 'WEBSOCKET',
+        RouteSelectionExpression: '$request.body.action',
+      }),
+    );
+    const ApiId = api.ApiId ?? '';
+    cleanups.push(() => client.send(new DeleteApiCommand({ ApiId })));
+    const shared = await client.send(
+      new CreateIntegrationCommand({
+        ApiId,
+        IntegrationType: 'HTTP_PROXY',
+        IntegrationMethod: 'POST',
+        IntegrationUri: 'https://example.com/shared',
+        TimeoutInMillis: 5000,
+      }),
+    );
+    const Target = `integrations/${shared.IntegrationId}`;
+    const createRoute = (RouteKey: string) =>
+      client.send(new CreateRouteCommand({ ApiId, RouteKey, Target }));
+    const [first, second] = [await createRoute('first'), await createRoute('second')];
+    const routePath = (routeId?: string) => `${API}/websocket-apis/${ApiId}/routes/${routeId}`;
+
+    // Act
+    await expectStatus(
+      await sendJson(routePath(first.RouteId), 'PUT', {
+        integration: { type: 'http', method: 'POST', url: 'https://example.com/first' },
+      }),
+      200,
+    );
+    const { Items: integrations = [] } = await client.send(new GetIntegrationsCommand({ ApiId }));
+    await expectStatus(await app.request(routePath(first.RouteId), { method: 'DELETE' }), 204);
+
+    // Assert
+    const uris = integrations.map((item) => [item.IntegrationUri, item.TimeoutInMillis]);
+    expect(uris.sort()).toEqual([
+      ['https://example.com/first', 5000],
+      ['https://example.com/shared', 5000],
+    ]);
+    const remaining = await client.send(new GetIntegrationsCommand({ ApiId }));
+    expect(remaining.Items?.map((item) => item.IntegrationId)).toEqual([shared.IntegrationId]);
+    const route = await client.send(new GetRouteCommand({ ApiId, RouteId: second.RouteId }));
+    expect(route.Target).toBe(Target);
   });
 });
