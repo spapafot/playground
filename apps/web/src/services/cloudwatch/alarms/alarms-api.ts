@@ -181,10 +181,13 @@ export const alarmsApi = {
     return body.muteRule;
   },
 
-  updateMuteRule: async (name: string, settings: MuteRuleSettings): Promise<MuteRuleDetail> => {
+  updateMuteRule: async (
+    name: string,
+    { settings, loaded }: AlarmEdit<MuteRuleSettings>,
+  ): Promise<MuteRuleDetail> => {
     const body = await request<{ muteRule: MuteRuleDetail }>(muteRuleApiPath(name), {
       method: 'PUT',
-      body: settings,
+      body: { ...settings, loaded },
     });
     return body.muteRule;
   },

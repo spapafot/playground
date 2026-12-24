@@ -60,6 +60,14 @@ describe('EditMuteRulePage', () => {
         duration: 'PT3H',
         timezone: 'Europe/Athens',
         alarmNames: ['orders-latency'],
+        loaded: {
+          description: 'Nightly backup',
+          expression: 'cron(0 2 * * *)',
+          duration: 'PT2H',
+          timezone: 'Europe/Athens',
+          alarmNames: ['orders-latency'],
+          startDate: '2030-01-01T00:00:00Z',
+        },
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: RULE_NAME })).toBeVisible();

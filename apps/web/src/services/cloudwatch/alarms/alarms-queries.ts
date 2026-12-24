@@ -364,22 +364,18 @@ export function useCreateMuteRule(): UseMutationResult<
   });
 }
 
-export interface UpdateMuteRuleVariables {
-  name: string;
-  settings: MuteRuleSettings;
-}
-
-export function useUpdateMuteRule(): UseMutationResult<
-  MuteRuleDetail,
-  ApiError,
-  UpdateMuteRuleVariables
-> {
+export function useUpdateMuteRule(
+  name: string,
+): UseMutationResult<MuteRuleDetail, ApiError, AlarmEdit<MuteRuleSettings>> {
   const queryClient = useQueryClient();
-  return useMutation<MuteRuleDetail, ApiError, UpdateMuteRuleVariables>({
-    mutationFn: ({ name, settings }) => alarmsApi.updateMuteRule(name, settings),
-    onSuccess: async (rule) => {
-      queryClient.setQueryData(alarmsQueryKeys.muteRule(rule.name), rule);
-      await invalidateMuteRules(queryClient);
+  return useMutation<MuteRuleDetail, ApiError, AlarmEdit<MuteRuleSettings>>({
+    mutationFn: (edit) => alarmsApi.updateMuteRule(name, edit),
+    // Also after a failure: the rule may have changed elsewhere
+    onSettled: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: alarmsQueryKeys.muteRule(name) }),
+        invalidateMuteRules(queryClient),
+      ]);
     },
   });
 }

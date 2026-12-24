@@ -26,25 +26,27 @@ import {
 interface MuteRuleFormProps {
   /** Edit keeps the name, which CloudWatch cannot change. */
   mode: 'create' | 'edit';
-  initialValues: MuteRuleValues;
+  values: MuteRuleValues;
+  onChange: (changes: Partial<MuteRuleValues>) => void;
   /** Rules whose names a new rule cannot take. */
   existingRules: readonly MuteRuleSummary[];
   isSubmitting: boolean;
-  onSubmit: (values: MuteRuleValues) => void;
+  /** Called with valid values only. */
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
 /** The settings of a mute rule (built without a capture, from the PutAlarmMuteRule settings). */
 export function MuteRuleForm({
   mode,
-  initialValues,
+  values,
+  onChange: change,
   existingRules,
   isSubmitting,
   onSubmit,
   onCancel,
 }: MuteRuleFormProps) {
   const alarms = useAlarms();
-  const [values, setValues] = useState<MuteRuleValues>(initialValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isEdit = mode === 'edit';
   const takenNames = isEdit ? [] : existingRules;
@@ -59,15 +61,11 @@ export function MuteRuleForm({
   }));
   const isRecurring = values.scheduleType === 'recurring';
 
-  function change(changes: Partial<MuteRuleValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
-
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(validateMuteRule(values, takenNames)).length > 0) return;
-    onSubmit(values);
+    onSubmit();
   }
 
   return (
@@ -78,7 +76,7 @@ export function MuteRuleForm({
             variant="h1"
             description="Hold back the actions of alarms on a schedule. The alarms still change state and keep their history."
           >
-            {isEdit ? `Edit ${initialValues.name}` : 'Create mute rule'}
+            {isEdit ? `Edit ${values.name}` : 'Create mute rule'}
           </Header>
         }
         actions={

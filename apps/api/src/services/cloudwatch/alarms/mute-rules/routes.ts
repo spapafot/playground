@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../../validation.js';
 import { alarmName } from '../routes.js';
-import type { MuteRulesService } from './mute-rules-service.js';
+import { ONE_TIME_EXPRESSION_START, type MuteRulesService } from './mute-rules-service.js';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -37,7 +37,7 @@ const muteRuleSettings = z.object({
 
 const oneTimeHasNoDates = {
   check: (input: { expression: string; startDate?: string; expireDate?: string }) =>
-    !input.expression.startsWith('at(') ||
+    !input.expression.startsWith(ONE_TIME_EXPRESSION_START) ||
     (input.startDate === undefined && input.expireDate === undefined),
   options: { message: 'One-time schedules take no start or expire date', path: ['startDate'] },
 };
@@ -52,10 +52,20 @@ const createMuteRuleSchema = muteRuleSettings
   })
   .refine(oneTimeHasNoDates.check, oneTimeHasNoDates.options);
 
-const updateMuteRuleSchema = muteRuleSettings.refine(
-  oneTimeHasNoDates.check,
-  oneTimeHasNoDates.options,
-);
+/** What the form was opened with. Only compared, so it can break the rules of the form. */
+const loadedMuteRule = z.object({
+  description: z.string().optional(),
+  expression: z.string(),
+  duration: z.string(),
+  timezone: z.string().optional(),
+  alarmNames: z.array(z.string()),
+  startDate: z.string().optional(),
+  expireDate: z.string().optional(),
+});
+
+const updateMuteRuleSchema = muteRuleSettings
+  .extend({ loaded: loadedMuteRule.optional() })
+  .refine(oneTimeHasNoDates.check, oneTimeHasNoDates.options);
 
 export function createMuteRulesRoutes(service: MuteRulesService) {
   return new Hono()
@@ -68,14 +78,12 @@ export function createMuteRulesRoutes(service: MuteRulesService) {
     .get('/alarm-mute-rules/:name', async (context) =>
       context.json({ muteRule: await service.getMuteRule(context.req.param('name')) }),
     )
-    .put('/alarm-mute-rules/:name', validate('json', updateMuteRuleSchema), async (context) =>
-      context.json({
-        muteRule: await service.updateMuteRule(
-          context.req.param('name'),
-          context.req.valid('json'),
-        ),
-      }),
-    )
+    .put('/alarm-mute-rules/:name', validate('json', updateMuteRuleSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      return context.json({
+        muteRule: await service.updateMuteRule(context.req.param('name'), settings, loaded),
+      });
+    })
     .delete('/alarm-mute-rules/:name', async (context) => {
       await service.deleteMuteRule(context.req.param('name'));
       return context.body(null, 204);

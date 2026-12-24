@@ -4,6 +4,7 @@ import {
   DeleteAlarmsCommand,
   DeleteAnomalyDetectorCommand,
   DescribeAlarmsCommand,
+  PutAlarmMuteRuleCommand,
   PutMetricAlarmCommand,
   type PutMetricAlarmCommandInput,
   SetAlarmStateCommand,
@@ -508,6 +509,42 @@ describeLive('CloudWatch alarm edits, composites, tags and mute rules against th
     });
     expect(editedMissing.status).toBe(HTTP_NOT_FOUND);
     expect((await app.request(`${rulePath}-missing`)).status).toBe(HTTP_NOT_FOUND);
+  });
+
+  it('should change only the edited fields of a mute rule that changed meanwhile', async () => {
+    // Arrange
+    const [target, added] = [await createMetricAlarm(), await createMetricAlarm()];
+    const name = uniqueName('lc-eve-mute');
+    const rulePath = `/api/cloudwatch/alarm-mute-rules/${encodeURIComponent(name)}`;
+    const loaded = { expression: 'cron(0 2 * * *)', duration: 'PT2H', timezone: 'UTC' };
+    await getCloudWatchClient().send(
+      new PutAlarmMuteRuleCommand({
+        Name: name,
+        Description: 'set meanwhile',
+        Rule: { Schedule: { Expression: loaded.expression, Duration: 'PT2H', Timezone: 'UTC' } },
+        MuteTargets: { AlarmNames: [target, added] },
+        ExpireDate: new Date('2030-01-01T00:00:00Z'),
+      }),
+    );
+    createdMuteRules.push(name);
+    const { muteRule: before } = await readJson<{ muteRule: MuteRuleDetail }>(rulePath);
+
+    // Act
+    const saved = await sendJson(rulePath, 'PUT', {
+      ...loaded,
+      duration: 'PT3H',
+      alarmNames: [target],
+      loaded: { ...loaded, alarmNames: [target] },
+    });
+
+    // Assert
+    expect(saved.status).toBe(200);
+    const { muteRule: after } = await readJson<{ muteRule: MuteRuleDetail }>(rulePath);
+    expect(after).toEqual({
+      ...before,
+      duration: 'PT3H',
+      lastUpdatedTimestamp: after.lastUpdatedTimestamp,
+    });
   });
 
   it('should list an alarm as muted while a one-time rule is active', async () => {

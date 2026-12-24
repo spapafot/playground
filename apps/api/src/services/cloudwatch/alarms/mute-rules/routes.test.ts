@@ -106,7 +106,7 @@ describe('CloudWatch alarm mute rule routes', () => {
 
     // Assert
     expect(response).toEqual({ status: 200, body: { muteRule: { name: RULE_NAME } } });
-    expect(service.updateMuteRule).toHaveBeenCalledWith(RULE_NAME, settings);
+    expect(service.updateMuteRule).toHaveBeenCalledWith(RULE_NAME, settings, undefined);
     expect(withDates.status).toBe(400);
   });
 });

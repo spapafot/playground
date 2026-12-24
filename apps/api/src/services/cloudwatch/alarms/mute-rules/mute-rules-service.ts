@@ -8,6 +8,7 @@ import {
   PutAlarmMuteRuleCommand,
   paginateListAlarmMuteRules,
 } from '@aws-sdk/client-cloudwatch';
+import { mergeEdit } from '../../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../../cloudwatch-errors.js';
 import { toIsoTime } from '../alarm-summary.js';
 
@@ -17,6 +18,8 @@ const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 const ACTIVE_STATUS: AlarmMuteRuleStatus = 'ACTIVE';
 /** CloudWatch reads a schedule in UTC unless the rule names a time zone. */
 const DEFAULT_TIMEZONE = 'UTC';
+/** Recurring rules have a cron() expression. */
+export const ONE_TIME_EXPRESSION_START = 'at(';
 
 export interface MuteRuleSummary {
   name: string;
@@ -99,6 +102,22 @@ export function toMuteRuleDetail(rule: GetAlarmMuteRuleCommandOutput): MuteRuleD
   };
 }
 
+function toMuteRuleSettings(rule: MuteRuleDetail): MuteRuleSettings {
+  return {
+    description: rule.description ?? undefined,
+    expression: rule.expression,
+    duration: rule.duration,
+    timezone: rule.timezone,
+    alarmNames: rule.alarmNames,
+    startDate: rule.startDate ?? undefined,
+    expireDate: rule.expireDate ?? undefined,
+  };
+}
+
+function isOneTime({ expression }: MuteRuleSettings): boolean {
+  return expression.startsWith(ONE_TIME_EXPRESSION_START);
+}
+
 function isNotFoundError(error: unknown): boolean {
   return error instanceof Error && error.name === NOT_FOUND_ERROR;
 }
@@ -173,9 +192,22 @@ export function createMuteRulesService(getClient: () => CloudWatchClient) {
     return getMuteRule(input.name);
   }
 
-  /** PutAlarmMuteRule would create a missing rule, so editing checks that it exists. */
-  async function updateMuteRule(name: string, settings: MuteRuleSettings): Promise<MuteRuleDetail> {
-    await getMuteRule(name);
+  /**
+   * PutAlarmMuteRule would create a missing rule, so editing checks that it exists. With `loaded`,
+   * the settings that the form was opened with, only what differs from them changes.
+   */
+  async function updateMuteRule(
+    name: string,
+    edited: MuteRuleSettings,
+    loaded?: MuteRuleSettings,
+  ): Promise<MuteRuleDetail> {
+    const current = toMuteRuleSettings(await getMuteRule(name));
+    // A one-time rule takes no dates, also none that were set meanwhile
+    const isOtherType = loaded && isOneTime(loaded) !== isOneTime(edited);
+    const settings = mergeEdit(current, edited, loaded, {
+      lists: ['alarmNames'],
+      groups: isOtherType ? [['expression', 'startDate', 'expireDate']] : [],
+    });
     await putMuteRule(name, settings);
     return getMuteRule(name);
   }

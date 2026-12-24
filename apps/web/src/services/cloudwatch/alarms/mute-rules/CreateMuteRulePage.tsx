@@ -33,14 +33,14 @@ export function CreateMuteRulePage() {
   const reportError = useReportError();
   const muteRules = useMuteRules();
   const createMuteRule = useCreateMuteRule();
-  const [initialValues] = useState<MuteRuleValues>(createMuteRuleValues);
+  const [values, setValues] = useState<MuteRuleValues>(createMuteRuleValues);
   const [refusedNames, setRefusedNames] = useState<string[]>([]);
   const existingRules = useMemo(
     () => [...(muteRules.data ?? []), ...refusedNames.map(takenRule)],
     [muteRules.data, refusedNames],
   );
 
-  function create(values: MuteRuleValues): void {
+  function create(): void {
     const input = toCreateMuteRuleInput(values);
     createMuteRule.mutate(input, {
       onSuccess: (rule) => {
@@ -61,7 +61,8 @@ export function CreateMuteRulePage() {
   return (
     <MuteRuleForm
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       existingRules={existingRules}
       isSubmitting={createMuteRule.isPending}
       onSubmit={create}
