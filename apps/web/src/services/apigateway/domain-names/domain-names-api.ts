@@ -7,6 +7,7 @@ import type {
   DomainKind,
   DomainNameDetail,
   DomainNameSummary,
+  SavePolicyInput,
   UpdateDomainNameInput,
 } from './domain-names-types';
 
@@ -33,11 +34,11 @@ export const domainNamesApi = {
       })
     ).domainName,
   /** Private REST domain names only. */
-  setPolicy: async (domainKey: string, policy: string): Promise<DomainNameDetail> =>
+  setPolicy: async (domainKey: string, input: SavePolicyInput): Promise<DomainNameDetail> =>
     (
       await request<{ domainName: DomainNameDetail }>(`${domainPath('rest', domainKey)}/policy`, {
         method: 'PUT',
-        body: { policy },
+        body: input,
       })
     ).domainName,
   update: async (
@@ -70,7 +71,7 @@ export const domainNamesApi = {
     kind: DomainKind,
     domainKey: string,
     mappingId: string,
-    input: ApiMappingInput,
+    input: Partial<ApiMappingInput>,
   ): Promise<ApiMapping[]> =>
     (
       await request<{ mappings: ApiMapping[] }>(mappingPath(kind, domainKey, mappingId), {

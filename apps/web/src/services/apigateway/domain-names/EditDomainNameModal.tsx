@@ -1,15 +1,16 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { CertificateSelect } from '../../../components/CertificateSelect';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
+import { formatSecurityPolicy } from './domain-name-format';
 import { useUpdateDomainName } from './domain-names-queries';
-import type { DomainNameDetail, SecurityPolicy } from './domain-names-types';
+import type { DomainNameDetail, UpdateDomainNameInput } from './domain-names-types';
 import {
   hasMutualTlsErrors,
   mutualTlsValuesOf,
@@ -24,6 +25,17 @@ const TLS_ITEMS = [
   { value: 'TLS_1_0', label: 'TLS 1.0' },
 ];
 
+/** The dialog offers the two classic policies. A domain can have a newer one, which stays. */
+function tlsItems(storedPolicy: string | null) {
+  if (storedPolicy === null || TLS_ITEMS.some((item) => item.value === storedPolicy)) {
+    return TLS_ITEMS;
+  }
+  return [
+    { value: storedPolicy, label: `${formatSecurityPolicy(storedPolicy)} (current)` },
+    ...TLS_ITEMS,
+  ];
+}
+
 /**
  * Built without a capture: the certificate, minimum TLS version and, for regional domain names,
  * mutual TLS. Mount it only while open.
@@ -37,10 +49,13 @@ export function EditDomainNameModal({
 }) {
   const flash = useFormFlash('apigateway-domain-names-edit-domain-name-modal');
   const update = useUpdateDomainName({ kind: domain.kind, domainKey: domain.key });
+  const [loaded] = useState<UpdateDomainNameInput>(() => ({
+    certificateArn: domain.certificateArn,
+    securityPolicy: domain.securityPolicy,
+    ...toMutualTlsInput(mutualTlsValuesOf(domain)),
+  }));
   const [certificateArn, setCertificateArn] = useState(domain.certificateArn);
-  const [securityPolicy, setSecurityPolicy] = useState<SecurityPolicy>(
-    domain.securityPolicy === 'TLS_1_0' ? 'TLS_1_0' : 'TLS_1_2',
-  );
+  const [securityPolicy, setSecurityPolicy] = useState(domain.securityPolicy);
   const [mutualTls, setMutualTls] = useState(() => mutualTlsValuesOf(domain));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [truststoreError, setTruststoreError] = useState<string>();
@@ -51,40 +66,33 @@ export function EditDomainNameModal({
   function save(): void {
     setHasSubmitted(true);
     if (!certificateArn || hasMutualTlsErrors(mutualTlsErrors)) return;
-    update.mutate(
-      { certificateArn, securityPolicy, ...toMutualTlsInput(mutualTls) },
-      {
-        onSuccess: () => {
-          flash.reportSuccess(`Successfully updated domain name ${domain.domainName}.`);
-          onDismiss();
-        },
-        onError: (error) => {
-          const message = truststoreErrorOf(error);
-          if (message) setTruststoreError(message);
-          else flash.reportFailure(error, `Failed to update domain name ${domain.domainName}`);
-        },
+    const edited = { certificateArn, securityPolicy, ...toMutualTlsInput(mutualTls) };
+    const changes = changedFields<UpdateDomainNameInput>(loaded, edited);
+    if (Object.keys(changes).length === 0) {
+      onDismiss();
+      return;
+    }
+    update.mutate(changes, {
+      onSuccess: () => {
+        flash.reportSuccess(`Successfully updated domain name ${domain.domainName}.`);
+        onDismiss();
       },
-    );
+      onError: (error) => setTruststoreError(truststoreErrorOf(error)),
+    });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit domain name"
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={update.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
+      saving={update.isPending}
+      // A refused truststore stands on its field
+      error={
+        truststoreErrorOf(update.error)
+          ? undefined
+          : dialogFailure(update.error, `Failed to update domain name ${domain.domainName}`)
       }
+      onSave={save}
+      onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
         <FormField label="ACM certificate" errorText={hasSubmitted ? certificateError : undefined}>
@@ -99,9 +107,9 @@ export function EditDomainNameModal({
           <FormField label="Minimum TLS version">
             <RadioGroup
               value={securityPolicy}
-              items={TLS_ITEMS}
+              items={tlsItems(domain.securityPolicy)}
               ariaLabel="Minimum TLS version"
-              onChange={({ detail }) => setSecurityPolicy(detail.value as SecurityPolicy)}
+              onChange={({ detail }) => setSecurityPolicy(detail.value)}
             />
           </FormField>
         )}
@@ -119,6 +127,6 @@ export function EditDomainNameModal({
           />
         )}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

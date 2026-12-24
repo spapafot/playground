@@ -1,6 +1,7 @@
 import {
   CreateBasePathMappingCommand,
   DeleteBasePathMappingCommand,
+  NotFoundException,
   paginateGetBasePathMappings,
   paginateGetRestApis,
   type PatchOperation,
@@ -9,6 +10,7 @@ import {
 import {
   CreateApiMappingCommand,
   DeleteApiMappingCommand,
+  GetApiMappingCommand,
   GetApiMappingsCommand,
   GetApisCommand,
   UpdateApiMappingCommand,
@@ -30,16 +32,22 @@ export interface ApiMappingInput {
   path: string;
 }
 
+/** Only what changes; the API and its stage go together. */
+export type UpdateApiMappingInput = Partial<ApiMappingInput>;
+
 /** Only the fields that changed; an empty base path maps the root. */
-export function basePathPatches(current: ApiMapping, input: ApiMappingInput): PatchOperation[] {
+export function basePathPatches(
+  current: ApiMapping,
+  input: UpdateApiMappingInput,
+): PatchOperation[] {
   const patches: PatchOperation[] = [];
-  if (input.apiId !== current.apiId) {
+  if (input.apiId !== undefined && input.apiId !== current.apiId) {
     patches.push({ op: 'replace', path: '/restapiId', value: input.apiId });
   }
-  if (input.stage !== current.stage) {
+  if (input.stage !== undefined && input.stage !== current.stage) {
     patches.push({ op: 'replace', path: '/stage', value: input.stage });
   }
-  if (input.path !== current.path) {
+  if (input.path !== undefined && input.path !== current.path) {
     patches.push({ op: 'replace', path: '/basePath', value: input.path });
   }
   return patches;
@@ -125,15 +133,19 @@ export function createApiMappingsService(context: ApigatewayContext) {
     kind: DomainKind,
     key: string,
     mappingId: string,
-    input: ApiMappingInput,
+    input: UpdateApiMappingInput,
   ): Promise<void> {
     const { domainName, domainNameId } = parseDomainKey(key);
     if (kind === 'http') {
+      // UpdateApiMapping asks for the API ID, also when only the path changes
+      const current = await context
+        .http()
+        .send(new GetApiMappingCommand({ DomainName: domainName, ApiMappingId: mappingId }));
       await context.http().send(
         new UpdateApiMappingCommand({
           DomainName: domainName,
           ApiMappingId: mappingId,
-          ApiId: input.apiId,
+          ApiId: input.apiId ?? current.ApiId,
           Stage: input.stage,
           ApiMappingKey: input.path,
         }),
@@ -141,7 +153,13 @@ export function createApiMappingsService(context: ApigatewayContext) {
       return;
     }
     const current = (await listMappings(kind, key)).find((mapping) => mapping.id === mappingId);
-    const patchOperations = current ? basePathPatches(current, input) : [];
+    if (!current) {
+      throw new NotFoundException({
+        message: `There is no API mapping ${mappingId} any more.`,
+        $metadata: { httpStatusCode: 404 },
+      });
+    }
+    const patchOperations = basePathPatches(current, input);
     if (patchOperations.length === 0) return;
     await context.rest().send(
       new UpdateBasePathMappingCommand({

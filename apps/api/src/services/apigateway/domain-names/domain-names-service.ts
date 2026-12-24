@@ -11,6 +11,7 @@ import {
 import {
   CreateDomainNameCommand as CreateHttpDomainNameCommand,
   DeleteDomainNameCommand as DeleteHttpDomainNameCommand,
+  type DomainNameConfiguration,
   GetDomainNameCommand as GetHttpDomainNameCommand,
   GetDomainNamesCommand as GetHttpDomainNamesCommand,
   GetTagsCommand as GetHttpTagsCommand,
@@ -18,6 +19,7 @@ import {
   UntagResourceCommand as UntagHttpResourceCommand,
   UpdateDomainNameCommand as UpdateHttpDomainNameCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 import { diffTags } from '../../shared/tags.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { setRestResourceTags } from '../rest-resource-tags.js';
@@ -54,11 +56,12 @@ export interface CreateDomainNameInput {
   tags: Record<string, string>;
 }
 
+/** Only the settings that change. */
 export interface UpdateDomainNameInput {
-  certificateArn: string;
-  securityPolicy: SecurityPolicy;
+  certificateArn?: string;
+  securityPolicy?: SecurityPolicy;
   /** null turns mutual TLS off. */
-  mutualTls: MutualTlsInput | null;
+  mutualTls?: MutualTlsInput | null;
   ownershipVerificationCertificateArn?: string;
 }
 
@@ -84,21 +87,31 @@ export function restDomainPatches(
   input: UpdateDomainNameInput,
 ): PatchOperation[] {
   const patches: PatchOperation[] = [];
-  if (input.certificateArn !== current.certificateArn) {
+  if (input.certificateArn !== undefined && input.certificateArn !== current.certificateArn) {
     const path = current.endpointType === 'PRIVATE' ? '/certificateArn' : '/regionalCertificateArn';
     patches.push({ op: 'replace', path, value: input.certificateArn });
   }
-  if (input.securityPolicy !== current.securityPolicy) {
+  if (input.securityPolicy !== undefined && input.securityPolicy !== current.securityPolicy) {
     patches.push({ op: 'replace', path: '/securityPolicy', value: input.securityPolicy });
   }
-  return [...patches, ...restMutualTlsPatches(current, input)];
+  if (input.mutualTls !== undefined) {
+    patches.push(...restMutualTlsPatches(current, input.mutualTls));
+  }
+  const ownershipArn = input.ownershipVerificationCertificateArn;
+  if (ownershipArn && ownershipArn !== current.ownershipVerificationCertificateArn) {
+    patches.push({
+      op: 'replace',
+      path: '/ownershipVerificationCertificateArn',
+      value: ownershipArn,
+    });
+  }
+  return patches;
 }
 
 function restMutualTlsPatches(
   current: DomainNameSummary,
-  input: UpdateDomainNameInput,
+  mutualTls: MutualTlsInput | null,
 ): PatchOperation[] {
-  const { mutualTls } = input;
   // An empty truststore URI turns mutual TLS off
   if (!mutualTls) {
     return current.mutualTls
@@ -121,29 +134,42 @@ function restMutualTlsPatches(
       value: truststoreVersion ?? '',
     });
   }
-  const ownershipArn = input.ownershipVerificationCertificateArn;
-  if (ownershipArn && ownershipArn !== current.ownershipVerificationCertificateArn) {
-    patches.push({
-      op: 'replace',
-      path: '/ownershipVerificationCertificateArn',
-      value: ownershipArn,
-    });
-  }
   return patches;
 }
 
 /** An empty truststore URI turns mutual TLS off; undefined leaves it as it is. */
 function httpMutualTlsUpdate(
-  current: DomainNameSummary,
-  input: UpdateDomainNameInput,
+  mutualTls: MutualTlsInput | null | undefined,
 ): { TruststoreUri: string; TruststoreVersion?: string } | undefined {
-  if (input.mutualTls) {
-    return {
-      TruststoreUri: input.mutualTls.truststoreUri,
-      TruststoreVersion: input.mutualTls.truststoreVersion,
-    };
-  }
-  return current.mutualTls ? { TruststoreUri: '' } : undefined;
+  if (mutualTls === undefined) return undefined;
+  if (mutualTls === null) return { TruststoreUri: '' };
+  return {
+    TruststoreUri: mutualTls.truststoreUri,
+    TruststoreVersion: mutualTls.truststoreVersion,
+  };
+}
+
+/**
+ * UpdateDomainName replaces the whole configuration: without the IP address type or the ownership
+ * certificate, which has to be there while mutual TLS is on, both would be gone.
+ */
+function httpConfigurationUpdate(
+  current: DomainNameConfiguration | undefined,
+  input: UpdateDomainNameInput,
+): DomainNameConfiguration {
+  return {
+    ...current,
+    // API Gateway sets these
+    ApiGatewayDomainName: undefined,
+    CertificateUploadDate: undefined,
+    DomainNameStatus: undefined,
+    DomainNameStatusMessage: undefined,
+    HostedZoneId: undefined,
+    CertificateArn: input.certificateArn ?? current?.CertificateArn,
+    SecurityPolicy: input.securityPolicy ?? current?.SecurityPolicy,
+    OwnershipVerificationCertificateArn:
+      input.ownershipVerificationCertificateArn ?? current?.OwnershipVerificationCertificateArn,
+  };
 }
 
 export function createDomainNamesService(
@@ -218,7 +244,7 @@ export function createDomainNamesService(
     };
   }
 
-  /** Every save that sets mutual TLS checks the truststore, which may have changed in S3. */
+  /** Before API Gateway reads it: one bad certificate stops the emulator. */
   async function checkMutualTls(mutualTls: MutualTlsInput | null | undefined): Promise<void> {
     if (!mutualTls) return;
     await checkTruststore(context.s3(), mutualTls.truststoreUri, mutualTls.truststoreVersion);
@@ -279,29 +305,25 @@ export function createDomainNamesService(
   ): Promise<DomainNameDetail> {
     await checkMutualTls(input.mutualTls);
     const { domainName, domainNameId } = parseDomainKey(key);
-    const current = await getSummary(kind, key);
     if (kind === 'http') {
+      if (Object.values(input).every((value) => value === undefined)) {
+        return getDomainName(kind, key);
+      }
+      const current = await context
+        .http()
+        .send(new GetHttpDomainNameCommand({ DomainName: domainName }));
       await context.http().send(
         new UpdateHttpDomainNameCommand({
           DomainName: domainName,
           DomainNameConfigurations: [
-            {
-              CertificateArn: input.certificateArn,
-              EndpointType: 'REGIONAL',
-              SecurityPolicy: input.securityPolicy,
-              // The emulator refuses a configuration without it while mutual TLS is on
-              OwnershipVerificationCertificateArn:
-                input.ownershipVerificationCertificateArn ??
-                current.ownershipVerificationCertificateArn ??
-                undefined,
-            },
+            httpConfigurationUpdate(current.DomainNameConfigurations?.[0], input),
           ],
-          MutualTlsAuthentication: httpMutualTlsUpdate(current, input),
+          MutualTlsAuthentication: httpMutualTlsUpdate(input.mutualTls),
         }),
       );
       return getDomainName(kind, key);
     }
-    const patchOperations = restDomainPatches(current, input);
+    const patchOperations = restDomainPatches(await getSummary(kind, key), input);
     if (patchOperations.length > 0) {
       await context
         .rest()
@@ -327,14 +349,27 @@ export function createDomainNamesService(
     await context.rest().send(new DeleteRestDomainNameCommand({ domainName, domainNameId }));
   }
 
-  /** Only private REST domain names have a resource policy. */
-  async function setPolicy(key: string, policy: string): Promise<DomainNameDetail> {
+  /**
+   * Only private REST domain names have a resource policy. `loaded` is the policy that the page was
+   * opened with.
+   */
+  async function setPolicy(
+    key: string,
+    policy: string,
+    loaded?: string | null,
+  ): Promise<DomainNameDetail> {
     const { domainName, domainNameId } = parseDomainKey(key);
     if (!domainNameId) {
       throw new BadRequestException({
         message: 'Only private domain names have a resource policy.',
         $metadata: { httpStatusCode: 400 },
       });
+    }
+    if (loaded !== undefined) {
+      const current = await context
+        .rest()
+        .send(new GetRestDomainNameCommand({ domainName, domainNameId }));
+      assertLoadedPolicy(`The resource policy of ${domainName}`, loaded, current.policy ?? null);
     }
     await context.rest().send(
       new UpdateRestDomainNameCommand({

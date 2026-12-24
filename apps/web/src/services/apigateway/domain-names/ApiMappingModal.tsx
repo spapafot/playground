@@ -1,11 +1,11 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
 import {
   type ApiMappingFormValues,
@@ -14,9 +14,16 @@ import {
   validateApiMapping,
 } from './domain-name-form-model';
 import { formatMappingPath } from './domain-name-format';
-import { useSaveApiMapping } from './domain-names-queries';
-import type { ApiMapping, DomainNameDetail } from './domain-names-types';
+import { type SaveMappingVariables, useSaveApiMapping } from './domain-names-queries';
+import type { ApiMapping, ApiMappingInput, DomainNameDetail } from './domain-names-types';
 import { MappingTargetFields } from './MappingTargetFields';
+
+/** What the user changed. A stage belongs to its API, so the two go together. */
+function mappingChanges(loaded: ApiMapping, input: ApiMappingInput): Partial<ApiMappingInput> {
+  const partsOf = ({ apiId, stage, path }: ApiMappingInput) => ({ target: { apiId, stage }, path });
+  const { target, path } = changedFields(partsOf(loaded), partsOf(input));
+  return { ...target, ...(path === undefined ? {} : { path }) };
+}
 
 /** Built without a capture: add or edit one API mapping. Mount it only while open. */
 export function ApiMappingModal({
@@ -46,41 +53,31 @@ export function ApiMappingModal({
     setHasSubmitted(true);
     if (hasApiMappingErrors(errors)) return;
     const path = values.path.trim();
-    save.mutate(
-      {
-        mappingId: mapping?.id,
-        input: { apiId: values.apiId ?? '', stage: values.stage ?? '', path },
+    const input = { apiId: values.apiId ?? '', stage: values.stage ?? '', path };
+    const variables: SaveMappingVariables = mapping
+      ? { mappingId: mapping.id, input: mappingChanges(mapping, input) }
+      : { input };
+    if (Object.keys(variables.input).length === 0) {
+      onDismiss();
+      return;
+    }
+    save.mutate(variables, {
+      onSuccess: () => {
+        const verb = isNew ? 'added' : 'updated';
+        flash.reportSuccess(`Successfully ${verb} the API mapping ${formatMappingPath(path)}.`);
+        onDismiss();
       },
-      {
-        onSuccess: () => {
-          const verb = isNew ? 'added' : 'updated';
-          flash.reportSuccess(`Successfully ${verb} the API mapping ${formatMappingPath(path)}.`);
-          onDismiss();
-        },
-        onError: (error) =>
-          flash.reportFailure(error, `Failed to ${isNew ? 'add' : 'update'} the API mapping`),
-      },
-    );
+    });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={isNew ? 'Add API mapping' : 'Edit API mapping'}
-      closeAriaLabel="Close dialog"
+      saveLabel={isNew ? 'Add API mapping' : undefined}
+      saving={save.isPending}
+      error={dialogFailure(save.error, `Failed to ${isNew ? 'add' : 'update'} the API mapping`)}
+      onSave={submit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={save.isPending} onClick={submit}>
-              {isNew ? 'Add API mapping' : 'Save changes'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <MappingTargetFields
@@ -109,6 +106,6 @@ export function ApiMappingModal({
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

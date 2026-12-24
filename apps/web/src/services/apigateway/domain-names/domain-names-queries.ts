@@ -16,6 +16,7 @@ import type {
   DomainKind,
   DomainNameDetail,
   DomainNameSummary,
+  SavePolicyInput,
   UpdateDomainNameInput,
 } from './domain-names-types';
 
@@ -76,13 +77,19 @@ export function useUpdateDomainName({
 /** Private REST domain names only. */
 export function useSetDomainNamePolicy(
   domainKey: string,
-): UseMutationResult<DomainNameDetail, ApiError, string> {
+): UseMutationResult<DomainNameDetail, ApiError, SavePolicyInput> {
   const queryClient = useQueryClient();
-  return useMutation<DomainNameDetail, ApiError, string>({
-    mutationFn: (policy) => domainNamesApi.setPolicy(domainKey, policy),
+  return useMutation<DomainNameDetail, ApiError, SavePolicyInput>({
+    mutationFn: (input) => domainNamesApi.setPolicy(domainKey, input),
     onSuccess: (domainName) => {
       queryClient.setQueryData(domainNameKeys.detail('rest', domainKey), domainName);
     },
+    // The dialog needs the stored policy after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({
+        queryKey: domainNameKeys.detail('rest', domainKey),
+        exact: true,
+      }),
   });
 }
 
@@ -113,11 +120,10 @@ export function useSetDomainNameTags({
   });
 }
 
-export interface SaveMappingVariables {
-  /** Absent for a new mapping. */
-  mappingId?: string;
-  input: ApiMappingInput;
-}
+export type SaveMappingVariables =
+  | { mappingId?: undefined; input: ApiMappingInput }
+  /** Only what changes in the mapping. */
+  | { mappingId: string; input: Partial<ApiMappingInput> };
 
 export function useSaveApiMapping({
   kind,
@@ -125,10 +131,10 @@ export function useSaveApiMapping({
 }: DomainRef): UseMutationResult<unknown, ApiError, SaveMappingVariables> {
   const queryClient = useQueryClient();
   return useMutation<unknown, ApiError, SaveMappingVariables>({
-    mutationFn: ({ mappingId, input }) =>
-      mappingId === undefined
-        ? domainNamesApi.createMapping(kind, domainKey, input)
-        : domainNamesApi.updateMapping(kind, domainKey, mappingId, input),
+    mutationFn: (save) =>
+      save.mappingId === undefined
+        ? domainNamesApi.createMapping(kind, domainKey, save.input)
+        : domainNamesApi.updateMapping(kind, domainKey, save.mappingId, save.input),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: domainNameKeys.detail(kind, domainKey),
