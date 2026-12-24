@@ -113,6 +113,22 @@ async function walk({ page, log, openPage, screenshot, expectText }) {
     return page.getByRole('dialog', { name: dialogName });
   };
 
+  log('Create a network interface with an IPv6 address');
+  await openPage('/ec2/network-interfaces/create');
+  await page
+    .getByRole('button', { name: /Subnet/ })
+    .first()
+    .click();
+  await page.getByRole('option').filter({ hasText: subnet.SubnetId }).click();
+  const ipv6Address = ipv6Block.replace('/56', 'aa');
+  const addresses = page.getByRole('radiogroup', { name: 'IPv6 address' });
+  await addresses.getByRole('radio', { name: 'Custom' }).check();
+  await page.getByRole('textbox', { name: 'IPv6 address 1' }).fill(ipv6Address);
+  await screenshot('create-ipv6-address');
+  await page.getByRole('button', { name: 'Create network interface' }).last().click();
+  await expectText('Successfully created network interface');
+  await expectText(ipv6Address);
+
   log('Create a network interface with prefixes and an idle timeout');
   await openPage('/ec2/network-interfaces/create');
   await page

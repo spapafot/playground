@@ -451,6 +451,97 @@ describe('Network interfaces', () => {
       ]);
     });
 
+    describe('in a subnet with an IPv6 CIDR block', () => {
+      async function openForm() {
+        const user = userEvent.setup();
+        const fetchMock = mockApi({
+          '/api/ec2/network/subnets': {
+            body: { subnets: [subnet({ ipv6CidrBlock: '2001:db8::/64' })] },
+          },
+          [`/api/ec2/network/security-groups?vpcId=${VPC_ID}`]: { body: { securityGroups: [] } },
+          [`POST ${API}`]: {
+            status: 201,
+            body: { networkInterface: { networkInterfaceId: ENI_ID } },
+          },
+          [`${API}/${ENI_ID}`]: { body: { networkInterface: networkInterface() } },
+        });
+        renderApp(ec2Paths.createNetworkInterface);
+        const subnetButton = await screen.findByRole('button', { name: /^Subnet/ });
+        expect(screen.queryByRole('radiogroup', { name: 'IPv6 address' })).not.toBeInTheDocument();
+        await user.click(subnetButton);
+        await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_ID) }));
+        const choose = async (group: string, choice: string) =>
+          user.click(
+            within(screen.getByRole('radiogroup', { name: group })).getByRole('radio', {
+              name: choice,
+            }),
+          );
+        const submit = () =>
+          user.click(screen.getByRole('button', { name: 'Create network interface' }));
+        const sentAddresses = () =>
+          getRequestBodies(fetchMock, 'POST', API).map(
+            (body) => (body as { ipv6Addresses?: unknown }).ipv6Addresses,
+          );
+        return { user, choose, submit, sentAddresses };
+      }
+
+      it('should let EC2 choose a number of IPv6 addresses', async () => {
+        // Arrange
+        const { user, choose, submit, sentAddresses } = await openForm();
+
+        // Act
+        await choose('IPv6 address', 'Auto-assign');
+        const count = screen.getByRole('spinbutton', { name: 'Number of IPv6 addresses' });
+        await user.clear(count);
+        await user.type(count, '2');
+        await submit();
+
+        // Assert
+        await screen.findByText(`Successfully created network interface ${ENI_ID}`);
+        expect(sentAddresses()).toEqual([{ count: 2 }]);
+      });
+
+      it('should check and send the IPv6 addresses that the user chose', async () => {
+        // Arrange
+        const { user, choose, submit, sentAddresses } = await openForm();
+        await choose('IPv6 address', 'Custom');
+        await user.type(screen.getByRole('textbox', { name: 'IPv6 address 1' }), '2001:db8::a');
+        await user.click(screen.getByRole('button', { name: 'Add new address' }));
+
+        // Act
+        await submit();
+        const error = await screen.findByText('Enter an IPv6 address, such as 2001:db8::10.');
+        const secondAddress = screen.getByRole('textbox', { name: 'IPv6 address 2' });
+        await waitFor(() => expect(secondAddress).toHaveFocus());
+        await user.type(secondAddress, '2001:db8::b');
+        await submit();
+
+        // Assert
+        await screen.findByText(`Successfully created network interface ${ENI_ID}`);
+        expect(error).not.toBeInTheDocument();
+        expect(sentAddresses()).toEqual([{ addresses: ['2001:db8::a', '2001:db8::b'] }]);
+      });
+
+      it.each([
+        ['IPv6 address', 'IPv6 prefix delegation'],
+        ['IPv6 prefix delegation', 'IPv6 address'],
+      ])('should turn off the choices of the other kind once %s is set', async (first, other) => {
+        // Arrange
+        const { user, choose } = await openForm();
+        await user.click(screen.getByRole('button', { name: 'Advanced settings' }));
+
+        // Act
+        await choose(first, 'Auto-assign');
+
+        // Assert
+        const choices = within(screen.getByRole('radiogroup', { name: other }));
+        expect(choices.getByRole('radio', { name: 'Do not assign' })).toBeEnabled();
+        expect(choices.getByRole('radio', { name: 'Auto-assign' })).toBeDisabled();
+        expect(choices.getByRole('radio', { name: 'Custom' })).toBeDisabled();
+        expect(screen.getByText(/takes either IPv6 addresses or IPv6 prefixes/)).toBeVisible();
+      });
+    });
+
     it('should ask for a subnet before calling the API', async () => {
       // Arrange
       const user = userEvent.setup();

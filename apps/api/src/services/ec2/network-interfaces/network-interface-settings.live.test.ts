@@ -196,6 +196,19 @@ describeLive('EC2 network interface settings against the emulator', () => {
     });
   });
 
+  it('should create interfaces with automatic and with chosen IPv6 addresses', async () => {
+    // Arrange
+    const chosen = [`${ipv6Prefix}aa`, `${ipv6Prefix}ab`];
+
+    // Act
+    const automaticId = await createInterface({ ipv6Addresses: { count: 2 } });
+    const chosenId = await createInterface({ ipv6Addresses: { addresses: chosen } });
+
+    // Assert
+    expect((await getInterface(automaticId)).ipv6Addresses).toHaveLength(2);
+    expect((await getInterface(chosenId)).ipv6Addresses).toEqual(chosen);
+  });
+
   it('should refuse a prefix outside the subnet', async () => {
     // Act
     const { status, body } = await send('', 'POST', {

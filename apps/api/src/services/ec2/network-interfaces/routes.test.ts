@@ -173,6 +173,32 @@ describe('EC2 network interfaces routes', () => {
       });
     });
 
+    it.each([
+      [{ count: 2 }, { Ipv6AddressCount: 2 }],
+      [
+        { addresses: ['2001:db8::a', '2001:db8::b'] },
+        { Ipv6Addresses: [{ Ipv6Address: '2001:db8::a' }, { Ipv6Address: '2001:db8::b' }] },
+      ],
+    ])('should send the IPv6 addresses %j with the create call', async (ipv6Addresses, sent) => {
+      // Arrange
+      ec2Mock
+        .on(CreateNetworkInterfaceCommand)
+        .resolves({ NetworkInterface: { NetworkInterfaceId: NETWORK_INTERFACE_ID } });
+
+      // Act
+      const response = await callRoutes(routes, '/', 'POST', {
+        subnetId: SUBNET_ID,
+        ipv6Addresses,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(ec2Mock.commandCalls(CreateNetworkInterfaceCommand)[0]?.args[0].input).toEqual({
+        SubnetId: SUBNET_ID,
+        ...sent,
+      });
+    });
+
     it('should delete the new interface when its idle timeouts are refused', async () => {
       // Arrange
       ec2Mock
@@ -217,11 +243,12 @@ describe('EC2 network interfaces routes', () => {
           { idleTimeouts: { udp: 61 } },
           { idleTimeouts: {} },
           { ipv4Prefixes: { count: 1, prefixes: ['172.31.0.16/28'] } },
+          { ipv6Addresses: { addresses: ['172.31.0.16'] } },
         ].map((settings) => callRoutes(routes, '/', 'POST', { subnetId: SUBNET_ID, ...settings })),
       );
 
       // Assert
-      expect(responses.map((response) => response.status)).toEqual([400, 400, 400]);
+      expect(responses.map((response) => response.status)).toEqual([400, 400, 400, 400]);
       expect(ec2Mock.calls()).toHaveLength(0);
     });
   });

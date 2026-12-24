@@ -46,6 +46,15 @@ const ipv6PrefixesSchema = z.union([
     .strict(),
 ]);
 
+const ipv6AddressesSchema = z.union([
+  prefixCount.strict(),
+  z
+    .object({
+      addresses: z.array(z.ipv6('Expected an IPv6 address')).min(1).max(MAX_ADDRESSES_PER_CHANGE),
+    })
+    .strict(),
+]);
+
 /** The ranges are the ones EC2 documents for connection tracking. */
 const idleTimeoutsSchema = z
   .object({
@@ -61,6 +70,7 @@ const createSchema = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   interfaceType: z.enum(['interface', 'efa', 'efa-only']).default('interface'),
   privateIpAddress: z.string().regex(IPV4_PATTERN, 'Expected an IPv4 address').optional(),
+  ipv6Addresses: ipv6AddressesSchema.optional(),
   ipv4Prefixes: ipv4PrefixesSchema.optional(),
   ipv6Prefixes: ipv6PrefixesSchema.optional(),
   idleTimeouts: idleTimeoutsSchema.optional(),

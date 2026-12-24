@@ -1,10 +1,10 @@
 import { parseIpv4Cidr } from '../../vpc/components/cidr';
 import { wholeNumberError } from '../shared/whole-number';
+import type { AssignmentMode } from './AssignmentField';
 import { DUPLICATE_ADDRESS_ERROR, validateNewIpv6 } from './ip-address-drafts';
 import type { PrefixAssignment } from './network-interface-types';
 
 export type PrefixFamily = 'IPv4' | 'IPv6';
-export type PrefixMode = 'none' | 'auto' | 'custom';
 
 /** The largest instance types hold 50 addresses or prefixes on one network interface. */
 const MAX_PREFIXES = 50;
@@ -13,7 +13,7 @@ const IPV6_PREFIX_SUFFIX = '/80';
 
 /** "IPv4 prefix delegation" or "IPv6 prefix delegation" as the form holds it. */
 export interface PrefixDraft {
-  mode: PrefixMode;
+  mode: AssignmentMode;
   count: string;
   prefixes: string[];
 }
