@@ -249,6 +249,18 @@ describe('LaunchInstancePage', () => {
     expect(size()).toHaveValue(30);
   });
 
+  it('should separate "read more" from the AMI ID in the Summary', async () => {
+    // Arrange
+    mockApi(launchFormRoutes());
+
+    // Act
+    renderApp(ec2Paths.launchInstance());
+
+    // Assert
+    const readMore = await screen.findByRole('button', { name: 'read more' });
+    expect(readMore.parentElement).toHaveTextContent(/read more ami-/);
+  });
+
   it('should open the advanced view on a device name that is taken', async () => {
     // Arrange
     const user = userEvent.setup();

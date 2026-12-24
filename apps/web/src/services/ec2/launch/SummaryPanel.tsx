@@ -91,7 +91,7 @@ export function SummaryPanel({
           </FormField>
         )}
         <SummaryItem label="Software Image (AMI)">
-          {values.imageName ? <ImageName name={values.imageName} /> : '-'}
+          {values.imageName ? <ImageName name={values.imageName} /> : '-'}{' '}
           {values.imageId && <Box variant="small">{values.imageId}</Box>}
         </SummaryItem>
         <SummaryItem label="Virtual server type (instance type)">
