@@ -41,6 +41,8 @@ export interface LambdaTrigger {
   lambdaVersion: string | null;
 }
 
+export type ThreatProtectionMode = 'OFF' | 'AUDIT' | 'ENFORCED';
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -68,6 +70,11 @@ export interface UserPoolDetail {
     challengeRequiredOnNewDevice: boolean;
     deviceOnlyRememberedOnUserPrompt: boolean;
   } | null;
+  /** Set apart for the standard sign-in flows and for custom authentication with Lambda. */
+  threatProtection: {
+    standardAuthMode: ThreatProtectionMode;
+    customAuthMode: ThreatProtectionMode;
+  };
   accountRecovery: { name: string; priority: number }[];
   emailConfiguration: {
     sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';

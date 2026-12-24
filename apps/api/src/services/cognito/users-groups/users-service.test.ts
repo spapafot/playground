@@ -260,7 +260,10 @@ describe('listUserDevices', () => {
       Devices: [
         {
           DeviceKey: 'us-east-1_device',
-          DeviceAttributes: [{ Name: 'device_name', Value: 'Laptop' }],
+          DeviceAttributes: [
+            { Name: 'device_name', Value: 'Laptop' },
+            { Name: 'dev:device_remembered_status', Value: 'remembered' },
+          ],
           DeviceCreateDate: CREATED,
           DeviceLastAuthenticatedDate: CREATED,
         },
@@ -273,10 +276,14 @@ describe('listUserDevices', () => {
       {
         deviceKey: 'us-east-1_device',
         deviceName: 'Laptop',
+        isRemembered: true,
         createdDate: CREATED.toISOString(),
         lastModifiedDate: null,
         lastAuthenticatedDate: CREATED.toISOString(),
-        attributes: [{ name: 'device_name', value: 'Laptop' }],
+        attributes: [
+          { name: 'dev:device_remembered_status', value: 'remembered' },
+          { name: 'device_name', value: 'Laptop' },
+        ],
       },
     ]);
   });

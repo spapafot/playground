@@ -16,9 +16,10 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
+import { ConfirmationStatus } from '../components/ConfirmationStatus';
 import { useDebouncedValue } from '../components/use-debounced-value';
 import { UserStatusIndicator } from '../components/UserStatusIndicator';
-import { formatConfirmationStatus, formatValue, formatVerified } from '../user-format';
+import { formatValue, formatVerified } from '../user-format';
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useUsers } from '../users-groups-queries';
 import type { CognitoUser, UserFilterProperty } from '../users-groups-types';
@@ -80,7 +81,7 @@ function columnDefinitions(poolId: string): TableProps.ColumnDefinition<CognitoU
     {
       id: 'confirmationStatus',
       header: 'Confirmation status',
-      cell: (user) => formatConfirmationStatus(user.userStatus),
+      cell: (user) => <ConfirmationStatus status={user.userStatus} />,
       width: CONFIRMATION_COLUMN_WIDTH,
     },
     {

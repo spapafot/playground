@@ -8,6 +8,7 @@ import type {
 export type UserPoolTier = 'LITE' | 'ESSENTIALS' | 'PLUS';
 export type DeletionProtection = 'ACTIVE' | 'INACTIVE';
 export type MfaConfiguration = 'OFF' | 'ON' | 'OPTIONAL';
+export type ThreatProtectionMode = 'OFF' | 'AUDIT' | 'ENFORCED';
 
 // Defaults the emulator and AWS apply when a pool has no value of its own
 const DEFAULT_TIER: UserPoolTier = 'ESSENTIALS';
@@ -85,6 +86,11 @@ export interface UserPoolDetail {
     challengeRequiredOnNewDevice: boolean;
     deviceOnlyRememberedOnUserPrompt: boolean;
   } | null;
+  /** Set apart for the standard sign-in flows and for custom authentication with Lambda. */
+  threatProtection: {
+    standardAuthMode: ThreatProtectionMode;
+    customAuthMode: ThreatProtectionMode;
+  };
   accountRecovery: { name: string; priority: number }[];
   emailConfiguration: {
     sendingAccount: 'COGNITO_DEFAULT' | 'DEVELOPER';
@@ -254,6 +260,10 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
           deviceOnlyRememberedOnUserPrompt: device.DeviceOnlyRememberedOnUserPrompt ?? false,
         }
       : null,
+    threatProtection: {
+      standardAuthMode: pool.UserPoolAddOns?.AdvancedSecurityMode ?? 'OFF',
+      customAuthMode: pool.UserPoolAddOns?.AdvancedSecurityAdditionalFlows?.CustomAuthMode ?? 'OFF',
+    },
     accountRecovery: (pool.AccountRecoverySetting?.RecoveryMechanisms ?? [])
       .map((mechanism) => ({ name: mechanism.Name ?? '', priority: mechanism.Priority ?? 0 }))
       .sort((first, second) => first.priority - second.priority),

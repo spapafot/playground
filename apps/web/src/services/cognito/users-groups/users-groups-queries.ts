@@ -1,5 +1,8 @@
 import {
+  type InfiniteData,
   keepPreviousData,
+  useInfiniteQuery,
+  type UseInfiniteQueryResult,
   useQuery,
   type UseMutationResult,
   type UseQueryResult,
@@ -14,11 +17,13 @@ import type {
   CreateGroupInput,
   CreateImportJobInput,
   CreateUserInput,
+  EventFeedback,
   IamRoleOption,
   ImportJobStatus,
   UpdateGroupInput,
   UserAction,
   UserAttributeChanges,
+  UserAuthEventPage,
   UserDevice,
   UserFilter,
   UserImportJob,
@@ -51,6 +56,8 @@ export const usersGroupsKeys = {
     cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'groups'),
   userDevices: (poolId: string, userName: string) =>
     cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'devices'),
+  userAuthEvents: (poolId: string, userName: string) =>
+    cognitoKeys.poolPart(poolId, 'users', 'detail', userName, 'auth-events'),
   groups: (poolId: string) => cognitoKeys.poolPart(poolId, 'groups'),
   groupList: (poolId: string) => cognitoKeys.poolPart(poolId, 'groups', 'list'),
   group: (poolId: string, groupName: string) =>
@@ -103,6 +110,61 @@ export function useUserDevices(
     queryKey: usersGroupsKeys.userDevices(poolId, userName),
     queryFn: () => usersGroupsApi.listUserDevices(poolId, userName),
   });
+}
+
+export interface DeviceStatusChange {
+  deviceKey: string;
+  isRemembered: boolean;
+}
+
+export function useSetDeviceRemembered(
+  poolId: string,
+  userName: string,
+): UseMutationResult<void, ApiError, DeviceStatusChange> {
+  return useCognitoMutation(
+    ({ deviceKey, isRemembered }: DeviceStatusChange) =>
+      usersGroupsApi.setDeviceRemembered(poolId, userName, deviceKey, isRemembered),
+    () => [usersGroupsKeys.userDevices(poolId, userName)],
+  );
+}
+
+export function useForgetDevice(
+  poolId: string,
+  userName: string,
+): UseMutationResult<void, ApiError, string> {
+  return useCognitoMutation(
+    (deviceKey: string) => usersGroupsApi.forgetDevice(poolId, userName, deviceKey),
+    () => [usersGroupsKeys.userDevices(poolId, userName)],
+  );
+}
+
+/** AdminListUserAuthEvents fails while threat protection is off; only call it when it is on. */
+export function useUserAuthEvents(
+  poolId: string,
+  userName: string,
+): UseInfiniteQueryResult<InfiniteData<UserAuthEventPage>, ApiError> {
+  return useInfiniteQuery({
+    queryKey: usersGroupsKeys.userAuthEvents(poolId, userName),
+    queryFn: ({ pageParam }) => usersGroupsApi.listAuthEvents(poolId, userName, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextToken,
+  });
+}
+
+export interface EventFeedbackInput {
+  eventId: string;
+  feedback: EventFeedback;
+}
+
+export function useSetEventFeedback(
+  poolId: string,
+  userName: string,
+): UseMutationResult<void, ApiError, EventFeedbackInput> {
+  return useCognitoMutation(
+    ({ eventId, feedback }: EventFeedbackInput) =>
+      usersGroupsApi.setEventFeedback(poolId, userName, eventId, feedback),
+    () => [usersGroupsKeys.userAuthEvents(poolId, userName)],
+  );
 }
 
 export function useGroups(poolId: string): UseQueryResult<CognitoGroup[], ApiError> {

@@ -14,6 +14,7 @@ import { useUser } from '../users-groups-queries';
 import { UserActions } from './UserActions';
 import { UserAttributesTable } from './UserAttributesTable';
 import { UserDevicesTable } from './UserDevicesTable';
+import { UserEventHistory } from './UserEventHistory';
 import { UserGroupsTable } from './UserGroupsTable';
 import { UserInformation } from './UserInformation';
 
@@ -67,6 +68,9 @@ export function UserDetailPage() {
         {loadedUser && <UserGroupsTable poolId={poolId} user={loadedUser} />}
         {loadedUser && pool.data?.deviceConfiguration && (
           <UserDevicesTable poolId={poolId} userName={loadedUser.userName} />
+        )}
+        {loadedUser && pool.data && pool.data.threatProtection.standardAuthMode !== 'OFF' && (
+          <UserEventHistory poolId={poolId} userName={loadedUser.userName} />
         )}
       </SpaceBetween>
     </ContentLayout>

@@ -13,6 +13,8 @@ import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognit
 import type { UserPoolDetail } from '../../cognito-types';
 import type { CognitoUser } from '../users-groups-types';
 import {
+  createTestAuthEvent,
+  createTestDevice,
   createTestGroup,
   createTestUser,
   TEST_SUB,
@@ -70,21 +72,142 @@ describe('UserDetailPage', () => {
     expect(screen.queryByRole('heading', { name: /Devices/ })).not.toBeInTheDocument();
   });
 
-  it('should list devices when the pool remembers them', async () => {
-    mockDetailApi({
-      pool: createUserPoolDetail({
-        deviceConfiguration: {
-          challengeRequiredOnNewDevice: false,
-          deviceOnlyRememberedOnUserPrompt: true,
-        },
-      }),
-      routes: { [usersGroupsApiUrls.userDevices(TEST_SUB)]: { body: { devices: [] } } },
+  describe('devices', () => {
+    const trackingPool = createUserPoolDetail({
+      deviceConfiguration: {
+        challengeRequiredOnNewDevice: false,
+        deviceOnlyRememberedOnUserPrompt: true,
+      },
     });
 
-    await openDetail();
+    it('should say that a user has no device', async () => {
+      mockDetailApi({
+        pool: trackingPool,
+        routes: { [usersGroupsApiUrls.userDevices(TEST_SUB)]: { body: { devices: [] } } },
+      });
 
-    expect(await screen.findByRole('heading', { level: 2, name: /Devices/ })).toBeInTheDocument();
-    expect(await screen.findByText('No devices')).toBeInTheDocument();
+      await openDetail();
+
+      expect(await screen.findByRole('heading', { level: 2, name: /Devices/ })).toBeInTheDocument();
+      expect(await screen.findByText('No devices')).toBeInTheDocument();
+    });
+
+    it('should remember a device, stop it again and forget the device', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let devices = [createTestDevice()];
+      const url = usersGroupsApiUrls.userDevice(TEST_SUB, createTestDevice().deviceKey);
+      const fetchMock = mockDetailApi({
+        pool: trackingPool,
+        routes: {
+          [usersGroupsApiUrls.userDevices(TEST_SUB)]: () => ({ body: { devices } }),
+          [`PUT ${url}`]: () => {
+            devices = devices.map((device) => ({ ...device, isRemembered: !device.isRemembered }));
+            return { status: 204 };
+          },
+          [`DELETE ${url}`]: () => {
+            devices = [];
+            return { status: 204 };
+          },
+        },
+      });
+      await openDetail();
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Select Laptop' }));
+      await user.click(screen.getByRole('button', { name: 'Remember' }));
+      await user.click(await screen.findByRole('button', { name: 'Do not remember' }));
+      await screen.findByRole('button', { name: 'Remember' });
+      await user.click(screen.getByRole('button', { name: 'Forget' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Forget device?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Forget' }));
+
+      // Assert
+      expect(await screen.findByText('Device Laptop forgotten.')).toBeVisible();
+      expect(await screen.findByText('No devices')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+        { isRemembered: true },
+        { isRemembered: false },
+      ]);
+    });
+
+    it('should keep the dialog open with the reason when forgetting fails', async () => {
+      const user = userEvent.setup();
+      const url = usersGroupsApiUrls.userDevice(TEST_SUB, createTestDevice().deviceKey);
+      mockDetailApi({
+        pool: trackingPool,
+        routes: {
+          [usersGroupsApiUrls.userDevices(TEST_SUB)]: { body: { devices: [createTestDevice()] } },
+          [`DELETE ${url}`]: { status: 400, body: errorBody('Refused', 'Not now.') },
+        },
+      });
+      await openDetail();
+
+      await user.click(await screen.findByRole('radio', { name: 'Select Laptop' }));
+      await user.click(screen.getByRole('button', { name: 'Forget' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Forget device?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Forget' }));
+
+      expect(await within(dialog).findByText('Not now.')).toBeVisible();
+    });
+  });
+
+  describe('user event history', () => {
+    it('should list the events of a pool with threat protection and take feedback', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let first = createTestAuthEvent();
+      const blocked = createTestAuthEvent({
+        eventId: 'event-2',
+        eventResponse: 'Fail',
+        riskDecision: 'Block',
+        riskLevel: 'High',
+        ipAddress: '203.0.113.9',
+      });
+      const feedbackUrl = usersGroupsApiUrls.eventFeedback(TEST_SUB, first.eventId);
+      const fetchMock = mockDetailApi({
+        pool: createUserPoolDetail({
+          threatProtection: { standardAuthMode: 'AUDIT', customAuthMode: 'OFF' },
+        }),
+        routes: {
+          [usersGroupsApiUrls.userAuthEvents(TEST_SUB)]: () => ({
+            body: { authEvents: [first], nextToken: 'more' },
+          }),
+          [usersGroupsApiUrls.userAuthEvents(TEST_SUB, '?nextToken=more')]: {
+            body: { authEvents: [blocked], nextToken: null },
+          },
+          [`PUT ${feedbackUrl}`]: () => {
+            first = { ...first, feedback: { value: 'Invalid', provider: 'Admin', date: null } };
+            return { status: 204 };
+          },
+        },
+      });
+      await openDetail();
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Load more events' }));
+      const blockedRow = (await screen.findByText('203.0.113.9')).closest('tr');
+      const [firstRow] = screen.getAllByRole('radio', { name: /^Select Sign-in of/ });
+      await user.click(firstRow!);
+      await user.click(screen.getByRole('button', { name: 'Mark as invalid' }));
+
+      // Assert
+      expect(blockedRow).toHaveTextContent('Blocked, high level');
+      expect(await screen.findByText('Event marked as invalid.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', feedbackUrl)).toEqual([{ feedback: 'Invalid' }]);
+      expect(await screen.findByRole('cell', { name: 'Invalid' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Mark as invalid' })).toBeDisabled();
+    });
+
+    it('should not ask for events while threat protection is off', async () => {
+      const fetchMock = mockDetailApi();
+
+      await openDetail();
+
+      expect(screen.queryByRole('heading', { name: /User event history/ })).not.toBeInTheDocument();
+      const eventsUrl = usersGroupsApiUrls.userAuthEvents(TEST_SUB);
+      expect(getRequestBodies(fetchMock, 'GET', eventsUrl)).toEqual([]);
+    });
   });
 
   it('should show a not found state for a user that does not exist', async () => {

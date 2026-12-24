@@ -8,10 +8,12 @@ import {
   AdminEnableUserCommand,
   AdminGetUserCommand,
   type AdminGetUserCommandOutput,
+  AdminForgetDeviceCommand,
   AdminListDevicesCommand,
   AdminResetUserPasswordCommand,
   AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand,
+  AdminUpdateDeviceStatusCommand,
   AdminUserGlobalSignOutCommand,
   type AttributeType,
   type CognitoIdentityProviderClient,
@@ -26,6 +28,9 @@ import { buildUserFilter, type UserFilterProperty } from './user-filter.js';
 const PAGE_SIZE = 60;
 const TRUE_VALUE = 'true';
 const DEVICE_NAME_ATTRIBUTE = 'device_name';
+const DEVICE_REMEMBERED_ATTRIBUTE = 'dev:device_remembered_status';
+const REMEMBERED = 'remembered';
+const NOT_REMEMBERED = 'not_remembered';
 /** email_verified and phone_number_verified, which Cognito resets when the value changes. */
 const VERIFIED_SUFFIX = '_verified';
 
@@ -55,6 +60,8 @@ export interface CognitoUser {
 export interface UserDevice {
   deviceKey: string;
   deviceName: string | null;
+  /** A device that is only tracked still has to answer MFA. */
+  isRemembered: boolean;
   createdDate: string | null;
   lastModifiedDate: string | null;
   lastAuthenticatedDate: string | null;
@@ -152,6 +159,7 @@ export function toDeviceDto(device: DeviceType): UserDevice {
   return {
     deviceKey: device.DeviceKey ?? '',
     deviceName: attributeValue(attributes, DEVICE_NAME_ATTRIBUTE),
+    isRemembered: attributeValue(attributes, DEVICE_REMEMBERED_ATTRIBUTE) === REMEMBERED,
     createdDate: isoDate(device.DeviceCreateDate),
     lastModifiedDate: isoDate(device.DeviceLastModifiedDate),
     lastAuthenticatedDate: isoDate(device.DeviceLastAuthenticatedDate),
@@ -382,4 +390,33 @@ export async function listUserDevices(
     paginationToken = page.PaginationToken;
   } while (paginationToken);
   return devices;
+}
+
+export async function setDeviceRemembered(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  deviceKey: string,
+  isRemembered: boolean,
+): Promise<void> {
+  await client.send(
+    new AdminUpdateDeviceStatusCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      DeviceKey: deviceKey,
+      DeviceRememberedStatus: isRemembered ? REMEMBERED : NOT_REMEMBERED,
+    }),
+  );
+}
+
+/** Succeeds for a device that is already forgotten. */
+export async function forgetDevice(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  deviceKey: string,
+): Promise<void> {
+  await client.send(
+    new AdminForgetDeviceCommand({ UserPoolId: poolId, Username: userName, DeviceKey: deviceKey }),
+  );
 }

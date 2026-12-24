@@ -13,10 +13,14 @@ import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { cloudwatchPaths } from '../../../cloudwatch/cloudwatch-paths';
 import { formatCognitoTimeAgo } from '../../cognito-format';
+import { useUserPool } from '../../cognito-queries';
+import type { UserPoolDetail } from '../../cognito-types';
 import { findSelectedRow } from '../../selected-row';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { formatValue, importJobStatusDisplay } from '../user-format';
@@ -40,36 +44,56 @@ const IMPORT_DESCRIPTION =
   'from a specially-formatted CSV file. You can import users with password hashes to allow ' +
   'immediate sign-in without a password reset.';
 
-const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserImportJob>[] = [
-  { id: 'jobName', header: 'Job name', cell: (job) => job.jobName, isRowHeader: true },
-  {
-    id: 'status',
-    header: 'Status',
-    cell: (job) => {
-      const { type, label } = importJobStatusDisplay(job.status);
-      return <StatusIndicator type={type}>{label}</StatusIndicator>;
+/** What a log group name may hold. A pool name with a space gets no log group. */
+const LOG_GROUP_NAME_PATTERN = /^[\w./#-]+$/;
+
+/** One line for each row of the CSV, in a stream of the job. Null before the job has started. */
+function logStreamHref(job: UserImportJob, pool: UserPoolDetail | undefined): string | null {
+  if (!pool || job.startDate === null || !LOG_GROUP_NAME_PATTERN.test(pool.name)) return null;
+  const logGroupName = `/aws/cognito/userpools/${pool.id}/${pool.name}`;
+  return cloudwatchPaths.logStream(logGroupName, `${job.jobId}/${job.jobName}`);
+}
+
+function columnDefinitions(
+  pool: UserPoolDetail | undefined,
+): TableProps.ColumnDefinition<UserImportJob>[] {
+  return [
+    { id: 'jobName', header: 'Job name', cell: (job) => job.jobName, isRowHeader: true },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (job) => {
+        const { type, label } = importJobStatusDisplay(job.status);
+        return <StatusIndicator type={type}>{label}</StatusIndicator>;
+      },
+      // Keeps "Succeeded" and "In progress" on one line when the other cells wrap
+      minWidth: STATUS_COLUMN_MIN_WIDTH,
     },
-    // Keeps "Succeeded" and "In progress" on one line when the other cells wrap
-    minWidth: STATUS_COLUMN_MIN_WIDTH,
-  },
-  { id: 'importedUsers', header: 'Imported users', cell: (job) => job.importedUsers },
-  { id: 'skippedUsers', header: 'Skipped users', cell: (job) => job.skippedUsers },
-  { id: 'failedUsers', header: 'Failed users', cell: (job) => job.failedUsers },
-  // The emulator writes no log group for an import job
-  { id: 'logs', header: 'CloudWatch logs', cell: () => EMPTY_VALUE },
-  {
-    id: 'creationDate',
-    header: 'Created time',
-    cell: (job) => formatCognitoTimeAgo(job.creationDate),
-    sortingField: 'creationDate',
-  },
-  {
-    id: 'importUserPassword',
-    header: 'Import user password',
-    // The hashing algorithm of the CSV's password_hash column; Playground creates jobs without one
-    cell: (job) => formatValue(job.passwordHashingAlgorithm),
-  },
-];
+    { id: 'importedUsers', header: 'Imported users', cell: (job) => job.importedUsers },
+    { id: 'skippedUsers', header: 'Skipped users', cell: (job) => job.skippedUsers },
+    { id: 'failedUsers', header: 'Failed users', cell: (job) => job.failedUsers },
+    {
+      id: 'logs',
+      header: 'CloudWatch logs',
+      cell: (job) => {
+        const href = logStreamHref(job, pool);
+        return href ? <RouterLink href={href}>View logs</RouterLink> : EMPTY_VALUE;
+      },
+    },
+    {
+      id: 'creationDate',
+      header: 'Created time',
+      cell: (job) => formatCognitoTimeAgo(job.creationDate),
+      sortingField: 'creationDate',
+    },
+    {
+      id: 'importUserPassword',
+      header: 'Import user password',
+      // The hashing algorithm of the CSV's password_hash column, for a job that has one
+      cell: (job) => formatValue(job.passwordHashingAlgorithm),
+    },
+  ];
+}
 
 /** Refreshes the users once the last running job finishes, so imported users appear. */
 function useRefreshUsersAfterImport(poolId: string, isRunning: boolean): void {
@@ -89,6 +113,7 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const jobs = useImportJobs(poolId);
+  const pool = useUserPool(poolId);
   const startJob = useStartImportJob(poolId);
   const stopJob = useStopImportJob(poolId);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -152,7 +177,7 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
       <Table
         {...collectionProps}
         items={items}
-        columnDefinitions={COLUMN_DEFINITIONS}
+        columnDefinitions={columnDefinitions(pool.data)}
         variant="container"
         wrapLines
         selectionType="single"

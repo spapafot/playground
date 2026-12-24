@@ -10,6 +10,14 @@ import {
 import { CreateRoleCommand, type IAMClient, PutRolePolicyCommand } from '@aws-sdk/client-iam';
 import type { NodeHttpHandler } from '@smithy/node-http-handler';
 
+export const PASSWORD_HASHING_ALGORITHMS = [
+  'ARGON2ID',
+  'BCRYPT',
+  'PBKDF2_SHA256',
+  'SCRYPT',
+] as const;
+export type PasswordHashingAlgorithm = (typeof PASSWORD_HASHING_ALGORITHMS)[number];
+
 /** ListUserImportJobs takes at most 60 per page. */
 const PAGE_SIZE = 60;
 const UPLOAD_TIMEOUT_MS = 30_000;
@@ -84,6 +92,8 @@ export interface CreateImportJobInput {
   cloudWatchLogsRoleArn: string;
   /** The CSV file's text, header row first. */
   csv: string;
+  /** Left out, the CSV holds no password hashes. */
+  passwordHashingAlgorithm?: PasswordHashingAlgorithm;
 }
 
 export interface CreateImportJobDependencies {
@@ -216,6 +226,7 @@ export async function createImportJob(
       UserPoolId: poolId,
       JobName: input.jobName,
       CloudWatchLogsRoleArn: input.cloudWatchLogsRoleArn,
+      PasswordHashingAlgorithm: input.passwordHashingAlgorithm,
     }),
   );
   if (!job?.PreSignedUrl) {

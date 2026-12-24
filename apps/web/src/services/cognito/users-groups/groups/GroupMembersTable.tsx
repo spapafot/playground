@@ -12,9 +12,10 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE } from '../../../../components/TablePreferences';
 import { AddUserToGroupModal } from '../components/AddUserToGroupModal';
+import { ConfirmationStatus } from '../components/ConfirmationStatus';
 import { RemoveFromGroupModal } from '../components/RemoveFromGroupModal';
 import { UserStatusIndicator } from '../components/UserStatusIndicator';
-import { formatConfirmationStatus, formatValue, userDisplayName } from '../user-format';
+import { formatValue, userDisplayName } from '../user-format';
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useGroupMembers, useUsers } from '../users-groups-queries';
 import type { CognitoUser } from '../users-groups-types';
@@ -34,7 +35,7 @@ function columnDefinitions(poolId: string): TableProps.ColumnDefinition<CognitoU
     {
       id: 'confirmationStatus',
       header: 'Confirmation status',
-      cell: (user) => formatConfirmationStatus(user.userStatus),
+      cell: (user) => <ConfirmationStatus status={user.userStatus} />,
     },
     {
       id: 'status',
