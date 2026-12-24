@@ -13,6 +13,7 @@ import {
   TerminateInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { withSharedVolumesKept } from '../instances/shared-volumes.js';
 import { afterFinalStep } from '../reported-rollback.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
 
@@ -214,7 +215,10 @@ export function createSpotRequestsService(getClient: () => EC2Client) {
     if (instanceIds.length === 0) return;
     await afterFinalStep(
       `The Spot requests were cancelled, but not all of their instances were terminated: ${instanceIds.join(', ')}.`,
-      () => getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds })),
+      () =>
+        withSharedVolumesKept(getClient(), instanceIds, () =>
+          getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds })),
+        ),
     );
   }
 

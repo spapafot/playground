@@ -7,6 +7,7 @@ import {
   DescribeSpotFleetRequestsCommand,
   DescribeSpotInstanceRequestsCommand,
   DescribeSpotPriceHistoryCommand,
+  DescribeVolumesCommand,
   EC2Client,
   EC2ServiceException,
   GetSpotPlacementScoresCommand,
@@ -82,6 +83,7 @@ function fleetConfig() {
 beforeEach(() => {
   ec2Mock.reset();
   iamMock.reset();
+  ec2Mock.on(DescribeVolumesCommand).resolves({});
 });
 
 describe('Spot requests', () => {

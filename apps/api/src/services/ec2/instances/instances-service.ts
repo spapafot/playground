@@ -47,6 +47,7 @@ import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
 import { applyListEdit } from '../list-edits.js';
 import { describeCpuCredits } from './instance-settings-service.js';
+import { withSharedVolumesKept } from './shared-volumes.js';
 
 const HTTP_BAD_REQUEST = 400;
 const TERMINATED_STATE = 'terminated';
@@ -774,24 +775,11 @@ export function createInstancesService(
     await getClient().send(new RebootInstancesCommand({ InstanceIds: instanceIds }));
   }
 
-  /** True while the volume is attached to an instance that is not terminated (Multi-Attach). */
-  async function isUsedElsewhere(volume: Volume): Promise<boolean> {
-    const instanceIds = (volume.Attachments ?? []).flatMap(
-      (attachment) => attachment.InstanceId ?? [],
-    );
-    if (instanceIds.length === 0) return false;
-    return (await describeInstancesById(instanceIds)).some(
-      (instance) => instance.State?.Name !== TERMINATED_STATE,
-    );
-  }
-
   /** Detaches and deletes the volumes the emulator left behind on terminated instances. */
   async function deleteLeftoverVolumes(volumeIds: readonly string[]): Promise<void> {
-    const attached: Volume[] = [];
-    for (const volume of await describeVolumes(volumeIds)) {
-      if (volume.State !== IN_USE_VOLUME_STATE || (await isUsedElsewhere(volume))) continue;
-      attached.push(volume);
-    }
+    const attached = (await describeVolumes(volumeIds)).filter(
+      (volume) => volume.State === IN_USE_VOLUME_STATE,
+    );
     for (const volume of attached) {
       await getClient().send(new DetachVolumeCommand({ VolumeId: volume.VolumeId }));
     }
@@ -816,13 +804,15 @@ export function createInstancesService(
    * terminated, because the emulator leaves those volumes in-use on the terminated instance.
    */
   async function terminateInstances(instanceIds: string[]): Promise<void> {
-    const instances = await describeInstancesById(instanceIds);
-    const volumeIds = instances.flatMap((instance) =>
-      (instance.BlockDeviceMappings ?? []).flatMap((mapping) =>
-        mapping.Ebs?.DeleteOnTermination && mapping.Ebs.VolumeId ? [mapping.Ebs.VolumeId] : [],
-      ),
-    );
-    await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+    const volumeIds = await withSharedVolumesKept(getClient(), instanceIds, async () => {
+      const instances = await describeInstancesById(instanceIds);
+      await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+      return instances.flatMap((instance) =>
+        (instance.BlockDeviceMappings ?? []).flatMap((mapping) =>
+          mapping.Ebs?.DeleteOnTermination && mapping.Ebs.VolumeId ? [mapping.Ebs.VolumeId] : [],
+        ),
+      );
+    });
     if (volumeIds.length === 0) return;
     const terminated = await waitUntil(
       async () =>

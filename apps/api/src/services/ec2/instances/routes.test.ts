@@ -127,6 +127,7 @@ beforeEach(() => {
   ec2Mock.reset();
   iamMock.reset();
   cloudWatchMock.reset();
+  ec2Mock.on(DescribeVolumesCommand).resolves({});
 });
 
 describe('EC2 instances routes', () => {
@@ -382,6 +383,8 @@ describe('EC2 instances routes', () => {
       ec2Mock.on(TerminateInstancesCommand).resolves({});
       ec2Mock
         .on(DescribeVolumesCommand)
+        // No Multi-Attach volume
+        .resolvesOnce({})
         .resolvesOnce({ Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'in-use' }] })
         .resolves({ Volumes: [{ VolumeId: ROOT_VOLUME_ID, State: 'available' }] });
       ec2Mock.on(DetachVolumeCommand).resolves({});
@@ -394,7 +397,7 @@ describe('EC2 instances routes', () => {
 
       // Assert
       expect(response.status).toBe(204);
-      expect(ec2Mock.commandCalls(DescribeVolumesCommand)[0]?.args[0].input.Filters).toEqual([
+      expect(ec2Mock.commandCalls(DescribeVolumesCommand)[1]?.args[0].input.Filters).toEqual([
         { Name: 'volume-id', Values: [ROOT_VOLUME_ID] },
       ]);
       expect(ec2Mock.commandCalls(DetachVolumeCommand).map((call) => call.args[0].input)).toEqual([
@@ -405,21 +408,25 @@ describe('EC2 instances routes', () => {
       ]);
     });
 
-    it('should leave a Multi-Attach volume alone that another instance uses', async () => {
+    it('should keep a Multi-Attach volume that another instance uses', async () => {
       // Arrange
-      const other = 'i-0000000000000000b';
       ec2Mock
         .on(DescribeInstancesCommand)
-        .resolvesOnce(reservationsOf(instance()))
-        .resolvesOnce(reservationsOf(instance({ State: { Name: 'terminated' } })))
-        .resolves(reservationsOf(instance({ InstanceId: other, State: { Name: 'running' } })));
+        .resolvesOnce(reservationsOf(instance({ InstanceId: OTHER_INSTANCE_ID })))
+        .resolves(
+          reservationsOf(instance({ BlockDeviceMappings: [], State: { Name: 'terminated' } })),
+        );
       ec2Mock.on(TerminateInstancesCommand).resolves({});
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
       ec2Mock.on(DescribeVolumesCommand).resolves({
         Volumes: [
           {
-            VolumeId: ROOT_VOLUME_ID,
+            VolumeId: DATA_VOLUME_ID,
             State: 'in-use',
-            Attachments: [{ InstanceId: INSTANCE_ID }, { InstanceId: other }],
+            Attachments: [
+              { InstanceId: INSTANCE_ID, Device: '/dev/sdf', DeleteOnTermination: true },
+              { InstanceId: OTHER_INSTANCE_ID, Device: '/dev/sdf', DeleteOnTermination: true },
+            ],
           },
         ],
       });
@@ -431,6 +438,14 @@ describe('EC2 instances routes', () => {
 
       // Assert
       expect(response.status).toBe(204);
+      expect(
+        ec2Mock.commandCalls(ModifyInstanceAttributeCommand).map((call) => call.args[0].input),
+      ).toEqual([
+        {
+          InstanceId: INSTANCE_ID,
+          BlockDeviceMappings: [{ DeviceName: '/dev/sdf', Ebs: { DeleteOnTermination: false } }],
+        },
+      ]);
       expect(ec2Mock.commandCalls(DetachVolumeCommand)).toHaveLength(0);
       expect(ec2Mock.commandCalls(DeleteVolumeCommand)).toHaveLength(0);
     });
