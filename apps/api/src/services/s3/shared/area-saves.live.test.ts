@@ -9,16 +9,24 @@ import {
   PutBucketEncryptionCommand,
   PutBucketLifecycleConfigurationCommand,
 } from '@aws-sdk/client-s3';
+import {
+  GetStorageLensConfigurationCommand,
+  PutStorageLensConfigurationCommand,
+  S3ControlClient,
+  type StorageLensConfiguration,
+} from '@aws-sdk/client-s3-control';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
 import { ClientFactory } from '../../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../../emulator/connection.js';
+import { s3ControlEndpointProvider } from '../../../emulator/s3-endpoints.js';
 import { describeLive, uniqueName } from '../../../test/live-emulator.js';
 import type { AccessPointDetail } from '../access-points/access-points-service.js';
 import type { DirectoryBucketDetail } from '../directory-buckets/directory-buckets-service.js';
 import type { DirectoryLifecycleRule } from '../directory-buckets/lifecycle-rules.js';
 import type { CreatedFileSystem, FileSystemDetail } from '../file-systems/file-systems-service.js';
 import type { MountTarget } from '../file-systems/mount-targets.js';
+import type { Dashboard } from '../storage-lens/storage-lens-service.js';
 import type { TableBucketDetail } from '../table-buckets/table-buckets-service.js';
 import type { TableReplication } from '../table-buckets/table-replication.js';
 import type { TableDetail } from '../table-buckets/tables-service.js';
@@ -35,6 +43,10 @@ import {
 const config = loadConfig();
 const factory = new ClientFactory(config, new EmulatorConnection(config));
 const ec2 = factory.provider('area-saves-ec2', (base) => new EC2Client(base));
+const s3Control = factory.provider(
+  'area-saves-s3-control',
+  (base) => new S3ControlClient({ ...base, endpointProvider: s3ControlEndpointProvider(base) }),
+);
 const ZONE_ID = 'use1-az4';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-sto-area';
 const ACCOUNT_ARN = 'arn:aws:iam::000000000000:root';
@@ -414,6 +426,112 @@ describeLive('S3 saves from an outdated page against the emulator', () => {
     } finally {
       await callRoute(liveS3App, `/api/s3${path}`, 'DELETE');
       await removeLiveBucket(target);
+    }
+  });
+
+  it('should keep what a Storage Lens dashboard has beside the form', async () => {
+    const name = uniqueName('lc-sto-lens');
+    const AccountId = '000000000000';
+    const configuration = {
+      Id: name,
+      IsEnabled: true,
+      AccountLevel: {
+        StorageLensGroupLevel: {
+          SelectionCriteria: {
+            Include: ['arn:aws:s3:eu-west-1:111122223333:storage-lens-group/finance'],
+          },
+        },
+        BucketLevel: {},
+      },
+      DataExport: {
+        CloudWatchMetrics: { IsEnabled: false },
+        S3BucketDestination: {
+          Format: 'CSV',
+          OutputSchemaVersion: 'V_1',
+          AccountId: '111122223333',
+          Arn: 'arn:aws:s3:::lc-sto-report',
+        },
+        StorageLensTableDestination: { IsEnabled: true, Encryption: { SSES3: {} } },
+      },
+    } satisfies StorageLensConfiguration;
+    const path = `/storage-lens/${name}`;
+    const read = async () =>
+      (await expectLive<{ dashboard: Dashboard }>(200, path)).dashboard.settings;
+    await s3Control().send(
+      new PutStorageLensConfigurationCommand({
+        AccountId,
+        ConfigId: name,
+        StorageLensConfiguration: configuration,
+      }),
+    );
+
+    try {
+      const opened = await read();
+      await expectLive(204, path, 'PUT', {
+        settings: { ...opened, isEnabled: false },
+        loaded: opened,
+      });
+      await expectLive(409, path, 'PUT', { settings: opened, loaded: opened });
+
+      const stored = await s3Control().send(
+        new GetStorageLensConfigurationCommand({ AccountId, ConfigId: name }),
+      );
+      expect(stored.StorageLensConfiguration).toMatchObject({ ...configuration, IsEnabled: false });
+    } finally {
+      await callRoute(liveS3App, `/api/s3${path}`, 'DELETE');
+    }
+  });
+
+  it('should refuse outdated settings of a table dashboard and of a Storage Lens group', async () => {
+    const name = uniqueName('lc-sto-lens');
+    const settings = {
+      isEnabled: true,
+      scope: { mode: 'all', tableBuckets: [] },
+      metricCategories: [],
+      isCloudWatchPublished: false,
+      metricsExport: null,
+      tableExport: { encryption: 'SSE-S3' },
+    };
+    const filter = {
+      operator: 'and',
+      prefixes: ['logs/'],
+      suffixes: [],
+      tags: [],
+      objectAge: null,
+      objectSize: null,
+    };
+    const dashboardPath = `/storage-lens-tables/${name}`;
+    const groupPath = `/storage-lens-groups/${name}`;
+    await expectLive(201, '/storage-lens-tables', 'POST', { name, settings });
+    await expectLive(201, '/storage-lens-groups', 'POST', { name, filter });
+
+    try {
+      for (const [path, read, change] of [
+        [
+          dashboardPath,
+          async () =>
+            (await expectLive<{ dashboard: { settings: object } }>(200, dashboardPath)).dashboard
+              .settings,
+          (value: boolean) => ({ settings: { ...settings, isCloudWatchPublished: value } }),
+        ],
+        [
+          groupPath,
+          async () =>
+            (await expectLive<{ group: { filter: object } }>(200, groupPath)).group.filter,
+          (value: boolean) => ({ filter: { ...filter, suffixes: value ? ['.txt'] : ['.png'] } }),
+        ],
+      ] as const) {
+        const saved = await expectSafeSave({
+          path,
+          read,
+          elsewhere: change(true),
+          edited: change(false),
+        });
+        expect(Object.values(change(false))).toEqual([saved]);
+      }
+    } finally {
+      await callRoute(liveS3App, `/api/s3${dashboardPath}`, 'DELETE');
+      await callRoute(liveS3App, `/api/s3${groupPath}`, 'DELETE');
     }
   });
 

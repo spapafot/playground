@@ -20,6 +20,12 @@ const createTableDashboardSchema = z.object({
   tags: tagMapSchema.optional(),
 });
 
+const updateDashboardSchema = z.object({
+  settings: tableDashboardSettingsSchema,
+  /** The settings as the page last read them. */
+  loaded: tableDashboardSettingsSchema.optional(),
+});
+
 /** S3 Storage Lens for Tables dashboards. The emulator records no metrics for them either. */
 export const createTableStorageLensRoutes: S3AreaRoutes = (context) =>
   new Hono()
@@ -34,14 +40,11 @@ export const createTableStorageLensRoutes: S3AreaRoutes = (context) =>
     .get('/storage-lens-tables/:name', async (c) =>
       c.json({ dashboard: await getTableDashboard(context, c.req.param('name')) }),
     )
-    .put(
-      '/storage-lens-tables/:name',
-      validate('json', z.object({ settings: tableDashboardSettingsSchema })),
-      async (c) => {
-        await updateTableDashboard(context, c.req.param('name'), c.req.valid('json').settings);
-        return c.body(null, 204);
-      },
-    )
+    .put('/storage-lens-tables/:name', validate('json', updateDashboardSchema), async (c) => {
+      const { settings, loaded } = c.req.valid('json');
+      await updateTableDashboard(context, c.req.param('name'), settings, loaded);
+      return c.body(null, 204);
+    })
     .put('/storage-lens-tables/:name/tags', validate('json', tagsBodySchema), async (c) => {
       await setTableDashboardTags(context, c.req.param('name'), c.req.valid('json').tags);
       return c.body(null, 204);

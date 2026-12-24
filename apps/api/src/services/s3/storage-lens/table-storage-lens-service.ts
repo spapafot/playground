@@ -5,6 +5,7 @@ import {
   PutStorageLensConfigurationCommand,
   type StorageLensConfiguration,
 } from '@aws-sdk/client-s3tables';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { collectPages, nullWhenMissing, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import {
@@ -111,8 +112,10 @@ export async function updateTableDashboard(
   context: S3AreaContext,
   name: string,
   settings: TableDashboardSettings,
+  loaded?: TableDashboardSettings,
 ): Promise<void> {
   const existing = await getConfiguration(context, name);
+  assertLoadedState(`The dashboard "${name}"`, loaded, readTableDashboardSettings(existing));
   await context.s3Tables().send(
     new PutStorageLensConfigurationCommand({
       storageLensId: name,

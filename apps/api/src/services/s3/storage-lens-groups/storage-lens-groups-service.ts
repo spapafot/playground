@@ -4,6 +4,7 @@ import {
   GetStorageLensGroupCommand,
   UpdateStorageLensGroupCommand,
 } from '@aws-sdk/client-s3-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import { hasErrorName, toOptionalS3Tags, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
@@ -74,7 +75,13 @@ export async function updateStorageLensGroup(
   context: S3AreaContext,
   name: string,
   filter: GroupFilter,
+  loaded?: GroupFilter,
 ): Promise<void> {
+  if (loaded) {
+    const current = await getGroupConfiguration(context, name);
+    const subject = `The filter of the Storage Lens group "${name}"`;
+    assertLoadedState(subject, loaded, fromSdkFilter(current.filter));
+  }
   await context.s3Control().send(
     new UpdateStorageLensGroupCommand({
       AccountId: await context.accountId(),

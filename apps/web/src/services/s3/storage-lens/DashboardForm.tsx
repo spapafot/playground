@@ -7,7 +7,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { isChangedSinceOpened, type ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { DEFAULT_REGION } from '../../../config';
 import { formatRegion } from '../../../utils/format';
@@ -35,6 +35,8 @@ interface DashboardFormProps<Values extends StatusValues, Errors extends object,
   renderSections: (props: FormSectionProps<Values, Errors>) => ReactNode;
   /** Sections after the settings, such as the tags of a new dashboard. */
   renderFooter?: (isSubmitted: boolean) => ReactNode;
+  /** Stands above the buttons, such as a warning about a change made elsewhere. */
+  notice?: ReactNode;
   submitLabel: string;
   error: ApiError | null;
   isSubmitting: boolean;
@@ -53,6 +55,7 @@ export function DashboardForm<Values extends StatusValues, Errors extends object
   renderNameField,
   renderSections,
   renderFooter,
+  notice,
   submitLabel,
   error,
   isSubmitting,
@@ -74,7 +77,7 @@ export function DashboardForm<Values extends StatusValues, Errors extends object
   return (
     <form onSubmit={submit}>
       <Form
-        errorText={error?.message}
+        errorText={isChangedSinceOpened(error) ? undefined : error?.message}
         actions={
           <FormActions submitLabel={submitLabel} isSubmitting={isSubmitting} onCancel={onCancel} />
         }
@@ -101,6 +104,7 @@ export function DashboardForm<Values extends StatusValues, Errors extends object
           </Container>
           {renderSections({ form, errors: isSubmitted ? errors : {}, onChange })}
           {renderFooter?.(isSubmitted)}
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

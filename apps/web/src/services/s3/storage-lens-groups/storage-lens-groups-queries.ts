@@ -4,7 +4,7 @@ import type { ApiError } from '../../../api/client';
 import type { TagMap } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { storageLensGroupsApi } from './storage-lens-groups-api';
-import type { GroupFilter, StorageLensGroup } from './storage-lens-groups-types';
+import type { GroupFilterChange, StorageLensGroup } from './storage-lens-groups-types';
 
 const keys = {
   group: (name: string) => ['s3', 'storage-lens-groups', name] as const,
@@ -23,7 +23,7 @@ export function useCreateStorageLensGroup() {
 
 export function useUpdateStorageLensGroup(name: string) {
   return useInvalidatingMutation(
-    (filter: GroupFilter) => storageLensGroupsApi.update(name, filter),
+    (change: GroupFilterChange) => storageLensGroupsApi.update(name, change),
     [keys.group(name)],
   );
 }

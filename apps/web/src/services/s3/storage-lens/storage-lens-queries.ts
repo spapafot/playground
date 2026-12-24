@@ -4,7 +4,7 @@ import type { ApiError } from '../../../api/client';
 import type { TagMap } from '../s3-types';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { storageLensApi } from './storage-lens-api';
-import type { Dashboard, DashboardSettings, DashboardSummary } from './storage-lens-types';
+import type { Dashboard, DashboardChange, DashboardSummary } from './storage-lens-types';
 
 const keys = {
   list: ['s3', 'storage-lens', 'list'] as const,
@@ -31,7 +31,7 @@ export function useCreateDashboard() {
 
 export function useUpdateDashboard(name: string) {
   return useInvalidatingMutation(
-    (settings: DashboardSettings) => storageLensApi.update(name, settings),
+    (change: DashboardChange) => storageLensApi.update(name, change),
     [keys.list, keys.dashboard(name)],
   );
 }

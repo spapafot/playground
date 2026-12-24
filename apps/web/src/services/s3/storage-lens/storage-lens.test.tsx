@@ -240,7 +240,10 @@ describe('Edit dashboard', () => {
 
     expect(await screen.findByText('Successfully edited dashboard "costs"')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${API}/costs`)).toEqual([
-      { settings: { ...FREE_SETTINGS, isEnabled: false, scope: DASHBOARD.settings.scope } },
+      {
+        settings: { ...FREE_SETTINGS, isEnabled: false, scope: DASHBOARD.settings.scope },
+        loaded: DASHBOARD.settings,
+      },
     ]);
   });
 });

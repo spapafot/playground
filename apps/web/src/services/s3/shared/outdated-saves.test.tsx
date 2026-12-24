@@ -93,6 +93,31 @@ const RULE: DirectoryLifecycleRule = {
   abortIncompleteUploadDays: null,
 };
 
+const EXPORT = { format: 'CSV', bucketName: 'reports', prefix: 'opened', encryption: 'none' };
+const TABLE_DASHBOARD_SETTINGS = {
+  isEnabled: true,
+  scope: { mode: 'all', tableBuckets: [] },
+  metricCategories: [],
+  isCloudWatchPublished: false,
+  metricsExport: EXPORT,
+  tableExport: { encryption: 'SSE-S3' },
+};
+const DASHBOARD_SETTINGS = {
+  ...TABLE_DASHBOARD_SETTINGS,
+  scope: { mode: 'all', buckets: [] },
+  prefixAggregation: null,
+  storageLensGroups: null,
+  expandedPrefixesExport: null,
+};
+const GROUP_FILTER = {
+  operator: 'or',
+  prefixes: ['logs/'],
+  suffixes: [],
+  tags: [],
+  objectAge: { min: 30, max: 90 },
+  objectSize: null,
+};
+
 function policyOf(sid: string): string {
   return JSON.stringify({ Version: '2012-10-17', Statement: [{ Sid: sid }] });
 }
@@ -249,6 +274,53 @@ const SAVES: OutdatedSave[] = [
     typed: '7',
     edited: { importRules: SYNCHRONIZATION.importRules, expirationDays: 7 },
     title: 'The synchronization changed since you opened this page',
+  },
+  {
+    setting: 'a Storage Lens dashboard with two destinations',
+    page: '/s3/lens/dashboard/costs/edit',
+    read: `${API}/storage-lens/costs`,
+    save: `${API}/storage-lens/costs`,
+    answer: (settings: object) => ({
+      dashboard: { name: 'costs', arn: 'arn:aws:s3:::lens/costs', settings, tags: {} },
+    }),
+    before: DASHBOARD_SETTINGS,
+    after: { ...DASHBOARD_SETTINGS, isEnabled: false },
+    field: (form) => within(form).getByRole('textbox', { name: /^Destination prefix/ }),
+    typed: 'typed',
+    edited: { settings: { ...DASHBOARD_SETTINGS, metricsExport: { ...EXPORT, prefix: 'typed' } } },
+    title: 'The dashboard changed since you opened this page',
+  },
+  {
+    setting: 'a Storage Lens dashboard of table buckets',
+    page: '/s3/lens/tables/dashboard/tables/edit',
+    read: `${API}/storage-lens-tables/tables`,
+    save: `${API}/storage-lens-tables/tables`,
+    answer: (settings: object) => ({
+      dashboard: { name: 'tables', arn: 'arn:aws:s3tables:::lens/tables', settings, tags: {} },
+    }),
+    before: TABLE_DASHBOARD_SETTINGS,
+    after: { ...TABLE_DASHBOARD_SETTINGS, metricCategories: ['activity'] },
+    field: (form) => within(form).getByRole('textbox', { name: /^Destination prefix/ }),
+    typed: 'typed',
+    edited: {
+      settings: { ...TABLE_DASHBOARD_SETTINGS, metricsExport: { ...EXPORT, prefix: 'typed' } },
+    },
+    title: 'The dashboard changed since you opened this page',
+  },
+  {
+    setting: 'a Storage Lens group',
+    page: '/s3/lens-groups/group/logs/edit',
+    read: `${API}/storage-lens-groups/logs`,
+    save: `${API}/storage-lens-groups/logs`,
+    answer: (filter: object) => ({
+      group: { name: 'logs', arn: 'arn:aws:s3:::storage-lens-group/logs', filter, tags: {} },
+    }),
+    before: GROUP_FILTER,
+    after: { ...GROUP_FILTER, suffixes: ['.png'] },
+    field: (form) => within(form).getByRole('spinbutton', { name: /minimum/i }),
+    typed: '60',
+    edited: { filter: { ...GROUP_FILTER, objectAge: { min: 60, max: 90 } } },
+    title: 'The Storage Lens group changed since you opened this page',
   },
 ];
 

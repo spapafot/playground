@@ -8,6 +8,7 @@ import {
   PutStorageLensConfigurationTaggingCommand,
   type StorageLensConfiguration,
 } from '@aws-sdk/client-s3-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import {
   collectPages,
@@ -132,12 +133,14 @@ export async function updateDashboard(
   context: S3AreaContext,
   name: string,
   settings: DashboardSettings,
+  loaded?: DashboardSettings,
 ): Promise<void> {
   const AccountId = await context.accountId();
   const [existing, tags] = await Promise.all([
     getConfiguration(context, name),
     getDashboardTags(context, name),
   ]);
+  assertLoadedState(`The dashboard "${name}"`, loaded, readDashboardSettings(existing));
   await context.s3Control().send(
     new PutStorageLensConfigurationCommand({
       AccountId,
