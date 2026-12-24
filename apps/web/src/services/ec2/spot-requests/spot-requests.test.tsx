@@ -133,7 +133,9 @@ describe('Spot Requests', () => {
       renderApp(spotRequestPaths.list);
       await openAction(user, 'Modify target capacity');
       const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
-      const capacity = within(dialog).getByRole('spinbutton', { name: 'New target capacity' });
+      const capacity = await within(dialog).findByRole('spinbutton', {
+        name: 'New target capacity',
+      });
       expect(capacity).toHaveValue(2);
 
       // Act
@@ -149,6 +151,38 @@ describe('Spot Requests', () => {
       expect(getRequestBodies(fetchMock, 'PUT', CAPACITY_API)).toEqual([
         { targetCapacity: 1, terminateExcess: false },
       ]);
+    });
+
+    it('should show the settings that the fleet has when the dialog opens', async () => {
+      // Arrange: the list is older than a change of the excess capacity setting
+      const user = userEvent.setup();
+      const current = createFleetRequest(
+        {},
+        { targetCapacity: 3, fulfilledCapacity: 3, excessCapacityTermination: 'noTermination' },
+      );
+      const fetchMock = mockRequests([createFleetRequest()], {
+        [`${API}/${FLEET_ID}`]: { body: { spotRequest: current } },
+        [`PUT ${CAPACITY_API}`]: { status: 204 },
+      });
+      renderApp(spotRequestPaths.list);
+
+      // Act
+      await openAction(user, 'Modify target capacity');
+      const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
+      const capacity = await within(dialog).findByRole('spinbutton', {
+        name: 'New target capacity',
+      });
+      expect(capacity).toHaveValue(3);
+      expect(
+        within(dialog).getByRole('checkbox', { name: 'Terminate instances' }),
+      ).not.toBeChecked();
+      await user.clear(capacity);
+      await user.type(capacity, '1');
+      await user.click(within(dialog).getByRole('button', { name: 'Submit' }));
+
+      // Assert
+      await screen.findByText(`Successfully modified the target capacity of ${FLEET_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', CAPACITY_API)).toEqual([{ targetCapacity: 1 }]);
     });
 
     it('should send only the capacity when the excess capacity setting stays', async () => {
@@ -170,7 +204,9 @@ describe('Spot Requests', () => {
       renderApp(spotRequestPaths.list);
       await openAction(user, 'Modify target capacity');
       const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
-      const capacity = within(dialog).getByRole('spinbutton', { name: 'New target capacity' });
+      const capacity = await within(dialog).findByRole('spinbutton', {
+        name: 'New target capacity',
+      });
 
       // Act
       await user.clear(capacity);
@@ -189,11 +225,13 @@ describe('Spot Requests', () => {
       const requests = [filled];
       const fetchMock = mockRequests(requests, {
         [API]: () => ({ body: { spotRequests: requests } }),
+        [`${API}/${FLEET_ID}`]: () => ({ body: { spotRequest: requests[0] } }),
         [`PUT ${CAPACITY_API}`]: { status: 204 },
       });
       const { unmount } = renderApp(spotRequestPaths.list);
       await openAction(user, 'Modify target capacity');
       const unchanged = await screen.findByRole('dialog', { name: 'Modify target capacity' });
+      await within(unchanged).findByRole('spinbutton', { name: 'New target capacity' });
       expect(within(unchanged).getByRole('button', { name: 'Submit' })).toBeDisabled();
       unmount();
 
@@ -202,6 +240,7 @@ describe('Spot Requests', () => {
       renderApp(spotRequestPaths.list);
       await openAction(user, 'Modify target capacity');
       const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
+      await within(dialog).findByRole('spinbutton', { name: 'New target capacity' });
       await user.click(within(dialog).getByRole('button', { name: 'Submit' }));
 
       // Assert
@@ -216,7 +255,9 @@ describe('Spot Requests', () => {
       await openAction(user, 'Modify target capacity');
       const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
 
-      await user.clear(within(dialog).getByRole('spinbutton', { name: 'New target capacity' }));
+      await user.clear(
+        await within(dialog).findByRole('spinbutton', { name: 'New target capacity' }),
+      );
 
       expect(within(dialog).getByRole('button', { name: 'Submit' })).toBeDisabled();
     });
