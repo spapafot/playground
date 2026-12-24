@@ -6,9 +6,9 @@ import { useRefreshingMutation } from '../use-refreshing-mutation';
 import { schedulerApi } from './scheduler-api';
 import type {
   ScheduleDetail,
+  ScheduleEdit,
   ScheduleGroup,
   ScheduleGroupDetail,
-  ScheduleInput,
   ScheduleRef,
   ScheduleSummary,
 } from './scheduler-types';
@@ -57,7 +57,7 @@ export function useCreateSchedule() {
 
 export function useUpdateSchedule(schedule: ScheduleRef) {
   return useRefreshingMutation(
-    (input: ScheduleInput) => schedulerApi.updateSchedule(schedule, input),
+    (edit: ScheduleEdit) => schedulerApi.updateSchedule(schedule, edit),
     schedulerKeys.schedules,
   );
 }

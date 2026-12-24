@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Target } from '@aws-sdk/client-eventbridge';
 import { mergeEdit } from '../../shared/merge-edit.js';
+import { mergeEcsTask } from '../targets/ecs-task.js';
 import { mergeTarget } from '../targets/merge-target.js';
 import {
   type RuleTargetInput,
@@ -59,7 +60,12 @@ function applyTargetEdits(
     if (!change) return [];
     // The settings of another target don't fit the new one
     if (change.arn !== target.arn) return [change];
-    return [mergeEdit(target, change, opened, { nested: ['ecsTask', 'http'] })];
+    return [
+      {
+        ...mergeEdit(target, change, opened, { nested: ['http'] }),
+        ecsTask: mergeEcsTask(target.ecsTask, change.ecsTask, opened.ecsTask),
+      },
+    ];
   });
   const added = edited.flatMap((target) => {
     const opened = target.id === undefined ? undefined : loadedById.get(target.id);

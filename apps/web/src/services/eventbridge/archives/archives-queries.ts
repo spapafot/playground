@@ -11,7 +11,7 @@ import { invalidateEventBridge } from '../eventbridge-queries';
 import { isInTransition } from './archive-state';
 import type {
   ArchiveDetail,
-  ArchiveSettingsInput,
+  ArchiveEdit,
   ArchiveSummary,
   CreateArchiveInput,
   ReplayDetail,
@@ -83,9 +83,7 @@ export function useCreateArchive() {
 }
 
 export function useUpdateArchive(name: string) {
-  return useEventBridgeMutation((settings: ArchiveSettingsInput) =>
-    archivesApi.updateArchive(name, settings),
-  );
+  return useEventBridgeMutation((edit: ArchiveEdit) => archivesApi.updateArchive(name, edit));
 }
 
 export function useDeleteArchive() {

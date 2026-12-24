@@ -33,6 +33,18 @@ const settingsSchema = z.object({
   kmsKeyIdentifier: z.string().min(1).max(MAX_KEY_IDENTIFIER_LENGTH).optional(),
 });
 
+const updateArchiveSchema = settingsSchema.extend({
+  // Only compared, so a stored value that the form would refuse doesn't block a save
+  loaded: z
+    .object({
+      description: z.string().optional(),
+      eventPattern: z.string().optional(),
+      retentionDays: z.number().optional(),
+      kmsKeyIdentifier: z.string().optional(),
+    })
+    .optional(),
+});
+
 const createArchiveSchema = settingsSchema.extend({
   name: z
     .string()
@@ -67,9 +79,9 @@ export const createArchiveRoutes: EventBridgeAreaRoutes = (eventbridge) =>
     .get('/archives/:name', async (context) =>
       context.json({ archive: await getArchive(eventbridge, context.req.param('name')) }),
     )
-    .put('/archives/:name', validate('json', settingsSchema), async (context) => {
-      const settings = context.req.valid('json');
-      const arn = await updateArchive(eventbridge, context.req.param('name'), settings);
+    .put('/archives/:name', validate('json', updateArchiveSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      const arn = await updateArchive(eventbridge, context.req.param('name'), settings, loaded);
       return context.json({ arn });
     })
     .delete('/archives/:name', async (context) => {

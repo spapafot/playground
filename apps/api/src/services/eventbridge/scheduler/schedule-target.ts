@@ -1,7 +1,15 @@
 import type { Target } from '@aws-sdk/client-scheduler';
 import { z } from 'zod';
 import { isJsonObject, MAX_ARN_LENGTH } from '../schemas.js';
-import { ecsTaskSchema, type EcsTask, toEcsParameters, toEcsTask } from '../targets/ecs-task.js';
+import {
+  ecsTaskSchema,
+  type EcsTask,
+  loadedEcsTaskSchema,
+  mergeEcsTask,
+  toEcsParameters,
+  toEcsTask,
+} from '../targets/ecs-task.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { isFifoQueueArn, type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
 
 const MAX_INPUT_LENGTH = 262_144;
@@ -57,6 +65,20 @@ export const scheduleTargetSchema = z
     }
   });
 
+/** The target that a page was opened with. It is only compared, so nothing is refused. */
+export const loadedScheduleTargetSchema = z.object({
+  arn: z.string(),
+  roleArn: z.string(),
+  input: z.string().optional(),
+  sqsMessageGroupId: z.string().optional(),
+  kinesisPartitionKey: z.string().optional(),
+  event: z.object({ source: z.string(), detailType: z.string() }).optional(),
+  ecsTask: loadedEcsTaskSchema.optional(),
+  maximumRetryAttempts: z.number(),
+  maximumEventAgeInSeconds: z.number(),
+  deadLetterQueueArn: z.string().optional(),
+});
+
 export type ScheduleTargetInput = z.infer<typeof scheduleTargetSchema>;
 
 export interface ScheduleTarget {
@@ -89,6 +111,37 @@ export function toScheduleTarget(target: Target | undefined): ScheduleTarget {
     maximumEventAgeInSeconds:
       target?.RetryPolicy?.MaximumEventAgeInSeconds ?? MAX_EVENT_AGE_SECONDS,
     deadLetterQueueArn: target?.DeadLetterConfig?.Arn ?? null,
+  };
+}
+
+/** The stored target in the shape that the form sends. */
+export function toScheduleTargetSettings(target: Target | undefined): ScheduleTargetInput {
+  const settings = toScheduleTarget(target);
+  return {
+    arn: settings.arn,
+    roleArn: settings.roleArn,
+    maximumRetryAttempts: settings.maximumRetryAttempts,
+    maximumEventAgeInSeconds: settings.maximumEventAgeInSeconds,
+    input: settings.input ?? undefined,
+    sqsMessageGroupId: settings.sqsMessageGroupId ?? undefined,
+    kinesisPartitionKey: settings.kinesisPartitionKey ?? undefined,
+    event: settings.event ?? undefined,
+    ecsTask: settings.ecsTask ?? undefined,
+    deadLetterQueueArn: settings.deadLetterQueueArn ?? undefined,
+  };
+}
+
+/** The edits since `loaded` on top of the stored target. */
+export function mergeScheduleTarget(
+  current: ScheduleTargetInput,
+  edited: ScheduleTargetInput,
+  loaded: ScheduleTargetInput,
+): ScheduleTargetInput {
+  // The settings of another target don't fit the new one
+  if (edited.arn !== loaded.arn) return edited;
+  return {
+    ...mergeEdit(current, edited, loaded, { nested: ['event'] }),
+    ecsTask: mergeEcsTask(current.ecsTask, edited.ecsTask, loaded.ecsTask),
   };
 }
 

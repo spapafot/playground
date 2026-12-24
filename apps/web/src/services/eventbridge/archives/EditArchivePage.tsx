@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
@@ -19,12 +21,19 @@ function EditForm({ archive }: { archive: ArchiveDetail }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateArchive = useUpdateArchive(archive.name);
-  // Read once: a refetch after saving must not reset what the user is editing
+  // Read once: a refetch must not reset the edits, and a save sends the difference from this
   const [initialValues] = useState(() => archiveToFormValues(archive));
   const openDetails = () => navigate(eventbridgePaths.archive(archive.name));
 
   function save(values: ArchiveFormValues): void {
-    updateArchive.mutate(buildArchiveSettings(values), {
+    const settings = buildArchiveSettings(values);
+    const loaded = buildArchiveSettings(initialValues);
+    if (isSameValue(settings, loaded)) {
+      openDetails();
+      return;
+    }
+    const edit = { ...settings, loaded };
+    updateArchive.mutate(edit, {
       onSuccess: () => {
         notify({ type: 'success', content: `Archive ${archive.name} was saved.` });
         openDetails();
@@ -49,7 +58,8 @@ export function EditArchivePage() {
   const query = useArchive(name);
 
   // The form brings its own heading
-  if (query.data) return <EditForm archive={query.data} />;
+  const archive = freshData(query);
+  if (archive) return <EditForm archive={archive} />;
   return (
     <ResourcePage
       resourceType="archive"

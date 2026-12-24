@@ -49,6 +49,11 @@ export interface ApiDestinationInput {
   rateLimitPerSecond?: number;
 }
 
+/** The settings that a page was opened with, whatever they are. */
+export type LoadedApiDestination = Omit<ApiDestinationInput, 'httpMethod'> & {
+  httpMethod: string;
+};
+
 export interface CreateApiDestinationInput extends ApiDestinationInput {
   name: string;
 }
@@ -119,20 +124,28 @@ export async function createApiDestination(
   return response.ApiDestinationArn ?? '';
 }
 
+/** Changes only what the user changed since `loaded`. */
 export async function updateApiDestination(
   context: EventBridgeContext,
   name: string,
-  input: ApiDestinationInput,
+  edited: ApiDestinationInput,
+  loaded?: LoadedApiDestination,
 ): Promise<string> {
+  function ifEdited<Field extends keyof ApiDestinationInput>(
+    field: Field,
+  ): ApiDestinationInput[Field] | undefined {
+    return !loaded || edited[field] !== loaded[field] ? edited[field] : undefined;
+  }
+  const isDescriptionCleared = !edited.description && (!loaded || Boolean(loaded.description));
   // UpdateApiDestination keeps what is left out, so a cleared description is sent empty
   const response = await context.eventbridge().send(
     new UpdateApiDestinationCommand({
       Name: name,
-      Description: input.description ?? '',
-      ConnectionArn: input.connectionArn,
-      InvocationEndpoint: input.endpoint,
-      HttpMethod: input.httpMethod,
-      InvocationRateLimitPerSecond: input.rateLimitPerSecond,
+      Description: isDescriptionCleared ? '' : ifEdited('description'),
+      ConnectionArn: ifEdited('connectionArn'),
+      InvocationEndpoint: ifEdited('endpoint'),
+      HttpMethod: ifEdited('httpMethod'),
+      InvocationRateLimitPerSecond: ifEdited('rateLimitPerSecond'),
     }),
   );
   return response.ApiDestinationArn ?? '';

@@ -96,9 +96,40 @@ const createConnectionSchema = connectionSettingsSchema.extend({
   authorization: authorizationSchema,
 });
 
+const loadedParametersSchema = z.array(
+  // Null for a secret: its value never leaves EventBridge
+  z.object({ key: z.string(), value: z.string().nullable(), isSecret: z.boolean() }),
+);
+const loadedHttpParametersSchema = z.object({
+  headers: loadedParametersSchema,
+  queryStrings: loadedParametersSchema,
+  bodies: loadedParametersSchema,
+});
+
 // EventBridge returns no secret, so the authorization is sent only when it changes
 const updateConnectionSchema = connectionSettingsSchema.extend({
   authorization: authorizationSchema.optional(),
+  // Only compared, so a stored value that the form would refuse doesn't block a save
+  loaded: z
+    .object({
+      description: z.string().optional(),
+      kmsKeyIdentifier: z.string().optional(),
+      authorization: z.object({
+        authorizationType: z.enum(AUTHORIZATION_TYPES).nullable(),
+        apiKeyName: z.string().nullable(),
+        username: z.string().nullable(),
+        oauth: z
+          .object({
+            authorizationEndpoint: z.string(),
+            httpMethod: z.string(),
+            clientId: z.string(),
+            parameters: loadedHttpParametersSchema,
+          })
+          .nullable(),
+        invocationParameters: loadedHttpParametersSchema,
+      }),
+    })
+    .optional(),
 });
 
 const apiDestinationSettingsSchema = z.object({
@@ -107,6 +138,18 @@ const apiDestinationSettingsSchema = z.object({
   endpoint: httpsUrlSchema,
   httpMethod: z.enum(API_DESTINATION_HTTP_METHODS),
   rateLimitPerSecond: z.number().int().min(1).max(MAX_RATE_LIMIT_PER_SECOND).optional(),
+});
+
+const updateApiDestinationSchema = apiDestinationSettingsSchema.extend({
+  loaded: z
+    .object({
+      description: z.string().optional(),
+      connectionArn: z.string(),
+      endpoint: z.string(),
+      httpMethod: z.string(),
+      rateLimitPerSecond: z.number().optional(),
+    })
+    .optional(),
 });
 
 const createApiDestinationSchema = apiDestinationSettingsSchema.extend({ name: nameSchema });
@@ -124,8 +167,8 @@ export const createIntegrationRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       context.json({ connection: await getConnection(eventbridge, context.req.param('name')) }),
     )
     .put('/connections/:name', validate('json', updateConnectionSchema), async (context) => {
-      const input = context.req.valid('json');
-      const arn = await updateConnection(eventbridge, context.req.param('name'), input);
+      const { loaded, ...input } = context.req.valid('json');
+      const arn = await updateConnection(eventbridge, context.req.param('name'), input, loaded);
       return context.json({ arn });
     })
     .post('/connections/:name/deauthorize', async (context) => {
@@ -150,10 +193,11 @@ export const createIntegrationRoutes: EventBridgeAreaRoutes = (eventbridge) =>
     )
     .put(
       '/api-destinations/:name',
-      validate('json', apiDestinationSettingsSchema),
+      validate('json', updateApiDestinationSchema),
       async (context) => {
-        const input = context.req.valid('json');
-        const arn = await updateApiDestination(eventbridge, context.req.param('name'), input);
+        const { loaded, ...input } = context.req.valid('json');
+        const name = context.req.param('name');
+        const arn = await updateApiDestination(eventbridge, name, input, loaded);
         return context.json({ arn });
       },
     )

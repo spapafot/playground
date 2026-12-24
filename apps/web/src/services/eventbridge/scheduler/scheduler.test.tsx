@@ -269,36 +269,64 @@ describe('Create schedule', () => {
 });
 
 describe('Edit schedule', () => {
-  it('should send back every setting it was opened with', async () => {
+  const path = `${SCHEDULES}/reports/nightly`;
+  const openedWith = {
+    description: 'Nightly report',
+    scheduleExpression: 'cron(0 2 * * ? *)',
+    timeZone: 'Europe/Athens',
+    startAt: '2026-12-01T22:00:00.000Z',
+    flexibleWindowMinutes: 15,
+    state: 'ENABLED',
+    actionAfterCompletion: 'NONE',
+    target: {
+      arn: QUEUE_ARN,
+      input: 'run',
+      roleArn: ROLE_ARN,
+      maximumRetryAttempts: 3,
+      maximumEventAgeInSeconds: 5400,
+    },
+  };
+
+  async function goToReview(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+  }
+
+  it('should save nothing when nothing was changed', async () => {
     // Arrange
-    const path = `${SCHEDULES}/reports/nightly`;
     const fetchMock = mockApi({ ...routes, [`PUT ${path}`]: { body: { arn: schedule.arn } } });
     const user = userEvent.setup();
     renderApp('/eventbridge/schedules/reports/nightly/edit');
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await goToReview(user);
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    expect(await screen.findByRole('tab', { name: 'Target' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([]);
+  });
+
+  it('should send the edited settings with the ones it was opened with', async () => {
+    // Arrange
+    const fetchMock = mockApi({ ...routes, [`PUT ${path}`]: { body: { arn: schedule.arn } } });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    const description = await screen.findByLabelText(/^Description/);
+
+    // Act
+    await user.clear(description);
+    await user.type(description, 'Weekly');
+    await goToReview(user);
     await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', path)).toHaveLength(1));
     expect(getRequestBodies(fetchMock, 'PUT', path)[0]).toEqual({
-      description: 'Nightly report',
-      scheduleExpression: 'cron(0 2 * * ? *)',
-      timeZone: 'Europe/Athens',
-      startAt: '2026-12-01T22:00:00.000Z',
-      flexibleWindowMinutes: 15,
-      state: 'ENABLED',
-      actionAfterCompletion: 'NONE',
-      target: {
-        arn: QUEUE_ARN,
-        input: 'run',
-        roleArn: ROLE_ARN,
-        maximumRetryAttempts: 3,
-        maximumEventAgeInSeconds: 5400,
-      },
+      ...openedWith,
+      description: 'Weekly',
+      loaded: openedWith,
     });
   });
 });

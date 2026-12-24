@@ -2,12 +2,12 @@ import type {
   AuthorizationType,
   ConnectionAuthorizationInput,
   ConnectionDetail,
+  ConnectionEdit,
   ConnectionParameter,
   ConnectionParameters,
   CreateConnectionInput,
   OauthHttpMethod,
   ParametersInput,
-  UpdateConnectionInput,
 } from './integration-types';
 import { customKeyError } from '../components/custom-key';
 
@@ -304,21 +304,31 @@ export function buildAuthorization(values: AuthorizationValues): ConnectionAutho
 export function buildCreateConnectionInput(values: ConnectionFormValues): CreateConnectionInput {
   return {
     name: values.name.trim(),
-    description: values.description.trim() || undefined,
-    kmsKeyIdentifier: values.kmsKeyIdentifier || undefined,
+    ...buildConnectionSettings(values),
     authorization: buildAuthorization(values),
   };
 }
 
-export function buildUpdateConnectionInput(
-  values: ConnectionFormValues,
-  initial: ConnectionFormValues,
-): UpdateConnectionInput {
+function buildConnectionSettings(values: ConnectionFormValues) {
   return {
     description: values.description.trim() || undefined,
     kmsKeyIdentifier: values.kmsKeyIdentifier || undefined,
-    authorization: hasAuthorizationChanged(values, initial)
-      ? buildAuthorization(values)
-      : undefined,
+  };
+}
+
+/** `opened` are the values that `connection` filled the form with. */
+export function buildConnectionEdit(
+  values: ConnectionFormValues,
+  opened: ConnectionFormValues,
+  connection: ConnectionDetail,
+): ConnectionEdit {
+  const { authorizationType, apiKeyName, username, oauth, invocationParameters } = connection;
+  return {
+    ...buildConnectionSettings(values),
+    authorization: hasAuthorizationChanged(values, opened) ? buildAuthorization(values) : undefined,
+    loaded: {
+      ...buildConnectionSettings(opened),
+      authorization: { authorizationType, apiKeyName, username, oauth, invocationParameters },
+    },
   };
 }

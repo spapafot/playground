@@ -7,9 +7,12 @@ import {
   DeauthorizeConnectionCommand,
   DeleteConnectionCommand,
   DescribeConnectionCommand,
+  type DescribeConnectionCommandOutput,
   ListConnectionsCommand,
+  type UpdateConnectionAuthRequestParameters,
   UpdateConnectionCommand,
 } from '@aws-sdk/client-eventbridge';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { emptyToNull, PAGE_SIZE } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 
@@ -43,10 +46,9 @@ export interface ConnectionSummary {
   lastAuthorizedAt: string | null;
 }
 
-export interface ConnectionDetail extends ConnectionSummary {
-  description: string | null;
-  secretArn: string | null;
-  kmsKeyIdentifier: string | null;
+/** What EventBridge answers about the authorization: everything but the secret values. */
+export interface StoredAuthorization {
+  authorizationType: AuthorizationType | null;
   apiKeyName: string | null;
   username: string | null;
   oauth: {
@@ -57,6 +59,13 @@ export interface ConnectionDetail extends ConnectionSummary {
   } | null;
   /** What every request of the API destinations of this connection carries. */
   invocationParameters: ConnectionParameters;
+}
+
+export interface ConnectionDetail extends ConnectionSummary, StoredAuthorization {
+  authorizationType: AuthorizationType | null;
+  description: string | null;
+  secretArn: string | null;
+  kmsKeyIdentifier: string | null;
 }
 
 interface ParameterInput {
@@ -108,6 +117,11 @@ export interface UpdateConnectionInput extends ConnectionSettings {
   authorization?: ConnectionAuthorization;
 }
 
+/** The connection that a page was opened with. */
+export interface LoadedConnection extends ConnectionSettings {
+  authorization: StoredAuthorization;
+}
+
 type ParameterList = ConnectionHttpParameters['HeaderParameters'];
 
 function toParameters(parameters: ConnectionHttpParameters | undefined): ConnectionParameters {
@@ -138,15 +152,17 @@ function isAuthorizationType(value: string | undefined): value is AuthorizationT
   return (AUTHORIZATION_TYPES as readonly string[]).includes(value ?? '');
 }
 
+function toAuthorizationType(value: string | undefined): AuthorizationType | null {
+  return isAuthorizationType(value) ? value : null;
+}
+
 export function toConnectionSummary(connection: Connection): ConnectionSummary {
   return {
     name: connection.Name ?? '',
     arn: connection.ConnectionArn ?? '',
     state: connection.ConnectionState ?? '',
     stateReason: emptyToNull(connection.StateReason),
-    authorizationType: isAuthorizationType(connection.AuthorizationType)
-      ? connection.AuthorizationType
-      : null,
+    authorizationType: toAuthorizationType(connection.AuthorizationType),
     createdAt: connection.CreationTime?.toISOString() ?? null,
     modifiedAt: connection.LastModifiedTime?.toISOString() ?? null,
     lastAuthorizedAt: connection.LastAuthorizedTime?.toISOString() ?? null,
@@ -161,6 +177,17 @@ function toOauth(auth: ConnectionAuthResponseParameters | undefined): Connection
     httpMethod: oauth.HttpMethod ?? '',
     clientId: oauth.ClientParameters?.ClientID ?? '',
     parameters: toParameters(oauth.OAuthHttpParameters),
+  };
+}
+
+function toStoredAuthorization(connection: DescribeConnectionCommandOutput): StoredAuthorization {
+  const auth = connection.AuthParameters;
+  return {
+    authorizationType: toAuthorizationType(connection.AuthorizationType),
+    apiKeyName: emptyToNull(auth?.ApiKeyAuthParameters?.ApiKeyName),
+    username: emptyToNull(auth?.BasicAuthParameters?.Username),
+    oauth: toOauth(auth),
+    invocationParameters: toParameters(auth?.InvocationHttpParameters),
   };
 }
 
@@ -184,16 +211,12 @@ export async function getConnection(
   const connection = await context
     .eventbridge()
     .send(new DescribeConnectionCommand({ Name: name }));
-  const auth = connection.AuthParameters;
   return {
     ...toConnectionSummary(connection),
+    ...toStoredAuthorization(connection),
     description: emptyToNull(connection.Description),
     secretArn: emptyToNull(connection.SecretArn),
     kmsKeyIdentifier: emptyToNull(connection.KmsKeyIdentifier),
-    apiKeyName: emptyToNull(auth?.ApiKeyAuthParameters?.ApiKeyName),
-    username: emptyToNull(auth?.BasicAuthParameters?.Username),
-    oauth: toOauth(auth),
-    invocationParameters: toParameters(auth?.InvocationHttpParameters),
   };
 }
 
@@ -252,24 +275,58 @@ export async function createConnection(
   return response.ConnectionArn ?? '';
 }
 
+/** The private endpoint that hands out the OAuth tokens. Only OAuth connections have one. */
+function toConnectivityParameters(
+  authorization: ConnectionAuthorization,
+  current: ConnectionAuthResponseParameters | undefined,
+): UpdateConnectionAuthRequestParameters {
+  const arn = current?.ConnectivityParameters?.ResourceParameters?.ResourceConfigurationArn;
+  if (authorization.type !== 'OAUTH_CLIENT_CREDENTIALS' || !arn) return {};
+  return { ConnectivityParameters: { ResourceParameters: { ResourceConfigurationArn: arn } } };
+}
+
 /**
- * UpdateConnection keeps what is left out, so a cleared description or key is sent empty.
- * Authorization parameters sent without their secret lose it, so they are sent whole or not
- * at all.
+ * The edited authorization replaces the stored one as a whole, so it is refused when somebody
+ * changed that one since `loaded`.
+ */
+async function toEditedAuthParameters(
+  context: EventBridgeContext,
+  name: string,
+  authorization: ConnectionAuthorization,
+  loaded: LoadedConnection | undefined,
+): Promise<UpdateConnectionAuthRequestParameters> {
+  const current = await context.eventbridge().send(new DescribeConnectionCommand({ Name: name }));
+  assertLoadedState(
+    'The authorization of the connection',
+    loaded?.authorization,
+    toStoredAuthorization(current),
+  );
+  return {
+    ...toAuthParameters(authorization),
+    ...toConnectivityParameters(authorization, current.AuthParameters),
+  };
+}
+
+/**
+ * UpdateConnection keeps what is left out, so only what changed since `loaded` is sent, and a
+ * cleared description or key is sent empty. Authorization parameters sent without their secret
+ * lose it, so they are sent whole or not at all.
  */
 export async function updateConnection(
   context: EventBridgeContext,
   name: string,
-  input: UpdateConnectionInput,
+  { authorization, ...edited }: UpdateConnectionInput,
+  loaded?: LoadedConnection,
 ): Promise<string> {
-  const { authorization } = input;
+  const isEdited = (field: keyof ConnectionSettings) => !loaded || edited[field] !== loaded[field];
   const response = await context.eventbridge().send(
     new UpdateConnectionCommand({
       Name: name,
-      Description: input.description ?? '',
-      KmsKeyIdentifier: input.kmsKeyIdentifier ?? '',
+      Description: isEdited('description') ? (edited.description ?? '') : undefined,
+      KmsKeyIdentifier: isEdited('kmsKeyIdentifier') ? (edited.kmsKeyIdentifier ?? '') : undefined,
       AuthorizationType: authorization?.type,
-      AuthParameters: authorization && toAuthParameters(authorization),
+      AuthParameters:
+        authorization && (await toEditedAuthParameters(context, name, authorization, loaded)),
     }),
   );
   return response.ConnectionArn ?? '';

@@ -4,6 +4,8 @@ import {
 } from '@aws-sdk/client-cloudwatch-logs';
 import {
   CreateEventBusCommand,
+  DescribeApiDestinationCommand,
+  DescribeArchiveCommand,
   DescribeEventBusCommand,
   DescribeRuleCommand,
   EventBridgeClient,
@@ -12,6 +14,9 @@ import {
   PutRuleCommand,
   PutTargetsCommand,
   type Target,
+  UpdateApiDestinationCommand,
+  UpdateArchiveCommand,
+  UpdateConnectionCommand,
   UpdateEventBusCommand,
 } from '@aws-sdk/client-eventbridge';
 import {
@@ -20,6 +25,12 @@ import {
   PipesClient,
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
+import {
+  CreateScheduleCommand,
+  GetScheduleCommand,
+  SchedulerClient,
+  UpdateScheduleCommand,
+} from '@aws-sdk/client-scheduler';
 import { DescribeSchemaCommand, SchemasClient, UpdateSchemaCommand } from '@aws-sdk/client-schemas';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
@@ -28,7 +39,9 @@ import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { EventBusDetail } from './buses/bus-service.js';
 import { createEventBridgeLiveHelpers } from './eventbridge-live-helpers.js';
+import type { ConnectionDetail } from './integration/connection-service.js';
 import type { RuleDetail } from './rules/rule-service.js';
+import type { ScheduleDetail } from './scheduler/schedule-service.js';
 import type { SchemaDetail } from './schema-registry/schema-registry-service.js';
 
 const HTTP_CONFLICT = 409;
@@ -47,6 +60,7 @@ describeLive('EventBridge saves against the live emulator', () => {
   const clients = new ClientFactory(config, new EmulatorConnection(config));
   const eventbridge = clients.provider('eventbridge-saves', (base) => new EventBridgeClient(base));
   const pipes = clients.provider('pipes-saves', (base) => new PipesClient(base));
+  const scheduler = clients.provider('scheduler-saves', (base) => new SchedulerClient(base));
   const logs = clients.provider('logs-saves', (base) => new CloudWatchLogsClient(base));
   const schemas = clients.provider('schemas-saves', (base) => new SchemasClient(base));
   let queueArn = '';
@@ -315,6 +329,212 @@ describeLive('EventBridge saves against the live emulator', () => {
     } finally {
       await live.send('DELETE', pipePath);
       await live.deleteRole(`${prefix}-pipe`);
+    }
+  });
+
+  it('should keep the task settings of a schedule, and what changed elsewhere', async () => {
+    // Arrange: a task with a platform version and a tag, which the form has no field for
+    const schedulePath = `/api/eventbridge/schedules/default/${prefix}`;
+    const scheduleRoleArn = await live.createRole(`${prefix}-schedule`, 'scheduler', {
+      targetArns: [queueArn],
+    });
+    const EcsParameters = {
+      TaskDefinitionArn: queueArn.replace(':sqs:', ':ecs:').replace(/[^:]*$/, 'task-definition/a'),
+      TaskCount: 1,
+      LaunchType: 'FARGATE' as const,
+      PlatformVersion: '1.4.0',
+      Group: 'orders',
+      EnableExecuteCommand: true,
+    };
+    const settings = {
+      Name: prefix,
+      GroupName: 'default',
+      Description: 'Before',
+      ScheduleExpression: 'rate(1 day)',
+      ScheduleExpressionTimezone: 'UTC',
+      FlexibleTimeWindow: { Mode: 'OFF' as const },
+      State: 'ENABLED' as const,
+      ActionAfterCompletion: 'NONE' as const,
+      Target: {
+        Arn: queueArn.replace(':sqs:', ':ecs:').replace(/[^:]*$/, 'cluster/a'),
+        RoleArn: scheduleRoleArn,
+        EcsParameters,
+        RetryPolicy: { MaximumRetryAttempts: 3, MaximumEventAgeInSeconds: 120 },
+      },
+    };
+    await scheduler().send(new CreateScheduleCommand(settings));
+    try {
+      const { schedule } = await live.sendJson<{ schedule: ScheduleDetail }>('GET', schedulePath);
+      const { ecsTask, roleArn: targetRole, arn } = schedule.target;
+      const loaded = {
+        description: 'Before',
+        scheduleExpression: schedule.scheduleExpression,
+        timeZone: schedule.timeZone,
+        flexibleWindowMinutes: null,
+        state: 'ENABLED',
+        actionAfterCompletion: 'NONE',
+        target: {
+          arn,
+          roleArn: targetRole,
+          ecsTask,
+          maximumRetryAttempts: 3,
+          maximumEventAgeInSeconds: 120,
+        },
+      };
+      await scheduler().send(new UpdateScheduleCommand({ ...settings, State: 'DISABLED' }));
+
+      // Act
+      await live.sendJson('PUT', schedulePath, {
+        ...loaded,
+        timeZone: 'Europe/Athens',
+        target: { ...loaded.target, ecsTask: { ...ecsTask, taskCount: 2 } },
+        loaded,
+      });
+
+      // Assert
+      const stored = await scheduler().send(
+        new GetScheduleCommand({ GroupName: 'default', Name: prefix }),
+      );
+      expect(stored).toMatchObject({
+        ...settings,
+        State: 'DISABLED',
+        ScheduleExpressionTimezone: 'Europe/Athens',
+        Target: { ...settings.Target, EcsParameters: { ...EcsParameters, TaskCount: 2 } },
+      });
+    } finally {
+      await live.send('DELETE', schedulePath);
+      await live.deleteRole(`${prefix}-schedule`);
+    }
+  });
+
+  it('should keep the retention of an archive that changed meanwhile', async () => {
+    // Arrange
+    const archivePath = `/api/eventbridge/archives/${prefix}`;
+    const loaded = {
+      description: 'Before',
+      eventPattern: JSON.stringify({ source: [prefix] }),
+      retentionDays: 1,
+    };
+    const archive = { ...loaded, name: prefix, eventBusName: 'default' };
+    await live.sendJson('POST', '/api/eventbridge/archives', archive, 201);
+    try {
+      await eventbridge().send(
+        new UpdateArchiveCommand({ ArchiveName: prefix, RetentionDays: 30 }),
+      );
+
+      // Act
+      await live.sendJson('PUT', archivePath, { ...loaded, description: 'After', loaded });
+
+      // Assert
+      expect(
+        await eventbridge().send(new DescribeArchiveCommand({ ArchiveName: prefix })),
+      ).toMatchObject({
+        Description: 'After',
+        EventPattern: loaded.eventPattern,
+        RetentionDays: 30,
+      });
+    } finally {
+      await live.send('DELETE', archivePath);
+    }
+  });
+
+  it('should keep what changed elsewhere in a connection and its API destination', async () => {
+    // Arrange
+    const connectionPath = `/api/eventbridge/connections/${prefix}`;
+    const destinationPath = `/api/eventbridge/api-destinations/${prefix}`;
+    const noParameters = { headers: [], queryStrings: [], bodies: [] };
+    const authorization = {
+      type: 'API_KEY',
+      apiKeyName: 'x-api-key',
+      apiKeyValue: 'value',
+      invocationParameters: noParameters,
+    };
+    const { arn: connectionArn } = await live.sendJson<{ arn: string }>(
+      'POST',
+      '/api/eventbridge/connections',
+      { name: prefix, description: 'Before', authorization },
+      201,
+    );
+    const destination = {
+      description: 'Before',
+      connectionArn,
+      endpoint: 'https://example.com/before',
+      httpMethod: 'POST',
+      rateLimitPerSecond: 10,
+    };
+    await live.sendJson(
+      'POST',
+      '/api/eventbridge/api-destinations',
+      { ...destination, name: prefix },
+      201,
+    );
+    const readConnection = async () =>
+      (await live.sendJson<{ connection: ConnectionDetail }>('GET', connectionPath)).connection;
+    const toLoaded = (connection: ConnectionDetail) => ({
+      description: connection.description ?? undefined,
+      authorization: {
+        authorizationType: connection.authorizationType,
+        apiKeyName: connection.apiKeyName,
+        username: connection.username,
+        oauth: connection.oauth,
+        invocationParameters: connection.invocationParameters,
+      },
+    });
+    try {
+      const loaded = toLoaded(await readConnection());
+      await eventbridge().send(
+        new UpdateConnectionCommand({
+          Name: prefix,
+          Description: 'Elsewhere',
+          AuthorizationType: 'API_KEY',
+          AuthParameters: {
+            ApiKeyAuthParameters: { ApiKeyName: 'x-api-key', ApiKeyValue: 'value' },
+            InvocationHttpParameters: {
+              HeaderParameters: [{ Key: 'x-team', Value: 'orders', IsValueSecret: false }],
+            },
+          },
+        }),
+      );
+      await eventbridge().send(
+        new UpdateApiDestinationCommand({ Name: prefix, InvocationRateLimitPerSecond: 50 }),
+      );
+
+      // Act
+      const edited = {
+        description: 'Before',
+        authorization: { ...authorization, apiKeyName: 'b' },
+      };
+      const refused = await live.send('PUT', connectionPath, { ...edited, loaded });
+      const afterRefusal = await readConnection();
+      const reopened = toLoaded(afterRefusal);
+      await live.sendJson('PUT', connectionPath, {
+        authorization: { ...edited.authorization, invocationParameters: noParameters },
+        description: reopened.description,
+        loaded: reopened,
+      });
+      await live.sendJson('PUT', destinationPath, {
+        ...destination,
+        endpoint: 'https://example.com/after',
+        loaded: destination,
+      });
+
+      // Assert
+      expect(refused.status).toBe(HTTP_CONFLICT);
+      expect(afterRefusal).toMatchObject({
+        apiKeyName: 'x-api-key',
+        invocationParameters: { headers: [{ key: 'x-team', value: 'orders', isSecret: false }] },
+      });
+      expect(await readConnection()).toMatchObject({ description: 'Elsewhere', apiKeyName: 'b' });
+      expect(
+        await eventbridge().send(new DescribeApiDestinationCommand({ Name: prefix })),
+      ).toMatchObject({
+        Description: 'Before',
+        InvocationEndpoint: 'https://example.com/after',
+        InvocationRateLimitPerSecond: 50,
+      });
+    } finally {
+      await live.send('DELETE', destinationPath);
+      await live.send('DELETE', connectionPath);
     }
   });
 

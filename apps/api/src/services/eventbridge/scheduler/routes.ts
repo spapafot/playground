@@ -24,7 +24,7 @@ import {
   setScheduleState,
   updateSchedule,
 } from './schedule-service.js';
-import { scheduleTargetSchema } from './schedule-target.js';
+import { loadedScheduleTargetSchema, scheduleTargetSchema } from './schedule-target.js';
 
 const MAX_NAME_LENGTH = 64;
 const MAX_EXPRESSION_LENGTH = 256;
@@ -59,7 +59,24 @@ const createScheduleSchema = z.object({
   name: nameSchema,
   groupName: nameSchema,
 });
-const updateScheduleSchema = z.object(scheduleFields);
+const updateScheduleSchema = z.object({
+  ...scheduleFields,
+  // Only compared, so a stored value that the form would refuse doesn't block a save
+  loaded: z
+    .object({
+      description: z.string().optional(),
+      scheduleExpression: z.string(),
+      timeZone: z.string(),
+      startAt: z.string().optional(),
+      endAt: z.string().optional(),
+      flexibleWindowMinutes: z.number().nullable(),
+      state: z.enum(['ENABLED', 'DISABLED']),
+      actionAfterCompletion: z.enum(['NONE', 'DELETE']),
+      kmsKeyArn: z.string().optional(),
+      target: loadedScheduleTargetSchema,
+    })
+    .optional(),
+});
 const listSchedulesSchema = z.object({ group: nameSchema.optional() });
 const createGroupSchema = z.object({ name: nameSchema, tags: tagsSchema.default({}) });
 
@@ -83,12 +100,9 @@ export const createSchedulerRoutes: EventBridgeAreaRoutes = (eventbridge) =>
       }),
     )
     .put(SCHEDULE_PATH, validate('json', updateScheduleSchema), async (context) => {
-      const arn = await updateSchedule(
-        eventbridge,
-        context.req.param('group'),
-        context.req.param('name'),
-        context.req.valid('json'),
-      );
+      const { loaded, ...settings } = context.req.valid('json');
+      const { group, name } = context.req.param();
+      const arn = await updateSchedule(eventbridge, group, name, settings, loaded);
       return context.json({ arn });
     })
     .delete(SCHEDULE_PATH, async (context) => {

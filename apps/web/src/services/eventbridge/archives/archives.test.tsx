@@ -172,8 +172,29 @@ describe('archives', () => {
     // Assert
     await screen.findByText('Archive orders-archive was saved.');
     expect(getRequestBodies(fetchMock, 'PUT', `${ARCHIVES_API_PATH}/orders-archive`)).toEqual([
-      { description: 'Order events' },
+      {
+        description: 'Order events',
+        loaded: {
+          description: 'Order events',
+          eventPattern: '{"source":["orders"]}',
+          retentionDays: 7,
+        },
+      },
     ]);
+  });
+
+  it('should save nothing when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockArchivesApi();
+    renderApp(eventbridgePaths.editArchive('orders-archive'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'orders-again' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${ARCHIVES_API_PATH}/orders-archive`)).toEqual([]);
   });
 
   it('should show the pattern and only the replays of the archive on its page', async () => {

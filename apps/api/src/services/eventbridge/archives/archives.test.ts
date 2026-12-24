@@ -67,6 +67,26 @@ describe('archives and replays', () => {
     });
   });
 
+  it('should send only the settings that changed since the form was opened', async () => {
+    eventBridgeMock.on(UpdateArchiveCommand).resolves({ ArchiveArn: ARCHIVE_ARN });
+    const loaded = { description: 'Orders', eventPattern: '{"source":["a"]}', retentionDays: 5 };
+
+    await updateArchive(
+      context,
+      'orders-archive',
+      { description: 'All orders', retentionDays: 5 },
+      loaded,
+    );
+
+    const input = eventBridgeMock.commandCalls(UpdateArchiveCommand)[0]?.args[0].input;
+    expect(input).toEqual({
+      ArchiveName: 'orders-archive',
+      Description: 'All orders',
+      EventPattern: '',
+    });
+    expect(input?.RetentionDays).toBeUndefined();
+  });
+
   it('should replay to the bus the archive belongs to', async () => {
     // Arrange
     eventBridgeMock

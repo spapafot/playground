@@ -202,6 +202,99 @@ describe('schedules', () => {
     expect(target?.DeadLetterConfig).toBeUndefined();
   });
 
+  it('should keep what was changed elsewhere since the form was opened', async () => {
+    // Arrange: meanwhile the schedule was disabled and its target got a retry policy and a queue
+    schedulerMock.on(GetScheduleCommand).resolves({
+      Name: 'nightly',
+      GroupName: 'default',
+      Description: 'Elsewhere',
+      ScheduleExpression: 'cron(0 2 * * ? *)',
+      ScheduleExpressionTimezone: 'Europe/Athens',
+      StartDate: new Date('2026-12-20T00:00:00Z'),
+      FlexibleTimeWindow: { Mode: 'FLEXIBLE', MaximumWindowInMinutes: 15 },
+      State: 'DISABLED',
+      ActionAfterCompletion: 'NONE',
+      Target: {
+        Arn: QUEUE_ARN,
+        RoleArn: ROLE_ARN,
+        Input: 'before',
+        RetryPolicy: { MaximumRetryAttempts: 9, MaximumEventAgeInSeconds: 3600 },
+        DeadLetterConfig: { Arn: `${QUEUE_ARN}-dlq` },
+      },
+    });
+    schedulerMock.on(UpdateScheduleCommand).resolves({ ScheduleArn: SCHEDULE_ARN });
+    const loaded = {
+      ...SCHEDULE,
+      description: 'Before',
+      startAt: '2026-12-20T00:00:00.000Z',
+      target: { ...TARGET, input: 'before' },
+    };
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...loaded,
+      timeZone: 'UTC',
+      startAt: undefined,
+      target: { ...TARGET, input: 'after' },
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(schedulerMock.commandCalls(UpdateScheduleCommand)[0]?.args[0].input).toEqual({
+      Name: 'nightly',
+      GroupName: 'default',
+      Description: 'Elsewhere',
+      ScheduleExpression: 'cron(0 2 * * ? *)',
+      ScheduleExpressionTimezone: 'UTC',
+      FlexibleTimeWindow: { Mode: 'FLEXIBLE', MaximumWindowInMinutes: 15 },
+      State: 'DISABLED',
+      ActionAfterCompletion: 'NONE',
+      Target: {
+        Arn: QUEUE_ARN,
+        RoleArn: ROLE_ARN,
+        Input: 'after',
+        RetryPolicy: { MaximumRetryAttempts: 9, MaximumEventAgeInSeconds: 3600 },
+        DeadLetterConfig: { Arn: `${QUEUE_ARN}-dlq` },
+      },
+    });
+  });
+
+  it('should save another target as sent, without the settings of the old one', async () => {
+    // Arrange
+    const streamArn = `arn:aws:kinesis:${REGION}:${ACCOUNT_ID}:stream/orders`;
+    schedulerMock.on(GetScheduleCommand).resolves({
+      Target: {
+        Arn: `${QUEUE_ARN}.fifo`,
+        RoleArn: ROLE_ARN,
+        SqsParameters: { MessageGroupId: 'elsewhere' },
+        RetryPolicy: { MaximumRetryAttempts: 9, MaximumEventAgeInSeconds: 60 },
+      },
+    });
+    schedulerMock.on(UpdateScheduleCommand).resolves({ ScheduleArn: SCHEDULE_ARN });
+    const loaded = {
+      ...SCHEDULE,
+      target: { ...TARGET, arn: `${QUEUE_ARN}.fifo`, sqsMessageGroupId: 'before' },
+    };
+
+    // Act
+    const response = await send('PUT', '/schedules/default/nightly', {
+      ...SCHEDULE,
+      target: { ...TARGET, arn: streamArn, kinesisPartitionKey: 'key' },
+      loaded,
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    const { Target } = schedulerMock.commandCalls(UpdateScheduleCommand)[0]?.args[0].input ?? {};
+    expect(Target).toMatchObject({
+      Arn: streamArn,
+      KinesisParameters: { PartitionKey: 'key' },
+      RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 },
+    });
+    expect(Target?.SqsParameters).toBeUndefined();
+  });
+
   it('should keep every other setting when a schedule is disabled', async () => {
     // Arrange
     const target = {

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { EVENTBRIDGE_API_PATH } from '../eventbridge-test-data';
@@ -58,6 +59,14 @@ function createDestination(changes: Partial<ApiDestinationDetail> = {}): ApiDest
 }
 
 const ordersConnection = createConnection();
+/** What a save of the connection sends back to compare: never the value of a secret. */
+const storedAuthorization = {
+  authorizationType: 'API_KEY',
+  apiKeyName: 'x-api-key',
+  username: null,
+  oauth: null,
+  invocationParameters: ordersConnection.invocationParameters,
+};
 const ordersDestination = createDestination();
 const NEW_CONNECTION_ARN = `${ARN_PREFIX}:connection/new-key/5e6f7a8b`;
 
@@ -137,7 +146,70 @@ describe('connections', () => {
 
     // Assert
     await screen.findByText('Connection orders-key was saved.');
-    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTIONS_API_PATH}/orders-key`)).toEqual([{}]);
+    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTIONS_API_PATH}/orders-key`)).toEqual([
+      { loaded: { description: 'Orders API', authorization: storedAuthorization } },
+    ]);
+  });
+
+  it('should save nothing when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockIntegrationApi();
+    renderApp(eventbridgePaths.editConnection('orders-key'));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Deauthorize' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${CONNECTIONS_API_PATH}/orders-key`)).toEqual([]);
+  });
+
+  it('should keep the typed secrets when the authorization was changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `${CONNECTIONS_API_PATH}/orders-key`;
+    const before = createConnection({ invocationParameters: NO_PARAMETERS });
+    const after = createConnection({
+      description: 'Elsewhere',
+      invocationParameters: {
+        ...NO_PARAMETERS,
+        headers: [{ key: 'x-team', value: 'orders', isSecret: false }],
+      },
+    });
+    const fetchMock = mockApi(
+      changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { connection: before },
+        after: { connection: after },
+        saved: { status: 200, body: { arn: after.arn } },
+      }),
+    );
+    renderApp(eventbridgePaths.editConnection('orders-key'));
+    await user.type(await screen.findByLabelText('Value'), 'typed');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The connection changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Connection orders-key was saved.');
+    const [, second] = getRequestBodies(fetchMock, 'PUT', path);
+    expect(second).toEqual({
+      description: 'Elsewhere',
+      authorization: {
+        type: 'API_KEY',
+        apiKeyName: 'x-api-key',
+        apiKeyValue: 'typed',
+        invocationParameters: after.invocationParameters,
+      },
+      loaded: {
+        description: 'Elsewhere',
+        authorization: { ...storedAuthorization, invocationParameters: after.invocationParameters },
+      },
+    });
   });
 
   it('should ask for every secret again when an edit changes the authorization', async () => {
@@ -258,7 +330,18 @@ describe('API destinations', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `${DESTINATIONS_API_PATH}/orders`)).toEqual([
-        expect.objectContaining({ rateLimitPerSecond: 300 }),
+        {
+          connectionArn: ordersConnection.arn,
+          endpoint: 'https://example.com/orders/*',
+          httpMethod: 'POST',
+          rateLimitPerSecond: 300,
+          loaded: {
+            connectionArn: ordersConnection.arn,
+            endpoint: 'https://example.com/orders/*',
+            httpMethod: 'POST',
+            rateLimitPerSecond: 10,
+          },
+        },
       ]),
     );
   });

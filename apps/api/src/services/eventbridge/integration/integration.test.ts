@@ -126,6 +126,95 @@ describe('connections', () => {
     const input = eventBridgeMock.commandCalls(UpdateConnectionCommand)[0]?.args[0].input;
     expect(input).toEqual({ Name: 'orders-key', Description: '', KmsKeyIdentifier: '' });
   });
+
+  describe('when the connection changed since the form was opened', () => {
+    const OAUTH = {
+      authorizationEndpoint: 'https://auth.example.com/token',
+      httpMethod: 'POST' as const,
+      clientId: 'client',
+      parameters: NO_PARAMETERS,
+    };
+    const opened = {
+      authorizationType: 'OAUTH_CLIENT_CREDENTIALS' as const,
+      apiKeyName: null,
+      username: null,
+      oauth: OAUTH,
+      invocationParameters: NO_PARAMETERS,
+    };
+    const authorization = {
+      type: 'OAUTH_CLIENT_CREDENTIALS' as const,
+      oauth: { ...OAUTH, clientId: 'other', clientSecret: 'secret' },
+      invocationParameters: NO_PARAMETERS,
+    };
+    const stored = {
+      Name: 'orders-key',
+      AuthorizationType: 'OAUTH_CLIENT_CREDENTIALS' as const,
+      AuthParameters: {
+        OAuthParameters: {
+          AuthorizationEndpoint: OAUTH.authorizationEndpoint,
+          HttpMethod: 'POST' as const,
+          ClientParameters: { ClientID: 'client' },
+        },
+        ConnectivityParameters: {
+          ResourceParameters: {
+            ResourceConfigurationArn: 'arn:private',
+            ResourceAssociationArn: '',
+          },
+        },
+      },
+    };
+
+    it('should send only the changed settings', async () => {
+      eventBridgeMock.on(UpdateConnectionCommand).resolves({ ConnectionArn: CONNECTION_ARN });
+
+      await updateConnection(
+        context,
+        'orders-key',
+        { description: 'Orders', kmsKeyIdentifier: 'alias/before' },
+        { kmsKeyIdentifier: 'alias/before', authorization: opened },
+      );
+
+      const input = eventBridgeMock.commandCalls(UpdateConnectionCommand)[0]?.args[0].input;
+      expect(input).toEqual({ Name: 'orders-key', Description: 'Orders' });
+    });
+
+    it('should keep the private endpoint of an edited authorization', async () => {
+      eventBridgeMock.on(DescribeConnectionCommand).resolves(stored);
+      eventBridgeMock.on(UpdateConnectionCommand).resolves({ ConnectionArn: CONNECTION_ARN });
+
+      await updateConnection(context, 'orders-key', { authorization }, { authorization: opened });
+
+      const input = eventBridgeMock.commandCalls(UpdateConnectionCommand)[0]?.args[0].input;
+      expect(input?.AuthParameters).toMatchObject({
+        OAuthParameters: { ClientParameters: { ClientID: 'other', ClientSecret: 'secret' } },
+        ConnectivityParameters: {
+          ResourceParameters: { ResourceConfigurationArn: 'arn:private' },
+        },
+      });
+    });
+
+    it('should refuse to replace an authorization that somebody else changed', async () => {
+      eventBridgeMock.on(DescribeConnectionCommand).resolves({
+        ...stored,
+        AuthParameters: {
+          ...stored.AuthParameters,
+          InvocationHttpParameters: {
+            HeaderParameters: [{ Key: 'x-team', Value: 'orders', IsValueSecret: false }],
+          },
+        },
+      });
+
+      const save = updateConnection(
+        context,
+        'orders-key',
+        { authorization },
+        { authorization: opened },
+      );
+
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(eventBridgeMock.commandCalls(UpdateConnectionCommand)).toHaveLength(0);
+    });
+  });
 });
 
 describe('API destinations', () => {
@@ -164,6 +253,30 @@ describe('API destinations', () => {
     expect(
       eventBridgeMock.commandCalls(UpdateApiDestinationCommand)[0]?.args[0].input,
     ).toMatchObject({ Name: 'orders', Description: '', HttpMethod: 'PUT' });
+  });
+
+  it('should send only the settings that changed since the form was opened', async () => {
+    eventBridgeMock.on(UpdateApiDestinationCommand).resolves({});
+    const loaded = {
+      description: 'Orders',
+      connectionArn: CONNECTION_ARN,
+      endpoint: 'https://example.com/orders',
+      httpMethod: 'PUT' as const,
+      rateLimitPerSecond: 10,
+    };
+
+    await updateApiDestination(
+      context,
+      'orders',
+      { ...loaded, description: undefined, rateLimitPerSecond: 20 },
+      loaded,
+    );
+
+    expect(eventBridgeMock.commandCalls(UpdateApiDestinationCommand)[0]?.args[0].input).toEqual({
+      Name: 'orders',
+      Description: '',
+      InvocationRateLimitPerSecond: 20,
+    });
   });
 });
 

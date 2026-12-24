@@ -4,9 +4,9 @@ import type {
   CreateScheduleGroupInput,
   CreateScheduleInput,
   ScheduleDetail,
+  ScheduleEdit,
   ScheduleGroup,
   ScheduleGroupDetail,
-  ScheduleInput,
   ScheduleRef,
   ScheduleSummary,
 } from './scheduler-types';
@@ -34,8 +34,14 @@ export const schedulerApi = {
   createSchedule: (input: CreateScheduleInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(SCHEDULES_PATH, { method: 'POST', body: input }),
 
-  updateSchedule: (schedule: ScheduleRef, input: ScheduleInput): Promise<{ arn: string }> =>
-    request<{ arn: string }>(schedulePath(schedule), { method: 'PUT', body: input }),
+  updateSchedule: (
+    schedule: ScheduleRef,
+    { input, loaded }: ScheduleEdit,
+  ): Promise<{ arn: string }> =>
+    request<{ arn: string }>(schedulePath(schedule), {
+      method: 'PUT',
+      body: { ...input, loaded },
+    }),
 
   setScheduleState: (schedule: ScheduleRef, state: RuleState): Promise<void> =>
     request<void>(`${schedulePath(schedule)}/${state === 'ENABLED' ? 'enable' : 'disable'}`, {
