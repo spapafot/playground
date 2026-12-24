@@ -25,6 +25,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -39,7 +40,6 @@ const RESIZED_INSTANCE_TYPE = 't3.small';
 const AVAILABILITY_ZONE = 'us-east-1a';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 const IMAGE_ID_PATTERN = /ami-[0-9a-f]+/;
 // The emulator publishes the AWS/EC2 metrics about 2 s after launch; the tab reads them once
 const METRICS_ATTEMPTS = 5;
@@ -547,7 +547,7 @@ async function run() {
   if (!health?.ok) throw new Error(`The API at ${API_URL} is not answering.`);
   await launchInstance();
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
   try {

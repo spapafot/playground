@@ -22,6 +22,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -41,7 +42,6 @@ const STEP_TIMEOUT_MS = 20_000;
 const SOCKET_TIMEOUT_MS = 5000;
 const SETTLE_MS = 1500;
 const CLEANUP_WAIT_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 // PostgreSQL's SSLRequest: length 8, then the request code 80877103; "S" means TLS is offered
 const POSTGRES_SSL_REQUEST = Buffer.from([0x00, 0x00, 0x00, 0x08, 0x04, 0xd2, 0x16, 0x2f]);
 const TRANSIENT_DEV_SERVER_ERROR =
@@ -328,7 +328,7 @@ async function cleanUp() {
 async function run() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    const page = await browser.newPage({ viewport: VIEWPORT });
+    const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
     await createPostgres(page);

@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -27,7 +28,6 @@ const MIN_DELETION_WINDOW_DAYS = 7;
 const SYMMETRIC_KEY_MATERIAL_BYTES = 32;
 // Grants name principals by ARN; KMS does not check that they exist
 const GRANTEE_ARN = 'arn:aws:iam::000000000000:role/lc-kms-smoke-grantee';
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
@@ -479,7 +479,7 @@ async function cleanUp() {
 async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    const page = await browser.newPage({ viewport: VIEWPORT });
+    const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
     await warmUp(page);

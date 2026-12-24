@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -21,7 +22,6 @@ const STEP_TIMEOUT_MS = 20_000;
 const EVALUATION_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 500;
 const SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const MEMORY_ID_IN_URL = /\/bedrock-agentcore\/memory\/([^/?]+)$/;
@@ -444,7 +444,7 @@ async function run() {
   const health = await fetch(`${API_URL}/health`).catch(() => null);
   if (!health?.ok) throw new Error(`The API at ${API_URL} is not answering.`);
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
   try {

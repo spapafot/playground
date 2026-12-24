@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -14,7 +15,6 @@ const STEP_TIMEOUT_MS = 20_000;
 const ACTIVE_TIMEOUT_MS = 45_000;
 const EDITOR_SETTLE_MS = 600;
 const WARM_UP_SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 // Vite re-bundles its dependencies when a page imports one it has not seen before, and pages
 // that are open at that moment fail to load modules until they reload
 const TRANSIENT_DEV_SERVER_ERROR =
@@ -345,7 +345,7 @@ async function cleanUp() {
 
 async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   watchPage(page);
   let failure;
   try {

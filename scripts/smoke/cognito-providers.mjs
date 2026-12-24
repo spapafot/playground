@@ -18,6 +18,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -28,7 +29,6 @@ const EMULATOR_PORT = new URL(EMULATOR_ENDPOINT).port;
 const REGION = 'us-east-1';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const SAML_METADATA =
@@ -411,7 +411,7 @@ async function run() {
   await createPool();
   await createLambdaFunction();
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
   try {

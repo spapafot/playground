@@ -18,6 +18,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -30,7 +31,6 @@ const STEP_TIMEOUT_MS = 30_000;
 const POLL_TIMEOUT_MS = 45_000;
 const POLL_INTERVAL_MS = 2000;
 const EDITOR_SETTLE_MS = 800;
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const WARM_UP_SETTLE_MS = 1500;
@@ -768,7 +768,7 @@ async function run(iam) {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   // Copy policy writes to the clipboard, which a headless browser allows only when granted
   const page = await browser.newPage({
-    viewport: VIEWPORT,
+    ...PAGE_OPTIONS,
     permissions: ['clipboard-read', 'clipboard-write'],
   });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);

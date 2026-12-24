@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -22,7 +23,6 @@ const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
 const EDITOR_SETTLE_MS = 500;
-const VIEWPORT = { width: 1440, height: 1000 };
 const IMAGE = 'public.ecr.aws/docker/library/nginx:latest';
 const NEW_REVISION_IMAGE = 'public.ecr.aws/docker/library/nginx:alpine';
 const EXECUTION_ROLE_NAME = 'ecsTaskExecutionRole';
@@ -393,7 +393,7 @@ async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     await recordStartingState();
-    const page = await browser.newPage({ viewport: VIEWPORT });
+    const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
     await warmUp(page);

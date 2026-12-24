@@ -43,6 +43,7 @@ import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
 import { useGroupFeatures } from './lib/ec2-auto-scaling-features.mjs';
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -57,7 +58,6 @@ const ZONES = ['us-east-1a', 'us-east-1b'];
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
 const MAX_TARGET_GROUP_NAME = 32;
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
@@ -598,7 +598,7 @@ async function cleanUp() {
 async function run() {
   await createFixtures();
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
 
