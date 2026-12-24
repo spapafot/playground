@@ -13,6 +13,7 @@ import {
   type TransportProtocol,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { toBlockers, withDetail } from '../deletion-blockers.js';
 import { editedList, type ListEdit } from '../list-edits.js';
 import { assertUnchanged } from '../stale-edits.js';
 import { invalidInputError, notFoundError, VpcRequestError } from '../vpc-errors.js';
@@ -339,24 +340,23 @@ export async function exportClientConfiguration(
 }
 
 /**
- * Throws while a subnet or VPC has a target network. AWS keeps both then; the emulator deletes
- * them and leaves the association behind.
+ * The target networks in a subnet or VPC, each with its endpoint. AWS keeps both places then;
+ * the emulator deletes them and leaves the association behind.
  */
-export async function assertNoClientVpnTargetNetworks(
+export async function listTargetNetworkBlockers(
   client: EC2Client,
   place: 'subnet' | 'VPC',
   { vpcId, subnetId }: { vpcId: string; subnetId?: string },
-): Promise<void> {
+): Promise<string[]> {
   const endpoints = (await listClientVpnEndpoints(client)).filter(
     (endpoint) => endpoint.vpcId === vpcId && endpoint.state === AVAILABLE,
   );
+  const names: string[] = [];
   for (const { clientVpnEndpointId } of endpoints) {
-    const networks = await listTargetNetworks(client, clientVpnEndpointId);
-    if (networks.some((network) => subnetId === undefined || network.subnetId === subnetId)) {
-      throw new VpcRequestError(
-        'DependencyViolation',
-        `Disassociate the Client VPN target networks in this ${place} first.`,
-      );
+    for (const network of await listTargetNetworks(client, clientVpnEndpointId)) {
+      if (subnetId !== undefined && network.subnetId !== subnetId) continue;
+      names.push(withDetail(network.subnetId ?? network.associationId, clientVpnEndpointId));
     }
   }
+  return toBlockers(`Disassociate the Client VPN target networks in this ${place} first`, names);
 }

@@ -4,6 +4,9 @@ import {
   paginateDescribeNetworkInterfaces,
 } from '@aws-sdk/client-ec2';
 import { nameFromTags } from '../../ec2/ec2-mappers.js';
+import { listTargetNetworkBlockers } from '../client-vpn/endpoints-service.js';
+import { toBlockers, withDetail } from '../deletion-blockers.js';
+import { listRouteServerEndpointBlockers } from '../route-servers/route-server-endpoints-service.js';
 import { collect } from '../vpc-pages.js';
 import {
   listActiveInstances,
@@ -11,21 +14,8 @@ import {
   listOtherNetworkInterfaces,
 } from './vpc-dependencies.js';
 
-const NAMED_LIMIT = 5;
 /** Elastic Load Balancing describes its interfaces as "ELB net/<name>/<id>" or "ELB <name>". */
 const LOAD_BALANCER_INTERFACE = /^ELB (?:\w+\/)?([^/]+)/;
-
-function withDetail(id: string | undefined, detail: string | null | undefined): string {
-  return detail ? `${id} (${detail})` : (id ?? '');
-}
-
-/** "<instruction>: <name>, <name>." with the first names only, or nothing without a name. */
-function toSentence(instruction: string, names: readonly string[]): string[] {
-  if (names.length === 0) return [];
-  const more = names.length - NAMED_LIMIT;
-  const shown = names.slice(0, NAMED_LIMIT).join(', ');
-  return [`${instruction}: ${shown}${more > 0 ? ` and ${more} more` : ''}.`];
-}
 
 function loadBalancerName({ Description }: NetworkInterface): string | undefined {
   return LOAD_BALANCER_INTERFACE.exec(Description ?? '')?.[1];
@@ -52,31 +42,36 @@ async function listInterfacesOutside(
  * deletes the group and calls the rule stale.
  */
 export async function listDeletionBlockers(client: EC2Client, vpcId: string): Promise<string[]> {
-  const [instances, networkInterfaces, interfacesOutside] = await Promise.all([
-    listActiveInstances(client, vpcId),
-    listOtherNetworkInterfaces(client, vpcId),
-    listInterfacesOutside(client, vpcId),
-  ]);
+  const [instances, networkInterfaces, interfacesOutside, routeServerEndpoints, targetNetworks] =
+    await Promise.all([
+      listActiveInstances(client, vpcId),
+      listOtherNetworkInterfaces(client, vpcId),
+      listInterfacesOutside(client, vpcId),
+      listRouteServerEndpointBlockers(client, 'VPC', vpcId),
+      listTargetNetworkBlockers(client, 'VPC', { vpcId }),
+    ]);
   const loadBalancers = new Set(
     networkInterfaces.map(loadBalancerName).filter((name) => name !== undefined),
   );
   return [
-    ...toSentence(
+    ...toBlockers(
       'Terminate the instances in this VPC first',
       instances.map((instance) => withDetail(instance.InstanceId, nameFromTags(instance.Tags))),
     ),
-    ...toSentence('Delete the load balancers in this VPC first', [...loadBalancers]),
-    ...toSentence(
+    ...toBlockers('Delete the load balancers in this VPC first', [...loadBalancers]),
+    ...toBlockers(
       'Delete the network interfaces in this VPC first',
       networkInterfaces
         .filter((networkInterface) => !loadBalancerName(networkInterface))
         .map(({ NetworkInterfaceId, Description }) => withDetail(NetworkInterfaceId, Description)),
     ),
-    ...toSentence(
+    ...toBlockers(
       'Take the security groups of this VPC off the network interfaces of other VPCs first',
       interfacesOutside.map(({ NetworkInterfaceId, VpcId }) =>
         withDetail(NetworkInterfaceId, VpcId),
       ),
     ),
+    ...routeServerEndpoints,
+    ...targetNetworks,
   ];
 }

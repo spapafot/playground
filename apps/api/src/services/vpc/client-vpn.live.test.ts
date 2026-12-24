@@ -145,7 +145,10 @@ describeLive('Client VPN (live)', () => {
     // The endpoint, its subnet and its VPC stay while they are associated
     expect((await live.send(path, 'DELETE')).status).toBe(409);
     expect((await live.send(`vpc/subnets/${subnetId}`, 'DELETE')).status).toBe(409);
-    expect((await live.send(`vpc/vpcs/${vpcId}`, 'DELETE')).status).toBe(409);
+    await live.expectDeleteVpcBlocked(
+      vpcId,
+      `Disassociate the Client VPN target networks in this VPC first: ${subnetId} (${(await read(path)).clientVpnEndpointId}).`,
+    );
 
     // Turn everything off again
     const plain = { ...settings(certificateArn), vpcId, securityGroupIds: [groupId] };

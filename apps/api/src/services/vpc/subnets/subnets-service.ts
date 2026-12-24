@@ -21,8 +21,9 @@ import {
 import { toApiError } from '../../../emulator/errors.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
 import { applyAllOrNothing } from '../all-or-nothing.js';
-import { assertNoClientVpnTargetNetworks } from '../client-vpn/endpoints-service.js';
-import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
+import { listTargetNetworkBlockers } from '../client-vpn/endpoints-service.js';
+import { assertNoBlockers } from '../deletion-blockers.js';
+import { listRouteServerEndpointBlockers } from '../route-servers/route-server-endpoints-service.js';
 import { listTransitGatewayAttachments } from '../vpcs/vpc-dependencies.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { isActiveCidrState } from '../vpc-cidrs.js';
@@ -468,9 +469,11 @@ export async function deleteSubnet(client: EC2Client, subnetId: string): Promise
   if (subnet.DefaultForAz) {
     throw new VpcRequestError(DEFAULT_VPC_PROTECTED, 'Playground does not delete default subnets.');
   }
-  await assertNoRouteServerEndpoints(client, 'subnet', subnetId);
   const vpcId = subnet.VpcId ?? '';
-  await assertNoClientVpnTargetNetworks(client, 'subnet', { vpcId, subnetId });
+  assertNoBlockers([
+    ...(await listRouteServerEndpointBlockers(client, 'subnet', subnetId)),
+    ...(await listTargetNetworkBlockers(client, 'subnet', { vpcId, subnetId })),
+  ]);
   await assertNoTransitGatewayAttachment(client, vpcId, subnetId);
   await client.send(new DeleteSubnetCommand({ SubnetId: subnetId }));
 }

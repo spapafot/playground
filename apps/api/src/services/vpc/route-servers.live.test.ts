@@ -75,7 +75,11 @@ describeLive('Route servers (live)', () => {
     ]);
 
     // Each part holds the one below it
-    for (const blocked of [`vpc/subnets/${subnetId}`, `vpc/vpcs/${vpcId}`, `${path}/association`]) {
+    await live.expectDeleteVpcBlocked(
+      vpcId,
+      `Delete the route server endpoints in this VPC first: ${endpoint.endpointId} (${endpointInput.name}).`,
+    );
+    for (const blocked of [`vpc/subnets/${subnetId}`, `${path}/association`]) {
       expect((await live.send(blocked, 'DELETE')).status).toBe(409);
     }
     for (const part of [

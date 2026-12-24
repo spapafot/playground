@@ -618,7 +618,9 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
     expect(response).toMatchObject({
       status: 409,
       body: {
-        error: { message: 'Disassociate the Client VPN target networks in this subnet first.' },
+        error: {
+          message: `Disassociate the Client VPN target networks in this subnet first: ${SUBNET_ID} (cvpn-endpoint-0aaa).`,
+        },
       },
     });
     expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
@@ -638,7 +640,7 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
     expect(response).toMatchObject({
       status: 409,
       body: {
-        error: { message: 'Delete the route server endpoints in this subnet first.' },
+        error: { message: 'Delete the route server endpoints in this subnet first: rse-0aaa.' },
       },
     });
     expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);

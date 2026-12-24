@@ -10,8 +10,7 @@ import {
   type SecurityGroupRule,
 } from '@aws-sdk/client-ec2';
 import { addToMessage, DEFAULT_VPC_PROTECTED, VpcRequestError } from '../vpc-errors.js';
-import { assertNoClientVpnTargetNetworks } from '../client-vpn/endpoints-service.js';
-import { assertNoRouteServerEndpoints } from '../route-servers/route-server-endpoints-service.js';
+import { assertNoBlockers } from '../deletion-blockers.js';
 import { deleteEncryptionControls } from '../encryption-controls/encryption-controls-service.js';
 import { collect } from '../vpc-pages.js';
 import { type RemovedResources, removeNetworkConnections } from './network-connection-removal.js';
@@ -29,10 +28,7 @@ async function assertDeletable(client: EC2Client, vpcId: string): Promise<void> 
   if (vpc.IsDefault) {
     throw new VpcRequestError(DEFAULT_VPC_PROTECTED, DEFAULT_VPC_PROTECTED_MESSAGE);
   }
-  const blockers = await listDeletionBlockers(client, vpcId);
-  if (blockers.length > 0) throw new VpcRequestError('DependencyViolation', blockers.join(' '));
-  await assertNoRouteServerEndpoints(client, 'VPC', vpcId);
-  await assertNoClientVpnTargetNetworks(client, 'VPC', { vpcId });
+  assertNoBlockers(await listDeletionBlockers(client, vpcId));
 }
 
 async function deleteSubnets(

@@ -951,7 +951,9 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { message: 'Delete the route server endpoints in this VPC first.' } },
+      body: {
+        error: { message: 'Delete the route server endpoints in this VPC first: rse-0aaa.' },
+      },
     });
     expect(commandNames()).not.toContain('DeleteVpcCommand');
   });
@@ -980,7 +982,10 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     expect(response).toMatchObject({
       status: 409,
       body: {
-        error: { message: 'Disassociate the Client VPN target networks in this VPC first.' },
+        error: {
+          message:
+            'Disassociate the Client VPN target networks in this VPC first: subnet-0a (cvpn-endpoint-0aaa).',
+        },
       },
     });
     expect(commandNames()).not.toContain('DeleteVpcCommand');

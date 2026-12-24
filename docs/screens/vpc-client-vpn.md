@@ -54,7 +54,7 @@ The fields of Standard, without the IP address types, the client CIDR, the authe
 - The client CIDR block must not overlap with the VPC, as the guide says. The API checks it when a VPC is chosen and when a subnet is associated.
 - Quickstart takes one subnet per Availability Zone. If a step fails, the API removes the endpoint again.
 - The VPC of an endpoint with a target network cannot be changed.
-- A subnet or VPC with a target network association cannot be deleted: "Disassociate the Client VPN target networks in this subnet first."
+- A subnet or VPC with a target network association cannot be deleted: "Disassociate the Client VPN target networks in this subnet first: `<subnet id>` (`<endpoint id>`)." The Delete VPC dialog shows the reason before the delete too.
 
 ## Emulator behaviour
 

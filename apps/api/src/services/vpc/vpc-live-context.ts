@@ -10,6 +10,7 @@ import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { liveApp, uniqueName } from '../../test/live-emulator.js';
+import type { VpcResourceMap } from './vpcs/resource-map-service.js';
 
 const NAME_PREFIX = 'lc-vpc-live';
 
@@ -80,6 +81,26 @@ export function createLiveVpcContext(area: string) {
     return vpcId;
   }
 
+  /**
+   * Delete VPC is refused with the blocker, which the dialog names before, and nothing of the
+   * VPC is gone: its subnets are the first thing a test can see of a half-done delete.
+   */
+  async function expectDeleteVpcBlocked(vpcId: string, blocker: string): Promise<void> {
+    const readResourceMap = async () =>
+      (await send<{ resourceMap: VpcResourceMap }>(`vpc/vpcs/${vpcId}/resource-map`)).body
+        .resourceMap;
+    const before = await readResourceMap();
+    expect(before.deletionBlockers).toContain(blocker);
+
+    const response = await send(`vpc/vpcs/${vpcId}`, 'DELETE');
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { message: expect.stringContaining(blocker) } },
+    });
+    expect(await readResourceMap()).toEqual(before);
+  }
+
   async function createSubnet(
     vpcId: string,
     cidrBlock: string,
@@ -99,6 +120,7 @@ export function createLiveVpcContext(area: string) {
   return {
     client: getClient,
     createSubnet,
+    expectDeleteVpcBlocked,
     createVpc,
     name: () => uniqueName(`${NAME_PREFIX}-${area}`),
     onCleanup,

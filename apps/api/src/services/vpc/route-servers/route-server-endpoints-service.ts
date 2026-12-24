@@ -6,7 +6,7 @@ import {
   type RouteServerEndpoint,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
-import { VpcRequestError } from '../vpc-errors.js';
+import { toBlockers, withDetail } from '../deletion-blockers.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { waitUntil } from '../vpcs/wait.js';
@@ -80,19 +80,17 @@ export async function listLiveRouteServerEndpoints(
  * AWS keeps a subnet and a VPC while the network interface of an endpoint is in it. The
  * emulator deletes them and leaves the endpoint behind.
  */
-export async function assertNoRouteServerEndpoints(
+export async function listRouteServerEndpointBlockers(
   client: EC2Client,
   place: 'subnet' | 'VPC',
   id: string,
-): Promise<void> {
+): Promise<string[]> {
   const filterName = place === 'subnet' ? 'subnet-id' : 'vpc-id';
   const endpoints = await listLiveRouteServerEndpoints(client, filterName, id);
-  if (endpoints.length > 0) {
-    throw new VpcRequestError(
-      'DependencyViolation',
-      `Delete the route server endpoints in this ${place} first.`,
-    );
-  }
+  return toBlockers(
+    `Delete the route server endpoints in this ${place} first`,
+    endpoints.map(({ endpointId, name }) => withDetail(endpointId, name)),
+  );
 }
 
 export async function createRouteServerEndpoint(

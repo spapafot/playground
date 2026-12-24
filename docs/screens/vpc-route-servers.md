@@ -26,7 +26,7 @@ Left out: "Enable SNS notifications" (the emulator stores the setting but create
 
 - A route server with endpoints cannot be disassociated: "Delete the route server endpoints of `<id>` first."
 - An endpoint needs a route server with a VPC.
-- Delete subnet and Delete VPC are refused while they hold a route server endpoint: "Delete the route server endpoints in this subnet first.", "Delete the route server endpoints in this VPC first."
+- Delete subnet and Delete VPC are refused while they hold a route server endpoint: "Delete the route server endpoints in this subnet first: `<endpoint id>` (`<name>`).", the same with "in this VPC". The Delete VPC dialog shows the reason before the delete too.
 
 ## Emulator behaviour
 
