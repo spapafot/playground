@@ -32,7 +32,8 @@ export const createModelSchema = z.object({
   schema: modelSchema,
 });
 
+/** Only the fields that change. */
 export const updateModelSchema = z.object({
-  description: modelDescription,
-  schema: modelSchema,
+  description: modelDescription.optional(),
+  schema: modelSchema.optional(),
 });

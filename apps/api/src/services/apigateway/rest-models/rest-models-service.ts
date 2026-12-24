@@ -3,11 +3,11 @@ import {
   DeleteModelCommand,
   GetModelCommand,
   type Model,
-  type PatchOperation,
   paginateGetModels,
   UpdateModelCommand,
 } from '@aws-sdk/client-api-gateway';
 import type { ApigatewayContext } from '../apigateway-context.js';
+import { replaceWhenChanged } from '../rest-methods/method-patches.js';
 
 export interface RestModel {
   id: string;
@@ -25,9 +25,10 @@ export interface CreateModelInput {
   schema: string;
 }
 
+/** Only the fields that change. */
 export interface UpdateModelInput {
-  description: string;
-  schema: string;
+  description?: string;
+  schema?: string;
 }
 
 export function toRestModel(model: Model): RestModel {
@@ -75,13 +76,10 @@ export function createRestModelsService(context: ApigatewayContext) {
     input: UpdateModelInput,
   ): Promise<RestModel> {
     const current = await getClient().send(new GetModelCommand({ restApiId, modelName }));
-    const patchOperations: PatchOperation[] = [];
-    if ((current.description ?? '') !== input.description) {
-      patchOperations.push({ op: 'replace', path: '/description', value: input.description });
-    }
-    if ((current.schema ?? '') !== input.schema) {
-      patchOperations.push({ op: 'replace', path: '/schema', value: input.schema });
-    }
+    const patchOperations = [
+      ...replaceWhenChanged('/description', current.description ?? '', input.description),
+      ...replaceWhenChanged('/schema', current.schema ?? '', input.schema),
+    ];
     if (patchOperations.length === 0) return toRestModel(current);
     return toRestModel(
       await getClient().send(new UpdateModelCommand({ restApiId, modelName, patchOperations })),

@@ -3,6 +3,8 @@ import {
   GetGatewayResponseCommand,
   GetMethodCommand,
   GetResourceCommand,
+  type Method,
+  NotFoundException,
   PutGatewayResponseCommand,
   PutIntegrationCommand,
   PutIntegrationResponseCommand,
@@ -14,6 +16,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
 import {
+  type CorsSettings,
   createRestCorsService,
   type EnableCorsInput,
   preflightCorsHeaders,
@@ -21,6 +24,7 @@ import {
 
 const API_ID = 'r1s2t3u4v5';
 const RESOURCE_ID = 'res1';
+const HEADER_PREFIX = 'method.response.header.';
 const CORS: EnableCorsInput = {
   gatewayResponses: [],
   methods: ['GET'],
@@ -48,6 +52,105 @@ describe('preflightCorsHeaders', () => {
       'Access-Control-Allow-Credentials': "'true'",
       'Access-Control-Max-Age': "'600'",
     });
+  });
+});
+
+/** An OPTIONS method that lets one origin in, with a mapping that the page does not know. */
+const RESTRICTED_OPTIONS: Method = {
+  httpMethod: 'OPTIONS',
+  methodResponses: { '200': { statusCode: '200' } },
+  methodIntegration: {
+    type: 'MOCK',
+    integrationResponses: {
+      '200': {
+        statusCode: '200',
+        responseParameters: {
+          [`${HEADER_PREFIX}Access-Control-Allow-Headers`]: "'Content-Type'",
+          [`${HEADER_PREFIX}Access-Control-Allow-Methods`]: "'DELETE,GET,OPTIONS'",
+          [`${HEADER_PREFIX}Access-Control-Allow-Origin`]: "'https://a.example.com'",
+          [`${HEADER_PREFIX}Access-Control-Allow-Credentials`]: "'true'",
+          [`${HEADER_PREFIX}Access-Control-Max-Age`]: "'600'",
+          [`${HEADER_PREFIX}Vary`]: "'Origin'",
+        },
+      },
+    },
+  },
+};
+const RESTRICTED: CorsSettings = {
+  methods: ['DELETE', 'GET'],
+  allowHeaders: 'Content-Type',
+  allowOrigin: 'https://a.example.com',
+  exposeHeaders: '',
+  maxAge: 600,
+  allowCredentials: true,
+};
+
+describe('getCors', () => {
+  it('should read the stored settings from the OPTIONS method', async () => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves(RESTRICTED_OPTIONS);
+
+    // Act and assert
+    expect(await service.getCors(API_ID, RESOURCE_ID)).toEqual(RESTRICTED);
+  });
+
+  it('should answer null for a resource without an OPTIONS method', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .rejects(new NotFoundException({ message: 'Invalid Method identifier', $metadata: {} }));
+
+    // Act and assert
+    expect(await service.getCors(API_ID, RESOURCE_ID)).toBeNull();
+  });
+});
+
+describe('enableCors on a resource that has CORS', () => {
+  beforeEach(() => {
+    apiGatewayMock.on(GetResourceCommand).resolves({ resourceMethods: { GET: {}, OPTIONS: {} } });
+    apiGatewayMock.on(GetMethodCommand, { httpMethod: 'OPTIONS' }).resolves(RESTRICTED_OPTIONS);
+    apiGatewayMock
+      .on(GetMethodCommand, { httpMethod: 'GET' })
+      .resolves({ httpMethod: 'GET', methodIntegration: { type: 'AWS_PROXY' } });
+  });
+
+  it('should take away a header that is off and keep the mappings the page does not show', async () => {
+    // Act
+    await service.enableCors(API_ID, RESOURCE_ID, {
+      ...RESTRICTED,
+      methods: ['GET'],
+      maxAge: 60,
+      allowCredentials: false,
+      gatewayResponses: [],
+      loaded: RESTRICTED,
+    });
+
+    // Assert
+    expect(
+      apiGatewayMock.commandCalls(PutIntegrationResponseCommand)[0]?.args[0].input
+        .responseParameters,
+    ).toEqual({
+      [`${HEADER_PREFIX}Access-Control-Allow-Headers`]: "'Content-Type'",
+      // The resource has no DELETE method, so the page cannot have unticked it
+      [`${HEADER_PREFIX}Access-Control-Allow-Methods`]: "'DELETE,GET,OPTIONS'",
+      [`${HEADER_PREFIX}Access-Control-Allow-Origin`]: "'https://a.example.com'",
+      [`${HEADER_PREFIX}Access-Control-Max-Age`]: "'60'",
+      [`${HEADER_PREFIX}Vary`]: "'Origin'",
+    });
+  });
+
+  it('should refuse a save from settings that are no longer the stored ones', async () => {
+    // Act
+    const enabling = service.enableCors(API_ID, RESOURCE_ID, {
+      ...CORS,
+      loaded: { ...RESTRICTED, allowOrigin: '*' },
+    });
+
+    // Assert
+    await expect(enabling).rejects.toThrow(
+      'The CORS settings of the resource changed since you opened this page',
+    );
+    expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)).toHaveLength(0);
   });
 });
 

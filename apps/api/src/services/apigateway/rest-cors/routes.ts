@@ -11,6 +11,16 @@ const LITERAL_MESSAGE = 'Values cannot contain single quotes';
 
 export const REST_CORS_PATH = '/rest-apis/:apiId/resources/:resourceId/cors';
 
+/** As the GET route answers it. */
+const loadedCorsSchema = z.object({
+  methods: z.array(z.string()),
+  allowHeaders: z.string(),
+  allowOrigin: z.string(),
+  exposeHeaders: z.string(),
+  maxAge: z.number().nullable(),
+  allowCredentials: z.boolean(),
+});
+
 export const enableCorsSchema = z.object({
   gatewayResponses: z.array(z.enum(['DEFAULT_4XX', 'DEFAULT_5XX'])),
   methods: z.array(z.enum(REST_METHODS)),
@@ -27,16 +37,26 @@ export const enableCorsSchema = z.object({
   exposeHeaders: z.string().trim().regex(LITERAL_PATTERN, LITERAL_MESSAGE),
   maxAge: z.number().int().min(0).max(MAX_AGE_SECONDS).nullable(),
   allowCredentials: z.boolean(),
+  loaded: loadedCorsSchema.nullable().optional(),
 });
 
 /** Enable CORS on one REST resource. */
 export function createRestCorsRoutes(service: RestCorsService) {
-  return new Hono().post('/', validate('json', enableCorsSchema), async (context) => {
-    const cors = await service.enableCors(
-      context.req.param('apiId') ?? '',
-      context.req.param('resourceId') ?? '',
-      context.req.valid('json'),
-    );
-    return context.json({ cors });
-  });
+  return new Hono()
+    .get('/', async (context) =>
+      context.json({
+        cors: await service.getCors(
+          context.req.param('apiId') ?? '',
+          context.req.param('resourceId') ?? '',
+        ),
+      }),
+    )
+    .post('/', validate('json', enableCorsSchema), async (context) => {
+      const cors = await service.enableCors(
+        context.req.param('apiId') ?? '',
+        context.req.param('resourceId') ?? '',
+        context.req.valid('json'),
+      );
+      return context.json({ cors });
+    });
 }

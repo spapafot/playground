@@ -1,19 +1,25 @@
 import {
   CreateApiKeyCommand,
   CreateDeploymentCommand,
+  CreateModelCommand,
   CreateRestApiCommand,
   CreateUsagePlanCommand,
   DeleteApiKeyCommand,
   DeleteRestApiCommand,
   DeleteUsagePlanCommand,
   GetApiKeyCommand,
+  GetMethodCommand,
+  GetModelCommand,
   GetResourcesCommand,
   GetRestApiCommand,
   GetStageCommand,
+  GetTagsCommand,
   GetUsagePlanCommand,
   PutIntegrationCommand,
   PutMethodCommand,
+  TagResourceCommand,
   UpdateApiKeyCommand,
+  UpdateIntegrationResponseCommand,
   UpdateRestApiCommand,
   UpdateStageCommand,
 } from '@aws-sdk/client-api-gateway';
@@ -24,14 +30,18 @@ import {
   DeleteApiCommand,
   GetApiCommand,
   GetRouteCommand,
+  GetTagsCommand as GetHttpTagsCommand,
+  TagResourceCommand as TagHttpResourceCommand,
   UpdateApiCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
 import {
+  app,
   expectStatus,
   httpSdkClient,
   LIVE_NAME_PREFIX,
+  readJson,
   restSdkClient,
   sendJson,
 } from './apigateway-live-helpers.js';
@@ -367,5 +377,137 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
     await expectStatus(response, 409);
     const { canarySettings } = await restSdkClient().send(new GetStageCommand(stage));
     expect(canarySettings).toBeUndefined();
+  });
+
+  it('should keep the schema of a model when its description changes', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const restApiId = await createRestApi();
+    const model = { restApiId, modelName: 'Pet' };
+    await client.send(
+      new CreateModelCommand({
+        restApiId,
+        name: 'Pet',
+        description: 'One pet',
+        contentType: 'application/json',
+        // The page shows it indented
+        schema: '{"type":"object","required":["id"]}',
+      }),
+    );
+    const before = await client.send(new GetModelCommand(model));
+
+    // Act
+    await expectStatus(
+      await sendJson(`${API}/rest-apis/${restApiId}/models/Pet`, 'PUT', { description: 'A pet' }),
+      200,
+    );
+
+    // Assert
+    const after = await client.send(new GetModelCommand(model));
+    expect(after).toEqual({ ...before, description: 'A pet', $metadata: after.$metadata });
+  });
+
+  it('should start from the stored CORS settings of a resource and refuse to widen newer ones', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const { restApiId } = await createRestStage();
+    const { items = [] } = await client.send(new GetResourcesCommand({ restApiId }));
+    const resourceId = items[0]?.id;
+    const corsUrl = `${API}/rest-apis/${restApiId}/resources/${resourceId}/cors`;
+    const settings = {
+      methods: ['GET'],
+      allowHeaders: 'Content-Type',
+      allowOrigin: '*',
+      exposeHeaders: 'X-Request-Id',
+      maxAge: 600,
+      allowCredentials: false,
+    };
+    const readCors = async () =>
+      (await readJson<{ cors: unknown }>(await app.request(corsUrl), 200)).cors;
+    const withoutCors = await readCors();
+    await expectStatus(
+      await sendJson(corsUrl, 'POST', { ...settings, gatewayResponses: [], loaded: null }),
+      200,
+    );
+    const options = { restApiId, resourceId, httpMethod: 'OPTIONS' };
+    const readOptions = () => client.send(new GetMethodCommand(options));
+    const originPath = '/responseParameters/method.response.header.Access-Control-Allow-Origin';
+    await client.send(
+      new UpdateIntegrationResponseCommand({
+        ...options,
+        statusCode: '200',
+        patchOperations: [{ op: 'replace', path: originPath, value: "'https://a.example.com'" }],
+      }),
+    );
+    const before = await readOptions();
+
+    // Act
+    const refused = await sendJson(corsUrl, 'POST', {
+      ...settings,
+      maxAge: 60,
+      gatewayResponses: [],
+      loaded: settings,
+    });
+    const afterRefusal = await readOptions();
+    const stored = { ...settings, allowOrigin: 'https://a.example.com' };
+    const loaded = await readCors();
+    await expectStatus(
+      await sendJson(corsUrl, 'POST', {
+        ...stored,
+        exposeHeaders: '',
+        gatewayResponses: [],
+        loaded,
+      }),
+      200,
+    );
+
+    // Assert
+    expect(withoutCors).toBeNull();
+    await expectStatus(refused, 409);
+    expect(afterRefusal).toEqual({ ...before, $metadata: afterRefusal.$metadata });
+    expect(loaded).toEqual(stored);
+    expect(await readCors()).toEqual({ ...stored, exposeHeaders: '' });
+  });
+
+  it('should keep a tag that was added elsewhere to an HTTP API, a REST API and an API key', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const loaded = { team: 'web', stage: 'test' };
+    const restApiId = await createRestApi({ tags: loaded });
+    const httpApiId = await createHttpApi({ Tags: loaded });
+    const { id: apiKey = '' } = await client.send(
+      new CreateApiKeyCommand({ name: uniqueName(LIVE_NAME_PREFIX), tags: loaded }),
+    );
+    cleanups.push(() => client.send(new DeleteApiKeyCommand({ apiKey })));
+    // The two versions of API Gateway take only the ARNs of their own resources
+    const http = httpSdkClient();
+    const arnOf = (path: string) => `arn:aws:apigateway:us-east-1::/${path}`;
+    const resources = [
+      { route: `rest-apis/${restApiId}`, resourceArn: arnOf(`restapis/${restApiId}`) },
+      { route: `api-keys/${apiKey}`, resourceArn: arnOf(`apikeys/${apiKey}`) },
+    ].map(({ route, resourceArn }) => ({
+      route,
+      add: () => client.send(new TagResourceCommand({ resourceArn, tags: { owner: 'ops' } })),
+      read: async () => (await client.send(new GetTagsCommand({ resourceArn }))).tags,
+    }));
+    const ResourceArn = arnOf(`apis/${httpApiId}`);
+    const httpApi = {
+      route: `http-apis/${httpApiId}`,
+      add: () => http.send(new TagHttpResourceCommand({ ResourceArn, Tags: { owner: 'ops' } })),
+      read: async () => (await http.send(new GetHttpTagsCommand({ ResourceArn }))).Tags,
+    };
+
+    for (const { route, add, read } of [...resources, httpApi]) {
+      await add();
+
+      // Act
+      await expectStatus(
+        await sendJson(`${API}/${route}/tags`, 'PUT', { tags: { team: 'shop' }, loaded }),
+        204,
+      );
+
+      // Assert
+      expect(await read(), route).toEqual({ team: 'shop', owner: 'ops' });
+    }
   });
 });

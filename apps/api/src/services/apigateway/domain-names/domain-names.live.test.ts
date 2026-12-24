@@ -180,10 +180,14 @@ describeLive('custom domain names against the emulator', () => {
     );
     const mapped = await invokeDomain(domainName, certificate, '/v1/orders/hello');
     const unmapped = await invokeDomain(domainName, certificate, '/v2/hello');
-    await expectStatus(
-      await app.request(`${domainPath}/mappings/${mappings[0]?.id ?? ''}`, { method: 'DELETE' }),
-      204,
+    const mappingPath = `${domainPath}/mappings/${mappings[0]?.id ?? ''}`;
+    // Only the path changes, so the API and the stage stay
+    const { mappings: moved } = await readJson<{ mappings: ApiMapping[] }>(
+      await sendJson(mappingPath, 'PUT', { path: 'v2' }),
+      200,
     );
+    const afterMove = await invokeDomain(domainName, certificate, '/v2/hello');
+    await expectStatus(await app.request(mappingPath, { method: 'DELETE' }), 204);
     const afterDelete = await invokeDomain(domainName, certificate, '/v1/orders/hello');
 
     // Assert
@@ -198,6 +202,8 @@ describeLive('custom domain names against the emulator', () => {
     ]);
     expect(mapped).toMatchObject({ status: 200, body: 'hello' });
     expect(unmapped.status).toBe(UNMAPPED_STATUS);
+    expect(moved).toEqual([{ ...mappings[0], path: 'v2' }]);
+    expect(afterMove).toMatchObject({ status: 200, body: 'hello' });
     expect(afterDelete.status).toBe(UNMAPPED_STATUS);
   });
 

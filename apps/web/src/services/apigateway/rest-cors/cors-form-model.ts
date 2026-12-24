@@ -1,8 +1,9 @@
-import type { CorsGatewayResponse, EnableCorsInput } from './rest-cors-api';
+import type { CorsGatewayResponse, CorsSettings, EnableCorsInput } from './rest-cors-api';
 
 const MAX_AGE_LIMIT_SECONDS = 86400;
 const INTEGER_PATTERN = /^\d+$/;
 const OPTIONS_METHOD = 'OPTIONS';
+const ANY_METHOD = 'ANY';
 /** The console's default Access-Control-Allow-Headers. */
 export const DEFAULT_ALLOW_HEADERS =
   'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token';
@@ -26,11 +27,31 @@ export interface CorsFormErrors {
   allowCredentials?: string;
 }
 
-/** Every method of the resource but OPTIONS starts selected, as in the console. */
-export function createCorsValues(resourceMethods: string[]): CorsFormValues {
+/**
+ * A resource with CORS starts from its stored settings. For one without, every method but OPTIONS
+ * starts selected, as in the console.
+ */
+export function createCorsValues(
+  resourceMethods: string[],
+  stored: CorsSettings | null,
+): CorsFormValues {
+  const methods = resourceMethods.filter((method) => method !== OPTIONS_METHOD);
+  if (stored) {
+    return {
+      // The gateway responses belong to the whole API, so only the user adds headers to them
+      gatewayResponses: [],
+      // ANY answers the methods that the resource does not name
+      methods: methods.filter((method) => method === ANY_METHOD || stored.methods.includes(method)),
+      allowHeaders: stored.allowHeaders,
+      allowOrigin: stored.allowOrigin,
+      exposeHeaders: stored.exposeHeaders,
+      maxAge: stored.maxAge === null ? '' : String(stored.maxAge),
+      allowCredentials: stored.allowCredentials,
+    };
+  }
   return {
     gatewayResponses: [],
-    methods: resourceMethods.filter((method) => method !== OPTIONS_METHOD),
+    methods,
     allowHeaders: DEFAULT_ALLOW_HEADERS,
     allowOrigin: '*',
     exposeHeaders: '',
@@ -67,7 +88,10 @@ export function hasCorsErrors(errors: CorsFormErrors): boolean {
   return Object.values(errors).some(Boolean);
 }
 
-export function buildCorsInput(values: CorsFormValues): EnableCorsInput {
+export function buildCorsInput(
+  values: CorsFormValues,
+  loaded: CorsSettings | null,
+): EnableCorsInput {
   const maxAge = values.maxAge.trim();
   return {
     gatewayResponses: values.gatewayResponses,
@@ -77,5 +101,6 @@ export function buildCorsInput(values: CorsFormValues): EnableCorsInput {
     exposeHeaders: values.exposeHeaders.trim(),
     maxAge: maxAge ? Number(maxAge) : null,
     allowCredentials: values.allowCredentials,
+    loaded,
   };
 }

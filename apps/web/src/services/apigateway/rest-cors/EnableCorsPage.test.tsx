@@ -2,22 +2,39 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import { createRestApiDetail, createRestResources } from '../apigateway-test-data';
 import { DEFAULT_ALLOW_HEADERS } from './cors-form-model';
+import type { CorsSettings } from './rest-cors-api';
 
 const restApi = createRestApiDetail();
 const API_PATH = `/api/apigateway/rest-apis/${restApi.id}`;
 const CORS_API_PATH = `${API_PATH}/resources/pets01/cors`;
 const PAGE = `/apigateway/apis/rest/${restApi.id}/resources/pets01/enable-cors`;
 
-function mockCorsApi(proxyMethods: string[] = []) {
+const STORED_CORS: CorsSettings = {
+  methods: ['GET'],
+  allowHeaders: 'Content-Type',
+  allowOrigin: 'https://shop.example.com',
+  exposeHeaders: 'X-Request-Id',
+  maxAge: 600,
+  allowCredentials: true,
+};
+
+function mockCorsApi(proxyMethods: string[] = [], overrides: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [API_PATH]: { body: { restApi } },
     [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
+    [CORS_API_PATH]: { body: { cors: null } },
     [`POST ${CORS_API_PATH}`]: {
       body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods } },
     },
+    ...overrides,
   });
 }
 
@@ -48,7 +65,64 @@ describe('Enable CORS page', () => {
         exposeHeaders: '',
         maxAge: null,
         allowCredentials: false,
+        loaded: null,
       },
+    ]);
+  });
+
+  it('should start from the stored settings and keep them when only the max age changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCorsApi([], { [CORS_API_PATH]: { body: { cors: STORED_CORS } } });
+    renderApp(PAGE);
+    await screen.findByRole('heading', { name: 'Enable CORS' });
+    expect(screen.getByRole('textbox', { name: 'Access-Control-Allow-Origin' })).toHaveValue(
+      'https://shop.example.com',
+    );
+
+    // Act
+    await user.click(screen.getByText('Additional settings'));
+    await user.type(screen.getByRole('spinbutton', { name: 'Access-Control-Max-Age' }), '0');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully enabled CORS on /pets.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toEqual([
+      { ...STORED_CORS, maxAge: 6000, gatewayResponses: [], loaded: STORED_CORS },
+    ]);
+  });
+
+  it('should keep the typed values after a change elsewhere and save them the second time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = STORED_CORS;
+    const newer = { ...STORED_CORS, allowOrigin: 'https://new.example.com' };
+    const fetchMock = mockCorsApi([], {
+      [CORS_API_PATH]: () => ({ body: { cors: stored } }),
+      [`POST ${CORS_API_PATH}`]: refuseOnceAsChanged(
+        () => {
+          stored = newer;
+        },
+        { body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods: [] } } },
+      ),
+    });
+    renderApp(PAGE);
+    const headers = await screen.findByRole('textbox', { name: 'Access-Control-Allow-Headers' });
+
+    // Act
+    await user.type(headers, ',X-Trace');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText('The CORS settings of /pets changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(headers).toHaveValue('Content-Type,X-Trace');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully enabled CORS on /pets.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toMatchObject([
+      { allowHeaders: 'Content-Type,X-Trace', loaded: STORED_CORS },
+      { allowHeaders: 'Content-Type,X-Trace', loaded: newer },
     ]);
   });
 
