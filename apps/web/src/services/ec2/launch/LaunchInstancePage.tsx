@@ -52,7 +52,7 @@ import { SourceSettingsNote } from './SourceSettingsNote';
 import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
 import { useAlertFocus } from './use-alert-focus';
-import { useLaunchForm } from './use-launch-form';
+import { useLaunchForm, type LaunchForm } from './use-launch-form';
 import { missingImageText, useLaunchImage } from './use-launch-image';
 import { useSourceTemplate } from './use-source-template';
 import { usePresetInstanceType } from './use-preset-instance-type';
@@ -65,7 +65,7 @@ const DEFAULT_COUNT = '1';
 function countError(
   count: string,
   allowsOneOnly: boolean,
-  hostRoom: number | null,
+  capacity: LaunchForm['capacityRoom'],
 ): string | undefined {
   const value = Number(count);
   if (!Number.isInteger(value) || value < 1 || value > MAX_INSTANCE_COUNT) {
@@ -74,9 +74,9 @@ function countError(
   if (allowsOneOnly && value > 1) {
     return 'Launch 1 instance: an existing network interface or a primary IP address works only once.';
   }
-  // A host without room has its own message
-  return hostRoom && value > hostRoom
-    ? `The Dedicated Host has room for ${hostRoom} more ${hostRoom === 1 ? 'instance' : 'instances'}.`
+  // A host or a reservation without any room has its own message
+  return capacity && capacity.room > 0 && value > capacity.room
+    ? `The ${capacity.name} has room for ${capacity.room} more ${capacity.room === 1 ? 'instance' : 'instances'}.`
     : undefined;
 }
 
@@ -253,7 +253,11 @@ export function LaunchInstancePage() {
       ? missingTemplateText
       : undefined);
   const errors = hasSubmitted ? form.errors : {};
-  const invalidCount = countError(count, allowsOneInstanceOnly(draft.interfaces), form.hostRoom);
+  const invalidCount = countError(
+    count,
+    allowsOneInstanceOnly(draft.interfaces),
+    form.capacityRoom,
+  );
   const shownCountError = hasSubmitted ? invalidCount : undefined;
 
   function buildInput(keyName: string | null): LaunchInput {

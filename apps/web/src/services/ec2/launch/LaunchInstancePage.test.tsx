@@ -255,6 +255,7 @@ describe('LaunchInstancePage', () => {
                 capacityReservationId: lentId,
                 name: 'lent',
                 availabilityZone: 'us-east-1b',
+                availableInstanceCount: 1,
                 sourceCapacityReservationId: RESERVATION_ID,
               }),
             ],
@@ -275,6 +276,15 @@ describe('LaunchInstancePage', () => {
     await user.click(screen.getByRole('button', { name: /^Capacity Reservation ID/ }));
     expect(screen.queryByRole('option', { name: /on demand/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('option', { name: /lent/ }));
+    const count = screen.getByRole('spinbutton', { name: /Number of instances/ });
+    await user.clear(count);
+    await user.type(count, '2');
+    await launch(user);
+    expect(
+      await screen.findByText('The Capacity Reservation has room for 1 more instance.'),
+    ).toBeInTheDocument();
+    await user.clear(count);
+    await user.type(count, '1');
     await launch(user);
 
     // Assert

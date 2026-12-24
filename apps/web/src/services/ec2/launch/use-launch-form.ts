@@ -107,6 +107,12 @@ export function useLaunchForm(
   /** The zone the launch must run in, because its reservation or its host is there. */
   const capacityZone = reservation?.availabilityZone ?? host?.availabilityZone ?? null;
 
+  const capacityRoom = reservation
+    ? { name: 'Capacity Reservation', room: reservation.availableInstanceCount }
+    : host && draft.instanceType
+      ? { name: 'Dedicated Host', room: roomFor(host, draft.instanceType) }
+      : null;
+
   const update = useCallback(
     (changes: Partial<LaunchDraft>) => {
       setDraft((current) => {
@@ -206,8 +212,8 @@ export function useLaunchForm(
     /** The subnet of an existing first interface, which other new interfaces share. */
     existingInterfaceSubnetId: existingInterface?.subnetId ?? null,
     capacityZone,
-    /** How many instances fit on the chosen Dedicated Host; null without one. */
-    hostRoom: host && draft.instanceType ? roomFor(host, draft.instanceType) : null,
+    /** How many instances the chosen Dedicated Host or reservation takes; null without one. */
+    capacityRoom,
   };
 }
 
