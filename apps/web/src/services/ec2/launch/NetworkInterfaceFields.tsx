@@ -17,6 +17,7 @@ import { useSubnets } from '../shared/network-queries';
 import type { LaunchDraft, LaunchDraftErrors, LaunchFormMode } from './launch-draft';
 import { booleanValue, ChoiceField, ENABLE_OPTIONS, toBoolean } from './launch-fields';
 import {
+  changeInterface,
   interfaceLimitOf,
   newInterface,
   removeInterface,
@@ -95,6 +96,7 @@ function InterfaceFields({
       (item) =>
         item.status === 'available' &&
         item.vpcId === vpcId &&
+        (isPrimary || !availabilityZone || item.availabilityZone === availabilityZone) &&
         !takenInterfaceIds.includes(item.networkInterfaceId),
     )
     .map((item) => ({
@@ -148,7 +150,7 @@ function InterfaceFields({
         </FormField>
       )}
       {!interfaceId && !isPrimary && (
-        <FormField label="Subnet" controlId={`${idPrefix}-subnet`}>
+        <FormField label="Subnet" controlId={`${idPrefix}-subnet`} errorText={errors.subnetId}>
           <Select
             controlId={`${idPrefix}-subnet`}
             filteringType="auto"
@@ -157,6 +159,7 @@ function InterfaceFields({
               subnetOptions.find((option) => option.value === (networkInterface.subnetId ?? '')) ??
               null
             }
+            invalid={Boolean(errors.subnetId)}
             onChange={({ detail }) => change({ subnetId: detail.selectedOption.value || null })}
             {...lookupStatusProps(subnets, 'Loading subnets')}
           />
@@ -329,7 +332,7 @@ export function AdvancedNetworkFields({
   const isFull = limit !== null && interfaces.length >= limit;
   const hasErrors = Boolean(errors.interfaces ?? errors.interfaceLimit);
   const update = (changed: NetworkInterfaceDraft) =>
-    onChange({ interfaces: interfaces.map((item) => (item.id === changed.id ? changed : item)) });
+    onChange({ interfaces: changeInterface(interfaces, changed) });
 
   return (
     <ExpandableSection

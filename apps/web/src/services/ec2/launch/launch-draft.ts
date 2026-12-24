@@ -316,16 +316,19 @@ function withoutUndefined<Value extends object>(value: Value): Value {
   ) as Value;
 }
 
-/**
- * The API settings of a valid draft. A new security group is added by the API, so only chosen
- * groups are listed here.
- */
 /** The first interface exists already, with a subnet, security groups and addresses of its own. */
 export function usesExistingInterface(draft: LaunchDraft): boolean {
   return Boolean(draft.interfaces[0]?.networkInterfaceId);
 }
 
-export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
+/**
+ * The API settings of a valid draft. A new security group is added by the API, so only chosen
+ * groups are listed here. The subnet is that of an existing first interface.
+ */
+export function toLaunchSettings(
+  draft: LaunchDraft,
+  existingInterfaceSubnetId: string | null = null,
+): LaunchSettingsInput {
   const placesInterface = !usesExistingInterface(draft);
   const existingGroups =
     placesInterface && draft.firewall === 'existing' && draft.securityGroupIds.length > 0
@@ -342,7 +345,7 @@ export function toLaunchSettings(draft: LaunchDraft): LaunchSettingsInput {
     // A launch has no zone field: it is the zone of the template the launch started from
     availabilityZone: draft.subnetId ? undefined : (draft.availabilityZone ?? undefined),
     associatePublicIpAddress: (canChoosePublicIp ? draft.autoAssignPublicIp : null) ?? undefined,
-    ...toInterfaceInputs(draft.interfaces),
+    ...toInterfaceInputs(draft.interfaces, existingInterfaceSubnetId),
     placementGroupName: draft.placementGroupName ?? undefined,
     tenancy: draft.tenancy ?? undefined,
     hostId: (draft.tenancy === HOST_TENANCY && draft.hostId) || undefined,
@@ -520,7 +523,8 @@ export function validateLaunchDraft(
   }
   const zones = context.instanceTypeZones;
   if (draft.instanceType && zones) {
-    if (draft.subnetId && context.subnetZone) {
+    // An existing first interface hides the Subnet field, so EC2 reports a wrong zone itself
+    if (draft.subnetId && context.subnetZone && !usesExistingInterface(draft)) {
       errors.subnetId = zoneOfferingError(draft.instanceType, context.subnetZone, zones, 'subnet');
     } else if (!isLaunch && draft.availabilityZone) {
       errors.availabilityZone = zoneOfferingError(

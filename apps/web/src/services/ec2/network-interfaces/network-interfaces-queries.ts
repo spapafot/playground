@@ -46,10 +46,15 @@ export function isInTransition(networkInterface: NetworkInterfaceSummary): boole
   );
 }
 
-export function useNetworkInterfaces(): UseQueryResult<NetworkInterfaceSummary[], ApiError> {
+/** `enabled: false` waits, for a form that needs the interfaces only for one choice. */
+export function useNetworkInterfaces({ enabled = true } = {}): UseQueryResult<
+  NetworkInterfaceSummary[],
+  ApiError
+> {
   return useQuery<NetworkInterfaceSummary[], ApiError>({
     queryKey: networkInterfaceQueryKeys.list,
     queryFn: networkInterfacesApi.listNetworkInterfaces,
+    enabled,
     refetchInterval: (query) =>
       query.state.data?.some(isInTransition) ? TRANSITION_POLL_MS : false,
   });

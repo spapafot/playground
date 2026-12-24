@@ -34,7 +34,7 @@ export interface TemplateRequestParts {
 
 /** The data and the new security group of a template form. */
 export function templateRequestOf(form: LaunchForm, now: Date): TemplateRequestParts {
-  const data = toLaunchSettings(form.draft);
+  const data = toLaunchSettings(form.draft, form.existingInterfaceSubnetId);
   const createSecurityGroup =
     !usesExistingInterface(form.draft) && form.draft.firewall === 'create' && form.groupVpcId
       ? toWizardSecurityGroup(form.draft, form.wizardGroupName, form.groupVpcId, now)

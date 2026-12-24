@@ -16,6 +16,7 @@ import {
 import { armImage, image } from '../volumes/ebs-test-data';
 import {
   AL2023_TITLE,
+  AVAILABLE_INTERFACE,
   DEFAULT_GROUP_ID,
   LAUNCH_RESULT,
   SUBNET_A,
@@ -727,6 +728,57 @@ describe('LaunchInstancePage', () => {
     });
     expect(body?.settings.additionalInterfaces).toEqual([
       { networkInterfaceId: 'eni-0000000000000000a' },
+    ]);
+  });
+
+  it('should put a new interface into the subnet of an existing first one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      launchFormRoutes({
+        '/api/ec2/network-interfaces': {
+          body: {
+            networkInterfaces: [
+              { ...AVAILABLE_INTERFACE, subnetId: SUBNET_C, availabilityZone: 'us-east-1c' },
+            ],
+          },
+        },
+        [`POST ${launchApiUrls.launch}`]: { status: 201, body: LAUNCH_RESULT },
+      }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByText('Advanced network configuration'));
+    const addButton = screen.getByRole('button', { name: 'Add network interface' });
+    await user.click(addButton);
+    await user.click(addButton);
+    const [firstSelect] = screen
+      .getAllByRole('button', { name: /^Network interface/ })
+      .filter((button) => button.hasAttribute('aria-haspopup'));
+    await user.click(firstSelect!);
+    await user.click(await screen.findByRole('option', { name: /^eni-0000000000000000a/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /^Subnet/ }));
+    const offered = (await screen.findAllByRole('option')).map((option) => option.textContent);
+    await user.keyboard('{Escape}');
+    await launch(user);
+
+    // Assert
+    await screen.findByText(/Successfully initiated launch/);
+    // The other subnet is in us-east-1a, where the existing interface is not
+    expect(offered).toHaveLength(2);
+    expect(offered[1]).toContain(SUBNET_C);
+    const [body] = getRequestBodies(fetchMock, 'POST', launchApiUrls.launch) as Array<{
+      settings: Record<string, unknown>;
+    }>;
+    expect(body?.settings.primaryInterface).toEqual({
+      networkInterfaceId: 'eni-0000000000000000a',
+    });
+    expect(body?.settings.additionalInterfaces).toEqual([
+      { subnetId: SUBNET_C, deleteOnTermination: true },
     ]);
   });
 

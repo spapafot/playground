@@ -226,7 +226,7 @@ export function LaunchInstancePage() {
   const shownCountError = hasSubmitted ? invalidCount : undefined;
 
   function buildInput(keyName: string | null): LaunchInput {
-    const current = toLaunchSettings({ ...draft, keyName });
+    const current = toLaunchSettings({ ...draft, keyName }, form.existingInterfaceSubnetId);
     const vpcId = draft.vpcId ?? form.groupVpcId;
     const placesInterface = !usesExistingInterface(draft);
     const pickSubnet =

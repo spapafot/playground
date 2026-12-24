@@ -6,6 +6,7 @@ import { useDedicatedHosts } from '../dedicated-hosts/dedicated-hosts-queries';
 import { useAmiProducts } from '../images/images-queries';
 import type { ImageSummary } from '../images/images-types';
 import { useKeyPairs } from '../key-pairs/key-pairs-queries';
+import { useNetworkInterfaces } from '../network-interfaces/network-interfaces-queries';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSecurityGroupOptions, useSubnets, useVpcs } from '../shared/network-queries';
@@ -66,11 +67,23 @@ export function useLaunchForm(
   });
   const dedicatedHosts = useDedicatedHosts({ enabled: draft.tenancy === HOST_TENANCY });
   const { image, error: imageError } = useLaunchImage(draft.imageId);
-  const subnet = subnets.data?.find((item) => item.subnetId === draft.subnetId);
+  // An existing first interface takes the place of the VPC and Subnet fields
+  const existingInterfaceId = draft.interfaces[0]?.networkInterfaceId ?? null;
+  const networkInterfaces = useNetworkInterfaces({ enabled: existingInterfaceId !== null });
+  const existingInterface = existingInterfaceId
+    ? networkInterfaces.data?.find((item) => item.networkInterfaceId === existingInterfaceId)
+    : undefined;
+  const primarySubnetId = existingInterfaceId
+    ? (existingInterface?.subnetId ?? null)
+    : draft.subnetId;
+  const subnet = subnets.data?.find((item) => item.subnetId === primarySubnetId);
+  const subnetZone = subnet?.availabilityZone ?? existingInterface?.availabilityZone ?? null;
   const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
   // The template forms have no VPC field: groups go to the subnet's VPC or the default one
   const groupVpcId =
-    (mode === 'launch' ? draft.vpcId : (subnet?.vpcId ?? defaultVpcId)) ?? undefined;
+    existingInterface?.vpcId ??
+    (mode === 'launch' ? draft.vpcId : (subnet?.vpcId ?? defaultVpcId)) ??
+    undefined;
   const groupOptions = useSecurityGroupOptions(groupVpcId, { includeAssociated: true });
   const wizardGroupName = nextLaunchWizardName(
     (groupOptions.data ?? []).map((group) => group.groupName),
@@ -128,11 +141,12 @@ export function useLaunchForm(
     fromTemplate: options.fromTemplate,
     autoScalingGuidance: options.autoScalingGuidance,
     instanceTypeZones: selectedType?.availabilityZones ?? null,
-    subnetZone: subnet?.availabilityZone ?? null,
+    subnetZone,
     interfaces: {
       instanceType: selectedType,
+      unknownInterfaceId: primarySubnetId ? null : existingInterfaceId,
       cidrBlockOf: (item) =>
-        subnets.data?.find(({ subnetId }) => subnetId === (item.subnetId ?? draft.subnetId))
+        subnets.data?.find(({ subnetId }) => subnetId === (item.subnetId ?? primarySubnetId))
           ?.cidrBlock ?? null,
     },
     image,
@@ -174,7 +188,10 @@ export function useLaunchForm(
     summary,
     wizardGroupName,
     groupVpcId,
-    subnetZone: subnet?.availabilityZone ?? null,
+    /** The zone every interface must be in, or null while it is open. */
+    subnetZone,
+    /** The subnet of an existing first interface, which other new interfaces share. */
+    existingInterfaceSubnetId: existingInterface?.subnetId ?? null,
     capacityZone,
     /** How many instances fit on the chosen Dedicated Host; null without one. */
     hostRoom: host && draft.instanceType ? roomFor(host, draft.instanceType) : null,

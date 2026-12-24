@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createInstanceType } from '../instances/instances-test-data';
 import {
   allowsOneInstanceOnly,
+  changeInterface,
   fitInterfaces,
   interfacesFromTemplate,
   newInterface,
@@ -109,6 +110,53 @@ describe('launch-interfaces', () => {
         { description: 'first', subnetId: null, securityGroupIds: [], deleteOnTermination: true },
         { description: 'second', subnetId: SUBNET_ID, securityGroupIds: [GROUP_ID] },
       ]);
+    });
+  });
+
+  describe('an existing first interface', () => {
+    const existing = draft({ networkInterfaceId: INTERFACE_ID });
+
+    it('should give its subnet to the new interfaces that have none', () => {
+      // Arrange
+      const interfaces = [existing, draft(), draft({ subnetId: 'subnet-0a' })];
+
+      // Act
+      const { additionalInterfaces } = toInterfaceInputs(interfaces, SUBNET_ID);
+
+      // Assert
+      expect(additionalInterfaces).toEqual([{ subnetId: SUBNET_ID }, { subnetId: 'subnet-0a' }]);
+    });
+
+    it('should ask for a subnet while its own is not known', () => {
+      // Arrange
+      const interfaces = [existing, draft(), draft({ subnetId: SUBNET_ID })];
+
+      // Act
+      const errors = validateInterfaces(interfaces, {
+        ...NO_CONTEXT,
+        unknownInterfaceId: INTERFACE_ID,
+      });
+
+      // Assert
+      expect(errors).toEqual([
+        {},
+        { subnetId: `The subnet of ${INTERFACE_ID} is not known. Choose a subnet.` },
+        {},
+      ]);
+    });
+
+    it('should clear the other subnets when another first interface is chosen', () => {
+      // Arrange
+      const second = draft({ subnetId: SUBNET_ID, description: 'web' });
+      const other = { ...existing, networkInterfaceId: 'eni-0b' };
+
+      // Act
+      const moved = changeInterface([existing, second], other);
+      const kept = changeInterface([existing, second], { ...second, description: 'api' });
+
+      // Assert
+      expect(moved).toEqual([other, { ...second, subnetId: null }]);
+      expect(kept).toEqual([existing, { ...second, description: 'api' }]);
     });
   });
 

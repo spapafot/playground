@@ -1,6 +1,12 @@
 import {
+  CreateNetworkInterfaceCommand,
+  CreateSubnetCommand,
+  CreateVpcCommand,
   DeleteLaunchTemplateCommand,
+  DeleteNetworkInterfaceCommand,
   DeleteSecurityGroupCommand,
+  DeleteSubnetCommand,
+  DeleteVpcCommand,
   DescribeImagesCommand,
   DescribeNetworkInterfacesCommand,
   DescribeSecurityGroupRulesCommand,
@@ -493,6 +499,57 @@ describeLive('EC2 launch against the emulator', () => {
       subnetId: first?.subnetId,
     });
     await terminate(result.instanceIds);
+  });
+
+  it('should launch next to an existing first interface of another VPC', async () => {
+    // Arrange
+    const client = getSeedClient();
+    const { Vpc: vpc } = await client.send(new CreateVpcCommand({ CidrBlock: '10.61.0.0/16' }));
+    const { Subnet: subnet } = await client.send(
+      new CreateSubnetCommand({
+        VpcId: vpc?.VpcId,
+        CidrBlock: '10.61.1.0/24',
+        AvailabilityZone: OFFERING_ZONES[0],
+      }),
+    );
+    const { NetworkInterface: existing } = await client.send(
+      new CreateNetworkInterfaceCommand({ SubnetId: subnet?.SubnetId }),
+    );
+
+    try {
+      // Act
+      const result = await launch({
+        count: 1,
+        settings: {
+          imageId,
+          instanceType: INSTANCE_TYPE,
+          tagSpecifications: [
+            { resourceType: 'instance', tags: [{ key: 'Name', value: uniqueName(NAME_PREFIX) }] },
+          ],
+          primaryInterface: { networkInterfaceId: existing?.NetworkInterfaceId },
+          additionalInterfaces: [{ subnetId: subnet?.SubnetId, deleteOnTermination: true }],
+        },
+      });
+
+      // Assert
+      const instance = await waitForRunning(result.instanceIds[0] ?? '');
+      expect(instance).toMatchObject({ vpcId: vpc?.VpcId, subnetId: subnet?.SubnetId });
+      const interfaces = [...instance.networkInterfaces].sort(
+        (a, b) => (a.deviceIndex ?? 0) - (b.deviceIndex ?? 0),
+      );
+      expect(interfaces).toMatchObject([
+        { networkInterfaceId: existing?.NetworkInterfaceId },
+        // Without groups of its own, it gets the default group of the VPC
+        { subnetId: subnet?.SubnetId, securityGroups: [{ groupName: 'default' }] },
+      ]);
+      await terminate(result.instanceIds);
+    } finally {
+      await client.send(
+        new DeleteNetworkInterfaceCommand({ NetworkInterfaceId: existing?.NetworkInterfaceId }),
+      );
+      await client.send(new DeleteSubnetCommand({ SubnetId: subnet?.SubnetId }));
+      await client.send(new DeleteVpcCommand({ VpcId: vpc?.VpcId }));
+    }
   });
 
   it('should put a new security group on the interface of the launch template', async () => {

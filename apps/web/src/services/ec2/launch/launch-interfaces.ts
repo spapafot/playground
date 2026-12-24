@@ -37,6 +37,7 @@ export interface NetworkInterfaceDraft {
 
 export interface NetworkInterfaceErrors {
   description?: string;
+  subnetId?: string;
   securityGroupIds?: string;
   privateIpAddress?: string;
   secondaryIpCount?: string;
@@ -59,6 +60,20 @@ export function newInterface(deleteOnTermination: boolean | null): NetworkInterf
     enaQueueCount: null,
     deleteOnTermination,
   };
+}
+
+/** With one row changed. Another first interface can be in another zone, so subnets start over. */
+export function changeInterface(
+  interfaces: readonly NetworkInterfaceDraft[],
+  changed: NetworkInterfaceDraft,
+): NetworkInterfaceDraft[] {
+  const [primary] = interfaces;
+  const movesPrimary =
+    primary?.id === changed.id && primary.networkInterfaceId !== changed.networkInterfaceId;
+  return interfaces.map((item) => {
+    if (item.id === changed.id) return changed;
+    return movesPrimary ? { ...item, subnetId: null } : item;
+  });
 }
 
 /** Without a row; the next one becomes the primary interface when the first is removed. */
@@ -111,11 +126,22 @@ function toInterfaceInput(item: NetworkInterfaceDraft): NetworkInterfaceInput {
   };
 }
 
-export function toInterfaceInputs(interfaces: readonly NetworkInterfaceDraft[]): {
+/**
+ * A new interface without a subnet of its own is in the subnet of the first one. The API knows
+ * that subnet from the settings, except when the first interface exists already.
+ */
+export function toInterfaceInputs(
+  interfaces: readonly NetworkInterfaceDraft[],
+  existingInterfaceSubnetId: string | null = null,
+): {
   primaryInterface?: NetworkInterfaceInput;
   additionalInterfaces?: NetworkInterfaceInput[];
 } {
-  const [primary, ...additional] = interfaces.map(toInterfaceInput);
+  const [primary, ...additional] = interfaces.map((item, index) =>
+    toInterfaceInput(
+      index === 0 ? item : { ...item, subnetId: item.subnetId ?? existingInterfaceSubnetId },
+    ),
+  );
   return {
     primaryInterface: primary,
     additionalInterfaces: additional.length > 0 ? additional : undefined,
@@ -156,6 +182,8 @@ export function allowsOneInstanceOnly(interfaces: readonly NetworkInterfaceDraft
 
 export interface InterfaceContext {
   instanceType: InstanceTypeSummary | undefined;
+  /** The existing first interface with a subnet that is not known: loading, or deleted. */
+  unknownInterfaceId?: string | null;
   /** The address block of the interface's subnet, or null while no subnet is chosen. */
   cidrBlockOf: (item: NetworkInterfaceDraft) => string | null;
 }
@@ -163,13 +191,16 @@ export interface InterfaceContext {
 function validateInterface(
   item: NetworkInterfaceDraft,
   isPrimary: boolean,
-  { instanceType, cidrBlockOf }: InterfaceContext,
+  { instanceType, unknownInterfaceId, cidrBlockOf }: InterfaceContext,
   otherAddresses: readonly string[],
 ): NetworkInterfaceErrors {
   if (item.networkInterfaceId) return {};
   const errors: NetworkInterfaceErrors = {};
   if (item.description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Descriptions can have up to ${MAX_DESCRIPTION_LENGTH} characters.`;
+  }
+  if (!isPrimary && !item.subnetId && unknownInterfaceId) {
+    errors.subnetId = `The subnet of ${unknownInterfaceId} is not known. Choose a subnet.`;
   }
   if (item.securityGroupIds.length > MAX_SECURITY_GROUPS) {
     errors.securityGroupIds = `Choose up to ${MAX_SECURITY_GROUPS} security groups.`;
