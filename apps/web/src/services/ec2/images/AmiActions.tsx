@@ -6,9 +6,11 @@ import Checkbox from '@cloudscape-design/components/checkbox';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { useFollowLink } from '../../../components/RouterLink';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { ManageTagsModal } from '../components/ManageTagsModal';
 import { ec2Paths } from '../ec2-paths';
 import { resourceTitle } from '../volumes/volume-format';
@@ -52,10 +54,10 @@ interface DeregisterAmiModalProps {
 /** Deregisters one AMI and, when chosen, deletes its snapshots in the same call. */
 export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: DeregisterAmiModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const deregister = useDeregisterImage();
   const [deleteSnapshots, setDeleteSnapshots] = useState(false);
   const snapshotIds = snapshotIdsOf(image);
+  const failure = dialogFailure(deregister.error, `Failed to deregister AMI ${image.imageId}`);
 
   function confirm(): void {
     deregister.mutate(
@@ -69,7 +71,6 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
           onDismiss();
           onDeregistered?.();
         },
-        onError: (error) => reportError(error, `Failed to deregister AMI ${image.imageId}`),
       },
     );
   }
@@ -102,6 +103,7 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
             Delete associated snapshots
           </Checkbox>
         )}
+        {failure && <DialogError error={failure} />}
       </SpaceBetween>
     </TypedConfirmationModal>
   );

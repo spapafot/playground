@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { clusterApiUrl, taskDetail } from '../clusters/clusters-test-data';
 import type { TaskDetail } from '../clusters/clusters-types';
 import { ecsPaths } from '../ecs-paths';
@@ -126,6 +132,30 @@ describe('TaskPage', () => {
     // Assert
     expect(await screen.findByText(`Failed to stop task ${TASK_ID}`)).toBeInTheDocument();
     expect(screen.getByText('The referenced task was not found.')).toBeInTheDocument();
+  });
+
+  it('should show why the stop was refused in the dialog and keep the task', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Cluster not found.';
+    mockApi(
+      taskRoutes(undefined, {
+        [`POST ${STOP_API_PATH}`]: {
+          status: 400,
+          body: errorBody('ClusterNotFoundException', message),
+        },
+      }),
+    );
+    renderApp(ecsPaths.task(CLUSTER, TASK_ID));
+    await user.click(await screen.findByRole('button', { name: 'Stop' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Stop task' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Stop' }));
+
+    // Assert
+    await expectErrorInDialog('Stop task', { header: 'Failed to stop tasks', message });
+    expect(dialog.getByRole('list', { name: 'Tasks to stop' })).toHaveTextContent(TASK_ID);
   });
 
   it('should keep the aws: tags out of Manage tags', async () => {

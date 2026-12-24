@@ -2,6 +2,8 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../api/client';
+import { dialogFailure } from '../../components/dialog-failure';
+import type { FailureMessage } from '../../shell/notifications';
 
 const CHANGED_ERROR_CODE = 'ChangedSinceLoadedException';
 
@@ -15,6 +17,14 @@ export interface LoadedState<State> {
    * answers whether it was. The save has to have refreshed the query by then.
    */
   reloadAfter: (error: ApiError, onReload?: (newState: State) => void) => boolean;
+}
+
+/**
+ * Why the save of a dialog failed. Nothing after a change elsewhere: the dialog then shows a
+ * ChangedElsewhereAlert.
+ */
+export function saveFailure(error: ApiError | null, header: string): FailureMessage | undefined {
+  return error?.code === CHANGED_ERROR_CODE ? undefined : dialogFailure(error, header);
 }
 
 /**

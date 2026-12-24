@@ -2,14 +2,13 @@ import FormField from '@cloudscape-design/components/form-field';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { useMemo, useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatValue } from '../../ec2-format';
 import type { InstanceTypeSummary } from '../../shared/ec2-shared-types';
 import { useInstanceTypes } from '../../shared/instance-types-queries';
 import { instancesApi } from '../instances-api';
-import { useUpdateInstance } from '../instances-queries';
 import type { InstanceSummary } from '../instances-types';
 import { InstanceSettingModal } from './InstanceSettingModal';
+import { useSaveSetting } from './SettingModals';
 
 interface ChangeInstanceTypeModalProps {
   instance: InstanceSummary;
@@ -36,30 +35,20 @@ export function offeredTypeOptions(
 }
 
 export function ChangeInstanceTypeModal({ instance, onDismiss }: ChangeInstanceTypeModalProps) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const instanceTypes = useInstanceTypes();
   const [instanceType, setInstanceType] = useState(instance.instanceType ?? '');
   const options = useMemo(
     () => offeredTypeOptions(instanceTypes.data?.instanceTypes ?? [], instance.availabilityZone),
     [instanceTypes.data, instance.availabilityZone],
   );
-  const update = useUpdateInstance((type: string) =>
-    instancesApi.setInstanceType(instance.instanceId, type),
+  const save = useSaveSetting(
+    (type: string) => instancesApi.setInstanceType(instance.instanceId, type),
+    {
+      success: `Successfully changed the instance type of ${instance.instanceId} to ${instanceType}`,
+      failure: 'Failed to change the instance type',
+    },
+    onDismiss,
   );
-
-  function submit(): void {
-    update.mutate(instanceType, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully changed the instance type of ${instance.instanceId} to ${instanceType}`,
-        });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to change the instance type'),
-    });
-  }
 
   return (
     <InstanceSettingModal
@@ -67,8 +56,9 @@ export function ChangeInstanceTypeModal({ instance, onDismiss }: ChangeInstanceT
       instanceId={instance.instanceId}
       submitLabel="Apply"
       submitDisabled={!instanceType || instanceType === instance.instanceType}
-      loading={update.isPending}
-      onSubmit={submit}
+      loading={save.isPending}
+      error={save.error}
+      onSubmit={() => save.submit(instanceType)}
       onDismiss={onDismiss}
     >
       <FormField label="Current instance type">{formatValue(instance.instanceType)}</FormField>

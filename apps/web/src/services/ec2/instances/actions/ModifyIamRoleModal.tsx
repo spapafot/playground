@@ -4,12 +4,12 @@ import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { iamPaths } from '../../../iam/iam-paths';
 import { instancesApi } from '../instances-api';
-import { useInstanceProfiles, useUpdateInstance } from '../instances-queries';
+import { useInstanceProfiles } from '../instances-queries';
 import type { InstanceDetail, InstanceSummary } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
+import { useSaveSetting } from './SettingModals';
 import { useEditedValue } from '../../shared/use-edited-value';
 
 const HEADER = 'Modify IAM role';
@@ -29,16 +29,19 @@ function ModifyIamRoleForm({
   instance: InstanceDetail;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const profiles = useInstanceProfiles();
   const {
     value: profileArn,
     setValue: setProfileArn,
     isChanged,
   } = useEditedValue(instance.iamInstanceProfileArn ?? NO_ROLE_VALUE);
-  const update = useUpdateInstance((arn: string | null) =>
-    instancesApi.setIamInstanceProfile(instance.instanceId, arn),
+  const save = useSaveSetting(
+    (arn: string | null) => instancesApi.setIamInstanceProfile(instance.instanceId, arn),
+    {
+      success: `Successfully updated the IAM role of ${instance.instanceId}`,
+      failure: 'Failed to modify the IAM role',
+    },
+    onDismiss,
   );
   const options: SelectProps.Option[] = [
     NO_ROLE_OPTION,
@@ -49,27 +52,15 @@ function ModifyIamRoleForm({
     })),
   ];
 
-  function submit(): void {
-    update.mutate(profileArn === NO_ROLE_VALUE ? null : profileArn, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully updated the IAM role of ${instance.instanceId}`,
-        });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to modify the IAM role'),
-    });
-  }
-
   return (
     <InstanceSettingModal
       header={HEADER}
       instanceId={instance.instanceId}
       submitLabel="Update IAM role"
       submitDisabled={!isChanged}
-      loading={update.isPending}
-      onSubmit={submit}
+      loading={save.isPending}
+      error={save.error}
+      onSubmit={() => save.submit(profileArn === NO_ROLE_VALUE ? null : profileArn)}
       onDismiss={onDismiss}
     >
       <FormField

@@ -2,8 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
-import { expectErrorInDialog } from '../components/ec2-component-test-utils';
+import { errorBody, expectErrorInDialog, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   CERTIFICATE_ARN,

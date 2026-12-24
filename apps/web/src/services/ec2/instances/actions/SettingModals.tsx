@@ -1,8 +1,13 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
+import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import {
+  describeFailure,
+  useNotifications,
+  type FailureMessage,
+} from '../../../../shell/notifications';
 import type { Ec2QueryArea } from '../../ec2-query-keys';
 import { instancesApi } from '../instances-api';
 import { useUpdateInstance } from '../instances-queries';
@@ -26,7 +31,10 @@ const SHUTDOWN_OPTIONS = [
 ] as const;
 const NETWORK_AREAS: readonly Ec2QueryArea[] = ['instances', 'network-interfaces'];
 
-/** Saves one setting, then confirms with a flash and closes, or reports the emulator's error. */
+/**
+ * Saves one setting, then confirms with a flash and closes. A refused save keeps the dialog open:
+ * show `error` inside it, as the dialog covers the flash messages.
+ */
 export function useSaveSetting<Value>(
   save: (value: Value) => Promise<void>,
   messages: { success: string; failure: string },
@@ -34,18 +42,22 @@ export function useSaveSetting<Value>(
   areas?: readonly Ec2QueryArea[],
 ) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  // Not from the mutation: the message can name a choice that the user has changed since
+  const [error, setError] = useState<FailureMessage>();
   const mutation = useUpdateInstance(save, areas);
   return {
     isPending: mutation.isPending,
-    submit: (value: Value) =>
+    error,
+    submit: (value: Value) => {
+      setError(undefined);
       mutation.mutate(value, {
         onSuccess: () => {
           notify({ type: 'success', content: messages.success });
           onDone();
         },
-        onError: (error) => reportError(error, messages.failure),
-      }),
+        onError: (cause) => setError(describeFailure(cause, messages.failure)),
+      });
+    },
   };
 }
 
@@ -69,6 +81,7 @@ function TerminationProtectionForm({ instance, onDismiss }: FormProps) {
       instanceId={instance.instanceId}
       submitDisabled={!isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => save.submit(enabled)}
       onDismiss={onDismiss}
     >
@@ -118,6 +131,7 @@ function ShutdownBehaviorForm({ instance, onDismiss }: FormProps) {
       instanceId={instance.instanceId}
       submitDisabled={!isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => save.submit(behavior)}
       onDismiss={onDismiss}
     >
@@ -173,6 +187,7 @@ function SourceDestCheckForm({ instance, onDismiss }: FormProps) {
       instanceId={instance.instanceId}
       submitDisabled={!isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => save.submit(!stopped)}
       onDismiss={onDismiss}
     >
@@ -221,6 +236,7 @@ export function DetailedMonitoringModal({ instance, onDismiss }: ActionModalProp
       submitLabel="Confirm"
       submitDisabled={!isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => save.submit(enabled)}
       onDismiss={onDismiss}
     >

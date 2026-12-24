@@ -1,8 +1,8 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { VOLUME_ID, volume } from './ebs-test-data';
 import { modifyVolumePath } from './volumes-routes';
@@ -63,6 +63,39 @@ describe('VolumeDetailPage', () => {
 
     // Assert
     expect(await screen.findByText('Volume not found')).toBeInTheDocument();
+  });
+
+  it('should open Manage tags with the current tags after a refused save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let tags = [{ key: 'stage', value: 'dev' }];
+    mockApi({
+      [VOLUME_PATH]: () => ({ body: { volume: volume({ tags }) } }),
+      [`${VOLUME_PATH}/modifications`]: { body: { modifications: [] } },
+      [`PUT /api/ec2/tags/${VOLUME_ID}`]: {
+        status: 409,
+        body: errorBody('ChangedSinceOpened', 'The tags changed.'),
+      },
+    });
+    renderApp(ec2Paths.volume(VOLUME_ID));
+    await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+    const openDialog = async () => {
+      await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+      return within(screen.getByRole('dialog', { name: 'Manage tags' }));
+    };
+    const dialog = await openDialog();
+    tags = [{ key: 'stage', value: 'live' }];
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await dialog.findByText('The tags changed.');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('cell', { name: 'live' })).toBeInTheDocument());
+    const reopened = await openDialog();
+
+    // Assert
+    expect(reopened.getByPlaceholderText('Enter value')).toHaveValue('live');
+    expect(reopened.queryByText('The tags changed.')).not.toBeInTheDocument();
   });
 });
 

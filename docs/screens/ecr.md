@@ -36,6 +36,10 @@ Built without a capture (from console conventions):
   - Divider, then "Getting started", "Documentation" (external).
   - Playground shows the "Private registry" section only. The public registry and the external links are left out.
 
+## Errors in dialogs (convention)
+
+When ECR refuses a save, the dialog stays open and shows the error inside, below its fields. The delete dialogs close and report the error in a red flash.
+
 ## Playground routes
 
 Repository names can hold `/` (namespaces), so each name is one URL-encoded path segment, as CloudWatch log group names are.

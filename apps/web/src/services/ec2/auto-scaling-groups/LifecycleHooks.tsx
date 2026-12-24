@@ -9,8 +9,8 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceTable } from '../../../components/ResourceTable';
-import { FormModal } from '../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
 import { hasErrors, parseWholeNumber } from './asg-forms';
 import { formatSeconds, labelsOf } from './asg-format';

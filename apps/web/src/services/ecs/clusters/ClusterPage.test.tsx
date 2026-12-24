@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   errorBody,
+  expectErrorInDialog,
   getRequestBodies,
   lateRoute,
   mockApi,
@@ -123,6 +124,39 @@ describe('ClusterPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', clusterApiUrl('dev', '/tags'))).toEqual([
       { tags: { team: 'web', env: '' } },
     ]);
+  });
+
+  it('should show why the tags were refused only until Manage tags is closed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The tag value is not valid.';
+    mockApi(
+      clusterRoutes({
+        [`PUT ${clusterApiUrl('dev', '/tags')}`]: {
+          status: 400,
+          body: errorBody('InvalidParameterException', message),
+        },
+      }),
+    );
+    renderApp(`${CLUSTER_PATH}?tab=tags`);
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Manage tags' }));
+    await user.type(dialog.getByPlaceholderText('Enter value'), '-2');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await expectErrorInDialog('Manage tags', { header: 'Failed to update tags', message });
+    expect(dialog.getByPlaceholderText('Enter value')).toHaveValue('web-2');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+
+    // Assert
+    expect(screen.getByPlaceholderText('Enter value')).toHaveValue('web');
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
   it('should say a service was deleted from the list, once the list has lost its row', async () => {

@@ -1,10 +1,8 @@
 import Alert from '@cloudscape-design/components/alert';
-import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
@@ -17,30 +15,13 @@ import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { SharedAccountsEditor, sharedAccountErrors } from '../components/SharedAccountsEditor';
 import { ec2Paths } from '../ec2-paths';
 import { resourceTitle } from '../volumes/volume-format';
-import { accountIdError } from './ami-rules';
 import { useImage, useLaunchPermissions, useSetLaunchPermissions } from './images-queries';
 import type { ImageSummary, LaunchPermissions, StoredLaunchPermissions } from './images-types';
 
 type Availability = 'public' | 'private';
-
-interface AccountDraft {
-  accountId: string;
-}
-
-/** The error under each account row: its format, then duplicates of an earlier row. */
-function accountErrors(accounts: readonly AccountDraft[]): Array<string | undefined> {
-  return accounts.map((account, index) => {
-    const formatError = accountIdError(account.accountId);
-    if (formatError) return formatError;
-    const accountId = account.accountId.trim();
-    const isDuplicate = accounts
-      .slice(0, index)
-      .some((earlier) => earlier.accountId.trim() === accountId);
-    return isDuplicate ? 'This account ID is already in the list.' : undefined;
-  });
-}
 
 interface EditAmiPermissionsFormProps {
   image: ImageSummary;
@@ -59,17 +40,9 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
     public: permissions.public,
     accountIds: permissions.accountIds,
   });
-  const [accounts, setAccounts] = useState<AccountDraft[]>(() =>
-    permissions.accountIds.map((accountId) => ({ accountId })),
-  );
+  const [accountIds, setAccountIds] = useState<string[]>(loaded.accountIds);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const errors = accountErrors(accounts);
-
-  function updateAccount(index: number, accountId: string): void {
-    setAccounts((current) =>
-      current.map((account, accountIndex) => (accountIndex === index ? { accountId } : account)),
-    );
-  }
+  const errors = sharedAccountErrors(accountIds);
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -79,7 +52,7 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
       {
         loaded,
         public: availability === 'public',
-        accountIds: accounts.map((account) => account.accountId.trim()),
+        accountIds: accountIds.map((accountId) => accountId.trim()),
       },
       {
         onSuccess: () => {
@@ -148,38 +121,18 @@ function EditAmiPermissionsForm({ image, permissions }: EditAmiPermissionsFormPr
             header={
               <Header
                 variant="h2"
-                counter={`(${accounts.length})`}
+                counter={`(${accountIds.length})`}
                 description="The AWS accounts that can launch instances from this AMI."
               >
                 Shared accounts
               </Header>
             }
           >
-            <AttributeEditor
-              items={accounts}
-              addButtonText="Add account ID"
-              removeButtonText="Remove"
+            <SharedAccountsEditor
+              accountIds={accountIds}
+              errors={isSubmitted ? errors : []}
               empty="This AMI is not shared with any account."
-              definition={[
-                {
-                  label: 'AWS account ID',
-                  control: (account, index) => (
-                    <Input
-                      value={account.accountId}
-                      placeholder="123456789012"
-                      inputMode="numeric"
-                      onChange={({ detail }) => updateAccount(index, detail.value)}
-                    />
-                  ),
-                  errorText: (_account, index) => (isSubmitted ? errors[index] : undefined),
-                },
-              ]}
-              onAddButtonClick={() => setAccounts((current) => [...current, { accountId: '' }])}
-              onRemoveButtonClick={({ detail }) =>
-                setAccounts((current) =>
-                  current.filter((_account, index) => index !== detail.itemIndex),
-                )
-              }
+              onChange={setAccountIds}
             />
           </Container>
         </SpaceBetween>

@@ -93,11 +93,9 @@ export function useSaveRoutePropagation(routeTableId: string) {
   );
 }
 
-export function useSetMainRouteTable(): UseMutationResult<void, ApiError, string> {
-  const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string>({
-    mutationFn: routeTablesApi.setMain,
-    onSuccess: () => invalidateVpcAreas(queryClient, ['route-tables', 'subnets', 'vpcs']),
+export function useSetMainRouteTable() {
+  return useVpcMutation<void, string>(routeTablesApi.setMain, {
+    vpc: ['route-tables', 'subnets', 'vpcs'],
   });
 }
 

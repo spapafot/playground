@@ -5,7 +5,7 @@ import Input from '@cloudscape-design/components/input';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { FormModal } from '../components/FormModal';
+import { FormModal } from '../../../components/FormModal';
 import { hasErrors, parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
 import { DEFAULT_VERSION, usesNumberedVersion } from './asg-format';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';

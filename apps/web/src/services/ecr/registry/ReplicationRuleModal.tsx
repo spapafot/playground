@@ -1,16 +1,14 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
-import { useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../use-loaded-state';
 import { validateDraft } from './filter-list';
 import { FilterListField } from './FilterListField';
 import {
@@ -44,7 +42,6 @@ export function ReplicationRuleModal({
   onDismiss,
 }: ReplicationRuleModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const saveRules = useSaveReplicationRules();
   const { registryId: ownRegistryId } = replication;
   const [openedRule] = useState(() =>
@@ -89,31 +86,19 @@ export function ReplicationRuleModal({
         });
         onDismiss();
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) reportError(error, 'Failed to save replication rule');
-      },
+      onError: (error) => void reloadAfter(error),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={isNew ? 'Create replication rule' : `Edit replication rule ${ruleIndex + 1}`}
-      closeAriaLabel="Close dialog"
+      saveLabel={isNew ? 'Create rule' : 'Save'}
+      saving={saveRules.isPending}
+      error={saveFailure(saveRules.error, 'Failed to save replication rule')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saveRules.isPending} onClick={save}>
-              {isNew ? 'Create rule' : 'Save'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         {hasChanged && (
@@ -199,6 +184,6 @@ export function ReplicationRuleModal({
           onChange={(prefixes) => setValues((current) => ({ ...current, prefixes }))}
         />
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

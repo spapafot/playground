@@ -1,12 +1,13 @@
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Spinner from '@cloudscape-design/components/spinner';
 import type { ReactNode } from 'react';
 
+import { FormModal } from '../../../../components/FormModal';
+import type { FailureMessage } from '../../../../shell/notifications';
 import { useInstance } from '../instances-queries';
 import type { InstanceDetail } from '../instances-types';
 
@@ -18,6 +19,8 @@ interface InstanceSettingModalProps {
   submitDisabled?: boolean;
   loading?: boolean;
   size?: 'medium' | 'large';
+  /** Why the last request failed. Required, so that no action fails without a word. */
+  error: FailureMessage | undefined;
   onSubmit: () => void;
   onDismiss: () => void;
   children: ReactNode;
@@ -31,34 +34,21 @@ export function InstanceSettingModal({
   submitDisabled = false,
   loading = false,
   size = 'medium',
+  error,
   onSubmit,
   onDismiss,
   children,
 }: InstanceSettingModalProps) {
   return (
-    <Modal
-      visible
-      size={size}
+    <FormModal
       header={header}
-      closeAriaLabel="Close dialog"
+      size={size}
+      saveLabel={submitLabel}
+      saveDisabled={submitDisabled}
+      saving={loading}
+      error={error}
+      onSave={onSubmit}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={submitDisabled}
-              loading={loading}
-              onClick={onSubmit}
-            >
-              {submitLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="Instance ID">
@@ -66,7 +56,7 @@ export function InstanceSettingModal({
         </FormField>
         {children}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
 

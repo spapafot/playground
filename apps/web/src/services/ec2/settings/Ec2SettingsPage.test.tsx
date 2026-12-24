@@ -2,7 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { dataProtection } from '../volumes/ebs-test-data';
 import { settingsPath } from './settings-paths';
@@ -150,6 +156,32 @@ describe('Ec2SettingsPage', () => {
     expect(
       getRequestBodies(fetchMock, 'PUT', '/api/ec2/settings/instance-metadata-defaults'),
     ).toEqual([{ httpPutResponseHopLimit: null }]);
+  });
+
+  it('should show why a setting was refused in its dialog and keep the input', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The hop limit is not supported.';
+    mockSettingsApi({
+      'PUT /api/ec2/settings/instance-metadata-defaults': {
+        status: 400,
+        body: errorBody('InvalidParameterValue', message),
+      },
+    });
+    renderApp(ec2Paths.settings);
+    await user.click(await screen.findByRole('button', { name: 'Manage IMDS defaults' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Manage IMDS defaults' }));
+    fireEvent.change(dialog.getByRole('spinbutton'), { target: { value: '7' } });
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Update' }));
+
+    // Assert
+    await expectErrorInDialog('Manage IMDS defaults', {
+      header: 'Failed to update IMDS defaults',
+      message,
+    });
+    expect(dialog.getByRole('spinbutton')).toHaveValue(7);
   });
 
   describe('when the URL names a tab', () => {

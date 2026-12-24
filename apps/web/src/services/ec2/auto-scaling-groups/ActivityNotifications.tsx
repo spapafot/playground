@@ -5,10 +5,10 @@ import type { TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { snsPaths } from '../../sns/sns-paths';
-import { FormModal } from '../components/FormModal';
 import { hasErrors } from './asg-forms';
 import { notificationTypesLabel } from './asg-format';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';

@@ -5,11 +5,11 @@ import Table from '@cloudscape-design/components/table';
 import { useRef, useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import {
   emptyCertificateDraft,
   toCertificateInput,

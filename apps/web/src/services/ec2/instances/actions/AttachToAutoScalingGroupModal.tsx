@@ -66,6 +66,7 @@ export function AttachToAutoScalingGroupModal({
       submitLabel="Attach"
       submitDisabled={!choice.chosenId}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => choice.chosenId && save.submit(choice.chosenId)}
       onDismiss={onDismiss}
     >

@@ -185,7 +185,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 ### Deregister AMI (convention)
 
 - Typed confirmation modal `Deregister AMI`: "Are you sure that you want to deregister the following AMI? You can't launch new instances from a deregistered AMI." with `<ami id> (<name>)`. Checkbox `Delete associated snapshots` (unchecked), description "Also deletes <snapshot ids>. Otherwise the snapshots stay and keep their storage." Field "To confirm deregistration, type deregister in the field.", `Cancel` / `Deregister AMI`.
-- Flash `Successfully deregistered AMI <id>.` or `Successfully deregistered AMI <id> and deleted snapshot(s) <ids>.`; a warning flash per snapshot that stayed, such as `Snapshot <id> was not deleted because another AMI uses it.`
+- Flash `Successfully deregistered AMI <id>.` or `Successfully deregistered AMI <id> and deleted snapshot(s) <ids>.`; a warning flash per snapshot that stayed, such as `Snapshot <id> was not deleted because another AMI uses it.` When EC2 refuses, the dialog stays open with the error.
 
 ## Copy AMI (`/ec2/amis/:imageId/copy`, convention)
 
@@ -232,7 +232,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 - **Zones** (convention): table `Zones (n)`: Zone name, Zone ID, Zone type, Zone group, Network border group, Opt-in status (DescribeAvailabilityZones with all zones).
 - **EC2 Serial Console** (convention): container `EC2 Serial Console access` + Manage: `EC2 Serial Console access` `Allowed` / `Prevented`. Manage: modal with checkbox `Allow`, `Cancel` / `Update`.
 - **Default credit specification** (convention): table `Default credit specification` with Instance family and Default credit specification (`Standard` / `Unlimited`) for t2, t3, t3a and t4g, Manage: modal with a select per family, `Cancel` / `Update`.
-- Flash after each Manage (convention): `Successfully updated <section>.`
+- Flash after each Manage (convention): `Successfully updated <section>.` When a setting is refused, the dialog stays open with its input and shows `Failed to update <section>` with the reason inside.
 
 ## Emulator behaviour
 

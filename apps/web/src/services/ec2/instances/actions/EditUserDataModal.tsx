@@ -5,12 +5,13 @@ import Spinner from '@cloudscape-design/components/spinner';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
 import { userDataError } from '../../launch/user-data';
 import { instancesApi } from '../instances-api';
-import { useInstanceUserData, useUpdateInstance } from '../instances-queries';
+import { useInstanceUserData } from '../instances-queries';
 import type { InstanceSummary, InstanceUserData } from '../instances-types';
 import { InstanceSettingModal } from './InstanceSettingModal';
+import { useSaveSetting } from './SettingModals';
 
 interface EditUserDataModalProps {
   instance: InstanceSummary;
@@ -24,29 +25,19 @@ function UserDataForm({
   current,
   onDismiss,
 }: EditUserDataModalProps & { current: InstanceUserData }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const [loaded] = useState(current);
   const [userData, setUserData] = useState(loaded.userData);
-  const update = useUpdateInstance((text: string) =>
-    instancesApi.setUserData(instance.instanceId, text, loaded),
+  const save = useSaveSetting(
+    (text: string) => instancesApi.setUserData(instance.instanceId, text, loaded),
+    {
+      success: `Successfully updated user data for ${instance.instanceId}`,
+      failure: 'Failed to update user data',
+    },
+    onDismiss,
   );
   const sizeError = userDataError({ userData, userDataEncoded: false });
   // For binary user data, an unchanged and empty text would delete what the user cannot see here
   const isChanged = userData !== loaded.userData;
-
-  function submit(): void {
-    update.mutate(userData, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully updated user data for ${instance.instanceId}`,
-        });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to update user data'),
-    });
-  }
 
   return (
     <InstanceSettingModal
@@ -54,8 +45,9 @@ function UserDataForm({
       instanceId={instance.instanceId}
       size="large"
       submitDisabled={Boolean(sizeError) || !isChanged}
-      loading={update.isPending}
-      onSubmit={submit}
+      loading={save.isPending}
+      error={save.error}
+      onSubmit={() => save.submit(userData)}
       onDismiss={onDismiss}
     >
       {loaded.isBinary && (
@@ -96,16 +88,11 @@ export function EditUserDataModal({ instance, onDismiss }: EditUserDataModalProp
       header="Edit user data"
       instanceId={instance.instanceId}
       submitDisabled
+      error={dialogFailure(current.error, 'Failed to load user data')}
       onSubmit={() => undefined}
       onDismiss={onDismiss}
     >
-      {current.error ? (
-        <Alert type="error" header="Failed to load user data">
-          {current.error.message}
-        </Alert>
-      ) : (
-        <Spinner />
-      )}
+      {!current.error && <Spinner />}
     </InstanceSettingModal>
   );
 }

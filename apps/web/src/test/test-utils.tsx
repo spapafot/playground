@@ -1,6 +1,6 @@
-import { render, type RenderResult } from '@testing-library/react';
+import { render, screen, within, type RenderResult } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { vi, type Mock } from 'vitest';
+import { expect, vi, type Mock } from 'vitest';
 
 import type { Health } from '../api/types';
 import { App } from '../App';
@@ -112,4 +112,15 @@ export function renderApp(initialPath: string): RenderResult {
       <App />
     </MemoryRouter>,
   );
+}
+
+/** The dialog stays open with the error, and no flash message behind it repeats the text. */
+export async function expectErrorInDialog(
+  dialogName: string,
+  { header, message }: { header: string; message: string },
+): Promise<void> {
+  const alert = await within(screen.getByRole('dialog', { name: dialogName })).findByRole('alert');
+  expect(alert).toHaveTextContent(header);
+  expect(alert).toHaveTextContent(message);
+  expect(screen.getAllByText(message)).toHaveLength(1);
 }

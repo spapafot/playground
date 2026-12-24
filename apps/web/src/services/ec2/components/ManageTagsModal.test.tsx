@@ -2,7 +2,12 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { getRequestBodies, mockApi } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+} from '../../../test/test-utils';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { renderWithProviders } from './ec2-component-test-utils';
 import { ManageTagsModal } from './ManageTagsModal';
@@ -87,24 +92,23 @@ describe('ManageTagsModal', () => {
     expect(getRequestBodies(fetchMock, 'PUT', TAGS_PATH)).toHaveLength(0);
   });
 
-  it('should keep the modal open when the save fails', async () => {
+  it('should show why a save was refused and keep the edited tags', async () => {
     // Arrange
     const user = userEvent.setup();
+    const message = `The tags of ${VOLUME_ID} changed since you opened this page.`;
     mockApi({
-      [`PUT ${TAGS_PATH}`]: {
-        status: 400,
-        body: { error: { code: 'InvalidParameterValue', message: 'Bad tag' } },
-      },
+      [`PUT ${TAGS_PATH}`]: { status: 409, body: errorBody('ChangedSinceOpened', message) },
     });
     const onDismiss = renderModal();
+    const value = screen.getByPlaceholderText('Enter value');
+    fireEvent.change(value, { target: { value: 'logs' } });
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Assert
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Save' })).not.toHaveAttribute('aria-disabled'),
-    );
+    await expectErrorInDialog('Manage tags', { header: 'Failed to save tags', message });
+    expect(value).toHaveValue('logs');
     expect(onDismiss).not.toHaveBeenCalled();
   });
 });

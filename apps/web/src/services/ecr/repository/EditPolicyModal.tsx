@@ -1,10 +1,10 @@
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
 import { indentJson } from '../ecr-format';
 import { ecrQueryKeys, useSavePolicy } from '../ecr-queries';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
-import { useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../use-loaded-state';
 
 interface EditPolicyModalProps {
   repositoryName: string;
@@ -32,7 +32,6 @@ const STARTER_POLICY = JSON.stringify(
 /** Built without a capture. Mount it only while it is open. */
 export function EditPolicyModal({ repositoryName, policy, onDismiss }: EditPolicyModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const savePolicy = useSavePolicy(repositoryName);
   const {
     state: loaded,
@@ -50,9 +49,7 @@ export function EditPolicyModal({ repositoryName, policy, onDismiss }: EditPolic
         });
         onDismiss();
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) reportError(error, 'Failed to save policy');
-      },
+      onError: (error) => void reloadAfter(error),
     });
   }
 
@@ -62,6 +59,7 @@ export function EditPolicyModal({ repositoryName, policy, onDismiss }: EditPolic
       editorLabel="Repository policy"
       initialText={policy ? indentJson(policy) : STARTER_POLICY}
       isSaving={savePolicy.isPending}
+      error={saveFailure(savePolicy.error, 'Failed to save policy')}
       validate={policyTextError}
       onSave={save}
       onDismiss={onDismiss}

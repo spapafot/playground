@@ -1,10 +1,10 @@
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useRef, useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import { MISSING_VALUE } from '../ec2-format';
 import { useDeleteLoadBalancingResource } from '../load-balancers/load-balancers-queries';
 import {

@@ -1,8 +1,8 @@
 import Alert from '@cloudscape-design/components/alert';
 
 import type { ApiError } from '../../../api/client';
+import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
-import { FormModal } from './FormModal';
 
 interface LoadingModalProps {
   /** The header of the dialog that opens once the data is there. */

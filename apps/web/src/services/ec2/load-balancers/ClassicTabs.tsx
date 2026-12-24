@@ -13,13 +13,13 @@ import { useRef, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { CopyableValue } from '../../../components/CopyableValue';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
+import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
 import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import { formatValue, MISSING_VALUE, plural } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import {

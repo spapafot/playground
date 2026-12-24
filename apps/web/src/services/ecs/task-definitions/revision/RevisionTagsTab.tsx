@@ -1,12 +1,11 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
 import { TagsEditor } from '../../../../components/TagsEditor';
 import { TagsTable } from '../../../../components/TagsTable';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
 import { useSetRevisionTags } from '../task-definitions-queries';
 
@@ -23,7 +22,6 @@ function ManageTagsModal({
   onDismiss,
 }: RevisionTagsTabProps & { onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setTags = useSetRevisionTags(family, revision);
   const [drafts, setDrafts] = useState<TagDraft[]>(() => fromTagMap(tags));
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -37,29 +35,18 @@ function ManageTagsModal({
         notify({ type: 'success', content: `Updated the tags of ${family}:${revision}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update tags'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={setTags.isPending}
+      error={dialogFailure(setTags.error, 'Failed to update tags')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setTags.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <TagsEditor
         tags={drafts}
@@ -67,7 +54,7 @@ function ManageTagsModal({
         keyErrors={hasSubmitted ? errors : {}}
         addButtonText="Add tag"
       />
-    </Modal>
+    </FormModal>
   );
 }
 

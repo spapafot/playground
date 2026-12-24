@@ -6,8 +6,8 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useMemo, useState } from 'react';
 
 import { DateTimeField } from '../../../components/DateTimeField';
+import { FormModal } from '../../../components/FormModal';
 import { listTimeZones } from '../../eventbridge/scheduler/time-zones';
-import { FormModal } from '../components/FormModal';
 import { hasErrors } from './asg-forms';
 import { autoScalingGroupsApi } from './auto-scaling-groups-api';
 import type { ScheduledActionSummary } from './auto-scaling-groups-types';

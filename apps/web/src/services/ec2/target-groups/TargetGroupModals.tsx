@@ -6,10 +6,10 @@ import ButtonDropdown, {
 } from '@cloudscape-design/components/button-dropdown';
 import { useState, type ReactNode } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { plural } from '../ec2-format';
-import { dialogFailure } from '../components/dialog-failure';
-import { FormModal } from '../components/FormModal';
 import { LoadingModal } from '../components/LoadingModal';
 import { ElbTagsModal } from '../load-balancers/ElbTags';
 import { InstancePickerModal } from '../load-balancers/InstancePicker';

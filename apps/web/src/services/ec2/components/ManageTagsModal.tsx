@@ -1,19 +1,19 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { isReservedTagKey, type TagDraft } from '../../../utils/tags';
 import { formatValue } from '../ec2-format';
 import type { Ec2QueryArea } from '../ec2-query-keys';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { validateEc2Tags } from '../shared/ec2-tags';
-import { useSetEc2Tags } from '../shared/tags-queries';
+import { useRefreshEc2Tags, useSetEc2Tags } from '../shared/tags-queries';
 
 interface ManageTagsModalProps {
   /** Any EC2 resource ID: i-..., vol-..., sg-..., eipalloc-... */
@@ -36,11 +36,11 @@ export function ManageTagsModal({
   onDismiss,
 }: ManageTagsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   // A refetch while the dialog is open must not count as what the user saw
   const [loadedTags] = useState(() => tags.filter((tag) => !isReservedTagKey(tag.key)));
   const [reservedTags] = useState(() => tags.filter((tag) => isReservedTagKey(tag.key)));
   const saveTags = useSetEc2Tags(resourceId, invalidates, loadedTags);
+  const refreshTags = useRefreshEc2Tags(resourceId, invalidates);
   const [drafts, setDrafts] = useState<TagDraft[]>(() => loadedTags.map((tag) => ({ ...tag })));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -55,29 +55,24 @@ export function ManageTagsModal({
         notify({ type: 'success', content: 'Tags saved successfully.' });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save tags'),
     });
   }
 
+  function dismiss(): void {
+    // The tags may have changed elsewhere or in part, so the next opening needs the current ones
+    if (saveTags.isError) void refreshTags();
+    onDismiss();
+  }
+
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saveTags.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
+      saveLabel="Save"
+      saving={saveTags.isPending}
+      error={dialogFailure(saveTags.error, 'Failed to save tags')}
+      onSave={save}
+      onDismiss={dismiss}
     >
       <SpaceBetween size="m">
         <Box variant="p">
@@ -106,6 +101,6 @@ export function ManageTagsModal({
           onChange={setDrafts}
         />
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

@@ -1,9 +1,9 @@
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
 import { indentJson } from '../ecr-format';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
-import { useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../use-loaded-state';
 import {
   lifecycleRulesOf,
   newLifecycleRuleValues,
@@ -35,7 +35,6 @@ export function EditLifecyclePolicyModal({
   onDismiss,
 }: EditLifecyclePolicyModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const savePolicy = useSaveLifecyclePolicy(repositoryName);
   const {
     state: loaded,
@@ -53,9 +52,7 @@ export function EditLifecyclePolicyModal({
         });
         onDismiss();
       },
-      onError: (error) => {
-        if (!reloadAfter(error)) reportError(error, 'Failed to save lifecycle policy');
-      },
+      onError: (error) => void reloadAfter(error),
     });
   }
 
@@ -65,6 +62,7 @@ export function EditLifecyclePolicyModal({
       editorLabel="Lifecycle policy"
       initialText={policy ? indentJson(policy) : STARTER_POLICY}
       isSaving={savePolicy.isPending}
+      error={saveFailure(savePolicy.error, 'Failed to save lifecycle policy')}
       validate={validateLifecyclePolicyText}
       onSave={save}
       onDismiss={onDismiss}

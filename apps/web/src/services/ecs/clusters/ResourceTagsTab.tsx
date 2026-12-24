@@ -1,14 +1,13 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
 import type { TagMap } from './clusters-types';
 
@@ -31,7 +30,6 @@ interface ManageTagsModalProps {
 /** Built without a capture. Mount it only while it is open. */
 function ManageTagsModal({ resourceName, tags, saveTags, onDismiss }: ManageTagsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [drafts, setDrafts] = useState<TagDraft[]>(() => fromTagMap(userTags(tags)));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const keyErrors = hasSubmitted ? validateTags(drafts) : [];
@@ -44,29 +42,18 @@ function ManageTagsModal({ resourceName, tags, saveTags, onDismiss }: ManageTags
         notify({ type: 'success', content: `Tags of ${resourceName} have been updated.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update tags'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={saveTags.isPending}
+      error={dialogFailure(saveTags.error, 'Failed to update tags')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={saveTags.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <TagsEditor
         tags={drafts}
@@ -74,7 +61,7 @@ function ManageTagsModal({ resourceName, tags, saveTags, onDismiss }: ManageTags
         onChange={setDrafts}
         addButtonText="Add tag"
       />
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -95,6 +82,12 @@ export function ResourceTagsTab({
 }: ResourceTagsTabProps) {
   const [isManaging, setIsManaging] = useState(false);
 
+  function openManageTags(): void {
+    // The page holds the save, so the error of the last opening would still be there
+    saveTags.reset();
+    setIsManaging(true);
+  }
+
   return (
     <>
       <TagsTable
@@ -104,7 +97,7 @@ export function ResourceTagsTab({
           <Button
             disabled={manageDisabledReason !== undefined}
             disabledReason={manageDisabledReason}
-            onClick={() => setIsManaging(true)}
+            onClick={openManageTags}
           >
             Manage tags
           </Button>

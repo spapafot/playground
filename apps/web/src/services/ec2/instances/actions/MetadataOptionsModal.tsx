@@ -4,12 +4,11 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { changedFields } from '../../shared/changed-fields';
 import { instancesApi } from '../instances-api';
-import { useUpdateInstance } from '../instances-queries';
 import type { InstanceDetail, InstanceSummary, MetadataOptionsInput } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
+import { useSaveSetting } from './SettingModals';
 
 const HEADER = 'Modify instance metadata options';
 // EC2 accepts hop limits of 1-64; new instances get 2 with IMDSv2
@@ -44,13 +43,17 @@ function MetadataOptionsForm({
   instance: InstanceDetail;
   onDismiss: () => void;
 }) {
-  const { notify } = useNotifications();
-  const reportError = useReportError();
   const [loaded] = useState(() => initialOptions(instance));
   const [options, setOptions] = useState(loaded);
   const [hopLimitText, setHopLimitText] = useState(String(options.httpPutResponseHopLimit));
-  const update = useUpdateInstance((input: Partial<MetadataOptionsInput>) =>
-    instancesApi.setMetadataOptions(instance.instanceId, input),
+  const save = useSaveSetting(
+    (input: Partial<MetadataOptionsInput>) =>
+      instancesApi.setMetadataOptions(instance.instanceId, input),
+    {
+      success: `Successfully modified instance metadata options for ${instance.instanceId}`,
+      failure: 'Failed to modify instance metadata options',
+    },
+    onDismiss,
   );
   const hopLimit = Number(hopLimitText);
   const hopLimitValid =
@@ -63,16 +66,7 @@ function MetadataOptionsForm({
 
   function submit(): void {
     if (!hopLimitValid) return;
-    update.mutate(changedFields(loaded, { ...options, httpPutResponseHopLimit: hopLimit }), {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully modified instance metadata options for ${instance.instanceId}`,
-        });
-        onDismiss();
-      },
-      onError: (error) => reportError(error, 'Failed to modify instance metadata options'),
-    });
+    save.submit(changedFields(loaded, { ...options, httpPutResponseHopLimit: hopLimit }));
   }
 
   return (
@@ -80,7 +74,8 @@ function MetadataOptionsForm({
       header={HEADER}
       instanceId={instance.instanceId}
       submitDisabled={!hopLimitValid}
-      loading={update.isPending}
+      loading={save.isPending}
+      error={save.error}
       onSubmit={submit}
       onDismiss={onDismiss}
     >

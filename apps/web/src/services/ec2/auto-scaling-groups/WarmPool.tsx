@@ -12,9 +12,9 @@ import { useState } from 'react';
 
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { EmptyState } from '../../../components/EmptyState';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
-import { FormModal } from '../components/FormModal';
 import { formatValue } from '../ec2-format';
 import { ec2Paths } from '../ec2-paths';
 import { parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';

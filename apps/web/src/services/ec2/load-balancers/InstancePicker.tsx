@@ -5,9 +5,9 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState, type ReactNode } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
+import { FormModal } from '../../../components/FormModal';
 import type { FailureMessage } from '../../../shell/notifications';
 import { Ec2StateIndicator } from '../components/Ec2StateIndicator';
-import { FormModal } from '../components/FormModal';
 import { formatListDate, formatValue } from '../ec2-format';
 import type { InstanceOption } from './load-balancer-types';
 import { useInstanceOptions } from './load-balancers-queries';

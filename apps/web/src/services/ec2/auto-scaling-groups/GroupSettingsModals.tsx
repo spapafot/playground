@@ -7,9 +7,9 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { FormModal } from '../../../components/FormModal';
 import { InfoLink } from '../../../components/InfoLink';
 import { SECONDS_PER_UNIT } from '../../../utils/duration';
-import { FormModal } from '../components/FormModal';
 import { useSubnets, useVpcs } from '../shared/network-queries';
 import { parseWholeNumber, WHOLE_NUMBER_ERROR } from './asg-forms';
 import {

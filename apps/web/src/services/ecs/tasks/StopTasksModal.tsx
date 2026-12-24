@@ -1,9 +1,9 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { useStopTasks } from '../clusters/clusters-queries';
 
 interface StopTasksModalProps {
@@ -20,7 +20,6 @@ function formatStopped(count: number): string {
 /** Built without a capture. Mount it only while it is open. */
 export function StopTasksModal({ cluster, taskIds, onDismiss, onStopped }: StopTasksModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const stopTasks = useStopTasks(cluster);
 
   function stop(): void {
@@ -39,28 +38,17 @@ export function StopTasksModal({ cluster, taskIds, onDismiss, onStopped }: StopT
         onStopped?.();
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to stop tasks'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Stop task"
-      closeAriaLabel="Close dialog"
+      saveLabel="Stop"
+      saving={stopTasks.isPending}
+      error={dialogFailure(stopTasks.error, 'Failed to stop tasks')}
+      onSave={stop}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={stopTasks.isPending} onClick={stop}>
-              Stop
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="m">
         <Box variant="p">
@@ -74,6 +62,6 @@ export function StopTasksModal({ cluster, taskIds, onDismiss, onStopped }: StopT
           ))}
         </ul>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

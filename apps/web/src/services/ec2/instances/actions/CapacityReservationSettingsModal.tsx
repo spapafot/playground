@@ -68,6 +68,7 @@ function CapacityReservationSettingsForm({ instance, onDismiss }: FormProps) {
       instanceId={instanceId}
       submitDisabled={setting === null || !isChanged}
       loading={save.isPending}
+      error={save.error}
       onSubmit={() => {
         if (setting) save.submit(setting);
       }}

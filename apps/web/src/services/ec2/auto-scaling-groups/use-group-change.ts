@@ -1,10 +1,10 @@
 import type { ApiError } from '../../../api/client';
+import { dialogFailure } from '../../../components/dialog-failure';
 import {
   useNotifications,
   useReportError,
   type FailureMessage,
 } from '../../../shell/notifications';
-import { dialogFailure } from '../components/dialog-failure';
 import { useGroupMutation } from './auto-scaling-groups-queries';
 
 interface GroupChange<Input> {

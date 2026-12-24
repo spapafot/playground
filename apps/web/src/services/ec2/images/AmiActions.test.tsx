@@ -2,7 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import { image } from '../volumes/ebs-test-data';
 import type { ImageSummary } from './images-types';
@@ -43,7 +49,7 @@ function ownImage(overrides: Partial<ImageSummary> = {}): ImageSummary {
   });
 }
 
-function mockImagesApi() {
+function mockImagesApi(extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   let isDeregistered = false;
   return mockApi({
     '/api/ec2/images?scope=self': () => ({ body: { images: isDeregistered ? [] : [ownImage()] } }),
@@ -71,6 +77,7 @@ function mockImagesApi() {
     },
     [`PUT /api/ec2/images/${OWN_IMAGE_ID}/launch-permissions`]: { status: 204 },
     [`PUT /api/ec2/images/${OWN_IMAGE_ID}/deprecation`]: { status: 204 },
+    ...extraRoutes,
   });
 }
 
@@ -112,6 +119,34 @@ describe('AMI actions', () => {
           (init as RequestInit | undefined)?.method === 'DELETE',
       ),
     ).toBe(true);
+  });
+
+  it('should show in the dialog why the AMI was not deregistered', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The image is managed by another service.';
+    mockImagesApi({
+      [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: {
+        status: 400,
+        body: errorBody('OperationNotPermitted', message),
+      },
+    });
+    renderApp(ec2Paths.amis);
+    await selectRow(user, OWN_IMAGE_ID);
+    await chooseAction(user, 'Deregister AMI');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Deregister AMI' }));
+    await user.click(dialog.getByRole('checkbox', { name: /Delete associated snapshots/ }));
+    await user.type(dialog.getByPlaceholderText('deregister'), 'deregister');
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Deregister AMI' }));
+
+    // Assert
+    await expectErrorInDialog('Deregister AMI', {
+      header: `Failed to deregister AMI ${OWN_IMAGE_ID}`,
+      message,
+    });
+    expect(dialog.getByRole('checkbox', { name: /Delete associated snapshots/ })).toBeChecked();
   });
 
   it('should ask for a time in the future, then deprecate the AMI in UTC', async () => {
