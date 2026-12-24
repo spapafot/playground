@@ -285,9 +285,18 @@ describe('CreateLaunchTemplatePage', () => {
         'Enter a name of 3 to 128 characters: letters, digits and ( ) . / - _',
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Include at least one setting in the launch template.'),
-    ).toBeInTheDocument();
+    const emptyMessage = 'Include at least one setting in the launch template.';
+    expect(screen.getByText(emptyMessage)).toBeInTheDocument();
+    const name = screen.getByPlaceholderText('MyTemplate');
+    await waitFor(() => expect(name).toHaveFocus());
+
+    // Act
+    await user.clear(name);
+    await user.type(name, 'web-servers');
+    await user.click(screen.getByRole('button', { name: 'Create launch template' }));
+
+    // Assert
+    expect(document.activeElement).toContainElement(screen.getByText(emptyMessage));
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.templates)).toEqual([]);
   });
 

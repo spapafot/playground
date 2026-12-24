@@ -12,6 +12,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
@@ -25,9 +26,12 @@ import {
   hasDraftErrors,
   toLaunchSettings,
 } from '../launch/launch-draft';
+import { ErrorOpenedSection } from '../launch/ErrorOpenedSection';
+import { FormErrorAlert } from '../launch/FormErrorAlert';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
+import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
 import { missingImageText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
@@ -61,7 +65,9 @@ export function CreateLaunchTemplatePage() {
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
   const [templateTags, setTemplateTags] = useState<TagDraft[]>([]);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [submitCount, setSubmitCount] = useState(0);
+  const errorAlert = useAlertFocus(submitCount);
+  const hasSubmitted = submitCount > 0;
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
   });
@@ -126,20 +132,16 @@ export function CreateLaunchTemplatePage() {
   const nameError = validateTemplateName(templateName);
   const descriptionError = validateVersionDescription(versionDescription);
   const tagErrors = validateTags(templateTags);
-  const errors = hasSubmitted ? { ...form.errors, settings: request.emptyError } : {};
+  const errors = hasSubmitted ? form.errors : {};
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    setHasSubmitted(true);
-    if (
-      nameError ||
-      descriptionError ||
-      tagErrors.some(Boolean) ||
-      hasDraftErrors(form.errors) ||
-      request.emptyError
-    ) {
+    setSubmitCount((current) => current + 1);
+    if (nameError || descriptionError || tagErrors.some(Boolean) || hasDraftErrors(form.errors)) {
+      focusInvalidField(event.currentTarget);
       return;
     }
+    if (request.emptyError) return;
     createTemplate.mutate(
       {
         launchTemplateName: templateName,
@@ -178,6 +180,9 @@ export function CreateLaunchTemplatePage() {
         }
       >
         <SpaceBetween size="l">
+          {hasSubmitted && request.emptyError && (
+            <FormErrorAlert ref={errorAlert} message={request.emptyError} />
+          )}
           {instanceData.error && (
             <Alert type="warning">
               The settings of {fromInstanceId} could not be copied: {instanceData.error.message}
@@ -193,7 +198,10 @@ export function CreateLaunchTemplatePage() {
             header={<Header variant="h2">Launch template name and description</Header>}
             footer={
               <SpaceBetween size="s">
-                <ExpandableSection headerText="Template tags">
+                <ErrorOpenedSection
+                  headerText="Template tags"
+                  hasErrors={hasSubmitted && tagErrors.some(Boolean)}
+                >
                   <TagsEditor
                     tags={templateTags}
                     keyErrors={hasSubmitted ? tagErrors : {}}
@@ -201,7 +209,7 @@ export function CreateLaunchTemplatePage() {
                     additionalInfo={(remaining) => `You can add up to ${remaining} more tags.`}
                     onChange={setTemplateTags}
                   />
-                </ExpandableSection>
+                </ErrorOpenedSection>
                 <ExpandableSection headerText="Source template">
                   <SpaceBetween size="l">
                     <Box>

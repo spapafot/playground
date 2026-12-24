@@ -360,8 +360,47 @@ describe('LaunchInstancePage', () => {
     await launch(user);
 
     // Assert
-    expect(await screen.findByText('You have requested more instances.')).toBeInTheDocument();
+    const message = await screen.findByText('You have requested more instances.');
+    // At the top, with the focus: the button is far below in the Summary
+    expect(document.activeElement).toContainElement(message);
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(message.compareDocumentPosition(name)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('button', { name: 'Launch instance' })).toBeInTheDocument();
+  });
+
+  it('should open a closed section with an error and focus the field while it is fixed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(launchFormRoutes());
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    await chooseKeyPair(user, 'deploy');
+    await user.click(screen.getByText('Advanced details'));
+    await user.click(screen.getByRole('radio', { name: /^Spot instances/ }));
+    const options = screen.getByRole('button', { name: 'Customize Spot Instance options' });
+    await user.click(options);
+    const price = screen.getByRole('textbox', { name: 'Maximum price (per instance/hour)' });
+    await user.type(price, '0.05x');
+    await user.click(options);
+    await user.click(screen.getByRole('button', { name: 'Advanced details' }));
+
+    // Act
+    await launch(user);
+
+    // Assert
+    await waitFor(() => expect(price).toHaveFocus());
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+
+    // Act: the section stays open once the error is gone
+    await user.keyboard('{Backspace}');
+
+    // Assert
+    expect(price).toHaveValue('0.05');
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Advanced details' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
   });
 
   it('should refuse a subnet whose zone does not offer the instance type', async () => {

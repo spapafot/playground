@@ -11,6 +11,7 @@ import { useCallback, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -24,9 +25,11 @@ import {
   hasDraftErrors,
   toLaunchSettings,
 } from '../launch/launch-draft';
+import { FormErrorAlert } from '../launch/FormErrorAlert';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { SummaryPanel } from '../launch/SummaryPanel';
 import { TemplateContents } from '../launch/TemplateContents';
+import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
 import { useSourceTemplate } from '../launch/use-source-template';
 import { CREATE_VERSION_SEARCH_PARAMS } from './launch-template-paths';
@@ -48,7 +51,9 @@ export function CreateLaunchTemplateVersionPage() {
   const createVersion = useCreateLaunchTemplateVersion();
   const [versionDescription, setVersionDescription] = useState('');
   const [autoScalingGuidance, setAutoScalingGuidance] = useState(false);
-  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [submitCount, setSubmitCount] = useState(0);
+  const errorAlert = useAlertFocus(submitCount);
+  const hasSubmitted = submitCount > 0;
   const [loadedSource, setLoadedSource] = useState<TemplateSource>();
   const form = useLaunchForm('template', () => createLaunchDraft('template'), {
     autoScalingGuidance,
@@ -97,12 +102,16 @@ export function CreateLaunchTemplateVersionPage() {
   const templateName = template.data.launchTemplateName;
   const request = templateRequestOf(form, new Date());
   const descriptionError = validateVersionDescription(versionDescription);
-  const errors = hasSubmitted ? { ...form.errors, settings: request.emptyError } : {};
+  const errors = hasSubmitted ? form.errors : {};
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    setHasSubmitted(true);
-    if (descriptionError || hasDraftErrors(form.errors) || request.emptyError) return;
+    setSubmitCount((current) => current + 1);
+    if (descriptionError || hasDraftErrors(form.errors)) {
+      focusInvalidField(event.currentTarget);
+      return;
+    }
+    if (request.emptyError) return;
     createVersion.mutate(
       {
         launchTemplateId,
@@ -130,6 +139,9 @@ export function CreateLaunchTemplateVersionPage() {
     <form onSubmit={submit}>
       <Form header={<Header variant="h1">Modify template (Create new version)</Header>}>
         <SpaceBetween size="l">
+          {hasSubmitted && request.emptyError && (
+            <FormErrorAlert ref={errorAlert} message={request.emptyError} />
+          )}
           <Container header={<Header variant="h2">Launch template name and description</Header>}>
             <SpaceBetween size="l">
               <FormField label="Launch template name">

@@ -1,4 +1,3 @@
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
@@ -16,6 +15,7 @@ import {
   type SpotInterruptionBehavior,
   type SpotRequestType,
 } from './launch-advanced';
+import { ErrorOpenedSection } from './ErrorOpenedSection';
 import type { LaunchFormMode } from './launch-draft';
 import { ChoiceField, DONT_INCLUDE_LABEL } from './launch-fields';
 
@@ -104,7 +104,10 @@ export function PurchasingOptionField({
         />
       </FormField>
       {spot && (
-        <ExpandableSection headerText="Customize Spot Instance options">
+        <ErrorOpenedSection
+          headerText="Customize Spot Instance options"
+          hasErrors={Object.keys(errors ?? {}).length > 0}
+        >
           <SpaceBetween size="m">
             <FormField
               label="Maximum price (per instance/hour)"
@@ -157,7 +160,7 @@ export function PurchasingOptionField({
               }
             />
           </SpaceBetween>
-        </ExpandableSection>
+        </ErrorOpenedSection>
       )}
     </SpaceBetween>
   );

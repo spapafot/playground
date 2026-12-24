@@ -1,19 +1,19 @@
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import type { ImageSummary } from '../images/images-types';
 import { changeVolumeType, limitsOf } from '../volumes/volume-type-limits';
 import type { VolumeTypeName } from '../volumes/volumes-types';
+import { ErrorOpenedSection } from './ErrorOpenedSection';
+import { useOpenOnError } from './use-open-on-error';
 import type { LaunchSectionProps } from './launch-fields';
 import {
   defaultRootVolume,
@@ -50,6 +50,10 @@ function volumeText(kind: string, volume: RootVolumeDraft): string {
 /** The errors that only the advanced view has a field for. */
 function needsAdvancedView(errors: DataVolumeErrors | null | undefined): boolean {
   return Boolean(errors?.iops || errors?.throughput || errors?.deviceName);
+}
+
+function hasVolumeErrors(errors: DataVolumeErrors | null | undefined): boolean {
+  return Object.values(errors ?? {}).some(Boolean);
 }
 
 interface SimpleVolumeRowProps<Volume extends RootVolumeDraft> {
@@ -128,15 +132,14 @@ function ImageVolumesNote({
 
 /** "Configure storage" (launch) or "Storage (volumes)" (templates). */
 export function StorageSection({ mode, draft, onChange, errors, image }: StorageSectionProps) {
-  const [isAdvanced, setIsAdvanced] = useState(false);
   const { rootVolume, additionalVolumes } = draft;
   const isTemplate = mode === 'template';
   const encryptionLocked = draft.hibernation === true;
-  const showAdvanced =
-    isTemplate ||
-    isAdvanced ||
+  const [isAdvanced, setIsAdvanced] = useOpenOnError(
     needsAdvancedView(errors.rootVolume) ||
-    Boolean(errors.additionalVolumes?.some(needsAdvancedView));
+      Boolean(errors.additionalVolumes?.some(needsAdvancedView)),
+  );
+  const showAdvanced = isTemplate || isAdvanced;
   // An instance store root has no volume to configure, but the instance can still have others
   const hasRoot = rootVolume !== null && hasEbsRoot(image);
   const firstDataNumber = hasRoot ? 2 : 1;
@@ -201,7 +204,8 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
         )}
         {hasRoot &&
           (showAdvanced ? (
-            <ExpandableSection
+            <ErrorOpenedSection
+              hasErrors={hasVolumeErrors(errors.rootVolume)}
               headerText={image ? 'Volume 1 (AMI Root)' : 'Volume 1'}
               headerActions={
                 isTemplate && (
@@ -219,7 +223,7 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
                 errors={errors.rootVolume}
                 encryptionLocked={encryptionLocked}
               />
-            </ExpandableSection>
+            </ErrorOpenedSection>
           ) : (
             <SimpleVolumeRow
               kind="Root volume"
@@ -238,8 +242,9 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
           ))}
         {additionalVolumes.map((volume, index) =>
           showAdvanced ? (
-            <ExpandableSection
+            <ErrorOpenedSection
               key={volume.id}
+              hasErrors={hasVolumeErrors(errors.additionalVolumes?.[index])}
               headerText={`Volume ${firstDataNumber + index} (Custom)`}
               headerActions={
                 <Button
@@ -258,7 +263,7 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
                 onChange={updateData}
                 errors={errors.additionalVolumes?.[index]}
               />
-            </ExpandableSection>
+            </ErrorOpenedSection>
           ) : (
             <SimpleVolumeRow
               key={volume.id}

@@ -166,7 +166,8 @@ Left out: Domain join directory, RAM disk ID, Kernel ID, License configurations 
 - Success alert `Success` / "Successfully initiated launch of instance (<instance id>)" (several: "instances (<id>, <id>)"), each ID linking to the instance.
 - Expandable `Launch log` (expanded): `Initializing requests`, `Creating security groups`, `Creating security group rules`, `Launch initiation`, each `Succeeded` or `Skipped`.
 - Buttons `View all instances` and `Launch another instance`.
-- Failure: the form stays, an error alert at the top shows the emulator's message, and a security group created for this launch is deleted again.
+- Submit with an invalid field: the first field with an error takes the focus. A closed section (Advanced details, a volume, a network interface, the Edit view of Network settings) opens for it and stays open. The template forms do the same.
+- Failure: the form stays, an error alert at the top shows the emulator's message and takes the focus, and a security group created for this launch is deleted again.
 
 ## Create launch template (`/ec2/launch-templates/create`, `?imageId=`, `?fromInstanceId=`)
 
@@ -188,7 +189,7 @@ The same section components in template mode. Breadcrumbs `EC2 > Launch template
 - `Resource tags` + Info: "No resource tags are currently included in this template. Add a resource tag to include it in the launch template.", the tag editor with Resource types.
 - Advanced details: the launch form's fields, each with `Don't include in launch template`.
 - Summary: `Software Image (AMI)`, `Virtual server type (instance type)`, `Firewall (security group)`, `Storage (volumes)`, `-` when not included; buttons `Cancel`, `Create launch template`. Success (convention): flash "Successfully created <name> (<lt id>)." and the template's detail page.
-- Validation: at least one field must be included (convention: "Include at least one setting in the launch template."), because the emulator answers `MalformedInput` to empty data.
+- Validation: at least one field must be included (convention: "Include at least one setting in the launch template.", in an alert at the top that takes the focus), because the emulator answers `MalformedInput` to empty data.
 
 Auto Scaling guidance on (captured 7:26:09):
 

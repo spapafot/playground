@@ -1,11 +1,9 @@
 import Button from '@cloudscape-design/components/button';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { lookupStatusProps } from '../components/network-select-status';
 import { SecurityGroupMultiselect } from '../components/SecurityGroupMultiselect';
@@ -14,6 +12,7 @@ import { DEFAULT_ENA_QUEUES, enaQueueOptions } from '../network-interfaces/ena-q
 import { useNetworkInterfaces } from '../network-interfaces/network-interfaces-queries';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { useSubnets } from '../shared/network-queries';
+import { ErrorOpenedSection } from './ErrorOpenedSection';
 import type { LaunchDraft, LaunchDraftErrors, LaunchFormMode } from './launch-draft';
 import { booleanValue, ChoiceField, ENABLE_OPTIONS, toBoolean } from './launch-fields';
 import {
@@ -327,29 +326,35 @@ export function AdvancedNetworkFields({
   lockedText,
 }: AdvancedNetworkFieldsProps) {
   const { interfaces } = draft;
-  const [isExpanded, setIsExpanded] = useState(false);
   const limit = interfaceLimitOf(instanceType);
   const isFull = limit !== null && interfaces.length >= limit;
-  const hasErrors = Boolean(errors.interfaces ?? errors.interfaceLimit);
+  const exceedsLimit = Boolean(errors.interfaceLimit);
+  const hasErrors = Boolean(errors.interfaces) || exceedsLimit;
   const update = (changed: NetworkInterfaceDraft) =>
     onChange({ interfaces: changeInterface(interfaces, changed) });
 
   return (
-    <ExpandableSection
-      headerText="Advanced network configuration"
-      expanded={isExpanded || hasErrors}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
-    >
+    <ErrorOpenedSection headerText="Advanced network configuration" hasErrors={hasErrors}>
       <SpaceBetween size="l">
         {interfaces.map((item, index) => (
-          <ExpandableSection
+          <ErrorOpenedSection
             key={item.id}
             defaultExpanded
+            hasErrors={
+              (exceedsLimit && index === interfaces.length - 1) ||
+              Object.keys(errors.interfaces?.[index] ?? {}).length > 0
+            }
             headerText={`Network interface ${index + 1}`}
             headerActions={
               <Button
                 formAction="none"
                 ariaLabel={`Remove network interface ${index + 1}`}
+                // Too many interfaces: the button that solves it takes the focus
+                nativeButtonAttributes={
+                  exceedsLimit && index === interfaces.length - 1
+                    ? { 'aria-invalid': true }
+                    : undefined
+                }
                 onClick={() => onChange({ interfaces: removeInterface(interfaces, item.id) })}
               >
                 Remove
@@ -369,7 +374,7 @@ export function AdvancedNetworkFields({
               instanceType={instanceType}
               onChange={update}
             />
-          </ExpandableSection>
+          </ErrorOpenedSection>
         ))}
         <FormField
           description={interfaces.length === 0 ? (lockedText ?? EMPTY_TEXT[mode]) : undefined}
@@ -394,6 +399,6 @@ export function AdvancedNetworkFields({
           </Button>
         </FormField>
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }

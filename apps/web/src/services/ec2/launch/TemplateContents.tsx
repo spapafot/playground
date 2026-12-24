@@ -87,7 +87,6 @@ export function TemplateContents({
         platform={form.image?.platformDetails ?? null}
         autoScalingGuidance={autoScalingGuidance}
       />
-      {errors.settings && <Box color="text-status-error">{errors.settings}</Box>}
     </SpaceBetween>
   );
 }

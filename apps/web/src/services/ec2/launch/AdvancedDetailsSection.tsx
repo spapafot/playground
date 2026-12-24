@@ -1,12 +1,10 @@
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Link from '@cloudscape-design/components/link';
 import type { SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { hasCapacityBlocks } from '../capacity-reservations/capacity-reservation-rules';
@@ -19,6 +17,7 @@ import { usePlacementGroups } from '../placement-groups/placement-groups-queries
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
 import { CapacityReservationFields } from './CapacityReservationFields';
 import { CpuOptionsFields } from './CpuOptionsFields';
+import { ErrorOpenedSection } from './ErrorOpenedSection';
 import { purchasingOptionOf } from './launch-advanced';
 import type { Switch } from '../launch-templates/launch-templates-types';
 import {
@@ -107,8 +106,6 @@ export function AdvancedDetailsSection({
   const isEbsOptimizedByDefault = ebsSupport === 'default';
   const instanceProfiles = useInstanceProfiles();
   const placementGroups = usePlacementGroups();
-  // "Launch instance(s) onto host" starts with its host in view
-  const [isExpanded, setIsExpanded] = useState(draft.tenancy === HOST_TENANCY);
   const hasErrors = Boolean(
     errors.spot ||
     errors.capacityReservation ||
@@ -136,12 +133,13 @@ export function AdvancedDetailsSection({
   }
 
   return (
-    <ExpandableSection
+    <ErrorOpenedSection
       variant="container"
       headerText="Advanced details"
       headerInfo={<InfoLink topic="Advanced details" />}
-      expanded={isExpanded || hasErrors}
-      onChange={({ detail }) => setIsExpanded(detail.expanded)}
+      hasErrors={hasErrors}
+      // "Launch instance(s) onto host" starts with its host in view
+      defaultExpanded={draft.tenancy === HOST_TENANCY}
     >
       <SpaceBetween size="l">
         <ChoiceField
@@ -410,6 +408,6 @@ export function AdvancedDetailsSection({
         />
         <UserDataField value={draft} errorText={errors.userData} onChange={onChange} />
       </SpaceBetween>
-    </ExpandableSection>
+    </ErrorOpenedSection>
   );
 }

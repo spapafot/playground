@@ -228,20 +228,22 @@ export function ImageSection({
         <ResourceErrorAlert error={error} resourceLabel="AMIs" onRetry={onRetry} />
       ) : (
         <SpaceBetween size="l">
-          <Input
-            type="search"
-            value={search}
-            placeholder="Search our full catalog including 1000s of application and OS images"
-            ariaLabel="Search our full catalog including 1000s of application and OS images"
-            onChange={({ detail }) => setSearch(detail.value)}
-            onKeyDown={(event) => {
-              if (event.detail.key !== 'Enter') return;
-              // Stops the form's implicit submit; the same keypress would otherwise press the
-              // modal's close button, which takes the focus when the modal opens
-              event.preventDefault();
-              setIsBrowsing(true);
-            }}
-          />
+          <FormField errorText={errors.imageId} stretch>
+            <Input
+              type="search"
+              value={search}
+              placeholder="Search our full catalog including 1000s of application and OS images"
+              ariaLabel="Search our full catalog including 1000s of application and OS images"
+              onChange={({ detail }) => setSearch(detail.value)}
+              onKeyDown={(event) => {
+                if (event.detail.key !== 'Enter') return;
+                // Stops the form's implicit submit; the same keypress would otherwise press the
+                // modal's close button, which takes the focus when the modal opens
+                event.preventDefault();
+                setIsBrowsing(true);
+              }}
+            />
+          </FormField>
           <Tabs
             ariaLabel="AMI catalog tabs"
             tabs={[
@@ -279,7 +281,6 @@ export function ImageSection({
           {choice && (
             <ImageDetails products={products} choice={choice} onSelectImage={onSelectImage} />
           )}
-          {errors.imageId && <Box color="text-status-error">{errors.imageId}</Box>}
         </SpaceBetween>
       )}
       {isBrowsing && (

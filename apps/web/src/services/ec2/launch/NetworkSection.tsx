@@ -42,6 +42,7 @@ import {
 import { newInterface, type NetworkInterfaceDraft } from './launch-interfaces';
 import { AdvancedNetworkFields } from './NetworkInterfaceFields';
 import { leftOutAddresses } from './source-settings';
+import { useOpenOnError } from './use-open-on-error';
 
 const FIREWALL_COLUMNS = 2;
 const NO_PREFERENCE_TEXT = 'No preference (Default subnet in any availability zone)';
@@ -467,7 +468,10 @@ function TemplateNetworkFields(props: NetworkSectionProps) {
 /** "Network settings": the captured read-only view with Edit, or the template's fields. */
 export function NetworkSection(props: NetworkSectionProps) {
   const { mode, draft, onChange, errors } = props;
-  const [isEditing, setIsEditing] = useState(false);
+  // An error of a hidden field must be visible, so it opens the edit view
+  const [isEditing, setIsEditing] = useOpenOnError(
+    Boolean(errors.subnetId ?? errors.interfaces ?? errors.interfaceLimit),
+  );
   const vpcs = useVpcs();
   const defaultVpcId = vpcs.data?.find((vpc) => vpc.isDefault)?.vpcId;
 
@@ -479,10 +483,6 @@ export function NetworkSection(props: NetworkSectionProps) {
 
   const leftOut = leftOutAddresses(draft, props.primarySubnetId);
 
-  // An error of a hidden field must be visible, so it opens the edit view
-  const showEditor =
-    isEditing || Boolean(errors.subnetId ?? errors.interfaces ?? errors.interfaceLimit);
-
   return (
     <Container
       header={
@@ -491,8 +491,8 @@ export function NetworkSection(props: NetworkSectionProps) {
           info={<InfoLink topic="Network settings" />}
           actions={
             mode === 'launch' && (
-              <Button formAction="none" onClick={() => setIsEditing(!showEditor)}>
-                {showEditor ? 'Cancel' : 'Edit'}
+              <Button formAction="none" onClick={() => setIsEditing(!isEditing)}>
+                {isEditing ? 'Cancel' : 'Edit'}
               </Button>
             )
           }
@@ -509,7 +509,7 @@ export function NetworkSection(props: NetworkSectionProps) {
           </Alert>
         )}
         {mode === 'launch' ? (
-          <LaunchNetworkFields {...props} isEditing={showEditor} />
+          <LaunchNetworkFields {...props} isEditing={isEditing} />
         ) : (
           <TemplateNetworkFields {...props} />
         )}

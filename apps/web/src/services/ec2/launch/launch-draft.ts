@@ -151,8 +151,6 @@ export interface LaunchDraftErrors {
   userData?: string;
   /** One entry per tag row. */
   tags?: Array<string | null>;
-  /** A template that includes nothing. */
-  settings?: string;
 }
 
 export interface ValidationContext {

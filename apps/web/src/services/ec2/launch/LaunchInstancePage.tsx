@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { focusInvalidField } from '../../../components/focus-invalid-field';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { HOST_TENANCY } from '../dedicated-hosts/dedicated-host-rules';
@@ -21,6 +22,7 @@ import type {
 } from '../launch-templates/launch-templates-types';
 import { AdvancedDetailsSection } from './AdvancedDetailsSection';
 import { defaultImageOf, imageForType } from './image-choices';
+import { FormErrorAlert } from './FormErrorAlert';
 import { ImageSection } from './ImageSection';
 import { InstanceTypeSection } from './InstanceTypeSection';
 import { KeyPairSection } from './KeyPairSection';
@@ -49,6 +51,7 @@ import { SourceTemplateFields } from './SourceTemplateFields';
 import { SourceSettingsNote } from './SourceSettingsNote';
 import { StorageSection } from './StorageSection';
 import { SummaryPanel } from './SummaryPanel';
+import { useAlertFocus } from './use-alert-focus';
 import { useLaunchForm } from './use-launch-form';
 import { missingImageText, useLaunchImage } from './use-launch-image';
 import { useSourceTemplate } from './use-source-template';
@@ -128,6 +131,7 @@ export function LaunchInstancePage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [result, setResult] = useState<LaunchResult | null>(null);
   const [launchError, setLaunchError] = useState<ApiError | null>(null);
+  const errorAlert = useAlertFocus(launchError);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [prefillError, setPrefillError] = useState<ApiError | null>(null);
@@ -272,10 +276,13 @@ export function LaunchInstancePage() {
     });
   }
 
-  function submit(event: FormEvent): void {
+  function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasDraftErrors(form.errors) || invalidCount || templateError) return;
+    if (hasDraftErrors(form.errors) || invalidCount || templateError) {
+      focusInvalidField(event.currentTarget);
+      return;
+    }
     if (draft.keyName) launch(draft.keyName);
     else setIsKeyModalOpen(true);
   }
@@ -346,10 +353,10 @@ export function LaunchInstancePage() {
             Launch an instance
           </Header>
         }
-        errorText={launchError?.message}
       >
         <Grid gridDefinition={FORM_LAYOUT}>
           <SpaceBetween size="l">
+            {launchError && <FormErrorAlert ref={errorAlert} message={launchError.message} />}
             {prefillError && (
               <Alert type="warning">
                 The settings of {fromInstanceId} could not be copied: {prefillError.message}
