@@ -202,7 +202,7 @@ describe('ServicePage', () => {
       expect(screen.queryByText(`(service ${SERVICE}) has started 1 tasks.`)).toBeNull(),
     );
     expect(screen.getByText(`(service ${SERVICE}) reached a steady state.`)).toBeInTheDocument();
-    expect(screen.getAllByText('1 matches')).not.toHaveLength(0);
+    expect(screen.getAllByText('1 match')).not.toHaveLength(0);
   });
 
   it('should show the deployment settings and the network configuration', async () => {

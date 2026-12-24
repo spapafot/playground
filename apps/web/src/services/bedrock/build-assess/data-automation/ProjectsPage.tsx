@@ -26,6 +26,7 @@ import { useProjects } from '../build-assess-queries';
 import type { ProjectSummary } from '../build-assess-types';
 import { StatusCell } from '../../components/StatusCell';
 import { DeleteProjectModal } from './DeleteProjectModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'projects';
 
@@ -232,7 +233,7 @@ export function ProjectsPage() {
               {...filterProps}
               filteringPlaceholder="Find projects"
               filteringAriaLabel="Find projects"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={

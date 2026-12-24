@@ -22,6 +22,7 @@ import { ecsPaths } from '../ecs-paths';
 import { formatEcsStatus, statusIndicatorType } from '../clusters/clusters-format';
 import type { ServiceDeployment, ServiceDetail, ServiceEvent } from '../clusters/clusters-types';
 import { ServiceDiscoveryPanel } from '../service-discovery/ServiceDiscoveryPanel';
+import { matchCountText } from '../../../utils/match-count';
 
 function StatusValue({ status }: { status: string | null }) {
   if (!status) return <>{EMPTY_VALUE}</>;
@@ -122,7 +123,7 @@ export function EventsTab({ service }: { service: ServiceDetail }) {
           {...filterProps}
           filteringPlaceholder="Filter events"
           filteringAriaLabel="Filter events"
-          countText={`${filteredItemsCount ?? 0} matches`}
+          countText={matchCountText(filteredItemsCount)}
         />
       }
       pagination={

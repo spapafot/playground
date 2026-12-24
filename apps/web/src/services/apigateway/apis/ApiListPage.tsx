@@ -20,6 +20,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useApis } from '../apigateway-queries';
 import type { ApiSummary } from '../apigateway-types';
 import { DeleteApisModal } from './DeleteApisModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'APIs';
 const AVAILABLE_STATUS = 'AVAILABLE';
@@ -190,7 +191,7 @@ export function ApiListPage() {
             {...filterProps}
             filteringPlaceholder="Find APIs"
             filteringAriaLabel="Find APIs"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

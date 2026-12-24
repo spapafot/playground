@@ -25,6 +25,7 @@ import type { ImageSummary, RepositorySummary } from '../ecr-types';
 import { PushCommandsModal } from '../PushCommandsModal';
 import { useStartScan } from '../scanning/scanning-queries';
 import { DeleteImagesModal } from './DeleteImagesModal';
+import { matchCountText } from '../../../utils/match-count';
 
 function imageName(image: ImageSummary): string {
   return image.tags[0] ?? shortDigest(image.digest);
@@ -225,7 +226,7 @@ export function ImagesTab({ repository }: { repository: RepositorySummary }) {
             {...filterProps}
             filteringPlaceholder="Filter active images"
             filteringAriaLabel="Filter active images"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
       />

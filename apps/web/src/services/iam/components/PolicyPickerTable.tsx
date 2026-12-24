@@ -24,6 +24,7 @@ import { usePolicies } from '../iam-queries';
 import type { PolicySummary } from '../iam-types';
 import { PolicyTypeSelect } from './PolicyTypeSelect';
 import { TableFilterRow } from './TableFilterRow';
+import { matchCountText } from '../../../utils/match-count';
 
 export type PolicyPickerColumn = 'type' | 'usedAs' | 'attachedEntities' | 'description';
 
@@ -190,7 +191,7 @@ export function PolicyPickerTable({
                 {...filterProps}
                 filteringPlaceholder="Search"
                 filteringAriaLabel="Search policies"
-                countText={`${filteredItemsCount ?? 0} matches`}
+                countText={matchCountText(filteredItemsCount)}
               />
             }
             select={<PolicyTypeSelect value={typeFilter} onChange={setTypeFilter} />}

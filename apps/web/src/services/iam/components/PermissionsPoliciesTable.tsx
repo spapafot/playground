@@ -24,6 +24,7 @@ import { usePrincipalPolicies, useRemovePrincipalPolicies } from '../iam-queries
 import type { AttachedPolicy, PrincipalKind } from '../iam-types';
 import { PolicyTypeSelect } from './PolicyTypeSelect';
 import { TableFilterRow } from './TableFilterRow';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'policies';
 const ATTACH_POLICIES_ITEM_ID = 'attach-policies';
@@ -310,7 +311,7 @@ export function PermissionsPoliciesTable({
                 {...filterProps}
                 filteringPlaceholder="Search"
                 filteringAriaLabel="Search policies"
-                countText={`${filteredItemsCount ?? 0} matches`}
+                countText={matchCountText(filteredItemsCount)}
               />
             }
             select={<PolicyTypeSelect value={typeFilter} onChange={setTypeFilter} includesInline />}

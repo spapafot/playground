@@ -15,6 +15,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { ecsPaths } from '../ecs-paths';
 import {
@@ -163,7 +164,7 @@ export function TaskDefinitionsPage() {
               {...filterProps}
               filteringPlaceholder="Filter task definitions"
               filteringAriaLabel="Filter task definitions"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
             <Select
               inlineLabelText="Filter status"

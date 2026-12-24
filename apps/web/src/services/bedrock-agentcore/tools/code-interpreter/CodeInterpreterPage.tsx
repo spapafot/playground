@@ -19,6 +19,7 @@ import { toolDescription, toolName, utcOffsetLabel } from '../tools-format';
 import { BUILT_IN_CODE_INTERPRETER_ID, toolsPaths } from '../tools-paths';
 import { useCodeInterpreter } from '../tools-queries';
 import type { CodeInterpreter } from '../tools-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 const DESCRIPTION =
   'Create a code interpreter and execute arbitrary Python, JavaScript, and TypeScript to run data analysis, calculations and code validations securely.';
@@ -113,7 +114,7 @@ export function CodeInterpreterPage() {
               {...filterProps}
               filteringPlaceholder="Find resources"
               filteringAriaLabel="Find resources"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

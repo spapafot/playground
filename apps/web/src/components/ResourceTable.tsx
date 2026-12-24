@@ -8,6 +8,7 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 import { type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../api/client';
+import { matchCountText } from '../utils/match-count';
 import { formatSelectionCounter } from '../utils/table-text';
 import { EmptyState } from './EmptyState';
 import { ResourceErrorAlert } from './ResourceErrorAlert';
@@ -165,6 +166,17 @@ export function ResourceTable<Item>({
         {...(isSelectable ? { selectionType: 'single' as const } : {})}
         trackBy={getKey}
         loading={isPending}
+        // "No queues" would be wrong when the list could not be read
+        empty={
+          error && !resources ? (
+            <EmptyState
+              title={`Could not load ${resourceLabel}`}
+              description="The message above says why."
+            />
+          ) : (
+            collectionProps.empty
+          )
+        }
         loadingText={`Loading ${resourceLabel}`}
         enableKeyboardNavigation
         submitEdit={inlineEdit?.submitEdit}
@@ -177,7 +189,9 @@ export function ResourceTable<Item>({
         header={
           <Header
             variant={isFullPage ? 'awsui-h1-sticky' : 'h2'}
-            counter={formatSelectionCounter(resources?.length ?? 0, selectedItem !== undefined)}
+            counter={
+              resources && formatSelectionCounter(resources.length, selectedItem !== undefined)
+            }
             description={description}
             info={info}
             actions={
@@ -202,9 +216,7 @@ export function ResourceTable<Item>({
               {...filterProps}
               filteringPlaceholder={`Find ${resourceLabel}`}
               filteringAriaLabel={`Find ${resourceLabel}`}
-              countText={
-                filteredItemsCount === 1 ? '1 match' : `${filteredItemsCount ?? 0} matches`
-              }
+              countText={matchCountText(filteredItemsCount)}
             />
             {filters}
           </SpaceBetween>

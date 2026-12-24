@@ -10,6 +10,7 @@ import { useMemo, type ReactNode } from 'react';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE } from '../../../components/TablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 
 const EMPTY_QUERY: PropertyFilterQuery = { tokens: [], operation: 'and' };
 /** Typed text is only looked up in properties with ":", which Cloudscape does not add itself. */
@@ -163,10 +164,7 @@ export function useEc2Collection<Item>(
       i18nStrings: PROPERTY_FILTER_I18N_STRINGS,
       filteringPlaceholder: options.filteringPlaceholder,
       filteringAriaLabel: options.filteringPlaceholder,
-      countText:
-        collection.filteredItemsCount === 1
-          ? '1 match'
-          : `${collection.filteredItemsCount ?? 0} matches`,
+      countText: matchCountText(collection.filteredItemsCount),
       expandToViewport: true,
     },
   };

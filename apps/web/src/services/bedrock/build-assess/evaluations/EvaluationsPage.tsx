@@ -31,6 +31,7 @@ import { StatusCell } from '../../components/StatusCell';
 import { useModelName } from '../components/use-model-name';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'evaluations';
 
@@ -212,7 +213,7 @@ export function EvaluationsPage() {
               {...filterProps}
               filteringPlaceholder="Find evaluation"
               filteringAriaLabel="Find evaluation"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={

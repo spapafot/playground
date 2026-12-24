@@ -20,6 +20,7 @@ import { RouterLink } from '../../components/RouterLink';
 import { TablePreferences } from '../../components/TablePreferences';
 import { useNotifications } from '../../shell/notifications';
 import { formatDateTime, formatRegion } from '../../utils/format';
+import { matchCountText } from '../../utils/match-count';
 import { formatSelectionCounter } from '../../utils/table-text';
 import { useExternalAccessCounts } from './access-analyzer/access-analyzer-queries';
 import { ExternalAccessSummary } from './access-analyzer/ExternalAccessSummary';
@@ -182,7 +183,7 @@ export function BucketListPage() {
             {...filterProps}
             filteringPlaceholder="Find buckets by name"
             filteringAriaLabel="Find buckets by name"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

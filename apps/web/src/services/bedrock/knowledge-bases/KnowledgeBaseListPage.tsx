@@ -29,6 +29,7 @@ import {
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBases } from './knowledge-bases-queries';
 import type { KnowledgeBaseSummary } from './knowledge-bases-types';
+import { matchCountText } from '../../../utils/match-count';
 
 const CREATE_LABEL = 'Create Managed KB';
 
@@ -252,7 +253,7 @@ export function KnowledgeBaseListPage() {
               {...filterProps}
               filteringPlaceholder="Find KB"
               filteringAriaLabel="Find KB"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

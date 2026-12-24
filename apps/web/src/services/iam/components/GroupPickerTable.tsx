@@ -18,6 +18,7 @@ import { formatDateWithAge } from '../iam-format';
 import { iamPaths } from '../iam-paths';
 import { useGroups } from '../iam-queries';
 import type { GroupSummary } from '../iam-types';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'user groups';
 
@@ -166,7 +167,7 @@ export function GroupPickerTable({
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search user groups"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

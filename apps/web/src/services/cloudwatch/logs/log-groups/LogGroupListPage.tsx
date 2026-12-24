@@ -29,6 +29,7 @@ import {
 } from './log-group-filters';
 import { DEFAULT_LOG_GROUP_COLUMNS, LogGroupListPreferences } from './LogGroupListPreferences';
 import { LogGroupsSummaryTab } from './LogGroupsSummaryTab';
+import { matchCountText } from '../../../../utils/match-count';
 
 import '../logs.css';
 
@@ -230,7 +231,7 @@ export function LogGroupListPage() {
                   {...filterProps}
                   filteringPlaceholder="Filter log groups or try pattern search"
                   filteringAriaLabel="Filter log groups or try pattern search"
-                  countText={`${filteredItemsCount ?? 0} matches`}
+                  countText={matchCountText(filteredItemsCount)}
                 />
               </div>
               <Checkbox

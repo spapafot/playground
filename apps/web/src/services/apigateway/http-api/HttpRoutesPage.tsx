@@ -11,6 +11,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { formatIntegrationTarget } from '../apigateway-format';
 import { apigatewayPaths } from '../apigateway-paths';
@@ -217,7 +218,7 @@ function RoutesTable({ apiId }: { apiId: string }) {
             {...filterProps}
             filteringPlaceholder="Find routes"
             filteringAriaLabel="Find routes"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
       />

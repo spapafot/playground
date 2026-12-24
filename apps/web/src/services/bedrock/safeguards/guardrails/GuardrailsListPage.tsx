@@ -24,6 +24,7 @@ import { safeguardsPaths } from '../safeguards-paths';
 import { useGuardrails } from '../safeguards-queries';
 import type { GuardrailSummary } from '../safeguards-types';
 import { DeleteGuardrailModal } from './DeleteGuardrailModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const CREATE_LABEL = 'Create guardrail';
 
@@ -206,7 +207,7 @@ export function GuardrailsListPage() {
               {...filterProps}
               filteringPlaceholder="Find guardrail"
               filteringAriaLabel="Find guardrail"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

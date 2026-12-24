@@ -12,6 +12,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { snsPaths } from '../sns-paths';
 import { useTopics } from '../sns-queries';
@@ -141,7 +142,7 @@ export function TopicListPage() {
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search topics"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

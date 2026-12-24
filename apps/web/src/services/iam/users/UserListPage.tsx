@@ -23,6 +23,7 @@ import { useUsers } from '../iam-queries';
 import { useProtectedReasons } from '../protected-entities/protected-entities';
 import type { UserSummary } from '../iam-types';
 import { DeleteUsersModal } from './DeleteUsersModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'users';
 const USERS_DESCRIPTION =
@@ -307,7 +308,7 @@ export function UserListPage() {
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search users"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

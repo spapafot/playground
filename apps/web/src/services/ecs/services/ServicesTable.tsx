@@ -15,6 +15,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { formatCompute, formatEcsStatus, statusIndicatorType } from '../clusters/clusters-format';
 import { useServices } from '../clusters/clusters-queries';
@@ -188,7 +189,7 @@ export function ServicesTable({ cluster }: { cluster: string }) {
             {...filterProps}
             filteringPlaceholder="Filter services"
             filteringAriaLabel="Filter services"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

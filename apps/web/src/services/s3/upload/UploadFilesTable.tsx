@@ -10,6 +10,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
 import { formatBytes } from '../s3-format';
 import { formatItemsCounter, type UploadItem } from './upload-items';
+import { matchCountText } from '../../../utils/match-count';
 
 const PAGE_SIZE = 50;
 
@@ -117,7 +118,7 @@ export function UploadFilesTable({
           {...collection.filterProps}
           filteringPlaceholder="Find by name"
           filteringAriaLabel="Find by name"
-          countText={`${collection.filteredItemsCount ?? 0} matches`}
+          countText={matchCountText(collection.filteredItemsCount)}
         />
       }
       pagination={<Pagination {...collection.paginationProps} ariaLabels={PAGINATION_LABELS} />}

@@ -15,6 +15,7 @@ import { formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
 import { formatRouteOrigin, RouteDestination, RouteStatus, RouteTarget } from './route-display';
 import type { RouteSummary, RouteTableSummary } from './route-table-types';
+import { matchCountText } from '../../../utils/match-count';
 
 type IpVersion = 'both' | 'ipv4' | 'ipv6';
 
@@ -109,7 +110,7 @@ export function RoutesTable({ routeTable }: { routeTable: RouteTableSummary }) {
           filteringAriaLabel="Filter routes"
           countText={
             collection.filterProps.filteringText
-              ? `${collection.filteredItemsCount ?? 0} matches`
+              ? matchCountText(collection.filteredItemsCount)
               : undefined
           }
         />

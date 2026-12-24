@@ -23,6 +23,7 @@ import { secretsManagerPaths } from '../secretsmanager-paths';
 import { useSecrets } from '../secretsmanager-queries';
 import type { SecretSummary } from '../secretsmanager-types';
 import { matchesSecret } from './secrets-filter';
+import { matchCountText } from '../../../utils/match-count';
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 const STORE_ITEM_ID = 'store';
@@ -202,7 +203,7 @@ export function SecretsListPage() {
             {...filterProps}
             filteringPlaceholder={FILTER_PLACEHOLDER}
             filteringAriaLabel={FILTER_PLACEHOLDER}
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

@@ -29,6 +29,7 @@ import {
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { useDeleteMemories, useMemories } from '../identity-memory-queries';
 import type { Memory } from '../identity-memory-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 const CREATE_LABEL = 'Create memory';
 
@@ -224,7 +225,7 @@ export function MemoryPage() {
               {...filterProps}
               filteringPlaceholder="Find resources"
               filteringAriaLabel="Find resources"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

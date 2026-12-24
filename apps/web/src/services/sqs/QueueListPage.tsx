@@ -16,6 +16,7 @@ import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
 import { RouterLink } from '../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../components/TablePreferences';
 import { formatEnabled, formatIsoMinute } from '../../utils/format';
+import { matchCountText } from '../../utils/match-count';
 import { formatSelectionCounter } from '../../utils/table-text';
 import { DeleteQueueModal, PurgeQueueModal } from './QueueConfirmationModals';
 import { sqsPaths } from './sqs-paths';
@@ -178,7 +179,7 @@ export function QueueListPage() {
             {...filterProps}
             filteringPlaceholder="Search queues by prefix"
             filteringAriaLabel="Search queues by prefix"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

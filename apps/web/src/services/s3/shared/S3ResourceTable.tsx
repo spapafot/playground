@@ -13,6 +13,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 
 type ListQuery<Item> = Pick<
@@ -171,7 +172,7 @@ export function S3ResourceTable<Item>({
               {...filterProps}
               filteringPlaceholder={filterPlaceholder}
               filteringAriaLabel={filterPlaceholder}
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
             {filterControl}
           </SpaceBetween>

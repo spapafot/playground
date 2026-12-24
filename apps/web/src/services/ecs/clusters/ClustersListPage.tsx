@@ -24,6 +24,7 @@ import {
 import { useClusters } from './clusters-queries';
 import type { ClusterSummary } from './clusters-types';
 import { LastUpdated } from '../LastUpdated';
+import { matchCountText } from '../../../utils/match-count';
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<ClusterSummary>[] = [
   {
@@ -164,7 +165,7 @@ export function ClustersListPage() {
             {...filterProps}
             filteringPlaceholder="Search clusters"
             filteringAriaLabel="Search clusters"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

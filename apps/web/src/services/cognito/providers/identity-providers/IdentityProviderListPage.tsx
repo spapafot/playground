@@ -23,6 +23,7 @@ import type { IdentityProviderSummary } from '../providers-types';
 import { DeleteIdentityProviderModal } from './DeleteIdentityProviderModal';
 import { providerTypeLabel } from './provider-options';
 import { SigningCertificateModal } from './SigningCertificateModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const DESCRIPTION =
   'Your app users can sign-in through external social identity providers like Facebook, ' +
@@ -172,7 +173,7 @@ export function IdentityProviderListPage() {
               {...filterProps}
               filteringPlaceholder="Search identity providers by name"
               filteringAriaLabel="Search identity providers by name"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

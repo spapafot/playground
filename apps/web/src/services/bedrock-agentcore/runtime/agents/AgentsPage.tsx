@@ -24,6 +24,7 @@ import { runtimePaths } from '../runtime-paths';
 import { useAgentRuntimes } from '../runtime-queries';
 import type { AgentRuntimeSummary } from '../runtime-types';
 import { DeleteAgentModal } from './DeleteAgentModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'agents';
 const PAGINATION_LABELS = {
@@ -177,7 +178,7 @@ function AgentRuntimesTable({
             {...filterProps}
             filteringPlaceholder="Find agents"
             filteringAriaLabel="Find agents"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

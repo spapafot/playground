@@ -24,6 +24,7 @@ import {
 import type { DashboardSummary } from './dashboards-api';
 import { useDashboards } from './dashboards-queries';
 import { DeleteDashboardsModal } from './DeleteDashboardsModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'dashboards';
 const DASHBOARDS_DOCS_URL =
@@ -170,7 +171,7 @@ export function CustomDashboardsTable() {
             {...filterProps}
             filteringPlaceholder="Filter dashboards"
             filteringAriaLabel="Filter dashboards"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

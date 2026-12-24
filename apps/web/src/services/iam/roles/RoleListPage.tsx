@@ -21,6 +21,7 @@ import { useRoles } from '../iam-queries';
 import type { RoleSummary } from '../iam-types';
 import { PROTECTED_REASONS } from '../protected-entities/protected-entities';
 import { DeleteRolesModal } from './DeleteRolesModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'roles';
 const ROLES_DESCRIPTION =
@@ -168,7 +169,7 @@ export function RoleListPage() {
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search roles"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

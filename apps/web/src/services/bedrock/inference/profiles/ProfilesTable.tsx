@@ -18,6 +18,7 @@ import { useInferenceProfiles } from '../inference-queries';
 import type { InferenceProfile } from '../inference-types';
 import { DeleteInferenceProfilesModal } from './DeleteInferenceProfilesModal';
 import { matchesProfile, profileColumns } from './profile-columns';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'inference profiles';
 const PAGINATION_LABELS = {
@@ -97,7 +98,7 @@ export function SystemProfilesTable() {
             {...filterProps}
             filteringPlaceholder="Find inference profiles"
             filteringAriaLabel="Find inference profiles"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}
@@ -217,7 +218,7 @@ export function ApplicationProfilesTable() {
             {...filterProps}
             filteringPlaceholder="Find inference profiles"
             filteringAriaLabel="Find inference profiles"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

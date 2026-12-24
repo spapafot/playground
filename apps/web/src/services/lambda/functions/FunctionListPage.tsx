@@ -21,6 +21,7 @@ import { lambdaPaths, SEARCH_SEARCH_PARAM } from '../lambda-paths';
 import { useFunctions } from '../lambda-queries';
 import type { FunctionSummary } from '../lambda-types';
 import { DeleteFunctionModal } from './DeleteFunctionModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'functions';
 const DELETE_ACTION_ID = 'delete';
@@ -219,7 +220,7 @@ export function FunctionListPage() {
             ref={filterRef}
             filteringPlaceholder="Search by attributes or search by keyword"
             filteringAriaLabel="Search functions"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

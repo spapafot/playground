@@ -20,6 +20,7 @@ import { usersGroupsPaths } from '../users-groups-paths';
 import { useGroups } from '../users-groups-queries';
 import type { CognitoGroup } from '../users-groups-types';
 import { DeleteGroupModal } from './DeleteGroupModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'groups';
 const GROUPS_DESCRIPTION =
@@ -151,7 +152,7 @@ export function GroupsPage() {
               {...filterProps}
               filteringPlaceholder="Filter groups by name and description"
               filteringAriaLabel="Filter groups by name and description"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

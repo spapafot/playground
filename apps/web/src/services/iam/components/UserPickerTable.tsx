@@ -17,6 +17,7 @@ import { iamPaths } from '../iam-paths';
 import { useUsers } from '../iam-queries';
 import type { UserSummary } from '../iam-types';
 import { LockedName } from '../protected-entities/LockedName';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'users';
 export const USERS_TABLE_DESCRIPTION =
@@ -166,7 +167,7 @@ export function UserPickerTable({
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search users"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

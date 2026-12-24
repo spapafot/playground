@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '../../../components/EmptyState';
 import { lambdaPaths } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
+import { matchCountText } from '../../../utils/match-count';
 
 interface Variable {
   key: string;
@@ -79,7 +80,7 @@ export function EnvironmentVariablesSection({
           {...filterProps}
           filteringPlaceholder="Search by attributes or search by keyword"
           filteringAriaLabel="Search environment variables"
-          countText={`${filteredItemsCount ?? 0} matches`}
+          countText={matchCountText(filteredItemsCount)}
         />
       }
       pagination={<Pagination {...paginationProps} />}

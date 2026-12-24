@@ -25,6 +25,7 @@ import { useBlueprints } from '../build-assess-queries';
 import type { BlueprintSummary } from '../build-assess-types';
 import { AddToProjectModal } from './AddToProjectModal';
 import { DeleteBlueprintsModal } from './DeleteBlueprintsModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'blueprints';
 const ADD_TO_EXISTING = 'existing';
@@ -239,7 +240,7 @@ export function BlueprintsPage() {
               {...filterProps}
               filteringPlaceholder="Find blueprints"
               filteringAriaLabel="Find blueprints"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={

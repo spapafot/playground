@@ -24,6 +24,7 @@ import { usePromptRouters } from '../inference-queries';
 import type { PromptRouter } from '../inference-types';
 import { DeletePromptRoutersModal } from './DeletePromptRoutersModal';
 import { formatRouterModels, formatRoutingCriteria } from './router-display';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'prompt routers';
 
@@ -180,7 +181,7 @@ export function ConfiguredRoutersTable() {
             {...filterProps}
             filteringPlaceholder="Find prompt routers"
             filteringAriaLabel="Find prompt routers"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

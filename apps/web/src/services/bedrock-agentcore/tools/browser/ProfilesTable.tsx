@@ -22,6 +22,7 @@ import { utcOffsetLabel } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useBrowserProfiles, useDeleteBrowserProfile } from '../tools-queries';
 import type { BrowserProfile } from '../tools-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 function profileColumns(): TableProps.ColumnDefinition<BrowserProfile>[] {
   return [
@@ -131,7 +132,7 @@ export function ProfilesTable() {
             {...filterProps}
             filteringPlaceholder="Find resources"
             filteringAriaLabel="Find resources"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

@@ -27,6 +27,7 @@ import { useCreateSubscription, useSubscriptions, useTopicSubscriptions } from '
 import type { SubscriptionProtocol, SubscriptionSummary } from '../sns-types';
 import { ConfirmSubscriptionModal } from './ConfirmSubscriptionModal';
 import { DeleteSubscriptionsModal } from './DeleteSubscriptionsModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'subscriptions';
 const PENDING_ID_TEXT = 'Pending confirmation';
@@ -270,7 +271,7 @@ function SubscriptionsTableView({ topicArn, query }: SubscriptionsTableViewProps
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search subscriptions"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

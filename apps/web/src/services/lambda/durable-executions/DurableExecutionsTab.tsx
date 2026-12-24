@@ -27,6 +27,7 @@ import {
   type DurableExecutionSummary,
 } from './durable-executions-api';
 import { StopExecutionModal } from './StopExecutionModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'durable executions';
 const DEFAULT_PAGE_SIZE = 10;
@@ -160,7 +161,7 @@ export function DurableExecutionsTab({ functionName }: { functionName: string })
               {...filterProps}
               filteringPlaceholder="Find executions by name"
               filteringAriaLabel="Find executions by name"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
             <Select
               inlineLabelText="Status"

@@ -21,6 +21,7 @@ import { lambdaPaths } from '../lambda-paths';
 import { useAliases, useDeleteVersion, useVersions } from '../lambda-queries';
 import type { FunctionAlias, FunctionConfiguration } from '../lambda-types';
 import { PublishVersionModal } from './PublishVersionModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'versions';
 
@@ -193,7 +194,7 @@ export function VersionsTab({ functionName }: VersionsTabProps) {
             {...filterProps}
             filteringPlaceholder="Search by attributes or search by keyword"
             filteringAriaLabel="Search versions"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

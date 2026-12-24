@@ -28,6 +28,7 @@ import {
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { useBatchEvaluations, useDeleteBatchEvaluations } from '../identity-memory-queries';
 import type { BatchEvaluation } from '../identity-memory-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 const CREATE_LABEL = 'Create batch evaluation';
 
@@ -173,7 +174,7 @@ function BatchEvaluationsTable() {
             {...filterProps}
             filteringPlaceholder="Find batch evaluation"
             filteringAriaLabel="Find batch evaluation"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

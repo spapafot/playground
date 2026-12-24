@@ -20,6 +20,7 @@ import { useAppClients } from '../applications-queries';
 import type { AppClientSummary } from '../applications-types';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
 import { DeleteAppClientModal } from './DeleteAppClientModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'app clients';
 const DESCRIPTION =
@@ -163,7 +164,7 @@ export function AppClientListPage() {
               {...filterProps}
               filteringPlaceholder="Search app clients by name or ID"
               filteringAriaLabel="Search app clients by name or ID"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

@@ -28,6 +28,7 @@ import {
   usersGroupsKeys,
 } from '../users-groups-queries';
 import type { ImportJobStatus, UserImportJob } from '../users-groups-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'import jobs';
 /** StopUserImportJob refuses a job that is not running. */
@@ -203,7 +204,7 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
             {...filterProps}
             filteringPlaceholder="Search import jobs by job name"
             filteringAriaLabel="Search import jobs by job name"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

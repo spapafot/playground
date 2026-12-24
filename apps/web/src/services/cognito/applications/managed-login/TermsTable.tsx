@@ -20,6 +20,7 @@ import { useDeleteTerms, useTerms } from '../applications-queries';
 import type { TermsDocument } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
 import { termsTitle } from './terms-options';
+import { matchCountText } from '../../../../utils/match-count';
 
 const DESCRIPTION =
   'Configure your managed login pages with links to end-user consent documents. Managed login ' +
@@ -199,7 +200,7 @@ export function TermsTable({ poolId }: { poolId: string }) {
             {...filterProps}
             filteringPlaceholder="Search terms documents by ID"
             filteringAriaLabel="Search terms documents by ID"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

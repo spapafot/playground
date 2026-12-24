@@ -28,6 +28,7 @@ import { useTasks } from '../clusters/clusters-queries';
 import type { DesiredStatusFilter, TaskSummary } from '../clusters/clusters-types';
 import { ecsPaths } from '../ecs-paths';
 import { StopTasksModal } from './StopTasksModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const DESIRED_STATUS_OPTIONS: SelectProps.Option[] = [
   { value: 'RUNNING', label: 'Running' },
@@ -231,7 +232,7 @@ export function TasksTable({ cluster, serviceName }: TasksTableProps) {
               {...filterProps}
               filteringPlaceholder="Filter tasks"
               filteringAriaLabel="Filter tasks"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
             <Select
               ariaLabel="Filter desired status"

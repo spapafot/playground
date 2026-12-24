@@ -24,6 +24,7 @@ import { identityMemoryPaths } from '../identity-memory-paths';
 import { useDeleteOAuthClients, useOAuthClients } from '../identity-memory-queries';
 import type { OAuthClientSummary } from '../identity-memory-types';
 import { TokenVaultContainer } from './TokenVaultContainer';
+import { matchCountText } from '../../../../utils/match-count';
 
 const ADD_LABEL = 'Add Outbound Auth';
 /** API key providers are left out (their list is a stub), so every row is an OAuth client. */
@@ -225,7 +226,7 @@ export function OutboundAuthPage() {
               {...filterProps}
               filteringPlaceholder="Find Outbound Auth"
               filteringAriaLabel="Find Outbound Auth"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

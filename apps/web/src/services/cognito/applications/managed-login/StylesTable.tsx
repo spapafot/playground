@@ -18,6 +18,7 @@ import { applicationsPaths } from '../applications-paths';
 import { useDeleteStyle, useStyles } from '../applications-queries';
 import type { ManagedLoginStyle } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'styles';
 const DESCRIPTION =
@@ -178,7 +179,7 @@ export function StylesTable({ poolId }: { poolId: string }) {
             {...filterProps}
             filteringPlaceholder="Search styles by ID, app client name, or app client ID"
             filteringAriaLabel="Search styles by ID, app client name, or app client ID"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

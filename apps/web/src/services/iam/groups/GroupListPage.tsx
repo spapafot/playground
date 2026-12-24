@@ -20,6 +20,7 @@ import { useGroups } from '../iam-queries';
 import type { GroupSummary } from '../iam-types';
 import { useProtectedReasons } from '../protected-entities/protected-entities';
 import { DeleteGroupsModal } from './DeleteGroupsModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'user groups';
 const GROUPS_DESCRIPTION =
@@ -167,7 +168,7 @@ export function GroupListPage() {
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search user groups"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

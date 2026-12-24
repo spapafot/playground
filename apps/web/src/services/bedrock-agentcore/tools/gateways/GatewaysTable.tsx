@@ -22,6 +22,7 @@ import { toolsPaths } from '../tools-paths';
 import { useGateways } from '../tools-queries';
 import type { GatewaySummary } from '../tools-types';
 import { DeleteGatewayModal } from './DeleteGatewayModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 /** The console's Invocations, Error rate and Throttle rate columns are metrics: left out. */
 const COLUMNS: TableProps.ColumnDefinition<GatewaySummary>[] = [
@@ -130,7 +131,7 @@ export function GatewaysTable() {
             {...filterProps}
             filteringPlaceholder="Find gateways"
             filteringAriaLabel="Find gateways"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

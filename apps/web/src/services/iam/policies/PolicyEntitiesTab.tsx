@@ -30,6 +30,7 @@ import {
   toEntityRow,
   type EntityRow,
 } from './policy-entity-rows';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'entities';
 const ALL_ENTITY_TYPES = 'all';
@@ -191,7 +192,7 @@ export function PolicyEntitiesTab({ policy }: { policy: PolicySummary }) {
                 {...filterProps}
                 filteringPlaceholder="Search"
                 filteringAriaLabel="Search attached entities"
-                countText={`${filteredItemsCount ?? 0} matches`}
+                countText={matchCountText(filteredItemsCount)}
               />
             }
             select={

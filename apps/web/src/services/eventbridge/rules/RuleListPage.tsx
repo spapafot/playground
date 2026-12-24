@@ -25,6 +25,7 @@ import type { RuleRef, RuleState, RuleSummary } from '../eventbridge-types';
 import { DeleteRulesModal } from './DeleteRulesModal';
 import { isManagedRule, MANAGED_RULE_REASON } from './managed-rule';
 import { nextRuleState, ruleStateActionLabel, useRuleStateToggle } from './use-rule-state-toggle';
+import { matchCountText } from '../../../utils/match-count';
 import './rules.css';
 
 const RESOURCE_LABEL = 'rules';
@@ -235,7 +236,7 @@ function RuleList({
                 {...filterProps}
                 filteringPlaceholder="Find rules"
                 filteringAriaLabel="Find rules"
-                countText={`${filteredItemsCount ?? 0} matches`}
+                countText={matchCountText(filteredItemsCount)}
               />
             </div>
             <div className="playground-eventbridge-rule-filters-status">

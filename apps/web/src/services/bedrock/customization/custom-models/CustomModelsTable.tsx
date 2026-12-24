@@ -26,6 +26,7 @@ import { customizationPaths } from '../customization-paths';
 import { useCustomModels } from '../customization-queries';
 import type { CustomModelSummary } from '../customization-types';
 import { DeleteCustomModelModal } from './DeleteCustomModelModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const FINE_TUNE_LABEL = 'Fine-tune model';
 
@@ -182,7 +183,7 @@ export function CustomModelsTable() {
             {...filterProps}
             filteringPlaceholder="Find model"
             filteringAriaLabel="Find model"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

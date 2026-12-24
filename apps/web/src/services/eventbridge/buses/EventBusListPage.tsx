@@ -14,6 +14,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { DEFAULT_EVENT_BUS_NAME, eventbridgePaths } from '../eventbridge-paths';
 import { useEventBuses } from '../eventbridge-queries';
@@ -154,7 +155,7 @@ export function EventBusListPage() {
             {...filterProps}
             filteringPlaceholder="Find event buses"
             filteringAriaLabel="Find event buses"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={

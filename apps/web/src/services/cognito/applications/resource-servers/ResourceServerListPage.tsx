@@ -21,6 +21,7 @@ import { useDeleteResourceServer, useResourceServers } from '../applications-que
 import type { ResourceServer } from '../applications-types';
 import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModal';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { matchCountText } from '../../../../utils/match-count';
 
 const DESCRIPTION =
   'Configure resource servers. A resource server is a remote server that authorizes access ' +
@@ -199,7 +200,7 @@ export function ResourceServerListPage() {
               {...filterProps}
               filteringPlaceholder="Search resource servers by name or ID"
               filteringAriaLabel="Search resource servers by name or ID"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

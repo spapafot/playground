@@ -31,6 +31,7 @@ import {
   NO_FILTERS,
 } from './model-catalog-filters';
 import { ModelCatalogFilters } from './ModelCatalogFilters';
+import { matchCountText } from '../../../../utils/match-count';
 
 type CatalogView = 'grid' | 'table';
 
@@ -164,7 +165,7 @@ export function ModelCatalogPage() {
       filteringAriaLabel="Find models"
       countText={
         hasFilters(filters) || filterProps.filteringText
-          ? `${filteredItemsCount ?? 0} matches`
+          ? matchCountText(filteredItemsCount)
           : undefined
       }
     />

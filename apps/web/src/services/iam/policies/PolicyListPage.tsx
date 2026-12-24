@@ -15,6 +15,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../config';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { PolicyTypeSelect } from '../components/PolicyTypeSelect';
 import { TableFilterRow } from '../components/TableFilterRow';
@@ -204,7 +205,7 @@ export function PolicyListPage() {
                 {...filterProps}
                 filteringPlaceholder="Search"
                 filteringAriaLabel="Search policies"
-                countText={`${filteredItemsCount ?? 0} matches`}
+                countText={matchCountText(filteredItemsCount)}
               />
             }
             select={<PolicyTypeSelect value={typeFilter} onChange={setTypeFilter} />}

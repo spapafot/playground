@@ -22,6 +22,7 @@ import { utcOffsetLabel } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useConfigurationBundles, useDeleteConfigurationBundle } from '../tools-queries';
 import type { ConfigurationBundleSummary } from '../tools-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 function bundleColumns(): TableProps.ColumnDefinition<ConfigurationBundleSummary>[] {
   return [
@@ -124,7 +125,7 @@ export function ConfigurationBundlesTable() {
             {...filterProps}
             filteringPlaceholder="Find configuration bundle"
             filteringAriaLabel="Find configuration bundle"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

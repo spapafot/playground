@@ -34,6 +34,7 @@ import type { UploadSettings } from './upload-settings';
 import { UploadConfigurationTab } from './UploadConfigurationTab';
 import { PAGINATION_LABELS, UPLOAD_ITEM_COLUMNS } from './UploadFilesTable';
 import type { UploadPhase } from './use-upload-queue';
+import { matchCountText } from '../../../utils/match-count';
 
 const PAGE_SIZE = 50;
 const SUMMARY_COLUMNS = 3;
@@ -178,7 +179,7 @@ function UploadStatusTable({
           {...collection.filterProps}
           filteringPlaceholder="Find by name"
           filteringAriaLabel="Find by name"
-          countText={`${collection.filteredItemsCount ?? 0} matches`}
+          countText={matchCountText(collection.filteredItemsCount)}
         />
       }
       pagination={<Pagination {...collection.paginationProps} ariaLabels={PAGINATION_LABELS} />}

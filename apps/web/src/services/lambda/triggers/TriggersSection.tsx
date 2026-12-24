@@ -22,6 +22,7 @@ import { DeleteTriggersModal } from './DeleteTriggersModal';
 import { describeTrigger, isRemovable, type TriggerDescription } from './describe-trigger';
 import type { Trigger } from './trigger-types';
 import { useTriggers } from './triggers-api';
+import { matchCountText } from '../../../utils/match-count';
 import './triggers.css';
 
 const PAGE_SIZE = 10;
@@ -194,7 +195,7 @@ export function TriggersSection({
             {...filterProps}
             filteringPlaceholder="Search for triggers"
             filteringAriaLabel="Search for triggers"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

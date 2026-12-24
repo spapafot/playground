@@ -24,6 +24,7 @@ import { inferencePaths } from '../inference-paths';
 import { useBatchInferenceJobs } from '../inference-queries';
 import type { BatchInferenceJob } from '../inference-types';
 import { StopJobsModal } from './StopJobsModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'jobs';
 
@@ -198,7 +199,7 @@ export function BatchInferencePage() {
               {...filterProps}
               filteringPlaceholder="Find jobs"
               filteringAriaLabel="Find jobs"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={

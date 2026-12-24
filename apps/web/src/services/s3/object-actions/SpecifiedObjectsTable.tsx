@@ -14,6 +14,7 @@ import {
   getRowId,
 } from '../s3-format';
 import type { ObjectRow } from '../s3-types';
+import { matchCountText } from '../../../utils/match-count';
 
 const NAME_COLUMN_ID = 'name';
 
@@ -85,7 +86,7 @@ export function SpecifiedObjectsTable({
           {...filterProps}
           filteringPlaceholder="Find objects by name"
           filteringAriaLabel="Find objects by name"
-          countText={`${filteredItemsCount ?? 0} matches`}
+          countText={matchCountText(filteredItemsCount)}
         />
       }
     />

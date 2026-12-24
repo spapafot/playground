@@ -12,6 +12,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
+import { matchCountText } from '../../../utils/match-count';
 import { formatSelectionCounter } from '../../../utils/table-text';
 import { formatEcrDateTime, formatEncryptionType, formatTagMutability } from '../ecr-format';
 import { ecrPaths } from '../ecr-paths';
@@ -182,7 +183,7 @@ export function RepositoryListPage() {
             {...filterProps}
             filteringPlaceholder="Find repositories"
             filteringAriaLabel="Find repositories"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
       />

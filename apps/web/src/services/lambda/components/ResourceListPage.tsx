@@ -14,6 +14,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 
 interface ResourceListPageProps<Item> {
   title: string;
@@ -138,7 +139,7 @@ export function ResourceListPage<Item>({
             {...filterProps}
             filteringPlaceholder="Search by attributes or search by keyword"
             filteringAriaLabel={`Search ${resourceLabel}`}
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

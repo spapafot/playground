@@ -23,6 +23,7 @@ import { usersGroupsPaths } from '../users-groups-paths';
 import { useUsers } from '../users-groups-queries';
 import type { CognitoUser, UserFilterProperty } from '../users-groups-types';
 import { DeleteUserModal } from './DeleteUserModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const RESOURCE_LABEL = 'users';
 const SEARCH_DEBOUNCE_MS = 300;
@@ -202,7 +203,7 @@ export function UsersTable({ poolId }: { poolId: string }) {
               filteringText={searchText}
               filteringPlaceholder="Search users by attribute"
               filteringAriaLabel="Search users by attribute"
-              countText={isSearching ? `${userCount} matches` : undefined}
+              countText={isSearching ? matchCountText(userCount) : undefined}
               onChange={({ detail }) => setSearchText(detail.filteringText)}
             />
           </Grid>

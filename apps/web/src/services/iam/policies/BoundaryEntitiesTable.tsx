@@ -26,6 +26,7 @@ import {
   toEntityRow,
   type EntityRow,
 } from './policy-entity-rows';
+import { matchCountText } from '../../../utils/match-count';
 
 interface RemoveBoundariesModalProps {
   policyName: string;
@@ -144,7 +145,7 @@ export function BoundaryEntitiesTable({ policy }: { policy: PolicySummary }) {
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search bounded entities"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

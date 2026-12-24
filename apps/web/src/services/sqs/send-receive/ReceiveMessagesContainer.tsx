@@ -23,6 +23,7 @@ import { DeleteMessagesModal } from './DeleteMessagesModal';
 import { MessageDetailsModal } from './MessageDetailsModal';
 import { PollSettingsModal } from './PollSettingsModal';
 import { DEFAULT_POLL_SETTINGS, useMessagePoller } from './use-message-poller';
+import { matchCountText } from '../../../utils/match-count';
 
 const MESSAGES_PAGE_SIZE = 25;
 const RATE_DECIMALS = 1;
@@ -229,7 +230,7 @@ export function ReceiveMessagesContainer({ queue }: { queue: QueueDetail }) {
               {...filterProps}
               filteringPlaceholder="Search messages"
               filteringAriaLabel="Search messages"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={

@@ -22,6 +22,7 @@ import { safeguardsPaths } from '../safeguards-paths';
 import { usePolicies } from '../safeguards-queries';
 import type { PolicySummary } from '../safeguards-types';
 import { DeletePolicyModal } from './DeletePolicyModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 const OVERVIEW_COLUMNS = [
   {
@@ -194,7 +195,7 @@ export function PoliciesListPage() {
               {...filterProps}
               filteringPlaceholder="Find policies"
               filteringAriaLabel="Find policies"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

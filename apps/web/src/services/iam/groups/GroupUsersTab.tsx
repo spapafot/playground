@@ -20,6 +20,7 @@ import { iamPaths } from '../iam-paths';
 import { useRemoveUsersFromGroup, useUsers } from '../iam-queries';
 import { useProtectedReasons } from '../protected-entities/protected-entities';
 import type { GroupSummary } from '../iam-types';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'users';
 
@@ -201,7 +202,7 @@ export function GroupUsersTab({ group }: { group: GroupSummary }) {
             {...filterProps}
             filteringPlaceholder="Search"
             filteringAriaLabel="Search users in this group"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

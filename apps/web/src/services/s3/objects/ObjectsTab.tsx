@@ -35,6 +35,7 @@ import {
   ObjectsTablePreferences,
   type ObjectsPreferences,
 } from './ObjectsTablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 
 const OBJECTS_DOCUMENTATION_URL =
   'https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingObjects.html';
@@ -252,7 +253,7 @@ function ObjectsTable({ bucketName, prefix }: ObjectsTabProps) {
               {...filterProps}
               filteringPlaceholder="Find objects by prefix"
               filteringAriaLabel="Find objects by prefix"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
             {/* Directory buckets keep no versions: S3 refuses to list them */}
             {!isDirectoryBucketName(bucketName) && (

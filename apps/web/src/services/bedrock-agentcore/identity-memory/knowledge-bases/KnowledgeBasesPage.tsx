@@ -21,6 +21,7 @@ import { formatKnowledgeBaseType, knowledgeBaseStatus } from '../identity-memory
 import { identityMemoryPaths } from '../identity-memory-paths';
 import { useKnowledgeBases } from '../identity-memory-queries';
 import type { KnowledgeBaseSummary } from '../identity-memory-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 const CREATE_LABEL = 'Create Managed KB';
 
@@ -197,7 +198,7 @@ export function KnowledgeBasesPage() {
               {...filterProps}
               filteringPlaceholder="Find KB"
               filteringAriaLabel="Find KB"
-              countText={`${filteredItemsCount ?? 0} matches`}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

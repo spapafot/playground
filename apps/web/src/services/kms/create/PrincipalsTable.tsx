@@ -10,6 +10,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useKeyPrincipals } from '../kms-queries';
 import type { KeyPrincipal } from '../kms-types';
+import { matchCountText } from '../../../utils/match-count';
 
 // The captured tables show 10 principals per page
 const PAGE_SIZE = 10;
@@ -128,7 +129,7 @@ export function PrincipalsTable({
           {...filterProps}
           filteringPlaceholder={`Search ${title}`}
           filteringAriaLabel={`Search ${title}`}
-          countText={`${filteredItemsCount ?? 0} matches`}
+          countText={matchCountText(filteredItemsCount)}
         />
       }
       pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

@@ -27,6 +27,7 @@ import { customizationPaths } from '../customization-paths';
 import { useCustomizationJobs } from '../customization-queries';
 import type { CustomizationJobSummary } from '../customization-types';
 import { StopCustomizationJobModal } from './StopCustomizationJobModal';
+import { matchCountText } from '../../../../utils/match-count';
 
 function jobColumns(
   baseModels: BaseModelLookup,
@@ -176,7 +177,7 @@ export function CustomizationJobsTable() {
             {...filterProps}
             filteringPlaceholder="Find job"
             filteringAriaLabel="Find job"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

@@ -21,6 +21,7 @@ import { toolDescription, toolName, utcOffsetLabel } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useBrowsers, useDeleteBrowser } from '../tools-queries';
 import type { BrowserSummary } from '../tools-types';
+import { matchCountText } from '../../../../utils/match-count';
 
 const DESCRIPTION =
   'Create a browser and use any foundation model or popular browser automation frameworks including Playwright, Browser Use to orchestrate actions.';
@@ -127,7 +128,7 @@ export function BrowsersTable() {
             {...filterProps}
             filteringPlaceholder="Find resources"
             filteringAriaLabel="Find resources"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} ariaLabels={PAGINATION_LABELS} />}

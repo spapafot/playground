@@ -10,6 +10,7 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { formatUtcDateTime } from '../secretsmanager-format';
 import { useDatabases } from '../secretsmanager-queries';
 import type { Database, DatabaseType } from '../secretsmanager-types';
+import { matchCountText } from '../../../utils/match-count';
 
 interface TableText {
   filterPlaceholder: string;
@@ -157,7 +158,7 @@ export function DatabaseSelectionTable({ type, selected, onChange }: DatabaseSel
             {...filterProps}
             filteringPlaceholder={text.filterPlaceholder}
             filteringAriaLabel={text.filterPlaceholder}
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
       />

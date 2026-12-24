@@ -19,6 +19,7 @@ import { useAliases } from '../lambda-queries';
 import type { FunctionAlias } from '../lambda-types';
 import { formatAliasVersions } from './alias-format';
 import { DeleteAliasModal } from './DeleteAliasModal';
+import { matchCountText } from '../../../utils/match-count';
 
 const RESOURCE_LABEL = 'aliases';
 
@@ -135,7 +136,7 @@ export function AliasesTab({ functionName }: AliasesTabProps) {
             {...filterProps}
             filteringPlaceholder="Search by attributes or search by keyword"
             filteringAriaLabel="Search aliases"
-            countText={`${filteredItemsCount ?? 0} matches`}
+            countText={matchCountText(filteredItemsCount)}
           />
         }
         pagination={<Pagination {...paginationProps} />}

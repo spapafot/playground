@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../api/client';
 import { type ResourceQuery, ResourceTable } from './ResourceTable';
 
 interface Pipe {
@@ -114,6 +115,33 @@ describe('ResourceTable', () => {
     // Assert
     const names = screen.getAllByText(/^(orders|zebra|alpha)$/).map((cell) => cell.textContent);
     expect(names).toEqual(['zebra', 'orders', 'alpha']);
+  });
+
+  it('should not say that there is nothing when the list could not be read', () => {
+    // Act
+    render(
+      <ResourceTable
+        title="Pipes"
+        query={{
+          data: undefined,
+          error: new ApiError(500, 'InternalError', 'It broke.'),
+          isPending: false,
+          isFetching: false,
+          refetch: vi.fn(),
+        }}
+        columnDefinitions={[{ id: 'name', header: 'Name', cell: (pipe: Pipe) => pipe.name }]}
+        getKey={(pipe) => pipe.name}
+        getName={(pipe) => pipe.name}
+        getSearchTexts={(pipe) => [pipe.name]}
+        emptyTitle="No pipes"
+        emptyDescription="No pipes to display."
+      />,
+    );
+
+    // Assert
+    expect(screen.getByRole('grid')).toHaveTextContent('Could not load pipes');
+    expect(screen.queryByText('No pipes')).toBeNull();
+    expect(screen.queryByText('(0)')).toBeNull();
   });
 
   it('should keep plural acronyms such as APIs in the search box', () => {

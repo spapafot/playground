@@ -33,6 +33,7 @@ import { useAlarms, useMutedAlarms, useSetAlarmActionsEnabled } from './alarms-q
 import type { AlarmSummary } from './alarms-types';
 import { DeleteAlarmsModal } from './DeleteAlarmsModal';
 import { MuteRulesTab } from './mute-rules/MuteRulesTab';
+import { matchCountText } from '../../../utils/match-count';
 
 import '../logs/logs.css';
 
@@ -310,7 +311,7 @@ function AlarmsTable() {
                 {...filterProps}
                 filteringPlaceholder="Filter alarms"
                 filteringAriaLabel="Filter alarms"
-                countText={`${filteredItemsCount ?? 0} matches`}
+                countText={matchCountText(filteredItemsCount)}
               />
             </div>
             <Select
