@@ -6,6 +6,7 @@ import {
   paginateDescribeTags,
 } from '@aws-sdk/client-ec2';
 import type { Ec2Tag } from '../ec2-mappers.js';
+import { withReportedRollback } from '../reported-rollback.js';
 
 export interface TagChanges {
   /** Keys to remove, whatever their current value. */
@@ -63,22 +64,21 @@ export function createTagsService(getClient: () => EC2Client) {
     const current = await getTags(resourceId);
     const { removedKeys, changedTags } = diffTags(loaded ?? current, desired);
     const removedTags = current.filter((tag) => removedKeys.includes(tag.key));
-    // Deleted first, so that a resource with the maximum number of tags can swap one
-    if (removedTags.length > 0) {
-      await getClient().send(
-        new DeleteTagsCommand({
-          Resources: [resourceId],
-          // A tag without a value deletes the key whatever its value is
-          Tags: removedTags.map((tag) => ({ Key: tag.key })),
-        }),
-      );
-    }
-    try {
+    const leftoverText = `The tags that were removed from ${resourceId} could not be put back.`;
+    await withReportedRollback(leftoverText, async (onFailure) => {
+      // Deleted first, so that a resource with the maximum number of tags can swap one
+      if (removedTags.length > 0) {
+        await getClient().send(
+          new DeleteTagsCommand({
+            Resources: [resourceId],
+            // A tag without a value deletes the key whatever its value is
+            Tags: removedTags.map((tag) => ({ Key: tag.key })),
+          }),
+        );
+        onFailure(() => createTags(resourceId, removedTags));
+      }
       await createTags(resourceId, changedTags);
-    } catch (error) {
-      await createTags(resourceId, removedTags);
-      throw error;
-    }
+    });
   }
 
   return { getTags, setTags };
