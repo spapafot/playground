@@ -17,4 +17,23 @@ describe('image criteria', () => {
       expect(parseImageCriteria(text)).toMatchObject({ imageCriteria: null });
     },
   );
+
+  it.each([
+    [
+      { ImageName: ['al2023-*'] },
+      'Criterion 2: EC2 has no condition "ImageName". The conditions are ImageProviders, MarketplaceProductCodes, ImageNames, CreationDateCondition, DeprecationTimeCondition, ImageWatermarks.',
+    ],
+    [
+      { ImageNames: [] },
+      'Criterion 2: ImageNames is empty. Enter at least one value, or leave the condition out.',
+    ],
+    [
+      { ImageWatermarks: [{}] },
+      'Criterion 2: ImageWatermarks is empty. Enter at least one value, or leave the condition out.',
+    ],
+    [{}, 'Criterion 2 has no conditions.'],
+  ])('should say what is wrong with the criterion %j', (criterion, error) => {
+    const text = JSON.stringify({ ImageCriteria: [{ ImageProviders: ['amazon'] }, criterion] });
+    expect(parseImageCriteria(text)).toEqual({ imageCriteria: null, error });
+  });
 });

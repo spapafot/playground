@@ -333,10 +333,24 @@ describe('EC2 settings routes', () => {
     });
 
     it.each([
-      ['an empty criterion', [{}]],
-      ['an unknown condition', [{ ImageOwners: ['amazon'] }]],
-      ['a negative age', [{ CreationDateCondition: { MaximumDaysSinceCreated: -1 } }]],
-    ])('should refuse %s', async (_name, imageCriteria) => {
+      ['an empty criterion', [{}], 'Each criterion needs at least one condition'],
+      ['an unknown condition', [{ ImageOwners: ['amazon'] }], 'EC2 has no condition "ImageOwners"'],
+      [
+        'a condition without values',
+        [{ ImageProviders: ['amazon'], ImageNames: [] }],
+        'Enter at least one value, or leave the condition out',
+      ],
+      [
+        'an empty watermark',
+        [{ ImageWatermarks: [{}] }],
+        'Enter at least one value, or leave the condition out',
+      ],
+      [
+        'a negative age',
+        [{ CreationDateCondition: { MaximumDaysSinceCreated: -1 } }],
+        'imageCriteria.0.CreationDateCondition.MaximumDaysSinceCreated',
+      ],
+    ])('should refuse %s', async (_name, imageCriteria, message) => {
       // Act
       const response = await callRoutes(routes, '/allowed-images', 'PUT', {
         loaded: { state: 'disabled', imageCriteria: [] },
@@ -346,6 +360,7 @@ describe('EC2 settings routes', () => {
 
       // Assert
       expect(response.status).toBe(400);
+      expect(JSON.stringify(response.body)).toContain(JSON.stringify(message).slice(1, -1));
       expect(ec2Mock.calls()).toHaveLength(0);
     });
   });
