@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { applyListEdit } from './loaded-state.js';
+import { applyListEdit, changedSinceOpenedError } from './loaded-state.js';
 
 interface MergeEditOptions<Settings extends object> {
   /** Lists whose entries stand for themselves: only the added and removed entries are applied. */
@@ -48,4 +48,37 @@ export function mergeEdit<Settings extends object>(
       : edited[field];
   }
   return definedMembers(merged);
+}
+
+/** As sent, and without the blanks around a text, which forms leave out. */
+function contentOf(value: unknown): unknown {
+  if (value === undefined) return undefined;
+  return JSON.parse(
+    JSON.stringify(value, (_key, member: unknown) =>
+      typeof member === 'string' ? member.trim() : member,
+    ),
+  );
+}
+
+function isSameContent(first: unknown, second: unknown): boolean {
+  return isDeepStrictEqual(contentOf(first), contentOf(second));
+}
+
+/**
+ * Refuses a save when the user changed one of these fields and it changed elsewhere too. For a
+ * text or a list that a save replaces as a whole: mergeEdit would take the other change back.
+ */
+export function assertNotChangedByBoth<Settings extends object>(
+  subject: string,
+  { current, edited, loaded }: { current: Settings; edited: Settings; loaded?: Settings },
+  fields: readonly (keyof Settings)[],
+): void {
+  if (!loaded) return;
+  const isInConflict = fields.some(
+    (field) =>
+      !isSameContent(loaded[field], edited[field]) &&
+      !isSameContent(loaded[field], current[field]) &&
+      !isSameContent(edited[field], current[field]),
+  );
+  if (isInConflict) throw changedSinceOpenedError(subject);
 }

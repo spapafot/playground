@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeEdit } from './merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from './merge-edit.js';
 
 interface Settings {
   description?: string;
@@ -57,8 +57,39 @@ describe('mergeEdit', () => {
   });
 
   it('should replace the settings when the client does not say what it was built from', () => {
-    const merged = mergeEdit<Settings>({ description: 'kept?', threshold: 1 }, { threshold: 2 }, undefined);
+    const merged = mergeEdit<Settings>(
+      { description: 'kept?', threshold: 1 },
+      { threshold: 2 },
+      undefined,
+    );
 
     expect(merged).toEqual({ threshold: 2 });
+  });
+});
+
+describe('assertNotChangedByBoth', () => {
+  const loaded: Settings = { description: 'old', actions: ['a'] };
+
+  function check(current: Settings, edited: Settings): void {
+    assertNotChangedByBoth('The rule', { current, edited, loaded }, ['description', 'actions']);
+  }
+
+  it('should refuse a save when the user and somebody else changed the same field', () => {
+    expect(() => check({ ...loaded, actions: ['b'] }, { ...loaded, actions: ['a', 'c'] })).toThrow(
+      expect.objectContaining({ name: 'ChangedSinceOpened' }) as Error,
+    );
+  });
+
+  it('should take a save when only one side changed a field, or both to the same value', () => {
+    expect(() =>
+      check({ ...loaded, actions: ['b'] }, { ...loaded, description: 'new' }),
+    ).not.toThrow();
+    expect(() => check({ ...loaded, actions: ['b'] }, { ...loaded, actions: ['b'] })).not.toThrow();
+  });
+
+  it('should not count blanks around a text as a change', () => {
+    expect(() =>
+      check({ ...loaded, description: ' old ' }, { ...loaded, description: 'new' }),
+    ).not.toThrow();
   });
 });
