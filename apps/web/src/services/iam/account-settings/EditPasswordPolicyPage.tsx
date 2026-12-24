@@ -9,13 +9,22 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedFields, isSameValue } from '../../../utils/changed-fields';
 import { iamPaths } from '../iam-paths';
 import type { PasswordPolicy } from './account-settings-api';
-import { usePasswordPolicy, useSavePasswordPolicy } from './account-settings-queries';
+import {
+  accountSettingsQueryKeys,
+  usePasswordPolicy,
+  useSavePasswordPolicy,
+} from './account-settings-queries';
 import {
   MAX_PASSWORD_AGE_DAYS,
   MAX_PASSWORD_LENGTH,
@@ -148,12 +157,24 @@ function PasswordPolicyEditor({ policy }: { policy: PasswordPolicy | null }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const savePolicy = useSavePasswordPolicy();
-  const [form, setForm] = useState(() => toPasswordPolicyForm(policy));
+  const opened = useLoadedState(accountSettingsQueryKeys.passwordPolicy, policy);
+  const openedForm = toPasswordPolicyForm(opened.state);
+  const [form, setForm] = useState(openedForm);
   const [showErrors, setShowErrors] = useState(false);
   const errors = showErrors ? validatePasswordPolicyForm(form) : {};
 
   function change(update: Partial<PasswordPolicyForm>): void {
     setForm((current) => ({ ...current, ...update }));
+  }
+
+  /** The fields that the user left alone follow the policy that is stored now. */
+  function takeOver(storedPolicy: PasswordPolicy | null): void {
+    // A policy that was deleted meanwhile is saved again as the form shows it
+    if (storedPolicy === null) return;
+    setForm((current) => ({
+      ...toPasswordPolicyForm(storedPolicy),
+      ...changedFields(openedForm, current),
+    }));
   }
 
   function submit(event: FormEvent): void {
@@ -162,12 +183,20 @@ function PasswordPolicyEditor({ policy }: { policy: PasswordPolicy | null }) {
       setShowErrors(true);
       return;
     }
-    savePolicy.mutate(toPasswordPolicy(form), {
+    const edited = toPasswordPolicy(form);
+    if (isSameValue(edited, toPasswordPolicy(openedForm))) {
+      navigate(iamPaths.accountSettings);
+      return;
+    }
+    savePolicy.mutate(edited && { ...edited, loaded: opened.state }, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Password policy updated.' });
         navigate(iamPaths.accountSettings);
       },
-      onError: (error) => reportError(error, 'Failed to update the password policy'),
+      onError: (error) => {
+        if (opened.reloadAfter(error, takeOver)) return;
+        reportError(error, 'Failed to update the password policy');
+      },
     });
   }
 
@@ -183,39 +212,54 @@ function PasswordPolicyEditor({ policy }: { policy: PasswordPolicy | null }) {
           />
         }
       >
-        <Container header={<Header variant="h2">Password policy</Header>}>
-          <SpaceBetween size="l">
-            <Tiles
-              ariaLabel="Password policy"
-              value={form.mode}
-              onChange={({ detail }) =>
-                change({ mode: detail.value as PasswordPolicyForm['mode'] })
-              }
-              items={[
-                {
-                  value: 'default',
-                  label: 'IAM default',
-                  description: 'Apply default password requirements.',
-                },
-                {
-                  value: 'custom',
-                  label: 'Custom',
-                  description: 'Apply customized password requirements.',
-                },
-              ]}
-            />
-            {form.mode === 'custom' && (
-              <CustomPolicyFields form={form} errors={errors} onChange={change} />
-            )}
-          </SpaceBetween>
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Password policy</Header>}>
+            <SpaceBetween size="l">
+              <Tiles
+                ariaLabel="Password policy"
+                value={form.mode}
+                onChange={({ detail }) =>
+                  change({ mode: detail.value as PasswordPolicyForm['mode'] })
+                }
+                items={[
+                  {
+                    value: 'default',
+                    label: 'IAM default',
+                    description: 'Apply default password requirements.',
+                  },
+                  {
+                    value: 'custom',
+                    label: 'Custom',
+                    description: 'Apply customized password requirements.',
+                  },
+                ]}
+              />
+              {form.mode === 'custom' && (
+                <CustomPolicyFields form={form} errors={errors} onChange={change} />
+              )}
+            </SpaceBetween>
+          </Container>
+          {opened.hasChanged && opened.state && (
+            <ChangedFieldsAlert setting="The password policy" />
+          )}
+          {opened.hasChanged && !opened.state && (
+            <ChangedElsewhereAlert setting="The password policy">
+              The custom policy was deleted, so the IAM default applies. Saving again stores yours.
+            </ChangedElsewhereAlert>
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );
 }
 
 export function EditPasswordPolicyPage() {
-  const { data: policy, error, isPending, refetch } = usePasswordPolicy();
+  const query = usePasswordPolicy();
+  const policy = freshData(query);
+  // Null is an answer too: the account uses the IAM default
+  if (policy !== undefined) return <PasswordPolicyEditor policy={policy} />;
+
+  const { error, refetch } = query;
   if (error) {
     return (
       <ResourceErrorAlert
@@ -225,6 +269,5 @@ export function EditPasswordPolicyPage() {
       />
     );
   }
-  if (isPending) return <LoadingState text="Loading password policy" />;
-  return <PasswordPolicyEditor policy={policy} />;
+  return <LoadingState text="Loading password policy" />;
 }

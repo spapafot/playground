@@ -288,6 +288,34 @@ describe('Access Analyzer routes', () => {
         expect(updatedFilters()).toEqual([{ isPublic: { eq: ['true'] } }]);
       });
 
+      it('should keep criteria that the form has no field for', async () => {
+        // Arrange
+        const stored = {
+          'condition.aws:PrincipalOrgID': { exists: true },
+          resourceType: { neq: ['AWS::S3::Bucket'], exists: true },
+        };
+        analyzerMock.on(GetArchiveRuleCommand).resolves({
+          archiveRule: {
+            ruleName: 'roles',
+            filter: stored,
+            createdAt: CREATED,
+            updatedAt: CREATED,
+          },
+        });
+        const { body } = await callRoute(routes(), `${RULES_PATH}/roles`);
+        const loaded = (body as { archiveRule: { criteria: unknown[] } }).archiveRule.criteria;
+
+        // Act
+        const response = await callRoute(routes(), `${RULES_PATH}/roles`, 'PUT', {
+          criteria: [...loaded, ...criteria],
+          loaded: { criteria: loaded },
+        });
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(updatedFilters()).toEqual([{ ...stored, isPublic: { eq: ['true'] } }]);
+      });
+
       it('should refuse to replace criteria that somebody else changed', async () => {
         const response = await callRoute(routes(), `${RULES_PATH}/roles`, 'PUT', {
           criteria,

@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { TagsChange } from '../iam-types';
 
 export type IdentityProviderType = 'SAML' | 'OIDC';
 export type AssertionEncryptionMode = 'Required' | 'Allowed';
@@ -34,6 +35,12 @@ export interface OidcProviderDetail extends IdentityProviderSummary {
 }
 
 export type IdentityProviderDetail = SamlProviderDetail | OidcProviderDetail;
+
+/** The thumbprints of the dialog, and those that it was opened with. */
+export interface ThumbprintsChange {
+  thumbprints: string[];
+  loaded: string[];
+}
 
 export interface CreateSamlProviderInput {
   name: string;
@@ -71,8 +78,8 @@ export const identityProvidersApi = {
     (await request<{ arn: string }>(`${BASE}/oidc`, { method: 'POST', body: input })).arn,
   delete: (arn: string): Promise<void> =>
     request<void>(identityProviderApiPath(arn), { method: 'DELETE' }),
-  setTags: (arn: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${identityProviderApiPath(arn)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (arn: string, change: TagsChange): Promise<void> =>
+    request<void>(`${identityProviderApiPath(arn)}/tags`, { method: 'PUT', body: change }),
   replaceMetadata: (arn: string, metadataDocument: string): Promise<void> =>
     request<void>(`${identityProviderApiPath(arn)}/metadata`, {
       method: 'PUT',
@@ -89,9 +96,6 @@ export const identityProvidersApi = {
     request<void>(`${identityProviderApiPath(arn)}/audiences/${encodeURIComponent(audience)}`, {
       method: 'DELETE',
     }),
-  setThumbprints: (arn: string, thumbprints: string[]): Promise<void> =>
-    request<void>(`${identityProviderApiPath(arn)}/thumbprints`, {
-      method: 'PUT',
-      body: { thumbprints },
-    }),
+  setThumbprints: (arn: string, change: ThumbprintsChange): Promise<void> =>
+    request<void>(`${identityProviderApiPath(arn)}/thumbprints`, { method: 'PUT', body: change }),
 };

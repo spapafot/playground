@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { useIamMutation } from '../iam-queries';
+import type { TagsChange } from '../iam-types';
 import {
   identityProvidersApi,
   type CreateOidcProviderInput,
@@ -9,6 +10,7 @@ import {
   type IdentityProviderDetail,
   type IdentityProviderSummary,
   type SamlEncryptionUpdate,
+  type ThumbprintsChange,
 } from './identity-providers-api';
 
 export const identityProviderQueryKeys = {
@@ -45,9 +47,7 @@ export function useDeleteIdentityProvider() {
 }
 
 export function useSetIdentityProviderTags(arn: string) {
-  return useIamMutation<void, Record<string, string>>((tags) =>
-    identityProvidersApi.setTags(arn, tags),
-  );
+  return useIamMutation<void, TagsChange>((change) => identityProvidersApi.setTags(arn, change));
 }
 
 export function useReplaceSamlMetadata(arn: string) {
@@ -75,7 +75,7 @@ export function useRemoveAudience(arn: string) {
 }
 
 export function useSetThumbprints(arn: string) {
-  return useIamMutation<void, string[]>((thumbprints) =>
-    identityProvidersApi.setThumbprints(arn, thumbprints),
+  return useIamMutation<void, ThumbprintsChange>((change) =>
+    identityProvidersApi.setThumbprints(arn, change),
   );
 }

@@ -121,18 +121,23 @@ function toCriterion(criterion: ArchiveRuleCriterion): Criterion {
 }
 
 export function toFilter(criteria: ArchiveRuleCriterion[]): Record<string, Criterion> {
-  return Object.fromEntries(criteria.map((criterion) => [criterion.key, toCriterion(criterion)]));
+  const filter: Record<string, Criterion> = {};
+  for (const criterion of criteria) {
+    filter[criterion.key] = { ...filter[criterion.key], ...toCriterion(criterion) };
+  }
+  return filter;
 }
 
 function toCriteria(filter: Record<string, Criterion> | undefined): ArchiveRuleCriterion[] {
-  return Object.entries(filter ?? {}).flatMap(([key, criterion]): ArchiveRuleCriterion[] => {
-    if (criterion.exists !== undefined) {
-      return [{ key, operator: 'exists' as const, values: [String(criterion.exists)] }];
-    }
-    return (['eq', 'neq', 'contains'] as const)
-      .filter((operator) => criterion[operator] !== undefined)
-      .map((operator) => ({ key, operator, values: criterion[operator] ?? [] }));
-  });
+  // Sorted, as the answer of Access Analyzer has no order and two reads are compared
+  const entries = Object.entries(filter ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return entries.flatMap(([key, criterion]) =>
+    CRITERION_OPERATORS.filter((operator) => criterion[operator] !== undefined).map((operator) => ({
+      key,
+      operator,
+      values: operator === 'exists' ? [String(criterion.exists)] : (criterion[operator] ?? []),
+    })),
+  );
 }
 
 function toArchiveRule(rule: ArchiveRuleSummary): ArchiveRule {

@@ -58,27 +58,39 @@ const updateTagsSchema = z.object({
   loaded: z.record(z.string(), z.string()).optional(),
 });
 
-const criterionSchema = z
-  .object({
-    key: z.enum(ARCHIVE_RULE_KEYS),
-    operator: z.enum(CRITERION_OPERATORS),
-    values: z.array(z.string().min(1)),
-  })
-  .refine(
-    (criterion) =>
-      criterion.operator === 'exists'
-        ? criterion.values.length <= 1 && ['true', 'false'].includes(criterion.values[0] ?? 'true')
-        : criterion.values.length > 0,
-    'Enter at least one value',
-  );
+function criterionSchema<Key extends z.ZodType<string>>(key: Key) {
+  return z
+    .object({
+      key,
+      operator: z.enum(CRITERION_OPERATORS),
+      values: z.array(z.string().min(1)),
+    })
+    .refine(
+      ({ operator, values }) =>
+        operator === 'exists'
+          ? values.length <= 1 && ['true', 'false'].includes(values[0] ?? 'true')
+          : values.length > 0,
+      'Enter at least one value',
+    );
+}
 
 const criteriaSchema = z
-  .array(criterionSchema)
+  .array(criterionSchema(z.enum(ARCHIVE_RULE_KEYS)))
   .min(1, 'Add at least one criterion')
   .max(MAX_CRITERIA)
   .refine(
     (criteria) => new Set(criteria.map((criterion) => criterion.key)).size === criteria.length,
     'Use each property once',
+  );
+
+/** A stored rule can have other properties, and a property with several operators. They stay. */
+const editedCriteriaSchema = z
+  .array(criterionSchema(z.string().min(1)))
+  .min(1, 'Add at least one criterion')
+  .refine(
+    (criteria) =>
+      new Set(criteria.map(({ key, operator }) => `${key} ${operator}`)).size === criteria.length,
+    'Use each property and operator once',
   );
 
 const createAnalyzerSchema = z.object({
@@ -94,7 +106,7 @@ const createArchiveRuleSchema = z.object({
 });
 
 const updateArchiveRuleSchema = z.object({
-  criteria: criteriaSchema,
+  criteria: editedCriteriaSchema,
   archiveActiveFindings: z.boolean().default(false),
   /** The criteria that the page was opened with, which can have keys that the form lacks. */
   loaded: z

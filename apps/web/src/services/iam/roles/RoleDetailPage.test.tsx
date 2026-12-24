@@ -138,7 +138,7 @@ describe('RoleDetailPage', () => {
       // Assert
       expect(await screen.findByText('Tags saved successfully.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toEqual([
-        { tags: { team: 'payments', stage: '' } },
+        { tags: { team: 'payments', stage: '' }, loaded: { team: 'payments' } },
       ]);
     });
   });

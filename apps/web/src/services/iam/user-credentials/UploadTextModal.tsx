@@ -5,7 +5,11 @@ import { useRef, useState } from 'react';
 import type { ApiError } from '../../../api/client';
 import { fieldErrorOf } from '../../../api/field-error';
 import { focusInvalidField } from '../../../components/focus-invalid-field';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import {
+  describeFailure,
+  type FailureMessage,
+  useNotifications,
+} from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 
 const HTTP_BAD_REQUEST = 400;
@@ -44,11 +48,11 @@ export function UploadTextModal<Created>({
   onDismiss,
 }: UploadTextModalProps<Created>) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const field = useRef<HTMLDivElement>(null);
   const [text, setText] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [rejection, setRejection] = useState<{ text: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<FailureMessage>();
   const formatError = text.trim() ? validate(text) : emptyMessage;
   const errorText =
     rejection?.text === text ? rejection.message : isSubmitted ? formatError : undefined;
@@ -56,6 +60,7 @@ export function UploadTextModal<Created>({
   function submit(): void {
     setIsSubmitted(true);
     if (formatError !== undefined) return;
+    setFailure(undefined);
     upload(text.trim(), {
       onSuccess: (created) => {
         notify({ type: 'success', content: successMessage(created) });
@@ -67,7 +72,7 @@ export function UploadTextModal<Created>({
           if (field.current) focusInvalidField(field.current);
           return;
         }
-        reportError(error, failureMessage);
+        setFailure(describeFailure(error, failureMessage));
       },
     });
   }
@@ -77,6 +82,7 @@ export function UploadTextModal<Created>({
       title={title}
       confirmLabel={confirmLabel}
       loading={isUploading}
+      error={failure}
       onConfirm={submit}
       onDismiss={onDismiss}
     >

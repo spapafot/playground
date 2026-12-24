@@ -296,20 +296,28 @@ describeLive('IAM saves against the live emulator', () => {
       const opened = [{ key: 'isPublic', operator: 'eq', values: ['true'] }];
       await analyzer().send(new UpdateArchiveRuleCommand({ ...rule, filter: changed }));
 
+      const orgCriterion = {
+        key: 'condition.aws:PrincipalOrgID',
+        operator: 'exists',
+        values: ['true'],
+      };
+      const save = (loaded: unknown[]) =>
+        send('PUT', `/access-analyzer/analyzers/${analyzerName}/archive-rules/known`, {
+          criteria: [orgCriterion, { key: 'isPublic', operator: 'eq', values: ['false'] }],
+          loaded: { criteria: loaded },
+        });
+      const readFilter = async () =>
+        (await analyzer().send(new GetArchiveRuleCommand(rule))).archiveRule?.filter;
+
       // Act
-      const status = await send(
-        'PUT',
-        `/access-analyzer/analyzers/${analyzerName}/archive-rules/known`,
-        {
-          criteria: [{ key: 'isPublic', operator: 'eq', values: ['false'] }],
-          loaded: { criteria: opened },
-        },
-      );
+      const refused = await save(opened);
+      const afterRefusal = await readFilter();
+      const saved = await save([orgCriterion, ...opened]);
 
       // Assert
-      expect(status).toBe(HTTP_CONFLICT);
-      const { archiveRule } = await analyzer().send(new GetArchiveRuleCommand(rule));
-      expect(archiveRule?.filter).toEqual(changed);
+      expect([refused, saved]).toEqual([HTTP_CONFLICT, HTTP_NO_CONTENT]);
+      expect(afterRefusal).toEqual(changed);
+      expect(await readFilter()).toEqual({ ...changed, isPublic: { eq: ['false'] } });
     } finally {
       await analyzer().send(new DeleteAnalyzerCommand({ analyzerName }));
     }

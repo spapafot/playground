@@ -12,6 +12,7 @@ import { type ReactNode, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import type { CredentialStatus } from './user-credentials-api';
@@ -118,8 +119,13 @@ export function CredentialTable<Item>({
         setDeletingId(null);
         setSelectedId(null);
       },
-      onError: (mutationError) => reportError(mutationError, `Failed to delete the ${noun}`),
     });
+  }
+
+  function openDelete(id: string): void {
+    // Without the error of an earlier try
+    deleteItem.reset();
+    setDeletingId(id);
   }
 
   function selectAction({ detail }: { detail: ButtonDropdownProps.ItemClickDetails }): void {
@@ -127,7 +133,7 @@ export function CredentialTable<Item>({
     const id = getId(selectedItem);
     if (detail.id === ACTIVATE_ID) changeStatus(id, 'Active');
     else if (detail.id === DEACTIVATE_ID) changeStatus(id, 'Inactive');
-    else if (detail.id === DELETE_ID) setDeletingId(id);
+    else if (detail.id === DELETE_ID) openDelete(id);
     else extraActions.find((action) => action.id === detail.id)?.onSelect(selectedItem);
   }
 
@@ -205,6 +211,7 @@ export function CredentialTable<Item>({
           title={`Delete ${deletingId}?`}
           confirmLabel="Delete"
           loading={deleteItem.isPending}
+          error={dialogFailure(deleteItem.error, `Failed to delete the ${noun}`)}
           onConfirm={() => confirmDelete(deletingId)}
           onDismiss={() => setDeletingId(null)}
         >
