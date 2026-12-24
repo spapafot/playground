@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../test/changed-elsewhere';
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  type MockApiResponse,
+  renderApp,
+} from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { EVENTBRIDGE_API_PATH } from '../eventbridge-test-data';
 import { SECRET_AGAIN_TEXT } from './connection-form-model';
@@ -70,7 +77,7 @@ const storedAuthorization = {
 const ordersDestination = createDestination();
 const NEW_CONNECTION_ARN = `${ARN_PREFIX}:connection/new-key/5e6f7a8b`;
 
-function mockIntegrationApi() {
+function mockIntegrationApi(extraRoutes: Record<string, MockApiResponse> = {}) {
   return mockApi({
     [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection] } },
     [`POST ${CONNECTIONS_API_PATH}`]: { status: 201, body: { arn: NEW_CONNECTION_ARN } },
@@ -80,6 +87,7 @@ function mockIntegrationApi() {
     [`GET ${DESTINATIONS_API_PATH}`]: { body: { apiDestinations: [ordersDestination] } },
     [`POST ${DESTINATIONS_API_PATH}`]: { status: 201, body: { arn: ordersDestination.arn } },
     [`GET ${DESTINATIONS_API_PATH}/orders`]: { body: { apiDestination: ordersDestination } },
+    ...extraRoutes,
   });
 }
 
@@ -249,6 +257,31 @@ describe('connections', () => {
     expect(
       getRequestBodies(fetchMock, 'POST', `${CONNECTIONS_API_PATH}/orders-key/deauthorize`),
     ).toHaveLength(1);
+  });
+
+  it('should show in the dialog why a connection could not be deauthorized', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockIntegrationApi({
+      [`POST ${CONNECTIONS_API_PATH}/orders-key/deauthorize`]: {
+        status: 409,
+        body: errorBody('ConcurrentModificationException', 'The connection is being changed.'),
+      },
+    });
+    renderApp(eventbridgePaths.connection('orders-key'));
+    await user.click(await screen.findByRole('button', { name: 'Deauthorize' }));
+    await user.type(screen.getByPlaceholderText('confirm'), 'confirm');
+
+    // Act
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Deauthorize' }),
+    );
+
+    // Assert
+    await expectErrorInDialog('Deauthorize orders-key?', {
+      header: 'Failed to deauthorize connection orders-key',
+      message: 'The connection is being changed.',
+    });
   });
 });
 

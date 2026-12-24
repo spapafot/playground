@@ -344,6 +344,31 @@ describe('Schema details', () => {
     );
   });
 
+  it('should show in the dialog why the code bindings were not generated', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockSchemaApi({
+      [`POST ${ORDER_SCHEMA_API_PATH}/code-bindings`]: {
+        status: 400,
+        body: errorBody('BadRequestException', 'The schema has no types.'),
+      },
+    });
+    renderApp(eventbridgePaths.schema('orders', 'orders@OrderPlaced'));
+    await user.click(await screen.findByRole('button', { name: 'Download code bindings' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await user.click(dialog.getByRole('button', { name: /Code binding language/ }));
+    await user.click(await dialog.findByText('Python 3.6+'));
+
+    // Act
+    await user.click(await dialog.findByRole('button', { name: 'Generate' }));
+
+    // Assert
+    await expectErrorInDialog('Download code bindings', {
+      header: 'Failed to generate code bindings',
+      message: 'The schema has no types.',
+    });
+  });
+
   it('should keep the last version of a schema from being deleted on its own', async () => {
     mockSchemaApi({
       [`GET ${ORDER_SCHEMA_API_PATH}`]: {

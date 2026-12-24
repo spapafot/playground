@@ -104,9 +104,6 @@ function PolicyForm({ eventBus }: { eventBus: EventBusDetail }) {
         }
       >
         <SpaceBetween size="l">
-          {opened.hasChanged && (
-            <ChangedPolicyAlert policyName="resource-based policy" storedPolicy={storedPolicy} />
-          )}
           <Container
             header={
               <Header
@@ -130,6 +127,9 @@ function PolicyForm({ eventBus }: { eventBus: EventBusDetail }) {
               onChange={setText}
             />
           </Container>
+          {opened.hasChanged && (
+            <ChangedPolicyAlert policyName="resource-based policy" storedPolicy={storedPolicy} />
+          )}
         </SpaceBetween>
       </Form>
     </form>
