@@ -128,6 +128,15 @@ function otherFields(
   });
 }
 
+/** EC2 reports the first card, the default, for the volumes and interfaces of an instance. */
+function withoutFirstCard(data: { EbsCardIndex?: number; NetworkCardIndex?: number }): object {
+  return {
+    ...data,
+    EbsCardIndex: data.EbsCardIndex || undefined,
+    NetworkCardIndex: data.NetworkCardIndex || undefined,
+  };
+}
+
 /** The IDs that EC2 adds next to the names of the zone and the placement group. */
 function withoutRepeatedIds(data: ResponseLaunchTemplateData): ResponseLaunchTemplateData {
   const placement = data.Placement;
@@ -150,7 +159,7 @@ export function toOtherSettings(data: ResponseLaunchTemplateData): LaunchTemplat
       const of = mapping.DeviceName ?? null;
       if (mapping.NoDevice !== undefined) return [{ name: 'NoDevice', of, value: 'true' }];
       if (mapping.VirtualName) return [{ name: 'VirtualName', of, value: mapping.VirtualName }];
-      return otherFields(mapping.Ebs ?? {}, FORM_VOLUME_FIELDS, of);
+      return otherFields(withoutFirstCard(mapping.Ebs ?? {}), FORM_VOLUME_FIELDS, of);
     }),
     ...(data.TagSpecifications ?? [])
       .filter(({ ResourceType: type }) => !FORM_TAG_TYPES.includes(type ?? ''))
@@ -165,11 +174,7 @@ export function toOtherSettings(data: ResponseLaunchTemplateData): LaunchTemplat
 export function toOtherInterfaceSettings(
   item: LaunchTemplateInstanceNetworkInterfaceSpecification,
 ): LaunchTemplateOtherSetting[] {
-  // The first network card is the default
-  return otherFields(
-    { ...item, NetworkCardIndex: item.NetworkCardIndex || undefined },
-    FORM_INTERFACE_FIELDS,
-  );
+  return otherFields(withoutFirstCard(item), FORM_INTERFACE_FIELDS);
 }
 
 /** The addresses that the template lists one by one, which the forms do not show. */

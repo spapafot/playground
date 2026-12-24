@@ -67,6 +67,8 @@ describe('toOtherSettings', () => {
         CapacityReservationSpecification: { CapacityReservationPreference: 'open' },
         Placement: { AvailabilityZone: 'us-east-1a', Tenancy: 'default', GroupName: '' },
         LicenseSpecifications: [],
+        // The defaults that an instance reports
+        BlockDeviceMappings: [{ DeviceName: '/dev/xvda', Ebs: { VolumeSize: 8, EbsCardIndex: 0 } }],
       }),
     ).toEqual([]);
   });
