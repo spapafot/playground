@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { SaveTagsInput } from '../apigateway-types';
 import type {
   ApiStageInput,
   CreateUsagePlanInput,
@@ -50,6 +51,6 @@ export const usagePlansApi = {
     request<void>(`${usagePlanPath(usagePlanId)}/keys/${encodeURIComponent(keyId)}`, {
       method: 'DELETE',
     }),
-  setTags: (usagePlanId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${usagePlanPath(usagePlanId)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (usagePlanId: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(`${usagePlanPath(usagePlanId)}/tags`, { method: 'PUT', body: input }),
 };

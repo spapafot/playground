@@ -851,6 +851,29 @@ describe('HTTP API tags', () => {
     });
   });
 
+  it('should save only the change to the opened tags, setting before removing', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({
+      Tags: { env: 'dev', team: 'core', owner: 'changed-elsewhere', added: 'elsewhere' },
+    });
+    apiGatewayMock.on(TagResourceCommand).rejects(new Error('Refused'));
+
+    // Act
+    const save = service.setTags(
+      API_ID,
+      { env: 'prod', owner: 'me' },
+      { env: 'dev', team: 'core', owner: 'me' },
+    );
+
+    // Assert
+    await expect(save).rejects.toThrow('Refused');
+    expect(apiGatewayMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+      ResourceArn: API_ARN,
+      Tags: { env: 'prod' },
+    });
+    expect(apiGatewayMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
+  });
+
   it('should only untag when every tag is removed', async () => {
     // Arrange
     apiGatewayMock.on(GetTagsCommand).resolves({ Tags: { env: 'dev' } });

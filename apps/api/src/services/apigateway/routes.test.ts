@@ -506,11 +506,16 @@ describe('API Gateway routes', () => {
       // Act
       const response = await call(routes, `/rest-apis/${API_ID}/tags`, 'PUT', {
         tags: { team: 'core', empty: '' },
+        loaded: { team: 'web' },
       });
 
       // Assert
       expect(response.status).toBe(HTTP_NO_CONTENT);
-      expect(stubs.restApis.setTags).toHaveBeenCalledWith(API_ID, { team: 'core', empty: '' });
+      expect(stubs.restApis.setTags).toHaveBeenCalledWith(
+        API_ID,
+        { team: 'core', empty: '' },
+        { team: 'web' },
+      );
     });
 
     it('should answer 400 for an empty tag key or more than 50 tags', async () => {

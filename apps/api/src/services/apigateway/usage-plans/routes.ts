@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { MAX_STAGE_NAME_LENGTH, tagsSchema } from '../common-schemas.js';
+import { MAX_STAGE_NAME_LENGTH, saveTagsSchema, tagsSchema } from '../common-schemas.js';
 import { QUOTA_PERIODS, type UsagePlansService } from './usage-plans-service.js';
 
 const MAX_NAME_LENGTH = 1024;
@@ -131,12 +131,10 @@ export function createUsagePlanRoutes(service: UsagePlansService) {
     .put(
       '/:usagePlanId/tags',
       validate('param', planParams),
-      validate('json', tagsSchema),
+      validate('json', saveTagsSchema),
       async (context) => {
-        await service.setUsagePlanTags(
-          context.req.valid('param').usagePlanId,
-          context.req.valid('json').tags,
-        );
+        const { tags, loaded } = context.req.valid('json');
+        await service.setUsagePlanTags(context.req.valid('param').usagePlanId, tags, loaded);
         return context.body(null, 204);
       },
     );

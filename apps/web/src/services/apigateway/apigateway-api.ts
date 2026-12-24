@@ -8,8 +8,8 @@ import type {
   CreateMethodInput,
   CreateRestApiInput,
   CreateRouteInput,
-  Deployment,
   DeployRestApiInput,
+  Deployment,
   HttpApiDetail,
   HttpIntegration,
   HttpRoute,
@@ -22,6 +22,7 @@ import type {
   RestResource,
   RestStage,
   RouteSettingsInput,
+  SaveTagsInput,
   TaggableApiKind,
   TestInvokeInput,
   TestInvokeResult,
@@ -78,8 +79,8 @@ export const apigatewayApi = {
   },
 
   /** Replaces the whole tag set of the API; an empty object removes every tag. */
-  setApiTags: (kind: TaggableApiKind, apiId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(apiTagsApiPath(kind, apiId), { method: 'PUT', body: { tags } }),
+  setApiTags: (kind: TaggableApiKind, apiId: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(apiTagsApiPath(kind, apiId), { method: 'PUT', body: input }),
 
   updateCors: async (apiId: string, input: CorsInput): Promise<HttpApiDetail> => {
     const body = await request<{ api: HttpApiDetail }>(`${httpApiApiPath(apiId)}/cors`, {

@@ -317,3 +317,9 @@ export interface Deployment {
 
 /** The two kinds of API that Playground tags; their tag routes differ only in the path. */
 export type TaggableApiKind = 'http' | 'rest';
+
+export interface SaveTagsInput {
+  tags: Record<string, string>;
+  /** The tags that the page was opened with. */
+  loaded: Record<string, string>;
+}

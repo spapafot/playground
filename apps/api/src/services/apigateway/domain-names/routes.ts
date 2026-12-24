@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { tagsSchema } from '../common-schemas.js';
+import { saveTagsSchema, tagsSchema } from '../common-schemas.js';
 import type { ApiMappingsService } from './api-mappings-service.js';
 import type { DomainKind } from './domain-name-mappers.js';
 import type { DomainNamesService } from './domain-names-service.js';
@@ -157,10 +157,11 @@ function createDomainKindRoutes(
     .put(
       '/:domainKey/tags',
       validate('param', domainParams),
-      validate('json', tagsSchema),
+      validate('json', saveTagsSchema),
       async (context) => {
         const { domainKey } = context.req.valid('param');
-        await service.setTags(kind, domainKey, context.req.valid('json').tags);
+        const { tags, loaded } = context.req.valid('json');
+        await service.setTags(kind, domainKey, tags, loaded);
         return context.body(null, 204);
       },
     )

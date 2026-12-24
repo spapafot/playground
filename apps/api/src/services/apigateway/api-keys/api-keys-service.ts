@@ -134,8 +134,12 @@ export function createApiKeysService(context: ApigatewayContext) {
     return { ids: result.ids ?? [], warnings: result.warnings ?? [] };
   }
 
-  async function setApiKeyTags(keyId: string, tags: Record<string, string>): Promise<void> {
-    await setRestResourceTags(context.rest(), apiKeyArn(context.region, keyId), tags);
+  async function setApiKeyTags(
+    keyId: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
+    await setRestResourceTags(context.rest(), apiKeyArn(context.region, keyId), tags, loaded);
   }
 
   return {

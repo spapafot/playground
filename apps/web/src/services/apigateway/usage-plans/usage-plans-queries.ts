@@ -8,6 +8,7 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { SaveTagsInput } from '../apigateway-types';
 import { usagePlansApi } from './usage-plans-api';
 import type {
   ApiStageInput,
@@ -145,11 +146,12 @@ export function useRemoveUsagePlanKey(): UseMutationResult<void, ApiError, Usage
 
 export function useSetUsagePlanTags(
   usagePlanId: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => usagePlansApi.setTags(usagePlanId, tags),
-    onSuccess: () =>
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => usagePlansApi.setTags(usagePlanId, input),
+    // Also after a failure, which may have saved a part
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: usagePlanKeys.detail(usagePlanId), exact: true }),
   });
 }

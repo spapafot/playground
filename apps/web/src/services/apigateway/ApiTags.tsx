@@ -1,20 +1,21 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../api/client';
-
+import { dialogFailure } from '../../components/dialog-failure';
+import { FormModal } from '../../components/FormModal';
 import { LoadingState } from '../../components/LoadingState';
+import { ReservedTags } from '../../components/ReservedTags';
 import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../components/TagsEditor';
 import { TagsTable } from '../../components/TagsTable';
 import { useFormFlash } from './use-form-flash';
-import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../utils/tags';
+import { changedFields } from '../../utils/changed-fields';
+import { editableTags, fromTagMap, toTagMap, validateTags } from '../../utils/tags';
 import { useApiTags, useSetApiTags } from './apigateway-queries';
-import type { TaggableApiKind } from './apigateway-types';
+import type { SaveTagsInput, TaggableApiKind } from './apigateway-types';
 
 interface ApiTagsProps {
   kind: TaggableApiKind;
@@ -23,7 +24,7 @@ interface ApiTagsProps {
   apiName: string;
 }
 
-type SetTagsMutation = UseMutationResult<void, ApiError, Record<string, string>>;
+type SetTagsMutation = UseMutationResult<void, ApiError, SaveTagsInput>;
 
 interface ManageTagsModalProps {
   /** For the success flash. */
@@ -34,52 +35,51 @@ interface ManageTagsModalProps {
 }
 
 /** Built without a capture, like the other Manage tags dialogs. Mount it only while open. */
-function ManageTagsModal({
-  resourceName,
-  tags: currentTags,
-  setTags,
-  onDismiss,
-}: ManageTagsModalProps) {
+function ManageTagsModal({ resourceName, tags, setTags, onDismiss }: ManageTagsModalProps) {
   const flash = useFormFlash('apigateway-shared-manage-tags-modal');
-  const [tags, setTagDrafts] = useState<TagDraft[]>(() => fromTagMap(currentTags));
+  const [allTags] = useState(tags);
+  const loaded = editableTags(allTags);
+  const [drafts, setDrafts] = useState(() => fromTagMap(loaded));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const keyErrors = hasSubmitted ? validateTags(tags) : [];
+  const keyErrors = validateTags(drafts);
 
   function save(): void {
     setHasSubmitted(true);
-    if (validateTags(tags).some((message) => message !== null)) return;
-    setTags.mutate(toTagMap(tags), {
+    if (keyErrors.some((message) => message !== null)) return;
+    const changes = changedFields({ tags: loaded }, { tags: toTagMap(drafts) });
+    if (!changes.tags) {
+      onDismiss();
+      return;
+    }
+    const input = { tags: changes.tags, loaded };
+    setTags.mutate(input, {
       onSuccess: () => {
         flash.reportSuccess(`Successfully updated the tags of ${resourceName}.`);
         onDismiss();
       },
-      onError: (error) => flash.reportFailure(error, 'Failed to update tags'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={setTags.isPending}
+      error={dialogFailure(setTags.error, 'Failed to update tags')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setTags.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <TagsEditor tags={tags} keyErrors={keyErrors} onChange={setTagDrafts} />
-    </Modal>
+      <SpaceBetween size="l">
+        <ReservedTags tags={allTags} />
+        <TagsEditor
+          tags={drafts}
+          keyErrors={hasSubmitted ? keyErrors : undefined}
+          onChange={setDrafts}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }
 

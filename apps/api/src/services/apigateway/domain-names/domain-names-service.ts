@@ -350,24 +350,26 @@ export function createDomainNamesService(
     kind: DomainKind,
     key: string,
     tags: Record<string, string>,
+    loaded?: Record<string, string>,
   ): Promise<void> {
     const { arn } = await getSummary(kind, key);
     if (!arn) return;
     if (kind === 'rest') {
-      await setRestResourceTags(context.rest(), arn, tags);
+      await setRestResourceTags(context.rest(), arn, tags, loaded);
       return;
     }
     const current = (await context.http().send(new GetHttpTagsCommand({ ResourceArn: arn }))).Tags;
-    const { removedKeys, changedTags } = diffTags(current ?? {}, tags);
-    if (removedKeys.length > 0) {
-      await context
-        .http()
-        .send(new UntagHttpResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
-    }
+    const { removedKeys, changedTags } = diffTags(current ?? {}, tags, loaded);
+    // A refused tag stops the save before any other tag is gone
     if (Object.keys(changedTags).length > 0) {
       await context
         .http()
         .send(new TagHttpResourceCommand({ ResourceArn: arn, Tags: changedTags }));
+    }
+    if (removedKeys.length > 0) {
+      await context
+        .http()
+        .send(new UntagHttpResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
     }
   }
 

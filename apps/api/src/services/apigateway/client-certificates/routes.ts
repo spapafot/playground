@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { tagsSchema } from '../common-schemas.js';
+import { saveTagsSchema, tagsSchema } from '../common-schemas.js';
 import type { ClientCertificatesService } from './client-certificates-service.js';
 
 const MAX_DESCRIPTION_LENGTH = 1024;
@@ -49,12 +49,10 @@ export function createClientCertificateRoutes(service: ClientCertificatesService
     .put(
       '/:certificateId/tags',
       validate('param', certificateParams),
-      validate('json', tagsSchema),
+      validate('json', saveTagsSchema),
       async (context) => {
-        await service.setTags(
-          context.req.valid('param').certificateId,
-          context.req.valid('json').tags,
-        );
+        const { tags, loaded } = context.req.valid('json');
+        await service.setTags(context.req.valid('param').certificateId, tags, loaded);
         return context.body(null, 204);
       },
     )

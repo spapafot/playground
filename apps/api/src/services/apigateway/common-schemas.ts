@@ -48,3 +48,8 @@ export const tagsSchema = z.object({
       message: `An API can have up to ${MAX_TAGS} tags`,
     }),
 });
+
+export const saveTagsSchema = tagsSchema.extend({
+  /** The tags that the page was opened with, so that only the user's changes are saved. */
+  loaded: z.record(z.string(), z.string()).optional(),
+});

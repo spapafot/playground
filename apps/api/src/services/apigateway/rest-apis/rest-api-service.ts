@@ -16,13 +16,11 @@ import {
   PutIntegrationResponseCommand,
   PutMethodCommand,
   PutMethodResponseCommand,
-  TagResourceCommand,
   TestInvokeMethodCommand,
-  UntagResourceCommand,
 } from '@aws-sdk/client-api-gateway';
-import { diffTags } from '../../shared/tags.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
+import { setRestResourceTags } from '../rest-resource-tags.js';
 import { withRequestValidator } from './request-validators.js';
 import {
   type CreateMethodInput,
@@ -239,16 +237,12 @@ export function createRestApiService(context: ApigatewayContext) {
     return response.tags ?? {};
   }
 
-  /** Replaces the API's tags with the given set, as the console's Manage tags dialog saves. */
-  async function setTags(restApiId: string, tags: Record<string, string>): Promise<void> {
-    const resourceArn = restApiArn(region, restApiId);
-    const { removedKeys, changedTags } = diffTags(await getTags(restApiId), tags);
-    if (removedKeys.length > 0) {
-      await getClient().send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
-    }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(new TagResourceCommand({ resourceArn, tags: changedTags }));
-    }
+  async function setTags(
+    restApiId: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
+    await setRestResourceTags(getClient(), restApiArn(region, restApiId), tags, loaded);
   }
 
   return {

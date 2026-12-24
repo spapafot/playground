@@ -8,6 +8,7 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { SaveTagsInput } from '../apigateway-types';
 import { clientCertificatesApi } from './client-certificates-api';
 import type { ClientCertificate, ClientCertificateDetail } from './client-certificates-types';
 
@@ -72,11 +73,12 @@ export function useDeleteClientCertificate(): UseMutationResult<void, ApiError, 
 
 export function useSetClientCertificateTags(
   certificateId: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => clientCertificatesApi.setTags(certificateId, tags),
-    onSuccess: () =>
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => clientCertificatesApi.setTags(certificateId, input),
+    // Also after a failure, which may have saved a part
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: clientCertificateKeys.detail(certificateId),
         exact: true,

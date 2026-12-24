@@ -8,6 +8,7 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { SaveTagsInput } from '../apigateway-types';
 import { domainNamesApi } from './domain-names-api';
 import type {
   ApiMappingInput,
@@ -99,11 +100,12 @@ export function useDeleteDomainName(): UseMutationResult<void, ApiError, DomainR
 export function useSetDomainNameTags({
   kind,
   domainKey,
-}: DomainRef): UseMutationResult<void, ApiError, Record<string, string>> {
+}: DomainRef): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => domainNamesApi.setTags(kind, domainKey, tags),
-    onSuccess: () =>
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => domainNamesApi.setTags(kind, domainKey, input),
+    // Also after a failure, which may have saved a part
+    onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: domainNameKeys.detail(kind, domainKey),
         exact: true,

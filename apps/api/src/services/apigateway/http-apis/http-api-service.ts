@@ -98,18 +98,23 @@ export function createHttpApiService(context: ApigatewayContext) {
     return response.Tags ?? {};
   }
 
-  /** Replaces the API's tags with the given set, as the console's Manage tags dialog saves. */
-  async function setTags(apiId: string, tags: Record<string, string>): Promise<void> {
+  /** Saves what the user changed between `loaded`, the tags the page was opened with, and `tags`. */
+  async function setTags(
+    apiId: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
     const resourceArn = httpApiArn(region, apiId);
-    const { removedKeys, changedTags } = diffTags(await getTags(apiId), tags);
-    if (removedKeys.length > 0) {
-      await getClient().send(
-        new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: removedKeys }),
-      );
-    }
+    const { removedKeys, changedTags } = diffTags(await getTags(apiId), tags, loaded);
+    // A refused tag stops the save before any other tag is gone
     if (Object.keys(changedTags).length > 0) {
       await getClient().send(
         new TagResourceCommand({ ResourceArn: resourceArn, Tags: changedTags }),
+      );
+    }
+    if (removedKeys.length > 0) {
+      await getClient().send(
+        new UntagResourceCommand({ ResourceArn: resourceArn, TagKeys: removedKeys }),
       );
     }
   }

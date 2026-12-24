@@ -313,11 +313,13 @@ export function createUsagePlansService(
   async function setUsagePlanTags(
     usagePlanId: string,
     tags: Record<string, string>,
+    loaded?: Record<string, string>,
   ): Promise<void> {
     await setRestResourceTags(
       context.rest(),
       restResourceArn(context.region, `/usageplans/${usagePlanId}`),
       tags,
+      loaded,
     );
   }
 

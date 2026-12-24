@@ -1,4 +1,5 @@
 import { request } from '../../../api/client';
+import type { SaveTagsInput } from '../apigateway-types';
 import type {
   ApiMapping,
   ApiMappingInput,
@@ -52,8 +53,8 @@ export const domainNamesApi = {
     ).domainName,
   remove: (kind: DomainKind, domainKey: string): Promise<void> =>
     request<void>(domainPath(kind, domainKey), { method: 'DELETE' }),
-  setTags: (kind: DomainKind, domainKey: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${domainPath(kind, domainKey)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (kind: DomainKind, domainKey: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(`${domainPath(kind, domainKey)}/tags`, { method: 'PUT', body: input }),
   createMapping: async (
     kind: DomainKind,
     domainKey: string,
