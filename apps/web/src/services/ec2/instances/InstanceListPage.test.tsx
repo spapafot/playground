@@ -438,6 +438,38 @@ describe('InstanceListPage', () => {
       // Assert
       expect(changeType).toHaveAttribute('aria-disabled', 'true');
     });
+
+    it('should say why actions are off for a running and a stopped instance together', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const instances = [
+        createInstanceSummary(),
+        createInstanceSummary({ instanceId: STOPPED_ID, state: 'stopped' }),
+      ];
+      mockApi({ [instancesApiUrls.list]: { body: { instances } } });
+      renderApp(ec2Paths.instances);
+      await selectInstance(user, INSTANCE_ID);
+      await selectInstance(user, STOPPED_ID);
+
+      // Act
+      await openMenu(user, 'Actions');
+      const filter = screen.getByRole('combobox', { name: 'Filter actions' });
+      const reasonOf = async (text: string) => {
+        await user.clear(filter);
+        await user.type(filter, text);
+        return screen.getByRole('menuitem', { name: new RegExp(text) });
+      };
+
+      // Assert
+      expect(await reasonOf('Stop instance')).toHaveAccessibleDescription(
+        'This action is available when every selected instance is running.',
+      );
+      for (const text of ['Change security groups', 'Edit user data', 'Attach volume']) {
+        expect(await reasonOf(text)).toHaveAccessibleDescription(
+          'This action is available for one instance at a time.',
+        );
+      }
+    });
   });
 
   describe('Actions that span areas', () => {

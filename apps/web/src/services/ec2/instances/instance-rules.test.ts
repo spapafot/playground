@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { canChangeState, isSettling, summarizeStatusChecks } from './instance-rules';
+import {
+  canChangeState,
+  isSettling,
+  stateChangeBlocker,
+  summarizeStatusChecks,
+} from './instance-rules';
 import { createInstanceSummary } from './instances-test-data';
 
 describe('instance rules', () => {
@@ -35,6 +40,25 @@ describe('instance rules', () => {
       expect(canChangeState('stop', [])).toBe(false);
       expect(canChangeState('terminate', terminated)).toBe(false);
       expect(canChangeState('start', terminated)).toBe(false);
+    });
+  });
+
+  describe('stateChangeBlocker', () => {
+    it('should say what one instance or every selected instance needs', () => {
+      const running = createInstanceSummary();
+      const stopped = createInstanceSummary({ state: 'stopped' });
+
+      expect(stateChangeBlocker('start', [running])).toBe(
+        'This action is available when the instance is stopped.',
+      );
+      expect(stateChangeBlocker('stop', [running, stopped])).toBe(
+        'This action is available when every selected instance is running.',
+      );
+    });
+
+    it('should say nothing for an action that is on or without a selection', () => {
+      expect(stateChangeBlocker('stop', [createInstanceSummary()])).toBeUndefined();
+      expect(stateChangeBlocker('stop', [])).toBeUndefined();
     });
   });
 

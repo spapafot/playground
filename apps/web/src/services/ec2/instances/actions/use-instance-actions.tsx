@@ -12,7 +12,7 @@ import {
 } from '../../network-interfaces/EnaSettingModals';
 import { ManageIpAddressesModal } from '../../network-interfaces/ManageIpAddressesModal';
 import { attachVolumePath } from '../../volumes/volumes-routes';
-import { canChangeState } from '../instance-rules';
+import { canChangeState, stateChangeBlocker } from '../instance-rules';
 import type { InstanceStateAction, InstanceSummary } from '../instances-types';
 import { AssociateElasticIpModal } from './AssociateElasticIpModal';
 import { AttachToAutoScalingGroupModal } from './AttachToAutoScalingGroupModal';
@@ -110,6 +110,8 @@ const MANAGE_ALARMS_ID = 'manage-alarms';
 const ATTACH_VOLUME_ID = 'attach-volume';
 // CreateImage takes snapshots of a settled instance, as CreateSnapshots does
 const IMAGE_SOURCE_STATES = new Set(['running', 'stopped']);
+const SINGLE_ONLY_REASON = 'This action is available for one instance at a time.';
+const TERMINATED_REASON = 'This action is not available for a terminated instance.';
 const IMAGE_SOURCE_REASON = 'This action is available when the instance is running or stopped.';
 
 /**
@@ -122,26 +124,32 @@ function stateItems(instances: readonly InstanceSummary[]): ButtonDropdownProps.
   return STATE_ITEMS.map((item) => ({
     ...item,
     disabled: !canChangeState(item.id, instances),
+    disabledReason: stateChangeBlocker(item.id, instances),
   }));
 }
 
-function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownProps.Items {
+/** The actions for one instance. They are off while nothing or more than one is selected. */
+function settingsItems(instances: readonly InstanceSummary[]): ButtonDropdownProps.Items {
+  const instance = instances.length === 1 ? instances[0] : undefined;
   const isUsable = instance !== undefined && instance.state !== 'terminated';
+  const severalReason = instances.length > 1 ? SINGLE_ONLY_REASON : undefined;
+  const unusableReason = instance && !isUsable ? TERMINATED_REASON : severalReason;
   const isStopped = instance?.state === 'stopped';
   const canCreateImage = instance !== undefined && IMAGE_SOURCE_STATES.has(instance.state ?? '');
   const item = (id: SettingAction, text: string, enabled = isUsable) => ({
     id,
     text,
     disabled: !enabled,
+    disabledReason: enabled ? undefined : unusableReason,
   });
   const stoppedOnly = (id: SettingAction, text: string) => ({
     ...item(id, text, isStopped),
-    disabledReason: instance && !isStopped ? STOPPED_ONLY_REASON : undefined,
+    disabledReason: instance && !isStopped ? STOPPED_ONLY_REASON : severalReason,
   });
 
   const onlyFor = (id: SettingAction, text: string, applies: boolean, reason: string) => ({
     ...item(id, text, isUsable && applies),
-    disabledReason: isUsable && !applies ? reason : undefined,
+    disabledReason: isUsable && !applies ? reason : unusableReason,
   });
   const isBurstable = BURSTABLE_TYPE_PATTERN.test(instance?.instanceType ?? '');
   const isWindows = instance?.platformDetails?.startsWith(WINDOWS_PLATFORM_PREFIX) ?? false;
@@ -210,13 +218,14 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
           id: CREATE_IMAGE_ID,
           text: 'Create image',
           disabled: !canCreateImage,
-          disabledReason: instance && !canCreateImage ? IMAGE_SOURCE_REASON : undefined,
+          disabledReason: instance && !canCreateImage ? IMAGE_SOURCE_REASON : severalReason,
           href: canCreateImage ? ec2Paths.createImage(instance.instanceId) : undefined,
         },
         {
           id: CREATE_TEMPLATE_ID,
           text: 'Create template from instance',
           disabled: !isUsable,
+          disabledReason: unusableReason,
           href: isUsable
             ? ec2Paths.createLaunchTemplate({ fromInstanceId: instance.instanceId })
             : undefined,
@@ -225,6 +234,7 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
           id: LAUNCH_MORE_LIKE_THIS_ID,
           text: 'Launch more like this',
           disabled: instance === undefined,
+          disabledReason: severalReason,
           href: instance
             ? ec2Paths.launchInstance({ fromInstanceId: instance.instanceId })
             : undefined,
@@ -239,6 +249,7 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
           id: ATTACH_VOLUME_ID,
           text: 'Attach volume',
           disabled: !isUsable,
+          disabledReason: unusableReason,
           href: isUsable ? attachVolumePath({ instanceId: instance.instanceId }) : undefined,
         },
         item('detach-volume', 'Detach volume'),
@@ -253,6 +264,7 @@ function settingsItems(instance: InstanceSummary | undefined): ButtonDropdownPro
           id: MANAGE_ALARMS_ID,
           text: 'Manage CloudWatch alarms',
           disabled: !isUsable,
+          disabledReason: unusableReason,
           href: isUsable ? ec2Paths.manageInstanceAlarms(instance.instanceId) : undefined,
         },
         item('system-log', 'Get system log'),
@@ -417,7 +429,7 @@ export function useInstanceActions(instances: readonly InstanceSummary[]): Insta
           ],
         },
         { expandable: false, items: stateItems(instances) },
-        ...settingsItems(single),
+        ...settingsItems(instances),
       ]}
       onItemClick={({ detail }) => {
         if (!detail.href) open(detail.id);

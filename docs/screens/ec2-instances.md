@@ -68,6 +68,8 @@ Items, as in the captured Actions menu: `Stop instance`, `Start instance`, `Rebo
 | Hibernate instance          | running instances launched with hibernation (`HibernationOptions.Configured`) |
 | Terminate (delete) instance | every state but shutting-down and terminated                                  |
 
+A disabled item says what it needs (convention): "This action is available when the instance is <state>." or, for several, "This action is available when every selected instance is <state>."
+
 Confirmation modals (convention), each listing the selected instance IDs:
 
 - `Stop instance?` / `Stop instances?`: "Are you sure you want to stop these instances?" Buttons "Cancel", "Stop". Flash `Successfully initiated stopping of <ids>`.
@@ -78,7 +80,7 @@ Confirmation modals (convention), each listing the selected instance IDs:
 
 ### Actions (dropdown)
 
-Disabled without a selection; the instance items need exactly one instance. Filter input `Filter actions` at the top, groups expandable, as captured. Cloudscape supports one nesting level, so the console's "Instance settings" sub-groups (Protection and lifecycle management, Instance configuration, Metadata and tagging) are flattened in their order. Built items in the console's order:
+Disabled without a selection; the instance items need exactly one instance ("This action is available for one instance at a time.", convention) that is not terminated ("This action is not available for a terminated instance.", convention). Filter input `Filter actions` at the top, groups expandable, as captured. Cloudscape supports one nesting level, so the console's "Instance settings" sub-groups (Protection and lifecycle management, Instance configuration, Metadata and tagging) are flattened in their order. Built items in the console's order:
 
 - `Launch instances`, `Launch instance from template` (links), divider, the five Instance state items (as above), divider.
 - **Instance settings:** `Attach to Auto Scaling Group` (disabled unless the instance is running, and for an instance of a group: "The instance is already part of an Auto Scaling group.", convention), `Change stop protection`, `Change termination protection`, `Change shutdown behavior`, `Change auto-recovery behavior`, `Change instance migration on reboot`, `Change instance type`, `Modify instance placement`, `Modify Capacity Reservation settings`, `Change credit specification`, `Change resource based naming options`, `Edit user data`, `Modify instance metadata options`, `Manage tags`. Change instance type, Modify instance placement, Modify Capacity Reservation settings and Edit user data are disabled unless the instance is stopped, with the captured reason "This action is available when the instance is stopped." Change credit specification is disabled for other types than t2, t3, t3a and t4g: "This action is available for burstable instance types, such as t3.micro." (convention).
