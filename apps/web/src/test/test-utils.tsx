@@ -96,6 +96,29 @@ export function lateRoute(response: MockApiResponse): MockApiRoute {
     });
 }
 
+const HTTP_CONFLICT = 409;
+
+/**
+ * The save route of a setting that changes elsewhere while its form is open: the API refuses the
+ * first save, and takes the second one with `answer`. `changeElsewhere` makes that change, so that
+ * the GET route of the test answers the new state from then on.
+ */
+export function refuseOnceAsChanged(
+  changeElsewhere: () => void,
+  answer: MockApiResponse,
+): MockApiRoute {
+  let isRefused = false;
+  return () => {
+    if (isRefused) return answer;
+    isRefused = true;
+    changeElsewhere();
+    return {
+      status: HTTP_CONFLICT,
+      body: errorBody('ChangedSinceOpened', 'The setting changed since you opened this page.'),
+    };
+  };
+}
+
 /** Returns the parsed JSON bodies of the requests the stub received for a method and path. */
 export function getRequestBodies(fetchMock: Mock, method: string, path: string): unknown[] {
   return fetchMock.mock.calls
