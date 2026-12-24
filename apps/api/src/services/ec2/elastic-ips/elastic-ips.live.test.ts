@@ -159,11 +159,14 @@ describeLive('EC2 Elastic IP addresses against the emulator', () => {
     const allocationId = await allocate(uniqueName(NAME_PREFIX));
 
     // Act
-    const enabled = await send(`/${allocationId}/transfer`, 'PUT', { accountId: OTHER_ACCOUNT_ID });
-    const { transfer } = await getAddress(allocationId);
     const ownAccount = await send(`/${allocationId}/transfer`, 'PUT', {
       accountId: '000000000000',
     });
+    const enabled = await send(`/${allocationId}/transfer`, 'PUT', { accountId: OTHER_ACCOUNT_ID });
+    const secondOffer = await send(`/${allocationId}/transfer`, 'PUT', {
+      accountId: '444455556666',
+    });
+    const { transfer } = await getAddress(allocationId);
     const disabled = await send(`/${allocationId}/transfer`, 'DELETE');
 
     // Assert
@@ -171,6 +174,7 @@ describeLive('EC2 Elastic IP addresses against the emulator', () => {
     expect(transfer).toMatchObject({ accountId: OTHER_ACCOUNT_ID, status: 'pending' });
     expect(Date.parse(transfer?.expiresAt ?? '')).toBeGreaterThan(Date.now());
     expect(ownAccount.status).toBe(400);
+    expect(secondOffer.status).toBe(409);
     expect(disabled.status).toBe(HTTP_NO_CONTENT);
     expect((await getAddress(allocationId)).transfer).toBeNull();
   });

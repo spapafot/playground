@@ -273,6 +273,11 @@ describe('EC2 Elastic IP routes', () => {
   describe('/:allocationId/transfer', () => {
     it('should offer the address to the other account', async () => {
       // Arrange
+      ec2Mock
+        .on(DescribeAddressesCommand)
+        .resolves({ Addresses: [{ AllocationId: ALLOCATION_ID }] });
+      ec2Mock.on(DescribeAddressesAttributeCommand).resolves({});
+      ec2Mock.on(DescribeAddressTransfersCommand).resolves({});
       ec2Mock.on(EnableAddressTransferCommand).resolves({});
 
       // Act
@@ -286,6 +291,32 @@ describe('EC2 Elastic IP routes', () => {
         AllocationId: ALLOCATION_ID,
         TransferAccountId: OTHER_ACCOUNT_ID,
       });
+    });
+
+    it('should keep an offer to another account that was made after the page loaded', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeAddressesCommand)
+        .resolves({ Addresses: [{ AllocationId: ALLOCATION_ID }] });
+      ec2Mock.on(DescribeAddressesAttributeCommand).resolves({});
+      ec2Mock.on(DescribeAddressTransfersCommand).resolves({
+        AddressTransfers: [
+          {
+            AllocationId: ALLOCATION_ID,
+            TransferAccountId: OTHER_ACCOUNT_ID,
+            AddressTransferStatus: 'pending',
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${ALLOCATION_ID}/transfer`, 'PUT', {
+        accountId: '444455556666',
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(EnableAddressTransferCommand)).toHaveLength(0);
     });
 
     it('should refuse an account ID that does not have 12 digits', async () => {

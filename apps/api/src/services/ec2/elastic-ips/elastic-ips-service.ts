@@ -15,11 +15,13 @@ import {
   ReleaseAddressCommand,
   ResetAddressAttributeCommand,
 } from '@aws-sdk/client-ec2';
+import { changedSinceOpened } from '../changed-since-opened.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** EC2 answers 400 for a missing allocation; the error mapper makes the NotFound name a 404. */
 const HTTP_BAD_REQUEST = 400;
+const PENDING_TRANSFER = 'pending';
 
 /** The offer to move an address to another account. */
 export interface ElasticIpTransfer {
@@ -209,7 +211,11 @@ export function createElasticIpsService(getClient: () => EC2Client) {
     );
   }
 
+  /** EC2 replaces an offer that is still open, so one that was made elsewhere is kept here. */
   async function enableTransfer(allocationId: string, accountId: string): Promise<void> {
+    if ((await getAddress(allocationId)).transfer?.status === PENDING_TRANSFER) {
+      throw changedSinceOpened(`The transfer of ${allocationId}`);
+    }
     await getClient().send(
       new EnableAddressTransferCommand({
         AllocationId: allocationId,
