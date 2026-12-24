@@ -74,7 +74,9 @@ export function GatewaysTable() {
       },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  // The collection keeps the object selected before a refetch, so the row's status is looked up
+  const selectedId = collectionProps.selectedItems?.[0]?.id;
+  const selected = gateways?.find(({ id }) => id === selectedId);
   // A gateway that is being created, updated or deleted cannot be changed
   const actionable = selected && !isSettling(selected.status) ? selected : null;
 

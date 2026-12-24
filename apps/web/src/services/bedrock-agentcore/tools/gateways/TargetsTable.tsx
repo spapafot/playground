@@ -84,7 +84,9 @@ export function TargetsTable({ gatewayId, disabled }: { gatewayId: string; disab
     sorting: { defaultState: { sortingColumn: { sortingField: 'createdAt' }, isDescending: true } },
     selection: { trackBy: 'id', keepSelection: true },
   });
-  const selected = collectionProps.selectedItems?.[0];
+  // The collection keeps the object selected before a refetch, so the row's status is looked up
+  const selectedId = collectionProps.selectedItems?.[0]?.id;
+  const selected = targets?.find(({ id }) => id === selectedId);
   const actionable = selected && !isSettling(selected.status) ? selected : null;
   const synchronizable = actionable && canSynchronize(actionable.targetType) ? actionable : null;
 

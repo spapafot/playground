@@ -88,6 +88,24 @@ describe('Gateway pages', () => {
       expect(await screen.findByText('Gateway lc-agentcore-tools-gw deleted.')).toBeVisible();
       expect(getRequestBodies(fetchMock, 'DELETE', API.gateway(GATEWAY_ID))).toHaveLength(1);
     });
+
+    it('should turn the actions on when the gateway selected while it changed is ready', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let status = 'UPDATING';
+      mockApi({ [API.gateways]: () => ({ body: { gateways: [gateway({ status })] } }) });
+      renderApp('/bedrock-agentcore/gateways');
+      await user.click(await screen.findByRole('radio', { name: 'Select lc-agentcore-tools-gw' }));
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+
+      // Act
+      status = 'READY';
+
+      // Assert
+      expect(await screen.findByText('Ready')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    });
   });
 
   describe('CreateGatewayPage', () => {
@@ -304,6 +322,27 @@ describe('Gateway pages', () => {
       // Assert
       expect(await screen.findByText(`Target ${MCP_TARGET.name} deleted.`)).toBeVisible();
       expect(getRequestBodies(fetchMock, 'DELETE', targetPath)).toHaveLength(1);
+    });
+
+    it('should turn Delete on when the target selected while it synchronized is done', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let status = 'SYNCHRONIZING';
+      mockApi({
+        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
+        [API.targets(GATEWAY_ID)]: () => ({ body: { targets: [{ ...MCP_TARGET, status }] } }),
+      });
+      renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
+      await user.click(await screen.findByRole('radio', { name: `Select ${MCP_TARGET.name}` }));
+      const deleteButton = screen.getAllByRole('button', { name: 'Delete' }).at(-1);
+      expect(deleteButton).toBeDisabled();
+
+      // Act
+      status = 'FAILED';
+
+      // Assert
+      expect(await screen.findByText('Failed')).toBeVisible();
+      expect(deleteButton).toBeEnabled();
     });
 
     it('should keep Edit and Delete disabled while the gateway is being created', async () => {
