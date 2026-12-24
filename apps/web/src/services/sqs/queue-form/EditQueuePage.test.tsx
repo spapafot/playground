@@ -122,6 +122,46 @@ describe('EditQueuePage', () => {
     ]);
   });
 
+  it('should keep the source queues that the list does not offer when one is added', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const deletedQueueArn = 'arn:aws:sqs:us-east-1:111111111111:deleted';
+    const queue = createQueueDetail({
+      attributes: {
+        ...taggedQueue.attributes,
+        RedriveAllowPolicy: JSON.stringify({
+          redrivePermission: 'byQueue',
+          sourceQueueArns: [deletedQueueArn],
+        }),
+      },
+    });
+    const newSource = createQueueDetail({ name: 'payments', arn: `${queue.arn}-payments` });
+    const fetchMock = mockApi({
+      '/api/sqs/queues': { body: { queues: [queue, newSource] } },
+      [`GET ${QUEUE_API_PATH}`]: { body: { queue } },
+      [`PATCH ${QUEUE_API_PATH}`]: { status: 204 },
+    });
+    renderApp(EDIT_PATH);
+    const saveButton = await findSaveButton();
+
+    // Act
+    const storedSource = screen.getByText(deletedQueueArn);
+    await user.click(screen.getByRole('button', { name: /Source queues/ }));
+    await user.click(await screen.findByRole('option', { name: /payments/ }));
+    await user.click(saveButton);
+
+    // Assert
+    expect(storedSource).toBeDefined();
+    expect(await screen.findByText('Queue orders updated successfully.')).toBeInTheDocument();
+    const [body] = getRequestBodies(fetchMock, 'PATCH', QUEUE_API_PATH) as {
+      attributes: Record<string, string>;
+    }[];
+    expect(JSON.parse(body?.attributes.RedriveAllowPolicy ?? '')).toEqual({
+      redrivePermission: 'byQueue',
+      sourceQueueArns: [deletedQueueArn, newSource.arn],
+    });
+  });
+
   it('should send the edited tags with those that the page was opened with', async () => {
     // Arrange
     const user = userEvent.setup();
