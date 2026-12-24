@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { CognitoContext } from '../cognito-context.js';
-import { poolParamSchema } from '../cognito-params.js';
+import { appClientIdSchema, poolParamSchema } from '../cognito-params.js';
 import {
   addClientSecret,
   createAppClient,
@@ -16,7 +16,6 @@ import {
   updateAppClient,
 } from './app-clients-service.js';
 
-const MAX_CLIENT_ID_LENGTH = 128;
 const MAX_CLIENT_NAME_LENGTH = 128;
 const MAX_URL_LENGTH = 1024;
 const MAX_URLS = 100;
@@ -28,12 +27,7 @@ const MAX_AUTH_SESSION_MINUTES = 15;
 const MAX_SECRET_ID_LENGTH = 256;
 const MAX_ATTRIBUTE_NAME_LENGTH = 2048;
 
-const clientIdSchema = z
-  .string()
-  .max(MAX_CLIENT_ID_LENGTH)
-  .regex(/^[\w+]+$/, 'Expected an app client ID');
-
-const clientParamSchema = poolParamSchema.extend({ clientId: clientIdSchema });
+const clientParamSchema = poolParamSchema.extend({ clientId: appClientIdSchema });
 const secretParamSchema = clientParamSchema.extend({
   secretId: z.string().min(1).max(MAX_SECRET_ID_LENGTH),
 });

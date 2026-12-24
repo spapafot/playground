@@ -7,5 +7,12 @@ export const userPoolIdSchema = z
   .string()
   .regex(USER_POOL_ID_PATTERN, 'Expected a user pool ID such as us-east-1_AbC123');
 
+const MAX_CLIENT_ID_LENGTH = 128;
+
+export const appClientIdSchema = z
+  .string()
+  .max(MAX_CLIENT_ID_LENGTH)
+  .regex(/^[\w+]+$/, 'Expected an app client ID');
+
 /** The route param every /user-pools/:poolId/... path shares. */
 export const poolParamSchema = z.object({ poolId: userPoolIdSchema });

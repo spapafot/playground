@@ -91,7 +91,7 @@ export function createPoolsRoutes(context: CognitoContext): Hono {
       return c.json(result, HTTP_CREATED);
     })
     .delete('/user-pools/:poolId', validate('param', poolParamSchema), async (c) => {
-      await deleteUserPool(context.cognito(), c.req.valid('param').poolId);
+      await deleteUserPool(context.cognito(), context.wafv2(), c.req.valid('param').poolId);
       return c.body(null, 204);
     })
     .patch(

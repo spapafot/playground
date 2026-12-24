@@ -1,5 +1,6 @@
 import { CognitoIdentityClient } from '@aws-sdk/client-cognito-identity';
 import { IAMClient } from '@aws-sdk/client-iam';
+import { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { ServiceModule } from '../service-module.js';
 import { createCognitoClient } from './cognito-client.js';
 import type { CognitoContext } from './cognito-context.js';
@@ -20,6 +21,7 @@ export const cognitoModule: ServiceModule = {
         (baseConfig) => new CognitoIdentityClient(baseConfig),
       ),
       iam: clients.provider('cognito-iam', (baseConfig) => new IAMClient(baseConfig)),
+      wafv2: clients.provider('cognito-wafv2', (baseConfig) => new WAFV2Client(baseConfig)),
       emulatorHttp: clients.provider('cognito-http', (baseConfig) => baseConfig.requestHandler),
       emulatorEndpoint: config.emulatorEndpoint,
     };

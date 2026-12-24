@@ -5,14 +5,16 @@ import {
   CreateUserPoolCommand,
   CreateUserPoolDomainCommand,
   DeleteUserPoolCommand,
-  DescribeUserPoolCommand,
   GetProvisionedLimitCommand,
   ListTagsForResourceCommand,
   paginateListUserPools,
   TagResourceCommand,
   UntagResourceCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import type { WAFV2Client } from '@aws-sdk/client-wafv2';
+import { deleteWithoutWebAcl } from '../../ec2/load-balancers/web-acls.js';
 import { diffTags } from '../../shared/tags.js';
+import { getUserPoolArn } from '../user-pool-arn.js';
 import type { DeletionProtection, UserPoolSummary, UserPoolTier } from '../user-pool-mappers.js';
 import { toUserPoolSummary } from '../user-pool-mappers.js';
 import { updateUserPool } from '../user-pool-update.js';
@@ -68,11 +70,16 @@ export async function listUserPools(
 }
 
 /** The emulator deletes the pool's domain, clients and users with it. */
+/** Takes the web ACL off first: the emulator keeps the association of a deleted user pool. */
 export async function deleteUserPool(
   client: CognitoIdentityProviderClient,
+  wafv2: WAFV2Client,
   userPoolId: string,
 ): Promise<void> {
-  await client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId }));
+  const userPoolArn = await getUserPoolArn(client, userPoolId);
+  await deleteWithoutWebAcl(wafv2, userPoolArn, () =>
+    client.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId })),
+  );
 }
 
 export async function renameUserPool(
@@ -114,15 +121,6 @@ export async function getProvisionedLimit(
     provisionedLimitValue: Limit?.ProvisionedLimitValue ?? null,
     freeLimitValue: Limit?.FreeLimitValue ?? null,
   };
-}
-
-async function getUserPoolArn(
-  client: CognitoIdentityProviderClient,
-  userPoolId: string,
-): Promise<string> {
-  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
-  if (!UserPool?.Arn) throw new Error(`DescribeUserPool returned no ARN for ${userPoolId}.`);
-  return UserPool.Arn;
 }
 
 async function listTagsOfArn(
