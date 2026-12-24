@@ -103,6 +103,62 @@ describe('function URL', () => {
     expect(saved.cors).toBeNull();
   });
 
+  it('should keep an origin that was added elsewhere', async () => {
+    // Arrange
+    const urlConfig = {
+      FunctionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+      AuthType: 'AWS_IAM' as const,
+      Cors: { AllowOrigins: ['https://a.example', 'https://elsewhere.example'] },
+    };
+    lambdaMock.on(GetFunctionUrlConfigCommand).resolves(urlConfig);
+    lambdaMock.on(UpdateFunctionUrlConfigCommand).resolves(urlConfig);
+    const lists = { allowMethods: [], allowHeaders: [], exposeHeaders: [] };
+
+    // Act
+    await updateFunctionUrlConfig(context, FUNCTION_NAME, {
+      cors: { allowOrigins: ['https://b.example'] },
+      loaded: { cors: { ...lists, allowOrigins: ['https://a.example'] } },
+    });
+
+    // Assert
+    const [update] = lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand);
+    expect(update?.args[0].input.Cors?.AllowOrigins).toEqual([
+      'https://elsewhere.example',
+      'https://b.example',
+    ]);
+  });
+
+  it('should refuse CORS settings once CORS was turned off elsewhere', async () => {
+    // Arrange
+    const urlConfig = {
+      FunctionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+      AuthType: 'AWS_IAM' as const,
+      Cors: {},
+    };
+    lambdaMock.on(GetFunctionUrlConfigCommand).resolves(urlConfig);
+    lambdaMock.on(UpdateFunctionUrlConfigCommand).resolves(urlConfig);
+    const lists = {
+      allowOrigins: ['*'],
+      allowMethods: ['*'],
+      allowHeaders: [],
+      exposeHeaders: [],
+    };
+
+    // Act and assert
+    await expect(
+      updateFunctionUrlConfig(context, FUNCTION_NAME, {
+        cors: { maxAge: 60 },
+        loaded: { cors: lists },
+      }),
+    ).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand)).toHaveLength(0);
+    await updateFunctionUrlConfig(context, FUNCTION_NAME, {
+      cors: { allowOrigins: ['*'], maxAge: 60 },
+      loaded: { cors: null },
+    });
+    expect(lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand)).toHaveLength(1);
+  });
+
   it('should remove both public statements when IAM auth is chosen', async () => {
     // Arrange
     const urlConfig = {

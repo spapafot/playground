@@ -209,8 +209,25 @@ describeLive('Lambda saves of a function that changed elsewhere', () => {
       const afterCors = await read();
       await live.expectOk(path, 'PATCH', { invokeMode: 'BUFFERED' });
       const secondCreate = await live.send(path, 'PUT', { authType: 'NONE' });
+      // The page opened with no origins, so the one that is set now came from elsewhere
+      const lists = { allowMethods: [], allowHeaders: [], exposeHeaders: [] };
+      await live.expectOk(path, 'PATCH', {
+        cors: { allowOrigins: ['https://c.example'] },
+        loaded: { cors: { ...lists, allowOrigins: [] } },
+      });
+      const merged = await read();
+      await live.expectOk(path, 'PATCH', {
+        cors: { allowOrigins: ['https://b.example'] },
+        loaded: { cors: { ...lists, allowOrigins: ['https://b.example', 'https://c.example'] } },
+      });
+      const refused = await live.send(path, 'PATCH', {
+        cors: { maxAge: 60 },
+        loaded: { cors: null },
+      });
 
       // Assert
+      expect(merged.Cors?.AllowOrigins).toEqual(['https://b.example', 'https://c.example']);
+      expect(refused).toMatchObject({ status: HTTP_CONFLICT, body: CHANGED_ERROR });
       const cors = { ...before.Cors, AllowOrigins: ['https://b.example'] };
       expect(afterCors).toEqual({ ...before, Cors: cors });
       expect(await read()).toEqual({ ...before, Cors: cors, InvokeMode: 'BUFFERED' });

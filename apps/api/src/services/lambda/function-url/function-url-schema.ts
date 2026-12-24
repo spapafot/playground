@@ -38,4 +38,17 @@ export const functionUrlSchema = z.object({
 export const functionUrlUpdateSchema = functionUrlSchema.partial().extend({
   /** Null turns CORS off. */
   cors: functionUrlCorsSchema.partial().nullable().optional(),
+  /** The CORS lists that the page showed, null while CORS was off. */
+  loaded: z
+    .object({
+      cors: z
+        .object({
+          allowOrigins: z.array(z.string()),
+          allowMethods: z.array(z.string()),
+          allowHeaders: z.array(z.string()),
+          exposeHeaders: z.array(z.string()),
+        })
+        .nullable(),
+    })
+    .optional(),
 });

@@ -2,7 +2,13 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   createEventSourceMapping,
   createFunctionDetail,
@@ -339,6 +345,7 @@ describe('EditFunctionUrlPage', () => {
           maxAge: 600,
           allowCredentials: true,
         },
+        loaded: { cors: null },
       },
     ]);
   });
@@ -378,7 +385,38 @@ describe('EditFunctionUrlPage', () => {
     // Assert
     await screen.findByText(`Function URL updated for function ${FUNCTION_NAME}.`);
     expect(getRequestBodies(fetchMock, 'PATCH', URL_API)).toEqual([
-      { cors: { allowCredentials: true } },
+      { cors: { allowCredentials: true }, loaded: { cors: URL_CONFIG.cors } },
+    ]);
+  });
+
+  it('should save the whole CORS settings again after CORS was turned off elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let cors: typeof URL_CONFIG.cors | null = URL_CONFIG.cors;
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      [URL_API]: () => ({ body: { functionUrl: { ...URL_CONFIG, cors } } }),
+      [`PATCH ${URL_API}`]: refuseOnceAsChanged(
+        () => {
+          cors = null;
+        },
+        { body: { functionUrl: URL_CONFIG } },
+      ),
+    });
+    renderApp(`${BASE_PATH}/edit/function-url`);
+    await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
+    await user.click(screen.getByRole('checkbox', { name: /Allow credentials/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/CORS is off now/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Function URL updated for function ${FUNCTION_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', URL_API)).toEqual([
+      { cors: { allowCredentials: true }, loaded: { cors: URL_CONFIG.cors } },
+      { cors: { ...URL_CONFIG.cors, allowCredentials: true }, loaded: { cors: null } },
     ]);
   });
 
