@@ -24,6 +24,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { takePagePicture } from './lib/page-picture.mjs';
 import { createCaCertificate, createRevocationList } from './lib/test-certificates.mjs';
 import { createWebAcl, useLoadBalancerFeatures } from './lib/ec2-load-balancing-features.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
@@ -187,7 +188,7 @@ async function prepare() {
 async function screenshot(page, label) {
   screenshotIndex += 1;
   const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
-  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+  await takePagePicture(page, path.join(screenshotDirectory, fileName));
 }
 
 function watchForProblems(page) {
