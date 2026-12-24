@@ -94,6 +94,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 | Active tab underline                        | `#295eff`                                                                                      |
 | Modal overlay                               | `rgba(0,0,0,.7)`                                                                               |
 | Grey badge / blue badge                     | `#eeedeb` + `#201e1b` / `#dbe4ff` + `#295eff`                                                  |
+| Green badge                                 | `#00802f` + `#ffffff`                                                                          |
 
 ## 4. Typography
 
