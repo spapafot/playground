@@ -222,6 +222,7 @@ describe('PATCH /functions/:name/configuration of a function changed elsewhere',
     ['layers', { layers: [], loaded: { layers: [] } }],
     ['VPC', { vpc: null, loaded: { vpc: null } }],
     ['file system', { fileSystem: null, loaded: { fileSystems: [] } }],
+    ['log levels', { logging: { systemLogLevel: 'WARN' }, loaded: { logFormat: 'JSON' } }],
   ])('should refuse to replace the %s of an older state', async (_case, settings) => {
     // Arrange
     lambdaMock.on(GetFunctionConfigurationCommand).resolves(

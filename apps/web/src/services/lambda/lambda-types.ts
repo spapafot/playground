@@ -328,10 +328,10 @@ export interface UpdateConfigurationInput {
   fileSystem?: FunctionFileSystem | null;
   durable?: DurableSettings;
   /**
-   * What the page was opened with, for the settings that a save replaces as a whole. The API
-   * refuses the save when they changed since.
+   * What the page was opened with, for the settings that a save replaces as a whole, and the log
+   * format for new log levels. The API refuses the save when they changed since.
    */
-  loaded?: Partial<Pick<FunctionDetail, 'layers' | 'vpc' | 'fileSystems'>>;
+  loaded?: Partial<Pick<FunctionDetail, 'layers' | 'vpc' | 'fileSystems' | 'logFormat'>>;
 }
 
 export interface FileRename {
@@ -421,6 +421,8 @@ export interface UpdateAliasInput {
   description?: string;
   /** Null for an alias that points to one version only. */
   additionalVersion?: AliasInput['additionalVersion'] | null;
+  /** With an additional version: the stored one, which the API refuses to replace by another. */
+  loaded?: Pick<FunctionAlias, 'additionalVersionWeights'>;
 }
 
 export interface FunctionUrlInput {

@@ -213,6 +213,42 @@ describe('File system settings', () => {
     ]);
   });
 
+  it('should save an S3 Files access point again after another one was set elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const accessPoint = (id: string) =>
+      `arn:aws:s3files:us-east-1:${ACCOUNT_ID}:file-system/fs-0123456789abcdef0/access-point/${id}`;
+    const opened = [{ arn: accessPoint('fsap-0a'), localMountPath: '/mnt/data' }];
+    const elsewhere = [{ arn: accessPoint('fsap-0b'), localMountPath: '/mnt/out' }];
+    let fileSystems = opened;
+    const detail = () => createFunctionDetail(FUNCTION_NAME, { vpc: VPC, fileSystems });
+    const fetchMock = mockApi({
+      ...apiRoutes(),
+      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: detail() } }),
+      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
+        () => {
+          fileSystems = elsewhere;
+        },
+        { body: { function: detail() } },
+      ),
+    });
+    renderApp(`${BASE_PATH}/edit/file-system`);
+    await user.type(await screen.findByRole('textbox', { name: 'Local mount path' }), '2');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/fsap-0b at \/mnt\/out/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    const fileSystem = { ...opened[0], localMountPath: '/mnt/data2' };
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { fileSystem, loaded: { fileSystems: opened } },
+      { fileSystem, loaded: { fileSystems: elsewhere } },
+    ]);
+  });
+
   it('should warn when the function has no VPC or runs Node.js', async () => {
     mockApi(apiRoutes());
 
@@ -275,6 +311,46 @@ describe('Monitoring and operations tools', () => {
           systemLogLevel: 'INFO',
           logGroup: '/orders/api',
         },
+        loaded: { logFormat: 'Text' },
+      },
+    ]);
+  });
+
+  it('should save a log level with the format after text logs were chosen elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let logging: Partial<FunctionDetail> = {
+      logFormat: 'JSON',
+      applicationLogLevel: 'WARN',
+      systemLogLevel: 'DEBUG',
+    };
+    const detail = () => createFunctionDetail(FUNCTION_NAME, logging);
+    const fetchMock = mockApi({
+      ...apiRoutes(),
+      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: detail() } }),
+      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
+        () => {
+          logging = { logFormat: 'Text' };
+        },
+        { body: { function: detail() } },
+      ),
+    });
+    renderApp(`${BASE_PATH}/edit/logging`);
+    await user.click(await screen.findByRole('button', { name: /Application log level/ }));
+    await user.click(await screen.findByRole('option', { name: 'ERROR' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/The log format is Text now/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { logging: { applicationLogLevel: 'ERROR' }, loaded: { logFormat: 'JSON' } },
+      {
+        logging: { logFormat: 'JSON', applicationLogLevel: 'ERROR', systemLogLevel: 'DEBUG' },
+        loaded: { logFormat: 'Text' },
       },
     ]);
   });
@@ -294,7 +370,9 @@ describe('Monitoring and operations tools', () => {
 
     // Assert
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
-    expect(sentConfiguration(fetchMock)).toEqual([{ logging: { applicationLogLevel: 'ERROR' } }]);
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { logging: { applicationLogLevel: 'ERROR' }, loaded: { logFormat: 'JSON' } },
+    ]);
   });
 
   it('should turn on service traces', async () => {

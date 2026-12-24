@@ -29,9 +29,9 @@ const loggingChangesSchema = z
     { message: 'Log levels need the JSON log format' },
   );
 
-/** The settings that Lambda takes only as a whole, as GET /functions/:name answers them. */
+/** The settings that only fit the state of the page, such as those that Lambda replaces, as GET /functions/:name answers them. */
 const loadedSettingsSchema: z.ZodType<
-  Partial<Pick<FunctionConfiguration, 'layers' | 'vpc' | 'fileSystems'>>
+  Partial<Pick<FunctionConfiguration, 'layers' | 'vpc' | 'fileSystems' | 'logFormat'>>
 > = z
   .object({
     layers: z.array(z.object({ arn: z.string(), codeSize: z.number() })),
@@ -43,6 +43,8 @@ const loadedSettingsSchema: z.ZodType<
       })
       .nullable(),
     fileSystems: z.array(z.object({ arn: z.string(), localMountPath: z.string() })),
+    // Only JSON logs have levels, so new levels belong to the format that the page showed
+    logFormat: z.string().nullable(),
   })
   .partial();
 
@@ -65,9 +67,10 @@ const LOADED_SETTING_NAMES = {
   layers: 'layers',
   vpc: 'VPC settings',
   fileSystems: 'file system',
+  logFormat: 'log format',
 } as const;
 
-/** Refuses a save that would put back the layers, the VPC or the file system of an old page. */
+/** Refuses a save that would put back the settings of an old page. */
 export function assertLoadedSettings(
   functionName: string,
   loaded: SettingsUpdateInput['loaded'],

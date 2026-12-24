@@ -8,12 +8,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { InfoLink } from '../../../components/InfoLink';
 import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { FunctionFormPage } from '../components/FunctionFormPage';
 import { lambdaPaths } from '../lambda-paths';
-import { useUpdateConfiguration } from '../lambda-queries';
+import { lambdaQueryKeys, useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail, LoggingSettings, UpdateConfigurationInput } from '../lambda-types';
 
 type LogFormat = 'Text' | 'JSON';
@@ -36,11 +38,22 @@ function toLoggingSettings(detail: FunctionDetail): LoggingSettings {
   };
 }
 
+function describeLogging({ logFormat, applicationLogLevel, systemLogLevel }: FunctionDetail) {
+  return logFormat === 'JSON'
+    ? `The log format is JSON now, with the application log level ${applicationLogLevel ?? DEFAULT_LEVEL} and the system log level ${systemLogLevel ?? DEFAULT_LEVEL}.`
+    : 'The log format is Text now, which has no log levels.';
+}
+
 function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   const { functionName } = functionDetail;
   const defaultLogGroup = `/aws/lambda/${functionName}`;
   const mutation = useUpdateConfiguration(functionName);
   const loaded = toLoggingSettings(functionDetail);
+  const {
+    state: stored,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(lambdaQueryKeys.function(functionName), functionDetail);
   const [logFormat, setLogFormat] = useState(loaded.logFormat);
   const [applicationLogLevel, setApplicationLogLevel] = useState(
     loaded.applicationLogLevel ?? DEFAULT_LEVEL,
@@ -60,7 +73,16 @@ function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
       ...(logFormat === 'JSON' ? { applicationLogLevel, systemLogLevel } : {}),
       logGroup: isCustomGroup ? logGroup : defaultLogGroup,
     });
-    return Object.keys(logging).length > 0 ? { logging } : {};
+    if (Object.keys(logging).length === 0) return {};
+    if (!logging.applicationLogLevel && !logging.systemLogLevel) return { logging };
+    return {
+      // Text logs have no levels, so with a level the format and the other level go along
+      logging:
+        stored.logFormat === 'JSON'
+          ? logging
+          : { ...logging, logFormat, applicationLogLevel, systemLogLevel },
+      loaded: { logFormat: stored.logFormat },
+    };
   }
 
   return (
@@ -70,6 +92,14 @@ function LoggingForm({ functionDetail }: { functionDetail: FunctionDetail }) {
       backPath={backPathOf(functionName)}
       mutation={mutation}
       getInput={getInput}
+      reloadAfter={reloadAfter}
+      notice={
+        hasChanged && (
+          <ChangedElsewhereAlert setting="The logging configuration of the function">
+            {describeLogging(stored)} Saving again uses the settings above.
+          </ChangedElsewhereAlert>
+        )
+      }
     >
       <Container
         header={

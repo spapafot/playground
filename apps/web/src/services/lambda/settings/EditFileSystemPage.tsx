@@ -33,8 +33,10 @@ function FileSystemForm({ functionDetail }: { functionDetail: FunctionDetail }) 
   const [arn, setArn] = useState(current?.arn ?? '');
   const [localMountPath, setLocalMountPath] = useState(current?.localMountPath ?? '');
   const [isSubmitted, setIsSubmitted] = useState(false);
-  // An S3 Files access point, which the CLI can set, stays with a new mount path
-  const isArnValid = arn === current?.arn || ACCESS_POINT_PATTERN.test(arn);
+  // An S3 Files access point, which the CLI can set, stays with a new mount path. After a change
+  // elsewhere the one that the form was opened with still counts
+  const storedArns = [...functionDetail.fileSystems, ...fileSystems].map((stored) => stored.arn);
+  const isArnValid = storedArns.includes(arn) || ACCESS_POINT_PATTERN.test(arn);
   const isPathValid = MOUNT_PATH_PATTERN.test(localMountPath);
 
   function getInput(): UpdateConfigurationInput | undefined {
