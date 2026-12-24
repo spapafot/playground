@@ -8,6 +8,9 @@ import {
 import type { Ec2Tag } from '../ec2-mappers.js';
 import { withReportedRollback } from '../reported-rollback.js';
 
+const DRY_RUN_PASSED = 'DryRunOperation';
+const ANY_TAG = { Key: 'Name', Value: '' };
+
 export interface TagChanges {
   /** Keys to remove, whatever their current value. */
   removedKeys: string[];
@@ -52,6 +55,18 @@ export function createTagsService(getClient: () => EC2Client) {
     );
   }
 
+  /** Neither DescribeTags nor DeleteTags says that a resource is gone, only CreateTags does. */
+  async function assertExists(resourceId: string): Promise<void> {
+    try {
+      await getClient().send(
+        new CreateTagsCommand({ Resources: [resourceId], Tags: [ANY_TAG], DryRun: true }),
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === DRY_RUN_PASSED) return;
+      throw error;
+    }
+  }
+
   /**
    * Makes the tag set the desired one, touching only what changed. `loaded` is the set that the
    * page showed: tags added or changed elsewhere since then stay as they are.
@@ -63,6 +78,7 @@ export function createTagsService(getClient: () => EC2Client) {
   ): Promise<void> {
     const current = await getTags(resourceId);
     const { removedKeys, changedTags } = diffTags(loaded ?? current, desired);
+    if (current.length === 0 && changedTags.length === 0) return assertExists(resourceId);
     const removedTags = current.filter((tag) => removedKeys.includes(tag.key));
     const leftoverText = `The tags that were removed from ${resourceId} could not be put back.`;
     await withReportedRollback(leftoverText, async (onFailure) => {

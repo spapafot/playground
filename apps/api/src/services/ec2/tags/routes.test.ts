@@ -167,6 +167,44 @@ describe('EC2 tags routes', () => {
       ]);
     });
 
+    it('should say that the resource is gone instead of reporting removed tags', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+      ec2Mock.on(CreateTagsCommand).rejects(
+        Object.assign(new Error('The instance does not exist'), {
+          name: 'InvalidInstanceID.NotFound',
+          $metadata: { httpStatusCode: 400 },
+        }),
+      );
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        loaded: [{ key: 'Name', value: 'web' }],
+        tags: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(ec2Mock.commandCalls(CreateTagsCommand)[0]?.args[0].input.DryRun).toBe(true);
+    });
+
+    it('should accept that the tags to remove are gone already', async () => {
+      // Arrange
+      ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [] });
+      ec2Mock
+        .on(CreateTagsCommand)
+        .rejects(Object.assign(new Error('Would have succeeded'), { name: 'DryRunOperation' }));
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}`, 'PUT', {
+        loaded: [{ key: 'Name', value: 'web' }],
+        tags: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+    });
+
     it('should put deleted tags back when EC2 refuses the new ones', async () => {
       // Arrange
       ec2Mock.on(DescribeTagsCommand).resolves({ Tags: [describedTag('stage', 'dev')] });
