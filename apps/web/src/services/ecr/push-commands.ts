@@ -21,23 +21,24 @@ function bashQuote(value: string): string {
 }
 
 function loginCommand(registry: RegistryInfo, platform: PushCommandsPlatform): string {
-  const getPassword = (caFile: string) =>
-    `aws ecr get-login-password --region ${registry.region} --endpoint-url ${registry.endpoint} --ca-bundle ${caFile}`;
+  const getPassword = `aws ecr get-login-password --region ${registry.region} --endpoint-url ${registry.endpoint}`;
   const dockerLogin = `docker login --username AWS --password-stdin ${registry.host}`;
   if (platform === 'unix') {
     return [
       `AWS_CONFIG_FILE=${bashQuote(registry.configFile)}`,
       `AWS_SHARED_CREDENTIALS_FILE=${bashQuote(registry.credentialsFile)}`,
-      `${getPassword(bashQuote(registry.caFile))} | ${dockerLogin}`,
+      `${getPassword} --ca-bundle ${bashQuote(registry.caFile)} | ${dockerLogin}`,
     ].join(' ');
   }
-  // PowerShell has no per-command environment, so the variables are removed again afterwards
-  return [
-    `$env:AWS_CONFIG_FILE = ${quote(registry.configFile)}`,
-    `$env:AWS_SHARED_CREDENTIALS_FILE = ${quote(registry.credentialsFile)}`,
-    `${getPassword(quote(registry.caFile))} | ${dockerLogin}`,
-    'Remove-Item Env:AWS_CONFIG_FILE, Env:AWS_SHARED_CREDENTIALS_FILE',
-  ].join('; ');
+  // In a UTF-8 console, a pipe of Windows PowerShell puts a byte order mark before the password,
+  // and the registry refuses it. cmd passes the bytes on as they are, and keeps the variables to
+  // this one command
+  const command = [
+    `set "AWS_CONFIG_FILE=${registry.configFile}"`,
+    `set "AWS_SHARED_CREDENTIALS_FILE=${registry.credentialsFile}"`,
+    `${getPassword} --ca-bundle "${registry.caFile}" | ${dockerLogin}`,
+  ].join(' && ');
+  return `cmd /c ${quote(command)}`;
 }
 
 /** The file `docker save` writes: the repository name with "/" replaced, as file names can't hold it. */
