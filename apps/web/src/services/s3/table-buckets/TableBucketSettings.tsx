@@ -36,11 +36,16 @@ export function EditStorageClassModal({
 }) {
   const { notify } = useNotifications();
   const setStorageClass = useSetTableBucketStorageClass(bucket.name);
-  const [storageClass, setChoice] = useState<TableStorageClass>(
+  const [openedClass] = useState<TableStorageClass>(
     bucket.storageClass === 'INTELLIGENT_TIERING' ? 'INTELLIGENT_TIERING' : 'STANDARD',
   );
+  const [storageClass, setChoice] = useState(openedClass);
 
   function submit(): void {
+    if (storageClass === openedClass) {
+      onDismiss();
+      return;
+    }
     setStorageClass.mutate(storageClass, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Successfully edited the default storage class' });

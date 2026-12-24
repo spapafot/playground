@@ -94,9 +94,10 @@ export function EditLocationRoleModal({
   const { notify } = useNotifications();
   const setLocationRole = useSetLocationRole(location.id);
   const [defaultRoleName] = useState(() => suggestRoleName(GRANTS_ROLE_NAME_PREFIX));
+  const [openedRoleArn] = useState(location.roleArn);
   const [role, setRole] = useState<Parameters<typeof serviceRoleError>[0]>({
     mode: 'existing',
-    roleArn: location.roleArn,
+    roleArn: openedRoleArn,
   });
   const [isSubmitted, setIsSubmitted] = useState(false);
   const roleError = serviceRoleError(role);
@@ -104,6 +105,10 @@ export function EditLocationRoleModal({
   function save(): void {
     setIsSubmitted(true);
     if (roleError) return;
+    if (role.mode === 'existing' && role.roleArn === openedRoleArn) {
+      onDismiss();
+      return;
+    }
     setLocationRole.mutate(role, {
       onSuccess: () => {
         notify({ type: 'success', content: `Successfully edited location "${location.scope}"` });

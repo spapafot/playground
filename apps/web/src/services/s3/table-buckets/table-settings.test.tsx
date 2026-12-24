@@ -208,4 +208,21 @@ describe('Table bucket metrics, logging and storage class', () => {
       ]);
     });
   });
+
+  it('should send nothing when the default storage class was not changed', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [BUCKET_PATH]: { body: { bucket: BUCKET } },
+      [`${BUCKET_PATH}/logging`]: { body: { logging: null } },
+      [`PUT ${BUCKET_PATH}/storage-class`]: { status: 204 },
+    });
+    renderApp('/s3/table-buckets/analytics?tab=properties');
+    await user.click(await screen.findByRole('button', { name: 'Edit default storage class' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'PUT', `${BUCKET_PATH}/storage-class`)).toEqual([]);
+  });
 });

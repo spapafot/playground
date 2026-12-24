@@ -140,6 +140,25 @@ describe('S3 Access Grants page', () => {
       { roleArn: otherRole.arn },
     ]);
   });
+
+  it('should send nothing when the role of a location was not changed', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [`${API}/instance`]: { body: { instance: INSTANCE } },
+      [`${API}/locations`]: { body: { locations: [LOCATION] } },
+      [`${API}/service-roles`]: { body: { roles: [] } },
+      [`PUT ${API}/locations/location-1`]: { status: 204 },
+    });
+    renderApp(`${PAGE}?tab=locations`);
+    await user.click(await screen.findByRole('radio', { name: 'Select location-1' }));
+    await user.click(screen.getByRole('button', { name: 'Edit IAM role' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'PUT', `${API}/locations/location-1`)).toEqual([]);
+  });
 });
 
 describe('when there is no S3 Access Grants instance', () => {

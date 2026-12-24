@@ -125,7 +125,8 @@ export function UpdatePriorityModal({
 }: BatchJobModalProps & { priority: number }) {
   const { notify } = useNotifications();
   const setPriority = useSetBatchJobPriority();
-  const [text, setText] = useState(String(priority));
+  const [openedPriority] = useState(priority);
+  const [text, setText] = useState(String(openedPriority));
   const errorText = priorityError(text);
 
   return (
@@ -137,6 +138,10 @@ export function UpdatePriorityModal({
       onDismiss={onDismiss}
       onConfirm={() => {
         if (errorText) return;
+        if (Number(text) === openedPriority) {
+          onDismiss();
+          return;
+        }
         setPriority.mutate(
           { id, priority: Number(text) },
           {
