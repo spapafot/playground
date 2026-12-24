@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -129,7 +130,7 @@ function createSmoke(page) {
       screenshotIndex += 1;
       await page.waitForTimeout(SCREENSHOT_SETTLE_MS);
       const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
-      await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+      await takePagePicture(page, path.join(screenshotDirectory, fileName));
     },
     heading: (text) => page.getByRole('heading', { name: text }).first(),
     button: (text) => page.getByRole('button', { name: text, exact: true }).first(),

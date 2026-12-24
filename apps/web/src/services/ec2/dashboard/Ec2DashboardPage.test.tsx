@@ -6,6 +6,8 @@ import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
 import { cloudwatchApiUrls, createAlarm } from '../../cloudwatch/cloudwatch-test-data';
 import { ec2Paths } from '../ec2-paths';
 import type { ResourceCounts } from './dashboard-types';
+// Loaded before the test that opens it, because it can take longer than a query waits under load
+import '../launch/LaunchInstancePage';
 
 const DASHBOARD_URL = '/api/ec2/dashboard';
 const ACCOUNT_ATTRIBUTES_URL = '/api/ec2/dashboard/account-attributes';

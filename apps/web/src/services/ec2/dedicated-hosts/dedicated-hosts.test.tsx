@@ -8,6 +8,8 @@ import { changeSeenByListFirst } from '../row-loss-test-utils';
 import type { DedicatedHost } from './dedicated-host-types';
 import { dedicatedHostPaths } from './dedicated-hosts-paths';
 import { createHost, HOST_ID } from './dedicated-hosts-test-data';
+// Loaded before the test that opens it, because it can take longer than a query waits under load
+import '../launch/LaunchInstancePage';
 
 const API = '/api/ec2/dedicated-hosts';
 const DETAIL_API = `${API}/${HOST_ID}`;

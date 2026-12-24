@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { takePagePicture } from './page-picture.mjs';
 import { watchConsole } from './watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -109,7 +110,7 @@ export async function runSmoke({ name, steps, cleanUp, warmUpPaths }) {
       // A page that just opened may still be loading its own chunk and data
       await page.waitForTimeout(SCREENSHOT_SETTLE_MS);
       const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
-      await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+      await takePagePicture(page, path.join(screenshotDirectory, fileName));
     },
     /** Lets the next matching API failure pass, for steps that show an error on purpose. */
     expectApiFailure(pattern) {

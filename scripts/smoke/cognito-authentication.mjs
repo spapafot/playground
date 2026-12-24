@@ -26,6 +26,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
@@ -112,7 +113,7 @@ async function apiJson(apiPath) {
 async function screenshot(page, label) {
   screenshotIndex += 1;
   const fileName = `${String(screenshotIndex).padStart(2, '0')}-${label}.png`;
-  await page.screenshot({ path: path.join(screenshotDirectory, fileName), fullPage: true });
+  await takePagePicture(page, path.join(screenshotDirectory, fileName));
 }
 
 function watchForProblems(page) {
