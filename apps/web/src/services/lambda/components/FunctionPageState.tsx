@@ -5,10 +5,10 @@ import { isNotFound, type ApiError } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { lambdaPaths } from '../lambda-paths';
 import type { FunctionDetail } from '../lambda-types';
-import { OpenedForm } from './OpenedForm';
 
 interface FunctionPageStateProps {
   functionName: string;

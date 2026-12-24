@@ -5,8 +5,8 @@ import { isNotFound, type ApiError } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { OpenedForm } from './OpenedForm';
 
 /** What a page shows when its resource does not exist, as the function pages do. */
 export interface NotFoundTarget {
