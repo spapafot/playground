@@ -164,7 +164,8 @@ describe('AddIdentityProviderPage', () => {
     await user.type(screen.getByLabelText('Services ID'), 'com.example.web');
     await user.type(screen.getByLabelText('Team ID'), 'TEAM123');
     await user.type(screen.getByLabelText('Key ID'), 'KEY123');
-    fireEvent.change(screen.getByPlaceholderText('-----BEGIN PRIVATE KEY-----'), {
+    // The label names the text box only, not also the file input next to it
+    fireEvent.change(screen.getByLabelText('Private key'), {
       target: { value: '-----BEGIN PRIVATE KEY-----\nMIGT\n-----END PRIVATE KEY-----' },
     });
 
