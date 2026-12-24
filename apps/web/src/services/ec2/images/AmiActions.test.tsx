@@ -273,6 +273,34 @@ describe('CopyAmiPage', () => {
   });
 });
 
+describe('Deregister AMI with a snapshot that stays', () => {
+  it('should say that another AMI uses the snapshot', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      '/api/ec2/images?scope=self': { body: { images: [ownImage()] } },
+      [`DELETE /api/ec2/images/${OWN_IMAGE_ID}?deleteSnapshots=true`]: {
+        body: { deletedSnapshots: [{ snapshotId: OWN_SNAPSHOT_ID, returnCode: 'skipped' }] },
+      },
+    });
+    renderApp(ec2Paths.amis);
+    await selectRow(user, OWN_IMAGE_ID);
+    await chooseAction(user, 'Deregister AMI');
+
+    // Act
+    await user.click(screen.getByRole('checkbox', { name: /Delete associated snapshots/ }));
+    await user.type(screen.getByPlaceholderText('deregister'), 'deregister');
+    await user.click(screen.getByRole('button', { name: 'Deregister AMI' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `Snapshot ${OWN_SNAPSHOT_ID} was not deleted because another AMI uses it.`,
+      ),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('EditAmiPermissionsPage', () => {
   it('should make the AMI public and share it with one more account', async () => {
     // Arrange

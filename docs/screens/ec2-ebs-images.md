@@ -155,7 +155,7 @@ Capture values that are account data (AMI IDs of the capture Region, the Region 
 ### Deregister AMI (convention)
 
 - Typed confirmation modal `Deregister AMI`: "Are you sure that you want to deregister the following AMI? You can't launch new instances from a deregistered AMI." with `<ami id> (<name>)`. Checkbox `Delete associated snapshots` (unchecked), description "Also deletes <snapshot ids>. Otherwise the snapshots stay and keep their storage." Field "To confirm deregistration, type deregister in the field.", `Cancel` / `Deregister AMI`.
-- Flash `Successfully deregistered AMI <id>.` or `Successfully deregistered AMI <id> and deleted snapshot(s) <ids>.`; a warning flash per snapshot the emulator did not delete.
+- Flash `Successfully deregistered AMI <id>.` or `Successfully deregistered AMI <id> and deleted snapshot(s) <ids>.`; a warning flash per snapshot that stayed, such as `Snapshot <id> was not deleted because another AMI uses it.`
 
 ## Copy AMI (`/ec2/amis/:imageId/copy`, convention)
 
@@ -216,7 +216,7 @@ Probed on 2026-11-15 (findings shared with `ec2.md`).
   - ModifyImageAttribute launch permissions: Add and Remove of a `UserId` or of `Group: all` (public) in one call work and DescribeImageAttribute reads them back; a public AMI shows in the `is-public` list. Removing an account that has no permission succeeds. A malformed account ID gives `InvalidUserID.Malformed`. Adding `all` while ImageBlockPublicAccess blocks new sharing gives `OperationNotPermitted`. Works on pending images.
   - Amazon AMIs: ModifyImageAttribute and DeregisterImage answer `AuthFailure` ("Not authorized for images").
   - EnableImageDeprecation and DisableImageDeprecation work (DeprecationTime is rounded to the minute; a time in the past or more than 10 years ahead is `InvalidParameterValue`). DisableImage and Enable/DisableImageDeregistrationProtection answer 501 (scaffolded), so those actions are left out.
-  - DeregisterImage with `DeleteAssociatedSnapshots` returns a result per snapshot and deletes them; without it the snapshots stay. Deregistering again gives `InvalidAMIID.Malformed` (400, not NotFound); DescribeImages of the ID gives `InvalidAMIID.NotFound`.
+  - DeregisterImage with `DeleteAssociatedSnapshots` returns a result per snapshot and deletes them, except one that another AMI uses (`skipped`); without it the snapshots stay. Deregistering again gives `InvalidAMIID.Malformed` (400, not NotFound); DescribeImages of the ID gives `InvalidAMIID.NotFound`.
 - **Volumes:** every type creates (`creating` to `available` in about 550 ms). Encrypted volumes return no KmsKeyId. `SnapshotId` is an empty string for blank volumes (Playground shows `-`). Validation is partial: st1 below 125 GiB and a missing size are refused, gp3 IOPS above the limit are accepted, so Playground checks the ranges itself.
 - **CreateVolume from a snapshot is broken:** every SnapshotId, own or AMI, answers `InvalidSnapshot.NotFound`. "Snapshot ID - optional" and "Create volume from snapshot" are left out.
 - **Attach:** works for running and stopped instances (attaching to attached in about 550 ms); another zone gives `InvalidVolume.ZoneMismatch`; any device text is accepted (Playground suggests `/dev/sd[f-p]`).

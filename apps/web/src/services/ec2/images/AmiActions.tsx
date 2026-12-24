@@ -20,9 +20,19 @@ import { ManageDeprecationModal } from './ManageDeprecationModal';
 const NOT_OWNED_REASON = 'Only AMIs that you own can be changed.';
 const PENDING_REASON = 'This action is available when the AMI is available.';
 const SUCCESS_CODE = 'success';
+/** Why a snapshot stayed, by the return code of DeregisterImage. */
+const KEPT_SNAPSHOT_REASONS: Readonly<Record<string, string>> = {
+  skipped: 'another AMI uses it',
+  'missing-permissions': 'the permission to delete snapshots is missing',
+};
 
 function snapshotIdsOf(image: ImageSummary): string[] {
   return image.blockDevices.flatMap((device) => (device.snapshotId ? [device.snapshotId] : []));
+}
+
+function keptSnapshotMessage({ snapshotId, returnCode }: DeletedSnapshotResult): string {
+  const reason = KEPT_SNAPSHOT_REASONS[returnCode] ?? `the answer was ${returnCode}`;
+  return `Snapshot ${snapshotId} was not deleted because ${reason}.`;
 }
 
 function deregisteredMessage(imageId: string, results: readonly DeletedSnapshotResult[]): string {
@@ -54,10 +64,7 @@ export function DeregisterAmiModal({ image, onDismiss, onDeregistered }: Deregis
         onSuccess: (results) => {
           notify({ type: 'success', content: deregisteredMessage(image.imageId, results) });
           for (const result of results.filter((item) => item.returnCode !== SUCCESS_CODE)) {
-            notify({
-              type: 'warning',
-              content: `Snapshot ${result.snapshotId} was not deleted (${result.returnCode}).`,
-            });
+            notify({ type: 'warning', content: keptSnapshotMessage(result) });
           }
           onDismiss();
           onDeregistered?.();
