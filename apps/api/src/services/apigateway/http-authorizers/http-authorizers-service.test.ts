@@ -1,7 +1,10 @@
 import {
   ApiGatewayV2Client,
   CreateAuthorizerCommand,
+  GetAuthorizerCommand,
   GetAuthorizersCommand,
+  GetRouteCommand,
+  UpdateAuthorizerCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
@@ -173,7 +176,97 @@ describe('HTTP API authorizers', () => {
   });
 });
 
+describe('updateAuthorizer', () => {
+  const JWT_AUTHORIZER = {
+    AuthorizerId: 'au1',
+    Name: 'cognito',
+    AuthorizerType: 'JWT' as const,
+    JwtConfiguration: { Issuer: ISSUER, Audience: ['client1', 'client2'] },
+  };
+  const LAMBDA_AUTHORIZER = {
+    AuthorizerId: 'au1',
+    Name: 'check-token',
+    AuthorizerType: 'REQUEST' as const,
+    AuthorizerUri: FUNCTION_URI,
+  };
+
+  function save(body: unknown) {
+    return sendJson(`/http-apis/${API_ID}/authorizers/au1`, 'PUT', body);
+  }
+
+  it('should send only the setting that changed', async () => {
+    // Arrange
+    apiGatewayMock.on(GetAuthorizerCommand).resolves(LAMBDA_AUTHORIZER);
+    apiGatewayMock.on(UpdateAuthorizerCommand).resolves(LAMBDA_AUTHORIZER);
+
+    // Act
+    const response = await save({ resultTtlInSeconds: 60 });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)[0]?.args[0].input).toEqual({
+      ApiId: API_ID,
+      AuthorizerId: 'au1',
+      AuthorizerResultTtlInSeconds: 60,
+    });
+    expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+  });
+
+  it('should keep the issuer and an audience that was added elsewhere', async () => {
+    // Arrange
+    apiGatewayMock.on(GetAuthorizerCommand).resolves(JWT_AUTHORIZER);
+    apiGatewayMock.on(UpdateAuthorizerCommand).resolves(JWT_AUTHORIZER);
+
+    // Act
+    await save({ audiences: ['client1', 'client3'], loaded: { audiences: ['client1'] } });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)[0]?.args[0].input).toEqual({
+      ApiId: API_ID,
+      AuthorizerId: 'au1',
+      JwtConfiguration: { Issuer: ISSUER, Audience: ['client1', 'client2', 'client3'] },
+    });
+  });
+
+  it('should grant the permission again to the stored function', async () => {
+    // Arrange
+    lambdaMock.on(AddPermissionCommand).resolves({});
+    apiGatewayMock.on(GetAuthorizerCommand).resolves(LAMBDA_AUTHORIZER);
+    apiGatewayMock.on(UpdateAuthorizerCommand).resolves(LAMBDA_AUTHORIZER);
+
+    // Act
+    await save({ grantPermission: true });
+
+    // Assert
+    expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toMatchObject({
+      FunctionName: FUNCTION_ARN,
+    });
+  });
+});
+
 describe('route authorization', () => {
+  beforeEach(() => {
+    apiGatewayMock.on(GetRouteCommand).resolves({
+      RouteId: 'r1',
+      RouteKey: 'GET /orders',
+      AuthorizationType: 'AWS_IAM',
+    });
+  });
+
+  it('should refuse to open a route that was protected since the dialog was opened', async () => {
+    // Act
+    const saving = service.setRouteAuthorization(API_ID, 'r1', {
+      authorizationType: 'NONE',
+      authorizerId: null,
+      scopes: [],
+      loaded: { authorizationType: 'JWT', authorizerId: 'au1', scopes: ['orders.read'] },
+    });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(apiGatewayMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
+  });
+
   it('should clear the authorizer and scopes of a route that needs none', async () => {
     // Arrange
     apiGatewayMock.on(UpdateRouteCommand).resolves({ RouteId: 'r1', RouteKey: 'GET /orders' });

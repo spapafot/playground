@@ -27,44 +27,75 @@ const authorizerName = z
   .max(MAX_NAME_LENGTH)
   .regex(NAME_PATTERN, 'Names use letters, numbers, - and _');
 
+const jwtAuthorizerSchema = z.object({
+  name: authorizerName,
+  identitySource: z
+    .string()
+    .regex(JWT_IDENTITY_PATTERN, 'Use $request.header.<name> or $request.querystring.<name>'),
+  issuer: z.string().regex(HTTPS_URL_PATTERN, 'Enter an https:// issuer URL'),
+  audiences: z.array(z.string().trim().min(1)).min(1).max(MAX_AUDIENCES),
+});
+
+const lambdaAuthorizerSchema = z.object({
+  name: authorizerName,
+  functionArn: lambdaArn,
+  grantPermission: z.boolean(),
+  payloadFormatVersion: z.enum(['1.0', '2.0']),
+  simpleResponses: z.boolean(),
+  identitySources: z
+    .array(z.string().regex(REQUEST_IDENTITY_PATTERN, 'Enter an identity source expression'))
+    .max(MAX_IDENTITY_SOURCES),
+  resultTtlInSeconds: z.number().int().min(0).max(MAX_TTL_SECONDS),
+});
+
+type LambdaSettings = Partial<z.infer<typeof lambdaAuthorizerSchema>>;
+
+/** Both checks pass when the input holds only one of the two settings. */
+function hasSourceForCaching({ resultTtlInSeconds, identitySources }: LambdaSettings): boolean {
+  return !resultTtlInSeconds || identitySources?.length !== 0;
+}
+
+function allowsSimpleResponses({ simpleResponses, payloadFormatVersion }: LambdaSettings): boolean {
+  return !simpleResponses || payloadFormatVersion !== '1.0';
+}
+
+const CACHING_ISSUE = {
+  message: 'Caching needs at least one identity source',
+  path: ['identitySources'],
+};
+const SIMPLE_RESPONSES_ISSUE = {
+  message: 'Simple responses need payload format 2.0',
+  path: ['simpleResponses'],
+};
+
 export const httpAuthorizerSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('JWT'),
-    name: authorizerName,
-    identitySource: z
-      .string()
-      .regex(JWT_IDENTITY_PATTERN, 'Use $request.header.<name> or $request.querystring.<name>'),
-    issuer: z.string().regex(HTTPS_URL_PATTERN, 'Enter an https:// issuer URL'),
-    audiences: z.array(z.string().trim().min(1)).min(1).max(MAX_AUDIENCES),
-  }),
-  z
-    .object({
-      type: z.literal('REQUEST'),
-      name: authorizerName,
-      functionArn: lambdaArn,
-      grantPermission: z.boolean(),
-      payloadFormatVersion: z.enum(['1.0', '2.0']),
-      simpleResponses: z.boolean(),
-      identitySources: z
-        .array(z.string().regex(REQUEST_IDENTITY_PATTERN, 'Enter an identity source expression'))
-        .max(MAX_IDENTITY_SOURCES),
-      resultTtlInSeconds: z.number().int().min(0).max(MAX_TTL_SECONDS),
-    })
-    .refine((input) => input.resultTtlInSeconds === 0 || input.identitySources.length > 0, {
-      message: 'Caching needs at least one identity source',
-      path: ['identitySources'],
-    })
-    .refine((input) => !input.simpleResponses || input.payloadFormatVersion === '2.0', {
-      message: 'Simple responses need payload format 2.0',
-      path: ['simpleResponses'],
-    }),
+  jwtAuthorizerSchema.extend({ type: z.literal('JWT') }),
+  lambdaAuthorizerSchema
+    .extend({ type: z.literal('REQUEST') })
+    .refine(hasSourceForCaching, CACHING_ISSUE)
+    .refine(allowsSimpleResponses, SIMPLE_RESPONSES_ISSUE),
 ]);
+
+/** Only the settings that change. */
+export const updateHttpAuthorizerSchema = jwtAuthorizerSchema
+  .extend(lambdaAuthorizerSchema.shape)
+  .partial()
+  .extend({ loaded: z.object({ audiences: z.array(z.string()) }).optional() })
+  .refine(hasSourceForCaching, CACHING_ISSUE)
+  .refine(allowsSimpleResponses, SIMPLE_RESPONSES_ISSUE);
 
 export const routeAuthorizationSchema = z
   .object({
     authorizationType: z.enum(['NONE', 'AWS_IAM', 'JWT', 'CUSTOM']),
     authorizerId: z.string().min(1).nullable(),
     scopes: z.array(z.string().regex(SCOPE_PATTERN)).max(MAX_SCOPES),
+    loaded: z
+      .object({
+        authorizationType: z.string(),
+        authorizerId: z.string().nullable(),
+        scopes: z.array(z.string()),
+      })
+      .optional(),
   })
   .refine(
     (input) =>
@@ -97,7 +128,7 @@ export function createHttpAuthorizerRoutes(service: HttpAuthorizersService) {
     .put(
       '/:authorizerId',
       validate('param', authorizerParams),
-      validate('json', httpAuthorizerSchema),
+      validate('json', updateHttpAuthorizerSchema),
       async (context) => {
         const { apiId, authorizerId } = context.req.valid('param');
         const authorizer = await service.updateAuthorizer(

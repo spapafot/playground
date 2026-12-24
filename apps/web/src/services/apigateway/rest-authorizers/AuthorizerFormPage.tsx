@@ -13,14 +13,17 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
 import {
+  authorizerChanges,
   type AuthorizerFormErrors,
   type AuthorizerFormValues,
   type AuthorizerKind,
@@ -33,7 +36,11 @@ import {
   type LambdaPayload,
   validateAuthorizer,
 } from './authorizer-form-model';
-import { useRestAuthorizers, useSaveAuthorizer } from './rest-authorizers-queries';
+import {
+  useCreateAuthorizer,
+  useRestAuthorizers,
+  useUpdateAuthorizer,
+} from './rest-authorizers-queries';
 import type { RestAuthorizer } from './rest-authorizers-types';
 import { useUserPoolOptions } from './user-pool-options';
 
@@ -260,13 +267,15 @@ function CognitoFields({ values, errors, onChange }: FieldsProps) {
 interface AuthorizerFormProps {
   apiId: string;
   authorizers: RestAuthorizer[];
+  /** As it was when the form was opened. */
   existing: RestAuthorizer | null;
 }
 
 function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-rest-authorizers-authorizer-form');
-  const save = useSaveAuthorizer(apiId, existing?.id ?? null);
+  const create = useCreateAuthorizer(apiId);
+  const update = useUpdateAuthorizer(apiId);
   const [values, setValues] = useState<AuthorizerFormValues>(() =>
     existing ? authorizerValuesFrom(existing) : createDefaultAuthorizerValues(),
   );
@@ -287,21 +296,31 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
     setHasSubmitted(true);
     if (hasAuthorizerErrors(errors)) return;
     const name = values.name.trim();
-    save.mutate(buildAuthorizerInput(values, existing), {
-      onSuccess: () => {
-        flash.reportSuccess(
-          existing
-            ? `Successfully updated authorizer ${name}.`
-            : `Successfully created authorizer ${name}.`,
-        );
-        navigate(listHref);
+    if (!existing) {
+      create.mutate(buildAuthorizerInput(values, null), {
+        onSuccess: () => {
+          flash.reportSuccess(`Successfully created authorizer ${name}.`);
+          navigate(listHref);
+        },
+        onError: (error) => flash.reportFailure(error, 'Failed to create the authorizer'),
+      });
+      return;
+    }
+    const changes = authorizerChanges(existing, values);
+    if (!changes) {
+      navigate(listHref);
+      return;
+    }
+    update.mutate(
+      { authorizerId: existing.id, changes },
+      {
+        onSuccess: () => {
+          flash.reportSuccess(`Successfully updated authorizer ${name}.`);
+          navigate(listHref);
+        },
+        onError: (error) => flash.reportFailure(error, 'Failed to update the authorizer'),
       },
-      onError: (error) =>
-        flash.reportFailure(
-          error,
-          existing ? 'Failed to update the authorizer' : 'Failed to create the authorizer',
-        ),
-    });
+    );
   }
 
   return (
@@ -315,7 +334,7 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
         actions={
           <FormActions
             submitLabel={existing ? 'Save changes' : 'Create authorizer'}
-            isSubmitting={save.isPending}
+            isSubmitting={create.isPending || update.isPending}
             onCancel={() => navigate(listHref)}
           />
         }
@@ -350,32 +369,38 @@ function AuthorizerForm({ apiId, authorizers, existing }: AuthorizerFormProps) {
 }
 
 function AuthorizerFormContent({ apiId, authorizerId }: { apiId: string; authorizerId?: string }) {
-  const { data: authorizers, error, isPending, refetch } = useRestAuthorizers(apiId);
-  if (error) {
-    return (
+  const query = useRestAuthorizers(apiId);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
+  // A later read that fails leaves the form and what the user typed
+  if (!openedWith) {
+    return error ? (
       <ResourceErrorAlert
         error={error}
         resourceLabel="authorizers"
         onRetry={() => void refetch()}
       />
+    ) : (
+      <LoadingState text="Loading authorizers" />
     );
   }
-  if (isPending) return <LoadingState text="Loading authorizers" />;
-  const existing =
-    authorizerId === undefined
-      ? null
-      : (authorizers.find((authorizer) => authorizer.id === authorizerId) ?? null);
-  if (authorizerId !== undefined && !existing) {
-    return (
-      <NotFoundState
-        title="Authorizer not found"
-        message={`The authorizer ${authorizerId} does not exist in this API.`}
-        backHref={apigatewayPaths.restAuthorizers(apiId)}
-        backText="Back to authorizers"
-      />
-    );
-  }
-  return <AuthorizerForm apiId={apiId} authorizers={authorizers} existing={existing} />;
+  return (
+    <OpenedForm openedWith={openedWith}>
+      {(authorizers) => {
+        const existing = authorizers.find((authorizer) => authorizer.id === authorizerId) ?? null;
+        return authorizerId === undefined || existing ? (
+          <AuthorizerForm apiId={apiId} authorizers={authorizers} existing={existing} />
+        ) : (
+          <NotFoundState
+            title="Authorizer not found"
+            message={`The authorizer ${authorizerId} does not exist in this API.`}
+            backHref={apigatewayPaths.restAuthorizers(apiId)}
+            backText="Back to authorizers"
+          />
+        );
+      }}
+    </OpenedForm>
+  );
 }
 
 /** Built without a capture: Create authorizer and Edit authorizer. */

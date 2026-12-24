@@ -13,10 +13,12 @@ import Toggle from '@cloudscape-design/components/toggle';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LambdaFunctionField } from '../../../components/LambdaFunctionField';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { DEFAULT_REGION } from '../../../config';
 import { apigatewayPaths } from '../apigateway-paths';
@@ -27,6 +29,7 @@ import {
   createDefaultHttpAuthorizerValues,
   DEFAULT_IDENTITY_SOURCE,
   hasHttpAuthorizerErrors,
+  httpAuthorizerChanges,
   type HttpAuthorizerFormErrors,
   type HttpAuthorizerFormValues,
   type HttpAuthorizerKind,
@@ -34,7 +37,11 @@ import {
   type PayloadFormatVersion,
   validateHttpAuthorizer,
 } from './http-authorizer-form-model';
-import { useHttpAuthorizers, useSaveHttpAuthorizer } from './http-authorizers-queries';
+import {
+  useCreateHttpAuthorizer,
+  useHttpAuthorizers,
+  useUpdateHttpAuthorizer,
+} from './http-authorizers-queries';
 import type { HttpAuthorizer } from './http-authorizers-types';
 
 const TYPE_TILES = [
@@ -217,13 +224,15 @@ function LambdaFields({ values, errors, onChange, isNew }: FieldsProps & { isNew
 interface HttpAuthorizerFormProps {
   apiId: string;
   authorizers: HttpAuthorizer[];
+  /** As it was when the form was opened. */
   existing: HttpAuthorizer | null;
 }
 
 function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerFormProps) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-http-authorizers-http-authorizer-form');
-  const save = useSaveHttpAuthorizer(apiId, existing?.id ?? null);
+  const create = useCreateHttpAuthorizer(apiId);
+  const update = useUpdateHttpAuthorizer(apiId);
   const [values, setValues] = useState<HttpAuthorizerFormValues>(() =>
     existing ? httpAuthorizerValuesFrom(existing) : createDefaultHttpAuthorizerValues(),
   );
@@ -244,21 +253,31 @@ function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerForm
     setHasSubmitted(true);
     if (hasHttpAuthorizerErrors(errors)) return;
     const name = values.name.trim();
-    save.mutate(buildHttpAuthorizerInput(values), {
-      onSuccess: () => {
-        flash.reportSuccess(
-          existing
-            ? `Successfully updated authorizer ${name}.`
-            : `Successfully created authorizer ${name}.`,
-        );
-        navigate(manageHref);
+    if (!existing) {
+      create.mutate(buildHttpAuthorizerInput(values), {
+        onSuccess: () => {
+          flash.reportSuccess(`Successfully created authorizer ${name}.`);
+          navigate(manageHref);
+        },
+        onError: (error) => flash.reportFailure(error, 'Failed to create the authorizer'),
+      });
+      return;
+    }
+    const changes = httpAuthorizerChanges(existing, values);
+    if (!changes) {
+      navigate(manageHref);
+      return;
+    }
+    update.mutate(
+      { authorizerId: existing.id, changes },
+      {
+        onSuccess: () => {
+          flash.reportSuccess(`Successfully updated authorizer ${name}.`);
+          navigate(manageHref);
+        },
+        onError: (error) => flash.reportFailure(error, 'Failed to update the authorizer'),
       },
-      onError: (error) =>
-        flash.reportFailure(
-          error,
-          existing ? 'Failed to update the authorizer' : 'Failed to create the authorizer',
-        ),
-    });
+    );
   }
 
   return (
@@ -272,7 +291,7 @@ function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerForm
         actions={
           <FormActions
             submitLabel={existing ? 'Save changes' : 'Create authorizer'}
-            isSubmitting={save.isPending}
+            isSubmitting={create.isPending || update.isPending}
             onCancel={() => navigate(manageHref)}
           />
         }
@@ -321,30 +340,36 @@ function HttpAuthorizerForm({ apiId, authorizers, existing }: HttpAuthorizerForm
 /** Built without a capture: Create authorizer and Edit authorizer of an HTTP API. */
 export function HttpAuthorizerFormPage() {
   const { apiId = '', authorizerId } = useParams();
-  const { data: authorizers, error, isPending, refetch } = useHttpAuthorizers(apiId);
-  if (error) {
-    return (
+  const query = useHttpAuthorizers(apiId);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
+  // A later read that fails leaves the form and what the user typed
+  if (!openedWith) {
+    return error ? (
       <ResourceErrorAlert
         error={error}
         resourceLabel="authorizers"
         onRetry={() => void refetch()}
       />
+    ) : (
+      <LoadingState text="Loading authorizers" />
     );
   }
-  if (isPending) return <LoadingState text="Loading authorizers" />;
-  const existing =
-    authorizerId === undefined
-      ? null
-      : (authorizers.find((authorizer) => authorizer.id === authorizerId) ?? null);
-  if (authorizerId !== undefined && !existing) {
-    return (
-      <NotFoundState
-        title="Authorizer not found"
-        message={`The authorizer ${authorizerId} does not exist in this API.`}
-        backHref={apigatewayPaths.httpAuthorization(apiId, 'manage')}
-        backText="Back to authorizers"
-      />
-    );
-  }
-  return <HttpAuthorizerForm apiId={apiId} authorizers={authorizers} existing={existing} />;
+  return (
+    <OpenedForm openedWith={openedWith}>
+      {(authorizers) => {
+        const existing = authorizers.find((authorizer) => authorizer.id === authorizerId) ?? null;
+        return authorizerId === undefined || existing ? (
+          <HttpAuthorizerForm apiId={apiId} authorizers={authorizers} existing={existing} />
+        ) : (
+          <NotFoundState
+            title="Authorizer not found"
+            message={`The authorizer ${authorizerId} does not exist in this API.`}
+            backHref={apigatewayPaths.httpAuthorization(apiId, 'manage')}
+            backText="Back to authorizers"
+          />
+        );
+      }}
+    </OpenedForm>
+  );
 }

@@ -1,7 +1,9 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { functionNameFromArn, toFunctionArn, validateFunction } from '../apigateway-format';
 import type { HttpRoute } from '../apigateway-types';
 import type {
   HttpAuthorizer,
+  HttpAuthorizerChanges,
   HttpAuthorizerInput,
   RouteAuthorizationInput,
 } from './http-authorizers-types';
@@ -172,6 +174,17 @@ export function buildHttpAuthorizerInput(values: HttpAuthorizerFormValues): Http
     identitySources: splitLines(values.identitySources),
     resultTtlInSeconds: values.cachingEnabled ? Number(values.ttl.trim()) : 0,
   };
+}
+
+/** What the user changed since the form was opened, or null for nothing. */
+export function httpAuthorizerChanges(
+  opened: HttpAuthorizer,
+  values: HttpAuthorizerFormValues,
+): HttpAuthorizerChanges | null {
+  const loaded: HttpAuthorizerChanges = buildHttpAuthorizerInput(httpAuthorizerValuesFrom(opened));
+  const changes = changedFields(loaded, buildHttpAuthorizerInput(values));
+  if (Object.keys(changes).length === 0) return null;
+  return changes.audiences ? { ...changes, loaded: { audiences: opened.audiences } } : changes;
 }
 
 export function formatAuthorizerKind(authorizer: HttpAuthorizer): string {

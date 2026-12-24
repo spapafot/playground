@@ -21,6 +21,7 @@ const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:auth';
 const LAMBDA_URI = `arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/${FUNCTION_ARN}/invocations`;
 const POOL_A = 'arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_aaa';
 const POOL_B = 'arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_bbb';
+const POOL_C = 'arn:aws:cognito-idp:us-east-1:000000000000:userpool/us-east-1_ccc';
 const TOKEN_AUTHORIZER: AuthorizerInput = {
   name: 'token-check',
   type: 'TOKEN',
@@ -70,6 +71,41 @@ describe('authorizerPatches', () => {
     expect(operations).toEqual([
       { op: 'replace', path: '/authorizerResultTtlInSeconds', value: '300' },
       { op: 'add', path: '/providerARNs', value: POOL_B },
+      { op: 'remove', path: '/providerARNs', value: POOL_A },
+    ]);
+  });
+
+  it('should change only the settings that the input holds', () => {
+    // Act
+    const operations = authorizerPatches(
+      {
+        name: 'token-check',
+        type: 'TOKEN',
+        authorizerUri: LAMBDA_URI,
+        authorizerCredentials: 'arn:aws:iam::000000000000:role/invoke',
+        identitySource: 'method.request.header.X-Token',
+        identityValidationExpression: '^Bearer',
+        authorizerResultTtlInSeconds: 0,
+      },
+      { resultTtlInSeconds: 60 },
+    );
+
+    // Assert
+    expect(operations).toEqual([
+      { op: 'replace', path: '/authorizerResultTtlInSeconds', value: '60' },
+    ]);
+  });
+
+  it('should keep a user pool that was added elsewhere', () => {
+    // Act
+    const operations = authorizerPatches(
+      { name: 'c', type: 'COGNITO_USER_POOLS', providerARNs: [POOL_A, POOL_B] },
+      { providerArns: [POOL_C], loaded: { providerArns: [POOL_A] } },
+    );
+
+    // Assert
+    expect(operations).toEqual([
+      { op: 'add', path: '/providerARNs', value: POOL_C },
       { op: 'remove', path: '/providerARNs', value: POOL_A },
     ]);
   });
@@ -184,7 +220,7 @@ describe('listAuthorizers and updateAuthorizer', () => {
     });
 
     // Act
-    await service.updateAuthorizer(API_ID, 'a1', { ...TOKEN_AUTHORIZER, grantPermission: false });
+    await service.updateAuthorizer(API_ID, 'a1', { name: 'token-check', resultTtlInSeconds: 300 });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);

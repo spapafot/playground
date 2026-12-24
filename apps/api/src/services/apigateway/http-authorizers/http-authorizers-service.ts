@@ -4,9 +4,12 @@ import {
   DeleteAuthorizerCommand,
   GetAuthorizerCommand,
   GetAuthorizersCommand,
+  GetRouteCommand,
+  type JWTConfiguration,
   UpdateAuthorizerCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { type HttpRoute, toHttpRoute } from '../http-apis/http-api-mappers.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
@@ -29,24 +32,33 @@ export interface HttpAuthorizer {
   resultTtlInSeconds: number;
 }
 
+interface JwtAuthorizerSettings {
+  name: string;
+  identitySource: string;
+  issuer: string;
+  audiences: string[];
+}
+
+interface LambdaAuthorizerSettings {
+  name: string;
+  functionArn: string;
+  grantPermission: boolean;
+  payloadFormatVersion: '1.0' | '2.0';
+  simpleResponses: boolean;
+  identitySources: string[];
+  resultTtlInSeconds: number;
+}
+
 export type HttpAuthorizerInput =
-  | {
-      type: 'JWT';
-      name: string;
-      identitySource: string;
-      issuer: string;
-      audiences: string[];
-    }
-  | {
-      type: 'REQUEST';
-      name: string;
-      functionArn: string;
-      grantPermission: boolean;
-      payloadFormatVersion: '1.0' | '2.0';
-      simpleResponses: boolean;
-      identitySources: string[];
-      resultTtlInSeconds: number;
-    };
+  ({ type: 'JWT' } & JwtAuthorizerSettings) | ({ type: 'REQUEST' } & LambdaAuthorizerSettings);
+
+/** Only the settings that change, of a JWT or a Lambda authorizer. An authorizer keeps its type. */
+export type UpdateHttpAuthorizerInput = Partial<
+  JwtAuthorizerSettings & LambdaAuthorizerSettings
+> & {
+  /** The audiences that the page showed: one added elsewhere since then stays. */
+  loaded?: { audiences: string[] };
+};
 
 export type RouteAuthorizationType = 'NONE' | 'AWS_IAM' | 'JWT' | 'CUSTOM';
 
@@ -56,6 +68,8 @@ export interface RouteAuthorizationInput {
   authorizerId: string | null;
   /** Scopes a JWT must hold; only JWT routes keep them. */
   scopes: string[];
+  /** What the dialog was opened with; the three settings belong together. */
+  loaded?: { authorizationType: string; authorizerId: string | null; scopes: string[] };
 }
 
 export function toHttpAuthorizer(authorizer: Partial<Authorizer>): HttpAuthorizer {
@@ -75,8 +89,7 @@ export function toHttpAuthorizer(authorizer: Partial<Authorizer>): HttpAuthorize
   };
 }
 
-/** The fields CreateAuthorizer and UpdateAuthorizer share. */
-function toAuthorizerFields(input: HttpAuthorizerInput) {
+function toCreateFields(input: HttpAuthorizerInput) {
   if (input.type === 'JWT') {
     return {
       Name: input.name,
@@ -96,14 +109,38 @@ function toAuthorizerFields(input: HttpAuthorizerInput) {
   };
 }
 
+/** UpdateAuthorizer replaces the issuer and the audiences together, so the other one goes along. */
+function changedJwtConfiguration(
+  current: JWTConfiguration = {},
+  { issuer, audiences, loaded }: UpdateHttpAuthorizerInput,
+): JWTConfiguration | undefined {
+  if (issuer === undefined && audiences === undefined) return undefined;
+  const stored = current.Audience ?? [];
+  return {
+    Issuer: issuer ?? current.Issuer,
+    Audience: audiences ? applyListEdit(stored, loaded?.audiences ?? stored, audiences) : stored,
+  };
+}
+
+/** UpdateAuthorizer keeps the fields it is not given. */
+function toUpdateFields(current: Partial<Authorizer>, input: UpdateHttpAuthorizerInput) {
+  return {
+    Name: input.name,
+    AuthorizerUri: input.functionArn && toLambdaIntegrationUri(input.functionArn),
+    AuthorizerPayloadFormatVersion: input.payloadFormatVersion,
+    EnableSimpleResponses: input.payloadFormatVersion === '1.0' ? false : input.simpleResponses,
+    IdentitySource: input.identitySource ? [input.identitySource] : input.identitySources,
+    AuthorizerResultTtlInSeconds: input.resultTtlInSeconds,
+    JwtConfiguration: changedJwtConfiguration(current.JwtConfiguration, input),
+  };
+}
+
 /** Authorizers of an HTTP API and the authorization of its routes. */
 export function createHttpAuthorizersService(context: ApigatewayContext) {
   const getClient = context.http;
 
-  async function grantWhenAsked(apiId: string, input: HttpAuthorizerInput): Promise<void> {
-    if (input.type === 'REQUEST' && input.grantPermission) {
-      await grantApiInvokePermission(context.lambda(), input.functionArn, apiId);
-    }
+  async function grantPermission(apiId: string, functionArn: string): Promise<void> {
+    await grantApiInvokePermission(context.lambda(), functionArn, apiId);
   }
 
   async function listAuthorizers(apiId: string): Promise<HttpAuthorizer[]> {
@@ -119,22 +156,24 @@ export function createHttpAuthorizersService(context: ApigatewayContext) {
     return authorizers.sort((first, second) => first.name.localeCompare(second.name));
   }
 
+  function readAuthorizer(apiId: string, authorizerId: string) {
+    return getClient().send(new GetAuthorizerCommand({ ApiId: apiId, AuthorizerId: authorizerId }));
+  }
+
   async function getAuthorizer(apiId: string, authorizerId: string): Promise<HttpAuthorizer> {
-    return toHttpAuthorizer(
-      await getClient().send(
-        new GetAuthorizerCommand({ ApiId: apiId, AuthorizerId: authorizerId }),
-      ),
-    );
+    return toHttpAuthorizer(await readAuthorizer(apiId, authorizerId));
   }
 
   async function createAuthorizer(
     apiId: string,
     input: HttpAuthorizerInput,
   ): Promise<HttpAuthorizer> {
-    await grantWhenAsked(apiId, input);
+    if (input.type === 'REQUEST' && input.grantPermission) {
+      await grantPermission(apiId, input.functionArn);
+    }
     return toHttpAuthorizer(
       await getClient().send(
-        new CreateAuthorizerCommand({ ApiId: apiId, ...toAuthorizerFields(input) }),
+        new CreateAuthorizerCommand({ ApiId: apiId, ...toCreateFields(input) }),
       ),
     );
   }
@@ -142,15 +181,17 @@ export function createHttpAuthorizersService(context: ApigatewayContext) {
   async function updateAuthorizer(
     apiId: string,
     authorizerId: string,
-    input: HttpAuthorizerInput,
+    input: UpdateHttpAuthorizerInput,
   ): Promise<HttpAuthorizer> {
-    await grantWhenAsked(apiId, input);
+    const current = await readAuthorizer(apiId, authorizerId);
+    const functionArn = input.functionArn ?? toHttpAuthorizer(current).functionArn;
+    if (input.grantPermission && functionArn) await grantPermission(apiId, functionArn);
     return toHttpAuthorizer(
       await getClient().send(
         new UpdateAuthorizerCommand({
           ApiId: apiId,
           AuthorizerId: authorizerId,
-          ...toAuthorizerFields(input),
+          ...toUpdateFields(current, input),
         }),
       ),
     );
@@ -171,6 +212,14 @@ export function createHttpAuthorizersService(context: ApigatewayContext) {
     routeId: string,
     input: RouteAuthorizationInput,
   ): Promise<HttpRoute> {
+    const current = toHttpRoute(
+      await getClient().send(new GetRouteCommand({ ApiId: apiId, RouteId: routeId })),
+    );
+    assertLoadedState(`The authorization of ${current.routeKey}`, input.loaded, {
+      authorizationType: current.authorizationType,
+      authorizerId: current.authorizerId,
+      scopes: current.authorizationScopes,
+    });
     const usesAuthorizer =
       input.authorizationType === 'JWT' || input.authorizationType === 'CUSTOM';
     const route = await getClient().send(

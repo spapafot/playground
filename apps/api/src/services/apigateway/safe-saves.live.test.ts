@@ -1,8 +1,10 @@
 import {
   CreateDomainNameCommand as CreateRestDomainNameCommand,
+  CreateAuthorizerCommand as CreateRestAuthorizerCommand,
   CreateRestApiCommand,
   DeleteRestApiCommand,
   GetDomainNameCommand as GetRestDomainNameCommand,
+  GetAuthorizerCommand as GetRestAuthorizerCommand,
   GetMethodCommand,
   PutIntegrationCommand,
   PutIntegrationResponseCommand,
@@ -11,21 +13,26 @@ import {
 } from '@aws-sdk/client-api-gateway';
 import {
   CreateApiCommand,
+  CreateAuthorizerCommand as CreateHttpAuthorizerCommand,
   CreateDomainNameCommand as CreateHttpDomainNameCommand,
   CreateIntegrationCommand,
   CreateIntegrationResponseCommand,
   CreateRouteCommand,
   DeleteApiCommand,
+  GetAuthorizerCommand as GetHttpAuthorizerCommand,
   GetDomainNameCommand as GetHttpDomainNameCommand,
   GetIntegrationCommand,
   GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
   GetRouteCommand,
+  UpdateAuthorizerCommand as UpdateHttpAuthorizerCommand,
+  UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
 import {
   app,
+  createCognitoLogin,
   expectStatus,
   httpSdkClient,
   importTestCertificate,
@@ -38,6 +45,9 @@ import type { RestMethodDetail } from './rest-apis/rest-api-mappers.js';
 
 const API = '/api/apigateway';
 const NEWER_POLICY = 'SecurityPolicy_TLS13_1_3_2025_09';
+const INVOKE_ROLE = 'arn:aws:iam::000000000000:role/authorizer-invoke';
+const AUTHORIZER_URI =
+  'arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:000000000000:function:check/invocations';
 
 /** Each test makes a resource with settings that Playground does not show, and saves one change. */
 describeLive('saves that keep what the user did not change, against the emulator', () => {
@@ -340,6 +350,197 @@ describeLive('saves that keep what the user did not change, against the emulator
       ...integration,
       type: 'HTTP_PROXY',
       uri: 'https://example.com/new',
+    });
+  });
+
+  it('should keep the role of a Lambda authorizer and the audience added elsewhere', async () => {
+    // Arrange
+    const client = httpSdkClient();
+    const login = await createCognitoLogin(uniqueName(LIVE_NAME_PREFIX));
+    cleanups.push(login.remove);
+    const { ApiId = '' } = await client.send(
+      new CreateApiCommand({ Name: uniqueName(LIVE_NAME_PREFIX), ProtocolType: 'HTTP' }),
+    );
+    cleanups.push(() => client.send(new DeleteApiCommand({ ApiId })));
+    const lambda = await client.send(
+      new CreateHttpAuthorizerCommand({
+        ApiId,
+        Name: 'function',
+        AuthorizerType: 'REQUEST',
+        AuthorizerUri: AUTHORIZER_URI,
+        AuthorizerCredentialsArn: INVOKE_ROLE,
+        AuthorizerPayloadFormatVersion: '2.0',
+        EnableSimpleResponses: true,
+        IdentitySource: ['$request.header.Authorization', '$request.header.X-Tenant'],
+      }),
+    );
+    const jwt = await client.send(
+      new CreateHttpAuthorizerCommand({
+        ApiId,
+        Name: 'jwt',
+        AuthorizerType: 'JWT',
+        IdentitySource: ['$request.header.Authorization'],
+        JwtConfiguration: { Issuer: login.issuer, Audience: ['web'] },
+      }),
+    );
+    const read = (AuthorizerId?: string) =>
+      client.send(new GetHttpAuthorizerCommand({ ApiId, AuthorizerId }));
+    const [lambdaBefore, jwtBefore] = [
+      await read(lambda.AuthorizerId),
+      await read(jwt.AuthorizerId),
+    ];
+    const save = (authorizerId: string | undefined, changes: object) =>
+      sendJson(`${API}/http-apis/${ApiId}/authorizers/${authorizerId}`, 'PUT', changes);
+    await client.send(
+      new UpdateHttpAuthorizerCommand({
+        ApiId,
+        AuthorizerId: jwt.AuthorizerId,
+        JwtConfiguration: { Issuer: login.issuer, Audience: ['web', 'added-elsewhere'] },
+      }),
+    );
+
+    // Act
+    await expectStatus(await save(lambda.AuthorizerId, { resultTtlInSeconds: 60 }), 200);
+    await expectStatus(
+      await save(jwt.AuthorizerId, {
+        audiences: ['web', 'mobile'],
+        loaded: { audiences: ['web'] },
+      }),
+      200,
+    );
+
+    // Assert
+    const [lambdaAfter, jwtAfter] = [await read(lambda.AuthorizerId), await read(jwt.AuthorizerId)];
+    expect(lambdaBefore.AuthorizerCredentialsArn).toBe(INVOKE_ROLE);
+    expect(lambdaAfter).toEqual({
+      ...lambdaBefore,
+      AuthorizerResultTtlInSeconds: 60,
+      $metadata: lambdaAfter.$metadata,
+    });
+    expect(jwtAfter).toEqual({
+      ...jwtBefore,
+      JwtConfiguration: { Issuer: login.issuer, Audience: ['web', 'added-elsewhere', 'mobile'] },
+      $metadata: jwtAfter.$metadata,
+    });
+  });
+
+  it('should not open an HTTP route that was protected since the dialog was opened', async () => {
+    // Arrange
+    const client = httpSdkClient();
+    const { ApiId = '' } = await client.send(
+      new CreateApiCommand({ Name: uniqueName(LIVE_NAME_PREFIX), ProtocolType: 'HTTP' }),
+    );
+    cleanups.push(() => client.send(new DeleteApiCommand({ ApiId })));
+    const { AuthorizerId } = await client.send(
+      new CreateHttpAuthorizerCommand({
+        ApiId,
+        Name: 'function',
+        AuthorizerType: 'REQUEST',
+        AuthorizerUri: AUTHORIZER_URI,
+        AuthorizerPayloadFormatVersion: '2.0',
+        IdentitySource: ['$request.header.Authorization'],
+      }),
+    );
+    const { RouteId } = await client.send(
+      new CreateRouteCommand({ ApiId, RouteKey: 'GET /orders', OperationName: 'ListOrders' }),
+    );
+    await client.send(
+      new UpdateRouteCommand({ ApiId, RouteId, AuthorizationType: 'CUSTOM', AuthorizerId }),
+    );
+    const read = () => client.send(new GetRouteCommand({ ApiId, RouteId }));
+    const before = await read();
+    const save = (loaded: object) =>
+      sendJson(`${API}/http-apis/${ApiId}/routes/${RouteId}/authorization`, 'PUT', {
+        authorizationType: 'AWS_IAM',
+        authorizerId: null,
+        scopes: [],
+        loaded,
+      });
+
+    // Act
+    await expectStatus(
+      await save({ authorizationType: 'NONE', authorizerId: null, scopes: [] }),
+      409,
+    );
+    const refused = await read();
+    await expectStatus(
+      await save({ authorizationType: 'CUSTOM', authorizerId: AuthorizerId, scopes: [] }),
+      200,
+    );
+
+    // Assert
+    expect(refused).toEqual({ ...before, $metadata: refused.$metadata });
+    const after = await read();
+    expect(after).toMatchObject({ AuthorizationType: 'AWS_IAM', OperationName: 'ListOrders' });
+    expect(after.AuthorizerId ?? '').toBe('');
+  });
+
+  it('should keep the settings of a REST authorizer that did not change', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const pools = await Promise.all(
+      ['a', 'b', 'c'].map((suffix) =>
+        createCognitoLogin(`${uniqueName(LIVE_NAME_PREFIX)}-${suffix}`),
+      ),
+    );
+    cleanups.push(...pools.map((pool) => pool.remove));
+    const [shown = '', addedElsewhere = '', added = ''] = pools.map(
+      ({ issuer }) =>
+        `arn:aws:cognito-idp:us-east-1:000000000000:userpool/${issuer.split('/').pop()}`,
+    );
+    const { id: restApiId = '' } = await client.send(
+      new CreateRestApiCommand({ name: uniqueName(LIVE_NAME_PREFIX) }),
+    );
+    cleanups.push(() => client.send(new DeleteRestApiCommand({ restApiId })));
+    const token = await client.send(
+      new CreateRestAuthorizerCommand({
+        restApiId,
+        name: 'token',
+        type: 'TOKEN',
+        authType: 'custom',
+        authorizerUri: AUTHORIZER_URI,
+        authorizerCredentials: INVOKE_ROLE,
+        identitySource: 'method.request.header.X-Token',
+        identityValidationExpression: '^Bearer',
+        authorizerResultTtlInSeconds: 0,
+      }),
+    );
+    const cognito = await client.send(
+      new CreateRestAuthorizerCommand({
+        restApiId,
+        name: 'cognito',
+        type: 'COGNITO_USER_POOLS',
+        identitySource: 'method.request.header.Authorization',
+        providerARNs: [shown, addedElsewhere],
+      }),
+    );
+    const read = (authorizerId?: string) =>
+      client.send(new GetRestAuthorizerCommand({ restApiId, authorizerId }));
+    const [tokenBefore, cognitoBefore] = [await read(token.id), await read(cognito.id)];
+    const save = (authorizerId: string | undefined, changes: object) =>
+      sendJson(`${API}/rest-apis/${restApiId}/authorizers/${authorizerId}`, 'PUT', changes);
+
+    // Act
+    await expectStatus(await save(token.id, { name: 'renamed' }), 200);
+    await expectStatus(
+      await save(cognito.id, {
+        providerArns: [shown, added],
+        loaded: { providerArns: [shown] },
+      }),
+      200,
+    );
+
+    // Assert
+    const [tokenAfter, cognitoAfter] = [await read(token.id), await read(cognito.id)];
+    expect(tokenAfter).toEqual({
+      ...tokenBefore,
+      name: 'renamed',
+      $metadata: tokenAfter.$metadata,
+    });
+    expect({ ...cognitoAfter, providerARNs: cognitoAfter.providerARNs?.sort() }).toEqual({
+      ...cognitoBefore,
+      providerARNs: [shown, addedElsewhere, added].sort(),
+      $metadata: cognitoAfter.$metadata,
     });
   });
 });

@@ -33,7 +33,10 @@ const testResult: TestAuthorizerResult = {
   claims: {},
 };
 
-function mockAuthorizerApi(authorizers: RestAuthorizer[] = [tokenAuthorizer]) {
+function mockAuthorizerApi(
+  authorizers: RestAuthorizer[] = [tokenAuthorizer],
+  overrides: Parameters<typeof mockApi>[0] = {},
+) {
   return mockApi({
     [API_PATH]: { body: { restApi } },
     [AUTHORIZERS_API_PATH]: { body: { authorizers } },
@@ -45,6 +48,7 @@ function mockAuthorizerApi(authorizers: RestAuthorizer[] = [tokenAuthorizer]) {
     '/api/cognito/user-pools': {
       body: { userPools: [{ id: 'us-east-1_pool01', name: 'customers' }] },
     },
+    ...overrides,
   });
 }
 
@@ -205,7 +209,47 @@ describe('Authorizer form page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated authorizer token-check.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
-      expect.objectContaining({ type: 'TOKEN', resultTtlInSeconds: 0 }),
+      { resultTtlInSeconds: 0 },
+    ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockAuthorizerApi();
+    renderApp(`${PAGE}/auth01/edit`);
+    await screen.findByRole('heading', { name: 'Edit authorizer token-check' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Create authorizer' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([]);
+  });
+
+  it('should open with the state that is stored now, not with the one of the list', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = tokenAuthorizer;
+    const fetchMock = mockAuthorizerApi([tokenAuthorizer], {
+      [AUTHORIZERS_API_PATH]: () => ({ body: { authorizers: [stored] } }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: /token-check/ }));
+    stored = { ...tokenAuthorizer, identityValidationExpression: '^Bearer', resultTtlInSeconds: 0 };
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const name = await screen.findByRole('textbox', { name: 'Authorizer name' });
+    expect(screen.getByRole('textbox', { name: 'Token validation' })).toHaveValue('^Bearer');
+    await user.type(name, '-2');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated authorizer token-check-2.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${AUTHORIZERS_API_PATH}/auth01`)).toEqual([
+      { name: 'token-check-2' },
     ]);
   });
 

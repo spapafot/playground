@@ -1,5 +1,11 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { functionNameFromArn, toFunctionArn, validateFunction } from '../apigateway-format';
-import type { AuthorizerInput, RestAuthorizer, RestAuthorizerType } from './rest-authorizers-types';
+import type {
+  AuthorizerChanges,
+  AuthorizerInput,
+  RestAuthorizer,
+  RestAuthorizerType,
+} from './rest-authorizers-types';
 
 const MAX_NAME_LENGTH = 128;
 const MAX_TTL_SECONDS = 3600;
@@ -213,6 +219,27 @@ export function buildAuthorizerInput(
         : 0
       : (existing?.resultTtlInSeconds ?? DEFAULT_TTL_SECONDS),
     providerArns: lambda ? [] : values.userPoolArns,
+  };
+}
+
+/**
+ * What the user changed since the form was opened, or null for nothing. API Gateway gets the
+ * permission again only for another function, or when the role that replaced it goes.
+ */
+export function authorizerChanges(
+  opened: RestAuthorizer,
+  values: AuthorizerFormValues,
+): AuthorizerChanges | null {
+  const edited = buildAuthorizerInput(values, opened);
+  const changes: AuthorizerChanges = changedFields(
+    buildAuthorizerInput(authorizerValuesFrom(opened), opened),
+    edited,
+  );
+  if (Object.keys(changes).length === 0) return null;
+  return {
+    ...changes,
+    ...(changes.functionArn && edited.grantPermission && { grantPermission: true }),
+    ...(changes.providerArns && { loaded: { providerArns: opened.providerArns } }),
   };
 }
 

@@ -12,6 +12,7 @@ import type { HttpRoute } from '../apigateway-types';
 import { httpAuthorizersApi } from './http-authorizers-api';
 import type {
   HttpAuthorizer,
+  HttpAuthorizerChanges,
   HttpAuthorizerInput,
   RouteAuthorizationInput,
 } from './http-authorizers-types';
@@ -27,19 +28,32 @@ export function useHttpAuthorizers(apiId: string): UseQueryResult<HttpAuthorizer
   });
 }
 
-/** Creates the authorizer, or saves the one whose ID is given. */
-export function useSaveHttpAuthorizer(
+function useSaveHttpAuthorizer<Variables>(
   apiId: string,
-  authorizerId: string | null,
-): UseMutationResult<HttpAuthorizer, ApiError, HttpAuthorizerInput> {
+  mutationFn: (variables: Variables) => Promise<HttpAuthorizer>,
+): UseMutationResult<HttpAuthorizer, ApiError, Variables> {
   const queryClient = useQueryClient();
-  return useMutation<HttpAuthorizer, ApiError, HttpAuthorizerInput>({
-    mutationFn: (input) =>
-      authorizerId === null
-        ? httpAuthorizersApi.create(apiId, input)
-        : httpAuthorizersApi.update(apiId, authorizerId, input),
+  return useMutation<HttpAuthorizer, ApiError, Variables>({
+    mutationFn,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: httpAuthorizerKeys.list(apiId) }),
   });
+}
+
+export function useCreateHttpAuthorizer(apiId: string) {
+  return useSaveHttpAuthorizer(apiId, (input: HttpAuthorizerInput) =>
+    httpAuthorizersApi.create(apiId, input),
+  );
+}
+
+export interface HttpAuthorizerUpdate {
+  authorizerId: string;
+  changes: HttpAuthorizerChanges;
+}
+
+export function useUpdateHttpAuthorizer(apiId: string) {
+  return useSaveHttpAuthorizer(apiId, ({ authorizerId, changes }: HttpAuthorizerUpdate) =>
+    httpAuthorizersApi.update(apiId, authorizerId, changes),
+  );
 }
 
 export function useDeleteHttpAuthorizer(apiId: string): UseMutationResult<void, ApiError, string> {
@@ -63,7 +77,8 @@ export function useSetRouteAuthorization(
   return useMutation<HttpRoute, ApiError, RouteAuthorizationChange>({
     mutationFn: ({ routeId, input }) =>
       httpAuthorizersApi.setRouteAuthorization(apiId, routeId, input),
-    onSuccess: () =>
+    // The dialog needs the stored route after a refused save
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: apigatewayKeys.httpRoutes(apiId) }),
         queryClient.invalidateQueries({ queryKey: apigatewayKeys.httpStages(apiId) }),
