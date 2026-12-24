@@ -89,6 +89,26 @@ describe('ResourceMap', () => {
     expect(highlightedNodes()).toEqual([]);
   });
 
+  it('should highlight only the lines inside the chain', () => {
+    // Arrange
+    const { edges } = model();
+    renderWithProviders(<ResourceMap model={model()} variant="details" showDetails={false} />);
+
+    // Act
+    fireEvent.mouseEnter(nodeElement('sub-a'));
+
+    // Assert
+    const lines = [...document.querySelectorAll('svg path[data-highlighted]')];
+    expect(lines).toHaveLength(edges.length);
+    expect(
+      edges.filter((_edge, index) => lines[index]?.getAttribute('data-highlighted') === 'true'),
+    ).toEqual([
+      { from: 'vpc', to: 'sub-a' },
+      { from: 'sub-a', to: 'rtb-a' },
+      { from: 'rtb-a', to: 'igw' },
+    ]);
+  });
+
   it('should keep a pressed node highlighted until it is pressed again', async () => {
     // Arrange
     const user = userEvent.setup();

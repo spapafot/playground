@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { connectedNodeIds } from '../../../../components/resource-map/resource-map-graph';
 import type { VpcResourceMap } from '../../vpcs/vpcs-types';
 import {
   buildResourceMapModel,
-  connectedNodeIds,
-  isEdgeHighlighted,
   modelFromVpcResourceMap,
   type ResourceMapInput,
-  subnetCount,
 } from './resource-map-model';
 
 function node(id: string) {
@@ -53,7 +51,6 @@ describe('buildResourceMapModel', () => {
       ['us-east-1a', 'a', ['sub-a1', 'sub-a2']],
       ['us-east-1b', 'b', ['sub-b1']],
     ]);
-    expect(subnetCount(model)).toBe(3);
   });
 
   it('should connect the VPC to each subnet, each subnet to its table, and tables to targets', () => {
@@ -82,7 +79,7 @@ describe('connectedNodeIds', () => {
     const model = buildResourceMapModel(input());
 
     // Act
-    const highlighted = connectedNodeIds(model, 'sub-a2');
+    const highlighted = connectedNodeIds(model.edges, 'sub-a2');
 
     // Assert
     expect([...highlighted].sort()).toEqual(['nat', 'rtb-private', 'sub-a2', 'vpc', 'vpce']);
@@ -93,7 +90,7 @@ describe('connectedNodeIds', () => {
     const model = buildResourceMapModel(input());
 
     // Act
-    const highlighted = connectedNodeIds(model, 'rtb-private');
+    const highlighted = connectedNodeIds(model.edges, 'rtb-private');
 
     // Assert
     expect([...highlighted].sort()).toEqual([
@@ -111,7 +108,7 @@ describe('connectedNodeIds', () => {
     const model = buildResourceMapModel(input());
 
     // Act
-    const highlighted = connectedNodeIds(model, 'vpce');
+    const highlighted = connectedNodeIds(model.edges, 'vpce');
 
     // Assert
     expect([...highlighted].sort()).toEqual([
@@ -121,22 +118,6 @@ describe('connectedNodeIds', () => {
       'sub-b1',
       'vpc',
       'vpce',
-    ]);
-  });
-
-  it('should highlight only the edges inside the chain', () => {
-    // Arrange
-    const model = buildResourceMapModel(input());
-    const highlighted = connectedNodeIds(model, 'sub-a1');
-
-    // Act
-    const edges = model.edges.filter((edge) => isEdgeHighlighted(edge, highlighted));
-
-    // Assert
-    expect(edges).toEqual([
-      { from: 'vpc', to: 'sub-a1' },
-      { from: 'sub-a1', to: 'rtb-public' },
-      { from: 'rtb-public', to: 'igw' },
     ]);
   });
 });

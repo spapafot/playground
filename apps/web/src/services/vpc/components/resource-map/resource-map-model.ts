@@ -132,45 +132,6 @@ export function buildResourceMapModel(input: ResourceMapInput): ResourceMapModel
   };
 }
 
-export function subnetCount(model: ResourceMapModel): number {
-  return model.zoneGroups.reduce((sum, group) => sum + group.subnets.length, 0);
-}
-
-function reachable(start: string, next: (id: string) => string[]): Set<string> {
-  const seen = new Set<string>();
-  const pending = [start];
-  while (pending.length > 0) {
-    const id = pending.pop() ?? '';
-    for (const neighbour of next(id)) {
-      if (!seen.has(neighbour)) {
-        seen.add(neighbour);
-        pending.push(neighbour);
-      }
-    }
-  }
-  return seen;
-}
-
-/**
- * The chain a hovered, focused or pressed node highlights: the node, everything it leads to
- * towards the connections, and everything that leads to it from the VPC. A subnet highlights
- * the VPC, its route table and that table's connections; the VPC highlights everything linked.
- */
-export function connectedNodeIds(model: ResourceMapModel, nodeId: string): Set<string> {
-  const downstream = reachable(nodeId, (id) =>
-    model.edges.filter((edge) => edge.from === id).map((edge) => edge.to),
-  );
-  const upstream = reachable(nodeId, (id) =>
-    model.edges.filter((edge) => edge.to === id).map((edge) => edge.from),
-  );
-  return new Set([nodeId, ...downstream, ...upstream]);
-}
-
-/** Edges whose two ends are in the highlighted chain. */
-export function isEdgeHighlighted(edge: ResourceMapEdge, highlighted: ReadonlySet<string>) {
-  return highlighted.has(edge.from) && highlighted.has(edge.to);
-}
-
 interface VpcNodeSource {
   vpcId: string;
   name: string | null;
