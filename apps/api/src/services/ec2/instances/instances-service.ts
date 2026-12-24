@@ -1,4 +1,5 @@
 import { isUtf8 } from 'node:buffer';
+import { isDeepStrictEqual } from 'node:util';
 import {
   type Address,
   AssociateIamInstanceProfileCommand,
@@ -841,7 +842,15 @@ export function createInstancesService(
     return { userData: isBinary ? '' : decodeBase64(encoded), isBinary };
   }
 
-  async function setUserData(instanceId: string, userData: string): Promise<void> {
+  /** Refused when the user data is no longer the `loaded` one that the text was edited from. */
+  async function setUserData(
+    instanceId: string,
+    userData: string,
+    loaded: InstanceUserData,
+  ): Promise<void> {
+    if (!isDeepStrictEqual(await getUserData(instanceId), loaded)) {
+      throw changedSinceOpened(`The user data of ${instanceId}`);
+    }
     // The SDK base64-encodes blob attributes itself, so it gets the raw bytes
     await getClient().send(
       new ModifyInstanceAttributeCommand({
@@ -891,14 +900,11 @@ export function createInstancesService(
   async function setSecurityGroups(
     instanceId: string,
     desired: string[],
-    loaded?: string[],
+    loaded: string[],
   ): Promise<void> {
-    let groupIds = desired;
-    if (loaded) {
-      const { instance } = await findInstance(instanceId);
-      const current = (instance.SecurityGroups ?? []).flatMap((group) => group.GroupId ?? []);
-      groupIds = applyListEdit(current, loaded, desired);
-    }
+    const { instance } = await findInstance(instanceId);
+    const current = (instance.SecurityGroups ?? []).flatMap((group) => group.GroupId ?? []);
+    const groupIds = applyListEdit(current, loaded, desired);
     if (groupIds.length === 0) throw changedSinceOpened(`The security groups of ${instanceId}`);
     await getClient().send(
       new ModifyInstanceAttributeCommand({ InstanceId: instanceId, Groups: groupIds }),

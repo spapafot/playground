@@ -225,7 +225,14 @@ describeLive('EC2 instances against the emulator', () => {
       instanceType: RESIZED_INSTANCE_TYPE,
     });
     const before = await getJson<{ userData: string }>(`/${instanceId}/user-data`);
-    const edit = await send(`/${instanceId}/user-data`, 'PUT', { userData: 'echo second\n' });
+    const edit = await send(`/${instanceId}/user-data`, 'PUT', {
+      userData: 'echo second\n',
+      loaded: before,
+    });
+    const staleEdit = await send(`/${instanceId}/user-data`, 'PUT', {
+      userData: 'echo stale\n',
+      loaded: before,
+    });
     const after = await getJson<{ userData: string }>(`/${instanceId}/user-data`);
     const start = await send('/start', 'POST', { instanceIds: [instanceId] });
     const started = await waitForDetail((instance) => instance.state === 'running');
@@ -237,6 +244,7 @@ describeLive('EC2 instances against the emulator', () => {
       HTTP_NO_CONTENT,
     ]);
     expect(before.userData).toBe('#!/bin/bash\necho first\n');
+    expect(staleEdit.status).toBe(409);
     expect(after.userData).toBe('echo second\n');
     expect(started.instanceType).toBe(RESIZED_INSTANCE_TYPE);
   });
@@ -246,7 +254,10 @@ describeLive('EC2 instances against the emulator', () => {
     const responses = await Promise.all([
       send(`/${instanceId}/shutdown-behavior`, 'PUT', { behavior: 'terminate' }),
       send(`/${instanceId}/source-dest-check`, 'PUT', { enabled: false }),
-      send(`/${instanceId}/security-groups`, 'PUT', { groupIds: [groupId] }),
+      send(`/${instanceId}/security-groups`, 'PUT', {
+        loadedGroupIds: [groupId],
+        groupIds: [groupId],
+      }),
       send(`/${instanceId}/metadata-options`, 'PUT', {
         httpEndpoint: 'enabled',
         httpTokens: 'optional',

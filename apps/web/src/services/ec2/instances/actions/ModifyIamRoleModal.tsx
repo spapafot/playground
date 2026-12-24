@@ -3,7 +3,6 @@ import FormField from '@cloudscape-design/components/form-field';
 import Link from '@cloudscape-design/components/link';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { iamPaths } from '../../../iam/iam-paths';
@@ -11,6 +10,7 @@ import { instancesApi } from '../instances-api';
 import { useInstanceProfiles, useUpdateInstance } from '../instances-queries';
 import type { InstanceDetail, InstanceSummary } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
+import { useEditedValue } from '../../shared/use-edited-value';
 
 const HEADER = 'Modify IAM role';
 /** The select's value for "no instance profile". */
@@ -32,7 +32,11 @@ function ModifyIamRoleForm({
   const { notify } = useNotifications();
   const reportError = useReportError();
   const profiles = useInstanceProfiles();
-  const [profileArn, setProfileArn] = useState(instance.iamInstanceProfileArn ?? NO_ROLE_VALUE);
+  const {
+    value: profileArn,
+    setValue: setProfileArn,
+    isChanged,
+  } = useEditedValue(instance.iamInstanceProfileArn ?? NO_ROLE_VALUE);
   const update = useUpdateInstance((arn: string | null) =>
     instancesApi.setIamInstanceProfile(instance.instanceId, arn),
   );
@@ -63,7 +67,7 @@ function ModifyIamRoleForm({
       header={HEADER}
       instanceId={instance.instanceId}
       submitLabel="Update IAM role"
-      submitDisabled={profileArn === (instance.iamInstanceProfileArn ?? NO_ROLE_VALUE)}
+      submitDisabled={!isChanged}
       loading={update.isPending}
       onSubmit={submit}
       onDismiss={onDismiss}

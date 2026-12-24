@@ -15,6 +15,7 @@ import type {
 } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
 import { useSaveSetting } from './SettingModals';
+import { useEditedValue } from '../../shared/use-edited-value';
 
 interface ActionModalProps {
   instance: InstanceSummary;
@@ -128,7 +129,11 @@ export function HostnameOptionsModal({ instance, onDismiss }: ActionModalProps) 
 }
 
 function BandwidthForm({ instance, onDismiss }: FormProps) {
-  const [weighting, setWeighting] = useState<BandwidthWeighting>(
+  const {
+    value: weighting,
+    setValue: setWeighting,
+    isChanged,
+  } = useEditedValue<BandwidthWeighting>(
     BANDWIDTH_OPTIONS.find((option) => option.value === instance.bandwidthWeighting)?.value ??
       'default',
   );
@@ -144,6 +149,7 @@ function BandwidthForm({ instance, onDismiss }: FormProps) {
     <InstanceSettingModal
       header={BANDWIDTH_HEADER}
       instanceId={instance.instanceId}
+      submitDisabled={!isChanged}
       loading={save.isPending}
       onSubmit={() => save.submit(weighting)}
       onDismiss={onDismiss}

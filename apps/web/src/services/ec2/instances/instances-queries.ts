@@ -207,7 +207,8 @@ export function useUpdateInstance<Variables>(
   const queryClient = useQueryClient();
   return useMutation<void, ApiError, Variables>({
     mutationFn,
-    onSuccess: () => invalidateEc2Areas(queryClient, areas),
+    // Also after a failure: the dialog has to start from the current values when it opens again
+    onSettled: () => invalidateEc2Areas(queryClient, areas),
   });
 }
 

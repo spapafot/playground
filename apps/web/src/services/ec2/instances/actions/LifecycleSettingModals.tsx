@@ -1,11 +1,11 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
-import { useState } from 'react';
 
 import { instancesApi } from '../instances-api';
 import type { InstanceDetail, InstanceSummary } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
 import { useSaveSetting } from './SettingModals';
+import { useEditedValue } from '../../shared/use-edited-value';
 
 interface ActionModalProps {
   instance: InstanceSummary;
@@ -32,7 +32,7 @@ function OnOffSettingForm({
   instance: InstanceDetail;
   onDismiss: () => void;
 }) {
-  const [isOn, setIsOn] = useState(setting.isOn(instance));
+  const { value: isOn, setValue: setIsOn, isChanged } = useEditedValue(setting.isOn(instance));
   const save = useSaveSetting(
     (value: boolean) => setting.save(instance.instanceId, value),
     {
@@ -45,6 +45,7 @@ function OnOffSettingForm({
     <InstanceSettingModal
       header={setting.header}
       instanceId={instance.instanceId}
+      submitDisabled={!isChanged}
       loading={save.isPending}
       onSubmit={() => save.submit(isOn)}
       onDismiss={onDismiss}

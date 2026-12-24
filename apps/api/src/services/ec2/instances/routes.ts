@@ -27,7 +27,11 @@ const instanceIdsSchema = z.object({
   instanceIds: z.array(instanceIdSchema).min(1).max(MAX_INSTANCE_IDS),
 });
 const enabledSchema = z.object({ enabled: z.boolean() });
-const userDataSchema = z.object({ userData: z.string().max(MAX_USER_DATA_LENGTH) });
+const userDataSchema = z.object({
+  userData: z.string().max(MAX_USER_DATA_LENGTH),
+  /** The user data that the page showed, as the API answered it. */
+  loaded: z.object({ userData: z.string(), isBinary: z.boolean() }),
+});
 const instanceTypeSchema = z.object({
   instanceType: z
     .string()
@@ -40,7 +44,7 @@ const securityGroupsSchema = z.object({
     .array(z.string().regex(SECURITY_GROUP_ID_PATTERN, 'Expected a security group ID'))
     .min(1, 'Choose at least one security group'),
   /** The groups that the page showed. */
-  loadedGroupIds: z.array(z.string()).optional(),
+  loadedGroupIds: z.array(z.string()),
 });
 const switchSchema = z.enum(['enabled', 'disabled']);
 const metadataOptionsSchema = z
@@ -99,10 +103,8 @@ export function createInstancesRoutes(clients: Ec2Context, options?: InstancesSe
       validate('param', instanceParam),
       validate('json', userDataSchema),
       async (context) => {
-        await service.setUserData(
-          context.req.valid('param').instanceId,
-          context.req.valid('json').userData,
-        );
+        const { userData, loaded } = context.req.valid('json');
+        await service.setUserData(context.req.valid('param').instanceId, userData, loaded);
         return context.body(null, 204);
       },
     )

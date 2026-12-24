@@ -528,7 +528,7 @@ describe('InstanceListPage', () => {
           'POST',
           `${NETWORK_INTERFACES_URL}/eni-0000000000000000b/detach`,
         ),
-      ).toEqual([{ force: false }]);
+      ).toEqual([{ attachmentId: 'eni-attach-1', force: false }]);
     });
 
     it('should disassociate the instance’s Elastic IP address', async () => {

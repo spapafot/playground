@@ -1,7 +1,6 @@
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Select from '@cloudscape-design/components/select';
-import { useState } from 'react';
 
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import type { Ec2QueryArea } from '../../ec2-query-keys';
@@ -9,6 +8,7 @@ import { instancesApi } from '../instances-api';
 import { useUpdateInstance } from '../instances-queries';
 import type { InstanceDetail, InstanceSummary } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';
+import { useEditedValue } from '../../shared/use-edited-value';
 
 interface ActionModalProps {
   instance: InstanceSummary;
@@ -50,7 +50,11 @@ export function useSaveSetting<Value>(
 }
 
 function TerminationProtectionForm({ instance, onDismiss }: FormProps) {
-  const [enabled, setEnabled] = useState(instance.terminationProtection);
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    isChanged,
+  } = useEditedValue(instance.terminationProtection);
   const save = useSaveSetting(
     (value: boolean) => instancesApi.setTerminationProtection(instance.instanceId, value),
     {
@@ -63,6 +67,7 @@ function TerminationProtectionForm({ instance, onDismiss }: FormProps) {
     <InstanceSettingModal
       header="Change termination protection"
       instanceId={instance.instanceId}
+      submitDisabled={!isChanged}
       loading={save.isPending}
       onSubmit={() => save.submit(enabled)}
       onDismiss={onDismiss}
@@ -92,7 +97,11 @@ export function TerminationProtectionModal({ instance, onDismiss }: ActionModalP
 }
 
 function ShutdownBehaviorForm({ instance, onDismiss }: FormProps) {
-  const [behavior, setBehavior] = useState<'stop' | 'terminate'>(
+  const {
+    value: behavior,
+    setValue: setBehavior,
+    isChanged,
+  } = useEditedValue<'stop' | 'terminate'>(
     instance.shutdownBehavior === 'terminate' ? 'terminate' : 'stop',
   );
   const save = useSaveSetting(
@@ -107,6 +116,7 @@ function ShutdownBehaviorForm({ instance, onDismiss }: FormProps) {
     <InstanceSettingModal
       header="Change shutdown behavior"
       instanceId={instance.instanceId}
+      submitDisabled={!isChanged}
       loading={save.isPending}
       onSubmit={() => save.submit(behavior)}
       onDismiss={onDismiss}
@@ -143,7 +153,11 @@ export function ShutdownBehaviorModal({ instance, onDismiss }: ActionModalProps)
 
 function SourceDestCheckForm({ instance, onDismiss }: FormProps) {
   // The checkbox stops the check, so it is checked while checking is off
-  const [stopped, setStopped] = useState(instance.sourceDestCheck === false);
+  const {
+    value: stopped,
+    setValue: setStopped,
+    isChanged,
+  } = useEditedValue(instance.sourceDestCheck === false);
   const save = useSaveSetting(
     (checkEnabled: boolean) => instancesApi.setSourceDestCheck(instance.instanceId, checkEnabled),
     {
@@ -157,6 +171,7 @@ function SourceDestCheckForm({ instance, onDismiss }: FormProps) {
     <InstanceSettingModal
       header="Change source/destination check"
       instanceId={instance.instanceId}
+      submitDisabled={!isChanged}
       loading={save.isPending}
       onSubmit={() => save.submit(!stopped)}
       onDismiss={onDismiss}
@@ -186,9 +201,11 @@ export function SourceDestCheckModal({ instance, onDismiss }: ActionModalProps) 
 }
 
 export function DetailedMonitoringModal({ instance, onDismiss }: ActionModalProps) {
-  const [enabled, setEnabled] = useState(
-    instance.monitoring === 'enabled' || instance.monitoring === 'pending',
-  );
+  const {
+    value: enabled,
+    setValue: setEnabled,
+    isChanged,
+  } = useEditedValue(instance.monitoring === 'enabled' || instance.monitoring === 'pending');
   const save = useSaveSetting(
     (value: boolean) => instancesApi.setDetailedMonitoring(instance.instanceId, value),
     {
@@ -202,6 +219,7 @@ export function DetailedMonitoringModal({ instance, onDismiss }: ActionModalProp
       header="Manage detailed monitoring"
       instanceId={instance.instanceId}
       submitLabel="Confirm"
+      submitDisabled={!isChanged}
       loading={save.isPending}
       onSubmit={() => save.submit(enabled)}
       onDismiss={onDismiss}

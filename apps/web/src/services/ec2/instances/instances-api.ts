@@ -52,8 +52,9 @@ export const instancesApi = {
   getUserData: (instanceId: string): Promise<InstanceUserData> =>
     request<InstanceUserData>(instancePath(instanceId, '/user-data')),
 
-  setUserData: (instanceId: string, userData: string): Promise<void> =>
-    put(instanceId, '/user-data', { userData }),
+  /** Refused when the user data is no longer the `loaded` one that the dialog opened with. */
+  setUserData: (instanceId: string, userData: string, loaded: InstanceUserData): Promise<void> =>
+    put(instanceId, '/user-data', { userData, loaded }),
 
   setInstanceType: (instanceId: string, instanceType: string): Promise<void> =>
     put(instanceId, '/instance-type', { instanceType }),

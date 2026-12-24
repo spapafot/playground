@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { group, groupApiPath, GROUPS_PATH } from '../../auto-scaling-groups/asg-test-data';
 import {
   createReservation,
@@ -449,7 +449,40 @@ describe('Instance setting modals', () => {
 
       // Assert
       await screen.findByText(`Successfully updated user data for ${INSTANCE_ID}`);
-      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([{ userData: 'echo two' }]);
+      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+        { userData: 'echo two', loaded: { userData: '', isBinary: true } },
+      ]);
+    });
+
+    it('should start from the current text when it is opened again after a refused save', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const url = instancesApiUrls.setting(INSTANCE_ID, 'user-data');
+      let stored = 'echo one';
+      renderInstance(
+        { state: 'stopped', statusChecks: null },
+        {
+          [`GET ${url}`]: () => ({ body: { userData: stored, isBinary: false } }),
+          [`PUT ${url}`]: {
+            status: 409,
+            body: errorBody('ChangedSinceOpened', 'The user data changed.'),
+          },
+        },
+      );
+      const dialog = await openAction(user, 'Edit user data');
+      await user.type(await dialog.findByRole('textbox', { name: /New user data/ }), ' mine');
+      stored = 'echo changed elsewhere';
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await screen.findByText('The user data changed.');
+      await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+      const reopened = await openAction(user, 'Edit user data');
+
+      // Assert
+      expect(await reopened.findByRole('textbox', { name: /New user data/ })).toHaveValue(
+        'echo changed elsewhere',
+      );
     });
   });
 

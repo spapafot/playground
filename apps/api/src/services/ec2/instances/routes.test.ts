@@ -491,6 +491,7 @@ describe('EC2 instances routes', () => {
       const read = await callRoutes(routes, `/${INSTANCE_ID}/user-data`);
       const write = await callRoutes(routes, `/${INSTANCE_ID}/user-data`, 'PUT', {
         userData: 'echo new',
+        loaded: read.body,
       });
 
       // Assert
@@ -512,7 +513,6 @@ describe('EC2 instances routes', () => {
       ],
       ['source-dest-check', { enabled: false }, { SourceDestCheck: { Value: false } }],
       ['instance-type', { instanceType: 't3.small' }, { InstanceType: { Value: 't3.small' } }],
-      ['security-groups', { groupIds: [GROUP_ID] }, { Groups: [GROUP_ID] }],
     ])('should change %s with ModifyInstanceAttribute', async (path, body, expected) => {
       // Arrange
       ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
@@ -539,6 +539,53 @@ describe('EC2 instances routes', () => {
 
       // Assert
       expect(response).toEqual({ status: 200, body: { userData: '', isBinary: true } });
+    });
+
+    it('should answer 409 and keep user data that changed after the page loaded', async () => {
+      // Arrange
+      ec2Mock.on(DescribeInstanceAttributeCommand).resolves({
+        UserData: { Value: Buffer.from('echo elsewhere').toString('base64') },
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/user-data`, 'PUT', {
+        userData: 'echo new',
+        loaded: { userData: 'echo old', isBinary: false },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)).toHaveLength(0);
+    });
+
+    it('should not give a security group back that was removed after the page loaded', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeInstancesCommand)
+        .resolves(reservationsOf(instance({ SecurityGroups: [{ GroupId: GROUP_ID }] })));
+      ec2Mock.on(ModifyInstanceAttributeCommand).resolves({});
+
+      // Act
+      await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID, 'sg-0000000000000000d'],
+        groupIds: [GROUP_ID, 'sg-0000000000000000d', 'sg-0000000000000000b'],
+      });
+
+      // Assert
+      expect(ec2Mock.commandCalls(ModifyInstanceAttributeCommand)[0]?.args[0].input.Groups).toEqual(
+        [GROUP_ID, 'sg-0000000000000000b'],
+      );
+    });
+
+    it('should refuse a security group list without the groups that the page showed', async () => {
+      // Act
+      const response = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        groupIds: [GROUP_ID],
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(ec2Mock.calls()).toHaveLength(0);
     });
 
     it('should leave a security group alone that was added after the page loaded', async () => {
@@ -587,6 +634,7 @@ describe('EC2 instances routes', () => {
     it('should refuse a security group change without groups', async () => {
       // Act
       const response = await callRoutes(routes, `/${INSTANCE_ID}/security-groups`, 'PUT', {
+        loadedGroupIds: [GROUP_ID],
         groupIds: [],
       });
 

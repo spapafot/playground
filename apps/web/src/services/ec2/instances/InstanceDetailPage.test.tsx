@@ -313,7 +313,12 @@ describe('InstanceDetailPage', () => {
     ).toBeInTheDocument();
     expect(
       getRequestBodies(fetchMock, 'PUT', instancesApiUrls.setting(INSTANCE_ID, 'user-data')),
-    ).toEqual([{ userData: 'echo two' }]);
+    ).toEqual([
+      {
+        userData: 'echo two',
+        loaded: { userData: '#!/bin/bash\necho one', isBinary: false },
+      },
+    ]);
   });
 
   it('should remove the IAM role with No IAM role', async () => {

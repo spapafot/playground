@@ -27,13 +27,14 @@ function UserDataForm({
 }: EditUserDataModalProps & { current: InstanceUserData }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [userData, setUserData] = useState(current.userData);
+  const [loaded] = useState(current);
+  const [userData, setUserData] = useState(loaded.userData);
   const update = useUpdateInstance((text: string) =>
-    instancesApi.setUserData(instance.instanceId, text),
+    instancesApi.setUserData(instance.instanceId, text, loaded),
   );
   const tooLong = userData.length > MAX_USER_DATA_LENGTH;
-  // An empty save would delete user data that the user cannot see here
-  const isMissing = current.isBinary && userData === '';
+  // For binary user data, an unchanged and empty text would delete what the user cannot see here
+  const isChanged = userData !== loaded.userData;
 
   function submit(): void {
     update.mutate(userData, {
@@ -53,19 +54,19 @@ function UserDataForm({
       header="Edit user data"
       instanceId={instance.instanceId}
       size="large"
-      submitDisabled={tooLong || isMissing}
+      submitDisabled={tooLong || !isChanged}
       loading={update.isPending}
       onSubmit={submit}
       onDismiss={onDismiss}
     >
-      {current.isBinary && (
+      {loaded.isBinary && (
         <Alert type="warning">
           The current user data is not text, for example a gzip archive, so it is not shown here.
           Saving replaces it with the text you enter.
         </Alert>
       )}
       <FormField label="Current user data">
-        <Box variant="code">{current.userData || '-'}</Box>
+        <Box variant="code">{loaded.userData || '-'}</Box>
       </FormField>
       <FormField
         label="New user data"

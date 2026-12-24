@@ -36,9 +36,12 @@ interface FormProps {
 }
 
 function CapacityReservationSettingsForm({ instance, onDismiss }: FormProps) {
-  const { instanceId, capacityReservationTargetId: currentTarget } = instance;
+  const { instanceId } = instance;
+  const [currentTarget] = useState(instance.capacityReservationTargetId);
   // A setting that is not one of the choices leaves them all open, so nothing replaces it unseen
-  const currentChoice = currentTarget ? TARGET : (instance.capacityReservationPreference ?? '');
+  const [currentChoice] = useState(
+    currentTarget ? TARGET : (instance.capacityReservationPreference ?? ''),
+  );
   const [choice, setChoice] = useState(currentChoice);
   const isKnownSetting = CHOICES.some((option) => option.value === currentChoice);
   const [targetId, setTargetId] = useState(currentTarget);
@@ -57,11 +60,13 @@ function CapacityReservationSettingsForm({ instance, onDismiss }: FormProps) {
   if (choice === 'open' || choice === 'none') setting = { preference: choice };
   else if (choice === TARGET && targetId) setting = { capacityReservationId: targetId };
 
+  const isChanged = choice !== currentChoice || (choice === TARGET && targetId !== currentTarget);
+
   return (
     <InstanceSettingModal
       header={HEADER}
       instanceId={instanceId}
-      submitDisabled={setting === null}
+      submitDisabled={setting === null || !isChanged}
       loading={save.isPending}
       onSubmit={() => {
         if (setting) save.submit(setting);

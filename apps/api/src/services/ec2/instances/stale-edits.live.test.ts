@@ -145,6 +145,25 @@ describeLive('EC2 instance edits after a change by another client', () => {
     expect(current?.sort()).toEqual([addedElsewhere, added].sort());
   });
 
+  it('should not give back a security group that was removed after the page loaded', async () => {
+    // Arrange
+    const [kept = '', removedElsewhere = '', added = ''] = groupIds;
+    await getClient().send(
+      new ModifyInstanceAttributeCommand({ InstanceId: instanceId, Groups: [kept] }),
+    );
+
+    // Act
+    const response = await put('/security-groups', {
+      loadedGroupIds: [kept, removedElsewhere],
+      groupIds: [kept, removedElsewhere, added],
+    });
+
+    // Assert
+    expect(response.status).toBe(HTTP_NO_CONTENT);
+    const current = (await describeInstance())?.SecurityGroups?.map((group) => group.GroupId);
+    expect(current?.sort()).toEqual([kept, added].sort());
+  });
+
   it('should keep the metadata options that the user did not change', async () => {
     // Arrange
     await getClient().send(
