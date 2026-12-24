@@ -2,7 +2,9 @@ import ButtonDropdown, {
   type ButtonDropdownProps,
 } from '@cloudscape-design/components/button-dropdown';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
+import { vpcPaths } from '../../vpc/vpc-paths';
 import { ManageTagsModal } from '../components/ManageTagsModal';
 import { DisassociateElasticIpModal } from '../elastic-ips/ElasticIpModals';
 import { AssociateAddressModal } from './AssociateAddressModal';
@@ -40,6 +42,8 @@ type ActionId =
   | 'description'
   | 'tags';
 
+/** Opens a page; every other item opens a dialog. */
+const CREATE_FLOW_LOG_ID = 'create-flow-log';
 const PRIMARY_DEVICE_INDEX = 0;
 const NOT_ATTACHED_REASON = 'The network interface is not attached.';
 
@@ -144,6 +148,7 @@ function NetworkInterfaceActionModal({
 
 /** The list's and the detail page's "Actions" menu with its dialogs. */
 export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfaceActionsProps) {
+  const navigate = useNavigate();
   const [openAction, setOpenAction] = useState<OpenAction | null>(null);
   const single = selected.length === 1 ? selected[0] : undefined;
   const isAvailable = single?.status === 'available' && !single.attachment;
@@ -207,6 +212,10 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
       ],
     },
     {
+      text: 'Monitoring',
+      items: [{ id: CREATE_FLOW_LOG_ID, text: 'Create flow log', disabled: selected.length === 0 }],
+    },
+    {
       text: 'Settings',
       items: [
         { id: 'termination', text: 'Change termination behavior', disabled: !single?.attachment },
@@ -221,14 +230,21 @@ export function NetworkInterfaceActions({ selected, onDeleted }: NetworkInterfac
     },
   ];
 
+  function onItemClick(id: string): void {
+    if (id === CREATE_FLOW_LOG_ID) {
+      const networkInterfaceIds = selected.map(({ networkInterfaceId }) => networkInterfaceId);
+      navigate(vpcPaths.createFlowLog(networkInterfaceIds));
+      return;
+    }
+    setOpenAction({ id: id as ActionId, networkInterfaces: [...selected] });
+  }
+
   return (
     <>
       <ButtonDropdown
         items={items}
         expandableGroups={false}
-        onItemClick={({ detail }) =>
-          setOpenAction({ id: detail.id as ActionId, networkInterfaces: [...selected] })
-        }
+        onItemClick={({ detail }) => onItemClick(detail.id)}
       >
         Actions
       </ButtonDropdown>

@@ -66,6 +66,45 @@ describeLive('Flow logs against the emulator', () => {
     expect(await list(vpcId)).toEqual([]);
   });
 
+  it('should create, list and delete the flow log of a network interface', async () => {
+    // Arrange
+    const vpcId = await live.createVpc('10.77.0.0/16');
+    const subnetId = await live.createSubnet(vpcId, '10.77.1.0/24');
+    const { body } = await live.send<{ networkInterface: { networkInterfaceId: string } }>(
+      'ec2/network-interfaces',
+      'POST',
+      { subnetId, description: live.name() },
+    );
+    const { networkInterfaceId } = body.networkInterface;
+    live.onCleanup(() => live.send(`ec2/network-interfaces/${networkInterfaceId}`, 'DELETE'));
+    const logGroupName = `/lc-vpc/${live.name()}`;
+    const roleName = live.name();
+    live.onCleanup(() =>
+      live.send(`cloudwatch/log-groups/${encodeURIComponent(logGroupName)}`, 'DELETE'),
+    );
+    live.onCleanup(() => live.send(`iam/roles/${roleName}`, 'DELETE'));
+
+    // Act
+    const created = await live.send<{ flowLogIds: string[] }>(
+      'vpc/flow-logs',
+      'POST',
+      createInput(networkInterfaceId, {
+        type: 'cloud-watch-logs',
+        logGroupName,
+        role: { newRoleName: roleName },
+      }),
+    );
+    const flowLogs = await list(networkInterfaceId);
+    const subnetFlowLogs = await list(subnetId);
+    const deleted = await live.send(`vpc/flow-logs/${created.body.flowLogIds[0]}`, 'DELETE');
+
+    // Assert
+    expect([created.status, deleted.status]).toEqual([201, 204]);
+    expect(flowLogs).toMatchObject([{ resourceId: networkInterfaceId, status: 'ACTIVE' }]);
+    expect(subnetFlowLogs).toEqual([]);
+    expect(await list(networkInterfaceId)).toEqual([]);
+  });
+
   it('should refuse a missing role and a missing bucket', async () => {
     // Arrange
     const vpcId = await live.createVpc('10.77.0.0/16');

@@ -15,22 +15,22 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { suggestRoleName } from '../../../components/service-role';
 import { formatValue } from '../../ec2/ec2-format';
+import { useNetworkInterfaces } from '../../ec2/network-interfaces/network-interfaces-queries';
 import { useSubnets, useVpcs } from '../../ec2/shared/network-queries';
 import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
 import { useFormFlash } from '../components/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { VpcStateIndicator } from '../components/VpcStateIndicator';
-import { vpcPaths } from '../vpc-paths';
 import {
   createFlowLogDraft,
   type FlowLogDraft,
   toCreateFlowLogInput,
   validateFlowLog,
 } from './flow-log-form';
+import { readResourceIds, resourceKindOf } from './flow-log-resources';
 import { FlowLogDestinationFields } from './FlowLogDestinationFields';
 import type { FlowLogInterval, FlowLogTrafficType } from './flow-logs-api';
 import { useCreateFlowLog } from './flow-logs-queries';
-import { isSubnetId, readResourceIds } from './flow-logs-routes';
 import { LogRecordFormatContainer } from './LogRecordFormatContainer';
 
 const ROLE_NAME_PREFIX = 'PlaygroundVpcFlowLogsRole';
@@ -97,7 +97,7 @@ function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
           <Header
             variant="h1"
             info={<InfoLink topic="Create flow log" />}
-            description="Flow logs capture the IP traffic of the network interfaces of a resource."
+            description="Flow logs capture the IP traffic of a network interface, or of all those in a subnet or a VPC."
           >
             Create flow log
           </Header>
@@ -182,30 +182,49 @@ function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
   );
 }
 
-/** The VPCs or the subnets of the URL, found in their list. */
+/** The resources of the URL, found in the list of their kind. */
 function useFlowLogResources(resourceIds: readonly string[]) {
+  const kind = resourceKindOf(resourceIds);
   const vpcs = useVpcs();
   const subnets = useSubnets();
-  const areSubnets = isSubnetId(resourceIds[0]);
-  const query = areSubnets ? subnets : vpcs;
-  const candidates: FlowLogResource[] = areSubnets
-    ? (subnets.data ?? []).map((subnet) => ({ ...subnet, id: subnet.subnetId }))
-    : (vpcs.data ?? []).map((vpc) => ({ ...vpc, id: vpc.vpcId }));
-  return { query, areSubnets, resources: candidates.filter(({ id }) => resourceIds.includes(id)) };
+  const networkInterfaces = useNetworkInterfaces({ enabled: kind.id === 'network-interface' });
+  const sources = {
+    vpc: {
+      query: vpcs,
+      candidates: vpcs.data?.map((vpc) => ({ ...vpc, id: vpc.vpcId })),
+    },
+    subnet: {
+      query: subnets,
+      candidates: subnets.data?.map((subnet) => ({ ...subnet, id: subnet.subnetId })),
+    },
+    'network-interface': {
+      query: networkInterfaces,
+      candidates: networkInterfaces.data?.map(({ networkInterfaceId, name, status }) => ({
+        id: networkInterfaceId,
+        name,
+        state: status,
+      })),
+    },
+  };
+  const { query, candidates = [] } = sources[kind.id];
+  return {
+    kind,
+    query,
+    resources: candidates.filter(({ id }: FlowLogResource) => resourceIds.includes(id)),
+  };
 }
 
 export function CreateFlowLogPage() {
   const [searchParams] = useSearchParams();
   const resourceIds = readResourceIds(searchParams);
-  const { query, areSubnets, resources } = useFlowLogResources(resourceIds);
+  const { kind, query, resources } = useFlowLogResources(resourceIds);
   const [firstId = ''] = resourceIds;
-  const listPath = areSubnets ? vpcPaths.subnets : vpcPaths.vpcs;
 
   if (query.error) {
     return (
       <ResourceErrorAlert
         error={query.error}
-        resourceLabel={areSubnets ? 'subnets' : 'VPCs'}
+        resourceLabel={kind.label}
         onRetry={() => void query.refetch()}
       />
     );
@@ -215,19 +234,16 @@ export function CreateFlowLogPage() {
     return (
       <NotFoundState
         title="Resource not found"
-        message="Create a flow log from the Actions menu of a VPC or a subnet of this Region."
-        backHref={listPath}
-        backText={areSubnets ? 'Back to Subnets' : 'Back to Your VPCs'}
+        message="Create a flow log from the Actions menu of a VPC, a subnet or a network interface of this Region."
+        backHref={kind.listPath}
+        backText={`Back to ${kind.listTitle}`}
       />
     );
   }
-  const detailsPath = areSubnets
-    ? vpcPaths.subnet(firstId, 'flow-logs')
-    : vpcPaths.vpc(firstId, 'flow-logs');
   return (
     <CreateFlowLogForm
       resources={resources}
-      returnPath={resources.length === 1 ? detailsPath : listPath}
+      returnPath={resources.length === 1 ? kind.flowLogsPath(firstId) : kind.listPath}
     />
   );
 }

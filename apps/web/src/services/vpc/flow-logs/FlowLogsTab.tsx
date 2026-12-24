@@ -158,7 +158,7 @@ function searchTexts(flowLog: FlowLogSummary): string[] {
   ].filter((text) => text !== null);
 }
 
-/** The "Flow logs" tab of a VPC or a subnet: the flow logs made for exactly that resource. */
+/** The "Flow logs" tab of a VPC, a subnet or a network interface: its own flow logs only. */
 export function FlowLogsTab({ resourceId }: { resourceId: string }) {
   const navigate = useNavigate();
   const flowLogs = useFlowLogs(resourceId);

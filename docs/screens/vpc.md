@@ -88,7 +88,7 @@ Static segments are registered before the ID parameters.
 | `/vpc/vpcs/:vpcId/edit-cidrs`                                         | Edit CIDRs                                                                                                                        |
 | `/vpc/vpcs/:vpcId/attach-internet-gateway`                            | Attach internet gateway                                                                                                           |
 | `/vpc/vpcs/:vpcId/attach-virtual-private-gateway`                     | Attach virtual private gateway (`vpc-vpn.md`)                                                                                     |
-| `/vpc/flow-logs/create`                                               | Create flow log; `?resourceIds=` one VPC, or subnets separated by commas                                                          |
+| `/vpc/flow-logs/create`                                               | Create flow log; `?resourceIds=` a VPC, or subnets or network interfaces separated by commas                                      |
 | `/vpc/subnets`                                                        | Subnets                                                                                                                           |
 | `/vpc/subnets/create`                                                 | Create subnet; `?vpcId=` preselects the VPC                                                                                       |
 | `/vpc/subnets/:subnetId`                                              | Subnet details; `?tab=flow-logs` (default), `route-table`, `network-acl`, `cidr-reservations`, `tags`                             |
@@ -412,7 +412,7 @@ Fields in captured order:
 
 ### Flow logs tab
 
-On the VPC details and Subnet details pages. It lists the flow logs made for exactly that resource: a VPC's tab does not repeat the ones of its subnets.
+On the VPC details and Subnet details pages, and on the page of a network interface (`ec2-network-security.md`). It lists the flow logs made for exactly that resource: a VPC's tab does not repeat the ones of its subnets.
 
 - **Header:** "Flow logs (n)", search "Find flow logs", Refresh, "Actions" > "Manage tags", "Delete flow log", and the button "Create flow log". One row at a time.
 - **Columns:** Name | Flow log ID | Filter (Accept, Reject, All) | Destination type (CloudWatch Logs, S3) | Destination name (link to the log group or the bucket) | Log file format (Text, Parquet, "-" for CloudWatch Logs) | IAM role (link) | Maximum aggregation interval | Status | Creation time.
@@ -421,7 +421,7 @@ On the VPC details and Subnet details pages. It lists the flow logs made for exa
 
 ### Create flow log
 
-From "Create flow log" in the Actions menu of a VPC or of one or more subnets, or from the tab. After a create the page returns to the tab, or to the Subnets list for several subnets.
+From "Create flow log" in the Actions menu of a VPC or of one or more subnets or network interfaces, or from the tab. After a create or "Cancel" the page returns to the tab, or to the list for several resources. The breadcrumbs name that list and a single resource.
 
 - **Selected resources (n):** Name | Resource ID | State. An ID that is not in the list shows the not-found state.
 - **Flow log settings:**
@@ -433,7 +433,7 @@ From "Create flow log" in the Actions menu of a VPC or of one or more subnets, o
   - S3: "S3 bucket ARN" with an optional folder, "Hive-compatible S3 prefix", "Partition logs by hour". The console's "Log file format" (Text, Parquet) is left out: the log files are text, because the emulator writes no file for a Parquet flow log. The API refuses a file format.
 - **Log record format:** "AWS default format" (default) or "Custom format" with "Log fields" (the records keep the order of the choice), and "Format preview".
 - **Tags - optional.** Button "Create flow log".
-- Several subnets get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again. The name of a role that exists is refused before anything is made, so a failure never deletes an older role.
+- Several subnets or network interfaces get one flow log each. When one of them fails, none is kept, and a role made for them is deleted again. The name of a role that exists is refused before anything is made, so a failure never deletes an older role.
 
 ## Route tables (09)
 
@@ -597,3 +597,4 @@ Probe resources were named `lc-vpc-probe-*` in `10.240.0.0/12` and deleted; no i
 - A Firehose destination is accepted and shown as active, but no record arrives. The same goes for an S3 destination with the Parquet file format: no file is written.
 - The aggregation interval is 60 or 600 seconds. An unknown field in the format is `InvalidParameter`.
 - The same resource, filter and destination again is `FlowLogAlreadyExists`.
+- A deleted network interface leaves its flow logs in place, active and found by its ID.

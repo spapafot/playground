@@ -1,8 +1,8 @@
 // Browser smoke test for the settings of network interfaces: creates one with prefixes and idle
-// timeouts, adds IPv6 prefixes, gives an instance's interface an Elastic IP address, a public
-// hostname type and ENA Express, and changes its ENA queues once the instance is stopped. Needs
-// the API, the web dev server and the emulator running. It makes a VPC with an IPv6 range, an
-// instance and an Elastic IP address, and removes them.
+// timeouts, adds IPv6 prefixes and a flow log, gives an instance's interface an Elastic IP
+// address, a public hostname type and ENA Express, and changes its ENA queues once the instance
+// is stopped. Needs the API, the web dev server and the emulator running. It makes a VPC with an
+// IPv6 range, an instance, an Elastic IP address and a bucket, and removes them.
 // Usage: node scripts/smoke/ec2-network-interfaces.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_ENDPOINT and EMULATOR_DIR (default ~/.aws/emulator).
@@ -11,9 +11,11 @@ import {
   AllocateAddressCommand,
   CreateSubnetCommand,
   CreateVpcCommand,
+  DeleteFlowLogsCommand,
   DeleteNetworkInterfaceCommand,
   DeleteSubnetCommand,
   DeleteVpcCommand,
+  DescribeFlowLogsCommand,
   DescribeImagesCommand,
   DescribeInstancesCommand,
   DescribeNetworkInterfacesCommand,
@@ -25,7 +27,7 @@ import {
 } from '@aws-sdk/client-ec2';
 
 import { createEmulatorEc2Client } from './lib/emulator-ec2-client.mjs';
-import { runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
+import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 
 // Offers ENA Express and a number of ENA queues, which most types lack
 const INSTANCE_TYPE = 'c6i.8xlarge';
@@ -34,6 +36,7 @@ const WAIT_TIMEOUT_MS = 60_000;
 
 const ec2 = createEmulatorEc2Client();
 const prefix = `lc-ec2-eni-${uniqueSuffix()}`;
+const bucketName = `${prefix}-flow-logs`;
 const nameTag = (resourceType, name) => [
   { ResourceType: resourceType, Tags: [{ Key: 'Name', Value: `${prefix}-${name}` }] },
 ];
@@ -106,7 +109,9 @@ const address = await ec2.send(
   new AllocateAddressCommand({ TagSpecifications: nameTag('elastic-ip', 'address') }),
 );
 
-async function walk({ page, log, openPage, screenshot, expectText }) {
+await api('POST', '/s3/buckets', { name: bucketName });
+
+async function walk({ page, log, openPage, screenshot, expectText, confirmDeletion }) {
   const openAction = async (name, dialogName = name) => {
     await page.getByRole('button', { name: 'Actions', exact: true }).click();
     await page.getByRole('menuitem', { name, exact: true }).click();
@@ -147,6 +152,20 @@ async function walk({ page, log, openPage, screenshot, expectText }) {
   await expectText('600 seconds');
   await expectText('45 seconds');
   await screenshot('details');
+
+  log('Create a flow log of the interface and delete it');
+  await page.getByRole('button', { name: 'Actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Create flow log', exact: true }).click();
+  await page.getByRole('radio', { name: 'Send to an Amazon S3 bucket' }).check();
+  await page.getByRole('combobox', { name: /^S3 bucket ARN/ }).fill(`arn:aws:s3:::${bucketName}`);
+  await screenshot('create-flow-log');
+  await page.getByRole('button', { name: 'Create flow log', exact: true }).click();
+  await page.getByRole('radio', { name: /^Select fl-/ }).check();
+  await screenshot('flow-logs');
+  await page.getByRole('button', { name: 'Flow log actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete flow log' }).click();
+  await confirmDeletion();
+  await expectText('No flow logs');
 
   log('Give the interface of the instance an Elastic IP address');
   await openPage(`/ec2/network-interfaces/${attachedInterfaceId}`);
@@ -210,6 +229,24 @@ async function cleanUp() {
       Filters: [{ Name: 'subnet-id', Values: [subnet.SubnetId] }],
     }),
   );
+  // A failed walk can leave the flow log, which would outlive its interface
+  const { FlowLogs } = await ec2.send(
+    new DescribeFlowLogsCommand({
+      Filter: [
+        {
+          Name: 'resource-id',
+          Values: NetworkInterfaces.map(({ NetworkInterfaceId }) => NetworkInterfaceId),
+        },
+      ],
+    }),
+  );
+  if (FlowLogs.length > 0) {
+    await ec2.send(
+      new DeleteFlowLogsCommand({ FlowLogIds: FlowLogs.map(({ FlowLogId }) => FlowLogId) }),
+    );
+  }
+  await api('POST', `/s3/buckets/${bucketName}/empty`);
+  await api('DELETE', `/s3/buckets/${bucketName}`);
   for (const { NetworkInterfaceId } of NetworkInterfaces) {
     await ec2.send(new DeleteNetworkInterfaceCommand({ NetworkInterfaceId }));
   }
