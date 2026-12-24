@@ -1,7 +1,7 @@
 import { hashKey } from '@tanstack/react-query';
 
 /** By content, so a list or an object that a form rebuilt without a change counts as the same. */
-function isSameValue(first: unknown, second: unknown): boolean {
+export function isSameValue(first: unknown, second: unknown): boolean {
   return first === second || hashKey([first]) === hashKey([second]);
 }
 
