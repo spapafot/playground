@@ -26,6 +26,7 @@ import {
   canReceiveCapacity,
   endDateError,
   isCommitted,
+  MAX_CAPACITY_CHANGE,
   MAX_RESERVED_INSTANCES,
   usedInstanceCount,
 } from './capacity-reservation-rules';
@@ -62,7 +63,11 @@ export function ModifyCapacityReservationModal({ reservation, onDismiss }: Reser
   const smallest = committed ? total : Math.max(1, used);
 
   const newEndDate = ends === 'limited' && isDateTimeComplete(endDate) ? utcToIso(endDate) : null;
-  const countError = wholeNumberError(count, smallest, total + MAX_RESERVED_INSTANCES);
+  const countError = wholeNumberError(
+    count,
+    Math.max(smallest, total - MAX_CAPACITY_CHANGE),
+    total + MAX_CAPACITY_CHANGE,
+  );
   let endError: string | null = null;
   if (ends === 'limited') {
     endError = newEndDate ? endDateError(newEndDate, null) : 'Enter a date and a time.';
@@ -320,7 +325,7 @@ export function InterruptibleCapacityModal({ reservation, onDismiss }: Reservati
   const change = useCapacityReservationChange((instanceCount: number) =>
     capacityReservationsApi.setInterruptibleCapacity(id, instanceCount),
   );
-  const largest = reservation.availableInstanceCount + lent;
+  const largest = Math.min(reservation.availableInstanceCount + lent, MAX_RESERVED_INSTANCES);
   const countError = wholeNumberError(count, allocation ? 0 : 1, largest);
 
   function submit(): void {

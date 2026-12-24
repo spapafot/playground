@@ -24,6 +24,8 @@ export const RESERVATION_PLATFORMS = [
 
 export const DEFAULT_PLATFORM = RESERVATION_PLATFORMS[0];
 export const MAX_RESERVED_INSTANCES = 1000;
+/** The most instances that one change adds or takes away. */
+export const MAX_CAPACITY_CHANGE = 1000;
 export const CAPACITY_BLOCK_TYPE = 'capacity-block';
 
 /** EC2's limits for one Capacity Block. */

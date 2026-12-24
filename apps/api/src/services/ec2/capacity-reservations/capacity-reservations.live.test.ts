@@ -117,6 +117,20 @@ describeLive('EC2 capacity reservations against the emulator', () => {
     expect((await waitForState(id, 'cancelled')).state).toBe('cancelled');
   });
 
+  it('should grow a reservation past the 1000 instances of a new one', async () => {
+    // Arrange
+    const id = await create();
+    const { totalInstanceCount } = await getReservation(id);
+
+    // Act
+    const grown = await send(`/${id}`, 'PATCH', { instanceCount: totalInstanceCount + 1000 });
+    const changed = await getReservation(id);
+
+    // Assert
+    expect(grown.status).toBe(204);
+    expect(changed.totalInstanceCount).toBe(totalInstanceCount + 1000);
+  });
+
   it('should list the instance that uses the reservation', async () => {
     // Arrange
     const id = await create();

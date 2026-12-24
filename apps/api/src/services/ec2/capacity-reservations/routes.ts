@@ -25,7 +25,7 @@ const reservationIdSchema = z
 const reservationParam = z.object({ capacityReservationId: reservationIdSchema });
 const instanceTypeSchema = z.string().regex(INSTANCE_TYPE_PATTERN, 'Expected an instance type');
 const platformSchema = z.enum(CapacityReservationInstancePlatform);
-const instanceCountSchema = z.number().int().min(1).max(MAX_INSTANCE_COUNT);
+const instanceCountSchema = z.number().int().min(1);
 const matchCriteriaSchema = z.enum(['open', 'targeted']);
 const dateSchema = z.iso.datetime({ offset: true });
 
@@ -35,7 +35,7 @@ const createSchema = z
     platform: platformSchema,
     availabilityZone: z.string().regex(ZONE_PATTERN),
     tenancy: z.enum(['default', 'dedicated']),
-    instanceCount: instanceCountSchema,
+    instanceCount: instanceCountSchema.max(MAX_INSTANCE_COUNT),
     instanceMatchCriteria: matchCriteriaSchema,
     startDate: dateSchema.optional(),
     commitmentDays: z.number().int().min(MIN_COMMITMENT_DAYS).optional(),
@@ -47,6 +47,7 @@ const createSchema = z
     path: ['commitmentDays'],
   });
 
+/** EC2 limits how much one request changes the size, so a reservation can grow past the maximum. */
 const modifySchema = z
   .object({
     instanceCount: instanceCountSchema.optional(),

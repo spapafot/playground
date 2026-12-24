@@ -173,6 +173,23 @@ describe('Capacity Reservations', () => {
       expect(dialog.getByRole('radio', { name: 'Open' })).toBeDisabled();
     });
 
+    it('should name the smallest capacity that one change of a large reservation allows', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const large = createReservation({ totalInstanceCount: 1500, availableInstanceCount: 1500 });
+      mockApi({ [API]: { body: { capacityReservations: [large] } } });
+      renderApp(capacityReservationPaths.list);
+      await openListAction(user, 'Edit');
+      const dialog = within(await screen.findByRole('dialog'));
+
+      // Act
+      typeInto('Total capacity', '499');
+
+      // Assert
+      expect(dialog.getByText('Enter a whole number from 500 to 2500.')).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+    });
+
     it('should stay open with the reason when the change fails', async () => {
       // Arrange
       const user = userEvent.setup();
