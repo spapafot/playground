@@ -2,7 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import { createApiSummary, createRestStage } from '../apigateway-test-data';
 import type { UsagePlan, UsagePlanKey } from './usage-plans-types';
 
@@ -275,7 +280,49 @@ describe('Usage plan details page', () => {
     // Assert
     expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([
-      { throttle: { burstLimit: 40 } },
+      { throttle: { burstLimit: 40 }, loaded: { throttle: true } },
+    ]);
+  });
+
+  it('should say what was turned off elsewhere, then save the typed limits with the other ones', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let stored = goldPlan;
+    const fetchMock = mockPlansApi({
+      [`${PLANS_API}/p1gold`]: () => ({ body: { usagePlan: stored } }),
+      [`PUT ${PLANS_API}/p1gold`]: refuseOnceAsChanged(
+        () => {
+          stored = { ...goldPlan, throttle: null, quota: null };
+        },
+        { body: { usagePlan: goldPlan } },
+      ),
+    });
+    renderApp('/apigateway/usage-plans/p1gold/edit');
+    const burst = await screen.findByRole('textbox', { name: 'Burst' });
+
+    // Act
+    await user.type(burst, '0');
+    await user.type(screen.getByRole('textbox', { name: 'Requests' }), '0');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(/Throttling is off now\. The quota is off now\./),
+    ).toBeInTheDocument();
+    expect(burst).toHaveValue('100');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated usage plan Gold.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${PLANS_API}/p1gold`)).toEqual([
+      {
+        throttle: { burstLimit: 100 },
+        quota: { limit: 1000 },
+        loaded: { throttle: true, quota: true },
+      },
+      {
+        throttle: { rateLimit: 5, burstLimit: 100 },
+        quota: { limit: 1000, period: 'DAY' },
+        loaded: { throttle: false, quota: false },
+      },
     ]);
   });
 

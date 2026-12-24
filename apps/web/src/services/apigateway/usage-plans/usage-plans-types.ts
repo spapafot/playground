@@ -45,6 +45,8 @@ export interface UsagePlanChanges {
   description?: string;
   throttle?: Partial<UsagePlanThrottle> | null;
   quota?: { limit?: number; period?: QuotaPeriod } | null;
+  /** Whether the plan had a changed limit; the API refuses it when that is no longer so. */
+  loaded?: { throttle?: boolean; quota?: boolean };
 }
 
 export interface ApiStageInput {

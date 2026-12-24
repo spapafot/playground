@@ -57,7 +57,7 @@ describe('usage plans service', () => {
     // Assert
     expect(plan).toMatchObject({
       throttle: { rateLimit: 5, burstLimit: 10 },
-      quota: { limit: 100, period: 'DAY' },
+      quota: { limit: 100, period: 'DAY', offset: 0 },
       apiStages: [
         { apiId: 'a1', apiName: 'shop', apiProtocol: 'REST', stage: 'dev' },
         { apiId: 'w1', apiName: 'chat', apiProtocol: 'WEBSOCKET', stage: 'production' },
@@ -94,12 +94,46 @@ describe('usage plans service', () => {
     expect(patches).toEqual([{ op: 'replace', path: '/throttle/burstLimit', value: '20' }]);
   });
 
+  it.each([
+    ['take away an offset that the new period does not have', 'DAY', 3, ['offset', 'period']],
+    ['take away an offset past the end of the new period', 'WEEK', 20, ['offset', 'period']],
+    ['keep an offset that fits the new period', 'WEEK', 3, ['period']],
+  ] as const)('should %s', (_case, period, offset, changed) => {
+    // Arrange
+    const current = toUsagePlan(
+      { ...PLAN, quota: { limit: 100, period: 'MONTH', offset } },
+      new Map(),
+    );
+
+    // Act
+    const patches = usagePlanPatches(current, { quota: { period } });
+
+    // Assert
+    expect(patches).toEqual(
+      changed.map((name) => ({
+        op: 'replace',
+        path: `/quota/${name}`,
+        value: name === 'offset' ? '0' : period,
+      })),
+    );
+  });
+
   it('should refuse a single limit when throttling was removed since the page was opened', () => {
     // Arrange
     const current = toUsagePlan({ ...PLAN, throttle: undefined }, new Map());
 
     // Act and assert
     expect(() => usagePlanPatches(current, { throttle: { burstLimit: 20 } })).toThrow(
+      /The throttle limits of the usage plan changed since you opened this page/,
+    );
+  });
+
+  it('should refuse to turn throttling on over limits that were set elsewhere', () => {
+    // Arrange
+    const input = { throttle: { rateLimit: 1, burstLimit: 1 }, loaded: { throttle: false } };
+
+    // Act and assert
+    expect(() => usagePlanPatches(toUsagePlan(PLAN, new Map()), input)).toThrow(
       /The throttle limits of the usage plan changed since you opened this page/,
     );
   });

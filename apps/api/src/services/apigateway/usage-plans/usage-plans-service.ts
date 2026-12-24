@@ -13,7 +13,7 @@ import {
   type UsagePlan as UsagePlanShape,
 } from '@aws-sdk/client-api-gateway';
 import { GetApisCommand } from '@aws-sdk/client-apigatewayv2';
-import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { replaceWhenChanged } from '../rest-methods/method-patches.js';
 import { restResourceArn, setRestResourceTags } from '../rest-resource-tags.js';
@@ -29,7 +29,11 @@ export interface UsagePlanThrottle {
 export interface UsagePlanQuota {
   limit: number;
   period: QuotaPeriod | null;
+  /** On which day of the week or month the period begins, 0 for the first one. */
+  offset: number;
 }
+
+const DAY_OFFSET_LIMITS: Record<QuotaPeriod, number> = { DAY: 0, WEEK: 6, MONTH: 27 };
 
 export interface UsagePlanStage {
   apiId: string;
@@ -77,6 +81,8 @@ export interface UpdateUsagePlanInput {
   description?: string;
   throttle?: Partial<UsagePlanThrottle> | null;
   quota?: { limit?: number; period?: QuotaPeriod } | null;
+  /** Whether the plan had each limit when the form was opened, to refuse a save from an older one. */
+  loaded?: { throttle?: boolean; quota?: boolean };
 }
 
 export interface CreateUsagePlanInput extends UsagePlanSettings {
@@ -100,6 +106,7 @@ export function toUsagePlan(plan: UsagePlanShape, apis: UsagePlanApis): UsagePla
       ? {
           limit: plan.quota.limit ?? 0,
           period: isQuotaPeriod(plan.quota.period) ? plan.quota.period : null,
+          offset: plan.quota.offset ?? 0,
         }
       : null,
     apiStages: (plan.apiStages ?? []).map((apiStage) => {
@@ -127,25 +134,39 @@ function limitPatches<Limits extends object>(
   setting: 'throttle' | 'quota',
   current: Limits | null,
   wanted: Partial<Limits> | null | undefined,
+  wasSet: boolean | undefined,
 ): PatchOperation[] {
   if (wanted === undefined) return [];
   if (wanted === null) return current ? [{ op: 'remove', path: `/${setting}` }] : [];
+  const subject = `The ${setting} limits of the usage plan`;
+  assertLoadedState(subject, wasSet, current !== null);
   const changes = Object.entries(wanted);
-  if (!current && changes.length === 1) {
-    throw changedSinceOpenedError(`The ${setting} limits of the usage plan`);
-  }
+  if (!current && changes.length === 1) throw changedSinceOpenedError(subject);
   const stored = new Map<string, unknown>(Object.entries(current ?? {}));
   return changes.flatMap(([name, value]) =>
     replaceWhenChanged(`/${setting}/${name}`, String(stored.get(name) ?? ''), String(value)),
   );
 }
 
+/**
+ * The page does not show the offset, and API Gateway refuses a period that is too short for the
+ * stored one. It checks each operation, so this one goes before the period.
+ */
+function offsetPatches(
+  current: UsagePlanQuota | null,
+  wanted: UpdateUsagePlanInput['quota'],
+): PatchOperation[] {
+  if (!current || !wanted?.period || current.offset <= DAY_OFFSET_LIMITS[wanted.period]) return [];
+  return [{ op: 'replace', path: '/quota/offset', value: '0' }];
+}
+
 export function usagePlanPatches(current: UsagePlan, input: UpdateUsagePlanInput) {
   return [
     ...replaceWhenChanged('/name', current.name, input.name),
     ...replaceWhenChanged('/description', current.description ?? '', input.description),
-    ...limitPatches('throttle', current.throttle, input.throttle),
-    ...limitPatches('quota', current.quota, input.quota),
+    ...limitPatches('throttle', current.throttle, input.throttle, input.loaded?.throttle),
+    ...offsetPatches(current.quota, input.quota),
+    ...limitPatches('quota', current.quota, input.quota, input.loaded?.quota),
   ];
 }
 

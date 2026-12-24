@@ -1,14 +1,20 @@
 import {
   CreateAuthorizerCommand as CreateRestAuthorizerCommand,
+  CreateDeploymentCommand,
   CreateRestApiCommand,
+  CreateUsagePlanCommand,
   DeleteRestApiCommand,
+  DeleteUsagePlanCommand,
   GetMethodCommand,
   GetResourcesCommand,
+  type PatchOperation,
   PutIntegrationCommand,
   PutIntegrationResponseCommand,
   PutMethodCommand,
   PutMethodResponseCommand,
   UpdateMethodCommand,
+  UpdateStageCommand,
+  UpdateUsagePlanCommand,
 } from '@aws-sdk/client-api-gateway';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
@@ -21,6 +27,8 @@ import {
   sendJson,
 } from './apigateway-live-helpers.js';
 import type { RestMethodDetail } from './rest-apis/rest-api-mappers.js';
+import type { RestStageDetail } from './rest-stages/rest-stage-mappers.js';
+import type { UsagePlan } from './usage-plans/usage-plans-service.js';
 import type { CorsSettings } from './rest-cors/rest-cors-service.js';
 
 const API = '/api/apigateway';
@@ -110,6 +118,121 @@ describeLive('saves of a setting that changed elsewhere, against the emulator', 
     });
     expect(await readMappings(method)).toMatchObject({
       [allow('Origin')]: "'https://b.example.com'",
+    });
+  });
+
+  it('should turn throttling, access logging and a canary on again only the second time', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const method = await createRestMethod();
+    await client.send(new PutIntegrationCommand({ ...method, type: 'MOCK' }));
+    const stage = { restApiId: method.restApiId, stageName: 'live' };
+    await client.send(new CreateDeploymentCommand(stage));
+    const patchStage = (...patchOperations: PatchOperation[]) =>
+      client.send(new UpdateStageCommand({ ...stage, patchOperations }));
+    const url = `${API}/rest-apis/${stage.restApiId}/stages/live`;
+    const read = async () =>
+      (await readJson<{ stage: RestStageDetail }>(await app.request(url), 200)).stage;
+    const accessLog = {
+      destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:lc-apigw-access',
+      format: '$context.requestId',
+    };
+    await patchStage(
+      { op: 'replace', path: '/*/*/throttling/rateLimit', value: '20' },
+      { op: 'replace', path: '/*/*/throttling/burstLimit', value: '10' },
+      { op: 'replace', path: '/accessLogSettings/destinationArn', value: accessLog.destinationArn },
+      { op: 'replace', path: '/accessLogSettings/format', value: accessLog.format },
+      { op: 'replace', path: '/canarySettings/percentTraffic', value: '10' },
+    );
+    const opened = await read();
+    await patchStage(
+      { op: 'replace', path: '/*/*/throttling/rateLimit', value: '-1' },
+      { op: 'replace', path: '/*/*/throttling/burstLimit', value: '-1' },
+      { op: 'remove', path: '/accessLogSettings' },
+      { op: 'remove', path: '/canarySettings' },
+    );
+    const settings = (changes: object) => sendJson(`${url}/settings`, 'PUT', changes);
+    const wasOn = { throttling: true, accessLog: true };
+    const isOff = { throttling: false, accessLog: false };
+    const canary = { percentTraffic: 30, stageVariableOverrides: {}, useStageCache: false };
+
+    // Act
+    await expectStatus(await settings({ throttling: { burstLimit: 15 }, loaded: wasOn }), 409);
+    await expectStatus(
+      await settings({ accessLog: { format: '$context.requestId ok' }, loaded: wasOn }),
+      409,
+    );
+    await expectStatus(await sendJson(`${url}/canary`, 'PUT', { percentTraffic: 30 }), 409);
+    const refused = await read();
+    await expectStatus(
+      await settings({
+        throttling: { rateLimit: 20, burstLimit: 15 },
+        accessLog: { ...accessLog, format: '$context.requestId ok' },
+        loaded: isOff,
+      }),
+      200,
+    );
+    await expectStatus(await sendJson(`${url}/canary`, 'POST', canary), 201);
+
+    // Assert
+    expect(opened).toMatchObject({ throttling: { enabled: true }, accessLog });
+    expect(refused).toMatchObject({
+      throttling: { enabled: false },
+      accessLog: null,
+      canary: null,
+    });
+    expect(await read()).toMatchObject({
+      throttling: { enabled: true, rateLimit: 20, burstLimit: 15 },
+      accessLog: { ...accessLog, format: '$context.requestId ok' },
+      canary: { percentTraffic: 30 },
+    });
+  });
+
+  it('should set the limits of a usage plan that lost them only the second time', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const { id: usagePlanId = '' } = await client.send(
+      new CreateUsagePlanCommand({
+        name: uniqueName(LIVE_NAME_PREFIX),
+        throttle: { rateLimit: 5, burstLimit: 3 },
+        quota: { limit: 100, period: 'MONTH', offset: 15 },
+      }),
+    );
+    cleanups.push(() => client.send(new DeleteUsagePlanCommand({ usagePlanId })));
+    const save = async (changes: object, status: number) =>
+      readJson<{ usagePlan: UsagePlan }>(
+        await sendJson(`${API}/usage-plans/${usagePlanId}`, 'PUT', changes),
+        status,
+      );
+
+    // Act
+    // A day has no offset, so the stored one of 15 days goes away
+    const daily = await save({ quota: { period: 'DAY' }, loaded: { quota: true } }, 200);
+    await client.send(
+      new UpdateUsagePlanCommand({
+        usagePlanId,
+        patchOperations: [
+          { op: 'remove', path: '/throttle' },
+          { op: 'remove', path: '/quota' },
+        ],
+      }),
+    );
+    await save({ throttle: { burstLimit: 4 }, loaded: { throttle: true } }, 409);
+    await save({ quota: { limit: 200 }, loaded: { quota: true } }, 409);
+    const { usagePlan } = await save(
+      {
+        throttle: { rateLimit: 5, burstLimit: 4 },
+        quota: { limit: 200, period: 'DAY' },
+        loaded: { throttle: false, quota: false },
+      },
+      200,
+    );
+
+    // Assert
+    expect(daily.usagePlan.quota).toMatchObject({ limit: 100, period: 'DAY' });
+    expect(usagePlan).toMatchObject({
+      throttle: { rateLimit: 5, burstLimit: 4 },
+      quota: { limit: 200, period: 'DAY' },
     });
   });
 

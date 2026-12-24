@@ -34,6 +34,7 @@ export const updateUsagePlanSchema = z.object({
   description: description.optional(),
   throttle: throttle.partial().nullable().optional(),
   quota: quota.partial().nullable().optional(),
+  loaded: z.object({ throttle: z.boolean(), quota: z.boolean() }).partial().optional(),
 });
 
 export const createUsagePlanSchema = z.object({

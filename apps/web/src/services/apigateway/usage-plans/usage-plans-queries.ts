@@ -71,10 +71,14 @@ function usePlanSaved(usagePlanId: string) {
 export function useUpdateUsagePlan(
   usagePlanId: string,
 ): UseMutationResult<UsagePlan, ApiError, UsagePlanChanges> {
+  const queryClient = useQueryClient();
   const onSaved = usePlanSaved(usagePlanId);
   return useMutation<UsagePlan, ApiError, UsagePlanChanges>({
     mutationFn: (input) => usagePlansApi.update(usagePlanId, input),
     onSuccess: onSaved,
+    // The form needs the stored plan after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: usagePlanKeys.detail(usagePlanId), exact: true }),
   });
 }
 
