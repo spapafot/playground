@@ -159,7 +159,7 @@ async function modelCatalog(page) {
   const anthropicCount = models.filter((model) => model.providerName === 'Anthropic').length;
   await page.getByRole('checkbox', { name: `Anthropic (${anthropicCount})` }).check();
   await page.getByRole('searchbox', { name: 'Find models' }).fill('sonnet 4.5');
-  await page.getByText('1 matches').first().waitFor();
+  await page.getByText('1 match').first().waitFor();
   await page.getByRole('button', { name: 'table view' }).click();
   const table = page.getByRole('table', { name: 'Serverless models' });
   await table.getByRole('cell', { name: MODEL_ID }).waitFor();
