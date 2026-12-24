@@ -18,6 +18,7 @@ const secondOctet = FIRST_SECOND_OCTET + Math.floor(Math.random() * SECOND_OCTET
 const vpcCidr = `10.${secondOctet}.0.0/16`;
 const domainName = `${prefix}.example.com`;
 const logGroupName = `/${prefix}`;
+const groupName = `${prefix}-clients`;
 
 /** What the walk created, so clean-up deletes it even when a step fails. */
 const created = { vpcId: null, subnetIds: [], certificateArn: null, hasLogGroup: false };
@@ -41,6 +42,12 @@ async function createBackdrop() {
     })),
   });
   created.subnetIds = (await subnetResponse.json()).subnets.map(({ subnetId }) => subnetId);
+  // Delete VPC deletes it too
+  await api('POST', '/ec2/security-groups', {
+    groupName,
+    description: 'Clients',
+    vpcId: created.vpcId,
+  });
 }
 
 /** Submits the create form and returns the ID of the new endpoint. */
@@ -87,15 +94,18 @@ async function walkQuickstart(tools) {
 }
 
 async function walkSecurityGroups(tools, endpointId) {
-  const { page, log, openPage, screenshot, expectText } = tools;
+  const { page, log, openPage, screenshot, expectText, chooseOption } = tools;
   await openPage(`${LIST_PATH}/${endpointId}?tab=security-groups`);
   await page.getByRole('row', { name: /sg-\w+.*default/ }).waitFor();
   await screenshot('security-groups');
   await page.getByRole('button', { name: 'Apply security groups' }).click();
+  await chooseOption(/^Security group IDs/, new RegExp(groupName));
+  await page.keyboard.press('Escape');
   await screenshot('apply-security-groups');
   await confirm(tools, 'Apply security groups');
   await expectText(`The security groups were applied to ${endpointId}.`);
-  log('Applied the default security group');
+  await page.getByRole('row', { name: new RegExp(groupName) }).waitFor();
+  log('Applied a second security group');
 }
 
 async function walkRules(tools, endpointId) {
