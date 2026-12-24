@@ -105,11 +105,12 @@ describe('Customer gateways', () => {
     expect(
       screen.getByText('Enter an IP address such as 203.0.113.10, or a certificate ARN below.'),
     ).toBeInTheDocument();
-    for (const local of ['127.0.0.1', 'fe80::1']) {
-      await user.type(address, local);
+    const noDevices = ['127.0.0.1', 'fe80::1', '0.0.0.0', '::', '224.0.0.1', '255.255.255.255'];
+    for (const noDevice of noDevices) {
+      await user.type(address, noDevice);
       expect(
         screen.getByText(
-          'Enter an address that AWS can reach, not a loopback or link-local address.',
+          'Enter the address of a device, not a loopback, link-local, multicast or reserved address.',
         ),
       ).toBeInTheDocument();
       await user.clear(address);

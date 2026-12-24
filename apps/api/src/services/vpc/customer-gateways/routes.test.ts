@@ -102,6 +102,20 @@ describe('/api/vpc/customer-gateways', () => {
     });
   });
 
+  it.each(['10.0.0.1', '1.0.0.1', '223.255.255.254', 'fd00::1'])(
+    'should take the address %s',
+    async (ipAddress) => {
+      // Arrange
+      ec2Mock.on(CreateCustomerGatewayCommand).resolves({ CustomerGateway: GATEWAY });
+
+      // Act
+      const response = await call('/', 'POST', { bgpAsn: 65010, ipAddress });
+
+      // Assert
+      expect(response.status).toBe(201);
+    },
+  );
+
   it('should store an IPv6 address in one spelling', async () => {
     // Arrange
     ec2Mock.on(CreateCustomerGatewayCommand).resolves({ CustomerGateway: GATEWAY });
@@ -113,17 +127,18 @@ describe('/api/vpc/customer-gateways', () => {
     expect(createdInput()).toMatchObject({ IpAddress: '2001:db8:71::1' });
   });
 
-  it.each(['127.0.0.1', '169.254.10.1', '::1', '0:0:0:0:0:0:0:1', 'fe80::1', 'febf::1'])(
-    'should refuse the loopback or link-local address %s',
-    async (ipAddress) => {
-      // Act
-      const response = await call('/', 'POST', { bgpAsn: 65010, ipAddress });
+  it.each([
+    ...['127.0.0.1', '169.254.10.1', '::1', '0:0:0:0:0:0:0:1', 'fe80::1', 'febf::1'],
+    ...['0.0.0.0', '224.0.0.1', '239.255.255.255', '240.0.0.1', '255.255.255.255'],
+    ...['::', '0:0:0:0:0:0:0:0', 'ff02::1'],
+  ])('should refuse %s, which is the address of no device', async (ipAddress) => {
+    // Act
+    const response = await call('/', 'POST', { bgpAsn: 65010, ipAddress });
 
-      // Assert
-      expect(response.status).toBe(400);
-      expect(ec2Mock.commandCalls(CreateCustomerGatewayCommand)).toHaveLength(0);
-    },
-  );
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(CreateCustomerGatewayCommand)).toHaveLength(0);
+  });
 
   it('should send a 32-bit ASN in the extended field', async () => {
     // Arrange
