@@ -18,6 +18,7 @@ import { formatConfirmationStatus, formatValue, userDisplayName } from '../user-
 import { usersGroupsPaths } from '../users-groups-paths';
 import { useGroupMembers, useUsers } from '../users-groups-queries';
 import type { CognitoUser } from '../users-groups-types';
+import { findSelectedRow } from '../../selected-row';
 
 function columnDefinitions(poolId: string): TableProps.ColumnDefinition<CognitoUser>[] {
   return [
@@ -54,7 +55,7 @@ export function GroupMembersTable({ poolId, groupName }: { poolId: string; group
     pagination: { pageSize: DEFAULT_PAGE_SIZE },
     selection: { trackBy: 'userName' },
   });
-  const selectedUser = collectionProps.selectedItems?.[0];
+  const selectedUser = findSelectedRow(members.data, collectionProps.selectedItems, 'userName');
   const memberNames = new Set((members.data ?? []).map((user) => user.userName));
   const userOptions = (allUsers.data ?? [])
     .filter((user) => !memberNames.has(user.userName))

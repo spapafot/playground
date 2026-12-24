@@ -11,6 +11,8 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { ApiError } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { RoleSelect } from '../components/RoleSelect';
@@ -80,6 +82,10 @@ export function CreateImportJobPage() {
   const [isDownloading, setIsDownloading] = useState(false);
   const usersPath = usersGroupsPaths.users(poolId);
   const errors: ImportJobErrors = hasSubmitted ? validateImportJobForm(form) : {};
+  const roleError = createRole.error?.status === HTTP_CONFLICT ? null : createRole.error;
+  const failure =
+    dialogFailure(roleError, 'Failed to create the IAM role') ??
+    dialogFailure(createJob.error, 'Failed to create import job');
   const roleNameError =
     roleNameConflict?.name === form.newRoleName.trim()
       ? roleNameConflict.message
@@ -129,7 +135,6 @@ export function CreateImportJobPage() {
           });
           navigate(usersPath);
         },
-        onError: (error) => reportError(error, 'Failed to create import job'),
       },
     );
   }
@@ -153,9 +158,7 @@ export function CreateImportJobPage() {
       onError: (error) => {
         if (error.status === HTTP_CONFLICT) {
           setRoleNameConflict({ name: roleName, message: error.message });
-          return;
         }
-        reportError(error, 'Failed to create the IAM role');
       },
     });
   }
@@ -261,6 +264,7 @@ export function CreateImportJobPage() {
               />
             </FormField>
           </Container>
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>

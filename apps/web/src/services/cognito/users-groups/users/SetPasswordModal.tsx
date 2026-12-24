@@ -1,13 +1,10 @@
-import Alert from '@cloudscape-design/components/alert';
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
-import type { ApiError } from '../../../../api/client';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
 import { useNotifications } from '../../../../shell/notifications';
 import type { PasswordPolicy } from '../../cognito-types';
 import { PasswordField } from '../components/PasswordField';
@@ -35,15 +32,11 @@ export function SetPasswordModal({
   const [password, setPasswordValue] = useState('');
   const [permanent, setPermanent] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  // The flash area sits behind the modal's overlay, so a refusal (a reused password, for
-  // example) is shown inside the dialog
-  const [failure, setFailure] = useState<ApiError | null>(null);
   const passwordError = hasSubmitted ? validatePassword(password, policy) : undefined;
 
   function save(): void {
     setHasSubmitted(true);
     if (validatePassword(password, policy)) return;
-    setFailure(null);
     setPassword.mutate(
       { password, permanent },
       {
@@ -51,36 +44,20 @@ export function SetPasswordModal({
           notify({ type: 'success', content: `Password for user ${userLabel} set.` });
           onDismiss();
         },
-        onError: (error) => setFailure(error),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Set password"
-      closeAriaLabel="Close dialog"
+      saveLabel="Set password"
+      saving={setPassword.isPending}
+      error={dialogFailure(setPassword.error, `Failed to set the password of ${userLabel}`)}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setPassword.isPending} onClick={save}>
-              Set password
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
-        {failure && (
-          <Alert type="error" header={`Failed to set the password of ${userLabel}`}>
-            {failure.message}
-          </Alert>
-        )}
         <PasswordField
           label="Password"
           value={password}
@@ -97,6 +74,6 @@ export function SetPasswordModal({
           </Toggle>
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

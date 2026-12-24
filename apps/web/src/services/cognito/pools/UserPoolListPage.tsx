@@ -13,9 +13,11 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
+import { matchCountText } from '../../../utils/match-count';
 import { formatCognitoTimeAgo } from '../cognito-format';
 import { cognitoPaths } from '../cognito-paths';
 import type { UserPoolSummary } from '../cognito-types';
+import { findSelectedRow } from '../selected-row';
 import { DeleteUserPoolModal } from './DeleteUserPoolModal';
 import { useUserPools } from './pools-queries';
 import { UserPoolsTabs } from './UserPoolsTabs';
@@ -58,10 +60,6 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserPoolSummary>[] = [
   },
 ];
 
-function formatMatchCount(count: number): string {
-  return `${count} ${count === 1 ? 'match' : 'matches'}`;
-}
-
 function matchesPool(pool: UserPoolSummary, filteringText: string): boolean {
   const text = filteringText.trim().toLowerCase();
   return pool.name.toLowerCase().includes(text) || pool.id.toLowerCase().includes(text);
@@ -101,7 +99,7 @@ export function UserPoolListPage() {
       selection: { trackBy: 'id', keepSelection: true },
     });
 
-  const [selectedPool] = collectionProps.selectedItems ?? [];
+  const selectedPool = findSelectedRow(pools, collectionProps.selectedItems, 'id');
 
   return (
     <UserPoolsTabs activeTabId="user-pools">
@@ -164,7 +162,7 @@ export function UserPoolListPage() {
               {...filterProps}
               filteringPlaceholder="Search user pools by name or ID"
               filteringAriaLabel="Search user pools by name or ID"
-              countText={formatMatchCount(filteredItemsCount ?? 0)}
+              countText={matchCountText(filteredItemsCount)}
             />
           }
           pagination={<Pagination {...paginationProps} />}

@@ -39,9 +39,13 @@ export const poolsApi = {
   getTags: async (poolId: string): Promise<Record<string, string>> =>
     (await request<{ tags: Record<string, string> }>(`${userPoolApiPath(poolId)}/tags`)).tags,
 
-  /** Replaces the whole tag set; an empty object removes every tag. */
-  setTags: (poolId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${userPoolApiPath(poolId)}/tags`, { method: 'PUT', body: { tags } }),
+  /** `loaded` are the tags that the form was opened with; what was added since then stays. */
+  setTags: (
+    poolId: string,
+    tags: Record<string, string>,
+    loaded: Record<string, string>,
+  ): Promise<void> =>
+    request<void>(`${userPoolApiPath(poolId)}/tags`, { method: 'PUT', body: { tags, loaded } }),
 
   getProvisionedLimit: async (category: ProvisionedLimitCategory): Promise<ProvisionedLimit> =>
     (

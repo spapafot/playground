@@ -24,6 +24,7 @@ import { useUsers } from '../users-groups-queries';
 import type { CognitoUser, UserFilterProperty } from '../users-groups-types';
 import { DeleteUserModal } from './DeleteUserModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { findSelectedRow } from '../../selected-row';
 
 const RESOURCE_LABEL = 'users';
 const SEARCH_DEBOUNCE_MS = 300;
@@ -108,7 +109,7 @@ export function UsersTable({ poolId }: { poolId: string }) {
     pagination: { pageSize },
     selection: { trackBy: 'userName' },
   });
-  const selectedUser = collectionProps.selectedItems?.[0];
+  const selectedUser = findSelectedRow(users.data, collectionProps.selectedItems, 'userName');
   const userCount = users.data?.length ?? 0;
 
   const emptyState = isSearching ? (

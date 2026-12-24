@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   cognitoApiUrls,
   createUserPoolDetail,
@@ -93,6 +99,32 @@ describe('OverviewPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', poolsApiUrls.name())).toEqual([
       { name: 'orders pool' },
     ]);
+  });
+
+  it('should show in the dialog why a new name was refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'The user pool is being updated.';
+    mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: pool } },
+      [`PATCH ${poolsApiUrls.name()}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', message),
+      },
+    });
+    renderApp(OVERVIEW_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename user pool' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'User pool name' }), ' 2');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await expectErrorInDialog('Rename user pool', {
+      header: 'Failed to rename user pool',
+      message,
+    });
   });
 
   it('should refuse a name with characters user pool names cannot hold', async () => {

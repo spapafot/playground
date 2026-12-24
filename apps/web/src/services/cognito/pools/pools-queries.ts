@@ -110,14 +110,16 @@ export function useSetDeletionProtection(): UseMutationResult<
   );
 }
 
+interface TagsChange {
+  tags: Record<string, string>;
+  /** The tags that the form was opened with. */
+  loaded: Record<string, string>;
+}
+
 /** The pool detail carries the tags too, so the whole pool is refreshed. */
-export function useSetPoolTags(): UseMutationResult<
-  void,
-  ApiError,
-  PoolChange<Record<string, string>>
-> {
+export function useSetPoolTags(): UseMutationResult<void, ApiError, PoolChange<TagsChange>> {
   return useCognitoMutation(
-    ({ poolId, value }) => poolsApi.setTags(poolId, value),
+    ({ poolId, value }) => poolsApi.setTags(poolId, value.tags, value.loaded),
     ({ poolId }) => [cognitoKeys.userPool(poolId)],
   );
 }

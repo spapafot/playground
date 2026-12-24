@@ -95,7 +95,7 @@ export interface CreateGroupInput {
 
 /** The emulator keeps the role and precedence when they are left out; neither can be removed. */
 export interface UpdateGroupInput {
-  description: string;
+  description?: string;
   roleArn?: string;
   precedence?: number;
 }

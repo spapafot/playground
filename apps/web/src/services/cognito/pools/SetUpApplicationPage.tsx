@@ -13,9 +13,11 @@ import Tiles, { type TilesProps } from '@cloudscape-design/components/tiles';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { cognitoPaths } from '../cognito-paths';
 import { NAME_CONSTRAINT } from './pool-names';
 import { useSetUpApplication } from './pools-queries';
@@ -239,7 +241,6 @@ function ReturnUrlSection({ form, errors, update }: SectionProps) {
 export function SetUpApplicationPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const setUp = useSetUpApplication();
   const [nameSuffix] = useState(randomNameSuffix);
   const [form, setForm] = useState<SetupFormState>(() => createInitialSetupForm(nameSuffix));
@@ -247,6 +248,7 @@ export function SetUpApplicationPage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateSetupForm(form) : {};
   const hidesUserOptions = isMachineToMachine(form);
+  const failure = dialogFailure(setUp.error, 'Failed to create user directory');
 
   function update(changes: Partial<SetupFormState>): void {
     setForm((current) => ({ ...current, ...changes }));
@@ -261,7 +263,6 @@ export function SetUpApplicationPage() {
         notify({ type: 'success', content: `User pool ${userPool.name} created.` });
         navigate(cognitoPaths.section(userPool.id, 'overview'));
       },
-      onError: (error) => reportError(error, 'Failed to create user directory'),
     });
   }
 
@@ -327,6 +328,7 @@ export function SetUpApplicationPage() {
           </Container>
           {!hidesUserOptions && <ConfigureOptions form={form} errors={errors} update={update} />}
           {!hidesUserOptions && <ReturnUrlSection form={form} errors={errors} update={update} />}
+          {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>
     </form>

@@ -17,6 +17,7 @@ import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/Tabl
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatCognitoTimeAgo } from '../../cognito-format';
+import { findSelectedRow } from '../../selected-row';
 import { ConfirmActionModal } from '../components/ConfirmActionModal';
 import { formatValue, importJobStatusDisplay } from '../user-format';
 import { usersGroupsPaths } from '../users-groups-paths';
@@ -122,9 +123,7 @@ export function ImportJobsTable({ poolId }: { poolId: string }) {
       },
       selection: { trackBy: 'jobId' },
     });
-  // The selection keeps the row as it was selected; the status comes from the latest list
-  const selectedId = collectionProps.selectedItems?.[0]?.jobId;
-  const selectedJob = jobs.data?.find((job) => job.jobId === selectedId);
+  const selectedJob = findSelectedRow(jobs.data, collectionProps.selectedItems, 'jobId');
 
   function start(job: UserImportJob): void {
     startJob.mutate(job.jobId, {

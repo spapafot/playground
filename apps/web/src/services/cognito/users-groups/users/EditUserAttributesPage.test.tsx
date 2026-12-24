@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import type { SchemaAttribute } from '../../cognito-types';
 import { createTestUser, TEST_SUB, usersGroupsApiUrls } from '../users-groups-test-data';
@@ -93,6 +93,42 @@ describe('EditUserAttributesPage', () => {
         removedAttributeNames: ['family_name'],
       },
     ]);
+  });
+
+  it('should compare with the attributes that the form was opened with', async () => {
+    // Arrange: another attribute is set elsewhere, and a failed save reads the user again
+    const user = userEvent.setup();
+    let isFirstSave = true;
+    const changedUser = createTestUser({
+      attributes: [...USER.attributes, { name: 'given_name', value: 'Ana' }],
+    });
+    const fetchMock = mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: POOL } },
+      [usersGroupsApiUrls.user(TEST_SUB)]: () => ({
+        body: { user: isFirstSave ? USER : changedUser },
+      }),
+      [usersGroupsApiUrls.userGroups(TEST_SUB)]: { body: { groups: [] } },
+      [usersGroupsApiUrls.groups()]: { body: { groups: [] } },
+      [`PUT ${ATTRIBUTES_URL}`]: () => {
+        if (!isFirstSave) return { status: 204 };
+        isFirstSave = false;
+        return { status: 400, body: errorBody('TooManyRequestsException', 'Try again later.') };
+      },
+    });
+    renderApp(EDIT_PATH);
+    await user.type(await screen.findByDisplayValue('Lima'), 's');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again later.');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Attributes of user ana@example.com updated.');
+    expect(getRequestBodies(fetchMock, 'PUT', ATTRIBUTES_URL)[1]).toEqual({
+      attributes: [{ name: 'family_name', value: 'Limas' }],
+      removedAttributeNames: [],
+    });
   });
 
   it('should not let a required attribute be removed', async () => {

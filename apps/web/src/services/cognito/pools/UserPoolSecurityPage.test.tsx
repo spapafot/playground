@@ -67,4 +67,21 @@ describe('UserPoolSecurityPage', () => {
       { deletionProtection: 'ACTIVE' },
     ]);
   });
+
+  it('should send nothing when deletion protection did not change', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: createUserPoolDetail() } },
+    });
+    renderApp(SECURITY_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Edit deletion protection' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /User pool security/ });
+    expect(getRequestBodies(fetchMock, 'PUT', poolsApiUrls.deletionProtection())).toEqual([]);
+  });
 });
