@@ -1,6 +1,8 @@
 import { request } from '../../../api/client';
+import type { TagsChange } from '../components/ManageTagsModal';
 import type {
   AlarmContributor,
+  AlarmEdit,
   AlarmHistoryEntry,
   AlarmSummary,
   CompositeAlarmSettings,
@@ -9,7 +11,7 @@ import type {
   CreateLogAlarmInput,
   CreateQueryAlarmInput,
   LogAlarmSettings,
-  QueryAlarmSettings,
+  QueryAlarmEdit,
   CreateMuteRuleInput,
   MetricAlarmEdit,
   MutedAlarm,
@@ -79,10 +81,13 @@ export const alarmsApi = {
     return body.alarm;
   },
 
-  updateLogAlarm: async (name: string, settings: LogAlarmSettings): Promise<AlarmSummary> => {
+  updateLogAlarm: async (
+    name: string,
+    { settings, loaded }: AlarmEdit<LogAlarmSettings>,
+  ): Promise<AlarmSummary> => {
     const body = await request<{ alarm: AlarmSummary }>(
       `/cloudwatch/log-alarms/${encodeURIComponent(name)}`,
-      { method: 'PUT', body: settings },
+      { method: 'PUT', body: { ...settings, loaded } },
     );
     return body.alarm;
   },
@@ -95,10 +100,13 @@ export const alarmsApi = {
     return body.alarm;
   },
 
-  updateQueryAlarm: async (name: string, settings: QueryAlarmSettings): Promise<AlarmSummary> => {
+  updateQueryAlarm: async (
+    name: string,
+    { settings, loaded }: QueryAlarmEdit,
+  ): Promise<AlarmSummary> => {
     const body = await request<{ alarm: AlarmSummary }>(
       `/cloudwatch/query-alarms/${encodeURIComponent(name)}`,
-      { method: 'PUT', body: settings },
+      { method: 'PUT', body: { ...settings, loaded } },
     );
     return body.alarm;
   },
@@ -125,11 +133,11 @@ export const alarmsApi = {
 
   updateCompositeAlarm: async (
     name: string,
-    settings: CompositeAlarmSettings,
+    { settings, loaded }: AlarmEdit<CompositeAlarmSettings>,
   ): Promise<AlarmSummary> => {
     const body = await request<{ alarm: AlarmSummary }>(
       `/cloudwatch/composite-alarms/${encodeURIComponent(name)}`,
-      { method: 'PUT', body: settings },
+      { method: 'PUT', body: { ...settings, loaded } },
     );
     return body.alarm;
   },
@@ -139,8 +147,8 @@ export const alarmsApi = {
     return body.tags;
   },
 
-  setAlarmTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${alarmApiPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setAlarmTags: (name: string, change: TagsChange): Promise<void> =>
+    request<void>(`${alarmApiPath(name)}/tags`, { method: 'PUT', body: change }),
 
   /** The alarms a composite alarm's rule names. */
   getChildAlarms: async (name: string): Promise<AlarmSummary[]> => {

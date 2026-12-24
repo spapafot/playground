@@ -1,39 +1,37 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { AlarmSummary } from './alarm-summary.js';
-import type { AlarmActionsInput, MetricAlarmSettings } from './alarms-service.js';
+import type {
+  AlarmActionsInput,
+  CompositeAlarmSettings,
+  LogAlarmSettings,
+  MetricAlarmSettings,
+  QueryAlarmSettings,
+} from './alarms-service.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 
-/** The fields that name what an alarm watches: a change of one takes the others along. */
-const METRIC_FIELDS = ['namespace', 'metricName', 'dimensions', 'math'] as const;
 const ACTION_FIELDS = [
   'alarmActions',
   'okActions',
   'insufficientDataActions',
 ] as const satisfies readonly (keyof AlarmActionsInput)[];
+/** The fields that name what an alarm watches: a change of one takes the others along. */
+const WATCHED_FIELDS = ['namespace', 'metricName', 'dimensions', 'math', 'query'] as const;
 
-/** The settings of an alarm on a metric or metric math; null for one on a Metrics Insights query. */
-function settingsOfAlarm(alarm: AlarmSummary): MetricAlarmSettings | null {
-  const { namespace, metricName, statistic, period, math, wallClockWindow } = alarm;
-  if (namespace === null || metricName === null || statistic === null || period === null) {
-    return null;
-  }
+/** An alarm on a metric or metric math, or one on a Metrics Insights query. */
+export type WatchingAlarmSettings = MetricAlarmSettings | QueryAlarmSettings;
+/** The fields of both kinds, as an edit can turn one kind into the other. */
+type WatchingAlarmFields = Partial<
+  Omit<MetricAlarmSettings, 'comparisonOperator'> &
+    Omit<QueryAlarmSettings, 'comparisonOperator'> &
+    Pick<MetricAlarmSettings, 'comparisonOperator'>
+>;
+
+/** Starts the message of a save that is refused because the alarm changed elsewhere. */
+export function alarmSubject({ name }: AlarmSummary): string {
+  return `The alarm ${name}`;
+}
+
+function actionsOf(alarm: AlarmSummary): AlarmActionsInput & { actionsEnabled: boolean } {
   return {
-    description: alarm.description ?? undefined,
-    namespace,
-    metricName,
-    dimensions: alarm.dimensions,
-    statistic,
-    period,
-    evaluationPeriods: alarm.evaluationPeriods,
-    datapointsToAlarm: alarm.datapointsToAlarm ?? alarm.evaluationPeriods,
-    threshold: alarm.threshold ?? undefined,
-    comparisonOperator: alarm.comparisonOperator as MetricAlarmSettings['comparisonOperator'],
-    anomalyBandWidth: alarm.anomalyBandWidth ?? undefined,
-    math: math ? { ...math, label: math.label ?? undefined } : undefined,
-    wallClockWindow: wallClockWindow
-      ? { timezone: wallClockWindow.timezone ?? undefined }
-      : undefined,
-    warmUp: alarm.warmUp ?? undefined,
-    treatMissingData: alarm.treatMissingData as MetricAlarmSettings['treatMissingData'],
     actionsEnabled: alarm.actionsEnabled,
     alarmActions: alarm.alarmActions,
     okActions: alarm.okActions,
@@ -41,43 +39,116 @@ function settingsOfAlarm(alarm: AlarmSummary): MetricAlarmSettings | null {
   };
 }
 
-function mergeActions(current: string[], loaded: string[], edited: string[]): string[] {
-  const removed = new Set(loaded.filter((action) => !edited.includes(action)));
-  const added = edited.filter((action) => !loaded.includes(action));
-  return [...new Set([...current.filter((action) => !removed.has(action)), ...added])];
+/** The settings of a metric alarm. Without those of a metric or a query for other metric math. */
+function settingsOfMetricAlarm(alarm: AlarmSummary): WatchingAlarmFields {
+  const { math, insightsQuery, wallClockWindow } = alarm;
+  const isOnMetric = alarm.metricName !== null;
+  return {
+    description: alarm.description ?? undefined,
+    namespace: alarm.namespace ?? undefined,
+    metricName: alarm.metricName ?? undefined,
+    dimensions: isOnMetric ? alarm.dimensions : undefined,
+    statistic: alarm.statistic ?? undefined,
+    math: math ? { ...math, label: math.label ?? undefined } : undefined,
+    anomalyBandWidth: alarm.anomalyBandWidth ?? undefined,
+    query: insightsQuery?.query,
+    label: insightsQuery?.label ?? undefined,
+    period: alarm.period ?? undefined,
+    evaluationPeriods: alarm.evaluationPeriods,
+    datapointsToAlarm: alarm.datapointsToAlarm ?? alarm.evaluationPeriods,
+    threshold: alarm.threshold ?? undefined,
+    comparisonOperator: alarm.comparisonOperator as MetricAlarmSettings['comparisonOperator'],
+    wallClockWindow: wallClockWindow
+      ? { timezone: wallClockWindow.timezone ?? undefined }
+      : undefined,
+    warmUp: alarm.warmUp ?? undefined,
+    treatMissingData: alarm.treatMissingData as MetricAlarmSettings['treatMissingData'],
+    ...actionsOf(alarm),
+  };
+}
+
+/** False when a change was merged into an alarm that no longer watches a metric or a query. */
+function watchesSameKind(merged: WatchingAlarmFields, edited: WatchingAlarmSettings): boolean {
+  if ('query' in edited) return merged.query !== undefined && merged.namespace === undefined;
+  const { namespace, metricName, statistic } = merged;
+  return merged.query === undefined && Boolean(namespace && metricName && statistic);
 }
 
 /**
- * The settings to save for an edit: what the user changed between `loaded`, the settings that the
- * page was filled from, and `edited`, on top of the alarm as it is now. PutMetricAlarm replaces
- * the whole alarm, so without this a save would take back what was changed elsewhere meanwhile.
- * Null when the alarm no longer watches a metric.
+ * The settings to save for an edit of a metric alarm: what the user changed between `loaded`, the
+ * settings that the page was filled from, and `edited`, on top of the alarm as it is now.
+ * PutMetricAlarm replaces the whole alarm, so without this a save would take back what was changed
+ * elsewhere meanwhile. Null when the change does not fit the alarm any more.
  */
-export function mergeAlarmEdit(
+export function mergeWatchingAlarmEdit<Settings extends WatchingAlarmSettings>(
   current: AlarmSummary,
-  loaded: MetricAlarmSettings,
-  edited: MetricAlarmSettings,
-): MetricAlarmSettings | null {
-  const settings = settingsOfAlarm(current);
-  if (!settings) return null;
-  const isChanged = (field: keyof MetricAlarmSettings) =>
-    !isDeepStrictEqual(loaded[field], edited[field]);
-  const changedFields = new Set(
-    [...Object.keys(loaded), ...Object.keys(edited)].filter((field) =>
-      isChanged(field as keyof MetricAlarmSettings),
-    ),
+  edited: Settings,
+  loaded: WatchingAlarmSettings | undefined,
+): Settings | null {
+  const stored = settingsOfMetricAlarm(current);
+  assertNotChangedByBoth<WatchingAlarmFields>(
+    alarmSubject(current),
+    { current: stored, edited, loaded },
+    ['math', 'query'],
   );
-  if (METRIC_FIELDS.some(isChanged)) {
-    for (const field of METRIC_FIELDS) changedFields.add(field);
-  }
-  const changes = Object.fromEntries(
-    [...changedFields].map((field) => [field, edited[field as keyof MetricAlarmSettings]]),
-  ) as Partial<MetricAlarmSettings>;
-  const actions = Object.fromEntries(
-    ACTION_FIELDS.map((field) => [
-      field,
-      mergeActions(settings[field], loaded[field], edited[field]),
-    ]),
-  ) as unknown as AlarmActionsInput;
-  return { ...settings, ...changes, ...actions };
+  const merged = mergeEdit<WatchingAlarmFields>(stored, edited, loaded, {
+    lists: ACTION_FIELDS,
+    groups: [WATCHED_FIELDS],
+  });
+  return watchesSameKind(merged, edited) ? (merged as Settings) : null;
+}
+
+/** As mergeWatchingAlarmEdit. Null when the periods of a suppressor changed that is gone. */
+export function mergeCompositeAlarmEdit(
+  current: AlarmSummary,
+  edited: CompositeAlarmSettings,
+  loaded: CompositeAlarmSettings | undefined,
+): CompositeAlarmSettings | null {
+  const stored: CompositeAlarmSettings = {
+    description: current.description ?? undefined,
+    alarmRule: current.alarmRule ?? '',
+    actionsSuppressor: current.actionsSuppressor ?? undefined,
+    actionsSuppressorWaitPeriod: current.actionsSuppressorWaitPeriod ?? undefined,
+    actionsSuppressorExtensionPeriod: current.actionsSuppressorExtensionPeriod ?? undefined,
+    ...actionsOf(current),
+  };
+  assertNotChangedByBoth(alarmSubject(current), { current: stored, edited, loaded }, ['alarmRule']);
+  const merged = mergeEdit(stored, edited, loaded, { lists: ACTION_FIELDS });
+  const lostSuppressor = Boolean(edited.actionsSuppressor) && !merged.actionsSuppressor;
+  const changesPeriods =
+    loaded?.actionsSuppressorWaitPeriod !== edited.actionsSuppressorWaitPeriod ||
+    loaded?.actionsSuppressorExtensionPeriod !== edited.actionsSuppressorExtensionPeriod;
+  return lostSuppressor && changesPeriods ? null : merged;
+}
+
+/** As mergeWatchingAlarmEdit. Null when the merged time range or results do not fit together. */
+export function mergeLogAlarmEdit(
+  current: AlarmSummary,
+  edited: LogAlarmSettings,
+  loaded: LogAlarmSettings | undefined,
+): LogAlarmSettings | null {
+  if (!loaded || !current.logQuery) return edited;
+  const { roleArn, ...query } = current.logQuery;
+  const stored: LogAlarmSettings = {
+    ...query,
+    description: current.description ?? undefined,
+    role: { roleArn },
+    queryResultsToEvaluate: current.evaluationPeriods,
+    queryResultsToAlarm: current.datapointsToAlarm ?? current.evaluationPeriods,
+    threshold: current.threshold ?? edited.threshold,
+    comparisonOperator: current.comparisonOperator as LogAlarmSettings['comparisonOperator'],
+    treatMissingData: current.treatMissingData as LogAlarmSettings['treatMissingData'],
+    ...actionsOf(current),
+  };
+  assertNotChangedByBoth(alarmSubject(current), { current: stored, edited, loaded }, [
+    'queryString',
+  ]);
+  const merged = mergeEdit(stored, edited, loaded, {
+    lists: [...ACTION_FIELDS, 'logGroupNames'],
+  });
+  const fitsTogether =
+    merged.logGroupNames.length > 0 &&
+    merged.endTimeOffset < merged.startTimeOffset &&
+    merged.queryResultsToAlarm <= merged.queryResultsToEvaluate;
+  return fitsTogether ? merged : null;
 }

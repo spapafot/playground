@@ -272,7 +272,9 @@ describe('LogGroupDetailPage', () => {
       expect(
         await screen.findByText(`Tags for log group ${LAMBDA_GROUP_NAME} updated successfully.`),
       ).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PUT', tagsUrl)).toEqual([{ tags: {} }]);
+      expect(getRequestBodies(fetchMock, 'PUT', tagsUrl)).toEqual([
+        { tags: {}, loaded: lambdaGroup.tags },
+      ]);
     });
   });
 

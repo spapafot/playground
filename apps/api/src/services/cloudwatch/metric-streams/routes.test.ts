@@ -124,11 +124,17 @@ describe('metric stream routes', () => {
     const { routes, service } = createApp();
 
     // Act
-    const response = await send(routes, '/metric-streams/all-metrics', 'PUT', settings);
+    const response = await send(routes, '/metric-streams/all-metrics', 'PUT', {
+      ...settings,
+      loaded: { ...settings, outputFormat: 'opentelemetry1.0' },
+    });
 
     // Assert
     expect(response.status).toBe(200);
-    expect(service.updateStream).toHaveBeenCalledWith({ ...settings, name: 'all-metrics' });
+    expect(service.updateStream).toHaveBeenCalledWith('all-metrics', settings, {
+      ...settings,
+      outputFormat: 'opentelemetry1.0',
+    });
   });
 
   it('should start and stop a stream and replace its tags', async () => {
@@ -147,6 +153,6 @@ describe('metric stream routes', () => {
     expect(stopped.status).toBe(204);
     expect(service.setRunning).toHaveBeenCalledWith('all-metrics', false);
     expect(tagged.status).toBe(204);
-    expect(service.setTags).toHaveBeenCalledWith('all-metrics', { env: 'dev' });
+    expect(service.setTags).toHaveBeenCalledWith('all-metrics', { tags: { env: 'dev' } });
   });
 });

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   type CloudWatchClient,
   DeleteMetricStreamCommand,
@@ -11,12 +12,15 @@ import {
   PutMetricStreamCommand,
   StartMetricStreamsCommand,
   StopMetricStreamsCommand,
+  type Tag,
   TagResourceCommand,
   UntagResourceCommand,
   paginateListMetricStreams,
 } from '@aws-sdk/client-cloudwatch';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { alreadyExistsError, CloudwatchRequestError, notFoundError } from '../cloudwatch-errors.js';
 
 export const METRIC_STREAM_OUTPUT_FORMATS = [
@@ -96,6 +100,8 @@ export interface CreateMetricStreamInput extends Omit<MetricStreamInput, 'roleAr
   tags?: Record<string, string>;
 }
 
+type MetricStreamSettings = Omit<UpdateMetricStreamInput, 'name'>;
+
 export interface UpdateMetricStreamInput extends Omit<MetricStreamInput, 'roleArn'> {
   role: MetricStreamRole;
 }
@@ -159,6 +165,26 @@ export function toMetricStreamDetail(
   };
 }
 
+function toStreamSettings(stream: MetricStreamDetail): MetricStreamSettings {
+  return {
+    firehoseArn: stream.firehoseArn,
+    role: { roleArn: stream.roleArn },
+    outputFormat: stream.outputFormat as StreamOutputFormat,
+    filterMode: stream.filterMode,
+    filters: stream.filters,
+    additionalStatistics: stream.additionalStatistics,
+  };
+}
+
+interface PutStreamOptions {
+  tags?: Record<string, string>;
+  current?: GetMetricStreamOutput;
+}
+
+function toSdkTags(tags: Record<string, string>): Tag[] {
+  return Object.entries(tags).map(([key, value]) => ({ Key: key, Value: value }));
+}
+
 function toSdkFilters(filters: readonly StreamNamespaceFilter[]): MetricStreamFilter[] {
   return filters.map((filter) => ({
     Namespace: filter.namespace,
@@ -201,10 +227,15 @@ export function createMetricStreamsService(
     }
   }
 
-  async function getStream(name: string): Promise<MetricStreamDetail> {
+  async function getStoredStream(name: string): Promise<GetMetricStreamOutput> {
     const output = await findStream(name);
     // The emulator's own message for a missing stream is "UnknownError"
     if (!output) throw notFoundError(`The metric stream ${name} does not exist.`);
+    return output;
+  }
+
+  async function getStream(name: string): Promise<MetricStreamDetail> {
+    const output = await getStoredStream(name);
     const tagsResponse = await getClient().send(
       new ListTagsForResourceCommand({ ResourceARN: output.Arn }),
     );
@@ -214,7 +245,19 @@ export function createMetricStreamsService(
     return toMetricStreamDetail(output, tags);
   }
 
-  async function putStream(input: MetricStreamInput, tags?: Record<string, string>): Promise<void> {
+  /**
+   * PutMetricStream replaces the stream. `current` is the stored one for an update: the setting
+   * that Playground has no field for stays, and so do the statistics as they were grouped.
+   */
+  async function putStream(
+    input: MetricStreamInput,
+    { tags, current }: PutStreamOptions,
+  ): Promise<void> {
+    const storedStatistics = current?.StatisticsConfigurations ?? [];
+    const hasStoredStatistics = isDeepStrictEqual(
+      toAdditionalStatistics(storedStatistics),
+      input.additionalStatistics,
+    );
     await getClient().send(
       new PutMetricStreamCommand({
         Name: input.name,
@@ -223,13 +266,14 @@ export function createMetricStreamsService(
         OutputFormat: input.outputFormat,
         IncludeFilters: input.filterMode === 'include' ? toSdkFilters(input.filters) : undefined,
         ExcludeFilters: input.filterMode === 'exclude' ? toSdkFilters(input.filters) : undefined,
-        StatisticsConfigurations: input.additionalStatistics.map((entry) => ({
-          IncludeMetrics: [{ Namespace: entry.namespace, MetricName: entry.metricName }],
-          AdditionalStatistics: entry.statistics,
-        })),
-        Tags: tags
-          ? Object.entries(tags).map(([key, value]) => ({ Key: key, Value: value }))
-          : undefined,
+        StatisticsConfigurations: hasStoredStatistics
+          ? storedStatistics
+          : input.additionalStatistics.map((entry) => ({
+              IncludeMetrics: [{ Namespace: entry.namespace, MetricName: entry.metricName }],
+              AdditionalStatistics: entry.statistics,
+            })),
+        IncludeLinkedAccountsMetrics: current?.IncludeLinkedAccountsMetrics,
+        Tags: tags ? toSdkTags(tags) : undefined,
       }),
     );
   }
@@ -299,12 +343,12 @@ export function createMetricStreamsService(
 
   async function putWithRole(
     input: CreateMetricStreamInput | UpdateMetricStreamInput,
-    tags?: Record<string, string>,
+    options: PutStreamOptions,
   ): Promise<void> {
     const createdRoles: string[] = [];
     try {
       const roleArn = await resolveRole(input.role, input.firehoseArn, createdRoles);
-      await putStream({ ...input, roleArn }, tags);
+      await putStream({ ...input, roleArn }, options);
     } catch (error) {
       await removeCreatedRoles(createdRoles);
       throw error;
@@ -316,14 +360,29 @@ export function createMetricStreamsService(
     if (await findStream(input.name)) {
       throw alreadyExistsError(`A metric stream named ${input.name} already exists.`);
     }
-    await putWithRole(input, input.tags);
+    await putWithRole(input, { tags: input.tags });
     return getStream(input.name);
   }
 
-  async function updateStream(input: UpdateMetricStreamInput): Promise<MetricStreamDetail> {
-    await getStream(input.name);
-    await putWithRole(input);
-    return getStream(input.name);
+  /**
+   * With `loaded`, the settings that the form was opened with, only what differs from them
+   * changes. A save is refused when the namespaces or the statistics changed on both sides.
+   */
+  async function updateStream(
+    name: string,
+    edited: MetricStreamSettings,
+    loaded?: MetricStreamSettings,
+  ): Promise<MetricStreamDetail> {
+    const stored = await getStoredStream(name);
+    const current = toStreamSettings(toMetricStreamDetail(stored, {}));
+    assertNotChangedByBoth(`The metric stream ${name}`, { current, edited, loaded }, [
+      'filterMode',
+      'filters',
+      'additionalStatistics',
+    ]);
+    const settings = mergeEdit(current, edited, loaded, { groups: [['filterMode', 'filters']] });
+    await putWithRole({ ...settings, name }, { current: stored });
+    return getStream(name);
   }
 
   /** DeleteMetricStream succeeds for a missing name, so its existence is checked first. */
@@ -340,24 +399,14 @@ export function createMetricStreamsService(
     await getClient().send(command);
   }
 
-  /** Replaces the whole tag set: removed keys are untagged, the rest are (re)tagged. */
-  async function setTags(name: string, tags: Record<string, string>): Promise<void> {
-    const stream = await getStream(name);
-    const removedKeys = Object.keys(stream.tags).filter((key) => !(key in tags));
-    if (removedKeys.length > 0) {
-      await getClient().send(
-        new UntagResourceCommand({ ResourceARN: stream.arn, TagKeys: removedKeys }),
-      );
-    }
-    const entries = Object.entries(tags);
-    if (entries.length > 0) {
-      await getClient().send(
-        new TagResourceCommand({
-          ResourceARN: stream.arn,
-          Tags: entries.map(([key, value]) => ({ Key: key, Value: value })),
-        }),
-      );
-    }
+  async function setTags(name: string, change: TagsChange): Promise<void> {
+    const { arn, tags: current } = await getStream(name);
+    await saveTags(current, change, {
+      remove: (keys) =>
+        getClient().send(new UntagResourceCommand({ ResourceARN: arn, TagKeys: keys })),
+      set: (tags) =>
+        getClient().send(new TagResourceCommand({ ResourceARN: arn, Tags: toSdkTags(tags) })),
+    });
   }
 
   return { listStreams, getStream, createStream, updateStream, deleteStream, setRunning, setTags };

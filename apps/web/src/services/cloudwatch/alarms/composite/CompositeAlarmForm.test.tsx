@@ -133,12 +133,17 @@ describe('CompositeAlarmForm', () => {
   it('should edit a composite alarm in place, without the name or tags', async () => {
     // Arrange
     const user = userEvent.setup();
-    const composite = createCompositeAlarm(COMPOSITE_NAME, {
+    const settings = {
       alarmRule: 'ALARM("orders-latency") OR OK("orders-errors")',
       actionsSuppressor: 'deploying',
-      actionsSuppressorWaitPeriod: 300,
       actionsSuppressorExtensionPeriod: 30,
       alarmActions: [TOPIC_ARN],
+      okActions: [],
+      insufficientDataActions: [],
+    };
+    const composite = createCompositeAlarm(COMPOSITE_NAME, {
+      ...settings,
+      actionsSuppressorWaitPeriod: 300,
     });
     const fetchMock = mockApi({
       [cloudwatchApiUrls.alarms]: { body: { alarms: [latency, errors, deploying, composite] } },
@@ -165,13 +170,9 @@ describe('CompositeAlarmForm', () => {
     expect(await screen.findByText(`Successfully updated alarm ${COMPOSITE_NAME}.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', `${COMPOSITE_URL}/${COMPOSITE_NAME}`)).toEqual([
       {
-        alarmRule: 'ALARM("orders-latency") OR OK("orders-errors")',
-        alarmActions: [TOPIC_ARN],
-        okActions: [],
-        insufficientDataActions: [],
-        actionsSuppressor: 'deploying',
+        ...settings,
         actionsSuppressorWaitPeriod: 600,
-        actionsSuppressorExtensionPeriod: 30,
+        loaded: { ...settings, actionsSuppressorWaitPeriod: 300 },
       },
     ]);
     expect(screen.queryByRole('button', { name: 'Add EC2 action' })).not.toBeInTheDocument();

@@ -1245,7 +1245,7 @@ describe('alarms service', () => {
       });
 
       // Act
-      await service.setTags(ALARM_NAME, { team: 'checkout', tier: 'gold' });
+      await service.setTags(ALARM_NAME, { tags: { team: 'checkout', tier: 'gold' } });
 
       // Assert
       expect(cloudwatchMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({

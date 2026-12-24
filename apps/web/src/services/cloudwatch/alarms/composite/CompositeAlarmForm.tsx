@@ -10,13 +10,21 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
+import { useEditForm } from '../../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { TagsEditor } from '../../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { isSameValue } from '../../../../utils/changed-fields';
 import { cloudwatchPaths } from '../../cloudwatch-paths';
 import { COMPOSITE_ALARM_ACTION_KINDS } from '../actions/alarm-actions-model';
 import { AlarmActionsEditor } from '../actions/AlarmActionsEditor';
-import { useAlarms, useCreateCompositeAlarm, useUpdateCompositeAlarm } from '../alarms-queries';
+import {
+  alarmsQueryKeys,
+  useAlarms,
+  useCreateCompositeAlarm,
+  useUpdateCompositeAlarm,
+} from '../alarms-queries';
 import type { AlarmSummary } from '../alarms-types';
 import { COMPOSITE_ALARM_SEARCH_PARAM } from '../alarm-paths';
 import {
@@ -27,7 +35,6 @@ import {
   toCompositeSettings,
   toCreateCompositeInput,
   validateCompositeAlarm,
-  type CompositeAlarmValues,
 } from './composite-alarm-model';
 import { RuleEditor } from './RuleEditor';
 
@@ -53,10 +60,13 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
   const createComposite = useCreateCompositeAlarm();
   const updateComposite = useUpdateCompositeAlarm(alarm?.name ?? '');
   const isEdit = alarm !== undefined;
-  const [values, setValues] = useState<CompositeAlarmValues>(() =>
-    alarm
-      ? compositeValuesFromAlarm(alarm)
-      : createCompositeValues(searchParams.getAll(COMPOSITE_ALARM_SEARCH_PARAM)),
+  const { values, opened, change, hasChanged, reloadAfter } = useEditForm(
+    alarmsQueryKeys.alarm(alarm?.name ?? ''),
+    alarm,
+    (current) =>
+      current
+        ? compositeValuesFromAlarm(current)
+        : createCompositeValues(searchParams.getAll(COMPOSITE_ALARM_SEARCH_PARAM)),
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refusedNames, setRefusedNames] = useState<ReadonlySet<string>>(new Set());
@@ -78,21 +88,25 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
 
   const hasSuppressor = values.actionsSuppressor !== NO_SUPPRESSOR;
 
-  function change(changes: Partial<CompositeAlarmValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
-
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasCompositeErrors(validateCompositeAlarm(values, { takenNames }))) return;
     if (alarm) {
-      updateComposite.mutate(toCompositeSettings(values), {
+      const edit = { settings: toCompositeSettings(values), loaded: toCompositeSettings(opened) };
+      if (isSameValue(edit.settings, edit.loaded)) {
+        navigate(exitPath);
+        return;
+      }
+      updateComposite.mutate(edit, {
         onSuccess: () => {
           notify({ type: 'success', content: `Successfully updated alarm ${alarm.name}.` });
           navigate(cloudwatchPaths.alarm(alarm.name));
         },
-        onError: (error) => reportError(error, `Failed to update alarm ${alarm.name}`),
+        onError: (error) => {
+          if (reloadAfter(error)) return;
+          reportError(error, `Failed to update alarm ${alarm.name}`);
+        },
       });
       return;
     }
@@ -255,6 +269,7 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
               />
             </Container>
           )}
+          {hasChanged && <ChangedFieldsAlert setting="The alarm" />}
         </SpaceBetween>
       </Form>
     </form>

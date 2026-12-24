@@ -47,6 +47,13 @@ export interface MetricStreamSettings {
   additionalStatistics: MetricStreamAdditionalStatistics[];
 }
 
+/** Only what differs between the two is saved. */
+export interface MetricStreamEdit {
+  settings: MetricStreamSettings;
+  /** The settings that the form was opened with. */
+  loaded: MetricStreamSettings;
+}
+
 export interface CreateMetricStreamInput extends MetricStreamSettings {
   name: string;
   tags?: Record<string, string>;

@@ -1,6 +1,7 @@
 import {
   type CloudWatchClient,
   type ComparisonOperator,
+  type CompositeAlarm,
   DeleteAlarmsCommand,
   DescribeAlarmContributorsCommand,
   type DescribeAlarmsCommandInput,
@@ -8,8 +9,8 @@ import {
   DisableAlarmActionsCommand,
   EnableAlarmActionsCommand,
   ListTagsForResourceCommand,
+  type LogAlarm,
   type MetricAlarm,
-  type MetricDataQuery,
   PutCompositeAlarmCommand,
   PutLogAlarmCommand,
   PutMetricAlarmCommand,
@@ -21,11 +22,23 @@ import {
   paginateDescribeAlarms,
 } from '@aws-sdk/client-cloudwatch';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { diffTags } from '../../shared/tags.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import { isPercentile } from '../metrics/metric-statistics.js';
 import { type MetricDimension, toSdkDimensions } from '../metrics/metrics-service.js';
-import { mergeAlarmEdit } from './alarm-edit.js';
+import {
+  alarmSubject,
+  mergeCompositeAlarmEdit,
+  mergeLogAlarmEdit,
+  mergeWatchingAlarmEdit,
+  type WatchingAlarmSettings,
+} from './alarm-edit.js';
+import {
+  anomalyDetectionQueries,
+  insightsQueries,
+  mathQueries,
+  storedUnit,
+} from './alarm-queries.js';
 import { type AlarmActionAccess, NO_ACTION_ACCESS, type Undo } from './alarm-action-access.js';
 import {
   EXISTING_LOG_ALARM_ROLES_ONLY,
@@ -232,42 +245,6 @@ function allActions(input: AlarmActionsInput): string[] {
   return [...input.alarmActions, ...input.okActions, ...input.insufficientDataActions];
 }
 
-const ANOMALY_METRIC_ID = 'm1';
-const ANOMALY_BAND_ID = 'ad1';
-
-/**
- * The metric and its band, as the console builds an anomaly detection alarm: the alarm compares
- * m1 with ANOMALY_DETECTION_BAND(m1, width), and the emulator trains a detector for m1.
- */
-function anomalyDetectionMetrics(
-  settings: MetricAlarmSettings,
-  bandWidth: number,
-  unit: string | undefined,
-): MetricDataQuery[] {
-  return [
-    {
-      Id: ANOMALY_METRIC_ID,
-      ReturnData: true,
-      MetricStat: {
-        Metric: {
-          Namespace: settings.namespace,
-          MetricName: settings.metricName,
-          Dimensions: toSdkDimensions(settings.dimensions),
-        },
-        Period: settings.period,
-        Stat: settings.statistic,
-        Unit: unit as MetricAlarm['Unit'],
-      },
-    },
-    {
-      Id: ANOMALY_BAND_ID,
-      Expression: `ANOMALY_DETECTION_BAND(${ANOMALY_METRIC_ID}, ${bandWidth})`,
-      Label: `${settings.metricName} (expected)`,
-      ReturnData: true,
-    },
-  ];
-}
-
 // The emulator appends its Java SDK's request details to some messages, such as math errors
 const SERVICE_DETAILS_SUFFIX = /\s*\(Service: AmazonCloudWatch;[^)]*\)\s*$/;
 
@@ -279,47 +256,19 @@ export function withoutServiceDetails(error: unknown): unknown {
   return error;
 }
 
-/** The ID of the expression a metric math alarm compares with its threshold. */
-export const MATH_EXPRESSION_ID = 'e1';
-
-/** The metrics of a metric math alarm, which only feed its expression, and the expression. */
-function mathMetrics(math: MathSettings, period: number): MetricDataQuery[] {
-  return [
-    ...math.metrics.map((metric) => ({
-      Id: metric.id,
-      ReturnData: false,
-      MetricStat: {
-        Metric: {
-          Namespace: metric.namespace,
-          MetricName: metric.metricName,
-          Dimensions: toSdkDimensions(metric.dimensions),
-        },
-        Period: period,
-        Stat: metric.statistic,
-      },
-    })),
-    {
-      Id: MATH_EXPRESSION_ID,
-      Expression: math.expression,
-      Label: math.label || undefined,
-      ReturnData: true,
-    },
-  ];
-}
-
 /** The metric fields of a static alarm, or the Metrics of an anomaly detection or math one. */
 function alarmMetricFields(
   settings: MetricAlarmSettings,
-  unit: string | undefined,
+  current: MetricAlarm | undefined,
 ): Partial<PutMetricAlarmCommandInput> {
   if (isAnomalyOperator(settings.comparisonOperator) && settings.anomalyBandWidth !== undefined) {
-    return {
-      Metrics: anomalyDetectionMetrics(settings, settings.anomalyBandWidth, unit),
-      ThresholdMetricId: ANOMALY_BAND_ID,
-    };
+    return anomalyDetectionQueries(settings, settings.anomalyBandWidth, current);
   }
   if (settings.math) {
-    return { Metrics: mathMetrics(settings.math, settings.period), Threshold: settings.threshold };
+    return {
+      ...mathQueries(settings.math, settings.period, current),
+      Threshold: settings.threshold,
+    };
   }
   const percentile = isPercentile(settings.statistic);
   return {
@@ -328,14 +277,24 @@ function alarmMetricFields(
     Dimensions: toSdkDimensions(settings.dimensions),
     Statistic: percentile ? undefined : (settings.statistic as MetricAlarm['Statistic']),
     ExtendedStatistic: percentile ? settings.statistic : undefined,
+    EvaluateLowSampleCountPercentile: percentile
+      ? current?.EvaluateLowSampleCountPercentile
+      : undefined,
     Period: settings.period,
-    Unit: unit as MetricAlarm['Unit'],
+    Unit: storedUnit(current, {
+      Namespace: settings.namespace,
+      MetricName: settings.metricName,
+    }),
     Threshold: settings.threshold,
   };
 }
 
-/** The ID PutMetricAlarm gets for an alarm's Metrics Insights query, as in the console. */
-export const INSIGHTS_QUERY_ID = 'q1';
+interface AlarmCommandOptions<Alarm = MetricAlarm> {
+  /** Set when the alarm is created; an edit leaves the tags as they are. */
+  tags?: Record<string, string>;
+  /** The alarm as it is stored, for an edit: what Playground has no field for stays. */
+  current?: Alarm;
+}
 
 /** The settings a metric, math and query alarm share: evaluation, condition and actions. */
 type EvaluatedAlarmSettings = Omit<
@@ -353,7 +312,7 @@ type EvaluatedAlarmSettings = Omit<
 function evaluatedAlarmFields(
   name: string,
   settings: EvaluatedAlarmSettings,
-  tags: Record<string, string> | undefined,
+  { tags, current }: AlarmCommandOptions,
 ): PutMetricAlarmCommandInput {
   return {
     AlarmName: name,
@@ -376,12 +335,15 @@ function evaluatedAlarmFields(
     AlarmActions: settings.alarmActions,
     OKActions: settings.okActions,
     InsufficientDataActions: settings.insufficientDataActions,
+    EvaluationInterval: current?.EvaluationInterval,
+    ActionConfiguration: current?.ActionConfiguration,
     Tags: toSdkTags(tags),
   };
 }
 
 /** False when a change was merged into an alarm whose condition or periods it does not fit. */
-function fitsTogether(settings: MetricAlarmSettings): boolean {
+function fitsTogether(settings: WatchingAlarmSettings): boolean {
+  if ('query' in settings) return settings.datapointsToAlarm <= settings.evaluationPeriods;
   const takesBand = isAnomalyOperator(settings.comparisonOperator);
   return (
     takesBand === (settings.anomalyBandWidth !== undefined) &&
@@ -394,11 +356,11 @@ function fitsTogether(settings: MetricAlarmSettings): boolean {
 function metricAlarmCommand(
   name: string,
   settings: MetricAlarmSettings,
-  extras: { unit?: string; tags?: Record<string, string> },
+  options: AlarmCommandOptions,
 ): PutMetricAlarmCommand {
   return new PutMetricAlarmCommand({
-    ...evaluatedAlarmFields(name, settings, extras.tags),
-    ...alarmMetricFields(settings, extras.unit),
+    ...evaluatedAlarmFields(name, settings, options),
+    ...alarmMetricFields(settings, options.current),
   });
 }
 
@@ -406,19 +368,11 @@ function metricAlarmCommand(
 function queryAlarmCommand(
   name: string,
   settings: QueryAlarmSettings,
-  tags?: Record<string, string>,
+  options: AlarmCommandOptions,
 ): PutMetricAlarmCommand {
   return new PutMetricAlarmCommand({
-    ...evaluatedAlarmFields(name, settings, tags),
-    Metrics: [
-      {
-        Id: INSIGHTS_QUERY_ID,
-        Expression: settings.query,
-        Label: settings.label || undefined,
-        Period: settings.period,
-        ReturnData: true,
-      },
-    ],
+    ...evaluatedAlarmFields(name, settings, options),
+    ...insightsQueries(settings, options.current),
     Threshold: settings.threshold,
   });
 }
@@ -426,7 +380,7 @@ function queryAlarmCommand(
 function compositeAlarmCommand(
   name: string,
   settings: CompositeAlarmSettings,
-  tags?: Record<string, string>,
+  { tags, current }: AlarmCommandOptions<CompositeAlarm>,
 ): PutCompositeAlarmCommand {
   return new PutCompositeAlarmCommand({
     AlarmName: name,
@@ -443,6 +397,7 @@ function compositeAlarmCommand(
     ActionsSuppressorExtensionPeriod: settings.actionsSuppressor
       ? settings.actionsSuppressorExtensionPeriod
       : undefined,
+    ActionConfiguration: current?.ActionConfiguration,
     Tags: toSdkTags(tags),
   });
 }
@@ -451,7 +406,7 @@ function logAlarmCommand(
   name: string,
   settings: LogAlarmSettings,
   roleArn: string,
-  tags?: Record<string, string>,
+  { tags, current }: AlarmCommandOptions<LogAlarm>,
 ): PutLogAlarmCommand {
   return new PutLogAlarmCommand({
     AlarmName: name,
@@ -466,6 +421,7 @@ function logAlarmCommand(
         EndTimeOffset: settings.endTimeOffset,
       },
       AggregationExpression: settings.aggregationExpression,
+      Tags: current?.ScheduledQueryConfiguration?.Tags,
     },
     QueryResultsToEvaluate: settings.queryResultsToEvaluate,
     QueryResultsToAlarm: settings.queryResultsToAlarm,
@@ -476,8 +432,33 @@ function logAlarmCommand(
     AlarmActions: settings.alarmActions,
     OKActions: settings.okActions,
     InsufficientDataActions: settings.insufficientDataActions,
+    ActionLogLineCount: current?.ActionLogLineCount,
+    ActionLogLineRoleArn: current?.ActionLogLineRoleArn,
+    WarmUpConfiguration: current?.WarmUpConfiguration,
+    ActionConfiguration: current?.ActionConfiguration,
     Tags: toSdkTags(tags),
   });
+}
+
+/** An alarm of one of the three kinds as CloudWatch stores it, or none of them. */
+interface StoredAlarm {
+  metric?: MetricAlarm;
+  composite?: CompositeAlarm;
+  log?: LogAlarm;
+}
+
+function summaryOf({ metric, composite, log }: StoredAlarm): AlarmSummary | null {
+  if (metric) return toAlarmSummary(metric);
+  if (composite) return toCompositeAlarmSummary(composite);
+  return log ? toLogAlarmSummary(log) : null;
+}
+
+function otherAlarmTypeError(name: string, alarm: AlarmSummary | null): Error {
+  return notFoundError(
+    alarm
+      ? `The alarm ${name} is a ${ALARM_TYPE_WORDS[alarm.type]} alarm.`
+      : `The alarm ${name} does not exist.`,
+  );
 }
 
 function isDependedOnError(error: unknown): boolean {
@@ -510,35 +491,32 @@ export function createAlarmsService(
     return alarms.sort((first, second) => first.name.localeCompare(second.name));
   }
 
-  /** DescribeAlarms answers an empty list for a missing name instead of an error. */
-  async function findAlarm(name: string): Promise<AlarmSummary | null> {
+  /** The alarm as it is stored. DescribeAlarms answers an empty list for a missing name. */
+  async function describeAlarm(name: string): Promise<StoredAlarm> {
     const response = await getClient().send(
       new DescribeAlarmsCommand({ AlarmNames: [name], AlarmTypes: [...ALARM_TYPES] }),
     );
-    const metricAlarm = response.MetricAlarms?.[0];
-    if (metricAlarm) return toAlarmSummary(metricAlarm);
-    const compositeAlarm = response.CompositeAlarms?.[0];
-    if (compositeAlarm) return toCompositeAlarmSummary(compositeAlarm);
-    const logAlarm = response.LogAlarms?.[0];
-    return logAlarm ? toLogAlarmSummary(logAlarm) : null;
+    return {
+      metric: response.MetricAlarms?.[0],
+      composite: response.CompositeAlarms?.[0],
+      log: response.LogAlarms?.[0],
+    };
   }
 
   async function getAlarm(name: string): Promise<AlarmSummary> {
-    const alarm = await findAlarm(name);
+    const alarm = summaryOf(await describeAlarm(name));
     if (!alarm) throw notFoundError(`The alarm ${name} does not exist.`);
     return alarm;
   }
 
   async function getAlarmOfType(name: string, type: AlarmSummary['type']): Promise<AlarmSummary> {
     const alarm = await getAlarm(name);
-    if (alarm.type !== type) {
-      throw notFoundError(`The alarm ${name} is a ${ALARM_TYPE_WORDS[alarm.type]} alarm.`);
-    }
+    if (alarm.type !== type) throw otherAlarmTypeError(name, alarm);
     return alarm;
   }
 
   async function assertNameIsFree(name: string): Promise<void> {
-    if (await findAlarm(name)) {
+    if (summaryOf(await describeAlarm(name))) {
       throw alreadyExistsError(`An alarm named ${name} already exists.`);
     }
   }
@@ -579,90 +557,80 @@ export function createAlarmsService(
 
   /**
    * An edit is a new PutMetricAlarm with every setting. With `loaded`, the settings that the page
-   * was filled from, only what differs from them changes. The unit, which Playground does not
-   * edit, is kept for the same metric, and tags stay as they are (PutMetricAlarm only tags new
-   * alarms).
+   * was filled from, only what differs from them changes. What Playground has no field for is
+   * kept, and tags stay as they are (PutMetricAlarm only tags new alarms).
    */
-  async function updateAlarm(
+  async function updateWatchingAlarm<Settings extends WatchingAlarmSettings>(
+    name: string,
+    edited: Settings,
+    loaded: WatchingAlarmSettings | undefined,
+    toCommand: (
+      name: string,
+      settings: Settings,
+      options: AlarmCommandOptions,
+    ) => PutMetricAlarmCommand,
+  ): Promise<AlarmSummary> {
+    const stored = await describeAlarm(name);
+    if (!stored.metric) throw otherAlarmTypeError(name, summaryOf(stored));
+    const current = toAlarmSummary(stored.metric);
+    const settings = mergeWatchingAlarmEdit(current, edited, loaded);
+    if (!settings || !fitsTogether(settings)) throw changedSinceOpenedError(alarmSubject(current));
+    const actionsEnabled = settings.actionsEnabled ?? current.actionsEnabled;
+    const command = toCommand(name, { ...settings, actionsEnabled }, { current: stored.metric });
+    await putWithAccess(name, settings, () => getClient().send(command), current);
+    return getAlarm(name);
+  }
+
+  function updateAlarm(
     name: string,
     edited: MetricAlarmSettings,
-    loaded?: MetricAlarmSettings,
+    loaded?: WatchingAlarmSettings,
   ): Promise<AlarmSummary> {
-    const current = await getAlarmOfType(name, 'MetricAlarm');
-    const settings = loaded ? mergeAlarmEdit(current, loaded, edited) : edited;
-    if (!settings || !fitsTogether(settings)) throw changedSinceOpenedError(`The alarm ${name}`);
-    const watchesSameMetric =
-      settings.namespace === current.namespace && settings.metricName === current.metricName;
-    await putWithAccess(
-      name,
-      settings,
-      () =>
-        getClient().send(
-          metricAlarmCommand(
-            name,
-            { ...settings, actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled },
-            { unit: (watchesSameMetric && current.unit) || undefined },
-          ),
-        ),
-      current,
-    );
-    return getAlarm(name);
+    return updateWatchingAlarm(name, edited, loaded, metricAlarmCommand);
   }
 
   async function createQueryAlarm(input: CreateQueryAlarmInput): Promise<AlarmSummary> {
     await assertNameIsFree(input.name);
     await putWithAccess(input.name, input, () =>
-      getClient().send(queryAlarmCommand(input.name, input, input.tags)),
+      getClient().send(queryAlarmCommand(input.name, input, { tags: input.tags })),
     );
     return getAlarm(input.name);
   }
 
-  /** A new PutMetricAlarm with every setting; tags stay as they are. */
-  async function updateQueryAlarm(
+  function updateQueryAlarm(
     name: string,
-    settings: QueryAlarmSettings,
+    edited: QueryAlarmSettings,
+    loaded?: WatchingAlarmSettings,
   ): Promise<AlarmSummary> {
-    const current = await getAlarmOfType(name, 'MetricAlarm');
-    await putWithAccess(
-      name,
-      settings,
-      () =>
-        getClient().send(
-          queryAlarmCommand(name, {
-            ...settings,
-            actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
-          }),
-        ),
-      current,
-    );
-    return getAlarm(name);
+    return updateWatchingAlarm(name, edited, loaded, queryAlarmCommand);
   }
 
   async function createCompositeAlarm(input: CreateCompositeAlarmInput): Promise<AlarmSummary> {
     await assertNameIsFree(input.name);
     await putWithAccess(input.name, input, () =>
-      getClient().send(compositeAlarmCommand(input.name, input, input.tags)),
+      getClient().send(compositeAlarmCommand(input.name, input, { tags: input.tags })),
     );
     return getAlarm(input.name);
   }
 
+  /** As updateAlarm, for the settings of a composite alarm. */
   async function updateCompositeAlarm(
     name: string,
-    settings: CompositeAlarmSettings,
+    edited: CompositeAlarmSettings,
+    loaded?: CompositeAlarmSettings,
   ): Promise<AlarmSummary> {
-    const current = await getAlarmOfType(name, 'CompositeAlarm');
-    await putWithAccess(
+    const stored = await describeAlarm(name);
+    if (!stored.composite) throw otherAlarmTypeError(name, summaryOf(stored));
+    const current = toCompositeAlarmSummary(stored.composite);
+    const settings = mergeCompositeAlarmEdit(current, edited, loaded);
+    if (!settings) throw changedSinceOpenedError(alarmSubject(current));
+    const actionsEnabled = settings.actionsEnabled ?? current.actionsEnabled;
+    const command = compositeAlarmCommand(
       name,
-      settings,
-      () =>
-        getClient().send(
-          compositeAlarmCommand(name, {
-            ...settings,
-            actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled,
-          }),
-        ),
-      current,
+      { ...settings, actionsEnabled },
+      { current: stored.composite },
     );
+    await putWithAccess(name, settings, () => getClient().send(command), current);
     return getAlarm(name);
   }
 
@@ -673,15 +641,16 @@ export function createAlarmsService(
   async function putLogAlarm(
     name: string,
     settings: LogAlarmSettings,
-    options: { tags?: Record<string, string>; previousActions?: AlarmActionsInput } = {},
+    options: AlarmCommandOptions<LogAlarm>,
   ): Promise<void> {
     const role = await logAlarmRoles.resolve(settings.role);
+    const previousActions = options.current && toLogAlarmSummary(options.current);
     try {
       await putWithAccess(
         name,
         settings,
-        () => getClient().send(logAlarmCommand(name, settings, role.roleArn, options.tags)),
-        options.previousActions,
+        () => getClient().send(logAlarmCommand(name, settings, role.roleArn, options)),
+        previousActions,
       );
     } catch (error) {
       await role.undo();
@@ -696,14 +665,19 @@ export function createAlarmsService(
     return getAlarm(input.name);
   }
 
-  /** A new PutLogAlarm with every setting; tags stay as they are. */
-  async function updateLogAlarm(name: string, settings: LogAlarmSettings): Promise<AlarmSummary> {
-    const current = await getAlarmOfType(name, 'LogAlarm');
-    await putLogAlarm(
-      name,
-      { ...settings, actionsEnabled: settings.actionsEnabled ?? current.actionsEnabled },
-      { previousActions: current },
-    );
+  /** As updateAlarm, for the settings of a log alarm. */
+  async function updateLogAlarm(
+    name: string,
+    edited: LogAlarmSettings,
+    loaded?: LogAlarmSettings,
+  ): Promise<AlarmSummary> {
+    const stored = await describeAlarm(name);
+    if (!stored.log) throw otherAlarmTypeError(name, summaryOf(stored));
+    const current = toLogAlarmSummary(stored.log);
+    const settings = mergeLogAlarmEdit(current, edited, loaded);
+    if (!settings) throw changedSinceOpenedError(alarmSubject(current));
+    const actionsEnabled = settings.actionsEnabled ?? current.actionsEnabled;
+    await putLogAlarm(name, { ...settings, actionsEnabled }, { current: stored.log });
     return getAlarm(name);
   }
 
@@ -755,19 +729,14 @@ export function createAlarmsService(
     return Object.fromEntries((response.Tags ?? []).map((tag) => [tag.Key ?? '', tag.Value ?? '']));
   }
 
-  /** Replaces the alarm's whole tag set, as the Manage tags dialog saves it. */
-  async function setTags(name: string, tags: Record<string, string>): Promise<void> {
-    const alarm = await getAlarm(name);
-    const { removedKeys, changedTags } = diffTags(await getTags(name), tags);
-    if (removedKeys.length > 0) {
-      await getClient().send(
-        new UntagResourceCommand({ ResourceARN: alarm.arn, TagKeys: removedKeys }),
-      );
-    }
-    const changed = toSdkTags(changedTags);
-    if (changed) {
-      await getClient().send(new TagResourceCommand({ ResourceARN: alarm.arn, Tags: changed }));
-    }
+  async function setTags(name: string, change: TagsChange): Promise<void> {
+    const { arn } = await getAlarm(name);
+    await saveTags(await getTags(name), change, {
+      remove: (keys) =>
+        getClient().send(new UntagResourceCommand({ ResourceARN: arn, TagKeys: keys })),
+      set: (tags) =>
+        getClient().send(new TagResourceCommand({ ResourceARN: arn, Tags: toSdkTags(tags) })),
+    });
   }
 
   /** The alarms a composite alarm's rule names. The filter takes no other parameter. */

@@ -456,6 +456,17 @@ export function toQueryAlarmSettings(values: AlarmWizardValues): QueryAlarmSetti
   };
 }
 
+/**
+ * The settings that an alarm on a metric or a query was opened with. Undefined when the wizard
+ * can't show what it watches.
+ */
+export function toWatchingSettings(
+  opened: AlarmWizardValues,
+): MetricAlarmSettings | QueryAlarmSettings | undefined {
+  if (isQueryAlarm(opened)) return toQueryAlarmSettings(opened);
+  return opened.metric ? toAlarmSettings(opened) : undefined;
+}
+
 export function toCreateQueryAlarmInput(values: AlarmWizardValues): CreateQueryAlarmInput {
   const tags = toTagMap(values.tags);
   return {

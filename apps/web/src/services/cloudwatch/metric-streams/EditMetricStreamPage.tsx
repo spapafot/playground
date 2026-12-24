@@ -1,14 +1,19 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { suggestRoleName } from '../../../components/service-role';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import {
   hasErrors,
   METRIC_STREAM_ROLE_PREFIX,
@@ -16,20 +21,25 @@ import {
   toMetricStreamValues,
   ROLE_NAME_TAKEN_CODE,
   validateMetricStream,
-  type MetricStreamFormValues,
   type RefusedValues,
 } from './metric-stream-model';
 import { metricStreamPaths } from './metric-stream-paths';
 import { MetricStreamFormFields } from './MetricStreamFormFields';
 import { MetricStreamNotFound } from './MetricStreamNotFound';
 import type { MetricStreamDetail } from './metric-streams-types';
-import { useMetricStream, useUpdateMetricStream } from './metric-streams-queries';
+import {
+  metricStreamsQueryKeys,
+  useMetricStream,
+  useUpdateMetricStream,
+} from './metric-streams-queries';
 
 /** Edit metric stream (built without a capture): every setting but the name and the tags. */
 export function EditMetricStreamPage() {
   const { name = '' } = useParams();
   const stream = useMetricStream(name);
+  const openedWith = freshData(stream);
 
+  if (openedWith) return <EditMetricStreamForm stream={openedWith} />;
   if (isNotFound(stream.error)) return <MetricStreamNotFound name={name} />;
   if (stream.error) {
     return (
@@ -40,8 +50,7 @@ export function EditMetricStreamPage() {
       />
     );
   }
-  if (!stream.data) return <LoadingState text="Loading metric stream" />;
-  return <EditMetricStreamForm stream={stream.data} />;
+  return <LoadingState text="Loading metric stream" />;
 }
 
 function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
@@ -50,23 +59,31 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
   const reportError = useReportError();
   const updateStream = useUpdateMetricStream(stream.name);
   const [defaultRoleName] = useState(() => suggestRoleName(METRIC_STREAM_ROLE_PREFIX));
-  const [values, setValues] = useState<MetricStreamFormValues>(() => toMetricStreamValues(stream));
+  const { values, opened, change, hasChanged, reloadAfter } = useEditForm(
+    metricStreamsQueryKeys.stream(stream.name),
+    stream,
+    toMetricStreamValues,
+  );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refused, setRefused] = useState<RefusedValues>({ names: [], roleNames: [] });
   const validationOptions = { isCreate: false, existingNames: [], refused };
   const errors = hasSubmitted ? validateMetricStream(values, validationOptions) : {};
   const detailPath = metricStreamPaths.stream(stream.name);
 
-  function change(changes: Partial<MetricStreamFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
-
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasErrors(validateMetricStream(values, validationOptions))) return;
     const role = values.role;
-    updateStream.mutate(toMetricStreamSettings(values), {
+    const edit = {
+      settings: toMetricStreamSettings(values),
+      loaded: toMetricStreamSettings(opened),
+    };
+    if (isSameValue(edit.settings, edit.loaded)) {
+      navigate(detailPath);
+      return;
+    }
+    updateStream.mutate(edit, {
       onSuccess: () => {
         notify({ type: 'success', content: `Metric stream ${stream.name} was updated.` });
         navigate(detailPath);
@@ -79,6 +96,7 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
           }));
           return;
         }
+        if (reloadAfter(error)) return;
         reportError(error, `Failed to update metric stream ${stream.name}`);
       },
     });
@@ -96,13 +114,16 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
           />
         }
       >
-        <MetricStreamFormFields
-          values={values}
-          onChange={change}
-          errors={errors}
-          isCreate={false}
-          defaultRoleName={defaultRoleName}
-        />
+        <SpaceBetween size="l">
+          <MetricStreamFormFields
+            values={values}
+            onChange={change}
+            errors={errors}
+            isCreate={false}
+            defaultRoleName={defaultRoleName}
+          />
+          {hasChanged && <ChangedFieldsAlert setting="The metric stream" />}
+        </SpaceBetween>
       </Form>
     </form>
   );
