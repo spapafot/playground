@@ -128,7 +128,7 @@ function ManageAlarmsForm({
       {
         name,
         settings: toInstanceAlarmSettings(instanceId, values, edited),
-        isNew: edited === null,
+        edited,
         newTopicName:
           values.notifies && values.topicArn === NEW_TOPIC ? values.newTopicName.trim() : null,
       },
