@@ -14,7 +14,7 @@ import {
 import { LocationProbe, renderSettingsRoute } from '../properties/render-settings-route';
 import { type ObjectSettingId, s3Paths } from '../s3-paths';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
-import type { ObjectDetail } from '../s3-types';
+import type { AccessControlList, ObjectDetail } from '../s3-types';
 import { EditLegalHoldPage } from './EditLegalHoldPage';
 import { EditObjectAclPage } from './EditObjectAclPage';
 import { EditRetentionPage } from './EditRetentionPage';
@@ -120,6 +120,47 @@ describe('EditObjectAclPage', () => {
       ],
       loaded: OWNER_ONLY_ACL,
     });
+  });
+
+  it('should name the stored grants when the list was changed elsewhere', async () => {
+    const accountId = 'a'.repeat(64);
+    const changedAcl: AccessControlList = {
+      ownerId: 'owner-id',
+      grants: [
+        { grantee: 'account', canonicalId: accountId, permissions: ['READ', 'READ_ACP'] },
+        { grantee: 'authenticated-users', canonicalId: null, permissions: ['READ'] },
+      ],
+    };
+    const { api, user } = setup(
+      'acl',
+      <EditObjectAclPage />,
+      {
+        [PERMISSIONS_ROUTE]: {
+          body: createPermissions({ ownership: { status: 'ok', value: 'ObjectWriter' } }),
+        },
+        ...changedElsewhere({
+          read: `GET /api/s3/buckets/demo/object/acl${VERSION_QUERY}`,
+          save: ROUTE,
+          before: { acl: OWNER_ONLY_ACL },
+          after: { acl: changedAcl },
+        }),
+      },
+      {},
+      'v1',
+    );
+    await user.click(await screen.findByRole('checkbox', { name: /Everyone.*: Object ACL Read/ }));
+    await user.click(screen.getByRole('checkbox', { name: /I understand the effects/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText(/changed since you opened/);
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Authenticated users group (anyone with an AWS account): Object Read',
+      `Canonical ID ${accountId}: Object Read; Object ACL Read`,
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await expectLocation(`/s3/buckets/demo/object?prefix=docs%2Fhello.txt&versionId=v1`);
+    expect(api.requestsTo(ROUTE)[1]?.body).toMatchObject({ loaded: changedAcl });
   });
 });
 

@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { getAccountGrantErrors, hasPublicGrant } from '../acl/acl-grants';
 import { AclEditor } from '../acl/AclEditor';
-import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
+import { ChangedAclAlert } from '../acl/ChangedAclAlert';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { s3Paths } from '../s3-paths';
@@ -28,7 +28,7 @@ function BucketAclForm({ bucketName, current, reload }: BucketAclFormProps) {
   const [isAcknowledged, setIsAcknowledged] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'permissions');
-  const { save, isSaving, errorText, hasChanged } = useSaveLoadedSetting<
+  const { save, isSaving, errorText, hasChanged, loaded } = useSaveLoadedSetting<
     AclGrant[],
     AccessControlList
   >({
@@ -53,7 +53,7 @@ function BucketAclForm({ bucketName, current, reload }: BucketAclFormProps) {
       isSaving={isSaving}
       isSaveDisabled={hasPublicGrant(grants) && !isAcknowledged}
       errorText={errorText}
-      notice={hasChanged && <ChangedSettingAlert setting="The access control list (ACL)" />}
+      notice={hasChanged && <ChangedAclAlert stored={loaded} resourceType="bucket" />}
       onSave={submit}
     >
       <Container

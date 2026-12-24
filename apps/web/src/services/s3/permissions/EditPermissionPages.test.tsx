@@ -292,6 +292,7 @@ describe('EditBucketAclPage', () => {
 
     // Assert
     expect(await screen.findByText(/changed since you opened/)).toBeInTheDocument();
+    expect(screen.getByText('S3 log delivery group: Objects Write')).toBeInTheDocument();
     expect(checkbox).toBeChecked();
     await user.click(saveButton());
     await expectPermissionsTab();

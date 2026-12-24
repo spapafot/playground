@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { getAccountGrantErrors, hasPublicGrant } from '../acl/acl-grants';
 import { AclEditor } from '../acl/AclEditor';
-import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
+import { ChangedAclAlert } from '../acl/ChangedAclAlert';
 import { FormGate } from '../components/FormGate';
 import { SettingForm } from '../components/SettingForm';
 import { useObjectAcl } from '../object/use-object-acl';
@@ -30,7 +30,7 @@ function ObjectAclForm({ bucketName, object, current, reload }: ObjectAclFormPro
   const [isAcknowledged, setIsAcknowledged] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const returnPath = s3Paths.object(bucketName, object, 'permissions');
-  const { save, isSaving, errorText, hasChanged } = useSaveLoadedSetting<
+  const { save, isSaving, errorText, hasChanged, loaded } = useSaveLoadedSetting<
     AclGrant[],
     AccessControlList
   >({
@@ -55,7 +55,7 @@ function ObjectAclForm({ bucketName, object, current, reload }: ObjectAclFormPro
       isSaving={isSaving}
       isSaveDisabled={hasPublicGrant(grants) && !isAcknowledged}
       errorText={errorText}
-      notice={hasChanged && <ChangedSettingAlert setting="The access control list (ACL)" />}
+      notice={hasChanged && <ChangedAclAlert stored={loaded} resourceType="object" />}
       onSave={submit}
     >
       <Container
