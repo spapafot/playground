@@ -155,7 +155,7 @@ export function TargetNetworksTab({ endpoint }: EndpointProps) {
         network.state,
         ...network.securityGroupIds,
       ]}
-      emptyDescription="Clients can connect after you associate a subnet."
+      emptyDescription="Associate a subnet to connect the endpoint to its VPC."
       creation={{
         label: ASSOCIATE,
         disabledReason: getGoneReason(endpoint),

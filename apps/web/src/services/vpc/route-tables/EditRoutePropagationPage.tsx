@@ -75,11 +75,7 @@ function PropagationForm({ routeTable, gateways }: PropagationFormProps) {
             <SpaceBetween size="l">
               <EmulatorLimitAlert limit="route-propagation" />
               {gateways.map(({ id, name }) => (
-                <FormField
-                  key={id}
-                  label={`Virtual private gateway ${formatIdWithName(id, name)}`}
-                  description="The gateway adds the routes of its VPN connections to this table."
-                >
+                <FormField key={id} label={`Virtual private gateway ${formatIdWithName(id, name)}`}>
                   <Checkbox
                     checked={enabledIds.includes(id)}
                     onChange={({ detail }) => setIsEnabled(id, detail.checked)}

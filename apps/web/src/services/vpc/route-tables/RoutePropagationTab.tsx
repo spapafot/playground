@@ -56,7 +56,6 @@ export function RoutePropagationTab({ routeTable }: { routeTable: RouteTableSumm
         header={
           <Header
             counter={`(${rows.length})`}
-            description="A gateway with propagation adds the routes of its VPN connections to this table."
             actions={
               <Button onClick={() => navigate(vpcPaths.editRoutePropagation(routeTableId))}>
                 Edit route propagation
