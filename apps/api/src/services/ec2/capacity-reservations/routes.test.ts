@@ -377,4 +377,23 @@ describe('EC2 capacity blocks routes', () => {
       Tags: [{ Key: 'Name', Value: 'training' }],
     });
   });
+
+  it('should say that the block was purchased when only its tags fail', async () => {
+    // Arrange
+    ec2Mock.on(PurchaseCapacityBlockCommand).resolves({ CapacityReservation: RESERVATION });
+    ec2Mock.on(CreateTagsCommand).rejects(new Error('No connection.'));
+
+    // Act
+    const purchase = callRoutes(routes, '/capacity-blocks', 'POST', {
+      offeringId: 'cbo-1',
+      platform: 'Linux/UNIX',
+      tags: [{ key: 'Name', value: 'training' }],
+    });
+
+    // Assert
+    const { body } = await purchase;
+    expect(JSON.stringify(body)).toContain(
+      `The Capacity Block was purchased as ${RESERVATION_ID}, but its tags were not saved. No connection.`,
+    );
+  });
 });

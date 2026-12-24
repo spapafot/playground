@@ -45,9 +45,10 @@ export const spotRequestsApi = {
       })
     ).config,
 
-  modifyTargetCapacity: (
+  /** EC2 keeps a setting that is left out. */
+  modifyFleet: (
     fleetId: string,
-    input: { targetCapacity: number; terminateExcess: boolean },
+    input: { targetCapacity?: number; terminateExcess?: boolean },
   ): Promise<void> =>
     request<void>(fleetPath(fleetId, 'target-capacity'), { method: 'PUT', body: input }),
 

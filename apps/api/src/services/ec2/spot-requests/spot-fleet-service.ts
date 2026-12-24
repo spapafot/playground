@@ -14,7 +14,9 @@ import {
   type IAMClient,
 } from '@aws-sdk/client-iam';
 import { createServiceRole, listServiceRoles } from '../../shared/service-role.js';
+import type { OnFailure } from '../../shared/with-rollback.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
+import { withReportedRollback } from '../reported-rollback.js';
 import { toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 const SPOT_FLEET_PRINCIPAL = 'spotfleet.amazonaws.com';
@@ -130,13 +132,7 @@ export function createSpotFleetService(getEc2: () => EC2Client, getIam: () => IA
     }
   }
 
-  async function deleteDefaultRole(): Promise<void> {
-    const role = { RoleName: DEFAULT_FLEET_ROLE };
-    await getIam().send(new DetachRolePolicyCommand({ ...role, PolicyArn: FLEET_ROLE_POLICY }));
-    await getIam().send(new DeleteRoleCommand(role));
-  }
-
-  async function createDefaultRole(): Promise<string> {
+  async function createDefaultRole(onFailure: OnFailure): Promise<string> {
     const role = await createServiceRole(getIam(), {
       roleName: DEFAULT_FLEET_ROLE,
       servicePrincipal: SPOT_FLEET_PRINCIPAL,
@@ -144,9 +140,10 @@ export function createSpotFleetService(getEc2: () => EC2Client, getIam: () => IA
       policyName: '',
       statements: [],
     });
-    await getIam().send(
-      new AttachRolePolicyCommand({ RoleName: role.name, PolicyArn: FLEET_ROLE_POLICY }),
-    );
+    onFailure(() => getIam().send(new DeleteRoleCommand({ RoleName: role.name })));
+    const attachment = { RoleName: role.name, PolicyArn: FLEET_ROLE_POLICY };
+    await getIam().send(new AttachRolePolicyCommand(attachment));
+    onFailure(() => getIam().send(new DetachRolePolicyCommand(attachment)));
     return role.arn;
   }
 
@@ -174,14 +171,10 @@ export function createSpotFleetService(getEc2: () => EC2Client, getIam: () => IA
       const existingRole = input.iamFleetRole ?? (await findDefaultRole());
       if (existingRole) return requestFleet(input, existingRole);
 
-      const createdRole = await createDefaultRole();
-      try {
-        return await requestFleet(input, createdRole);
-      } catch (error) {
-        // A refused fleet leaves no role behind, and its own error is the one worth reading
-        await deleteDefaultRole().catch(() => undefined);
-        throw error;
-      }
+      return withReportedRollback(
+        `The new role ${DEFAULT_FLEET_ROLE} could not be deleted again and stayed.`,
+        async (onFailure) => requestFleet(input, await createDefaultRole(onFailure)),
+      );
     },
   };
 }

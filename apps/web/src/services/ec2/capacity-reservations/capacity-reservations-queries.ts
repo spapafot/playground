@@ -56,7 +56,8 @@ export function useCapacityReservationChange<Input, Result>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Input>({
     mutationFn: change,
-    onSuccess: () => invalidateEc2Areas(queryClient, ['capacity-reservations']),
+    // Also after a failure: a purchase can have worked although its tags were refused
+    onSettled: () => invalidateEc2Areas(queryClient, ['capacity-reservations']),
   });
 }
 

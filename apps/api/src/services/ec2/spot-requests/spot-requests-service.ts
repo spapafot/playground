@@ -13,11 +13,18 @@ import {
   TerminateInstancesCommand,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
+import { afterFinalStep } from '../reported-rollback.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
 
 const HTTP_BAD_REQUEST = 400;
 const FLEET_ID_PREFIX = 'sfr-';
 const HISTORY_START = new Date(0);
+
+export interface SpotFleetChange {
+  targetCapacity?: number;
+  /** Whether to terminate the instances above a lower target capacity. */
+  terminateExcess?: boolean;
+}
 
 export interface SpotFleetSettings {
   targetCapacity: number;
@@ -205,7 +212,10 @@ export function createSpotRequestsService(getClient: () => EC2Client) {
     await getClient().send(new CancelSpotInstanceRequestsCommand({ SpotInstanceRequestIds: ids }));
     const instanceIds = requests.flatMap(({ instance }) => instance?.instanceId ?? []);
     if (instanceIds.length === 0) return;
-    await getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds }));
+    await afterFinalStep(
+      `The Spot requests were cancelled, but not all of their instances were terminated: ${instanceIds.join(', ')}.`,
+      () => getClient().send(new TerminateInstancesCommand({ InstanceIds: instanceIds })),
+    );
   }
 
   return {
@@ -270,16 +280,21 @@ export function createSpotRequestsService(getClient: () => EC2Client) {
       return events.reverse();
     },
 
-    async modifyTargetCapacity(
+    /** EC2 keeps a setting that the request leaves out. */
+    async modifyFleet(
       fleetId: string,
-      targetCapacity: number,
-      terminateExcess: boolean,
+      { targetCapacity, terminateExcess }: SpotFleetChange,
     ): Promise<void> {
       await getClient().send(
         new ModifySpotFleetRequestCommand({
           SpotFleetRequestId: fleetId,
           TargetCapacity: targetCapacity,
-          ExcessCapacityTerminationPolicy: terminateExcess ? 'default' : 'noTermination',
+          ExcessCapacityTerminationPolicy:
+            terminateExcess === undefined
+              ? undefined
+              : terminateExcess
+                ? 'default'
+                : 'noTermination',
         }),
       );
     },

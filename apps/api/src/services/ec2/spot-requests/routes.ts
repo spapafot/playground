@@ -42,10 +42,15 @@ const cancelSchema = z.object({
   terminateInstances: z.boolean(),
 });
 
-const targetCapacitySchema = z.object({
-  targetCapacity: z.number().int().min(0).max(MAX_CAPACITY),
-  terminateExcess: z.boolean(),
-});
+/** Only what the user changed: EC2 keeps the rest. */
+const targetCapacitySchema = z
+  .object({
+    targetCapacity: z.number().int().min(0).max(MAX_CAPACITY).optional(),
+    terminateExcess: z.boolean().optional(),
+  })
+  .refine((change) => Object.values(change).some((value) => value !== undefined), {
+    message: 'Send at least one setting to change',
+  });
 
 const createFleetSchema = z
   .object({
@@ -152,9 +157,7 @@ export function createSpotRequestsRoutes(clients: Ec2Context) {
       validate('param', fleetParam),
       validate('json', targetCapacitySchema),
       async (context) => {
-        const { targetCapacity, terminateExcess } = context.req.valid('json');
-        const { fleetId } = context.req.valid('param');
-        await requests.modifyTargetCapacity(fleetId, targetCapacity, terminateExcess);
+        await requests.modifyFleet(context.req.valid('param').fleetId, context.req.valid('json'));
         return context.body(null, HTTP_NO_CONTENT);
       },
     )

@@ -7,6 +7,7 @@ import {
   PurchaseCapacityBlockCommand,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, toIsoTime } from '../ec2-mappers.js';
+import { afterFinalStep } from '../reported-rollback.js';
 import { toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** The console lists up to 10 offerings, the earliest first. */
@@ -92,11 +93,15 @@ export function createCapacityBlocksService(getClient: () => EC2Client) {
     );
     const capacityReservationId = response.CapacityReservation?.CapacityReservationId ?? '';
     if (input.tags.length > 0) {
-      await client.send(
-        new CreateTagsCommand({
-          Resources: [capacityReservationId],
-          Tags: input.tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
-        }),
+      await afterFinalStep(
+        `The Capacity Block was purchased as ${capacityReservationId}, but its tags were not saved.`,
+        () =>
+          client.send(
+            new CreateTagsCommand({
+              Resources: [capacityReservationId],
+              Tags: input.tags.map((tag) => ({ Key: tag.key, Value: tag.value })),
+            }),
+          ),
       );
     }
     return { capacityReservationId };

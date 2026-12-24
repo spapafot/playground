@@ -151,7 +151,7 @@ describe('Spot Requests', () => {
       ]);
     });
 
-    it('should keep the instances of a fleet that does not end its excess capacity', async () => {
+    it('should send only the capacity when the excess capacity setting stays', async () => {
       // Arrange
       const user = userEvent.setup();
       const request = createFleetRequest();
@@ -179,9 +179,34 @@ describe('Spot Requests', () => {
 
       // Assert
       await screen.findByText(`Successfully modified the target capacity of ${FLEET_ID}`);
-      expect(getRequestBodies(fetchMock, 'PUT', CAPACITY_API)).toEqual([
-        { targetCapacity: 1, terminateExcess: false },
-      ]);
+      expect(getRequestBodies(fetchMock, 'PUT', CAPACITY_API)).toEqual([{ targetCapacity: 1 }]);
+    });
+
+    it('should offer an unchanged capacity only to fill a fleet below its target', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const filled = createFleetRequest();
+      const requests = [filled];
+      const fetchMock = mockRequests(requests, {
+        [API]: () => ({ body: { spotRequests: requests } }),
+        [`PUT ${CAPACITY_API}`]: { status: 204 },
+      });
+      const { unmount } = renderApp(spotRequestPaths.list);
+      await openAction(user, 'Modify target capacity');
+      const unchanged = await screen.findByRole('dialog', { name: 'Modify target capacity' });
+      expect(within(unchanged).getByRole('button', { name: 'Submit' })).toBeDisabled();
+      unmount();
+
+      // Act
+      requests[0] = createFleetRequest({}, { fulfilledCapacity: 1 });
+      renderApp(spotRequestPaths.list);
+      await openAction(user, 'Modify target capacity');
+      const dialog = await screen.findByRole('dialog', { name: 'Modify target capacity' });
+      await user.click(within(dialog).getByRole('button', { name: 'Submit' }));
+
+      // Assert
+      await screen.findByText(`Successfully modified the target capacity of ${FLEET_ID}`);
+      expect(getRequestBodies(fetchMock, 'PUT', CAPACITY_API)).toEqual([{ targetCapacity: 2 }]);
     });
 
     it('should not send a capacity that is not a whole number', async () => {

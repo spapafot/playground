@@ -9,9 +9,11 @@ import { useNotifications } from '../../../shell/notifications';
 import { ActionModal } from '../network-interfaces/ActionModal';
 import { wholeNumberError } from '../shared/whole-number';
 import { MAX_FLEET_CAPACITY } from './spot-fleet-draft';
+import { isBelowTarget } from './spot-request-rules';
 import type { SpotRequest } from './spot-request-types';
 import { spotRequestsApi } from './spot-requests-api';
 import { useSpotRequestChange } from './spot-requests-queries';
+import { changedFields } from '../shared/changed-fields';
 
 /** The policy of a fleet that leaves the instances above its target capacity running. */
 const KEEP_EXCESS_CAPACITY = 'noTermination';
@@ -23,16 +25,18 @@ interface SpotRequestModalProps {
 
 export function ModifyTargetCapacityModal({ request, onDismiss }: SpotRequestModalProps) {
   const { notify } = useNotifications();
-  const [capacity, setCapacity] = useState(String(request.fleet?.targetCapacity ?? 0));
-  const [terminateExcess, setTerminateExcess] = useState(
-    request.fleet?.excessCapacityTermination !== KEEP_EXCESS_CAPACITY,
-  );
-  const modify = useSpotRequestChange(() =>
-    spotRequestsApi.modifyTargetCapacity(request.requestId, {
-      targetCapacity: Number(capacity),
-      terminateExcess,
-    }),
-  );
+  const [loaded] = useState({
+    targetCapacity: request.fleet?.targetCapacity ?? 0,
+    terminateExcess: request.fleet?.excessCapacityTermination !== KEEP_EXCESS_CAPACITY,
+  });
+  const [capacity, setCapacity] = useState(String(loaded.targetCapacity));
+  const [terminateExcess, setTerminateExcess] = useState(loaded.terminateExcess);
+  const edited = changedFields(loaded, { targetCapacity: Number(capacity), terminateExcess });
+  const hasChanged = Object.keys(edited).length > 0;
+  // The emulator fills a fleet below its target when it gets the same capacity again
+  const canFill = isBelowTarget(request);
+  const change = hasChanged ? edited : { targetCapacity: loaded.targetCapacity };
+  const modify = useSpotRequestChange(() => spotRequestsApi.modifyFleet(request.requestId, change));
   const error = wholeNumberError(capacity, 0, MAX_FLEET_CAPACITY);
   const isLower = !error && Number(capacity) < (request.fleet?.fulfilledCapacity ?? 0);
 
@@ -42,7 +46,7 @@ export function ModifyTargetCapacityModal({ request, onDismiss }: SpotRequestMod
       confirmLabel="Submit"
       loading={modify.isPending}
       error={modify.error}
-      confirmDisabled={Boolean(error)}
+      confirmDisabled={Boolean(error) || (!hasChanged && !canFill)}
       onConfirm={() =>
         modify.mutate(undefined, {
           onSuccess: () => {

@@ -123,6 +123,7 @@ export function useSpotRequestChange<Input, Result>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Input>({
     mutationFn: change,
-    onSuccess: () => invalidateEc2Areas(queryClient, [AREA, 'instances']),
+    // Also after a failure: a change of several calls can have done its first part
+    onSettled: () => invalidateEc2Areas(queryClient, [AREA, 'instances']),
   });
 }

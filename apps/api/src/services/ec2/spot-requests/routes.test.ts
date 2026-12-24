@@ -213,6 +213,31 @@ describe('Spot requests', () => {
   });
 
   it.each([
+    [{ targetCapacity: 2 }, { TargetCapacity: 2 }],
+    [{ terminateExcess: false }, { ExcessCapacityTerminationPolicy: 'noTermination' }],
+  ])('should send only %j of a fleet change', async (change, expected) => {
+    // Arrange
+    ec2Mock.on(ModifySpotFleetRequestCommand).resolves({ Return: true });
+
+    // Act
+    await callRoutes(routes, `/fleets/${FLEET_ID}/target-capacity`, 'PUT', change);
+
+    // Assert
+    expect(ec2Mock.commandCalls(ModifySpotFleetRequestCommand)[0]?.args[0].input).toEqual({
+      SpotFleetRequestId: FLEET_ID,
+      ...expected,
+    });
+  });
+
+  it('should refuse a fleet change without a setting', async () => {
+    // Act
+    const response = await callRoutes(routes, `/fleets/${FLEET_ID}/target-capacity`, 'PUT', {});
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+
+  it.each([
     [true, 'default'],
     [false, 'noTermination'],
   ])('should scale a fleet with terminateExcess %s', async (terminateExcess, policy) => {
@@ -260,6 +285,31 @@ describe('Spot requests', () => {
     });
     expect(ec2Mock.commandCalls(TerminateInstancesCommand)[0]?.args[0].input).toEqual({
       InstanceIds: [INSTANCE_ID],
+    });
+  });
+
+  it('should say that the requests are cancelled when their instances cannot be ended', async () => {
+    // Arrange
+    ec2Mock.on(CancelSpotInstanceRequestsCommand).resolves({});
+    ec2Mock.on(TerminateInstancesCommand).rejects(ec2Error('InvalidInstanceID.NotFound'));
+    ec2Mock.on(DescribeSpotInstanceRequestsCommand).resolves({
+      SpotInstanceRequests: [{ SpotInstanceRequestId: SPOT_ID, InstanceId: INSTANCE_ID }],
+    });
+
+    // Act
+    const { body } = await callRoutes(routes, '/cancel', 'POST', {
+      requestIds: [SPOT_ID],
+      terminateInstances: true,
+    });
+
+    // Assert
+    expect(body).toMatchObject({
+      error: {
+        code: 'InvalidInstanceID.NotFound',
+        message: expect.stringMatching(
+          new RegExp(`^The Spot requests were cancelled, but not all .* ${INSTANCE_ID}`),
+        ) as string,
+      },
     });
   });
 
@@ -424,6 +474,23 @@ describe('Spot Fleet creation', () => {
       PolicyArn: 'arn:aws:iam::aws:policy/service-role/AmazonEC2SpotFleetTaggingRole',
     });
     expect(fleetConfig()?.IamFleetRole).toBe(ROLE_ARN);
+  });
+
+  it('should delete the new default role when its policy cannot be attached', async () => {
+    // Arrange
+    iamMock.on(GetRoleCommand).rejects(iamError('NoSuchEntityException'));
+    iamMock.on(CreateRoleCommand).resolves({ Role: role(DEFAULT_ROLE, 'spotfleet.amazonaws.com') });
+    iamMock.on(AttachRolePolicyCommand).rejects(iamError('ServiceFailureException'));
+    iamMock.on(DeleteRoleCommand).resolves({});
+
+    // Act
+    await callRoutes(routes, '/fleets', 'POST', { ...FLEET_INPUT, iamFleetRole: undefined });
+
+    // Assert
+    expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+      RoleName: DEFAULT_ROLE,
+    });
+    expect(iamMock.commandCalls(DetachRolePolicyCommand)).toHaveLength(0);
   });
 
   it('should take the default role away again when the fleet is refused', async () => {

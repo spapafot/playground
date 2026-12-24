@@ -51,6 +51,14 @@ async function findImageId(): Promise<string> {
   return images.find((image) => /^al2023-ami-2023.*x86_64$/.test(image.name))?.imageId ?? '';
 }
 
+async function findDefaultGroupId(): Promise<string> {
+  const { body } = await send('/network/security-groups');
+  const { securityGroups } = body as {
+    securityGroups: Array<{ groupId: string; groupName: string }>;
+  };
+  return securityGroups.find((group) => group.groupName === 'default')?.groupId ?? '';
+}
+
 async function createFleet(input: object): Promise<string> {
   const { status, body } = await send('/spot-requests/fleets', 'POST', {
     maintain: true,
@@ -77,17 +85,60 @@ describeLive('EC2 Spot requests (live)', () => {
       await send(`/launch-templates/${templateId}`, 'DELETE');
   }, 60_000);
 
-  it('should run a fleet, scale it down and cancel it with its instances', async () => {
+  it('should fill a fleet again with the capacity it has, and keep its excess policy', async () => {
     // Arrange
-    const imageId = await findImageId();
-    const groups = (await send('/network/security-groups')).body as {
-      securityGroups: Array<{ groupId: string; groupName: string }>;
-    };
-    const group = groups.securityGroups.find((item) => item.groupName === 'default');
     const fleetId = await createFleet({
       launchParameters: {
-        imageId,
-        securityGroupIds: [group?.groupId],
+        imageId: await findImageId(),
+        securityGroupIds: [await findDefaultGroupId()],
+        ebsOptimized: false,
+        detailedMonitoring: false,
+      },
+      pools: [{ instanceType: INSTANCE_TYPE }],
+      targetCapacity: 1,
+    });
+    const [ended] = await waitFor(
+      () => getInstances(fleetId),
+      (instances) => instances.length === 1,
+    );
+    const path = `/spot-requests/fleets/${fleetId}/target-capacity`;
+    const policy = await send(path, 'PUT', { terminateExcess: false });
+    await waitFor(
+      () => getRequest(fleetId),
+      (request) => request.state === 'active',
+    );
+    await send('/instances/terminate', 'POST', { instanceIds: [ended?.instanceId] });
+    await waitFor(
+      () => getRequest(fleetId),
+      (request) => request.fleet?.fulfilledCapacity === 0,
+    );
+
+    // Act
+    const filled = await send(path, 'PUT', { targetCapacity: 1 });
+    const { fleet } = await waitFor(
+      () => getRequest(fleetId),
+      (request) => request.fleet?.fulfilledCapacity === 1,
+    );
+    await send('/spot-requests/cancel', 'POST', {
+      requestIds: [fleetId],
+      terminateInstances: true,
+    });
+
+    // Assert
+    expect([policy.status, filled.status]).toEqual([HTTP_NO_CONTENT, HTTP_NO_CONTENT]);
+    expect(fleet).toMatchObject({
+      targetCapacity: 1,
+      fulfilledCapacity: 1,
+      excessCapacityTermination: 'noTermination',
+    });
+  });
+
+  it('should run a fleet, scale it down and cancel it with its instances', async () => {
+    // Arrange
+    const fleetId = await createFleet({
+      launchParameters: {
+        imageId: await findImageId(),
+        securityGroupIds: [await findDefaultGroupId()],
         ebsOptimized: false,
         detailedMonitoring: true,
       },
