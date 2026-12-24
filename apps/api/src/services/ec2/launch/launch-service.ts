@@ -15,7 +15,7 @@ import {
   NEW_SECURITY_GROUP_PLACEHOLDER,
   authorizeWizardRules,
   createWizardSecurityGroup,
-  rollBackSecurityGroup,
+  withNewSecurityGroup,
   toAuthorizeIngressRequest,
   toCreateSecurityGroupRequest,
   type WizardSecurityGroupInput,
@@ -201,18 +201,7 @@ export function createLaunchService(getClient: () => EC2Client) {
       await dryRun(await buildRequest(input, settings));
       const steps: LaunchStep[] = [step('Initializing requests', 'succeeded')];
 
-      const group = input.createSecurityGroup;
-      let groupId: string | null = null;
-      try {
-        if (group) {
-          groupId = await createWizardSecurityGroup(client, group);
-          steps.push(step('Creating security groups', 'succeeded'));
-          const authorized = await authorizeWizardRules(client, group, groupId);
-          steps.push(step('Creating security group rules', authorized ? 'succeeded' : 'skipped'));
-        } else {
-          steps.push(step('Creating security groups', 'skipped'));
-          steps.push(step('Creating security group rules', 'skipped'));
-        }
+      const run = async (groupId: string | null): Promise<LaunchResult> => {
         const response = await client.send(
           new RunInstancesCommand(await buildRequest(input, withSecurityGroup(settings, groupId))),
         );
@@ -223,10 +212,20 @@ export function createLaunchService(getClient: () => EC2Client) {
           securityGroupId: groupId,
           steps,
         };
-      } catch (error) {
-        if (groupId) await rollBackSecurityGroup(client, groupId);
-        throw error;
+      };
+      const group = input.createSecurityGroup;
+      if (!group) {
+        steps.push(step('Creating security groups', 'skipped'));
+        steps.push(step('Creating security group rules', 'skipped'));
+        return run(null);
       }
+      const groupId = await createWizardSecurityGroup(client, group);
+      steps.push(step('Creating security groups', 'succeeded'));
+      return withNewSecurityGroup(client, groupId, async () => {
+        const authorized = await authorizeWizardRules(client, group, groupId);
+        steps.push(step('Creating security group rules', authorized ? 'succeeded' : 'skipped'));
+        return run(groupId);
+      });
     },
   };
 }

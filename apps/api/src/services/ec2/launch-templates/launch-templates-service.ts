@@ -16,7 +16,7 @@ import { type Ec2Tag, toIsoTime, toTags } from '../ec2-mappers.js';
 import {
   authorizeWizardRules,
   createWizardSecurityGroup,
-  rollBackSecurityGroup,
+  withNewSecurityGroup,
   type WizardSecurityGroupInput,
 } from '../launch/launch-security-group.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
@@ -126,13 +126,10 @@ export function createLaunchTemplatesService(getClient: () => EC2Client) {
     if (!request) return create(null);
     const client = getClient();
     const groupId = await createWizardSecurityGroup(client, request);
-    try {
+    return withNewSecurityGroup(client, groupId, async () => {
       await authorizeWizardRules(client, request, groupId);
-      return await create(groupId);
-    } catch (error) {
-      await rollBackSecurityGroup(client, groupId);
-      throw error;
-    }
+      return create(groupId);
+    });
   }
 
   async function dataOf(
