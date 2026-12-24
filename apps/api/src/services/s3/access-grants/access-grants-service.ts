@@ -8,6 +8,7 @@ import {
 } from '@aws-sdk/client-s3-control';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import {
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -83,7 +84,14 @@ export async function deleteAccessGrantsInstance(context: S3AreaContext): Promis
   await context.s3Control().send(new DeleteAccessGrantsInstanceCommand({ AccountId }));
 }
 
-export async function putInstancePolicy(context: S3AreaContext, policy: string): Promise<void> {
+export async function putInstancePolicy(
+  context: S3AreaContext,
+  policy: string,
+  loaded?: string | null,
+): Promise<void> {
+  await assertPolicyUnchanged('The policy of the S3 Access Grants instance', loaded, () =>
+    getInstancePolicy(context),
+  );
   await context.s3Control().send(
     new PutAccessGrantsInstanceResourcePolicyCommand({
       AccountId: await context.accountId(),

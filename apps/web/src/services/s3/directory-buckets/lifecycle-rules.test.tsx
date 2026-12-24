@@ -69,7 +69,7 @@ describe('Directory bucket lifecycle rules', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([
-        { rules: [LOGS_RULE, UPLOADS_RULE] },
+        { rules: [LOGS_RULE, UPLOADS_RULE], loaded: [LOGS_RULE] },
       ]);
     });
   });
@@ -90,7 +90,7 @@ describe('Directory bucket lifecycle rules', () => {
     expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([]);
   });
 
-  it('should save an edited rule in its place', async () => {
+  it('should send an edited rule with the rules as they were loaded', async () => {
     const user = userEvent.setup();
     const fetchMock = mockRules([LOGS_RULE, UPLOADS_RULE]);
     renderApp(`/s3/directory-buckets/${NAME}/lifecycle/logs/edit`);
@@ -102,7 +102,10 @@ describe('Directory bucket lifecycle rules', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([
-        { rules: [{ ...LOGS_RULE, expirationDays: 30 }, UPLOADS_RULE] },
+        {
+          rules: [UPLOADS_RULE, { ...LOGS_RULE, expirationDays: 30 }],
+          loaded: [LOGS_RULE, UPLOADS_RULE],
+        },
       ]);
     });
   });
@@ -123,8 +126,11 @@ describe('Directory bucket lifecycle rules', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([
-        { rules: [{ ...LOGS_RULE, isEnabled: false }, UPLOADS_RULE] },
-        { rules: [UPLOADS_RULE] },
+        {
+          rules: [{ ...LOGS_RULE, isEnabled: false }, UPLOADS_RULE],
+          loaded: [LOGS_RULE, UPLOADS_RULE],
+        },
+        { rules: [UPLOADS_RULE], loaded: [LOGS_RULE, UPLOADS_RULE] },
       ]);
     });
   });

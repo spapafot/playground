@@ -1,13 +1,19 @@
 import { request } from '../../../api/client';
 import type { TagMap } from '../s3-types';
-import { toEncryptionInput, type EncryptionChoice } from '../shared/EncryptionFields';
+import { toEncryptionInput } from '../shared/EncryptionFields';
+import type { EncryptionChange } from '../shared/EncryptionSection';
+import type { PolicyInput } from '../shared/PolicyForm';
+import type { WithLoaded } from '../shared/use-loaded-value';
 import type {
   CompactionInput,
+  CompactionSettings,
   CreateTableBucketInput,
   CreateTableInput,
   FileRemovalInput,
+  FileRemovalSettings,
   NamespaceSummary,
   SnapshotInput,
+  SnapshotSettings,
   TableBucketDetail,
   TableBucketSummary,
   TableDetail,
@@ -46,13 +52,13 @@ export const tableBucketsApi = {
       })
     ).bucket,
   deleteBucket: (name: string) => remove(bucketPath(name)),
-  setEncryption: (name: string, encryption: EncryptionChoice) =>
-    put(`${bucketPath(name)}/encryption`, toEncryptionInput(encryption)),
+  setEncryption: (name: string, { loaded, ...encryption }: EncryptionChange) =>
+    put(`${bucketPath(name)}/encryption`, { ...toEncryptionInput(encryption), loaded }),
   setStorageClass: (name: string, storageClass: TableStorageClass) =>
     put(`${bucketPath(name)}/storage-class`, { storageClass }),
-  setFileRemoval: (name: string, input: FileRemovalInput) =>
+  setFileRemoval: (name: string, input: WithLoaded<FileRemovalInput, FileRemovalSettings>) =>
     put(`${bucketPath(name)}/file-removal`, input),
-  putBucketPolicy: (name: string, policy: string) => put(`${bucketPath(name)}/policy`, { policy }),
+  putBucketPolicy: (name: string, input: PolicyInput) => put(`${bucketPath(name)}/policy`, input),
   deleteBucketPolicy: (name: string) => remove(`${bucketPath(name)}/policy`),
   setBucketTags: (name: string, tags: TagMap) => put(`${bucketPath(name)}/tags`, { tags }),
 
@@ -79,9 +85,11 @@ export const tableBucketsApi = {
     ).table,
   deleteTable: (id: TableId) => remove(tablePath(id)),
   renameTable: (id: TableId, name: string) => put(`${tablePath(id)}/name`, { name }),
-  setCompaction: (id: TableId, input: CompactionInput) => put(`${tablePath(id)}/compaction`, input),
-  setSnapshots: (id: TableId, input: SnapshotInput) => put(`${tablePath(id)}/snapshots`, input),
-  putTablePolicy: (id: TableId, policy: string) => put(`${tablePath(id)}/policy`, { policy }),
+  setCompaction: (id: TableId, input: WithLoaded<CompactionInput, CompactionSettings>) =>
+    put(`${tablePath(id)}/compaction`, input),
+  setSnapshots: (id: TableId, input: WithLoaded<SnapshotInput, SnapshotSettings>) =>
+    put(`${tablePath(id)}/snapshots`, input),
+  putTablePolicy: (id: TableId, input: PolicyInput) => put(`${tablePath(id)}/policy`, input),
   deleteTablePolicy: (id: TableId) => remove(`${tablePath(id)}/policy`),
   setTableTags: (id: TableId, tags: TagMap) => put(`${tablePath(id)}/tags`, { tags }),
 };

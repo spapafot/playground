@@ -55,7 +55,8 @@ const createInstanceRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/instance/policy', validate('json', policyBodySchema), async (c) => {
-      await putInstancePolicy(context, c.req.valid('json').policy);
+      const { policy, loaded } = c.req.valid('json');
+      await putInstancePolicy(context, policy, loaded);
       return c.body(null, 204);
     })
     .delete('/instance/policy', async (c) => {

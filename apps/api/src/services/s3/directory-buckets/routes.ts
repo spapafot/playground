@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { encryptionSchema } from '../shared/encryption.js';
+import { encryptionBodySchema, encryptionSchema } from '../shared/encryption.js';
 import { policyBodySchema, tagMapSchema, tagsBodySchema } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
 import { listDirectoryBuckets } from './directory-bucket-list.js';
@@ -14,7 +14,7 @@ import {
   deleteRequestMetricsFilter,
   filterNameSchema,
   listRequestMetricsFilters,
-  putRequestMetricsFilter,
+  createRequestMetricsFilter,
   requestMetricsFilterBodySchema,
 } from './request-metrics.js';
 import {
@@ -58,12 +58,18 @@ export const createDirectoryBucketsRoutes: S3AreaRoutes = (context) =>
     .post('/directory-buckets/:name/empty', async (c) =>
       c.json({ deletedCount: await emptyDirectoryBucket(context, c.req.param('name')) }),
     )
-    .put('/directory-buckets/:name/encryption', validate('json', encryptionSchema), async (c) => {
-      await setDirectoryBucketEncryption(context, c.req.param('name'), c.req.valid('json'));
-      return c.body(null, 204);
-    })
+    .put(
+      '/directory-buckets/:name/encryption',
+      validate('json', encryptionBodySchema),
+      async (c) => {
+        const { loaded, ...encryption } = c.req.valid('json');
+        await setDirectoryBucketEncryption(context, c.req.param('name'), encryption, loaded);
+        return c.body(null, 204);
+      },
+    )
     .put('/directory-buckets/:name/policy', validate('json', policyBodySchema), async (c) => {
-      await putDirectoryBucketPolicy(context, c.req.param('name'), c.req.valid('json').policy);
+      const { policy, loaded } = c.req.valid('json');
+      await putDirectoryBucketPolicy(context, c.req.param('name'), policy, loaded);
       return c.body(null, 204);
     })
     .delete('/directory-buckets/:name/policy', async (c) => {
@@ -77,8 +83,8 @@ export const createDirectoryBucketsRoutes: S3AreaRoutes = (context) =>
       '/directory-buckets/:name/lifecycle',
       validate('json', lifecycleRulesBodySchema),
       async (c) => {
-        const { rules } = c.req.valid('json');
-        await putDirectoryLifecycleRules(context, c.req.param('name'), rules);
+        const { rules, loaded } = c.req.valid('json');
+        await putDirectoryLifecycleRules(context, c.req.param('name'), rules, loaded);
         return c.body(null, 204);
       },
     )
@@ -91,7 +97,7 @@ export const createDirectoryBucketsRoutes: S3AreaRoutes = (context) =>
       validate('json', requestMetricsFilterBodySchema),
       async (c) => {
         const { name, filter } = c.req.valid('param');
-        await putRequestMetricsFilter(context, name, { name: filter, ...c.req.valid('json') });
+        await createRequestMetricsFilter(context, name, { name: filter, ...c.req.valid('json') });
         return c.body(null, 204);
       },
     )

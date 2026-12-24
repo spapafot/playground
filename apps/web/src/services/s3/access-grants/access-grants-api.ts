@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import type { TagMap } from '../s3-types';
+import type { PolicyInput } from '../shared/PolicyForm';
 import type {
   AccessGrant,
   AccessGrantsInstance,
@@ -22,8 +23,8 @@ export const accessGrantsApi = {
       body: Object.keys(tags).length > 0 ? { tags } : {},
     }),
   deleteInstance: () => request<void>(INSTANCE_PATH, { method: 'DELETE' }),
-  putPolicy: (policy: string) =>
-    request<void>(`${INSTANCE_PATH}/policy`, { method: 'PUT', body: { policy } }),
+  putPolicy: (input: PolicyInput) =>
+    request<void>(`${INSTANCE_PATH}/policy`, { method: 'PUT', body: input }),
   deletePolicy: () => request<void>(`${INSTANCE_PATH}/policy`, { method: 'DELETE' }),
   getResourceTags: async (kind: GrantsResourceKind, id: string) =>
     (

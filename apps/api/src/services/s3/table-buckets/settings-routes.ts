@@ -17,7 +17,7 @@ import {
   getTableReplication,
   putTableBucketReplication,
   putTableReplication,
-  replicationBodySchema,
+  saveReplicationSchema,
 } from './table-replication.js';
 import type { TableId } from './tables-service.js';
 
@@ -39,7 +39,8 @@ export const createTableSettingsRoutes: S3AreaRoutes = (context) =>
       c.json({ logging: await getTableBucketLogging(context, c.req.param('bucket')) }),
     )
     .put(`${BUCKET_PATH}/logging`, validate('json', serverAccessLoggingBodySchema), async (c) => {
-      await putTableBucketLogging(context, c.req.param('bucket'), c.req.valid('json').logging);
+      const { logging, loaded } = c.req.valid('json');
+      await putTableBucketLogging(context, c.req.param('bucket'), logging, loaded);
       return c.body(null, 204);
     })
     .get(`${BUCKET_PATH}/request-metrics`, async (c) =>
@@ -65,8 +66,9 @@ export const createTableSettingsRoutes: S3AreaRoutes = (context) =>
     .get(`${BUCKET_PATH}/replication`, async (c) =>
       c.json({ replication: await getTableBucketReplication(context, c.req.param('bucket')) }),
     )
-    .put(`${BUCKET_PATH}/replication`, validate('json', replicationBodySchema), async (c) => {
-      await putTableBucketReplication(context, c.req.param('bucket'), c.req.valid('json'));
+    .put(`${BUCKET_PATH}/replication`, validate('json', saveReplicationSchema), async (c) => {
+      const { loaded, ...input } = c.req.valid('json');
+      await putTableBucketReplication(context, c.req.param('bucket'), input, loaded);
       return c.body(null, 204);
     })
     .delete(`${BUCKET_PATH}/replication`, async (c) => {
@@ -76,8 +78,9 @@ export const createTableSettingsRoutes: S3AreaRoutes = (context) =>
     .get(`${TABLE_PATH}/replication`, async (c) =>
       c.json({ replication: await getTableReplication(context, readTableId(c)) }),
     )
-    .put(`${TABLE_PATH}/replication`, validate('json', replicationBodySchema), async (c) => {
-      await putTableReplication(context, readTableId(c), c.req.valid('json'));
+    .put(`${TABLE_PATH}/replication`, validate('json', saveReplicationSchema), async (c) => {
+      const { loaded, ...input } = c.req.valid('json');
+      await putTableReplication(context, readTableId(c), input, loaded);
       return c.body(null, 204);
     })
     .delete(`${TABLE_PATH}/replication`, async (c) => {

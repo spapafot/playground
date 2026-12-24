@@ -10,17 +10,27 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { BucketSelect } from './BucketSelect';
-import { FormModal } from './FormModal';
+import { isSameContent } from './is-same-content';
 import {
   DATE_SOURCE_LABELS,
   type PartitionDateSource,
   type ServerAccessLogging,
 } from './server-access-logging';
+import { useLoadedValue } from './use-loaded-value';
+
+/** Null stands for logging that is off. */
+export interface LoggingChange {
+  logging: ServerAccessLogging | null;
+  loaded: ServerAccessLogging | null;
+}
 
 type LoggingMutation = Pick<
-  UseMutationResult<unknown, ApiError, ServerAccessLogging | null>,
+  UseMutationResult<unknown, ApiError, LoggingChange>,
   'mutate' | 'isPending' | 'error'
 >;
 
@@ -43,6 +53,7 @@ function EditLoggingModal({
   const [dateSource, setDateSource] = useState<PartitionDateSource>(
     logging?.partitionDateSource ?? 'EventTime',
   );
+  const { loaded, hasChanged, noteRefusal } = useLoadedValue(logging);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const bucketError = isEnabled && !targetBucket ? 'Choose a destination bucket.' : undefined;
 
@@ -52,75 +63,86 @@ function EditLoggingModal({
     const value = isEnabled
       ? { targetBucket, targetPrefix, partitionDateSource: dateSource }
       : null;
-    mutation.mutate(value, {
-      onSuccess: () => {
-        notify({ type: 'success', content: 'Successfully edited server access logging' });
-        onDismiss();
+    if (!hasChanged && isSameContent(value, loaded)) {
+      onDismiss();
+      return;
+    }
+    mutation.mutate(
+      { logging: value, loaded },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: 'Successfully edited server access logging' });
+          onDismiss();
+        },
+        onError: noteRefusal,
       },
-    });
+    );
   }
 
   return (
     <FormModal
-      title="Edit server access logging"
-      errorHeader="Failed to edit server access logging"
-      error={mutation.error}
-      isSubmitting={mutation.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Edit server access logging"
+      error={saveFailure(mutation.error, 'Failed to edit server access logging')}
+      saving={mutation.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
-      <FormField label="Server access logging">
-        <RadioGroup
-          value={isEnabled ? 'enable' : 'disable'}
-          onChange={({ detail }) => setIsEnabled(detail.value === 'enable')}
-          items={[
-            { value: 'disable', label: 'Disable' },
-            { value: 'enable', label: 'Enable' },
-          ]}
-        />
-      </FormField>
-      {isEnabled && (
-        <SpaceBetween size="l">
-          <FormField
-            label="Destination bucket"
-            description="A general purpose bucket in this account and Region that receives the log objects."
-            errorText={isSubmitted ? bucketError : undefined}
-          >
-            <BucketSelect
-              value={targetBucket}
-              onChange={setTargetBucket}
-              ariaLabel="Destination bucket"
-              invalid={isSubmitted && Boolean(bucketError)}
-            />
-          </FormField>
-          <FormField
-            label={
-              <>
-                Destination prefix - <i>optional</i>
-              </>
-            }
-          >
-            <Input
-              value={targetPrefix}
-              placeholder="logs/"
-              onChange={({ detail }) => setTargetPrefix(detail.value)}
-            />
-          </FormField>
-          <FormField
-            label="Source of date used in log object key format"
-            description="Log objects are stored under [DestinationPrefix][SourceAccountId]/[SourceRegion]/[SourceBucket]/[YYYY]/[MM]/[DD]/."
-          >
-            <RadioGroup
-              value={dateSource}
-              onChange={({ detail }) => setDateSource(detail.value as PartitionDateSource)}
-              items={[
-                { value: 'EventTime', label: DATE_SOURCE_LABELS.EventTime },
-                { value: 'DeliveryTime', label: DATE_SOURCE_LABELS.DeliveryTime },
-              ]}
-            />
-          </FormField>
-        </SpaceBetween>
-      )}
+      <SpaceBetween size="l">
+        <FormField label="Server access logging">
+          <RadioGroup
+            value={isEnabled ? 'enable' : 'disable'}
+            onChange={({ detail }) => setIsEnabled(detail.value === 'enable')}
+            items={[
+              { value: 'disable', label: 'Disable' },
+              { value: 'enable', label: 'Enable' },
+            ]}
+          />
+        </FormField>
+        {isEnabled && (
+          <SpaceBetween size="l">
+            <FormField
+              label="Destination bucket"
+              description="A general purpose bucket in this account and Region that receives the log objects."
+              errorText={isSubmitted ? bucketError : undefined}
+            >
+              <BucketSelect
+                value={targetBucket}
+                onChange={setTargetBucket}
+                ariaLabel="Destination bucket"
+                invalid={isSubmitted && Boolean(bucketError)}
+              />
+            </FormField>
+            <FormField
+              label={
+                <>
+                  Destination prefix - <i>optional</i>
+                </>
+              }
+            >
+              <Input
+                value={targetPrefix}
+                placeholder="logs/"
+                onChange={({ detail }) => setTargetPrefix(detail.value)}
+              />
+            </FormField>
+            <FormField
+              label="Source of date used in log object key format"
+              description="Log objects are stored under [DestinationPrefix][SourceAccountId]/[SourceRegion]/[SourceBucket]/[YYYY]/[MM]/[DD]/."
+            >
+              <RadioGroup
+                value={dateSource}
+                onChange={({ detail }) => setDateSource(detail.value as PartitionDateSource)}
+                items={[
+                  { value: 'EventTime', label: DATE_SOURCE_LABELS.EventTime },
+                  { value: 'DeliveryTime', label: DATE_SOURCE_LABELS.DeliveryTime },
+                ]}
+              />
+            </FormField>
+          </SpaceBetween>
+        )}
+        {hasChanged && <ChangedSettingAlert setting="Server access logging" />}
+      </SpaceBetween>
     </FormModal>
   );
 }

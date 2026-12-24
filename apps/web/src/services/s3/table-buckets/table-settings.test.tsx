@@ -45,7 +45,11 @@ describe('Table bucket replication', () => {
     expect(options).toHaveLength(1);
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', `${BUCKET_PATH}/replication`)).toEqual([
-        { roleArn: ROLE_ARN, destinations: [{ bucketArn: COPY_ARN, publishMetrics: true }] },
+        {
+          roleArn: ROLE_ARN,
+          destinations: [{ bucketArn: COPY_ARN, publishMetrics: true }],
+          loaded: null,
+        },
       ]);
     });
   });

@@ -9,7 +9,11 @@ import {
   tagsBodySchema,
 } from '../shared/s3-area-common.js';
 import type { S3AreaRoutes } from '../shared/s3-area-context.js';
-import { accessPointScopeSchema, putAccessPointScope } from './access-point-scope.js';
+import {
+  accessPointScopeSchema,
+  putAccessPointScope,
+  saveScopeSchema,
+} from './access-point-scope.js';
 import {
   createAccessPoint,
   deleteAccessPoint,
@@ -58,15 +62,17 @@ export const createAccessPointsRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/access-points/:name/policy', validate('json', policyBodySchema), async (c) => {
-      await putAccessPointPolicy(context, c.req.param('name'), c.req.valid('json').policy);
+      const { policy, loaded } = c.req.valid('json');
+      await putAccessPointPolicy(context, c.req.param('name'), policy, loaded);
       return c.body(null, 204);
     })
     .delete('/access-points/:name/policy', async (c) => {
       await deleteAccessPointPolicy(context, c.req.param('name'));
       return c.body(null, 204);
     })
-    .put('/access-points/:name/scope', validate('json', accessPointScopeSchema), async (c) => {
-      await putAccessPointScope(context, c.req.param('name'), c.req.valid('json'));
+    .put('/access-points/:name/scope', validate('json', saveScopeSchema), async (c) => {
+      const { loaded, ...scope } = c.req.valid('json');
+      await putAccessPointScope(context, c.req.param('name'), scope, loaded);
       return c.body(null, 204);
     })
     .put('/access-points/:name/tags', validate('json', tagsBodySchema), async (c) => {

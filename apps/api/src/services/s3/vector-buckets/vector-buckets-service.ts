@@ -14,6 +14,7 @@ import {
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import {
   collectPages,
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -90,6 +91,18 @@ export async function setVectorTags(
   }
 }
 
+function getPolicy(context: S3AreaContext, name: string): Promise<string | null> {
+  return nullWhenMissing(
+    async () => {
+      const response = await context
+        .s3Vectors()
+        .send(new GetVectorBucketPolicyCommand({ vectorBucketName: name }));
+      return response.policy ?? null;
+    },
+    (error) => hasErrorName(error, 'NotFoundException'),
+  );
+}
+
 export async function getVectorBucket(
   context: S3AreaContext,
   name: string,
@@ -100,15 +113,7 @@ export async function getVectorBucket(
   );
   const arn = vectorBucket?.vectorBucketArn ?? '';
   const [policy, tags, logging] = await Promise.all([
-    nullWhenMissing(
-      async () => {
-        const response = await client.send(
-          new GetVectorBucketPolicyCommand({ vectorBucketName: name }),
-        );
-        return response.policy ?? null;
-      },
-      (error) => hasErrorName(error, 'NotFoundException'),
-    ),
+    getPolicy(context, name),
     getVectorTags(context, arn),
     getVectorBucketLogging(context, name),
   ]);
@@ -150,7 +155,11 @@ export async function putVectorBucketPolicy(
   context: S3AreaContext,
   name: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertPolicyUnchanged(`The policy of the vector bucket "${name}"`, loaded, () =>
+    getPolicy(context, name),
+  );
   await context
     .s3Vectors()
     .send(new PutVectorBucketPolicyCommand({ vectorBucketName: name, policy }));

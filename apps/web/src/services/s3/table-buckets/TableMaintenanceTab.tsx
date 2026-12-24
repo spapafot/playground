@@ -82,6 +82,8 @@ function CompactionSection({ table, id }: { table: TableDetail; id: TableId }) {
       {isEditing && (
         <MaintenanceModal
           title="Edit compaction"
+          settingName="Compaction"
+          stored={table.compaction}
           isEnabled={isEnabled}
           numberFields={[
             {
@@ -149,6 +151,8 @@ function SnapshotSection({ table, id }: { table: TableDetail; id: TableId }) {
       {isEditing && (
         <MaintenanceModal
           title="Edit snapshot management"
+          settingName="Snapshot management"
+          stored={table.snapshots}
           isEnabled={isEnabled}
           numberFields={[
             {

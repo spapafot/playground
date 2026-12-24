@@ -13,7 +13,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
 import { tableBucketName } from './replication-form';
 import { ReplicationModal } from './ReplicationModal';
-import type { ReplicationConfiguration, ReplicationInput } from './table-buckets-types';
+import type { ReplicationChange, ReplicationConfiguration } from './table-buckets-types';
 
 type Mutation<Input> = Pick<
   UseMutationResult<void, ApiError, Input>,
@@ -27,7 +27,7 @@ interface ReplicationSectionProps {
   emptyText: string;
   configuration: ReplicationConfiguration | null;
   sourceBucketArn: string;
-  putMutation: Mutation<ReplicationInput>;
+  putMutation: Mutation<ReplicationChange>;
   deleteMutation: Mutation<void>;
 }
 
@@ -109,7 +109,7 @@ export function ReplicationSection({
       {openModal === 'edit' && (
         <ReplicationModal
           title={configuration ? `Edit ${lowerTitle}` : createLabel}
-          initial={configuration}
+          current={configuration}
           sourceBucketArn={sourceBucketArn}
           mutation={putMutation}
           successMessage={`Successfully saved the ${lowerTitle}`}

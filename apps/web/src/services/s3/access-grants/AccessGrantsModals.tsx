@@ -1,12 +1,14 @@
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { ServiceRoleField } from '../../../components/ServiceRoleField';
 import { serviceRoleError, suggestRoleName } from '../../../components/service-role';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
 import { toTagMap } from '../../../utils/tags';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
-import { FormModal } from '../shared/FormModal';
 import { useTagDrafts } from '../shared/use-tag-drafts';
 import {
   GRANTS_ROLE_SERVICE_ID,
@@ -45,22 +47,24 @@ export function CreateInstanceModal({ onDismiss }: ModalProps) {
 
   return (
     <FormModal
-      title="Create S3 Access Grants instance"
-      submitLabel="Create instance"
-      errorHeader="Failed to create S3 Access Grants instance"
-      error={createInstance.error}
-      isSubmitting={createInstance.isPending}
-      onSubmit={create}
+      size="large"
+      header="Create S3 Access Grants instance"
+      saveLabel="Create instance"
+      error={saveFailure(createInstance.error, 'Failed to create S3 Access Grants instance')}
+      saving={createInstance.isPending}
+      onSave={create}
       onDismiss={onDismiss}
     >
-      <span>
-        An account has one instance in each Region. It holds the locations and the grants.
-      </span>
-      <TagsEditor
-        tags={tagDrafts.tags}
-        keyErrors={tagDrafts.shownErrors}
-        onChange={tagDrafts.setTags}
-      />
+      <SpaceBetween size="l">
+        <span>
+          An account has one instance in each Region. It holds the locations and the grants.
+        </span>
+        <TagsEditor
+          tags={tagDrafts.tags}
+          keyErrors={tagDrafts.shownErrors}
+          onChange={tagDrafts.setTags}
+        />
+      </SpaceBetween>
     </FormModal>
   );
 }
@@ -110,22 +114,24 @@ export function EditLocationRoleModal({
 
   return (
     <FormModal
-      title="Edit IAM role"
-      errorHeader="Failed to edit location"
-      error={setLocationRole.error}
-      isSubmitting={setLocationRole.isPending}
-      onSubmit={save}
+      size="large"
+      header="Edit IAM role"
+      error={saveFailure(setLocationRole.error, 'Failed to edit location')}
+      saving={setLocationRole.isPending}
+      onSave={save}
       onDismiss={onDismiss}
     >
-      <span>S3 Access Grants assumes this role for requests to {location.scope}.</span>
-      <ServiceRoleField
-        value={role}
-        onChange={setRole}
-        defaultRoleName={defaultRoleName}
-        errorText={isSubmitted ? roleError : undefined}
-        serviceId={GRANTS_ROLE_SERVICE_ID}
-        servicePrincipal={GRANTS_PRINCIPAL}
-      />
+      <SpaceBetween size="l">
+        <span>S3 Access Grants assumes this role for requests to {location.scope}.</span>
+        <ServiceRoleField
+          value={role}
+          onChange={setRole}
+          defaultRoleName={defaultRoleName}
+          errorText={isSubmitted ? roleError : undefined}
+          serviceId={GRANTS_ROLE_SERVICE_ID}
+          servicePrincipal={GRANTS_PRINCIPAL}
+        />
+      </SpaceBetween>
     </FormModal>
   );
 }

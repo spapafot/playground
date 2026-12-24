@@ -43,6 +43,8 @@ export function FileRemovalSection({ bucket }: { bucket: TableBucketDetail }) {
       {isEditing && (
         <MaintenanceModal
           title="Edit unreferenced file removal"
+          settingName="Unreferenced file removal"
+          stored={bucket.fileRemoval}
           isEnabled={isEnabled}
           numberFields={[
             {

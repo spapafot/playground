@@ -58,6 +58,7 @@ const synchronizationSchema = z.object({
     .min(1)
     .max(MAX_IMPORT_RULES),
   expirationDays: z.number().int().min(1).max(MAX_EXPIRATION_DAYS),
+  loaded: z.object({ version: z.number().nullable() }).nullable().optional(),
 });
 
 const createAccessPointSchema = z.object({
@@ -85,6 +86,12 @@ const createAccessPointSchema = z.object({
 
 const securityGroupIdsSchema = z.array(z.string().min(1));
 
+const setSecurityGroupsSchema = z.object({
+  securityGroupIds: securityGroupIdsSchema.min(1),
+  /** The groups as the page last read them. */
+  loaded: securityGroupIdsSchema.optional(),
+});
+
 const createMountTargetSchema = z.object({
   subnetId: z.string().min(1),
   securityGroupIds: securityGroupIdsSchema.optional(),
@@ -109,7 +116,8 @@ const createFileSystemRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put(`${FILE_SYSTEM_PATH}/policy`, validate('json', policyBodySchema), async (c) => {
-      await putFileSystemPolicy(context, c.req.param('id'), c.req.valid('json').policy);
+      const { policy, loaded } = c.req.valid('json');
+      await putFileSystemPolicy(context, c.req.param('id'), policy, loaded);
       return c.body(null, 204);
     })
     .delete(`${FILE_SYSTEM_PATH}/policy`, async (c) => {
@@ -120,7 +128,8 @@ const createFileSystemRoutes: S3AreaRoutes = (context) =>
       `${FILE_SYSTEM_PATH}/synchronization`,
       validate('json', synchronizationSchema),
       async (c) => {
-        await setSynchronization(context, c.req.param('id'), c.req.valid('json'));
+        const { loaded, ...synchronization } = c.req.valid('json');
+        await setSynchronization(context, c.req.param('id'), synchronization, loaded);
         return c.body(null, 204);
       },
     )
@@ -176,10 +185,11 @@ const createAttachmentRoutes: S3AreaRoutes = (context) =>
     )
     .put(
       `${FILE_SYSTEM_PATH}/mount-targets/:mountTargetId/security-groups`,
-      validate('json', z.object({ securityGroupIds: securityGroupIdsSchema.min(1) })),
+      validate('json', setSecurityGroupsSchema),
       async (c) => {
-        const { securityGroupIds } = c.req.valid('json');
-        await setMountTargetSecurityGroups(context, c.req.param('mountTargetId'), securityGroupIds);
+        const { mountTargetId } = c.req.param();
+        const { securityGroupIds, loaded } = c.req.valid('json');
+        await setMountTargetSecurityGroups(context, mountTargetId, securityGroupIds, loaded);
         return c.body(null, 204);
       },
     )

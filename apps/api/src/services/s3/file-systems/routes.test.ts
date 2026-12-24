@@ -18,6 +18,7 @@ import {
   S3FilesClient,
   TagResourceCommand,
   UntagResourceCommand,
+  UpdateMountTargetCommand,
 } from '@aws-sdk/client-s3files';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -32,6 +33,7 @@ import { createFileSystemsRoutes } from './routes.js';
 const filesMock = mockClient(S3FilesClient);
 const FILE_SYSTEM_ID = 'fs-11111111111111111';
 const FILE_SYSTEM_PATH = `/file-systems/${FILE_SYSTEM_ID}`;
+const MOUNT_TARGET_ID = 'fsmt-11111111111111111';
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/files';
 const IMPORT_RULE = { prefix: '', trigger: 'ON_FILE_ACCESS', sizeLessThan: 1024 } as const;
 
@@ -229,6 +231,50 @@ describe('S3 file system routes', () => {
       filesMock.commandCalls(PutSynchronizationConfigurationCommand)[0]?.args[0].input
         .latestVersionNumber,
     ).toBe(4);
+  });
+
+  it.each([
+    ['the version that the page read', { importRules: [], expirationDays: 30, version: 3 }, 3],
+    ['no version when the page showed the default rules', null, undefined],
+  ])('should send %s, so that S3 refuses an outdated save', async (_label, loaded, version) => {
+    filesMock
+      .on(PutSynchronizationConfigurationCommand)
+      .rejects(awsError('ConflictException', 409));
+
+    const response = await callRoute(routes(), `${FILE_SYSTEM_PATH}/synchronization`, 'PUT', {
+      importRules: [IMPORT_RULE],
+      expirationDays: 7,
+      loaded,
+    });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(
+      filesMock.commandCalls(PutSynchronizationConfigurationCommand)[0]?.args[0].input
+        .latestVersionNumber,
+    ).toBe(version);
+  });
+
+  it('should add and remove only the security groups that the user chose', async () => {
+    filesMock
+      .on(GetMountTargetCommand)
+      .resolves({ mountTargetId: MOUNT_TARGET_ID, securityGroups: ['sg-1', 'sg-2', 'sg-new'] });
+    filesMock.on(UpdateMountTargetCommand).resolves({});
+
+    const response = await callRoute(
+      routes(),
+      `${FILE_SYSTEM_PATH}/mount-targets/${MOUNT_TARGET_ID}/security-groups`,
+      'PUT',
+      { securityGroupIds: ['sg-1', 'sg-3'], loaded: ['sg-1', 'sg-2'] },
+    );
+
+    expect(response.status).toBe(204);
+    expect(filesMock.commandCalls(UpdateMountTargetCommand)[0]?.args[0].input).toEqual({
+      mountTargetId: MOUNT_TARGET_ID,
+      securityGroups: ['sg-1', 'sg-new', 'sg-3'],
+    });
   });
 
   it('should remove the tags that are gone and set the others', async () => {

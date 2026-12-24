@@ -134,7 +134,7 @@ describe('Table bucket page', () => {
 
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `${BUCKET_PATH}/file-removal`)).toEqual([
-        { isEnabled: true, unreferencedDays: 5, nonCurrentDays: 10 },
+        { isEnabled: true, unreferencedDays: 5, nonCurrentDays: 10, loaded: BUCKET.fileRemoval },
       ]),
     );
   });
@@ -268,7 +268,12 @@ describe('Table page', () => {
 
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_PATH}/compaction`)).toEqual([
-        { isEnabled: true, targetFileSizeMB: 512, strategy: 'binpack' },
+        {
+          isEnabled: true,
+          targetFileSizeMB: 512,
+          strategy: 'binpack',
+          loaded: TABLE.compaction,
+        },
       ]),
     );
   });
@@ -287,6 +292,8 @@ describe('Table page', () => {
     await user.click(editCompaction!);
     const dialog = await screen.findByRole('dialog');
 
+    await user.click(within(dialog).getByRole('button', { name: /Strategy/ }));
+    await user.click(await screen.findByRole('option', { name: /^Sort/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(
       await within(dialog).findByText('Sort compaction needs a sort order'),

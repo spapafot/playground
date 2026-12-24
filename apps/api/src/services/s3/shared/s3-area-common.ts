@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 
 const MAX_TAG_COUNT = 50;
 const MAX_TAG_KEY_LENGTH = 128;
@@ -24,7 +25,21 @@ export const tagsBodySchema = z.object({ tags: tagMapSchema });
 /** A policy document as text. The emulator checks its content. */
 export const policyTextSchema = z.string().trim().min(1).max(MAX_POLICY_LENGTH);
 
-export const policyBodySchema = z.object({ policy: policyTextSchema });
+export const policyBodySchema = z.object({
+  policy: policyTextSchema,
+  /** The policy as the page last read it, null for none. */
+  loaded: z.string().nullable().optional(),
+});
+
+/** Every service here replaces the whole policy, so one that the page did not know stays. */
+export async function assertPolicyUnchanged(
+  subject: string,
+  loaded: string | null | undefined,
+  readPolicy: () => Promise<string | null>,
+): Promise<void> {
+  if (loaded === undefined) return;
+  assertLoadedPolicy(subject, loaded, await readPolicy());
+}
 
 export function toIso(date: Date | undefined): string | null {
   return date ? date.toISOString() : null;

@@ -5,13 +5,14 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
-import { FormModal } from '../shared/FormModal';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import {
   useDeleteRequestMetricsFilter,
-  usePutRequestMetricsFilter,
+  useCreateRequestMetricsFilter,
   useRequestMetricsFilters,
   type RequestMetricsFilter,
 } from './directory-buckets-queries';
@@ -50,7 +51,7 @@ function CreateFilterModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const putFilter = usePutRequestMetricsFilter(bucketName);
+  const putFilter = useCreateRequestMetricsFilter(bucketName);
   const [name, setName] = useState('');
   const [isLimited, setIsLimited] = useState(false);
   const [prefix, setPrefix] = useState('');
@@ -74,40 +75,42 @@ function CreateFilterModal({
 
   return (
     <FormModal
-      title="Create filter"
-      submitLabel="Create filter"
-      errorHeader="Failed to create filter"
-      error={putFilter.error}
-      isSubmitting={putFilter.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Create filter"
+      saveLabel="Create filter"
+      error={saveFailure(putFilter.error, 'Failed to create filter')}
+      saving={putFilter.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Filter name"
-        constraintText="Up to 64 letters, numbers, periods, hyphens and underscores."
-        errorText={shown.name}
-      >
-        <Input value={name} onChange={({ detail }) => setName(detail.value)} />
-      </FormField>
-      <FormField label="Filter scope">
-        <RadioGroup
-          value={isLimited ? 'directory' : 'all'}
-          onChange={({ detail }) => setIsLimited(detail.value === 'directory')}
-          items={[
-            { value: 'all', label: 'This filter applies to all objects in the bucket' },
-            { value: 'directory', label: 'Limit the scope of this filter using a directory' },
-          ]}
-        />
-      </FormField>
-      {isLimited && (
-        <FormField label="Directory" errorText={shown.prefix}>
-          <Input
-            value={prefix}
-            placeholder="logs/"
-            onChange={({ detail }) => setPrefix(detail.value)}
+      <SpaceBetween size="l">
+        <FormField
+          label="Filter name"
+          constraintText="Up to 64 letters, numbers, periods, hyphens and underscores."
+          errorText={shown.name}
+        >
+          <Input value={name} onChange={({ detail }) => setName(detail.value)} />
+        </FormField>
+        <FormField label="Filter scope">
+          <RadioGroup
+            value={isLimited ? 'directory' : 'all'}
+            onChange={({ detail }) => setIsLimited(detail.value === 'directory')}
+            items={[
+              { value: 'all', label: 'This filter applies to all objects in the bucket' },
+              { value: 'directory', label: 'Limit the scope of this filter using a directory' },
+            ]}
           />
         </FormField>
-      )}
+        {isLimited && (
+          <FormField label="Directory" errorText={shown.prefix}>
+            <Input
+              value={prefix}
+              placeholder="logs/"
+              onChange={({ detail }) => setPrefix(detail.value)}
+            />
+          </FormField>
+        )}
+      </SpaceBetween>
     </FormModal>
   );
 }

@@ -1,4 +1,4 @@
-import { hashKey, type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
+import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -6,6 +6,7 @@ import { type ApiError, isChangedSinceOpened } from '../../api/client';
 import { refreshAfterDelete } from '../../api/remove-queries-once-unused';
 import { useNotifications } from '../../shell/notifications';
 import { s3QueryKeys } from './s3-queries';
+import { isSameContent } from './shared/is-same-content';
 
 interface ChangeBucketSettingOptions<Input> {
   bucketName: string;
@@ -68,11 +69,6 @@ export function useChangeBucketSetting<Input>({
   };
 }
 
-/** By content, so an input that a form rebuilt without a change counts as the same. */
-function isSameInput(first: unknown, second: unknown): boolean {
-  return hashKey([first]) === hashKey([second]);
-}
-
 /** Saves an edit page's setting and returns to the tab it belongs to. */
 export function useSaveBucketSetting<Input>({
   returnPath,
@@ -87,7 +83,7 @@ export function useSaveBucketSetting<Input>({
   return {
     ...setting,
     save: (input) => {
-      if (openedInput !== undefined && isSameInput(input, openedInput)) navigate(returnPath);
+      if (openedInput !== undefined && isSameContent(input, openedInput)) navigate(returnPath);
       else setting.save(input);
     },
   };

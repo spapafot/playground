@@ -1,12 +1,18 @@
 import {
   DeleteBucketMetricsConfigurationCommand,
+  GetBucketMetricsConfigurationCommand,
   ListBucketMetricsConfigurationsCommand,
   PutBucketMetricsConfigurationCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestAreaContext, withApiErrors } from '../shared/area-test-context.js';
+import {
+  awsError,
+  callRoute,
+  createTestAreaContext,
+  withApiErrors,
+} from '../shared/area-test-context.js';
 import { createDirectoryBucketsRoutes } from './routes.js';
 
 const s3Mock = mockClient(S3Client);
@@ -19,6 +25,9 @@ function routes() {
 describe('S3 directory bucket request metrics routes', () => {
   beforeEach(() => {
     s3Mock.reset();
+    s3Mock
+      .on(GetBucketMetricsConfigurationCommand)
+      .rejects(awsError('NoSuchConfiguration', 404, 'The specified configuration does not exist.'));
   });
 
   it('should list the filters of every page', async () => {
@@ -52,6 +61,20 @@ describe('S3 directory bucket request metrics routes', () => {
       { Id: 'logs', Filter: { Prefix: 'logs/' } },
       { Id: 'all', Filter: undefined },
     ]);
+  });
+
+  it('should refuse the name of a stored filter, which S3 would replace', async () => {
+    s3Mock.on(GetBucketMetricsConfigurationCommand).resolves({
+      MetricsConfiguration: { Id: 'logs', Filter: { Prefix: 'archive/' } },
+    });
+
+    const response = await callRoute(routes(), `${PATH}/logs`, 'PUT', { prefix: 'logs/' });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ConfigurationAlreadyExists' } },
+    });
+    expect(s3Mock.commandCalls(PutBucketMetricsConfigurationCommand)).toHaveLength(0);
   });
 
   it('should refuse a filter name with spaces', async () => {

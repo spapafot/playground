@@ -25,13 +25,29 @@ export interface Synchronization {
   expirationDays: number;
 }
 
+export interface StoredSynchronization extends Synchronization {
+  /** Changes with every save; S3 Files refuses a save that names an older one. */
+  version: number | null;
+}
+
+/** Loaded holds the rules as the page last read them, null while the default rules applied. */
+export interface SynchronizationChange extends Synchronization {
+  loaded: StoredSynchronization | null;
+}
+
+export interface SecurityGroupsChange {
+  securityGroupIds: string[];
+  /** The groups that the dialog was opened with. */
+  loaded: string[];
+}
+
 export interface FileSystemDetail extends FileSystemSummary {
   prefix: string;
   roleArn: string;
   kmsKeyId: string | null;
   policy: string | null;
   /** Null while the default rules apply. */
-  synchronization: Synchronization | null;
+  synchronization: StoredSynchronization | null;
   tags: TagMap;
 }
 

@@ -8,11 +8,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
-import { FormModal } from '../shared/FormModal';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import { usePutVector, useVector, useVectors } from './vector-buckets-queries';
 import type { VectorIndexDetail, VectorIndexId } from './vector-buckets-types';
@@ -63,49 +64,51 @@ function PutVectorModal({
 
   return (
     <FormModal
-      title="Put vector"
-      submitLabel="Put vector"
-      errorHeader="Failed to put vector"
-      error={putVector.error}
-      isSubmitting={putVector.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Put vector"
+      saveLabel="Put vector"
+      error={saveFailure(putVector.error, 'Failed to put vector')}
+      saving={putVector.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Key"
-        description="A vector with the same key is replaced."
-        errorText={isSubmitted ? keyError : undefined}
-      >
-        <Input value={vectorKey} onChange={({ detail }) => setVectorKey(detail.value)} />
-      </FormField>
-      <FormField
-        label="Vector data"
-        description={`${dimension ?? 'The'} numbers, separated by commas.`}
-        errorText={isSubmitted ? data.error : undefined}
-      >
-        <Textarea
-          rows={DATA_ROWS}
-          value={dataText}
-          placeholder="[0.1, 0.2, 0.3]"
-          onChange={({ detail }) => setDataText(detail.value)}
-        />
-      </FormField>
-      <FormField
-        label={
-          <>
-            Metadata - <i>optional</i>
-          </>
-        }
-        description="A JSON object. Queries can filter by its keys."
-        errorText={isSubmitted ? metadata.error : undefined}
-      >
-        <Textarea
-          rows={DATA_ROWS}
-          value={metadataText}
-          placeholder='{"genre": "drama"}'
-          onChange={({ detail }) => setMetadataText(detail.value)}
-        />
-      </FormField>
+      <SpaceBetween size="l">
+        <FormField
+          label="Key"
+          description="A vector with the same key is replaced."
+          errorText={isSubmitted ? keyError : undefined}
+        >
+          <Input value={vectorKey} onChange={({ detail }) => setVectorKey(detail.value)} />
+        </FormField>
+        <FormField
+          label="Vector data"
+          description={`${dimension ?? 'The'} numbers, separated by commas.`}
+          errorText={isSubmitted ? data.error : undefined}
+        >
+          <Textarea
+            rows={DATA_ROWS}
+            value={dataText}
+            placeholder="[0.1, 0.2, 0.3]"
+            onChange={({ detail }) => setDataText(detail.value)}
+          />
+        </FormField>
+        <FormField
+          label={
+            <>
+              Metadata - <i>optional</i>
+            </>
+          }
+          description="A JSON object. Queries can filter by its keys."
+          errorText={isSubmitted ? metadata.error : undefined}
+        >
+          <Textarea
+            rows={DATA_ROWS}
+            value={metadataText}
+            placeholder='{"genre": "drama"}'
+            onChange={({ detail }) => setMetadataText(detail.value)}
+          />
+        </FormField>
+      </SpaceBetween>
     </FormModal>
   );
 }

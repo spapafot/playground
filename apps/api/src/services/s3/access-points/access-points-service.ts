@@ -26,6 +26,7 @@ import {
 } from '../shared/public-access-block.js';
 import {
   collectPages,
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -217,7 +218,12 @@ export async function putAccessPointPolicy(
   context: S3AreaContext,
   name: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertPolicyUnchanged(`The policy of the access point "${name}"`, loaded, async () => {
+    const current = await getPolicy(context, name);
+    return current?.text ?? null;
+  });
   const AccountId = await context.accountId();
   try {
     await context

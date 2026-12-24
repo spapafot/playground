@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 
 import { TAB_PARAM } from '../s3-paths';
 import { PolicyForm } from '../shared/PolicyForm';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
 import { accessPointPathsFor } from './access-points-paths';
 import { useAccessPoint, usePutAccessPointPolicy } from './access-points-queries';
 import type { AccessPointBucketType } from './access-points-types';
@@ -23,7 +23,7 @@ export function EditAccessPointPolicyPage({
 
   return (
     <ContentLayout header={<Header variant="h1">Edit access point policy</Header>}>
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="access point"
         resourceName={name}
         query={query}
@@ -41,7 +41,7 @@ export function EditAccessPointPolicyPage({
             returnPath={`${paths.detail(name)}?${TAB_PARAM}=permissions`}
           />
         )}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

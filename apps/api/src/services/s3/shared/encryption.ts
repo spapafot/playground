@@ -5,6 +5,13 @@ export const encryptionSchema = z.object({
   kmsKeyId: z.string().min(1).optional(),
 });
 
+/** Encryption is replaced as a whole. Loaded is the one that the page last read. */
+export const encryptionBodySchema = encryptionSchema.extend({
+  loaded: z
+    .object({ type: encryptionSchema.shape.type, kmsKeyId: z.string().nullable() })
+    .optional(),
+});
+
 /** The default encryption a form sends. */
 export type EncryptionInput = z.infer<typeof encryptionSchema>;
 

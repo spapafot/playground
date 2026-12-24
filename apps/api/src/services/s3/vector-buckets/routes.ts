@@ -123,7 +123,8 @@ const createBucketRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put(`${BUCKET_PATH}/policy`, validate('json', policyBodySchema), async (c) => {
-      await putVectorBucketPolicy(context, c.req.param('bucket'), c.req.valid('json').policy);
+      const { policy, loaded } = c.req.valid('json');
+      await putVectorBucketPolicy(context, c.req.param('bucket'), policy, loaded);
       return c.body(null, 204);
     })
     .delete(`${BUCKET_PATH}/policy`, async (c) => {
@@ -135,7 +136,8 @@ const createBucketRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put(`${BUCKET_PATH}/logging`, validate('json', serverAccessLoggingBodySchema), async (c) => {
-      await putVectorBucketLogging(context, c.req.param('bucket'), c.req.valid('json').logging);
+      const { logging, loaded } = c.req.valid('json');
+      await putVectorBucketLogging(context, c.req.param('bucket'), logging, loaded);
       return c.body(null, 204);
     });
 

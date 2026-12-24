@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { request, type ApiError } from '../../../api/client';
 import type { TagMap } from '../s3-types';
 import { toEncryptionInput, type EncryptionChoice } from '../shared/EncryptionFields';
-import type { StoredEncryption } from '../shared/EncryptionSection';
+import type { EncryptionChange, StoredEncryption } from '../shared/EncryptionSection';
+import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import type { DirectoryLifecycleRule } from './lifecycle-rule-form';
 
@@ -99,10 +100,10 @@ export function useEmptyDirectoryBucket() {
 
 export function useSetDirectoryBucketEncryption(name: string) {
   return useInvalidatingMutation(
-    (encryption: EncryptionChoice) =>
+    ({ loaded, ...encryption }: EncryptionChange) =>
       request<void>(`${bucketApiPath(name)}/encryption`, {
         method: 'PUT',
-        body: toEncryptionInput(encryption),
+        body: { ...toEncryptionInput(encryption), loaded },
       }),
     [detailKey(name)],
   );
@@ -118,8 +119,8 @@ export function useSetDirectoryBucketTags(name: string) {
 
 export function usePutDirectoryBucketPolicy(name: string) {
   return useInvalidatingMutation(
-    (policy: string) =>
-      request<void>(`${bucketApiPath(name)}/policy`, { method: 'PUT', body: { policy } }),
+    (input: PolicyInput) =>
+      request<void>(`${bucketApiPath(name)}/policy`, { method: 'PUT', body: input }),
     [detailKey(name)],
   );
 }
@@ -133,11 +134,16 @@ export function useDirectoryLifecycleRules(name: string) {
   });
 }
 
-/** Replaces every rule of the bucket; the form sends the whole list with its change. */
-export function usePutDirectoryLifecycleRules(name: string) {
+/** The rules with their change, and as they were loaded. The API applies only the difference. */
+export interface LifecycleRulesChange {
+  rules: DirectoryLifecycleRule[];
+  loaded: DirectoryLifecycleRule[];
+}
+
+export function useChangeDirectoryLifecycleRules(name: string) {
   return useInvalidatingMutation(
-    (rules: DirectoryLifecycleRule[]) =>
-      request<void>(`${bucketApiPath(name)}/lifecycle`, { method: 'PUT', body: { rules } }),
+    (change: LifecycleRulesChange) =>
+      request<void>(`${bucketApiPath(name)}/lifecycle`, { method: 'PUT', body: change }),
     [lifecycleKey(name)],
   );
 }
@@ -151,7 +157,7 @@ export function useRequestMetricsFilters(name: string) {
   });
 }
 
-export function usePutRequestMetricsFilter(name: string) {
+export function useCreateRequestMetricsFilter(name: string) {
   return useInvalidatingMutation(
     ({ name: filterName, prefix }: RequestMetricsFilter) =>
       request<void>(`${bucketApiPath(name)}/metrics/${encodeURIComponent(filterName)}`, {

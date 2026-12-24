@@ -17,9 +17,11 @@ import {
   type EncryptionConfiguration,
   type TableBucketSummary as SdkTableBucketSummary,
 } from '@aws-sdk/client-s3tables';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import {
   collectPages,
+  assertPolicyUnchanged,
   hasErrorName,
   nullWhenMissing,
   toIso,
@@ -141,6 +143,41 @@ export async function setTableTags(
   }
 }
 
+function getBucketPolicy(context: S3AreaContext, tableBucketARN: string): Promise<string | null> {
+  return nullWhenMissing(async () => {
+    const response = await context
+      .s3Tables()
+      .send(new GetTableBucketPolicyCommand({ tableBucketARN }));
+    return response.resourcePolicy ?? null;
+  }, isNotFoundException);
+}
+
+async function getBucketEncryption(
+  context: S3AreaContext,
+  tableBucketARN: string,
+): Promise<Encryption> {
+  const { encryptionConfiguration } = await context
+    .s3Tables()
+    .send(new GetTableBucketEncryptionCommand({ tableBucketARN }));
+  return toEncryption(encryptionConfiguration?.sseAlgorithm, encryptionConfiguration?.kmsKeyArn);
+}
+
+async function getFileRemoval(
+  context: S3AreaContext,
+  tableBucketARN: string,
+): Promise<FileRemovalSettings> {
+  const { configuration } = await context
+    .s3Tables()
+    .send(new GetTableBucketMaintenanceConfigurationCommand({ tableBucketARN }));
+  const fileRemoval = configuration?.[FILE_REMOVAL];
+  const settings = fileRemoval?.settings?.[FILE_REMOVAL];
+  return {
+    isEnabled: fileRemoval?.status === 'enabled',
+    unreferencedDays: settings?.unreferencedDays ?? null,
+    nonCurrentDays: settings?.nonCurrentDays ?? null,
+  };
+}
+
 export async function getTableBucket(
   context: S3AreaContext,
   name: string,
@@ -148,32 +185,18 @@ export async function getTableBucket(
   const client = context.s3Tables();
   const tableBucketARN = await tableBucketArn(context, name);
   const bucket = await client.send(new GetTableBucketCommand({ tableBucketARN }));
-  const [encryption, storage, maintenance, policy, tags] = await Promise.all([
-    client.send(new GetTableBucketEncryptionCommand({ tableBucketARN })),
+  const [encryption, storage, fileRemoval, policy, tags] = await Promise.all([
+    getBucketEncryption(context, tableBucketARN),
     client.send(new GetTableBucketStorageClassCommand({ tableBucketARN })),
-    client.send(new GetTableBucketMaintenanceConfigurationCommand({ tableBucketARN })),
-    nullWhenMissing(
-      async () =>
-        (await client.send(new GetTableBucketPolicyCommand({ tableBucketARN }))).resourcePolicy ??
-        null,
-      isNotFoundException,
-    ),
+    getFileRemoval(context, tableBucketARN),
+    getBucketPolicy(context, tableBucketARN),
     getTableTags(context, tableBucketARN),
   ]);
-  const fileRemoval = maintenance.configuration?.[FILE_REMOVAL];
-  const settings = fileRemoval?.settings?.[FILE_REMOVAL];
   return {
     ...toSummary(context, bucket),
-    encryption: toEncryption(
-      encryption.encryptionConfiguration?.sseAlgorithm,
-      encryption.encryptionConfiguration?.kmsKeyArn,
-    ),
+    encryption,
     storageClass: storage.storageClassConfiguration?.storageClass ?? DEFAULT_STORAGE_CLASS,
-    fileRemoval: {
-      isEnabled: fileRemoval?.status === 'enabled',
-      unreferencedDays: settings?.unreferencedDays ?? null,
-      nonCurrentDays: settings?.nonCurrentDays ?? null,
-    },
+    fileRemoval,
     policy,
     tags,
   };
@@ -203,10 +226,16 @@ export async function setTableBucketEncryption(
   context: S3AreaContext,
   name: string,
   encryption: EncryptionInput,
+  loaded?: Encryption,
 ): Promise<void> {
+  const tableBucketARN = await tableBucketArn(context, name);
+  if (loaded) {
+    const current = await getBucketEncryption(context, tableBucketARN);
+    assertLoadedState(`The encryption of the table bucket "${name}"`, loaded, current);
+  }
   await context.s3Tables().send(
     new PutTableBucketEncryptionCommand({
-      tableBucketARN: await tableBucketArn(context, name),
+      tableBucketARN,
       encryptionConfiguration: toSdkEncryption(encryption),
     }),
   );
@@ -216,10 +245,16 @@ export async function setTableBucketFileRemoval(
   context: S3AreaContext,
   name: string,
   { isEnabled, unreferencedDays, nonCurrentDays }: FileRemovalInput,
+  loaded?: FileRemovalSettings,
 ): Promise<void> {
+  const tableBucketARN = await tableBucketArn(context, name);
+  if (loaded) {
+    const current = await getFileRemoval(context, tableBucketARN);
+    assertLoadedState(`The file removal of the table bucket "${name}"`, loaded, current);
+  }
   await context.s3Tables().send(
     new PutTableBucketMaintenanceConfigurationCommand({
-      tableBucketARN: await tableBucketArn(context, name),
+      tableBucketARN,
       type: FILE_REMOVAL,
       value: {
         status: isEnabled ? 'enabled' : 'disabled',
@@ -233,8 +268,12 @@ export async function putTableBucketPolicy(
   context: S3AreaContext,
   name: string,
   resourcePolicy: string,
+  loaded?: string | null,
 ): Promise<void> {
   const tableBucketARN = await tableBucketArn(context, name);
+  await assertPolicyUnchanged(`The policy of the table bucket "${name}"`, loaded, () =>
+    getBucketPolicy(context, tableBucketARN),
+  );
   await context
     .s3Tables()
     .send(new PutTableBucketPolicyCommand({ tableBucketARN, resourcePolicy }));
