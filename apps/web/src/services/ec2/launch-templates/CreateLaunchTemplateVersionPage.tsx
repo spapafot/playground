@@ -72,7 +72,7 @@ export function CreateLaunchTemplateVersionPage() {
     },
     [setDraft],
   );
-  const { source, setSource, template } = useSourceTemplate(
+  const { source, setSource, template, problem } = useSourceTemplate(
     { launchTemplateId, version: searchParams.get(CREATE_VERSION_SEARCH_PARAMS.sourceVersion) },
     applyVersion,
   );
@@ -107,7 +107,7 @@ export function CreateLaunchTemplateVersionPage() {
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setSubmitCount((current) => current + 1);
-    if (descriptionError || hasDraftErrors(form.errors)) {
+    if (descriptionError || problem.version || hasDraftErrors(form.errors)) {
       focusInvalidField(event.currentTarget);
       return;
     }
@@ -176,6 +176,7 @@ export function CreateLaunchTemplateVersionPage() {
                 templateLabel="Launch template name"
                 hideTemplateSelect
                 value={source}
+                versionError={problem.version}
                 onChange={setSource}
               />
             </SpaceBetween>

@@ -109,7 +109,7 @@ export function CreateSpotFleetPage() {
   }));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSearchingImage, setIsSearchingImage] = useState(false);
-  const { source, setSource, template } = useSourceTemplate(
+  const { source, setSource, template, problem } = useSourceTemplate(
     {
       launchTemplateId: searchParams.get('launchTemplateId'),
       version: searchParams.get('version'),
@@ -265,7 +265,8 @@ export function CreateSpotFleetPage() {
                   <SourceTemplateFields
                     templateLabel="Launch template"
                     value={source}
-                    templateError={errors.template}
+                    templateError={problem.template ?? errors.template}
+                    versionError={problem.version}
                     onChange={setSource}
                   />
                 )}

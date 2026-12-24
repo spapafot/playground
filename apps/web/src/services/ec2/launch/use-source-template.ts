@@ -1,10 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { isNotFound, type ApiError } from '../../../api/client';
 import type { ImageSummary } from '../images/images-types';
 import { useLaunchTemplate } from '../launch-templates/launch-templates-queries';
-import type { LaunchTemplateVersionSummary } from '../launch-templates/launch-templates-types';
+import type {
+  LaunchTemplateDetail,
+  LaunchTemplateVersionSummary,
+} from '../launch-templates/launch-templates-types';
 import type { SourceTemplateSelection } from './SourceTemplateFields';
 import { useLaunchImage } from './use-launch-image';
+
+/** Why the form has no settings of the chosen template: a link can name one that is gone. */
+interface SourceTemplateProblem {
+  template?: string;
+  version?: string;
+}
+
+function problemOf(
+  { launchTemplateId, version }: SourceTemplateSelection,
+  template: { data: LaunchTemplateDetail | undefined; error: ApiError | null },
+): SourceTemplateProblem {
+  if (!launchTemplateId) return {};
+  if (template.error) {
+    return {
+      template: isNotFound(template.error)
+        ? `The launch template ${launchTemplateId} does not exist in this Region. Select another one.`
+        : `The launch template ${launchTemplateId} could not be loaded: ${template.error.message}`,
+    };
+  }
+  const versions = template.data?.versions;
+  return !version || !versions || versions.some((item) => String(item.versionNumber) === version)
+    ? {}
+    : { version: `Version ${version} of the launch template does not exist. Select another one.` };
+}
 
 /**
  * The template and version a form starts from. A chosen template moves to its default version,
@@ -38,5 +66,5 @@ export function useSourceTemplate(
     onApply(version, image);
   }, [version, source, image, isReady, onApply]);
 
-  return { source, setSource, template };
+  return { source, setSource, template, problem: problemOf(source, template) };
 }

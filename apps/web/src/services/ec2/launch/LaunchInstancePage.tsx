@@ -111,7 +111,11 @@ export function LaunchInstancePage() {
   const templateParam = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.launchTemplateId);
   const isFromTemplate = templateParam !== null;
   const targetHostId = searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.hostId);
-  const { isReady: isTypeReady, instanceType: presetType } = usePresetInstanceType(
+  const {
+    isReady: isTypeReady,
+    instanceType: presetType,
+    missingType,
+  } = usePresetInstanceType(
     targetHostId,
     searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.instanceType),
   );
@@ -168,7 +172,11 @@ export function LaunchInstancePage() {
     },
     [setDraft],
   );
-  const { source, setSource } = useSourceTemplate(
+  const {
+    source,
+    setSource,
+    problem: templateProblem,
+  } = useSourceTemplate(
     {
       launchTemplateId: templateParam || null,
       version: searchParams.get(LAUNCH_INSTANCE_SEARCH_PARAMS.version),
@@ -213,6 +221,7 @@ export function LaunchInstancePage() {
     appliedDefaultImage.current = true;
     const image = imageIdParam ? linkedImage.image : defaultImageOf(products);
     if (presetType) update({ instanceType: presetType.instanceType });
+    else if (missingType) update({ instanceType: null });
     if (image) selectImage(imageForType(products, image, presetType));
   }, [
     isFromTemplate,
@@ -224,13 +233,25 @@ export function LaunchInstancePage() {
     selectImage,
     isTypeReady,
     presetType,
+    missingType,
     update,
   ]);
 
+  // Without the settings of its template, a launch would go through with those of the form alone
+  const hasTemplateSettings =
+    loaded !== null &&
+    'version' in loaded.source &&
+    loaded.source.launchTemplateId === source.launchTemplateId &&
+    loaded.source.version === source.version;
+  const isTemplateMissing = isFromTemplate && !hasTemplateSettings;
+  const missingTemplateText = source.launchTemplateId
+    ? 'The settings of the launch template are not loaded yet.'
+    : 'Select a launch template.';
   const templateError =
-    isFromTemplate && (!source.launchTemplateId || !source.version)
-      ? 'Select a launch template.'
-      : undefined;
+    templateProblem.template ??
+    (hasSubmitted && isTemplateMissing && !templateProblem.version
+      ? missingTemplateText
+      : undefined);
   const errors = hasSubmitted ? form.errors : {};
   const invalidCount = countError(count, allowsOneInstanceOnly(draft.interfaces), form.hostRoom);
   const shownCountError = hasSubmitted ? invalidCount : undefined;
@@ -279,7 +300,7 @@ export function LaunchInstancePage() {
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasDraftErrors(form.errors) || invalidCount || templateError) {
+    if (hasDraftErrors(form.errors) || invalidCount || isTemplateMissing) {
       focusInvalidField(event.currentTarget);
       return;
     }
@@ -379,7 +400,8 @@ export function LaunchInstancePage() {
                 <SourceTemplateFields
                   templateLabel="Launch template"
                   value={source}
-                  templateError={hasSubmitted ? templateError : undefined}
+                  templateError={templateError}
+                  versionError={templateProblem.version}
                   onChange={setSource}
                 />
               </Container>
@@ -418,6 +440,11 @@ export function LaunchInstancePage() {
                 refetch: form.instanceTypes.refetch,
               }}
               architecture={form.image?.architecture ?? null}
+              problem={
+                missingType && draft.instanceType === null
+                  ? `The instance type ${missingType} does not exist in this Region. Select another one.`
+                  : null
+              }
             />
             <KeyPairSection {...sectionProps} />
             <NetworkSection

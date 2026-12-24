@@ -416,6 +416,25 @@ describe('CreateLaunchTemplateVersionPage', () => {
     ]);
   });
 
+  it('should ask for another version when the source version does not exist', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockVersionApi();
+    renderApp(launchTemplatePaths.createVersion(TEMPLATE_ID, { sourceVersion: 99 }));
+    await screen.findByText(
+      'Version 99 of the launch template does not exist. Select another one.',
+    );
+    await chooseInstanceType(user, 't3.small');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create template version' }));
+
+    // Assert
+    const version = screen.getByRole('button', { name: /^Source template version/ });
+    await waitFor(() => expect(version).toHaveFocus());
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.versions(TEMPLATE_ID))).toEqual([]);
+  });
+
   it('should let the user encrypt the root volume of a template with hibernation', async () => {
     // Arrange
     const user = userEvent.setup();

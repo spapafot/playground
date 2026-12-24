@@ -24,6 +24,7 @@ interface SourceTemplateFieldsProps {
   /** Create version: the template is given, only its version is chosen. */
   hideTemplateSelect?: boolean;
   templateError?: string;
+  versionError?: string;
 }
 
 export function versionLabel(versionNumber: number, isDefault: boolean): string {
@@ -45,6 +46,7 @@ export function SourceTemplateFields({
   templateLabel,
   hideTemplateSelect = false,
   templateError,
+  versionError,
 }: SourceTemplateFieldsProps) {
   const templates = useLaunchTemplates();
   const template = useLaunchTemplate(value.launchTemplateId ?? '');
@@ -90,11 +92,16 @@ export function SourceTemplateFields({
         </FormField>
       )}
       {value.launchTemplateId && (
-        <FormField label="Source template version" controlId="source-template-version">
+        <FormField
+          label="Source template version"
+          controlId="source-template-version"
+          errorText={versionError}
+        >
           <Select
             controlId="source-template-version"
             placeholder="Select a version"
             options={versions}
+            invalid={Boolean(versionError)}
             selectedOption={versions.find((option) => option.value === value.version) ?? null}
             onChange={({ detail }) =>
               onChange({ ...value, version: detail.selectedOption.value ?? null })

@@ -39,7 +39,7 @@ describe('launch onto a Dedicated Host', () => {
 
     expect(hostError({ hostId: null })).toBe('Select a Dedicated Host.');
     expect(hostError({ instanceType: 'm5.xlarge' })).toBe(cannotHold);
-    expect(hostError({}, { hosts: [] })).toBe(cannotHold);
+    expect(hostError({}, { hosts: [] })).toMatch(/^The Dedicated Host h-\w+ does not exist/);
     expect(hostError({}, { subnetZone: 'us-east-1b' })).toBe(
       'The Dedicated Host is in us-east-1a. Select a subnet in that zone.',
     );

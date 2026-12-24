@@ -2,7 +2,6 @@ import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
@@ -123,7 +122,7 @@ export function CreateLaunchTemplatePage() {
     fromInstanceId,
   ]);
 
-  const { source, setSource } = useSourceTemplate(
+  const { source, setSource, problem } = useSourceTemplate(
     { launchTemplateId: null, version: null },
     applyVersion,
   );
@@ -134,10 +133,18 @@ export function CreateLaunchTemplatePage() {
   const tagErrors = validateTags(templateTags);
   const errors = hasSubmitted ? form.errors : {};
 
+  const hasSourceProblem = Boolean(problem.template ?? problem.version);
+
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setSubmitCount((current) => current + 1);
-    if (nameError || descriptionError || tagErrors.some(Boolean) || hasDraftErrors(form.errors)) {
+    if (
+      nameError ||
+      descriptionError ||
+      tagErrors.some(Boolean) ||
+      hasSourceProblem ||
+      hasDraftErrors(form.errors)
+    ) {
       focusInvalidField(event.currentTarget);
       return;
     }
@@ -210,7 +217,7 @@ export function CreateLaunchTemplatePage() {
                     onChange={setTemplateTags}
                   />
                 </ErrorOpenedSection>
-                <ExpandableSection headerText="Source template">
+                <ErrorOpenedSection headerText="Source template" hasErrors={hasSourceProblem}>
                   <SpaceBetween size="l">
                     <Box>
                       You can optionally specify a source template if you would like to create a
@@ -219,10 +226,12 @@ export function CreateLaunchTemplatePage() {
                     <SourceTemplateFields
                       templateLabel="Launch template name"
                       value={source}
+                      templateError={problem.template}
+                      versionError={problem.version}
                       onChange={setSource}
                     />
                   </SpaceBetween>
-                </ExpandableSection>
+                </ErrorOpenedSection>
               </SpaceBetween>
             }
           >

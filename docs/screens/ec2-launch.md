@@ -26,7 +26,7 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 ### Source template (launch from template only, convention)
 
 - Container h2 `Source template`. `Launch template` select ("Select a launch template", options `<name>` with the ID as tag) and `Source template version` select (options `<n> (Default)` and `<n>`, with the version description). Choosing a version fills every section from the template data; the "Launch instance" request then sends `LaunchTemplate { Id, Version }` plus only the fields the user changed afterwards.
-- Error (convention): "Select a launch template."
+- Errors (convention): "Select a launch template.", and at once for a link to something that is gone: "The launch template `<id>` does not exist in this Region. Select another one." and "Version `<n>` of the launch template does not exist. Select another one." Nothing launches before the settings of the chosen version are in the form. Modify template and the source template of Create launch template show the same errors.
 
 ### Launch more like this (convention)
 
@@ -52,7 +52,7 @@ Breadcrumbs `EC2 > Instances > Launch an instance`; side navigation closed. Quer
 ### Instance type
 
 - Container h2 `Instance type` + Info. "Get advice" is left out.
-- `Instance type` select with filtering and virtual scrolling (about 1,400 options), filtered to the AMI's architecture, previous generations hidden unless `All generations` is on. Default `t3.micro`.
+- `Instance type` select with filtering and virtual scrolling (about 1,400 options), filtered to the AMI's architecture, previous generations hidden unless `All generations` is on. Default `t3.micro`. A type of a link that does not exist leaves the select empty: "The instance type `<name>` does not exist in this Region. Select another one."
 - Option layout as captured: label `t3.micro`, tag `Free tier eligible`, then tags `Family: t3` · `2 vCPU` · `1 GiB Memory` · `Current generation: true` · `On-Demand SUSE base pricing: 0.012 USD per Hour` · `On-Demand RHEL base pricing: ...` · `On-Demand Linux base pricing: ...` · `On-Demand Ubuntu Pro base pricing: ...` · `On-Demand Windows base pricing: ...`. Types the console export does not have show `-` for each price.
 - Toggle `All generations`; link `Compare instance types` (Instance types page, new tab); "Additional costs apply for AMIs with pre-installed software".
 - Error (convention): "Select an instance type."

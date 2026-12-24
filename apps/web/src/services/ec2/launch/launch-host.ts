@@ -24,7 +24,10 @@ export function validateHost(draft: HostDraft, context: HostContext): string | u
   if (!draft.hostId) return 'Select a Dedicated Host.';
   if (!context.isLaunch || !context.hosts) return undefined;
   const host = context.hosts.find((item) => item.hostId === draft.hostId);
-  if (!host || !canHoldInstance(host, { ...draft, availabilityZone: null })) {
+  if (!host) {
+    return `The Dedicated Host ${draft.hostId} does not exist in this Region. Select another one.`;
+  }
+  if (!canHoldInstance(host, { ...draft, availabilityZone: null })) {
     return 'The Dedicated Host cannot hold this instance. Select another one.';
   }
   const { availabilityZone } = host;

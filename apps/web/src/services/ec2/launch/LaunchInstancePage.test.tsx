@@ -1103,6 +1103,66 @@ describe('LaunchInstancePage', () => {
     expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
   });
 
+  it('should not launch from a version of the link that does not exist', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const data = emptyTemplateData({
+      imageId: 'ami-0000000000000004c',
+      instanceType: 't3.micro',
+      keyName: 'deploy',
+    });
+    const fetchMock = mockApi(templateLaunchRoutes(data));
+    renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID, version: '99' }));
+
+    // Act
+    const message = await screen.findByText(
+      'Version 99 of the launch template does not exist. Select another one.',
+    );
+    await launch(user);
+
+    // Assert
+    expect(message).toBeInTheDocument();
+    const version = screen.getByRole('button', { name: /^Source template version/ });
+    await waitFor(() => expect(version).toHaveFocus());
+    expect(getRequestBodies(fetchMock, 'POST', launchApiUrls.launch)).toEqual([]);
+  });
+
+  it('should name a launch template and an instance type of the link that do not exist', async () => {
+    // Arrange
+    mockApi(
+      launchFormRoutes({
+        [launchApiUrls.template(TEMPLATE_ID)]: {
+          status: 404,
+          body: errorBody('InvalidLaunchTemplateId.NotFound', 'Gone.'),
+        },
+      }),
+    );
+
+    // Act
+    const { unmount } = renderApp(ec2Paths.launchInstance({ launchTemplateId: TEMPLATE_ID }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        `The launch template ${TEMPLATE_ID} does not exist in this Region. Select another one.`,
+      ),
+    ).toBeInTheDocument();
+    unmount();
+
+    // Act
+    renderApp(ec2Paths.launchInstance({ instanceType: 'x9.large' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'The instance type x9.large does not exist in this Region. Select another one.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Instance type/ })).not.toHaveTextContent(
+      't3.micro',
+    );
+  });
+
   it('should open Browse more AMIs with the typed search text and without launching', async () => {
     // Arrange
     const user = userEvent.setup();
