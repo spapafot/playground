@@ -27,12 +27,15 @@ import {
   CreateApiCommand,
   CreateIntegrationCommand,
   CreateRouteCommand,
+  CreateStageCommand,
   DeleteApiCommand,
   GetApiCommand,
   GetRouteCommand,
+  GetStageCommand as GetHttpStageCommand,
   GetTagsCommand as GetHttpTagsCommand,
   TagResourceCommand as TagHttpResourceCommand,
   UpdateApiCommand,
+  UpdateStageCommand as UpdateHttpStageCommand,
 } from '@aws-sdk/client-apigatewayv2';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
@@ -143,6 +146,81 @@ describeLive('API settings that keep a change made elsewhere, against the emulat
       ...stored,
       AllowOrigins: ['https://a.example.com', 'https://b.example.com'],
     });
+  });
+
+  it('should change one throttling limit of an HTTP stage and of a route, and keep the other', async () => {
+    // Arrange
+    const client = httpSdkClient();
+    const ApiId = await createHttpApi();
+    const stage = { ApiId, StageName: 'live' };
+    const other = { ThrottlingBurstLimit: 7, ThrottlingRateLimit: 3 };
+    await client.send(
+      new CreateStageCommand({
+        ...stage,
+        StageVariables: { env: 'live' },
+        DefaultRouteSettings: {
+          DetailedMetricsEnabled: true,
+          ThrottlingBurstLimit: 200,
+          ThrottlingRateLimit: 100,
+        },
+        RouteSettings: { 'GET /a': { ...other, DetailedMetricsEnabled: true }, 'GET /b': other },
+      }),
+    );
+    const stageUrl = `${API}/http-apis/${ApiId}/stages/live`;
+    const saveDefault = (throttling: object | null) =>
+      sendJson(`${stageUrl}/default-route-settings`, 'PUT', { throttling });
+    const read = async () => {
+      const { DefaultRouteSettings, RouteSettings, StageVariables } = await client.send(
+        new GetHttpStageCommand(stage),
+      );
+      return { DefaultRouteSettings, RouteSettings, StageVariables };
+    };
+    // Changed elsewhere while the page is open
+    await client.send(
+      new UpdateHttpStageCommand({
+        ...stage,
+        DefaultRouteSettings: {
+          DetailedMetricsEnabled: true,
+          ThrottlingBurstLimit: 200,
+          ThrottlingRateLimit: 50.5,
+        },
+      }),
+    );
+
+    // Act
+    await expectStatus(await saveDefault({ burstLimit: 300 }), 200);
+    await expectStatus(
+      await sendJson(`${stageUrl}/route-settings`, 'PUT', {
+        routeKey: 'GET /a',
+        throttling: { rateLimit: 4 },
+      }),
+      200,
+    );
+    const changed = await read();
+    await expectStatus(await saveDefault(null), 200);
+    const off = await read();
+    const refused = await saveDefault({ burstLimit: 400 });
+
+    // Assert
+    expect(changed).toEqual({
+      StageVariables: { env: 'live' },
+      DefaultRouteSettings: {
+        DetailedMetricsEnabled: true,
+        ThrottlingBurstLimit: 300,
+        ThrottlingRateLimit: 50.5,
+      },
+      RouteSettings: {
+        'GET /a': {
+          DetailedMetricsEnabled: true,
+          ThrottlingBurstLimit: 7,
+          ThrottlingRateLimit: 4,
+        },
+        'GET /b': other,
+      },
+    });
+    expect(off).toEqual({ ...changed, DefaultRouteSettings: { DetailedMetricsEnabled: true } });
+    await expectStatus(refused, 409);
+    expect(await read()).toEqual(off);
   });
 
   it('should keep the ID, name and authorization of an HTTP route without its integration', async () => {

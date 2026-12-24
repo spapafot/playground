@@ -6,7 +6,7 @@ import type {
   RouteSettings,
   Stage,
 } from '@aws-sdk/client-apigatewayv2';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { functionNameFromArn } from '../../shared/lambda-permission.js';
 
 export const DEFAULT_STAGE_NAME = '$default';
@@ -144,8 +144,8 @@ export interface CorsInput extends Partial<CorsLists> {
 }
 
 export interface RouteSettingsInput {
-  /** New limits, null to remove them, or left out to keep the current ones. */
-  throttling?: { burstLimit: number; rateLimit: number } | null;
+  /** The limits to change, or null to turn throttling off. What is left out stays. */
+  throttling?: { burstLimit?: number; rateLimit?: number } | null;
   detailedMetricsEnabled?: boolean;
 }
 
@@ -332,21 +332,41 @@ export function toHttpRouteSettings(settings: RouteSettings | undefined): HttpRo
 }
 
 /**
+ * One limit alone changes a pair that is on. When throttling was turned off elsewhere, the other
+ * limit is gone, and the save would leave a pair that nobody chose.
+ */
+function assertThrottlingPair(
+  subject: string,
+  current: RouteSettings | undefined,
+  { throttling }: RouteSettingsInput,
+): void {
+  if (!throttling) return;
+  const isOn =
+    current?.ThrottlingBurstLimit !== undefined || current?.ThrottlingRateLimit !== undefined;
+  const isPair = throttling.burstLimit !== undefined && throttling.rateLimit !== undefined;
+  if (!isOn && !isPair) throw changedSinceOpenedError(subject);
+}
+
+/**
  * UpdateStage replaces DefaultRouteSettings, and each route's entry in RouteSettings, as a
- * whole. So a throttling change keeps the metrics flag and the settings Playground does not
- * show (DataTraceEnabled, LoggingLevel), and the other way round.
+ * whole. So a change of one limit keeps the other one, the metrics flag and the settings
+ * Playground does not show (DataTraceEnabled, LoggingLevel). `subject` names the throttling in
+ * the error for a pair that was turned off since the page was opened.
  */
 export function mergeRouteSettings(
+  subject: string,
   current: RouteSettings | undefined,
   input: RouteSettingsInput,
 ): RouteSettings {
+  assertThrottlingPair(subject, current, input);
   const merged: RouteSettings = { ...current };
   if (input.throttling === null) {
     delete merged.ThrottlingBurstLimit;
     delete merged.ThrottlingRateLimit;
   } else if (input.throttling) {
-    merged.ThrottlingBurstLimit = input.throttling.burstLimit;
-    merged.ThrottlingRateLimit = input.throttling.rateLimit;
+    const { burstLimit, rateLimit } = input.throttling;
+    if (burstLimit !== undefined) merged.ThrottlingBurstLimit = burstLimit;
+    if (rateLimit !== undefined) merged.ThrottlingRateLimit = rateLimit;
   }
   if (input.detailedMetricsEnabled !== undefined) {
     merged.DetailedMetricsEnabled = input.detailedMetricsEnabled;

@@ -14,13 +14,14 @@ import TreeView from '@cloudscape-design/components/tree-view';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { dialogFailure } from '../../../components/dialog-failure';
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 import { EmptyState } from '../../../components/EmptyState';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import {
+  apigatewayKeys,
   type RouteSettingsChange,
   useApigatewayAccount,
   useDeleteRouteSettings,
@@ -34,6 +35,7 @@ import { useFormFlash } from '../use-form-flash';
 import { HttpApiLayout } from './HttpApiLayout';
 import {
   buildRouteSettingsTree,
+  findRouteSettings,
   formatLimit,
   type RouteSettingsNode,
 } from './route-settings-model';
@@ -202,23 +204,25 @@ function SettingsValues({ kind, settings }: { kind: SettingsKind; settings: Http
 interface SettingsEditorProps {
   kind: SettingsKind;
   apiId: string;
-  stageName: string;
+  stage: HttpStage;
   /** The route whose own settings change; the stage's default route settings when left out. */
   routeKey?: string;
-  settings: HttpRouteSettings;
   onDismiss: () => void;
 }
 
-function SettingsEditor({
-  kind,
-  apiId,
-  stageName,
-  routeKey,
-  settings,
-  onDismiss,
-}: SettingsEditorProps) {
+function SettingsEditor({ kind, apiId, stage, routeKey, onDismiss }: SettingsEditorProps) {
+  const stageName = stage.name;
   const flash = useFormFlash('apigateway-http-api-settings-editor');
   const updateSettings = useUpdateRouteSettings(apiId);
+  const {
+    state: stages,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState<HttpStage[]>(apigatewayKeys.httpStages(apiId), [stage]);
+  const stored = findRouteSettings(
+    stages.find(({ name }) => name === stageName),
+    routeKey,
+  );
   const subject =
     routeKey === undefined
       ? `the default route ${kind} of stage ${stageName}`
@@ -232,17 +236,18 @@ function SettingsEditor({
           flash.reportSuccess(`Successfully updated ${subject}.`);
           onDismiss();
         },
+        onError: (error) => void reloadAfter(error),
       },
     );
   }
 
-  const error = dialogFailure(updateSettings.error, `Failed to update ${subject}`);
+  const error = saveFailure(updateSettings.error, `Failed to update ${subject}`);
   const header = `Edit ${(routeKey === undefined ? TEXT[kind].defaultTitle : TEXT[kind].selectedTitle).toLowerCase()}`;
   if (kind === 'metrics') {
     return (
       <EditMetricsModal
         header={header}
-        settings={settings}
+        settings={stored}
         saving={updateSettings.isPending}
         error={error}
         onSave={(detailedMetricsEnabled) => save({ detailedMetricsEnabled })}
@@ -253,7 +258,9 @@ function SettingsEditor({
   return (
     <EditThrottlingModal
       header={header}
-      settings={settings}
+      setting={`${subject.charAt(0).toUpperCase()}${subject.slice(1)}`}
+      stored={stored}
+      hasChanged={hasChanged}
       saving={updateSettings.isPending}
       error={error}
       onSave={(throttling) => save({ throttling })}
@@ -262,7 +269,10 @@ function SettingsEditor({
   );
 }
 
-type Dialog = 'edit-selected' | 'edit-default' | null;
+/** Which settings the edit dialog changes: the default ones without a route key. */
+interface EditedSettings {
+  routeKey?: string;
+}
 
 function SettingsPanels({
   kind,
@@ -279,8 +289,8 @@ function SettingsPanels({
 }) {
   const flash = useFormFlash('apigateway-http-api-settings-panels');
   const deleteSettings = useDeleteRouteSettings(apiId);
-  const [dialog, setDialog] = useState<Dialog>(null);
   // Kept apart from the selection, which the refreshed list can drop before the dialog is done
+  const [edited, setEdited] = useState<EditedSettings | null>(null);
   const [deletingRouteKey, setDeletingRouteKey] = useState<string | null>(null);
   const text = TEXT[kind];
   const selected = stage.routeSettings.find((entry) => entry.routeKey === selectedRouteKey);
@@ -320,7 +330,7 @@ function SettingsPanels({
                   </Button>
                   <Button
                     ariaLabel={`Edit ${text.selectedTitle.toLowerCase()}`}
-                    onClick={() => setDialog('edit-selected')}
+                    onClick={() => setEdited({ routeKey: selected.routeKey })}
                   >
                     Edit
                   </Button>
@@ -356,7 +366,7 @@ function SettingsPanels({
             actions={
               <Button
                 ariaLabel={`Edit ${text.defaultTitle.toLowerCase()}`}
-                onClick={() => setDialog('edit-default')}
+                onClick={() => setEdited({})}
               >
                 Edit
               </Button>
@@ -369,23 +379,13 @@ function SettingsPanels({
         <SettingsValues kind={kind} settings={stage.defaultRouteSettings} />
       </Container>
       {kind === 'throttling' && <AccountThrottling />}
-      {dialog === 'edit-default' && (
+      {edited && (
         <SettingsEditor
           kind={kind}
           apiId={apiId}
-          stageName={stage.name}
-          settings={stage.defaultRouteSettings}
-          onDismiss={() => setDialog(null)}
-        />
-      )}
-      {dialog === 'edit-selected' && selected && (
-        <SettingsEditor
-          kind={kind}
-          apiId={apiId}
-          stageName={stage.name}
-          routeKey={selected.routeKey}
-          settings={selected}
-          onDismiss={() => setDialog(null)}
+          stage={stage}
+          routeKey={edited.routeKey}
+          onDismiss={() => setEdited(null)}
         />
       )}
       {deletingRouteKey !== null && (

@@ -347,6 +347,21 @@ describe('API Gateway routes', () => {
       });
     });
 
+    it('should pass one limit alone', async () => {
+      // Arrange
+      const { routes, stubs } = createApp();
+
+      // Act
+      await call(routes, `/http-apis/${API_ID}/stages/dev/default-route-settings`, 'PUT', {
+        throttling: { rateLimit: 10 },
+      });
+
+      // Assert
+      expect(stubs.httpApis.updateDefaultRouteSettings).toHaveBeenCalledWith(API_ID, 'dev', {
+        throttling: { rateLimit: 10 },
+      });
+    });
+
     it('should answer 400 for a negative or fractional burst limit', async () => {
       // Arrange
       const { routes } = createApp();

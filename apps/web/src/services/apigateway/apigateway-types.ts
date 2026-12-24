@@ -84,8 +84,8 @@ export interface ThrottlingLimits {
 }
 
 export interface RouteSettingsInput {
-  /** New limits, null to remove them, or left out to keep the current ones. */
-  throttling?: ThrottlingLimits | null;
+  /** The limits to change, or null to turn throttling off. What is left out stays. */
+  throttling?: Partial<ThrottlingLimits> | null;
   detailedMetricsEnabled?: boolean;
 }
 

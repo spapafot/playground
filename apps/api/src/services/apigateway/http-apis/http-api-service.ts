@@ -359,7 +359,11 @@ export function createHttpApiService(context: ApigatewayContext) {
       new UpdateStageCommand({
         ApiId: apiId,
         StageName: stageName,
-        DefaultRouteSettings: mergeRouteSettings(current.DefaultRouteSettings, input),
+        DefaultRouteSettings: mergeRouteSettings(
+          `The default route throttling of stage ${stageName}`,
+          current.DefaultRouteSettings,
+          input,
+        ),
       }),
     );
     return toHttpStage(updated, endpointOf(apiId));
@@ -382,7 +386,11 @@ export function createHttpApiService(context: ApigatewayContext) {
         StageName: stageName,
         RouteSettings: {
           ...routeSettings,
-          [routeKey]: mergeRouteSettings(routeSettings[routeKey], input),
+          [routeKey]: mergeRouteSettings(
+            `The throttling of route ${routeKey}`,
+            routeSettings[routeKey],
+            input,
+          ),
         },
       }),
     );

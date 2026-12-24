@@ -4,46 +4,57 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Toggle from '@cloudscape-design/components/toggle';
 import { useState } from 'react';
 
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import type { FailureMessage } from '../../../shell/notifications';
 import type { HttpRouteSettings, ThrottlingLimits } from '../apigateway-types';
-import { validateThrottling } from './route-settings-model';
+import {
+  throttlingChanges,
+  type ThrottlingFormValues,
+  toThrottlingValues,
+  validateThrottling,
+} from './route-settings-model';
 
 interface EditThrottlingModalProps {
   header: string;
-  settings: HttpRouteSettings;
+  /** Starts the title of the alert, such as "The throttling of route GET /orders". */
+  setting: string;
+  /** What the dialog was opened with, or the new state after a change elsewhere. */
+  stored: HttpRouteSettings;
+  /** True once throttling was turned off elsewhere, so one limit could not be saved. */
+  hasChanged: boolean;
   saving: boolean;
   error: FailureMessage | undefined;
-  /** Null turns throttling off. */
-  onSave: (throttling: ThrottlingLimits | null) => void;
+  /** Only the limits that the user changed. Null turns throttling off. */
+  onSave: (throttling: Partial<ThrottlingLimits> | null) => void;
   onDismiss: () => void;
 }
 
-/** Built without a capture. Both limits are set together, as API Gateway expects. */
+/** Built without a capture. */
 export function EditThrottlingModal({
   header,
-  settings,
+  setting,
+  stored,
+  hasChanged,
   saving,
   error,
   onSave,
   onDismiss,
 }: EditThrottlingModalProps) {
-  const [isEnabled, setIsEnabled] = useState(
-    settings.throttlingBurstLimit !== null || settings.throttlingRateLimit !== null,
-  );
-  const [burstLimit, setBurstLimit] = useState(String(settings.throttlingBurstLimit ?? ''));
-  const [rateLimit, setRateLimit] = useState(String(settings.throttlingRateLimit ?? ''));
+  const [values, setValues] = useState(() => toThrottlingValues(stored));
   const [showsErrors, setShowsErrors] = useState(false);
-  const errors = showsErrors && isEnabled ? validateThrottling(burstLimit, rateLimit) : {};
+  const errors = showsErrors ? validateThrottling(stored, values) : {};
+
+  function change(changes: Partial<ThrottlingFormValues>): void {
+    setValues((current) => ({ ...current, ...changes }));
+  }
 
   function save(): void {
-    if (!isEnabled) {
-      onSave(null);
-      return;
-    }
     setShowsErrors(true);
-    if (Object.keys(validateThrottling(burstLimit, rateLimit)).length > 0) return;
-    onSave({ burstLimit: Number(burstLimit), rateLimit: Number(rateLimit) });
+    if (Object.keys(validateThrottling(stored, values)).length > 0) return;
+    const throttling = throttlingChanges(stored, values);
+    if (throttling === undefined) onDismiss();
+    else onSave(throttling);
   }
 
   return (
@@ -56,12 +67,20 @@ export function EditThrottlingModal({
       onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting={setting}>
+            It is off now. Saving again turns it on with both limits.
+          </ChangedElsewhereAlert>
+        )}
         <FormField label="Throttling">
-          <Toggle checked={isEnabled} onChange={({ detail }) => setIsEnabled(detail.checked)}>
+          <Toggle
+            checked={values.isEnabled}
+            onChange={({ detail }) => change({ isEnabled: detail.checked })}
+          >
             Enable throttling
           </Toggle>
         </FormField>
-        {isEnabled && (
+        {values.isEnabled && (
           <SpaceBetween size="l">
             <FormField
               label="Burst limit"
@@ -71,9 +90,9 @@ export function EditThrottlingModal({
               <Input
                 type="number"
                 inputMode="numeric"
-                value={burstLimit}
+                value={values.burstLimit}
                 ariaLabel="Burst limit"
-                onChange={({ detail }) => setBurstLimit(detail.value)}
+                onChange={({ detail }) => change({ burstLimit: detail.value })}
               />
             </FormField>
             <FormField
@@ -84,9 +103,9 @@ export function EditThrottlingModal({
               <Input
                 type="number"
                 inputMode="decimal"
-                value={rateLimit}
+                value={values.rateLimit}
                 ariaLabel="Rate limit"
-                onChange={({ detail }) => setRateLimit(detail.value)}
+                onChange={({ detail }) => change({ rateLimit: detail.value })}
               />
             </FormField>
           </SpaceBetween>
@@ -114,7 +133,8 @@ export function EditMetricsModal({
   onSave,
   onDismiss,
 }: EditMetricsModalProps) {
-  const [isEnabled, setIsEnabled] = useState(settings.detailedMetricsEnabled);
+  const [opened] = useState(settings.detailedMetricsEnabled);
+  const [isEnabled, setIsEnabled] = useState(opened);
 
   return (
     <FormModal
@@ -122,7 +142,7 @@ export function EditMetricsModal({
       saveLabel="Save"
       saving={saving}
       error={error}
-      onSave={() => onSave(isEnabled)}
+      onSave={() => (isEnabled === opened ? onDismiss() : onSave(isEnabled))}
       onDismiss={onDismiss}
     >
       <FormField

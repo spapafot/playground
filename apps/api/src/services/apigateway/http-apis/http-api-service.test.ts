@@ -573,9 +573,35 @@ describe('route settings', () => {
     ]);
   });
 
+  const SUBJECT = 'The default route throttling of stage dev';
+
+  it('should change one limit and keep the other one', () => {
+    // Arrange
+    const current = { ThrottlingBurstLimit: 200, ThrottlingRateLimit: 100 };
+
+    // Act
+    const burst = mergeRouteSettings(SUBJECT, current, { throttling: { burstLimit: 300 } });
+    const rate = mergeRouteSettings(SUBJECT, current, { throttling: { rateLimit: 50 } });
+
+    // Assert
+    expect(burst).toEqual({ ThrottlingBurstLimit: 300, ThrottlingRateLimit: 100 });
+    expect(rate).toEqual({ ThrottlingBurstLimit: 200, ThrottlingRateLimit: 50 });
+  });
+
+  it('should refuse one limit when throttling was turned off since the page was opened', () => {
+    expect(() =>
+      mergeRouteSettings(
+        SUBJECT,
+        { DetailedMetricsEnabled: true },
+        { throttling: { burstLimit: 300 } },
+      ),
+    ).toThrow(/The default route throttling of stage dev changed since you opened this page/);
+  });
+
   it('should keep the metrics flag and hidden settings when throttling changes', () => {
     // Act
     const merged = mergeRouteSettings(
+      SUBJECT,
       { DetailedMetricsEnabled: true, DataTraceEnabled: true, LoggingLevel: 'INFO' },
       { throttling: { burstLimit: 200, rateLimit: 100 } },
     );
@@ -593,6 +619,7 @@ describe('route settings', () => {
   it('should keep throttling when only the metrics flag changes', () => {
     expect(
       mergeRouteSettings(
+        SUBJECT,
         { ThrottlingBurstLimit: 200, ThrottlingRateLimit: 100 },
         { detailedMetricsEnabled: true },
       ),
@@ -606,6 +633,7 @@ describe('route settings', () => {
   it('should remove the limits when throttling is turned off', () => {
     expect(
       mergeRouteSettings(
+        SUBJECT,
         { ThrottlingBurstLimit: 200, ThrottlingRateLimit: 100, DetailedMetricsEnabled: true },
         { throttling: null },
       ),
@@ -763,6 +791,39 @@ describe('stage settings', () => {
         ThrottlingRateLimit: 1000,
       },
     });
+  });
+
+  it('should keep the rate limit that was changed elsewhere when a route gets a new burst limit', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves(currentStage);
+    apiGatewayMock.on(UpdateStageCommand).resolves(currentStage);
+
+    // Act
+    await service.updateRouteSettings(API_ID, 'dev', 'GET /orders', {
+      throttling: { burstLimit: 20 },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)[0]?.args[0].input.RouteSettings).toEqual(
+      {
+        ...currentStage.RouteSettings,
+        'GET /orders': { ThrottlingBurstLimit: 20, ThrottlingRateLimit: 5 },
+      },
+    );
+  });
+
+  it('should answer 409 and save nothing for one limit of a route without its settings', async () => {
+    // Arrange
+    apiGatewayMock.on(GetStageCommand).resolves({ StageName: 'dev' });
+
+    // Act
+    const save = service.updateRouteSettings(API_ID, 'dev', 'GET /orders', {
+      throttling: { rateLimit: 20 },
+    });
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ $metadata: { httpStatusCode: 409 } });
+    expect(apiGatewayMock.commandCalls(UpdateStageCommand)).toHaveLength(0);
   });
 
   it('should send every route setting when one route changes', async () => {

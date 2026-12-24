@@ -156,9 +156,13 @@ export const reimportApiSchema = z.object({
   failOnWarnings: z.boolean(),
 });
 
+/** Only what changes: one limit, both, or null for no throttling. */
 export const routeSettingsSchema = z.object({
   throttling: z
-    .object({ burstLimit: z.number().int().min(0), rateLimit: z.number().min(0) })
+    .object({
+      burstLimit: z.number().int().min(0).optional(),
+      rateLimit: z.number().min(0).optional(),
+    })
     .nullable()
     .optional(),
   detailedMetricsEnabled: z.boolean().optional(),

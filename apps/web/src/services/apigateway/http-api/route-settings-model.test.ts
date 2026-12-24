@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { HttpRouteSettingsEntry } from '../apigateway-types';
-import { buildRouteSettingsTree, formatLimit, validateThrottling } from './route-settings-model';
+import {
+  buildRouteSettingsTree,
+  formatLimit,
+  throttlingChanges,
+  validateThrottling,
+} from './route-settings-model';
 
 function entry(routeKey: string): HttpRouteSettingsEntry {
   return {
@@ -55,16 +60,58 @@ describe('formatLimit', () => {
   });
 });
 
+const OFF = {
+  throttlingBurstLimit: null,
+  throttlingRateLimit: null,
+  detailedMetricsEnabled: false,
+};
+const ON = { ...OFF, throttlingBurstLimit: 200, throttlingRateLimit: 100 };
+const RATE_ONLY = { ...OFF, throttlingRateLimit: 100 };
+
+function values(burstLimit: string, rateLimit: string, isEnabled = true) {
+  return { isEnabled, burstLimit, rateLimit };
+}
+
 describe('validateThrottling', () => {
   it('should accept a whole burst limit and a decimal rate limit', () => {
-    expect(validateThrottling('5000', '1000.5')).toEqual({});
+    expect(validateThrottling(OFF, values('5000', '1000.5'))).toEqual({});
   });
 
   it('should refuse blank, negative and fractional burst limits', () => {
-    expect(validateThrottling('', '-1')).toEqual({
+    expect(validateThrottling(OFF, values('', '-1'))).toEqual({
       burstLimit: expect.any(String),
       rateLimit: expect.any(String),
     });
-    expect(validateThrottling('1.5', '1').burstLimit).toBeDefined();
+    expect(validateThrottling(OFF, values('1.5', '1')).burstLimit).toBeDefined();
+  });
+
+  it('should refuse to empty a stored limit, but not to leave one empty that is not stored', () => {
+    expect(validateThrottling(ON, values('', '100')).burstLimit).toBeDefined();
+    expect(validateThrottling(RATE_ONLY, values('', '50'))).toEqual({});
+  });
+
+  it('should not check the limits while throttling is off', () => {
+    expect(validateThrottling(ON, values('', '', false))).toEqual({});
+  });
+});
+
+describe('throttlingChanges', () => {
+  it('should name only the limit that differs', () => {
+    expect(throttlingChanges(ON, values('300', '100'))).toEqual({ burstLimit: 300 });
+    expect(throttlingChanges(ON, values('200', '50.5'))).toEqual({ rateLimit: 50.5 });
+    expect(throttlingChanges(RATE_ONLY, values('', '50'))).toEqual({ rateLimit: 50 });
+  });
+
+  it('should turn throttling off and on as one change', () => {
+    expect(throttlingChanges(ON, values('200', '100', false))).toBeNull();
+    expect(throttlingChanges(OFF, values('200', '100'))).toEqual({
+      burstLimit: 200,
+      rateLimit: 100,
+    });
+  });
+
+  it('should answer nothing without a change', () => {
+    expect(throttlingChanges(ON, values('200', '100'))).toBeUndefined();
+    expect(throttlingChanges(OFF, values('', '', false))).toBeUndefined();
   });
 });
