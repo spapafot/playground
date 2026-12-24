@@ -1,7 +1,7 @@
 import type { Tag, TagSpecification, ResourceType } from '@aws-sdk/client-ec2';
 import type { Ec2Tag } from '../ec2/ec2-mappers.js';
 
-const NAME_TAG_KEY = 'Name';
+export const NAME_TAG_KEY = 'Name';
 
 /**
  * The tags of a create form: the Name tag from the name field first, then the other tags. A

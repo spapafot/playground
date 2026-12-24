@@ -42,7 +42,8 @@ export function SecurityGroupMultiselect({
   const options = (groups.data ?? []).map(toSecurityGroupOption);
   // A group outside the list stays visible: hidden, it would get lost with the next choice
   const selectedOptions = selectedGroupIds.map(
-    (groupId) => options.find((option) => option.value === groupId) ?? { value: groupId },
+    (groupId) =>
+      options.find((option) => option.value === groupId) ?? { value: groupId, label: groupId },
   );
 
   return (

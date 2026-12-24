@@ -63,6 +63,9 @@ export interface VpcAndMoreValues {
   subnetCidrOverrides: Readonly<Record<string, string>>;
   natGateways: 'none' | 'zonal';
   vpcEndpoints: 'none' | 's3-gateway';
+  ipv6: 'none' | 'amazon';
+  /** Used only with an IPv6 block and private subnets. */
+  egressOnlyInternetGateway: boolean;
   dnsHostnames: boolean;
   dnsResolution: boolean;
   tags: TagDraft[];
@@ -91,6 +94,8 @@ export const DEFAULT_VPC_AND_MORE_VALUES: VpcAndMoreValues = {
   subnetCidrOverrides: {},
   natGateways: 'none',
   vpcEndpoints: 's3-gateway',
+  ipv6: 'none',
+  egressOnlyInternetGateway: false,
   dnsHostnames: true,
   dnsResolution: true,
   tags: [],
@@ -153,6 +158,9 @@ export function layoutOf(values: VpcAndMoreValues, zoneNames: readonly string[])
     privateSubnetCidrs: privateCidrs,
     natGateways: publicCidrs.length > 0 ? values.natGateways : 'none',
     vpcEndpoints: values.vpcEndpoints,
+    ipv6: values.ipv6,
+    egressOnlyInternetGateway:
+      values.egressOnlyInternetGateway && values.ipv6 === 'amazon' && privateCidrs.length > 0,
   };
 }
 
@@ -288,6 +296,8 @@ export function toWorkflowRequest(
     privateSubnetCidrs: [...layout.privateSubnetCidrs],
     natGateways: layout.natGateways,
     vpcEndpoints: values.vpcEndpoints,
+    ipv6: layout.ipv6,
+    egressOnlyInternetGateway: layout.egressOnlyInternetGateway,
     dnsHostnames: values.dnsResolution && values.dnsHostnames,
     dnsResolution: values.dnsResolution,
     tags: toTags(values.tags),

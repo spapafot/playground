@@ -17,8 +17,14 @@ import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePr
 import { useSplitPanel } from '../../../shell/split-panel';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
-import { TAG_FILTER_PROPERTY, useTagFilterRows } from '../components/tag-filter';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
+import {
+  TAG_FILTER_PROPERTY,
+  useTagFilterRows,
+  type WithTagValues,
+} from '../components/tag-filter';
 import { formatIdWithName, formatYesNo } from '../vpc-format';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
 import { useRouteTableActions } from './RouteTableActions';
@@ -38,8 +44,8 @@ const FILTERING_PROPERTIES = [
   TAG_FILTER_PROPERTY,
 ].map((property) => ({ ...property, groupValuesLabel: `${property.propertyLabel} values` }));
 
-const COLUMNS: TableProps.ColumnDefinition<RouteTableSummary>[] = [
-  { id: 'name', header: 'Name', cell: (table) => formatValue(table.name), sortingField: 'name' },
+const COLUMNS: TableProps.ColumnDefinition<WithTagValues<RouteTableSummary>>[] = [
+  editableNameColumn(),
   {
     id: 'routeTableId',
     header: 'Route table ID',
@@ -53,6 +59,12 @@ const COLUMNS: TableProps.ColumnDefinition<RouteTableSummary>[] = [
     id: 'explicitAssociations',
     header: 'Explicit subnet associations',
     cell: (table) => formatExplicitAssociations(table.subnetAssociations),
+  },
+  {
+    id: 'edgeAssociations',
+    header: 'Edge associations',
+    cell: (table) =>
+      formatValue(table.edgeAssociations.map(({ gatewayId }) => gatewayId).join(', ')),
   },
   { id: 'main', header: 'Main', cell: (table) => formatYesNo(table.main), sortingField: 'main' },
   {
@@ -71,11 +83,17 @@ const COLUMNS: TableProps.ColumnDefinition<RouteTableSummary>[] = [
   { id: 'owner', header: 'Owner ID', cell: (table) => formatValue(table.ownerId) },
 ];
 
+const vpcIdsOf = (table: RouteTableSummary) => [table.vpcId];
+
 export function RouteTableListPage() {
   const navigate = useNavigate();
-  const routeTables = useRouteTables();
+  const { query: routeTables, notice } = useVpcFilteredQuery(useRouteTables(), vpcIdsOf);
   const rows = useTagFilterRows(routeTables.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const inlineEdit = useInlineNameEdit<WithTagValues<RouteTableSummary>>(
+    'route-tables',
+    (table) => table.routeTableId,
+  );
   const collection = useEc2Collection(rows, {
     filteringProperties: FILTERING_PROPERTIES,
     filteringPlaceholder: 'Find route tables by attribute or tag',
@@ -160,7 +178,9 @@ export function RouteTableListPage() {
         loading={routeTables.isPending}
         loadingText="Loading route tables"
         columnDefinitions={COLUMNS}
+        submitEdit={inlineEdit.submitEdit}
         ariaLabels={{
+          ...inlineEdit.ariaLabels,
           selectionGroupLabel: 'Route table selection',
           itemSelectionLabel: (_selection, table) => `Select ${table.routeTableId}`,
         }}
@@ -168,6 +188,7 @@ export function RouteTableListPage() {
           <Header
             variant="awsui-h1-sticky"
             counter={routeTables.data ? `(${routeTables.data?.length ?? 0})` : undefined}
+            description={notice}
             info={<InfoLink topic="Route tables" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">

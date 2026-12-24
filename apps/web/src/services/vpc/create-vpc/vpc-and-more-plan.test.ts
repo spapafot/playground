@@ -11,6 +11,8 @@ function layout(overrides: Partial<VpcAndMoreLayout> = {}): VpcAndMoreLayout {
     privateSubnetCidrs: ['10.0.128.0/20', '10.0.144.0/20'],
     natGateways: 'none',
     vpcEndpoints: 's3-gateway',
+    ipv6: 'none',
+    egressOnlyInternetGateway: false,
     ...overrides,
   };
 }
@@ -53,6 +55,24 @@ describe('planVpcAndMore', () => {
       ['rtb-public', ['igw']],
       ['rtb-private1', ['nat-us-east-1a']],
       ['rtb-private2', ['nat-us-east-1b']],
+    ]);
+  });
+
+  it('should add the IPv6 routes and the egress-only gateway of the private tables', () => {
+    // Act
+    const plan = planVpcAndMore(
+      layout({ ipv6: 'amazon', egressOnlyInternetGateway: true, vpcEndpoints: 'none' }),
+    );
+
+    // Assert: two local routes each, and both default routes of the public table
+    expect(plan.routeTables.map((table) => [table.connectionKeys, table.routeCount])).toEqual([
+      [['igw'], 4],
+      [['eigw'], 3],
+      [['eigw'], 3],
+    ]);
+    expect(plan.connections.map((connection) => connection.name)).toEqual([
+      'project-igw',
+      'project-eigw',
     ]);
   });
 

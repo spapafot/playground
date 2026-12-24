@@ -13,7 +13,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../components/TablePreferences';
 import { formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
-import { formatRouteOrigin, RouteStatus, RouteTarget } from './route-display';
+import { formatRouteOrigin, RouteDestination, RouteStatus, RouteTarget } from './route-display';
 import type { RouteSummary, RouteTableSummary } from './route-table-types';
 
 type IpVersion = 'both' | 'ipv4' | 'ipv6';
@@ -34,7 +34,7 @@ const COLUMNS: TableProps.ColumnDefinition<RouteSummary>[] = [
   {
     id: 'destination',
     header: 'Destination',
-    cell: (route) => route.destination,
+    cell: (route) => <RouteDestination route={route} />,
     sortingField: 'destination',
     isRowHeader: true,
   },
@@ -79,17 +79,20 @@ export function RoutesTable({ routeTable }: { routeTable: RouteTableSummary }) {
           // As captured: the IP version select sits next to "Edit routes", the filter below
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Select
-                ariaLabel="IP version"
-                inlineLabelText="IP version"
-                options={IP_VERSION_OPTIONS}
-                selectedOption={
-                  IP_VERSION_OPTIONS.find((option) => option.value === ipVersion) ?? null
-                }
-                onChange={({ detail }) =>
-                  setIpVersion((detail.selectedOption.value as IpVersion) ?? 'both')
-                }
-              />
+              {/* Keeps the label inside the select on one line */}
+              <div style={{ minWidth: 160 }}>
+                <Select
+                  ariaLabel="IP version"
+                  inlineLabelText="IP version"
+                  options={IP_VERSION_OPTIONS}
+                  selectedOption={
+                    IP_VERSION_OPTIONS.find((option) => option.value === ipVersion) ?? null
+                  }
+                  onChange={({ detail }) =>
+                    setIpVersion((detail.selectedOption.value as IpVersion) ?? 'both')
+                  }
+                />
+              </div>
               <Button onClick={() => navigate(vpcPaths.editRoutes(routeTable.routeTableId))}>
                 Edit routes
               </Button>

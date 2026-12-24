@@ -51,6 +51,8 @@ export function routeTable(overrides: Partial<RouteTableDetail> = {}): RouteTabl
     main: false,
     mainAssociationId: null,
     subnetAssociations: [{ subnetId: 'subnet-0a', associationId: 'rtbassoc-0a' }],
+    edgeAssociations: [],
+    propagatingGatewayIds: [],
     routes: [route(), IGW_ROUTE],
     ownerId: '000000000000',
     tags: [{ key: 'Name', value: 'public' }],
@@ -73,8 +75,13 @@ export const MAIN_TABLE: RouteTableDetail = routeTable({
 });
 
 export const TARGETS: RouteTargets = {
-  internetGateways: [{ id: 'igw-0a', name: 'app-igw', state: 'attached' }],
-  natGateways: [{ id: 'nat-0a', name: null, state: 'available' }],
-  networkInterfaces: [{ id: 'eni-0a', name: 'db', state: 'available' }],
-  instances: [{ id: 'i-0a', name: 'web', state: 'running' }],
+  'egress-only-internet-gateway': [{ id: 'eigw-0a', name: null, state: 'attached' }],
+  'gateway-load-balancer-endpoint': [],
+  instance: [{ id: 'i-0a', name: 'web', state: 'running' }],
+  'internet-gateway': [{ id: 'igw-0a', name: 'app-igw', state: 'attached' }],
+  'nat-gateway': [{ id: 'nat-0a', name: null, state: 'available' }],
+  'network-interface': [{ id: 'eni-0a', name: 'db', state: 'available' }],
+  'peering-connection': [{ id: 'pcx-0a', name: 'app-to-data', state: 'active' }],
+  'transit-gateway': [],
+  'virtual-private-gateway': [{ id: 'vgw-0a', name: 'office', state: 'attached' }],
 };

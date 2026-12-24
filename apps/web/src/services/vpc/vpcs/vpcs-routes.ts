@@ -12,8 +12,16 @@ const VpcDetailPage = lazy(async () => ({
 const EditVpcSettingsPage = lazy(async () => ({
   default: (await import('./EditVpcSettingsPage')).EditVpcSettingsPage,
 }));
+const EditVpcCidrsPage = lazy(async () => ({
+  default: (await import('./EditVpcCidrsPage')).EditVpcCidrsPage,
+}));
 const AttachVpcInternetGatewayPage = lazy(async () => ({
   default: (await import('./AttachVpcInternetGatewayPage')).AttachVpcInternetGatewayPage,
+}));
+
+const AttachVpcVirtualPrivateGatewayPage = lazy(async () => ({
+  default: (await import('./AttachVpcVirtualPrivateGatewayPage'))
+    .AttachVpcVirtualPrivateGatewayPage,
 }));
 
 export const VPCS_BREADCRUMB: Breadcrumb = { text: 'Your VPCs', href: vpcPaths.vpcs };
@@ -53,6 +61,17 @@ export const vpcsRoutes: ServiceRoute[] = [
     closesNavigation: true,
   },
   {
+    path: vpcPaths.editVpcCidrsPattern,
+    component: EditVpcCidrsPage,
+    pageTitle: () => 'Edit CIDRs',
+    breadcrumbs: (params) => [
+      VPCS_BREADCRUMB,
+      vpcCrumb(params),
+      { text: 'Edit CIDRs', href: vpcPaths.editVpcCidrs(vpcIdOf(params)) },
+    ],
+    closesNavigation: true,
+  },
+  {
     path: vpcPaths.attachVpcInternetGatewayPattern,
     component: AttachVpcInternetGatewayPage,
     pageTitle: () => 'Attach internet gateway',
@@ -62,6 +81,20 @@ export const vpcsRoutes: ServiceRoute[] = [
       {
         text: 'Attach internet gateway',
         href: vpcPaths.attachVpcInternetGateway(vpcIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.attachVpcVirtualPrivateGatewayPattern,
+    component: AttachVpcVirtualPrivateGatewayPage,
+    pageTitle: () => 'Attach virtual private gateway',
+    breadcrumbs: (params) => [
+      VPCS_BREADCRUMB,
+      vpcCrumb(params),
+      {
+        text: 'Attach virtual private gateway',
+        href: vpcPaths.attachVpcVirtualPrivateGateway(vpcIdOf(params)),
       },
     ],
     closesNavigation: true,

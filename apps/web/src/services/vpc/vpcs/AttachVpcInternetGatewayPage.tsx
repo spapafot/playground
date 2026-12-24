@@ -12,19 +12,17 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { ResourceDetailLayout } from '../components/ResourceDetailLayout';
+import { useFormFlash } from '../components/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import { formatIdWithName } from '../vpc-format';
-import { useAttachVpcInternetGateway, useInternetGatewayOptions } from './vpcs-queries';
+import { useAttachVpcInternetGateway, useInternetGatewayOptions, useVpc } from './vpcs-queries';
 
 const ATTACH_LABEL = 'Attach internet gateway';
 
-/** Attach internet gateway, opened from a VPC (built without a capture). */
-export function AttachVpcInternetGatewayPage() {
-  const { vpcId = '' } = useParams();
+function AttachForm({ vpcId }: { vpcId: string }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-attach-internet-gateway-${vpcId}`);
   const gateways = useInternetGatewayOptions();
   const attach = useAttachVpcInternetGateway();
   const [internetGatewayId, setInternetGatewayId] = useState<string | null>(null);
@@ -47,13 +45,12 @@ export function AttachVpcInternetGatewayPage() {
       { internetGatewayId, vpcId },
       {
         onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Internet gateway ${internetGatewayId} successfully attached to ${vpcId}`,
-          });
+          flash.reportSuccess(
+            `Internet gateway ${internetGatewayId} successfully attached to ${vpcId}`,
+          );
           navigate(detailsPath);
         },
-        onError: (error) => reportError(error, `Failed to attach ${internetGatewayId}`),
+        onError: (error) => flash.reportFailure(error, `Failed to attach ${internetGatewayId}`),
       },
     );
   }
@@ -61,7 +58,6 @@ export function AttachVpcInternetGatewayPage() {
   return (
     <form onSubmit={submit}>
       <Form
-        header={<Header variant="h1">{ATTACH_LABEL}</Header>}
         actions={
           <FormActions
             submitLabel={ATTACH_LABEL}
@@ -123,5 +119,22 @@ export function AttachVpcInternetGatewayPage() {
         </SpaceBetween>
       </Form>
     </form>
+  );
+}
+
+/** Attach internet gateway, opened from a VPC (built without a capture). */
+export function AttachVpcInternetGatewayPage() {
+  const { vpcId = '' } = useParams();
+  return (
+    <ResourceDetailLayout
+      id={vpcId}
+      heading={ATTACH_LABEL}
+      resourceType="VPC"
+      query={useVpc(vpcId)}
+      listHref={vpcPaths.vpcs}
+      listTitle="Your VPCs"
+    >
+      {() => <AttachForm vpcId={vpcId} />}
+    </ResourceDetailLayout>
   );
 }

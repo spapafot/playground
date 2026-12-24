@@ -19,7 +19,9 @@ const ADDRESS_SPACE = 2 ** 32;
 const OCTET_COUNT = 4;
 const OCTET_MAX = 255;
 const BITS_PER_OCTET = 8;
-const CIDR_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
+/** Without leading zeros, which the API refuses in the address and in the prefix length. */
+const CIDR_PATTERN =
+  /^(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\.(0|[1-9]\d{0,2})\/(0|[1-9]\d?)$/;
 /** "VPC and more" subnets are 16 times smaller than the VPC (a /20 in a /16), as captured. */
 const DEFAULT_SUBNET_PREFIX_OFFSET = 4;
 
@@ -39,6 +41,11 @@ export function parseIpv4Cidr(text: string): Ipv4Cidr | null {
   if (octets.some((octet) => octet > OCTET_MAX) || prefix > 32) return null;
   const address = octets.reduce((sum, octet) => sum * 2 ** BITS_PER_OCTET + octet, 0);
   return { address, prefix };
+}
+
+/** The address as an unsigned 32-bit number; null for text that is not an IPv4 address. */
+export function parseIpv4Address(text: string): number | null {
+  return parseIpv4Cidr(`${text.trim()}/32`)?.address ?? null;
 }
 
 export function formatIpv4Address(address: number): string {
@@ -165,4 +172,29 @@ export function defaultSubnetLayout(
     publicCidrs: Array.from({ length: publicCount }, (_, index) => block(0, index)),
     privateCidrs: Array.from({ length: privateCount }, (_, index) => block(half, index)),
   };
+}
+
+/** AWS keeps the first four addresses of a subnet and its last one. */
+const RESERVED_AT_START = 4;
+const RESERVED_AT_END = 1;
+
+/** Whether a resource can take this address in the subnet. */
+export function isAssignableAddress(addressText: string, subnetCidr: string): boolean {
+  const address = parseIpv4Address(addressText);
+  const subnet = parseIpv4Cidr(subnetCidr);
+  if (address === null || subnet === null) return false;
+  const offset = address - alignCidr(subnet).address;
+  return offset >= RESERVED_AT_START && offset < blockSize(subnet.prefix) - RESERVED_AT_END;
+}
+
+/** The message for an address that a resource cannot take in its subnet. */
+export function validatePrivateAddress(
+  address: string,
+  subnetCidr: string | null,
+): string | undefined {
+  if (parseIpv4Address(address) === null) return 'Enter an IPv4 address such as 10.0.0.10.';
+  if (subnetCidr && !isAssignableAddress(address, subnetCidr)) {
+    return `Enter a free IPv4 address in the subnet's range ${subnetCidr}. AWS reserves the first four addresses and the last one.`;
+  }
+  return undefined;
 }

@@ -19,9 +19,16 @@ import { useSplitPanel } from '../../../shell/split-panel';
 import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue, MISSING_VALUE } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { BlockPublicAccessIndicator } from '../components/BlockPublicAccessIndicator';
-import { TAG_FILTER_PROPERTY, useTagFilterRows } from '../components/tag-filter';
+import { NetworkAclLink } from '../components/network-links';
+import {
+  TAG_FILTER_PROPERTY,
+  useTagFilterRows,
+  type WithTagValues,
+} from '../components/tag-filter';
 import { formatAvailabilityZone, formatIdWithName, formatYesNo } from '../vpc-format';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
 import { SubnetDetailsContainer } from './SubnetDetailsContainer';
@@ -36,6 +43,7 @@ const FILTERING_PROPERTIES = [
   { key: 'state', propertyLabel: 'State', operators: [':', '=', '!='] },
   { key: 'vpcId', propertyLabel: 'VPC', operators: [':', '=', '!='] },
   { key: 'cidrBlock', propertyLabel: 'IPv4 CIDR', operators: [':', '=', '!='] },
+  { key: 'ipv6CidrBlock', propertyLabel: 'IPv6 CIDR', operators: [':', '=', '!='] },
   { key: 'availabilityZone', propertyLabel: 'Availability Zone', operators: [':', '=', '!='] },
   { key: 'routeTableId', propertyLabel: 'Route table', operators: [':', '=', '!='] },
   { key: 'networkAclId', propertyLabel: 'Network ACL', operators: [':', '=', '!='] },
@@ -43,8 +51,8 @@ const FILTERING_PROPERTIES = [
   TAG_FILTER_PROPERTY,
 ].map((property) => ({ ...property, groupValuesLabel: `${property.propertyLabel} values` }));
 
-const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
-  { id: 'name', header: 'Name', cell: (subnet) => formatValue(subnet.name), sortingField: 'name' },
+const COLUMNS: TableProps.ColumnDefinition<WithTagValues<SubnetSummary>>[] = [
+  editableNameColumn(),
   {
     id: 'subnetId',
     header: 'Subnet ID',
@@ -85,6 +93,17 @@ const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
     sortingField: 'cidrBlock',
   },
   {
+    id: 'ipv6CidrBlock',
+    header: 'IPv6 CIDR',
+    cell: (subnet) => formatValue(subnet.ipv6CidrBlock),
+    sortingField: 'ipv6CidrBlock',
+  },
+  {
+    id: 'ipv6CidrAssociationId',
+    header: 'IPv6 CIDR association ID',
+    cell: (subnet) => formatValue(subnet.ipv6CidrAssociationId),
+  },
+  {
     id: 'availableIps',
     header: 'Available IPv4 addresses',
     cell: (subnet) => formatValue(subnet.availableIpAddressCount),
@@ -122,7 +141,7 @@ const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
   {
     id: 'networkAcl',
     header: 'Network ACL',
-    cell: (subnet) => formatValue(subnet.networkAclId),
+    cell: (subnet) => <NetworkAclLink networkAclId={subnet.networkAclId} />,
   },
   {
     id: 'defaultForAz',
@@ -133,6 +152,11 @@ const COLUMNS: TableProps.ColumnDefinition<SubnetSummary>[] = [
     id: 'mapPublicIp',
     header: 'Auto-assign public IPv4 address',
     cell: (subnet) => formatYesNo(subnet.mapPublicIpOnLaunch),
+  },
+  {
+    id: 'assignIpv6',
+    header: 'Auto-assign IPv6 address',
+    cell: (subnet) => formatYesNo(subnet.assignIpv6AddressOnCreation),
   },
   { id: 'owner', header: 'Owner ID', cell: (subnet) => formatValue(subnet.ownerId) },
 ];
@@ -152,12 +176,18 @@ function filterFromSearchParams(searchParams: URLSearchParams): PropertyFilterQu
   return { tokens: [], operation: 'and' };
 }
 
+const vpcIdsOf = (subnet: SubnetSummary) => [subnet.vpcId];
+
 export function SubnetListPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const subnets = useVpcSubnets();
+  const { query: subnets, notice } = useVpcFilteredQuery(useVpcSubnets(), vpcIdsOf);
   const rows = useTagFilterRows(subnets.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const inlineEdit = useInlineNameEdit<WithTagValues<SubnetSummary>>(
+    'subnets',
+    (subnet) => subnet.subnetId,
+  );
   const collection = useEc2Collection(rows, {
     filteringProperties: FILTERING_PROPERTIES,
     filteringPlaceholder: 'Find subnets by attribute or tag',
@@ -247,7 +277,9 @@ export function SubnetListPage() {
         loading={subnets.isPending}
         loadingText="Loading subnets"
         columnDefinitions={COLUMNS}
+        submitEdit={inlineEdit.submitEdit}
         ariaLabels={{
+          ...inlineEdit.ariaLabels,
           selectionGroupLabel: 'Subnet selection',
           allItemsSelectionLabel: () => 'Select all subnets',
           itemSelectionLabel: (_selection, subnet) => `Select ${subnet.subnetId}`,
@@ -262,6 +294,7 @@ export function SubnetListPage() {
                   : `(${total})`
                 : undefined
             }
+            description={notice}
             info={<InfoLink topic="Subnets" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">

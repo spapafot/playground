@@ -12,7 +12,19 @@ import { RouterLink } from '../../../components/RouterLink';
 import { ec2Paths } from '../../ec2/ec2-paths';
 import { INSTANCE_STATE_FILTER_KEY } from '../../ec2/instances/instance-columns';
 import { filteredListPath } from '../../ec2/instances/url-filter-query';
-import { vpcPaths } from '../vpc-paths';
+import {
+  customerGatewayPaths,
+  dhcpOptionSetPaths,
+  egressOnlyGatewayPaths,
+  endpointPaths,
+  endpointServicePaths,
+  natGatewayPaths,
+  networkAclPaths,
+  peeringConnectionPaths,
+  virtualPrivateGatewayPaths,
+  vpnConnectionPaths,
+  vpcPaths,
+} from '../vpc-paths';
 import type { VpcDashboardResources } from './dashboard-api';
 import { useDashboardResources } from './dashboard-queries';
 
@@ -23,18 +35,45 @@ const RUNNING_INSTANCES_PATH = filteredListPath(ec2Paths.instances, {
   [INSTANCE_STATE_FILTER_KEY]: 'running',
 });
 
-/**
- * The captured cards in their order, keeping those with a Playground page: egress-only
- * gateways, DHCP option sets, endpoints, NAT gateways, peering, network ACLs and the VPN
- * resources are left out (docs/screens/vpc.md).
- */
+/** The captured cards in their order, keeping those with a Playground page. */
 const CARDS: ReadonlyArray<{ key: keyof VpcDashboardResources; title: string; href: string }> = [
   { key: 'vpcs', title: 'VPCs', href: vpcPaths.vpcs },
   { key: 'subnets', title: 'Subnets', href: vpcPaths.subnets },
   { key: 'routeTables', title: 'Route Tables', href: vpcPaths.routeTables },
   { key: 'internetGateways', title: 'Internet Gateways', href: vpcPaths.internetGateways },
+  {
+    key: 'egressOnlyInternetGateways',
+    title: 'Egress-only Internet Gateways',
+    href: egressOnlyGatewayPaths.list,
+  },
+  { key: 'dhcpOptionSets', title: 'DHCP option sets', href: dhcpOptionSetPaths.list },
   { key: 'elasticIps', title: 'Elastic IPs', href: ec2Paths.elasticIps },
+  { key: 'endpoints', title: 'Endpoints', href: endpointPaths.list },
+  {
+    key: 'instanceConnectEndpoints',
+    title: 'Instance Connect Endpoints',
+    href: endpointPaths.list,
+  },
+  { key: 'endpointServices', title: 'Endpoint Services', href: endpointServicePaths.list },
+  { key: 'natGateways', title: 'NAT Gateways', href: natGatewayPaths.list },
+  {
+    key: 'peeringConnections',
+    title: 'VPC Peering Connections',
+    href: peeringConnectionPaths.list,
+  },
+  { key: 'networkAcls', title: 'Network ACLs', href: networkAclPaths.list },
   { key: 'securityGroups', title: 'Security Groups', href: ec2Paths.securityGroups },
+  { key: 'customerGateways', title: 'Customer Gateways', href: customerGatewayPaths.list },
+  {
+    key: 'virtualPrivateGateways',
+    title: 'Virtual Private Gateways',
+    href: virtualPrivateGatewayPaths.list,
+  },
+  {
+    key: 'vpnConnections',
+    title: 'Site-to-Site VPN Connections',
+    href: vpnConnectionPaths.list,
+  },
   { key: 'runningInstances', title: 'Running Instances', href: RUNNING_INSTANCES_PATH },
 ];
 

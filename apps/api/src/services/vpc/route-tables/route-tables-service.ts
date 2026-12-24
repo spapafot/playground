@@ -4,34 +4,47 @@ import {
   type CreateRouteCommandInput,
   CreateRouteTableCommand,
   DeleteRouteCommand,
-  type DeleteRouteCommandInput,
   DeleteRouteTableCommand,
   DescribeRouteTablesCommand,
+  DisableVgwRoutePropagationCommand,
   DisassociateRouteTableCommand,
   type EC2Client,
+  EnableVgwRoutePropagationCommand,
   ReplaceRouteCommand,
   ReplaceRouteTableAssociationCommand,
   type Route,
   type RouteTable,
+  type RouteTableAssociation,
   type Subnet,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
+import { assertUnchanged } from '../stale-edits.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
 import { describeSubnets, listVpcNames } from '../subnets/subnets-service.js';
+import { alignIpv4Cidr, normalizeIpv6Cidr } from '../vpc-cidrs.js';
 import { VpcRequestError } from '../vpc-errors.js';
 import { listRouteTables, mainRouteTable } from '../vpc-lookups.js';
+import { waitUntil } from '../vpcs/wait.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const LOCAL_GATEWAY_ID = 'local';
 const PROPAGATED_ORIGIN = 'EnableVgwRoutePropagation';
+const DISASSOCIATED_STATE = 'disassociated';
+const CHANGING_ASSOCIATION_STATES = new Set(['associating', 'disassociating']);
 
-/** The targets Edit routes offers; only these were probed against the emulator. */
+/** The targets Edit routes offers. */
 export const EDITABLE_TARGET_TYPES = [
+  'egress-only-internet-gateway',
+  'gateway-load-balancer-endpoint',
+  'instance',
   'internet-gateway',
   'nat-gateway',
   'network-interface',
-  'instance',
+  'peering-connection',
+  'transit-gateway',
+  'virtual-private-gateway',
 ] as const;
 
 export type EditableTargetType = (typeof EDITABLE_TARGET_TYPES)[number];
@@ -58,6 +71,14 @@ export interface SubnetAssociation {
   associationId: string;
 }
 
+/** An internet or virtual private gateway that uses the table for the traffic it brings in. */
+export interface EdgeAssociation {
+  gatewayId: string;
+  associationId: string;
+  /** "associating", "associated" or "disassociating". */
+  state: string | null;
+}
+
 export interface RouteTableSummary {
   routeTableId: string;
   name: string | null;
@@ -67,6 +88,9 @@ export interface RouteTableSummary {
   /** The association that makes this the main table, for "Set main route table". */
   mainAssociationId: string | null;
   subnetAssociations: SubnetAssociation[];
+  edgeAssociations: EdgeAssociation[];
+  /** The virtual private gateways that may add their routes to the table. */
+  propagatingGatewayIds: string[];
   routes: RouteSummary[];
   ownerId: string | null;
   tags: Ec2Tag[];
@@ -101,8 +125,28 @@ function targetOf(route: Route): { targetId: string | null; targetType: RouteTar
   const gatewayId = route.GatewayId;
   if (gatewayId === LOCAL_GATEWAY_ID) return { targetId: gatewayId, targetType: 'local' };
   if (gatewayId?.startsWith('igw-')) return { targetId: gatewayId, targetType: 'internet-gateway' };
+  if (gatewayId?.startsWith('vgw-')) {
+    return { targetId: gatewayId, targetType: 'virtual-private-gateway' };
+  }
   if (gatewayId?.startsWith('vpce-')) {
-    return { targetId: gatewayId, targetType: 'gateway-endpoint' };
+    // Both kinds of endpoint read back as a gateway. A gateway endpoint routes a prefix list of
+    // AWS, which no other route can have as its destination.
+    const targetType = route.DestinationPrefixListId
+      ? 'gateway-endpoint'
+      : 'gateway-load-balancer-endpoint';
+    return { targetId: gatewayId, targetType };
+  }
+  if (route.EgressOnlyInternetGatewayId) {
+    return {
+      targetId: route.EgressOnlyInternetGatewayId,
+      targetType: 'egress-only-internet-gateway',
+    };
+  }
+  if (route.VpcPeeringConnectionId) {
+    return { targetId: route.VpcPeeringConnectionId, targetType: 'peering-connection' };
+  }
+  if (route.TransitGatewayId) {
+    return { targetId: route.TransitGatewayId, targetType: 'transit-gateway' };
   }
   if (route.NatGatewayId) return { targetId: route.NatGatewayId, targetType: 'nat-gateway' };
   // A route to an instance can also name the instance's interface; the instance wins
@@ -111,14 +155,7 @@ function targetOf(route: Route): { targetId: string | null; targetType: RouteTar
     return { targetId: route.NetworkInterfaceId, targetType: 'network-interface' };
   }
   const otherTarget =
-    gatewayId ??
-    route.EgressOnlyInternetGatewayId ??
-    route.VpcPeeringConnectionId ??
-    route.TransitGatewayId ??
-    route.CarrierGatewayId ??
-    route.LocalGatewayId ??
-    route.CoreNetworkArn ??
-    null;
+    gatewayId ?? route.CarrierGatewayId ?? route.LocalGatewayId ?? route.CoreNetworkArn ?? null;
   return { targetId: otherTarget, targetType: 'other' };
 }
 
@@ -142,11 +179,18 @@ export function toRouteSummary(route: Route): RouteSummary {
   };
 }
 
+/** Without the ones a gateway had before: the emulator keeps listing them as disassociated. */
+function liveAssociations(table: RouteTable): RouteTableAssociation[] {
+  return (table.Associations ?? []).filter(
+    (association) => association.AssociationState?.State !== DISASSOCIATED_STATE,
+  );
+}
+
 export function toRouteTableSummary(
   table: RouteTable,
   vpcNames: ReadonlyMap<string, string | null>,
 ): RouteTableSummary {
-  const associations = table.Associations ?? [];
+  const associations = liveAssociations(table);
   const mainAssociation = associations.find((association) => association.Main);
   const vpcId = table.VpcId ?? null;
   return {
@@ -160,6 +204,20 @@ export function toRouteTableSummary(
       association.SubnetId && association.RouteTableAssociationId
         ? [{ subnetId: association.SubnetId, associationId: association.RouteTableAssociationId }]
         : [],
+    ),
+    edgeAssociations: associations.flatMap((association) =>
+      association.GatewayId && association.RouteTableAssociationId
+        ? [
+            {
+              gatewayId: association.GatewayId,
+              associationId: association.RouteTableAssociationId,
+              state: association.AssociationState?.State ?? null,
+            },
+          ]
+        : [],
+    ),
+    propagatingGatewayIds: (table.PropagatingVgws ?? []).flatMap(
+      ({ GatewayId }) => GatewayId ?? [],
     ),
     routes: (table.Routes ?? []).map(toRouteSummary),
     ownerId: table.OwnerId ?? null,
@@ -264,13 +322,27 @@ export async function deleteRouteTable(client: EC2Client, routeTableId: string):
   await client.send(new DeleteRouteTableCommand({ RouteTableId: routeTableId }));
 }
 
-/** IPv6 blocks compare in lower case; IPv4 blocks as typed. */
-export function destinationKey(destination: string): string {
-  return destination.trim().toLowerCase();
+export function isPrefixListId(destination: string): boolean {
+  return destination.startsWith('pl-');
 }
 
-function isEditable(route: RouteSummary): boolean {
-  return (EDITABLE_TARGET_TYPES as readonly string[]).includes(route.targetType);
+const IPV4_BLOCK = /^[\d.]+\/\d+$/;
+
+/**
+ * Blocks compare by their network in one spelling: EC2 takes 2001:0db8::/32 for the route of
+ * 2001:db8::/32. Prefix lists compare in lower case.
+ */
+export function destinationKey(destination: string): string {
+  const text = destination.trim().toLowerCase();
+  if (IPV4_BLOCK.test(text)) return alignIpv4Cidr(text);
+  return text.includes(':') ? normalizeIpv6Cidr(text) : text;
+}
+
+/** A propagated route comes and goes with the propagation, whatever its target. */
+function isEditable(route: RouteSummary): route is RouteSummary & RouteInput {
+  return (
+    !route.propagated && (EDITABLE_TARGET_TYPES as readonly string[]).includes(route.targetType)
+  );
 }
 
 export interface RouteChanges {
@@ -283,8 +355,7 @@ export interface RouteChanges {
  * What saving Edit routes takes: DeleteRoute for the editable routes that are gone, ReplaceRoute
  * for a destination whose target changed, CreateRoute for new destinations. The local route,
  * gateway endpoint routes and other read-only routes are never touched; a desired route that
- * reuses one of their destinations is refused, as is a repeated destination, because the
- * emulator silently replaces a duplicate CreateRoute.
+ * reuses one of their destinations is refused, as is a repeated destination.
  */
 export function planRouteChanges(
   current: readonly RouteSummary[],
@@ -339,6 +410,7 @@ export function planRouteChanges(
 }
 
 function destinationFields(destination: string) {
+  if (isPrefixListId(destination)) return { DestinationPrefixListId: destination };
   return destination.includes(':')
     ? { DestinationIpv6CidrBlock: destination }
     : { DestinationCidrBlock: destination };
@@ -347,7 +419,16 @@ function destinationFields(destination: string) {
 function targetFields(route: RouteInput): Partial<CreateRouteCommandInput> {
   switch (route.targetType) {
     case 'internet-gateway':
+    case 'virtual-private-gateway':
       return { GatewayId: route.targetId };
+    case 'egress-only-internet-gateway':
+      return { EgressOnlyInternetGatewayId: route.targetId };
+    case 'gateway-load-balancer-endpoint':
+      return { VpcEndpointId: route.targetId };
+    case 'peering-connection':
+      return { VpcPeeringConnectionId: route.targetId };
+    case 'transit-gateway':
+      return { TransitGatewayId: route.targetId };
     case 'nat-gateway':
       return { NatGatewayId: route.targetId };
     case 'network-interface':
@@ -357,89 +438,165 @@ function targetFields(route: RouteInput): Partial<CreateRouteCommandInput> {
   }
 }
 
+function routeKey({ destination, targetType, targetId }: RouteInput): string {
+  return [destinationKey(destination), targetType, targetId].join(' ');
+}
+
+/** `previous` holds the editable routes that the page showed when it opened. */
 export async function saveRoutes(
   client: EC2Client,
   routeTableId: string,
   desired: readonly RouteInput[],
+  previous: readonly RouteInput[],
 ): Promise<void> {
   const table = await describeRouteTable(client, routeTableId);
-  const changes = planRouteChanges((table.Routes ?? []).map(toRouteSummary), desired);
-  for (const destination of changes.deletes) {
-    const input: DeleteRouteCommandInput = {
-      RouteTableId: routeTableId,
-      ...destinationFields(destination),
-    };
-    await client.send(new DeleteRouteCommand(input));
-  }
-  for (const route of changes.replaces) {
-    await client.send(
-      new ReplaceRouteCommand({
-        RouteTableId: routeTableId,
-        ...destinationFields(route.destination),
-        ...targetFields(route),
-      }),
-    );
-  }
-  for (const route of changes.creates) {
-    await client.send(
-      new CreateRouteCommand({
-        RouteTableId: routeTableId,
-        ...destinationFields(route.destination),
-        ...targetFields(route),
-      }),
-    );
-  }
+  const current = (table.Routes ?? []).map(toRouteSummary);
+  const editable = current.filter(isEditable);
+  assertUnchanged(`The routes of ${routeTableId}`, editable.map(routeKey), previous.map(routeKey));
+  const changes = planRouteChanges(current, desired);
+  const saved = new Map(editable.map((route) => [destinationKey(route.destination), route]));
+
+  const keyOf = (destination: string) => ({
+    RouteTableId: routeTableId,
+    ...destinationFields(destination),
+  });
+  const remove = (destination: string) => client.send(new DeleteRouteCommand(keyOf(destination)));
+  const create = (route: RouteInput) =>
+    client.send(new CreateRouteCommand({ ...keyOf(route.destination), ...targetFields(route) }));
+  const replace = (route: RouteInput) =>
+    client.send(new ReplaceRouteCommand({ ...keyOf(route.destination), ...targetFields(route) }));
+  /** Runs an undo with the route as it was before the save. */
+  const restore = (destination: string, undo: (route: RouteInput) => Promise<unknown>) => {
+    const route = saved.get(destinationKey(destination));
+    return async () => route && undo(route);
+  };
+
+  await applyAllOrNothing([
+    ...changes.deletes.map((destination) => async () => {
+      await remove(destination);
+      return restore(destination, create);
+    }),
+    ...changes.replaces.map((route) => async () => {
+      await replace(route);
+      return restore(route.destination, replace);
+    }),
+    ...changes.creates.map((route) => async () => {
+      await create(route);
+      return () => remove(route.destination);
+    }),
+  ]);
 }
 
+/** What a route table is associated with: subnets, or the gateways at the edge of the VPC. */
+export type AssociationKey = 'SubnetId' | 'GatewayId';
+
 export type AssociationChange =
-  | { kind: 'associate'; subnetId: string }
-  | { kind: 'replace'; subnetId: string; associationId: string }
-  | { kind: 'disassociate'; subnetId: string; associationId: string };
+  | { kind: 'associate'; resourceId: string }
+  | { kind: 'replace'; resourceId: string; associationId: string; fromTableId: string }
+  | { kind: 'disassociate'; resourceId: string; associationId: string };
 
 /**
- * Edit subnet associations: subnets that leave get DisassociateRouteTable (and fall back to the
- * main table); subnets that join get AssociateRouteTable, or ReplaceRouteTableAssociation when
- * another table holds their explicit association.
+ * Edit subnet associations and Edit edge associations: resources that leave get
+ * DisassociateRouteTable (a subnet falls back to the main table); resources that join get
+ * AssociateRouteTable, or ReplaceRouteTableAssociation when another table has them.
  */
 export function planAssociationChanges(
   vpcTables: readonly RouteTable[],
   routeTableId: string,
-  desiredSubnetIds: readonly string[],
+  key: AssociationKey,
+  desiredIds: readonly string[],
 ): AssociationChange[] {
-  const explicitBySubnet = new Map<string, { tableId: string; associationId: string }>();
+  const current = new Map<string, { tableId: string; associationId: string }>();
   for (const table of vpcTables) {
-    for (const association of table.Associations ?? []) {
-      if (association.SubnetId && association.RouteTableAssociationId) {
-        explicitBySubnet.set(association.SubnetId, {
+    for (const association of liveAssociations(table)) {
+      const resourceId = association[key];
+      if (resourceId && association.RouteTableAssociationId) {
+        current.set(resourceId, {
           tableId: table.RouteTableId ?? '',
           associationId: association.RouteTableAssociationId,
         });
       }
     }
   }
-  const desired = new Set(desiredSubnetIds);
+  const desired = new Set(desiredIds);
   const changes: AssociationChange[] = [];
-  for (const [subnetId, explicit] of explicitBySubnet) {
-    if (explicit.tableId === routeTableId && !desired.has(subnetId)) {
-      changes.push({ kind: 'disassociate', subnetId, associationId: explicit.associationId });
+  for (const [resourceId, { tableId, associationId }] of current) {
+    if (tableId === routeTableId && !desired.has(resourceId)) {
+      changes.push({ kind: 'disassociate', resourceId, associationId });
     }
   }
-  for (const subnetId of desired) {
-    const explicit = explicitBySubnet.get(subnetId);
-    if (!explicit) changes.push({ kind: 'associate', subnetId });
-    else if (explicit.tableId !== routeTableId) {
-      changes.push({ kind: 'replace', subnetId, associationId: explicit.associationId });
+  for (const resourceId of desired) {
+    const existing = current.get(resourceId);
+    if (!existing) changes.push({ kind: 'associate', resourceId });
+    else if (existing.tableId !== routeTableId) {
+      changes.push({
+        kind: 'replace',
+        resourceId,
+        associationId: existing.associationId,
+        fromTableId: existing.tableId,
+      });
     }
   }
   return changes;
+}
+
+async function applyAssociationChanges(
+  client: EC2Client,
+  routeTableId: string,
+  key: AssociationKey,
+  changes: readonly AssociationChange[],
+): Promise<void> {
+  const associate = async (resourceId: string) => {
+    const { AssociationId } = await client.send(
+      new AssociateRouteTableCommand({ RouteTableId: routeTableId, [key]: resourceId }),
+    );
+    return AssociationId;
+  };
+  const move = async (associationId: string | undefined, toTableId: string) => {
+    const { NewAssociationId } = await client.send(
+      new ReplaceRouteTableAssociationCommand({
+        AssociationId: associationId,
+        RouteTableId: toTableId,
+      }),
+    );
+    return NewAssociationId;
+  };
+  const disassociate = (associationId: string | undefined) =>
+    client.send(new DisassociateRouteTableCommand({ AssociationId: associationId }));
+
+  await applyAllOrNothing(
+    changes.map((change): Change => async () => {
+      if (change.kind === 'associate') {
+        const newId = await associate(change.resourceId);
+        return () => disassociate(newId);
+      }
+      if (change.kind === 'replace') {
+        const newId = await move(change.associationId, routeTableId);
+        return () => move(newId, change.fromTableId);
+      }
+      await disassociate(change.associationId);
+      return () => associate(change.resourceId);
+    }),
+  );
+}
+
+/** The resources of one kind that a table is associated with. */
+function associatedIds(table: RouteTable, key: AssociationKey): string[] {
+  return liveAssociations(table).flatMap((association) => association[key] ?? []);
 }
 
 export async function saveSubnetAssociations(
   client: EC2Client,
   routeTableId: string,
   subnetIds: readonly string[],
+  previousIds: readonly string[],
 ): Promise<void> {
   const table = await describeRouteTable(client, routeTableId);
+  assertUnchanged(
+    `The subnet associations of ${routeTableId}`,
+    associatedIds(table, 'SubnetId'),
+    previousIds,
+  );
   const vpcId = table.VpcId ?? '';
   const [vpcTables, subnets] = await Promise.all([
     listRouteTables(client, vpcId),
@@ -454,22 +611,39 @@ export async function saveSubnetAssociations(
       HTTP_BAD_REQUEST,
     );
   }
-  for (const change of planAssociationChanges(vpcTables, routeTableId, subnetIds)) {
-    if (change.kind === 'associate') {
-      await client.send(
-        new AssociateRouteTableCommand({ RouteTableId: routeTableId, SubnetId: change.subnetId }),
-      );
-    } else if (change.kind === 'replace') {
-      await client.send(
-        new ReplaceRouteTableAssociationCommand({
-          AssociationId: change.associationId,
-          RouteTableId: routeTableId,
-        }),
-      );
-    } else {
-      await client.send(new DisassociateRouteTableCommand({ AssociationId: change.associationId }));
-    }
-  }
+  const changes = planAssociationChanges(vpcTables, routeTableId, 'SubnetId', subnetIds);
+  await applyAssociationChanges(client, routeTableId, 'SubnetId', changes);
+}
+
+/** The emulator refuses a gateway that is not attached to the table's VPC. */
+export async function saveEdgeAssociations(
+  client: EC2Client,
+  routeTableId: string,
+  gatewayIds: readonly string[],
+  previousIds: readonly string[],
+): Promise<void> {
+  const table = await describeRouteTable(client, routeTableId);
+  assertUnchanged(
+    `The edge associations of ${routeTableId}`,
+    associatedIds(table, 'GatewayId'),
+    previousIds,
+  );
+  const vpcId = table.VpcId ?? '';
+  const vpcTables = await listRouteTables(client, vpcId);
+  const changes = planAssociationChanges(vpcTables, routeTableId, 'GatewayId', gatewayIds);
+  await applyAssociationChanges(client, routeTableId, 'GatewayId', changes);
+  if (changes.length === 0) return;
+  // Unlike a subnet, a gateway takes a moment, and its old association stays listed until then
+  await waitUntil(
+    async () => (await listRouteTables(client, vpcId)).every((vpcTable) => !isChanging(vpcTable)),
+    `the edge associations of ${routeTableId}`,
+  );
+}
+
+function isChanging(table: RouteTable): boolean {
+  return (table.Associations ?? []).some((association) =>
+    CHANGING_ASSOCIATION_STATES.has(association.AssociationState?.State ?? ''),
+  );
 }
 
 /** Moves the VPC's main association to this table; nothing to do when it already is main. */
@@ -493,4 +667,36 @@ export async function setMainRouteTable(client: EC2Client, routeTableId: string)
       RouteTableId: routeTableId,
     }),
   );
+}
+
+/** Edit route propagation: the listed gateways add their routes to the table, the others stop. */
+export async function saveRoutePropagation(
+  client: EC2Client,
+  routeTableId: string,
+  gatewayIds: readonly string[],
+  previousIds: readonly string[],
+): Promise<void> {
+  const table = await describeRouteTable(client, routeTableId);
+  const current = (table.PropagatingVgws ?? []).flatMap(({ GatewayId }) => GatewayId ?? []);
+  assertUnchanged(`The route propagation of ${routeTableId}`, current, previousIds);
+  const enable = (gatewayId: string) =>
+    client.send(
+      new EnableVgwRoutePropagationCommand({ RouteTableId: routeTableId, GatewayId: gatewayId }),
+    );
+  const disable = (gatewayId: string) =>
+    client.send(
+      new DisableVgwRoutePropagationCommand({ RouteTableId: routeTableId, GatewayId: gatewayId }),
+    );
+  const leaving = current.filter((id) => !gatewayIds.includes(id));
+  const joining = gatewayIds.filter((id) => !current.includes(id));
+  await applyAllOrNothing([
+    ...leaving.map((id) => async () => {
+      await disable(id);
+      return () => enable(id);
+    }),
+    ...joining.map((id) => async () => {
+      await enable(id);
+      return () => disable(id);
+    }),
+  ]);
 }

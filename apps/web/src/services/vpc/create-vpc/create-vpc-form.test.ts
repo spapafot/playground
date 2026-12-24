@@ -120,6 +120,8 @@ describe('toWorkflowRequest', () => {
       privateSubnetCidrs: ['10.0.128.0/20', '10.0.144.0/20'],
       natGateways: 'zonal',
       vpcEndpoints: 's3-gateway',
+      ipv6: 'none',
+      egressOnlyInternetGateway: false,
       dnsHostnames: true,
       dnsResolution: true,
       tags: [{ key: 'team', value: 'web' }],
@@ -135,6 +137,21 @@ describe('toWorkflowRequest', () => {
 
     // Assert
     expect(request).toMatchObject({ namePrefix: null, publicSubnetCidrs: [], natGateways: 'none' });
+  });
+});
+
+describe('IPv6 of "VPC and more"', () => {
+  it.each([
+    [{ ipv6: 'amazon', egressOnlyInternetGateway: true }, true],
+    [{ ipv6: 'none', egressOnlyInternetGateway: true }, false],
+    [{ ipv6: 'amazon', egressOnlyInternetGateway: true, privateSubnetsPerAz: 0 }, false],
+  ] as const)('should send the egress-only gateway of %o as %s', (overrides, expected) => {
+    // Act
+    const request = toWorkflowRequest(values(overrides), ZONES);
+
+    // Assert
+    expect(request.ipv6).toBe(overrides.ipv6);
+    expect(request.egressOnlyInternetGateway).toBe(expected);
   });
 });
 

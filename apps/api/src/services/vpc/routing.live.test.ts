@@ -19,6 +19,7 @@ import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { InternetGatewaySummary } from './internet-gateways/internet-gateways-service.js';
 import type { RouteTableDetail, RouteTableSummary } from './route-tables/route-tables-service.js';
+import type { RouteTargets } from './route-tables/route-targets-service.js';
 import type { CreateSubnetsResult, SubnetSummary } from './subnets/subnets-service.js';
 
 const NAME_PREFIX = 'lc-vpc-b-live';
@@ -305,28 +306,35 @@ describeLive('VPC subnets, route tables and internet gateways against the emulat
     expect(createResponse.status).toBe(HTTP_CREATED);
     const { routeTable } = createResponse.body as { routeTable: RouteTableSummary };
     created.routeTableIds.add(routeTable.routeTableId);
-    const targets = (await call(`/route-tables/${routeTable.routeTableId}/targets`)).body as {
-      internetGateways: Array<{ id: string }>;
+    const { targets } = (await call(`/route-tables/${routeTable.routeTableId}/targets`)).body as {
+      targets: RouteTargets;
     };
 
+    const toGateway = (destination: string) => ({
+      destination,
+      targetType: 'internet-gateway',
+      targetId: gatewayId,
+    });
+    const saveRoutes = (destinations: string[], previous: string[]) =>
+      call(`/route-tables/${routeTable.routeTableId}/routes`, 'PUT', {
+        routes: destinations.map(toGateway),
+        previousRoutes: previous.map(toGateway),
+      });
+
     // Act
-    const first = await call(`/route-tables/${routeTable.routeTableId}/routes`, 'PUT', {
-      routes: [
-        { destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: gatewayId },
-        { destination: '192.168.0.0/16', targetType: 'internet-gateway', targetId: gatewayId },
-      ],
-    });
-    const second = await call(`/route-tables/${routeTable.routeTableId}/routes`, 'PUT', {
-      routes: [{ destination: '0.0.0.0/0', targetType: 'internet-gateway', targetId: gatewayId }],
-    });
-    const local = await call(`/route-tables/${routeTable.routeTableId}/routes`, 'PUT', {
-      routes: [{ destination: vpcCidr, targetType: 'internet-gateway', targetId: gatewayId }],
-    });
+    const first = await saveRoutes(['0.0.0.0/0', '192.168.0.0/16'], []);
+    const stale = await saveRoutes(['10.99.0.0/16'], []);
+    const second = await saveRoutes(['0.0.0.0/0'], ['192.168.0.0/16', '0.0.0.0/0']);
+    const local = await saveRoutes([vpcCidr], ['0.0.0.0/0']);
     const detail = await getRouteTable(routeTable.routeTableId);
 
     // Assert
-    expect(targets.internetGateways.map((target) => target.id)).toEqual([gatewayId]);
+    expect(targets['internet-gateway'].map((target) => target.id)).toEqual([gatewayId]);
     expect(first.status).toBe(HTTP_NO_CONTENT);
+    expect(stale).toMatchObject({
+      status: 409,
+      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+    });
     expect(second.status).toBe(HTTP_NO_CONTENT);
     expect(local).toMatchObject({ status: 400, body: { error: { code: 'ROUTE_NOT_EDITABLE' } } });
     expect(
@@ -345,6 +353,7 @@ describeLive('VPC subnets, route tables and internet gateways against the emulat
     // Act
     const associate = await call(`/route-tables/${routeTableId}/subnet-associations`, 'PUT', {
       subnetIds: [firstSubnetId, secondSubnetId],
+      previousSubnetIds: [],
     });
     const publicSubnet = await getSubnet(firstSubnetId ?? '');
     const toMain = await call(`/subnets/${secondSubnetId}/route-table`, 'PUT', {
@@ -357,6 +366,7 @@ describeLive('VPC subnets, route tables and internet gateways against the emulat
     const deleteAssociated = await call(`/route-tables/${routeTableId}`, 'DELETE');
     const clear = await call(`/route-tables/${routeTableId}/subnet-associations`, 'PUT', {
       subnetIds: [],
+      previousSubnetIds: [firstSubnetId, secondSubnetId],
     });
     const mainDetail = await getRouteTable(await mainTableId());
 

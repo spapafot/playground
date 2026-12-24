@@ -1,24 +1,26 @@
-import type {
-  EC2Client,
-  InternetGateway,
-  NatGateway,
-  RouteTable,
-  VpcEndpoint,
-} from '@aws-sdk/client-ec2';
+import type { EC2Client, RouteTable, Tag } from '@aws-sdk/client-ec2';
 import { nameFromTags } from '../../ec2/ec2-mappers.js';
-import { listRouteTables, routeTableForSubnet } from '../vpc-lookups.js';
+import { listEncryptionControls } from '../encryption-controls/encryption-controls-service.js';
+import { listNetworkAcls, listRouteTables, routeTableForSubnet } from '../vpc-lookups.js';
+import { listDeletionBlockers } from './vpc-delete-blockers.js';
 import {
-  listActiveInstances,
   listAttachedInternetGateways,
+  listAttachedVpnGateways,
+  listCarrierGateways,
+  listEgressOnlyInternetGateways,
+  listInstanceConnectEndpoints,
   listLiveNatGateways,
   listLiveVpcEndpoints,
   listNonDefaultSecurityGroups,
-  listOtherNetworkInterfaces,
+  listOpenPeeringConnections,
+  listTransitGatewayAttachments,
+  listVpcFlowLogs,
   listVpcSubnets,
 } from './vpc-dependencies.js';
 import { describeVpc } from './vpcs-service.js';
 
-const CONNECTION_ID_PREFIXES = ['igw-', 'nat-', 'vpce-'];
+const LOCAL_TARGET = 'local';
+const ATTACHED_STATE = 'attached';
 
 export interface ResourceMapSubnet {
   subnetId: string;
@@ -36,13 +38,22 @@ export interface ResourceMapRouteTable {
   name: string | null;
   main: boolean;
   routeCount: number;
-  /** The internet gateways, NAT gateways and endpoints its routes send traffic to. */
+  /** The gateways, peering connections and endpoints its routes send traffic to. */
   connectionIds: string[];
 }
 
-export type ResourceMapConnectionType = 'internet-gateway' | 'nat-gateway' | 'vpc-endpoint';
+export type ResourceMapConnectionType =
+  | 'internet-gateway'
+  | 'egress-only-internet-gateway'
+  | 'carrier-gateway'
+  | 'nat-gateway'
+  | 'virtual-private-gateway'
+  | 'transit-gateway'
+  | 'peering-connection'
+  | 'vpc-endpoint';
 
 export interface ResourceMapConnection {
+  /** The route target. For a transit gateway, its own ID and not the attachment's. */
   id: string;
   name: string | null;
   type: ResourceMapConnectionType;
@@ -51,14 +62,17 @@ export interface ResourceMapConnection {
   serviceName: string | null;
 }
 
-/** What Delete VPC removes besides the map's resources, and what makes it refuse. */
+/** What Delete VPC removes besides the map's resources. */
 export interface ResourceMapOtherResources {
   /** Security groups other than "default"; the cascade deletes them. */
   securityGroups: number;
-  /** Instances that are not terminated; they block the delete. */
-  instances: number;
-  /** Interfaces not attached to an instance; they block the delete. */
-  networkInterfaces: number;
+  /** Network ACLs other than the default one; they go with the VPC. */
+  networkAcls: number;
+  encryptionControls: number;
+  /** EC2 Instance Connect endpoints; the cascade deletes them. */
+  instanceConnectEndpoints: number;
+  /** Flow logs of the VPC, its subnets and interfaces; the cascade deletes them. */
+  flowLogs: number;
 }
 
 export interface VpcResourceMap {
@@ -67,14 +81,20 @@ export interface VpcResourceMap {
   routeTables: ResourceMapRouteTable[];
   connections: ResourceMapConnection[];
   otherResources: ResourceMapOtherResources;
+  /** Why Delete VPC refuses, as sentences that name what the user has to remove first. */
+  deletionBlockers: string[];
 }
 
 function routeTargetIds(table: RouteTable): string[] {
   const ids = (table.Routes ?? []).flatMap((route) =>
-    [route.GatewayId, route.NatGatewayId].filter(
-      (id): id is string =>
-        id !== undefined && CONNECTION_ID_PREFIXES.some((prefix) => id.startsWith(prefix)),
-    ),
+    [
+      route.GatewayId,
+      route.NatGatewayId,
+      route.EgressOnlyInternetGatewayId,
+      route.CarrierGatewayId,
+      route.TransitGatewayId,
+      route.VpcPeeringConnectionId,
+    ].filter((id): id is string => id !== undefined && id !== LOCAL_TARGET),
   );
   return [...new Set(ids)];
 }
@@ -89,34 +109,114 @@ function toRouteTable(table: RouteTable): ResourceMapRouteTable {
   };
 }
 
+interface ConnectionSource {
+  id: string | undefined;
+  tags: Tag[] | undefined;
+  state: string | undefined;
+  serviceName?: string;
+}
+
 function toConnections(
-  gateways: readonly InternetGateway[],
-  natGateways: readonly NatGateway[],
-  endpoints: readonly VpcEndpoint[],
+  type: ResourceMapConnectionType,
+  sources: readonly ConnectionSource[],
 ): ResourceMapConnection[] {
+  return sources.map((source) => ({
+    id: source.id ?? '',
+    name: nameFromTags(source.tags),
+    type,
+    state: source.state ?? null,
+    serviceName: source.serviceName ?? null,
+  }));
+}
+
+/** Everything the routes of the VPC can point to, in the order the map lists it. */
+async function listConnections(client: EC2Client, vpcId: string): Promise<ResourceMapConnection[]> {
+  const [
+    internetGateways,
+    egressOnlyGateways,
+    carrierGateways,
+    natGateways,
+    vpnGateways,
+    transitAttachments,
+    peeringConnections,
+    endpoints,
+  ] = await Promise.all([
+    listAttachedInternetGateways(client, vpcId),
+    listEgressOnlyInternetGateways(client, vpcId),
+    listCarrierGateways(client, vpcId),
+    listLiveNatGateways(client, vpcId),
+    listAttachedVpnGateways(client, vpcId),
+    listTransitGatewayAttachments(client, vpcId),
+    listOpenPeeringConnections(client, vpcId),
+    listLiveVpcEndpoints(client, vpcId),
+  ]);
   return [
-    ...gateways.map((gateway) => ({
-      id: gateway.InternetGatewayId ?? '',
-      name: nameFromTags(gateway.Tags),
-      type: 'internet-gateway' as const,
-      // An attachment reads "available" on the emulator; the console shows "Attached"
-      state: 'attached',
-      serviceName: null,
-    })),
-    ...natGateways.map((gateway) => ({
-      id: gateway.NatGatewayId ?? '',
-      name: nameFromTags(gateway.Tags),
-      type: 'nat-gateway' as const,
-      state: gateway.State ?? null,
-      serviceName: null,
-    })),
-    ...endpoints.map((endpoint) => ({
-      id: endpoint.VpcEndpointId ?? '',
-      name: nameFromTags(endpoint.Tags),
-      type: 'vpc-endpoint' as const,
-      state: endpoint.State ?? null,
-      serviceName: endpoint.ServiceName ?? null,
-    })),
+    ...toConnections(
+      'internet-gateway',
+      internetGateways.map((gateway) => ({
+        id: gateway.InternetGatewayId,
+        tags: gateway.Tags,
+        // An attachment reads "available" on the emulator; the console shows "Attached"
+        state: ATTACHED_STATE,
+      })),
+    ),
+    ...toConnections(
+      'egress-only-internet-gateway',
+      egressOnlyGateways.map((gateway) => ({
+        id: gateway.EgressOnlyInternetGatewayId,
+        tags: gateway.Tags,
+        state: ATTACHED_STATE,
+      })),
+    ),
+    ...toConnections(
+      'carrier-gateway',
+      carrierGateways.map((gateway) => ({
+        id: gateway.CarrierGatewayId,
+        tags: gateway.Tags,
+        state: gateway.State,
+      })),
+    ),
+    ...toConnections(
+      'nat-gateway',
+      natGateways.map((gateway) => ({
+        id: gateway.NatGatewayId,
+        tags: gateway.Tags,
+        state: gateway.State,
+      })),
+    ),
+    ...toConnections(
+      'virtual-private-gateway',
+      vpnGateways.map((gateway) => ({
+        id: gateway.VpnGatewayId,
+        tags: gateway.Tags,
+        state: gateway.VpcAttachments?.find((attachment) => attachment.VpcId === vpcId)?.State,
+      })),
+    ),
+    ...toConnections(
+      'transit-gateway',
+      transitAttachments.map((attachment) => ({
+        id: attachment.TransitGatewayId,
+        tags: attachment.Tags,
+        state: attachment.State,
+      })),
+    ),
+    ...toConnections(
+      'peering-connection',
+      peeringConnections.map((connection) => ({
+        id: connection.VpcPeeringConnectionId,
+        tags: connection.Tags,
+        state: connection.Status?.Code,
+      })),
+    ),
+    ...toConnections(
+      'vpc-endpoint',
+      endpoints.map((endpoint) => ({
+        id: endpoint.VpcEndpointId,
+        tags: endpoint.Tags,
+        state: endpoint.State,
+        serviceName: endpoint.ServiceName,
+      })),
+    ),
   ];
 }
 
@@ -126,21 +226,23 @@ export async function getVpcResourceMap(client: EC2Client, vpcId: string): Promi
   const [
     subnets,
     routeTables,
-    gateways,
-    natGateways,
-    endpoints,
+    connections,
     securityGroups,
-    instances,
-    networkInterfaces,
+    networkAcls,
+    encryptionControls,
+    instanceConnectEndpoints,
+    flowLogs,
+    deletionBlockers,
   ] = await Promise.all([
     listVpcSubnets(client, vpcId),
     listRouteTables(client, vpcId),
-    listAttachedInternetGateways(client, vpcId),
-    listLiveNatGateways(client, vpcId),
-    listLiveVpcEndpoints(client, vpcId),
+    listConnections(client, vpcId),
     listNonDefaultSecurityGroups(client, vpcId),
-    listActiveInstances(client, vpcId),
-    listOtherNetworkInterfaces(client, vpcId),
+    listNetworkAcls(client, vpcId),
+    listEncryptionControls(client, [vpcId]),
+    listInstanceConnectEndpoints(client, vpcId),
+    listVpcFlowLogs(client, vpcId),
+    listDeletionBlockers(client, vpcId),
   ]);
   return {
     vpcId,
@@ -158,11 +260,14 @@ export async function getVpcResourceMap(client: EC2Client, vpcId: string): Promi
       };
     }),
     routeTables: routeTables.map(toRouteTable),
-    connections: toConnections(gateways, natGateways, endpoints),
+    connections,
     otherResources: {
       securityGroups: securityGroups.length,
-      instances: instances.length,
-      networkInterfaces: networkInterfaces.length,
+      networkAcls: networkAcls.filter((acl) => !acl.IsDefault).length,
+      encryptionControls: encryptionControls.length,
+      instanceConnectEndpoints: instanceConnectEndpoints.length,
+      flowLogs: flowLogs.length,
     },
+    deletionBlockers,
   };
 }

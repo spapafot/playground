@@ -18,8 +18,14 @@ import { useSplitPanel } from '../../../shell/split-panel';
 import { Ec2StateIndicator } from '../../ec2/components/Ec2StateIndicator';
 import { useEc2Collection } from '../../ec2/components/use-ec2-collection';
 import { formatValue } from '../../ec2/ec2-format';
+import { editableNameColumn, useInlineNameEdit } from '../components/inline-name';
 import { VpcLink } from '../components/network-links';
-import { TAG_FILTER_PROPERTY, useTagFilterRows } from '../components/tag-filter';
+import {
+  TAG_FILTER_PROPERTY,
+  useTagFilterRows,
+  type WithTagValues,
+} from '../components/tag-filter';
+import { useVpcFilteredQuery } from '../vpc-filter/use-vpc-filter';
 import { vpcPaths } from '../vpc-paths';
 import { currentSelection } from '../components/current-selection';
 import { useInternetGatewayActions } from './InternetGatewayActions';
@@ -27,13 +33,8 @@ import { InternetGatewayDetailsContainer } from './InternetGatewayDetailsContain
 import type { InternetGatewaySummary } from './internet-gateways-api';
 import { useInternetGateways } from './internet-gateways-queries';
 
-const COLUMNS: TableProps.ColumnDefinition<InternetGatewaySummary>[] = [
-  {
-    id: 'name',
-    header: 'Name',
-    cell: (gateway) => formatValue(gateway.name),
-    sortingField: 'name',
-  },
+const COLUMNS: TableProps.ColumnDefinition<WithTagValues<InternetGatewaySummary>>[] = [
+  editableNameColumn(),
   {
     id: 'internetGatewayId',
     header: 'Internet gateway ID',
@@ -60,11 +61,17 @@ const COLUMNS: TableProps.ColumnDefinition<InternetGatewaySummary>[] = [
   { id: 'owner', header: 'Owner', cell: (gateway) => formatValue(gateway.ownerId) },
 ];
 
+const vpcIdsOf = (gateway: InternetGatewaySummary) => [gateway.vpcId];
+
 export function InternetGatewayListPage() {
   const navigate = useNavigate();
-  const gateways = useInternetGateways();
+  const { query: gateways, notice } = useVpcFilteredQuery(useInternetGateways(), vpcIdsOf);
   const rows = useTagFilterRows(gateways.data);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const inlineEdit = useInlineNameEdit<WithTagValues<InternetGatewaySummary>>(
+    'internet-gateways',
+    (gateway) => gateway.internetGatewayId,
+  );
   const collection = useEc2Collection(rows, {
     filteringProperties: [
       {
@@ -181,7 +188,9 @@ export function InternetGatewayListPage() {
         loading={gateways.isPending}
         loadingText="Loading internet gateways"
         columnDefinitions={COLUMNS}
+        submitEdit={inlineEdit.submitEdit}
         ariaLabels={{
+          ...inlineEdit.ariaLabels,
           selectionGroupLabel: 'Internet gateway selection',
           itemSelectionLabel: (_selection, gateway) => `Select ${gateway.internetGatewayId}`,
         }}
@@ -189,6 +198,7 @@ export function InternetGatewayListPage() {
           <Header
             variant="awsui-h1-sticky"
             counter={gateways.data ? `(${gateways.data?.length ?? 0})` : undefined}
+            description={notice}
             info={<InfoLink topic="Internet gateways" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">

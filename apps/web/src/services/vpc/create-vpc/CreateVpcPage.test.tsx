@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { ec2Paths } from '../../ec2/ec2-paths';
 import { CREATE_VPC_MORE_MODE, vpcPaths } from '../vpc-paths';
 import {
   createResourceMap,
@@ -195,6 +196,43 @@ describe('CreateVpcPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('should say what stays when the workflow stops at a failed step', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const stopped: VpcWorkflowResult = {
+        vpcId: 'vpc-0new',
+        status: 'failed',
+        steps: [
+          { label: 'Create VPC', status: 'complete', resourceId: 'vpc-0new' },
+          { label: 'Allocate elastic IP', status: 'complete', resourceId: 'eipalloc-0new' },
+          { label: 'Create NAT gateway', status: 'complete', resourceId: 'nat-0new' },
+          { label: 'Create NAT gateway', status: 'failed', error: 'The limit is reached.' },
+          { label: 'Create S3 endpoint', status: 'not-started' },
+        ],
+      };
+      mockCreate({ [`POST ${WORKFLOWS_API}`]: { status: 201, body: { workflow: stopped } } });
+      renderApp(vpcPaths.createVpc(CREATE_VPC_MORE_MODE));
+      await screen.findByRole('button', { name: /project-subnet-public1-us-east-1a/ });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Create VPC' }));
+
+      // Assert
+      expect(
+        await screen.findByText('The workflow stopped at the failed step'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('The limit is reached.')).toBeInTheDocument();
+      const notice = screen.getByText(/were created and stay/);
+      expect(within(notice).getByRole('link', { name: 'Elastic IPs' })).toHaveAttribute(
+        'href',
+        ec2Paths.elasticIps,
+      );
+      expect(screen.getByRole('link', { name: 'nat-0new' })).toHaveAttribute(
+        'href',
+        '/vpc/nat-gateways/nat-0new',
+      );
+    });
+
     it('should run the workflow with the form values and show its steps', async () => {
       // Arrange
       const user = userEvent.setup();
@@ -206,6 +244,9 @@ describe('CreateVpcPage', () => {
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Zonal' }));
+      await user.click(screen.getByRole('radio', { name: 'Amazon-provided IPv6 CIDR block' }));
+      const egressOnly = screen.getByRole('toolbar', { name: 'Egress-only internet gateway' });
+      await user.click(within(egressOnly).getByRole('button', { name: 'Yes' }));
       await user.click(screen.getByRole('button', { name: 'Create VPC' }));
 
       // Assert
@@ -223,6 +264,8 @@ describe('CreateVpcPage', () => {
           privateSubnetCidrs: ['10.0.128.0/20', '10.0.144.0/20'],
           natGateways: 'zonal',
           vpcEndpoints: 's3-gateway',
+          ipv6: 'amazon',
+          egressOnlyInternetGateway: true,
           dnsHostnames: true,
           dnsResolution: true,
           tags: [],

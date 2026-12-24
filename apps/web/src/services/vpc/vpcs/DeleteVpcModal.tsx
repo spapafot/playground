@@ -10,12 +10,9 @@ import { useNotifications } from '../../../shell/notifications';
 import { ec2Paths } from '../../ec2/ec2-paths';
 import { pluralize, vpcTitle } from './vpc-display';
 import { useDeleteVpc, useVpcResourceMap } from './vpcs-queries';
-import type { VpcResourceMap, VpcSummary } from './vpcs-types';
+import type { ResourceMapConnectionType, VpcResourceMap, VpcSummary } from './vpcs-types';
 
 const CONFIRMATION_TEXT = 'delete';
-// The API's refusals, shown before the user tries (docs/screens/vpc.md, "Delete VPC")
-const INSTANCES_MESSAGE = 'Terminate the instances in this VPC first.';
-const INTERFACES_MESSAGE = 'Delete the network interfaces in this VPC first.';
 
 interface DeleteVpcModalProps {
   vpc: Pick<VpcSummary, 'vpcId' | 'name'>;
@@ -23,33 +20,37 @@ interface DeleteVpcModalProps {
   onDeleted: () => void;
 }
 
-/** The resources the cascade deletes, as count lines; types with none are left out. */
+/**
+ * The resources that go with the VPC, as count lines; types with none are left out. A VPN or
+ * transit gateway can serve other networks, so the VPC only leaves it.
+ */
 export function deletedResourceLines(resourceMap: VpcResourceMap): string[] {
-  const count = (type: string) =>
+  const connections = (type: ResourceMapConnectionType) =>
     resourceMap.connections.filter((connection) => connection.type === type).length;
-  const lines: Array<[number, string]> = [
-    [resourceMap.subnets.length, pluralize(resourceMap.subnets.length, 'subnet')],
-    [resourceMap.routeTables.length, pluralize(resourceMap.routeTables.length, 'route table')],
-    [
-      count('internet-gateway'),
-      `${pluralize(count('internet-gateway'), 'internet gateway')} (detached and deleted)`,
-    ],
-    [
-      resourceMap.otherResources.securityGroups,
-      pluralize(resourceMap.otherResources.securityGroups, 'security group'),
-    ],
-    [count('nat-gateway'), pluralize(count('nat-gateway'), 'NAT gateway')],
-    [count('vpc-endpoint'), pluralize(count('vpc-endpoint'), 'VPC endpoint')],
+  const { otherResources } = resourceMap;
+  const lines: Array<[count: number, singular: string, outcome?: string]> = [
+    [resourceMap.subnets.length, 'subnet'],
+    [resourceMap.routeTables.length, 'route table'],
+    [connections('internet-gateway'), 'internet gateway', 'detached and deleted'],
+    [connections('egress-only-internet-gateway'), 'egress-only internet gateway'],
+    [connections('carrier-gateway'), 'carrier gateway'],
+    [otherResources.networkAcls, 'network ACL'],
+    [otherResources.securityGroups, 'security group'],
+    [connections('nat-gateway'), 'NAT gateway'],
+    [connections('vpc-endpoint'), 'VPC endpoint'],
+    [otherResources.instanceConnectEndpoints, 'EC2 Instance Connect endpoint'],
+    [connections('peering-connection'), 'peering connection'],
+    [otherResources.flowLogs, 'flow log'],
+    [connections('virtual-private-gateway'), 'virtual private gateway', 'detached, not deleted'],
+    [connections('transit-gateway'), 'transit gateway attachment'],
+    [otherResources.encryptionControls, 'encryption control'],
   ];
-  return lines.filter(([total]) => total > 0).map(([, line]) => line);
-}
-
-function blockers(resourceMap: VpcResourceMap | undefined): string[] {
-  if (!resourceMap) return [];
-  return [
-    ...(resourceMap.otherResources.instances > 0 ? [INSTANCES_MESSAGE] : []),
-    ...(resourceMap.otherResources.networkInterfaces > 0 ? [INTERFACES_MESSAGE] : []),
-  ];
+  return lines
+    .filter(([count]) => count > 0)
+    .map(
+      ([count, singular, outcome]) =>
+        `${pluralize(count, singular)}${outcome ? ` (${outcome})` : ''}`,
+    );
 }
 
 /** "Delete VPC" with the resources it removes; mount it only while it is open. */
@@ -59,6 +60,11 @@ export function DeleteVpcModal({ vpc, onDismiss, onDeleted }: DeleteVpcModalProp
   const deleteVpc = useDeleteVpc();
   const hasNatGateways = (resourceMap.data?.connections ?? []).some(
     (connection) => connection.type === 'nat-gateway',
+  );
+
+  // A refusal repeats the ones it knows. A late failure can have a new one, which says why.
+  const blockers = (resourceMap.data?.deletionBlockers ?? []).filter(
+    (message) => !deleteVpc.error?.message.includes(message),
   );
 
   function confirmDelete(): void {
@@ -106,7 +112,7 @@ export function DeleteVpcModal({ vpc, onDismiss, onDeleted }: DeleteVpcModalProp
             <RouterLink href={ec2Paths.elasticIps}>Elastic IPs page</RouterLink>.
           </Box>
         )}
-        {blockers(resourceMap.data).map((message) => (
+        {blockers.map((message) => (
           <Alert key={message} type="warning">
             {message}
           </Alert>

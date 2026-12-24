@@ -1,4 +1,6 @@
 import {
+  AssociateDhcpOptionsCommand,
+  CreateDefaultVpcCommand,
   CreateVpcCommand,
   DeleteVpcCommand,
   DescribeVpcAttributeCommand,
@@ -16,19 +18,20 @@ import {
   type VpcEncryptionControl,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
+import { applyAllOrNothing, type Change } from '../all-or-nothing.js';
 import { VpcRequestError } from '../vpc-errors.js';
+import { isActiveCidrState } from '../vpc-cidrs.js';
 import { listNetworkAcls, listRouteTables, mainRouteTable } from '../vpc-lookups.js';
 import {
   createEncryptionControl,
   deleteEncryptionControls,
   type EncryptionControlChoice,
   listEncryptionControls,
-} from './encryption-controls.js';
+} from '../encryption-controls/encryption-controls-service.js';
 
 const NAME_TAG_KEY = 'Name';
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
-const ACTIVE_CIDR_STATES = new Set(['associating', 'associated']);
 // The console names the pool of Amazon-provided IPv6 blocks "Amazon"; the emulator reports
 // only IpSource "amazon"
 const AMAZON_IPV6_POOL = 'Amazon';
@@ -44,8 +47,19 @@ export interface VpcEncryptionControlSummary {
   state: string | null;
 }
 
-export interface VpcIpv6CidrBlock {
+export interface VpcIpv4CidrBlock {
+  associationId: string;
   cidrBlock: string;
+  /** "associating" or "associated"; removed blocks are left out. */
+  state: string | null;
+  /** The block the VPC was created with, which cannot be removed. */
+  isPrimary: boolean;
+}
+
+export interface VpcIpv6CidrBlock {
+  associationId: string;
+  cidrBlock: string;
+  state: string | null;
   networkBorderGroup: string | null;
   pool: string | null;
 }
@@ -57,7 +71,7 @@ export interface VpcSummary {
   /** The primary IPv4 block. */
   cidrBlock: string | null;
   /** Every associated IPv4 block, the primary one first. */
-  ipv4CidrBlocks: string[];
+  ipv4CidrBlocks: VpcIpv4CidrBlock[];
   ipv6CidrBlocks: VpcIpv6CidrBlock[];
   dhcpOptionsId: string | null;
   mainRouteTableId: string | null;
@@ -86,23 +100,28 @@ interface VpcLookups {
   encryptionControls: readonly VpcEncryptionControl[];
 }
 
-function toIpv6CidrBlocks(vpc: Vpc): VpcIpv6CidrBlock[] {
+export function toIpv6CidrBlocks(vpc: Vpc): VpcIpv6CidrBlock[] {
   return (vpc.Ipv6CidrBlockAssociationSet ?? [])
-    .filter((block) => ACTIVE_CIDR_STATES.has(block.Ipv6CidrBlockState?.State ?? ''))
+    .filter((block) => isActiveCidrState(block.Ipv6CidrBlockState?.State))
     .map((block) => ({
+      associationId: block.AssociationId ?? '',
+      state: block.Ipv6CidrBlockState?.State ?? null,
       cidrBlock: block.Ipv6CidrBlock ?? '',
       networkBorderGroup: block.NetworkBorderGroup ?? null,
       pool: block.Ipv6Pool ?? (block.IpSource === AMAZON_IP_SOURCE ? AMAZON_IPV6_POOL : null),
     }));
 }
 
-function toIpv4CidrBlocks(vpc: Vpc): string[] {
-  const associated = (vpc.CidrBlockAssociationSet ?? [])
-    .filter((block) => ACTIVE_CIDR_STATES.has(block.CidrBlockState?.State ?? ''))
-    .flatMap((block) => (block.CidrBlock ? [block.CidrBlock] : []));
-  const primary = vpc.CidrBlock;
-  if (!primary) return associated;
-  return [primary, ...associated.filter((block) => block !== primary)];
+export function toIpv4CidrBlocks(vpc: Vpc): VpcIpv4CidrBlock[] {
+  const blocks = (vpc.CidrBlockAssociationSet ?? [])
+    .filter((block) => isActiveCidrState(block.CidrBlockState?.State))
+    .map((block) => ({
+      associationId: block.AssociationId ?? '',
+      cidrBlock: block.CidrBlock ?? '',
+      state: block.CidrBlockState?.State ?? null,
+      isPrimary: block.CidrBlock === vpc.CidrBlock,
+    }));
+  return [...blocks.filter((block) => block.isPrimary), ...blocks.filter((b) => !b.isPrimary)];
 }
 
 function toEncryptionControl(
@@ -249,6 +268,15 @@ export async function createVpc(client: EC2Client, input: CreateVpcInput): Promi
   return getVpc(client, vpcId);
 }
 
+/**
+ * A default VPC with a subnet in every Availability Zone. EC2 refuses it while the Region has
+ * a default VPC (DefaultVpcAlreadyExists).
+ */
+export async function createDefaultVpc(client: EC2Client): Promise<VpcDetail> {
+  const output = await client.send(new CreateDefaultVpcCommand({}));
+  return getVpc(client, output.Vpc?.VpcId ?? '');
+}
+
 async function removeVpcQuietly(client: EC2Client, vpcId: string): Promise<void> {
   try {
     await deleteEncryptionControls(client, vpcId);
@@ -258,7 +286,15 @@ async function removeVpcQuietly(client: EC2Client, vpcId: string): Promise<void>
   }
 }
 
-export type VpcSettingsInput = Partial<Record<keyof VpcAttributes, boolean>>;
+type VpcAttributesInput = Partial<Record<keyof VpcAttributes, boolean>>;
+
+/** What AssociateDhcpOptions takes for a VPC without a set. */
+const NO_DHCP_OPTIONS = 'default';
+
+export interface VpcSettingsInput extends VpcAttributesInput {
+  /** A set's ID, or "default" for none. */
+  dhcpOptionsId?: string;
+}
 
 /**
  * The ModifyVpcAttribute calls that turn the current settings into the requested ones: one
@@ -268,7 +304,7 @@ export type VpcSettingsInput = Partial<Record<keyof VpcAttributes, boolean>>;
 export function planVpcSettingsChanges(
   vpcId: string,
   current: VpcAttributes,
-  requested: VpcSettingsInput,
+  requested: VpcAttributesInput,
 ): ModifyVpcAttributeRequest[] {
   const finalResolution = requested.dnsResolution ?? current.dnsResolution ?? true;
   const finalHostnames = requested.dnsHostnames ?? current.dnsHostnames ?? false;
@@ -297,13 +333,50 @@ export function planVpcSettingsChanges(
   return [...dns, ...usageMetrics];
 }
 
+/** The call that takes an attribute change back: each one turns a setting on or off. */
+function oppositeOf({
+  VpcId,
+  ...attributes
+}: ModifyVpcAttributeRequest): ModifyVpcAttributeRequest {
+  const opposites = Object.entries(attributes).map(([name, attribute]) => [
+    name,
+    { Value: !attribute.Value },
+  ]);
+  return { VpcId, ...Object.fromEntries(opposites) };
+}
+
+/** Changes only the settings that differ, and all of them or none. */
 export async function updateVpcSettings(
   client: EC2Client,
   vpcId: string,
   requested: VpcSettingsInput,
 ): Promise<void> {
+  const { dhcpOptionsId, ...attributes } = requested;
+  const { DhcpOptionsId: currentDhcpOptionsId = NO_DHCP_OPTIONS } = await describeVpc(
+    client,
+    vpcId,
+  );
   const current = await getVpcAttributes(client, vpcId);
-  for (const change of planVpcSettingsChanges(vpcId, current, requested)) {
-    await client.send(new ModifyVpcAttributeCommand(change));
-  }
+  const associateDhcpOptions = (id: string) =>
+    client.send(new AssociateDhcpOptionsCommand({ VpcId: vpcId, DhcpOptionsId: id }));
+  const setAttribute = (change: ModifyVpcAttributeRequest) =>
+    client.send(new ModifyVpcAttributeCommand(change));
+
+  const attributeChanges: Change[] = planVpcSettingsChanges(vpcId, current, attributes).map(
+    (change) => async () => {
+      await setAttribute(change);
+      return () => setAttribute(oppositeOf(change));
+    },
+  );
+  const dhcpChanges: Change[] =
+    dhcpOptionsId !== undefined && dhcpOptionsId !== currentDhcpOptionsId
+      ? [
+          async () => {
+            await associateDhcpOptions(dhcpOptionsId);
+            return () => associateDhcpOptions(currentDhcpOptionsId);
+          },
+        ]
+      : [];
+  // First, because it is the change the emulator can refuse: the set may be gone by now
+  await applyAllOrNothing([...dhcpChanges, ...attributeChanges]);
 }

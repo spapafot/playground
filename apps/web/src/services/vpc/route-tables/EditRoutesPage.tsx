@@ -1,9 +1,9 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
+import Autosuggest, { type AutosuggestProps } from '@cloudscape-design/components/autosuggest';
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
-import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
@@ -13,12 +13,15 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
+import { isSameValue } from '../components/changed-values';
+import { useFormFlash } from '../components/use-form-flash';
 import { isMissingResource } from '../components/missing-resource';
 import { formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
-import { RouteStatus, RouteTarget } from './route-display';
+import type { PrefixListSummary } from '../prefix-lists/prefix-lists-api';
+import { usePrefixLists } from '../prefix-lists/prefix-lists-queries';
+import { RouteDestination, RouteStatus, RouteTarget } from './route-display';
 import {
   hasRouteErrors,
   newRouteDraft,
@@ -35,17 +38,32 @@ import { useRouteTable, useRouteTargets, useSaveRoutes } from './route-tables-qu
 // EC2's default quota of routes per route table
 const MAX_ROUTES = 50;
 
+/** The blocks for all traffic and the prefix lists; a route cannot use a list of AWS. */
+function toDestinationOptions(prefixLists: readonly PrefixListSummary[]): AutosuggestProps.Options {
+  const ownLists = prefixLists.filter((list) => !list.isAwsManaged);
+  return [
+    { value: '0.0.0.0/0', description: 'All IPv4 traffic' },
+    { value: '::/0', description: 'All IPv6 traffic' },
+    ...ownLists.map((list) => ({
+      value: list.prefixListId,
+      description: list.name ?? undefined,
+    })),
+  ];
+}
+
 function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-routes-${routeTable.routeTableId}`);
   const targets = useRouteTargets(routeTable.routeTableId);
   const save = useSaveRoutes(routeTable.routeTableId);
-  const [drafts, setDrafts] = useState<RouteDraft[]>(() => routeTable.routes.map(toRouteDraft));
+  const [savedDrafts] = useState(() => routeTable.routes.map(toRouteDraft));
+  const [drafts, setDrafts] = useState<RouteDraft[]>(savedDrafts);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateRouteDrafts(drafts);
   const detailsPath = vpcPaths.routeTable(routeTable.routeTableId);
   const targetStatus = lookupStatusProps(targets, 'Loading targets');
+  const prefixLists = usePrefixLists();
+  const destinationOptions = toDestinationOptions(prefixLists.data ?? []);
 
   function update(key: number, changes: Partial<RouteDraft>): void {
     setDrafts((current) =>
@@ -57,15 +75,17 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasRouteErrors(errors)) return;
-    save.mutate(toRouteInputs(drafts), {
+    const input = { routes: toRouteInputs(drafts), previousRoutes: toRouteInputs(savedDrafts) };
+    if (isSameValue(input.routes, input.previousRoutes)) {
+      navigate(detailsPath);
+      return;
+    }
+    save.mutate(input, {
       onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Updated routes for ${routeTable.routeTableId} successfully.`,
-        });
+        flash.reportSuccess(`Updated routes for ${routeTable.routeTableId} successfully.`);
         navigate(detailsPath);
       },
-      onError: (error) => reportError(error, 'Failed to update routes'),
+      onError: (error) => flash.reportFailure(error, 'Failed to update routes'),
     });
   }
 
@@ -144,14 +164,21 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
               {
                 label: 'Destination',
                 control: (draft, index) =>
-                  draft.readOnly ? (
-                    <Box>{draft.destination}</Box>
+                  draft.readOnly && draft.savedRoute ? (
+                    <Box>
+                      <RouteDestination route={draft.savedRoute} />
+                    </Box>
                   ) : (
-                    <Input
+                    <Autosuggest
                       ariaLabel={`Route ${index + 1} destination`}
+                      // Without this the column's label replaces the name of the row's field
+                      ariaLabelledby=""
                       value={draft.destination}
                       placeholder="0.0.0.0/0"
+                      options={destinationOptions}
+                      enteredTextLabel={(value) => `Use "${value}"`}
                       onChange={({ detail }) => update(draft.key, { destination: detail.value })}
+                      {...lookupStatusProps(prefixLists, 'Loading prefix lists')}
                     />
                   ),
                 errorText: (_draft, index) =>
@@ -180,7 +207,7 @@ function RoutesForm({ routeTable }: { routeTable: RouteTableDetail }) {
 }
 
 /**
- * Edit routes. The local route and the routes a gateway endpoint manages are read-only; the
+ * Edit routes. The local route, propagated routes and those of a gateway endpoint are read-only; the
  * API diffs the editable rows against the table (DeleteRoute, ReplaceRoute, CreateRoute).
  */
 export function EditRoutesPage() {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createDhcpOptionSet } from '../dhcp-option-sets/dhcp-option-set-test-data';
 import { vpcPaths } from '../vpc-paths';
 import { createResourceMap, createVpcDetail, VPC_ID, vpcApi } from './vpc-test-data';
 
@@ -10,6 +11,9 @@ function mockSettings(settings: Parameters<typeof createVpcDetail>[0]) {
   return mockApi({
     [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail(settings) } },
     [vpcApi(VPC_ID, '/resource-map')]: { body: { resourceMap: createResourceMap() } },
+    '/api/vpc/dhcp-option-sets': {
+      body: { dhcpOptionSets: [createDhcpOptionSet({ dhcpOptionsId: 'dopt-0abc' })] },
+    },
     [`PATCH ${vpcApi(VPC_ID, '/settings')}`]: { status: 204 },
   });
 }
@@ -37,6 +41,24 @@ describe('EditVpcSettingsPage', () => {
       { dnsHostnames: true, networkAddressUsageMetrics: true },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: VPC_ID })).toBeInTheDocument();
+  });
+
+  it('should take the DHCP option set off the VPC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettings({ dhcpOptionsId: 'dopt-0abc' });
+    renderApp(vpcPaths.editVpcSettings(VPC_ID));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: /^DHCP option set.*dopt-0abc/ }));
+    await user.click(await screen.findByRole('option', { name: 'No DHCP option set' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: VPC_ID })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', vpcApi(VPC_ID, '/settings'))).toEqual([
+      { dhcpOptionsId: 'default' },
+    ]);
   });
 
   it('should turn DNS hostnames off and disable it while DNS resolution is off', async () => {

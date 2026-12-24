@@ -1,10 +1,39 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import { queryKeys } from '../../api/queries';
+import { removeQueriesOnceUnused } from '../../api/remove-queries-once-unused';
 
 /** The second segment of every VPC query key; one per area folder with data of its own. */
-export type VpcQueryArea =
-  'dashboard' | 'vpcs' | 'subnets' | 'route-tables' | 'internet-gateways' | 'availability-zones';
+export const VPC_QUERY_AREAS = [
+  'dashboard',
+  'vpcs',
+  'encryption-controls',
+  'subnets',
+  'route-tables',
+  'internet-gateways',
+  'availability-zones',
+  'egress-only-gateways',
+  'dhcp-option-sets',
+  'prefix-lists',
+  'nat-gateways',
+  'peering-connections',
+  'route-servers',
+  'network-acls',
+  'endpoints',
+  'endpoint-services',
+  'customer-gateways',
+  'virtual-private-gateways',
+  'vpn-connections',
+  'client-vpn-endpoints',
+  'transit-gateways',
+  'transit-gateway-attachments',
+  'transit-gateway-route-tables',
+  'traffic-mirror-sessions',
+  'traffic-mirror-targets',
+  'traffic-mirror-filters',
+  'flow-logs',
+] as const;
+export type VpcQueryArea = (typeof VPC_QUERY_AREAS)[number];
 
 /** EC2's VPC, subnet and security group pickers, which VPC changes make stale. */
 const EC2_NETWORK_KEY = ['ec2', 'network'] as const;
@@ -41,8 +70,7 @@ export async function invalidateVpcAreas(
 /**
  * Refreshes an area after a delete, except the deleted resources' own queries: a detail page or
  * split panel that is still mounted would refetch them and flash "not found" before it closes.
- * otherAreas are refreshed whole, with the dashboard counts and EC2's network pickers. Used by
- * the subnet, route table and internet gateway deletes.
+ * otherAreas are refreshed whole, with the dashboard counts and EC2's network pickers.
  */
 export async function invalidateAfterDelete(
   queryClient: QueryClient,
@@ -51,6 +79,8 @@ export async function invalidateAfterDelete(
   otherAreas: readonly VpcQueryArea[],
 ): Promise<void> {
   const deleted = new Set(deletedIds);
+  for (const id of deletedIds)
+    removeQueriesOnceUnused(queryClient, vpcQueryKeys.resource(area, id));
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: vpcQueryKeys.area(area),

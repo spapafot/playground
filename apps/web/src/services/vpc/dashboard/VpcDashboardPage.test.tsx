@@ -13,8 +13,19 @@ const RESOURCES: VpcDashboardResources = {
   subnets: 5,
   routeTables: 3,
   internetGateways: 1,
+  egressOnlyInternetGateways: 11,
+  dhcpOptionSets: 13,
   elasticIps: 4,
+  natGateways: 8,
+  endpoints: 9,
+  instanceConnectEndpoints: 10,
+  endpointServices: 16,
+  peeringConnections: 12,
+  networkAcls: 5,
   securityGroups: 6,
+  customerGateways: 13,
+  virtualPrivateGateways: 14,
+  vpnConnections: 15,
   runningInstances: 7,
 };
 
@@ -40,31 +51,51 @@ describe('VpcDashboardPage', () => {
       'href',
       '/vpc/internet-gateways',
     );
+    expect(screen.getByRole('link', { name: '11 Egress-only Internet Gateways' })).toHaveAttribute(
+      'href',
+      '/vpc/egress-only-internet-gateways',
+    );
+    expect(screen.getByRole('link', { name: '13 DHCP option sets' })).toHaveAttribute(
+      'href',
+      '/vpc/dhcp-option-sets',
+    );
+    expect(screen.getByRole('link', { name: '12 VPC Peering Connections' })).toHaveAttribute(
+      'href',
+      '/vpc/peering-connections',
+    );
     expect(screen.getByRole('link', { name: '4 Elastic IPs' })).toHaveAttribute(
       'href',
       '/ec2/elastic-ips',
+    );
+    expect(screen.getByRole('link', { name: '8 NAT Gateways' })).toHaveAttribute(
+      'href',
+      '/vpc/nat-gateways',
+    );
+    expect(screen.getByRole('link', { name: '9 Endpoints' })).toHaveAttribute(
+      'href',
+      '/vpc/endpoints',
+    );
+    expect(screen.getByRole('link', { name: '10 Instance Connect Endpoints' })).toBeVisible();
+    expect(screen.getByRole('link', { name: '16 Endpoint Services' })).toHaveAttribute(
+      'href',
+      '/vpc/endpoint-services',
+    );
+    expect(screen.getByRole('link', { name: '5 Network ACLs' })).toHaveAttribute(
+      'href',
+      '/vpc/network-acls',
     );
     expect(screen.getByRole('link', { name: '6 Security Groups' })).toHaveAttribute(
       'href',
       '/ec2/security-groups',
     );
+    expect(screen.getByRole('link', { name: '15 Site-to-Site VPN Connections' })).toHaveAttribute(
+      'href',
+      '/vpc/vpn-connections',
+    );
     expect(screen.getByRole('link', { name: '7 Running Instances' })).toHaveAttribute(
       'href',
       '/ec2/instances?state=running',
     );
-  });
-
-  it('should leave out the cards Playground has no page for', async () => {
-    // Arrange
-    mockApi({ [DASHBOARD_URL]: { body: { resources: RESOURCES } } });
-
-    // Act
-    renderApp(vpcPaths.dashboard);
-
-    // Assert
-    expect(await screen.findByRole('heading', { name: 'Resources by Region' })).toBeVisible();
-    expect(screen.queryByText('NAT Gateways')).not.toBeInTheDocument();
-    expect(screen.queryByText('Network ACLs')).not.toBeInTheDocument();
   });
 
   it('should open Create VPC from the dashboard button', async () => {

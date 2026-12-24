@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 describe('vpcModule', () => {
-  it('should build its own EC2 client under the key "vpc"', () => {
+  it('should build its own clients under keys no other module uses', () => {
     // Arrange
     const { context, providerKeys } = createStubContext();
 
@@ -38,7 +38,7 @@ describe('vpcModule', () => {
     vpcModule.create(context);
 
     // Assert
-    expect(providerKeys).toEqual(['vpc']);
+    expect(providerKeys).toEqual(['vpc', 'vpc-iam', 'vpc-elbv2']);
   });
 
   it('should count the VPCs across every page', async () => {
@@ -69,10 +69,33 @@ describe('vpcModule', () => {
     expect(VPC_AREAS).toEqual([
       'dashboard',
       'vpcs',
+      'encryption-controls',
       'vpc-workflows',
       'subnets',
       'route-tables',
       'internet-gateways',
+      'egress-only-internet-gateways',
+      'dhcp-option-sets',
+      'managed-prefix-lists',
+      'nat-gateways',
+      'peering-connections',
+      'route-servers',
+      'network-acls',
+      'endpoints',
+      'endpoint-services',
+      'customer-gateways',
+      'virtual-private-gateways',
+      'vpn-connections',
+      'client-vpn-endpoints',
+      'transit-gateways',
+      'transit-gateway-attachments',
+      'transit-gateway-route-tables',
+      'traffic-mirror-sessions',
+      'traffic-mirror-targets',
+      'traffic-mirror-filters',
+      'flow-logs',
+      'service-roles',
+      'names',
     ]);
   });
 });

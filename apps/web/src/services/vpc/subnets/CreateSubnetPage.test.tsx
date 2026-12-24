@@ -1,9 +1,10 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
+import { createVpcDetail, ipv4Block, ipv6Block } from '../vpcs/vpc-test-data';
 import type { CreateSubnetsResult } from './subnet-types';
 import { createSubnet, NETWORK_MOCKS, SUBNETS_API, VPC_ID } from './subnet-test-data';
 
@@ -106,7 +107,7 @@ describe('CreateSubnetPage', () => {
     // Assert
     expect(
       await screen.findByText(
-        'You have successfully created 2 subnet(s): subnet-0new1, subnet-0new2',
+        'You have successfully created 2 subnets: subnet-0new1, subnet-0new2',
       ),
     ).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'subnet-0new1' })).toBeInTheDocument();
@@ -136,7 +137,19 @@ describe('CreateSubnetPage', () => {
         message: "The CIDR '10.0.1.0/24' conflicts with another subnet",
       },
     };
-    mockApi({ ...NETWORK_MOCKS, [`POST ${SUBNETS_API}`]: { status: 201, body: result } });
+    const retried: CreateSubnetsResult = {
+      subnets: [
+        { subnetId: 'subnet-0new2', name: null, cidrBlock: '10.0.3.0/24', availabilityZone: null },
+        { subnetId: 'subnet-0new3', name: null, cidrBlock: '10.0.2.0/24', availabilityZone: null },
+      ],
+      failure: null,
+    };
+    let answer = result;
+    mockApi({
+      ...NETWORK_MOCKS,
+      [`POST ${SUBNETS_API}`]: () => ({ status: 201, body: answer }),
+      [SUBNETS_API]: { body: { subnets: [] } },
+    });
     await renderForApp();
     setCidr(1, '10.0.0.0/24');
     await user.click(screen.getByRole('button', { name: 'Add new subnet' }));
@@ -149,7 +162,7 @@ describe('CreateSubnetPage', () => {
 
     // Assert
     expect(
-      await screen.findByText('You have successfully created 1 subnet(s): subnet-0new1'),
+      await screen.findByText('You have successfully created 1 subnet: subnet-0new1'),
     ).toBeInTheDocument();
     expect(screen.getByText('Failed to create subnet 10.0.1.0/24')).toBeInTheDocument();
     expect(
@@ -160,6 +173,17 @@ describe('CreateSubnetPage', () => {
     expect(screen.getByRole('heading', { name: 'Subnet 1 of 2' })).toBeInTheDocument();
     expect(cidrInput(1)).toHaveValue('10.0.1.0/24');
     expect(cidrInput(2)).toHaveValue('10.0.2.0/24');
+
+    // The failure goes when the next try works
+    answer = retried;
+    setCidr(1, '10.0.3.0/24');
+    await user.click(screen.getByRole('button', { name: 'Create subnet' }));
+    expect(
+      await screen.findByText(
+        'You have successfully created 2 subnets: subnet-0new2, subnet-0new3',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Failed to create subnet 10.0.1.0/24')).not.toBeInTheDocument();
   });
 
   it('should show the emulator error when the first subnet fails', async () => {
@@ -187,6 +211,47 @@ describe('CreateSubnetPage', () => {
       screen.getByText('The CIDR 10.0.0.0/24 conflicts with another subnet.'),
     ).toBeInTheDocument();
     expect(cidrInput(1)).toHaveValue('10.0.0.0/24');
+  });
+
+  it('should give the subnets the chosen VPC blocks and the next free IPv6 block', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const vpc = createVpcDetail({
+      vpcId: VPC_ID,
+      ipv4CidrBlocks: [
+        ipv4Block('10.0.0.0/16'),
+        ipv4Block('10.1.0.0/16', { associationId: 'vpc-cidr-assoc-02', isPrimary: false }),
+      ],
+      ipv6CidrBlocks: [ipv6Block('2600:1f00:4:f00::/56')],
+    });
+    const fetchMock = mockApi({
+      ...NETWORK_MOCKS,
+      [`/api/vpc/vpcs/${VPC_ID}`]: { body: { vpc } },
+      [`${SUBNETS_API}?vpcId=${VPC_ID}`]: {
+        body: { subnets: [createSubnet({ ipv6CidrBlock: '2600:1f00:4:f00::/64' })] },
+      },
+      [`POST ${SUBNETS_API}`]: { status: 201, body: { subnets: [], failure: null } },
+    });
+    renderApp(vpcPaths.createSubnet(VPC_ID));
+    await user.click(await screen.findByRole('button', { name: /Subnet 1 IPv4 VPC CIDR block/ }));
+    await user.click(await screen.findByRole('option', { name: '10.1.0.0/16' }));
+    setCidr(1, '10.1.0.0/24');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: /Subnet 1 IPv6 VPC CIDR block/ }));
+    await user.click(await screen.findByRole('option', { name: '2600:1f00:4:f00::/56' }));
+    await user.click(screen.getByRole('button', { name: 'Next IPv6 address' }));
+    await user.click(screen.getByRole('button', { name: 'Create subnet' }));
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', SUBNETS_API)).toEqual([
+        {
+          vpcId: VPC_ID,
+          subnets: [{ cidrBlock: '10.1.0.0/24', ipv6CidrBlock: '2600:1f00:4:f02::/64', tags: [] }],
+        },
+      ]),
+    );
   });
 
   it('should remove a subnet section', async () => {

@@ -20,7 +20,7 @@ const MAIN_TABLE_DELETE_REASON =
   'The main route table cannot be deleted. Set another route table as the main route table first.';
 const ALREADY_MAIN_REASON = 'This is already the main route table.';
 
-type RouteTableModal = 'set-main' | 'delete' | 'tags' | null;
+type RouteTableModal = 'set-main' | 'delete' | 'tags';
 
 interface SetMainModalProps {
   routeTable: RouteTableSummary;
@@ -133,15 +133,19 @@ interface RouteTableActions {
 
 /**
  * The route table items of the Actions menu, shared by the list and the details page: "Set
- * main route table", "Edit subnet associations", "Edit routes", "Manage tags", "Delete route
- * table", with their dialogs.
+ * main route table", "Edit subnet associations", "Edit edge associations", "Edit route propagation",
+ * "Edit routes", "Manage tags", "Delete route table", with their dialogs.
  */
 export function useRouteTableActions({
   routeTable,
   onDeleted,
 }: RouteTableActionsOptions): RouteTableActions {
   const navigate = useNavigate();
-  const [modal, setModal] = useState<RouteTableModal>(null);
+  // The dialog keeps its table: a deleted one leaves the list before the dialog has reported it
+  const [dialog, setDialog] = useState<{
+    kind: RouteTableModal;
+    routeTable: RouteTableSummary;
+  } | null>(null);
   const isMain = routeTable?.main ?? false;
 
   const items: ButtonDropdownProps.Item[] = [
@@ -152,6 +156,8 @@ export function useRouteTableActions({
       disabledReason: isMain ? ALREADY_MAIN_REASON : undefined,
     },
     { id: 'edit-associations', text: 'Edit subnet associations', disabled: !routeTable },
+    { id: 'edit-edge-associations', text: 'Edit edge associations', disabled: !routeTable },
+    { id: 'edit-route-propagation', text: 'Edit route propagation', disabled: !routeTable },
     { id: 'edit-routes', text: 'Edit routes', disabled: !routeTable },
     { id: 'tags', text: 'Manage tags', disabled: !routeTable },
     {
@@ -167,21 +173,33 @@ export function useRouteTableActions({
     if (id === 'edit-associations') {
       navigate(vpcPaths.editSubnetAssociations(routeTable.routeTableId));
     }
+    if (id === 'edit-edge-associations') {
+      navigate(vpcPaths.editEdgeAssociations(routeTable.routeTableId));
+    }
+    if (id === 'edit-route-propagation') {
+      navigate(vpcPaths.editRoutePropagation(routeTable.routeTableId));
+    }
     if (id === 'edit-routes') navigate(vpcPaths.editRoutes(routeTable.routeTableId));
-    if (id === 'set-main' || id === 'delete' || id === 'tags') setModal(id);
+    if (id === 'set-main' || id === 'delete' || id === 'tags') setDialog({ kind: id, routeTable });
   }
 
-  const close = () => setModal(null);
-  const modals = routeTable && (
+  const close = () => setDialog(null);
+  const modals = dialog && (
     <>
-      {modal === 'set-main' && <SetMainModal routeTable={routeTable} onDismiss={close} />}
-      {modal === 'delete' && (
-        <DeleteRouteTableModal routeTable={routeTable} onDismiss={close} onDeleted={onDeleted} />
+      {dialog.kind === 'set-main' && (
+        <SetMainModal routeTable={dialog.routeTable} onDismiss={close} />
       )}
-      {modal === 'tags' && (
+      {dialog.kind === 'delete' && (
+        <DeleteRouteTableModal
+          routeTable={dialog.routeTable}
+          onDismiss={close}
+          onDeleted={onDeleted}
+        />
+      )}
+      {dialog.kind === 'tags' && (
         <VpcManageTagsModal
-          resourceId={routeTable.routeTableId}
-          tags={routeTable.tags}
+          resourceId={dialog.routeTable.routeTableId}
+          tags={dialog.routeTable.tags}
           invalidates={['route-tables', 'subnets', 'vpcs']}
           onDismiss={close}
         />

@@ -2,9 +2,10 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
 import {
+  createOtherResources,
   createResourceMap,
   createVpcDetail,
   createVpcSummary,
@@ -14,6 +15,7 @@ import {
   vpcApi,
   VPCS_API,
 } from './vpc-test-data';
+import type { ResourceMapConnectionType } from './vpcs-types';
 
 function rowOf(vpcId: string): HTMLElement {
   const row = screen.getByRole('link', { name: vpcId }).closest('tr');
@@ -62,7 +64,7 @@ describe('VpcListPage', () => {
     );
     expect(row.getByText('No')).toBeInTheDocument();
     expect(within(rowOf(DEFAULT_VPC_ID)).getByText('Yes')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Your VPCs/ })).toHaveTextContent('(2)');
+    expect(screen.getByRole('heading', { level: 2, name: /Your VPCs/ })).toHaveTextContent('(2)');
     expect(screen.getByPlaceholderText('Filter VPCs by attribute or tag')).toBeVisible();
   });
 
@@ -91,7 +93,7 @@ describe('VpcListPage', () => {
     expect(await screen.findByText(/emulator down/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
     expect(screen.queryByText('No VPCs')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Your VPCs/ })).not.toHaveTextContent(
+    expect(screen.getByRole('heading', { level: 2, name: /Your VPCs/ })).not.toHaveTextContent(
       '(0)',
     );
   });
@@ -119,6 +121,49 @@ describe('VpcListPage', () => {
       'aria-disabled',
       'true',
     );
+  });
+
+  it('should disable Create default VPC while the Region has a default VPC', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({ [VPCS_API]: { body: { vpcs: [createVpcSummary(), defaultVpc] } } });
+    renderApp(vpcPaths.vpcs);
+    await screen.findByRole('link', { name: VPC_ID });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    // Assert
+    const item = screen.getByRole('menuitem', { name: /Create default VPC/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAccessibleDescription('This Region already has a default VPC.');
+  });
+
+  it('should create the default VPC when the Region has none', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let vpcs = [createVpcSummary()];
+    const fetchMock = mockApi({
+      [VPCS_API]: () => ({ body: { vpcs } }),
+      [`POST ${VPCS_API}/default`]: () => {
+        vpcs = [...vpcs, defaultVpc];
+        return { status: 201, body: { vpc: createVpcDetail(defaultVpc) } };
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+    await screen.findByRole('link', { name: VPC_ID });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Create default VPC' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create default VPC' }));
+    await user.click(dialog.getByRole('button', { name: 'Create default VPC' }));
+
+    // Assert
+    expect(await screen.findByText('The default VPC was created.')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: DEFAULT_VPC_ID })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', `${VPCS_API}/default`)).toHaveLength(1);
+    expect(screen.queryByRole('dialog', { name: 'Create default VPC' })).not.toBeInTheDocument();
   });
 
   it('should disable Delete VPC for the default VPC with the reason', async () => {
@@ -173,11 +218,15 @@ describe('VpcListPage', () => {
   it('should delete a VPC after the typed confirmation and list what goes with it', async () => {
     // Arrange
     const user = userEvent.setup();
+    let isDeleted = false;
     const fetchMock = mockApi({
-      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [VPCS_API]: () => ({ body: { vpcs: isDeleted ? [] : [createVpcSummary()] } }),
       [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
       [vpcApi(VPC_ID, '/resource-map')]: { body: { resourceMap: createResourceMap() } },
-      [`DELETE ${vpcApi(VPC_ID)}`]: { status: 204 },
+      [`DELETE ${vpcApi(VPC_ID)}`]: () => {
+        isDeleted = true;
+        return { status: 204 };
+      },
     });
     renderApp(vpcPaths.vpcs);
     await openActions(user, VPC_ID);
@@ -204,31 +253,88 @@ describe('VpcListPage', () => {
     expect(deletes.map(([input]) => String(input))).toEqual([vpcApi(VPC_ID)]);
   });
 
-  it('should warn about instances and keep the API refusal in the dialog', async () => {
+  it('should list the gateways, peering and flow logs a delete takes with it', async () => {
     // Arrange
     const user = userEvent.setup();
+    const connection = (id: string, type: ResourceMapConnectionType) => ({
+      id,
+      name: null,
+      type,
+      state: null,
+      serviceName: null,
+    });
     mockApi({
       [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
       [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
       [vpcApi(VPC_ID, '/resource-map')]: {
         body: {
           resourceMap: createResourceMap({
-            otherResources: { securityGroups: 0, instances: 1, networkInterfaces: 0 },
+            connections: [
+              connection('eigw-0aaa', 'egress-only-internet-gateway'),
+              connection('vgw-0aaa', 'virtual-private-gateway'),
+              connection('pcx-0aaa', 'peering-connection'),
+              connection('pcx-0bbb', 'peering-connection'),
+              connection('tgw-0aaa', 'transit-gateway'),
+            ],
+            otherResources: createOtherResources({
+              flowLogs: 3,
+              instanceConnectEndpoints: 1,
+              networkAcls: 2,
+              encryptionControls: 1,
+            }),
           }),
+        },
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+
+    // Act
+    await openActions(user, VPC_ID);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('1 egress-only internet gateway')).toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      '1 subnet',
+      '2 route tables',
+      '1 egress-only internet gateway',
+      '2 network ACLs',
+      '1 EC2 Instance Connect endpoint',
+      '2 peering connections',
+      '3 flow logs',
+      '1 virtual private gateway (detached, not deleted)',
+      '1 transit gateway attachment',
+      '1 encryption control',
+    ]);
+  });
+
+  it('should name what blocks the delete, and keep the API refusal in the dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const blocker = 'Terminate the instances in this VPC first: i-0aaa (web).';
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: {
+        body: {
+          resourceMap: createResourceMap({ deletionBlockers: [blocker] }),
         },
       },
       [`DELETE ${vpcApi(VPC_ID)}`]: {
         status: 409,
-        body: errorBody('DependencyViolation', 'Terminate the instances in this VPC first.'),
+        body: errorBody('DependencyViolation', blocker),
       },
     });
     renderApp(vpcPaths.vpcs);
     await openActions(user, VPC_ID);
     await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
     const dialog = await screen.findByRole('dialog');
-    expect(
-      await within(dialog).findByText('Terminate the instances in this VPC first.'),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByText(blocker)).toBeInTheDocument();
 
     // Act
     await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
@@ -236,6 +342,39 @@ describe('VpcListPage', () => {
 
     // Assert
     expect(await within(dialog).findByText(`Failed to delete VPC ${VPC_ID}`)).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).getByText(blocker)).toBeInTheDocument();
+  });
+
+  it('should name what blocks the delete next to a failure that does not name it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const blocker = 'Delete the network interfaces in this VPC first: eni-0aaa.';
+    const refusal = 'The subnet has dependencies. The VPC is still there.';
+    const resourceMaps = [createResourceMap(), createResourceMap({ deletionBlockers: [blocker] })];
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: () => ({
+        body: {
+          resourceMap: resourceMaps.length > 1 ? resourceMaps.shift() : resourceMaps[0],
+        },
+      }),
+      [`DELETE ${vpcApi(VPC_ID)}`]: {
+        status: 409,
+        body: errorBody('DependencyViolation', refusal),
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+    await openActions(user, VPC_ID);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await within(dialog).findByText(refusal)).toBeInTheDocument();
+    expect(await within(dialog).findByText(blocker)).toBeInTheDocument();
   });
 });

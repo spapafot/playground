@@ -13,17 +13,23 @@ import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { lookupStatusProps } from '../../ec2/components/network-select-status';
 import { NO_PREFERENCE_LABEL } from '../../ec2/components/SubnetSelect';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
-import { MISSING_VALUE } from '../../ec2/ec2-format';
-import { useAvailabilityZones, useVpcs } from '../../ec2/shared/network-queries';
+import { useAvailabilityZones } from '../../ec2/shared/network-queries';
+import { useFormFlash } from '../components/use-form-flash';
 import { CidrBlockField } from '../components/CidrBlockField';
+import { firstFreeIpv6Subnet } from '../components/ipv6-cidr';
+import { Ipv6SubnetField } from '../components/Ipv6SubnetField';
 import { formatAvailabilityZone } from '../vpc-format';
 import { VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
+import { formatList } from '../vpcs/vpc-display';
+import { useVpc } from '../vpcs/vpcs-queries';
 import {
+  chosenVpcCidr,
   cidrPlaceholder,
   hasDraftErrors,
   newSubnetDraft,
@@ -31,20 +37,28 @@ import {
   validateSubnetDrafts,
   type SubnetDraft,
   type SubnetDraftErrors,
+  type VpcBlocks,
 } from './subnet-drafts';
 import { subnetsFilteredPath } from './subnet-format';
-import { useCreateSubnets } from './subnets-queries';
+import { useCreateSubnets, useVpcSubnets } from './subnets-queries';
 import type { CreateSubnetsResult } from './subnet-types';
 
 const VPC_SELECT_ID = 'create-subnet-vpc';
 const NO_PREFERENCE_VALUE = '';
+const NO_IPV6_VALUE = '';
+
+function toCidrOptions(cidrBlocks: readonly string[]): SelectProps.Option[] {
+  return cidrBlocks.map((cidrBlock) => ({ value: cidrBlock, label: cidrBlock }));
+}
 
 interface SubnetSectionProps {
   index: number;
   count: number;
   draft: SubnetDraft;
   errors: SubnetDraftErrors | undefined;
-  vpcCidr: string | null;
+  blocks: VpcBlocks;
+  /** The next /64 of a VPC block that no subnet or section uses. */
+  suggestIpv6: (vpcIpv6CidrBlock: string) => string;
   zoneOptions: SelectProps.Option[];
   zoneStatus: ReturnType<typeof lookupStatusProps>;
   onChange: (changes: Partial<SubnetDraft>) => void;
@@ -57,14 +71,20 @@ function SubnetSection({
   count,
   draft,
   errors,
-  vpcCidr,
+  blocks,
+  suggestIpv6,
   zoneOptions,
   zoneStatus,
   onChange,
   onRemove,
 }: SubnetSectionProps) {
   const position = index + 1;
-  const vpcCidrOptions: SelectProps.Option[] = vpcCidr ? [{ value: vpcCidr, label: vpcCidr }] : [];
+  const vpcCidr = chosenVpcCidr(draft, blocks);
+  const vpcCidrOptions = toCidrOptions(blocks.ipv4);
+  const ipv6Options = [
+    { value: NO_IPV6_VALUE, label: 'No IPv6 CIDR block' },
+    ...toCidrOptions(blocks.ipv6),
+  ];
   const selectedZone = draft.availabilityZone ?? NO_PREFERENCE_VALUE;
 
   return (
@@ -108,8 +128,8 @@ function SubnetSection({
           placeholder="Select a VPC first"
           disabled={!vpcCidr}
           options={vpcCidrOptions}
-          selectedOption={vpcCidrOptions[0] ?? null}
-          onChange={() => undefined}
+          selectedOption={vpcCidrOptions.find((option) => option.value === vpcCidr) ?? null}
+          onChange={({ detail }) => onChange({ vpcCidrBlock: detail.selectedOption.value ?? null })}
         />
       </FormField>
       <CidrBlockField
@@ -121,6 +141,40 @@ function SubnetSection({
         errorText={errors?.cidrBlock}
         onChange={(cidrBlock) => onChange({ cidrBlock })}
       />
+      {blocks.ipv6.length > 0 && (
+        <FormField
+          label="IPv6 VPC CIDR block - optional"
+          info={<InfoLink topic="IPv6 VPC CIDR block" />}
+          description="Choose the VPC's IPv6 CIDR block to give the subnet IPv6 addresses."
+        >
+          <Select
+            ariaLabel={`Subnet ${position} IPv6 VPC CIDR block`}
+            options={ipv6Options}
+            selectedOption={
+              ipv6Options.find(
+                (option) => option.value === (draft.vpcIpv6CidrBlock ?? NO_IPV6_VALUE),
+              ) ?? null
+            }
+            onChange={({ detail }) => {
+              const vpcIpv6CidrBlock = detail.selectedOption.value || null;
+              onChange({
+                vpcIpv6CidrBlock,
+                ipv6CidrBlock: vpcIpv6CidrBlock ? suggestIpv6(vpcIpv6CidrBlock) : '',
+              });
+            }}
+          />
+        </FormField>
+      )}
+      {draft.vpcIpv6CidrBlock && (
+        <Ipv6SubnetField
+          label="IPv6 subnet CIDR block"
+          ariaLabel={`Subnet ${position} IPv6 subnet CIDR block`}
+          value={draft.ipv6CidrBlock}
+          within={draft.vpcIpv6CidrBlock}
+          errorText={errors?.ipv6CidrBlock}
+          onChange={(ipv6CidrBlock) => onChange({ ipv6CidrBlock })}
+        />
+      )}
       <ExpandableSection headerText="Tags - optional" defaultExpanded>
         <TagsEditor
           tags={draft.tags}
@@ -151,9 +205,22 @@ function useZoneOptions() {
   return { options, status: lookupStatusProps(zones, 'Loading Availability Zones') };
 }
 
+/** The blocks of the chosen VPC and what its subnets already use of its IPv6 blocks. */
+function useVpcBlocks(vpcId: string | null) {
+  const vpc = useVpc(vpcId ?? '');
+  const hasIpv6 = (vpc.data?.ipv6CidrBlocks.length ?? 0) > 0;
+  const subnets = useVpcSubnets(vpcId ?? undefined, { enabled: hasIpv6 });
+  const blocks: VpcBlocks = {
+    ipv4: (vpc.data?.ipv4CidrBlocks ?? []).map((block) => block.cidrBlock),
+    ipv6: (vpc.data?.ipv6CidrBlocks ?? []).map((block) => block.cidrBlock),
+  };
+  const usedIpv6 = (subnets.data ?? []).flatMap((subnet) => subnet.ipv6CidrBlock ?? []);
+  return { vpc, blocks, usedIpv6 };
+}
+
 function createdMessage(result: CreateSubnetsResult): string {
   const ids = result.subnets.map((subnet) => subnet.subnetId);
-  return `You have successfully created ${ids.length} subnet(s): ${ids.join(', ')}`;
+  return `You have successfully created ${ids.length} ${ids.length === 1 ? 'subnet' : 'subnets'}: ${ids.join(', ')}`;
 }
 
 /**
@@ -166,18 +233,33 @@ export function CreateSubnetPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('vpc-create-subnet');
   const createSubnets = useCreateSubnets();
-  const vpcs = useVpcs();
   const zones = useZoneOptions();
   const presetVpcId = searchParams.get(VPC_SEARCH_PARAMS.vpcId);
   const [vpcId, setVpcId] = useState<string | null>(presetVpcId);
   const [drafts, setDrafts] = useState<SubnetDraft[]>(() => [newSubnetDraft()]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const vpcCidr = vpcs.data?.find((vpc) => vpc.vpcId === vpcId)?.cidrBlock ?? null;
-  const errors = validateSubnetDrafts(drafts, vpcCidr);
+  const { vpc, blocks, usedIpv6 } = useVpcBlocks(vpcId);
+  const errors = validateSubnetDrafts(drafts, blocks);
   const vpcError = hasSubmitted && !vpcId ? 'Select a VPC.' : undefined;
-  const onVpcChange = useCallback((nextVpcId: string) => setVpcId(nextVpcId), []);
+  const onVpcChange = useCallback((nextVpcId: string) => {
+    setVpcId(nextVpcId);
+    // The chosen blocks belong to the VPC before
+    setDrafts((current) =>
+      current.map((draft) => ({
+        ...draft,
+        vpcCidrBlock: null,
+        vpcIpv6CidrBlock: null,
+        ipv6CidrBlock: '',
+      })),
+    );
+  }, []);
+
+  function suggestIpv6(vpcIpv6CidrBlock: string): string {
+    const drafted = drafts.map((draft) => draft.ipv6CidrBlock);
+    return firstFreeIpv6Subnet(vpcIpv6CidrBlock, [...usedIpv6, ...drafted]) ?? '';
+  }
 
   function updateDraft(key: number, changes: Partial<SubnetDraft>): void {
     setDrafts((current) =>
@@ -194,20 +276,21 @@ export function CreateSubnetPage() {
         onSuccess: (result) => {
           const { failure } = result;
           if (!failure) {
-            notify({ type: 'success', content: createdMessage(result) });
+            flash.reportSuccess(createdMessage(result));
             navigate(subnetsFilteredPath(result.subnets.map((subnet) => subnet.subnetId)));
             return;
           }
           notify({ type: 'success', content: createdMessage(result) });
-          notify({
-            type: 'error',
-            header: `Failed to create subnet ${failure.cidrBlock}`,
-            // The emulator's messages end without a period
-            content: `${failure.message.replace(/\.?\s*$/, '.')} The subnets after it were not created.`,
-          });
+          flash.reportFailure(
+            {
+              // The emulator's messages end without a period
+              message: `${failure.message.replace(/\.?\s*$/, '.')} The subnets after it were not created.`,
+            },
+            `Failed to create subnet ${failure.cidrBlock}`,
+          );
           setDrafts((current) => current.slice(failure.index));
         },
-        onError: (error) => reportError(error, 'Failed to create subnet'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create subnet'),
       },
     );
   }
@@ -249,8 +332,21 @@ export function CreateSubnetPage() {
             </FormField>
             {vpcId && (
               <FormField label="Associated VPC CIDRs">
-                <KeyValuePairs items={[{ label: 'IPv4 CIDRs', value: vpcCidr ?? MISSING_VALUE }]} />
+                <KeyValuePairs
+                  columns={2}
+                  items={[
+                    { label: 'IPv4 CIDRs', value: formatList(blocks.ipv4) },
+                    { label: 'IPv6 CIDRs', value: formatList(blocks.ipv6) },
+                  ]}
+                />
               </FormField>
+            )}
+            {vpc.error && (
+              <ResourceErrorAlert
+                error={vpc.error}
+                resourceLabel="VPC"
+                onRetry={() => void vpc.refetch()}
+              />
             )}
           </SpaceBetween>
         </Container>
@@ -272,7 +368,8 @@ export function CreateSubnetPage() {
                 count={drafts.length}
                 draft={draft}
                 errors={hasSubmitted ? errors[index] : undefined}
-                vpcCidr={vpcCidr}
+                blocks={blocks}
+                suggestIpv6={suggestIpv6}
                 zoneOptions={zones.options}
                 zoneStatus={zones.status}
                 onChange={(changes) => updateDraft(draft.key, changes)}

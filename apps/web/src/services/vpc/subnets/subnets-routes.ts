@@ -19,6 +19,16 @@ const EditSubnetRouteTablePage = lazy(async () => ({
   default: (await import('./EditSubnetRouteTablePage')).EditSubnetRouteTablePage,
 }));
 
+const EditSubnetNetworkAclPage = lazy(async () => ({
+  default: (await import('./EditSubnetNetworkAclPage')).EditSubnetNetworkAclPage,
+}));
+const EditSubnetIpv6CidrsPage = lazy(async () => ({
+  default: (await import('./EditSubnetIpv6CidrsPage')).EditSubnetIpv6CidrsPage,
+}));
+const EditCidrReservationsPage = lazy(async () => ({
+  default: (await import('./EditCidrReservationsPage')).EditCidrReservationsPage,
+}));
+
 const SUBNETS_BREADCRUMB: Breadcrumb = { text: 'Subnets', href: vpcPaths.subnets };
 
 function subnetIdOf(params: RouteParams): string {
@@ -75,6 +85,42 @@ export const subnetsRoutes: ServiceRoute[] = [
         text: 'Edit route table association',
         href: vpcPaths.editSubnetRouteTable(subnetIdOf(params)),
       },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.editSubnetNetworkAclPattern,
+    component: EditSubnetNetworkAclPage,
+    pageTitle: () => 'Edit network ACL association',
+    breadcrumbs: (params) => [
+      SUBNETS_BREADCRUMB,
+      subnetCrumb(params),
+      {
+        text: 'Edit network ACL association',
+        href: vpcPaths.editSubnetNetworkAcl(subnetIdOf(params)),
+      },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.editSubnetIpv6CidrsPattern,
+    component: EditSubnetIpv6CidrsPage,
+    pageTitle: () => 'Edit IPv6 CIDRs',
+    breadcrumbs: (params) => [
+      SUBNETS_BREADCRUMB,
+      subnetCrumb(params),
+      { text: 'Edit IPv6 CIDRs', href: vpcPaths.editSubnetIpv6Cidrs(subnetIdOf(params)) },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: vpcPaths.editCidrReservationsPattern,
+    component: EditCidrReservationsPage,
+    pageTitle: () => 'Edit CIDR reservations',
+    breadcrumbs: (params) => [
+      SUBNETS_BREADCRUMB,
+      subnetCrumb(params),
+      { text: 'Edit CIDR reservations', href: vpcPaths.editCidrReservations(subnetIdOf(params)) },
     ],
     closesNavigation: true,
   },

@@ -132,4 +132,52 @@ describe('ResourceTable', () => {
       expect(renderActions).toHaveBeenLastCalledWith(undefined);
     });
   });
+
+  it('should save a cell that is edited in place', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const submitEdit = vi.fn();
+    render(
+      <ResourceTable
+        title="Pipes"
+        query={createQuery([{ name: 'orders', state: 'RUNNING' }])}
+        columnDefinitions={[
+          {
+            id: 'name',
+            header: 'Name',
+            cell: (pipe) => pipe.name,
+            editConfig: {
+              editingCell: (_pipe, { setValue }) => (
+                <input aria-label="Name" onChange={({ target }) => setValue(target.value)} />
+              ),
+            },
+          },
+        ]}
+        getKey={(pipe) => pipe.name}
+        getName={(pipe) => pipe.name}
+        getSearchTexts={(pipe) => [pipe.name]}
+        emptyTitle="No pipes"
+        emptyDescription="No pipes to display."
+        inlineEdit={{
+          submitEdit,
+          ariaLabels: {
+            activateEditLabel: (_column, pipe) => `Edit ${pipe.name}`,
+            submitEditLabel: () => 'Save',
+          },
+        }}
+      />,
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Edit orders' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'bills');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(submitEdit).toHaveBeenCalledWith(
+      { name: 'orders', state: 'RUNNING' },
+      expect.objectContaining({ id: 'name' }),
+      'bills',
+    );
+  });
 });

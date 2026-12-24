@@ -5,13 +5,14 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import Tiles from '@cloudscape-design/components/tiles';
+import Tiles, { type TilesProps } from '@cloudscape-design/components/tiles';
 import type { ReactNode } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { CIDR_SIZE_ERROR } from '../components/cidr';
-import type { EncryptionControlChoice, Tenancy } from './create-vpc-api';
+import { ENCRYPTION_MODE_TILES } from '../encryption-controls/encryption-control-display';
+import type { Tenancy } from './create-vpc-api';
 import { toEncryptionChoice, type VpcOnlyErrors, type VpcOnlyValues } from './create-vpc-form';
 
 export const TENANCY_OPTIONS: Array<{ value: Tenancy; label: string }> = [
@@ -23,24 +24,9 @@ export const ENCRYPTION_LABEL = 'VPC encryption control ($)';
 export const ENCRYPTION_DESCRIPTION =
   'Monitor mode provides visibility into encryption status without blocking traffic. Enforce mode prevents unencrypted traffic. Additional charges apply';
 
-const ENCRYPTION_TILES: Array<{
-  value: EncryptionControlChoice;
-  label: string;
-  description?: string;
-}> = [
+const ENCRYPTION_TILES: TilesProps.TilesDefinition[] = [
   { value: 'none', label: 'None' },
-  {
-    value: 'monitor',
-    label: 'Monitor mode',
-    description:
-      'See which resources in your VPC are unencrypted but allow the creation of unencrypted resources.',
-  },
-  {
-    value: 'enforce',
-    label: 'Enforce mode',
-    description:
-      'Requires all resources, except exclusions, in your VPC to be encryption-capable and blocks creation of unencrypted resources.',
-  },
+  ...ENCRYPTION_MODE_TILES,
 ];
 
 interface VpcOnlyFieldsProps {

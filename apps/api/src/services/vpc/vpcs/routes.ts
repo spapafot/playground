@@ -1,13 +1,21 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { changesSchema } from '../changes-schema.js';
 import type { VpcContext } from '../vpc-context.js';
-import { vpcIdSchema } from '../vpc-ids.js';
-import { ENCRYPTION_CONTROL_CHOICES } from './encryption-controls.js';
+import { dhcpOptionsIdSchema, vpcCidrAssociationIdSchema, vpcIdSchema } from '../vpc-ids.js';
+import { ENCRYPTION_CONTROL_CHOICES } from '../encryption-controls/encryption-controls-service.js';
+import { addVpcCidrBlock, removeVpcCidrBlock } from './vpc-cidr-service.js';
 import { getVpcResourceMap } from './resource-map-service.js';
 import { deleteVpc } from './vpc-delete-service.js';
 import { otherTagsSchema, tenancySchema, vpcCidrSchema, vpcNameSchema } from './vpc-schemas.js';
-import { createVpc, getVpc, listVpcs, updateVpcSettings } from './vpcs-service.js';
+import {
+  createDefaultVpc,
+  createVpc,
+  getVpc,
+  listVpcs,
+  updateVpcSettings,
+} from './vpcs-service.js';
 
 const HTTP_NO_CONTENT = 204;
 
@@ -22,15 +30,23 @@ const createVpcSchema = z.object({
   tags: otherTagsSchema.default([]),
 });
 
-const settingsSchema = z
-  .object({
-    dnsResolution: z.boolean().optional(),
-    dnsHostnames: z.boolean().optional(),
-    networkAddressUsageMetrics: z.boolean().optional(),
-  })
-  .refine((settings) => Object.values(settings).some((value) => value !== undefined), {
-    message: 'Send at least one setting',
-  });
+const settingsSchema = changesSchema({
+  dnsResolution: z.boolean(),
+  dnsHostnames: z.boolean(),
+  networkAddressUsageMetrics: z.boolean(),
+  // "default" is EC2's word for no option set
+  dhcpOptionsId: z.union([dhcpOptionsIdSchema, z.literal('default')]),
+});
+
+const cidrBlockParamSchema = vpcParamSchema.extend({
+  associationId: vpcCidrAssociationIdSchema,
+});
+
+/** The IPv6 block is always an Amazon-provided /56, so there is nothing else to send for it. */
+const addCidrBlockSchema = z.discriminatedUnion('ipVersion', [
+  z.object({ ipVersion: z.literal('ipv4'), cidrBlock: vpcCidrSchema }),
+  z.object({ ipVersion: z.literal('ipv6') }),
+]);
 
 /** /api/vpc/vpcs: Your VPCs, VPC details with the resource map, Edit VPC settings, Delete VPC. */
 export function createVpcsRoutes(context: VpcContext) {
@@ -40,6 +56,9 @@ export function createVpcsRoutes(context: VpcContext) {
       const vpc = await createVpc(context.ec2(), request.req.valid('json'));
       return request.json({ vpc }, 201);
     })
+    .post('/default', async (request) =>
+      request.json({ vpc: await createDefaultVpc(context.ec2()) }, 201),
+    )
     .get('/:vpcId', validate('param', vpcParamSchema), async (request) =>
       request.json({ vpc: await getVpc(context.ec2(), request.req.valid('param').vpcId) }),
     )
@@ -58,6 +77,28 @@ export function createVpcsRoutes(context: VpcContext) {
           request.req.valid('param').vpcId,
           request.req.valid('json'),
         );
+        return request.body(null, HTTP_NO_CONTENT);
+      },
+    )
+    .post(
+      '/:vpcId/cidr-blocks',
+      validate('param', vpcParamSchema),
+      validate('json', addCidrBlockSchema),
+      async (request) => {
+        const cidrBlock = await addVpcCidrBlock(
+          context.ec2(),
+          request.req.valid('param').vpcId,
+          request.req.valid('json'),
+        );
+        return request.json({ cidrBlock }, 201);
+      },
+    )
+    .delete(
+      '/:vpcId/cidr-blocks/:associationId',
+      validate('param', cidrBlockParamSchema),
+      async (request) => {
+        const { vpcId, associationId } = request.req.valid('param');
+        await removeVpcCidrBlock(context.ec2(), vpcId, associationId);
         return request.body(null, HTTP_NO_CONTENT);
       },
     )

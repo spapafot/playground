@@ -1,0 +1,233 @@
+import Container from '@cloudscape-design/components/container';
+import Form from '@cloudscape-design/components/form';
+import FormField from '@cloudscape-design/components/form-field';
+import Header from '@cloudscape-design/components/header';
+import RadioGroup from '@cloudscape-design/components/radio-group';
+import SpaceBetween from '@cloudscape-design/components/space-between';
+import Table from '@cloudscape-design/components/table';
+import { type FormEvent, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+
+import { FormActions } from '../../../components/FormActions';
+import { InfoLink } from '../../../components/InfoLink';
+import { LoadingState } from '../../../components/LoadingState';
+import { NotFoundState } from '../../../components/NotFoundState';
+import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { suggestRoleName } from '../../../components/service-role';
+import { formatValue } from '../../ec2/ec2-format';
+import { useSubnets, useVpcs } from '../../ec2/shared/network-queries';
+import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
+import { useFormFlash } from '../components/use-form-flash';
+import { useNameAndTags } from '../components/use-name-and-tags';
+import { VpcStateIndicator } from '../components/VpcStateIndicator';
+import { vpcPaths } from '../vpc-paths';
+import {
+  createFlowLogDraft,
+  type FlowLogDraft,
+  toCreateFlowLogInput,
+  validateFlowLog,
+} from './flow-log-form';
+import { FlowLogDestinationFields } from './FlowLogDestinationFields';
+import type { FlowLogInterval, FlowLogTrafficType } from './flow-logs-api';
+import { useCreateFlowLog } from './flow-logs-queries';
+import { isSubnetId, readResourceIds } from './flow-logs-routes';
+import { LogRecordFormatContainer } from './LogRecordFormatContainer';
+
+const ROLE_NAME_PREFIX = 'PlaygroundVpcFlowLogsRole';
+
+const TRAFFIC_ITEMS: Array<{ value: FlowLogTrafficType; label: string }> = [
+  { value: 'ACCEPT', label: 'Accept' },
+  { value: 'REJECT', label: 'Reject' },
+  { value: 'ALL', label: 'All' },
+];
+const INTERVAL_ITEMS: Array<{ value: string; label: string }> = [
+  { value: '600', label: '10 minutes' },
+  { value: '60', label: '1 minute' },
+];
+
+interface FlowLogResource {
+  id: string;
+  name: string | null;
+  state: string | null;
+}
+
+interface CreateFlowLogFormProps {
+  resources: readonly FlowLogResource[];
+  /** Where the form goes when it closes: the resource's tab, or the list for several. */
+  returnPath: string;
+}
+
+function CreateFlowLogForm({ resources, returnPath }: CreateFlowLogFormProps) {
+  const navigate = useNavigate();
+  const flash = useFormFlash('vpc-create-flow-log');
+  const createFlowLog = useCreateFlowLog();
+  const nameAndTags = useNameAndTags();
+  const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
+  const [draft, setDraft] = useState<FlowLogDraft>(() => createFlowLogDraft(defaultRoleName));
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const errors = validateFlowLog(draft);
+  const shownErrors = hasSubmitted ? errors : {};
+  const resourceIds = resources.map((resource) => resource.id);
+
+  const update = (changes: Partial<FlowLogDraft>) =>
+    setDraft((current) => ({ ...current, ...changes }));
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    setHasSubmitted(true);
+    if (createFlowLog.isPending || !nameAndTags.isValid) return;
+    if (Object.values(errors).some(Boolean)) return;
+    createFlowLog.mutate(toCreateFlowLogInput(draft, resourceIds, nameAndTags.toInput()), {
+      onSuccess: (flowLogIds) => {
+        flash.reportSuccess(
+          flowLogIds.length === 1
+            ? `Flow log ${flowLogIds[0]} was created.`
+            : `${flowLogIds.length} flow logs were created.`,
+        );
+        navigate(returnPath);
+      },
+      onError: (error) => flash.reportFailure(error, 'Failed to create flow log'),
+    });
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Form
+        header={
+          <Header
+            variant="h1"
+            info={<InfoLink topic="Create flow log" />}
+            description="Flow logs capture the IP traffic of the network interfaces of a resource."
+          >
+            Create flow log
+          </Header>
+        }
+        actions={
+          <FormActions
+            submitLabel="Create flow log"
+            isSubmitting={createFlowLog.isPending}
+            onCancel={() => navigate(returnPath)}
+          />
+        }
+      >
+        <SpaceBetween size="l">
+          <Table
+            items={resources}
+            trackBy="id"
+            columnDefinitions={[
+              { id: 'name', header: 'Name', cell: (resource) => formatValue(resource.name) },
+              {
+                id: 'id',
+                header: 'Resource ID',
+                cell: (resource) => resource.id,
+                isRowHeader: true,
+              },
+              {
+                id: 'state',
+                header: 'State',
+                cell: (resource) => <VpcStateIndicator state={resource.state} />,
+              },
+            ]}
+            header={
+              <Header variant="h2" counter={`(${resources.length})`}>
+                Selected resources
+              </Header>
+            }
+          />
+          <Container header={<Header variant="h2">Flow log settings</Header>}>
+            <SpaceBetween size="l">
+              <NameTagField
+                form={nameAndTags}
+                showErrors={hasSubmitted}
+                placeholder="my-flow-log-01"
+              />
+              <FormField label="Filter" description="The type of traffic to capture.">
+                <RadioGroup
+                  value={draft.trafficType}
+                  items={TRAFFIC_ITEMS}
+                  onChange={({ detail }) =>
+                    update({ trafficType: detail.value as FlowLogTrafficType })
+                  }
+                />
+              </FormField>
+              <FormField
+                label="Maximum aggregation interval"
+                description="The longest time during which a flow is captured into one record."
+              >
+                <RadioGroup
+                  value={String(draft.maxAggregationInterval)}
+                  items={INTERVAL_ITEMS}
+                  onChange={({ detail }) =>
+                    update({ maxAggregationInterval: Number(detail.value) as FlowLogInterval })
+                  }
+                />
+              </FormField>
+              <FlowLogDestinationFields
+                draft={draft}
+                errors={shownErrors}
+                defaultRoleName={defaultRoleName}
+                onChange={update}
+              />
+            </SpaceBetween>
+          </Container>
+          <LogRecordFormatContainer
+            draft={draft}
+            errorText={shownErrors.fields}
+            onChange={update}
+          />
+          <TagsContainer form={nameAndTags} showErrors={hasSubmitted} />
+        </SpaceBetween>
+      </Form>
+    </form>
+  );
+}
+
+/** The VPCs or the subnets of the URL, found in their list. */
+function useFlowLogResources(resourceIds: readonly string[]) {
+  const vpcs = useVpcs();
+  const subnets = useSubnets();
+  const areSubnets = isSubnetId(resourceIds[0]);
+  const query = areSubnets ? subnets : vpcs;
+  const candidates: FlowLogResource[] = areSubnets
+    ? (subnets.data ?? []).map((subnet) => ({ ...subnet, id: subnet.subnetId }))
+    : (vpcs.data ?? []).map((vpc) => ({ ...vpc, id: vpc.vpcId }));
+  return { query, areSubnets, resources: candidates.filter(({ id }) => resourceIds.includes(id)) };
+}
+
+export function CreateFlowLogPage() {
+  const [searchParams] = useSearchParams();
+  const resourceIds = readResourceIds(searchParams);
+  const { query, areSubnets, resources } = useFlowLogResources(resourceIds);
+  const [firstId = ''] = resourceIds;
+  const listPath = areSubnets ? vpcPaths.subnets : vpcPaths.vpcs;
+
+  if (query.error) {
+    return (
+      <ResourceErrorAlert
+        error={query.error}
+        resourceLabel={areSubnets ? 'subnets' : 'VPCs'}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+  if (query.isPending) return <LoadingState text="Loading resources" />;
+  if (resources.length === 0 || resources.length < resourceIds.length) {
+    return (
+      <NotFoundState
+        title="Resource not found"
+        message="Create a flow log from the Actions menu of a VPC or a subnet of this Region."
+        backHref={listPath}
+        backText={areSubnets ? 'Back to Subnets' : 'Back to Your VPCs'}
+      />
+    );
+  }
+  const detailsPath = areSubnets
+    ? vpcPaths.subnet(firstId, 'flow-logs')
+    : vpcPaths.vpc(firstId, 'flow-logs');
+  return (
+    <CreateFlowLogForm
+      resources={resources}
+      returnPath={resources.length === 1 ? detailsPath : listPath}
+    />
+  );
+}

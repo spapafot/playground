@@ -1,10 +1,12 @@
 import { request } from '../../../api/client';
+import type { SaveSubnetAssociationsInput } from '../subnets/subnet-types';
 import type {
   CreateRouteTableInput,
-  RouteInput,
   RouteTableDetail,
   RouteTableSummary,
   RouteTargets,
+  SaveGatewaysInput,
+  SaveRoutesInput,
 } from './route-table-types';
 
 const ROUTE_TABLES_API_PATH = '/vpc/route-tables';
@@ -23,8 +25,8 @@ export const routeTablesApi = {
   getRouteTable: async (routeTableId: string): Promise<RouteTableDetail> =>
     (await request<{ routeTable: RouteTableDetail }>(routeTablePath(routeTableId))).routeTable,
 
-  getTargets: (routeTableId: string): Promise<RouteTargets> =>
-    request<RouteTargets>(`${routeTablePath(routeTableId)}/targets`),
+  getTargets: async (routeTableId: string): Promise<RouteTargets> =>
+    (await request<{ targets: RouteTargets }>(`${routeTablePath(routeTableId)}/targets`)).targets,
 
   createRouteTable: async (input: CreateRouteTableInput): Promise<RouteTableSummary> =>
     (
@@ -35,14 +37,31 @@ export const routeTablesApi = {
     ).routeTable,
 
   /** Replaces the editable routes; the API works out what to delete, replace and create. */
-  saveRoutes: (routeTableId: string, routes: RouteInput[]): Promise<void> =>
-    request<void>(`${routeTablePath(routeTableId)}/routes`, { method: 'PUT', body: { routes } }),
+  saveRoutes: (routeTableId: string, input: SaveRoutesInput): Promise<void> =>
+    request<void>(`${routeTablePath(routeTableId)}/routes`, { method: 'PUT', body: input }),
 
   /** The subnets that end up explicitly associated with the table. */
-  saveSubnetAssociations: (routeTableId: string, subnetIds: string[]): Promise<void> =>
+  saveSubnetAssociations: (
+    routeTableId: string,
+    input: SaveSubnetAssociationsInput,
+  ): Promise<void> =>
     request<void>(`${routeTablePath(routeTableId)}/subnet-associations`, {
       method: 'PUT',
-      body: { subnetIds },
+      body: input,
+    }),
+
+  /** The gateways that end up associated with the table. */
+  saveEdgeAssociations: (routeTableId: string, input: SaveGatewaysInput): Promise<void> =>
+    request<void>(`${routeTablePath(routeTableId)}/edge-associations`, {
+      method: 'PUT',
+      body: input,
+    }),
+
+  /** The virtual private gateways that add their routes to the table. */
+  saveRoutePropagation: (routeTableId: string, input: SaveGatewaysInput): Promise<void> =>
+    request<void>(`${routeTablePath(routeTableId)}/route-propagation`, {
+      method: 'PUT',
+      body: input,
     }),
 
   setMain: (routeTableId: string): Promise<void> =>

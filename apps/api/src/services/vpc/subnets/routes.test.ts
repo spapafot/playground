@@ -2,10 +2,14 @@ import {
   AssociateRouteTableCommand,
   CreateSubnetCommand,
   DeleteSubnetCommand,
+  DescribeClientVpnEndpointsCommand,
+  DescribeClientVpnTargetNetworksCommand,
+  DescribeRouteServerEndpointsCommand,
   DescribeAvailabilityZonesCommand,
   DescribeNetworkAclsCommand,
   DescribeRouteTablesCommand,
   DescribeSubnetsCommand,
+  DescribeTransitGatewayVpcAttachmentsCommand,
   DescribeVpcsCommand,
   DisassociateRouteTableCommand,
   EC2Client,
@@ -128,6 +132,7 @@ describe('GET /api/vpc/subnets', () => {
             vpcName: 'main-vpc',
             cidrBlock: '10.0.1.0/24',
             ipv6CidrBlock: null,
+            ipv6CidrAssociationId: null,
             availableIpAddressCount: 251,
             availabilityZone: 'us-east-1a',
             availabilityZoneId: 'use1-az1',
@@ -373,18 +378,43 @@ describe('PATCH /api/vpc/subnets/:subnetId/settings', () => {
     ]);
   });
 
-  it('should send only the settings in the body', async () => {
+  it('should send only the settings that change', async () => {
     // Arrange
     ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
     ec2Mock.on(ModifySubnetAttributeCommand).resolves({});
 
     // Act
-    await callRoutes(routes(), `/${SUBNET_ID}/settings`, 'PATCH', { mapPublicIpOnLaunch: false });
+    await callRoutes(routes(), `/${SUBNET_ID}/settings`, 'PATCH', {
+      mapPublicIpOnLaunch: false,
+      enableDns64: true,
+    });
 
     // Assert
     expect(
       ec2Mock.commandCalls(ModifySubnetAttributeCommand).map((call) => call.args[0].input),
-    ).toEqual([{ SubnetId: SUBNET_ID, MapPublicIpOnLaunch: { Value: false } }]);
+    ).toEqual([{ SubnetId: SUBNET_ID, EnableDns64: { Value: true } }]);
+  });
+
+  it('should take the first setting back when a later one is refused', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(ModifySubnetAttributeCommand).resolves({});
+    ec2Mock
+      .on(ModifySubnetAttributeCommand, { EnableDns64: { Value: true } })
+      .rejects(emulatorError('InvalidParameterValue', 'No IPv6 block'));
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}/settings`, 'PATCH', {
+      mapPublicIpOnLaunch: true,
+      enableDns64: true,
+    });
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(ec2Mock.commandCalls(ModifySubnetAttributeCommand).at(-1)?.args[0].input).toEqual({
+      SubnetId: SUBNET_ID,
+      MapPublicIpOnLaunch: { Value: false },
+    });
   });
 
   it('should answer 400 for an empty body or an unknown hostname type', async () => {
@@ -472,7 +502,7 @@ describe('PUT /api/vpc/subnets/:subnetId/route-table', () => {
     expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)).toHaveLength(0);
   });
 
-  it('should answer 400 for a route table of another VPC', async () => {
+  it('should answer 400 for a route table that is deleted or in another VPC', async () => {
     // Arrange
     arrange([MAIN_TABLE]);
 
@@ -482,12 +512,23 @@ describe('PUT /api/vpc/subnets/:subnetId/route-table', () => {
     // Assert
     expect(response).toMatchObject({
       status: 400,
-      body: { error: { code: 'InvalidParameterValue' } },
+      body: {
+        error: {
+          code: 'InvalidParameterValue',
+          message: `The subnet's VPC ${SUBNET.VpcId} has no route table ${OTHER_TABLE_ID}.`,
+        },
+      },
     });
   });
 });
 
 describe('DELETE /api/vpc/subnets/:subnetId', () => {
+  beforeEach(() => {
+    ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({});
+    ec2Mock.on(DescribeClientVpnEndpointsCommand).resolves({});
+    ec2Mock.on(DescribeTransitGatewayVpcAttachmentsCommand).resolves({});
+  });
+
   it('should delete a subnet and answer 204', async () => {
     // Arrange
     ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
@@ -518,6 +559,88 @@ describe('DELETE /api/vpc/subnets/:subnetId', () => {
           code: 'DEFAULT_VPC_PROTECTED',
           message: 'Playground does not delete default subnets.',
         },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a subnet that a transit gateway attachment uses, with its ID', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(DescribeTransitGatewayVpcAttachmentsCommand).resolves({
+      TransitGatewayVpcAttachments: [
+        { TransitGatewayAttachmentId: 'tgw-attach-0a', State: 'deleted', SubnetIds: [SUBNET_ID] },
+        {
+          TransitGatewayAttachmentId: 'tgw-attach-0b',
+          State: 'available',
+          SubnetIds: ['subnet-1'],
+        },
+        { TransitGatewayAttachmentId: 'tgw-attach-0c', State: 'available', SubnetIds: [SUBNET_ID] },
+      ],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'DependencyViolation',
+          message: expect.stringContaining('The transit gateway attachment tgw-attach-0c uses'),
+        },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a subnet with a Client VPN target network', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(DescribeClientVpnEndpointsCommand).resolves({
+      ClientVpnEndpoints: [
+        {
+          ClientVpnEndpointId: 'cvpn-endpoint-0aaa',
+          VpcId: SUBNET.VpcId,
+          Status: { Code: 'available' },
+        },
+      ],
+    });
+    ec2Mock.on(DescribeClientVpnTargetNetworksCommand).resolves({
+      ClientVpnTargetNetworks: [{ AssociationId: 'cvpn-assoc-0aaa', TargetNetworkId: SUBNET_ID }],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          message: `Disassociate the Client VPN target networks in this subnet first: ${SUBNET_ID} (cvpn-endpoint-0aaa).`,
+        },
+      },
+    });
+    expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a subnet with a route server endpoint', async () => {
+    // Arrange
+    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [SUBNET] });
+    ec2Mock.on(DescribeRouteServerEndpointsCommand).resolves({
+      RouteServerEndpoints: [{ RouteServerEndpointId: 'rse-0aaa', State: 'available' }],
+    });
+
+    // Act
+    const response = await callRoutes(routes(), `/${SUBNET_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: { message: 'Delete the route server endpoints in this subnet first: rse-0aaa.' },
       },
     });
     expect(ec2Mock.commandCalls(DeleteSubnetCommand)).toHaveLength(0);

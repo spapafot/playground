@@ -168,7 +168,14 @@ describe('modelFromVpcResourceMap', () => {
       },
       { id: 'nat-0aaa', name: 'nat', type: 'nat-gateway', state: 'available', serviceName: null },
     ],
-    otherResources: { securityGroups: 0, instances: 0, networkInterfaces: 0 },
+    otherResources: {
+      securityGroups: 0,
+      networkAcls: 0,
+      encryptionControls: 0,
+      instanceConnectEndpoints: 0,
+      flowLogs: 0,
+    },
+    deletionBlockers: [],
   };
 
   it('should label nodes by name or ID with their detail lines and links', () => {
@@ -198,7 +205,7 @@ describe('modelFromVpcResourceMap', () => {
     });
     expect(model.connections.map(({ label, detail, href }) => ({ label, detail, href }))).toEqual([
       { label: 'igw-0aaa', detail: 'Internet gateway', href: '/vpc/internet-gateways/igw-0aaa' },
-      { label: 'nat', detail: 'NAT gateway', href: null },
+      { label: 'nat', detail: 'NAT gateway', href: '/vpc/nat-gateways/nat-0aaa' },
     ]);
   });
 

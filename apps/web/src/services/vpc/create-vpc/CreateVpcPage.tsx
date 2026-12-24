@@ -10,8 +10,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useAvailabilityZones } from '../../ec2/shared/network-queries';
+import { useFormFlash } from '../components/use-form-flash';
 import { CREATE_VPC_MORE_MODE, VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 import { useCreateVpc, useRunVpcWorkflow } from './create-vpc-api';
 import {
@@ -47,8 +47,7 @@ const PREVIEW_WIDTH = { colspan: { default: 12, l: 8 } };
  */
 export function CreateVpcPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('vpc-create-vpc');
   const [searchParams, setSearchParams] = useSearchParams();
   const mode: CreateVpcMode =
     searchParams.get(VPC_SEARCH_PARAMS.mode) === CREATE_VPC_MORE_MODE ? 'vpc-and-more' : 'vpc-only';
@@ -82,13 +81,12 @@ export function CreateVpcPage() {
     const input = toCreateVpcRequest(vpcOnly);
     createVpc.mutate(input, {
       onSuccess: (vpc) => {
-        notify({
-          type: 'success',
-          content: `You successfully created ${vpc.vpcId}${input.name ? ` / ${input.name}` : ''}`,
-        });
+        flash.reportSuccess(
+          `You successfully created ${vpc.vpcId}${input.name ? ` / ${input.name}` : ''}`,
+        );
         navigate(vpcPaths.vpc(vpc.vpcId));
       },
-      onError: (error) => reportError(error, 'Failed to create VPC'),
+      onError: (error) => flash.reportFailure(error, 'Failed to create VPC'),
     });
   }
 
@@ -97,7 +95,7 @@ export function CreateVpcPage() {
     runWorkflow.mutate(toWorkflowRequest(vpcAndMore, zoneNames), {
       onSuccess: (workflow) =>
         navigate(vpcPaths.createVpcWorkflow, { state: workflowState(workflow) }),
-      onError: (error) => reportError(error, 'Failed to create VPC'),
+      onError: (error) => flash.reportFailure(error, 'Failed to create VPC'),
     });
   }
 

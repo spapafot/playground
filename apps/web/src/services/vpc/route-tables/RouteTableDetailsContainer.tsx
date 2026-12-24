@@ -12,6 +12,7 @@ import { MISSING_VALUE } from '../../ec2/ec2-format';
 import { SubnetLink } from '../components/network-links';
 import { formatIdWithName, formatYesNo } from '../vpc-format';
 import { vpcPaths } from '../vpc-paths';
+import { EdgeGatewayLink } from './edge-gateways';
 import type { RouteTableSummary, SubnetAssociation } from './route-table-types';
 
 const DETAILS_COLUMNS = 3;
@@ -29,10 +30,7 @@ function column(items: KeyValuePairsProps.Pair[]): KeyValuePairsProps.Group {
   return { type: 'group', items };
 }
 
-/**
- * The "Details" of a route table, on its page and in the list's split panel. Edge associations
- * are left out (no gateway route tables in Playground).
- */
+/** The "Details" of a route table, on its page and in the list's split panel. */
 export function RouteTableDetailsContainer({ routeTable }: { routeTable: RouteTableSummary }) {
   return (
     <Container
@@ -84,6 +82,19 @@ export function RouteTableDetailsContainer({ routeTable }: { routeTable: RouteTa
                   <SpaceBetween size="xxs">
                     {routeTable.subnetAssociations.map((association) => (
                       <SubnetLink key={association.subnetId} subnetId={association.subnetId} />
+                    ))}
+                  </SpaceBetween>
+                ) : (
+                  MISSING_VALUE
+                ),
+            },
+            {
+              label: 'Edge associations',
+              value:
+                routeTable.edgeAssociations.length > 0 ? (
+                  <SpaceBetween size="xxs">
+                    {routeTable.edgeAssociations.map(({ gatewayId }) => (
+                      <EdgeGatewayLink key={gatewayId} gatewayId={gatewayId} />
                     ))}
                   </SpaceBetween>
                 ) : (

@@ -1,6 +1,13 @@
 import { CopyableValue } from '../../../components/CopyableValue';
 import { RouterLink } from '../../../components/RouterLink';
-import { vpcPaths } from '../vpc-paths';
+import {
+  dhcpOptionSetPaths,
+  encryptionControlPaths,
+  networkAclPaths,
+  type ResourcePaths,
+  virtualPrivateGatewayPaths,
+  vpcPaths,
+} from '../vpc-paths';
 
 const MISSING_VALUE = '-';
 
@@ -27,6 +34,45 @@ export function VpcLink({ vpcId }: VpcLinkProps) {
 export function SubnetLink({ subnetId }: SubnetLinkProps) {
   if (!subnetId) return <>{MISSING_VALUE}</>;
   return <RouterLink href={vpcPaths.subnet(subnetId)}>{subnetId}</RouterLink>;
+}
+
+/** A network ACL ID as a link to its page, or "-". */
+export function NetworkAclLink({ networkAclId }: { networkAclId: string | null | undefined }) {
+  if (!networkAclId) return <>{MISSING_VALUE}</>;
+  return <RouterLink href={networkAclPaths.details(networkAclId)}>{networkAclId}</RouterLink>;
+}
+
+interface ResourceLinkProps {
+  paths: ResourcePaths;
+  id: string | null | undefined;
+}
+
+/** The ID of a resource of any area as a link to its details page, or "-". */
+export function ResourceLink({ paths, id }: ResourceLinkProps) {
+  if (!id) return <>{MISSING_VALUE}</>;
+  return <RouterLink href={paths.details(id)}>{id}</RouterLink>;
+}
+
+/** A virtual private gateway ID as a link to its page. */
+export function VirtualPrivateGatewayLink({ gatewayId }: { gatewayId: string }) {
+  return <RouterLink href={virtualPrivateGatewayPaths.details(gatewayId)}>{gatewayId}</RouterLink>;
+}
+
+/** A VPC encryption control ID as a link to its page, or "-". */
+export function EncryptionControlLink({ controlId }: { controlId: string | null | undefined }) {
+  if (!controlId) return <>{MISSING_VALUE}</>;
+  return <RouterLink href={encryptionControlPaths.details(controlId)}>{controlId}</RouterLink>;
+}
+
+/** EC2's word for a VPC without a DHCP option set. */
+export const NO_DHCP_OPTION_SET = 'default';
+export const NO_DHCP_OPTION_SET_LABEL = 'No DHCP option set';
+
+/** A DHCP option set ID as a link to its page. */
+export function DhcpOptionSetLink({ dhcpOptionsId }: { dhcpOptionsId: string | null }) {
+  if (!dhcpOptionsId) return <>{MISSING_VALUE}</>;
+  if (dhcpOptionsId === NO_DHCP_OPTION_SET) return <>{NO_DHCP_OPTION_SET_LABEL}</>;
+  return <RouterLink href={dhcpOptionSetPaths.details(dhcpOptionsId)}>{dhcpOptionsId}</RouterLink>;
 }
 
 /** VpcLink with a copy button, for key-value pairs that copy their value. */

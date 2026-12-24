@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { errorBody, mockApi, renderApp } from '../../../test/test-utils';
 import { vpcPaths } from '../vpc-paths';
-import { createResourceMap, createVpcDetail, VPC_ID, vpcApi } from './vpc-test-data';
+import { VPC_ID, createResourceMap, createVpcDetail, ipv6Block, vpcApi } from './vpc-test-data';
 
 function mockVpc(overrides: Parameters<typeof createVpcDetail>[0] = {}) {
   return mockApi({
@@ -26,9 +26,7 @@ describe('VpcDetailPage', () => {
     mockVpc({
       dnsHostnames: true,
       networkAddressUsageMetrics: false,
-      ipv6CidrBlocks: [
-        { cidrBlock: '2600:1f00:1:7100::/56', networkBorderGroup: 'us-east-1', pool: 'Amazon' },
-      ],
+      ipv6CidrBlocks: [ipv6Block('2600:1f00:1:7100::/56')],
       encryptionControl: { id: 'vec-0aaa', mode: 'monitor', state: 'available' },
     });
 
@@ -77,7 +75,10 @@ describe('VpcDetailPage', () => {
       'href',
       '/vpc/internet-gateways/igw-0aaa',
     );
-    expect(screen.queryByRole('link', { name: 'Open nat-0aaa' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open nat-0aaa' })).toHaveAttribute(
+      'href',
+      '/vpc/nat-gateways/nat-0aaa',
+    );
   });
 
   it('should show the detail lines with "Show all details"', async () => {

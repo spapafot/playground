@@ -9,8 +9,18 @@ export interface VpcEncryptionControlSummary {
   state: string | null;
 }
 
-export interface VpcIpv6CidrBlock {
+export interface VpcIpv4CidrBlock {
+  associationId: string;
   cidrBlock: string;
+  /** "associating" or "associated". */
+  state: string | null;
+  isPrimary: boolean;
+}
+
+export interface VpcIpv6CidrBlock {
+  associationId: string;
+  cidrBlock: string;
+  state: string | null;
   networkBorderGroup: string | null;
   pool: string | null;
 }
@@ -20,7 +30,8 @@ export interface VpcSummary {
   name: string | null;
   state: string | null;
   cidrBlock: string | null;
-  ipv4CidrBlocks: string[];
+  /** The primary block first. */
+  ipv4CidrBlocks: VpcIpv4CidrBlock[];
   ipv6CidrBlocks: VpcIpv6CidrBlock[];
   dhcpOptionsId: string | null;
   mainRouteTableId: string | null;
@@ -57,7 +68,15 @@ export interface ResourceMapRouteTable {
   connectionIds: string[];
 }
 
-export type ResourceMapConnectionType = 'internet-gateway' | 'nat-gateway' | 'vpc-endpoint';
+export type ResourceMapConnectionType =
+  | 'internet-gateway'
+  | 'egress-only-internet-gateway'
+  | 'carrier-gateway'
+  | 'nat-gateway'
+  | 'virtual-private-gateway'
+  | 'transit-gateway'
+  | 'peering-connection'
+  | 'vpc-endpoint';
 
 export interface ResourceMapConnection {
   id: string;
@@ -67,18 +86,40 @@ export interface ResourceMapConnection {
   serviceName: string | null;
 }
 
+/** What Delete VPC removes besides the map's resources. */
+export interface ResourceMapOtherResources {
+  securityGroups: number;
+  /** Network ACLs other than the default one. */
+  networkAcls: number;
+  encryptionControls: number;
+  instanceConnectEndpoints: number;
+  flowLogs: number;
+}
+
 export interface VpcResourceMap {
   vpcId: string;
   subnets: ResourceMapSubnet[];
   routeTables: ResourceMapRouteTable[];
   connections: ResourceMapConnection[];
-  otherResources: { securityGroups: number; instances: number; networkInterfaces: number };
+  otherResources: ResourceMapOtherResources;
+  /** Why Delete VPC refuses, as sentences that name what the user has to remove first. */
+  deletionBlockers: string[];
+}
+
+/** An IPv6 block is always Amazon-provided, so it takes no CIDR. */
+export type AddVpcCidrBlockInput = { ipVersion: 'ipv4'; cidrBlock: string } | { ipVersion: 'ipv6' };
+
+export interface AddedCidrBlock {
+  associationId: string;
+  cidrBlock: string;
 }
 
 export interface VpcSettingsInput {
   dnsResolution?: boolean;
   dnsHostnames?: boolean;
   networkAddressUsageMetrics?: boolean;
+  /** A DHCP option set's ID, or "default" for none. */
+  dhcpOptionsId?: string;
 }
 
 /** GET /api/vpc/internet-gateways, which the Internet gateways area serves. */

@@ -1,5 +1,7 @@
 import { request } from '../../../api/client';
 import type {
+  AddedCidrBlock,
+  AddVpcCidrBlockInput,
   InternetGatewayOption,
   VpcDetail,
   VpcResourceMap,
@@ -18,6 +20,9 @@ export const vpcsApi = {
   listVpcs: async (): Promise<VpcSummary[]> =>
     (await request<{ vpcs: VpcSummary[] }>(VPCS_API_PATH)).vpcs,
 
+  createDefaultVpc: async (): Promise<VpcDetail> =>
+    (await request<{ vpc: VpcDetail }>(`${VPCS_API_PATH}/default`, { method: 'POST' })).vpc,
+
   getVpc: async (vpcId: string): Promise<VpcDetail> =>
     (await request<{ vpc: VpcDetail }>(vpcPath(vpcId))).vpc,
 
@@ -26,6 +31,19 @@ export const vpcsApi = {
 
   updateSettings: (vpcId: string, settings: VpcSettingsInput): Promise<void> =>
     request<void>(`${vpcPath(vpcId)}/settings`, { method: 'PATCH', body: settings }),
+
+  addCidrBlock: async (vpcId: string, input: AddVpcCidrBlockInput): Promise<AddedCidrBlock> =>
+    (
+      await request<{ cidrBlock: AddedCidrBlock }>(`${vpcPath(vpcId)}/cidr-blocks`, {
+        method: 'POST',
+        body: input,
+      })
+    ).cidrBlock,
+
+  removeCidrBlock: (vpcId: string, associationId: string): Promise<void> =>
+    request<void>(`${vpcPath(vpcId)}/cidr-blocks/${encodeURIComponent(associationId)}`, {
+      method: 'DELETE',
+    }),
 
   deleteVpc: (vpcId: string): Promise<void> => request<void>(vpcPath(vpcId), { method: 'DELETE' }),
 

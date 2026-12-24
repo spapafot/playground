@@ -11,8 +11,8 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags, type TagDraft } from '../../../utils/tags';
+import { useFormFlash } from '../components/use-form-flash';
 import { vpcPaths } from '../vpc-paths';
 import { useCreateInternetGateway } from './internet-gateways-queries';
 
@@ -22,8 +22,7 @@ const NAME_TOO_LONG = 'The name can be up to 256 characters long.';
 
 export function CreateInternetGatewayPage() {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash('vpc-create-internet-gateway');
   const createGateway = useCreateInternetGateway();
   const [name, setName] = useState('');
   const [tags, setTags] = useState<TagDraft[]>([]);
@@ -44,18 +43,15 @@ export function CreateInternetGatewayPage() {
       {
         onSuccess: ({ internetGatewayId }) => {
           const label = trimmedName ? `${internetGatewayId} - ${trimmedName}` : internetGatewayId;
-          notify({
-            type: 'success',
-            content: `The following internet gateway was created: ${label}. You can now attach to a VPC to enable the VPC to communicate with the internet.`,
-            action: (
-              <Button onClick={() => navigate(vpcPaths.attachInternetGateway(internetGatewayId))}>
-                Attach to a VPC
-              </Button>
-            ),
-          });
+          flash.reportSuccess(
+            `The following internet gateway was created: ${label}. You can now attach to a VPC to enable the VPC to communicate with the internet.`,
+            <Button onClick={() => navigate(vpcPaths.attachInternetGateway(internetGatewayId))}>
+              Attach to a VPC
+            </Button>,
+          );
           navigate(vpcPaths.internetGateway(internetGatewayId));
         },
-        onError: (error) => reportError(error, 'Failed to create internet gateway'),
+        onError: (error) => flash.reportFailure(error, 'Failed to create internet gateway'),
       },
     );
   }

@@ -12,8 +12,11 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useFormFlash } from '../components/use-form-flash';
+import { changedValues } from '../components/changed-values';
 import { isMissingResource } from '../components/missing-resource';
+import { NO_DHCP_OPTION_SET } from '../components/network-links';
+import { DhcpOptionSetField } from '../dhcp-option-sets/DhcpOptionSetField';
 import { vpcPaths } from '../vpc-paths';
 import { useUpdateVpcSettings, useVpc } from './vpcs-queries';
 import type { VpcDetail, VpcSettingsInput } from './vpcs-types';
@@ -22,6 +25,8 @@ interface VpcSettings {
   dnsResolution: boolean;
   dnsHostnames: boolean;
   networkAddressUsageMetrics: boolean;
+  /** A DHCP option set's ID, or "default" for none. */
+  dhcpOptionsId: string;
 }
 
 function currentSettings(vpc: VpcDetail): VpcSettings {
@@ -29,15 +34,8 @@ function currentSettings(vpc: VpcDetail): VpcSettings {
     dnsResolution: vpc.dnsResolution ?? false,
     dnsHostnames: vpc.dnsHostnames ?? false,
     networkAddressUsageMetrics: vpc.networkAddressUsageMetrics ?? false,
+    dhcpOptionsId: vpc.dhcpOptionsId ?? NO_DHCP_OPTION_SET,
   };
-}
-
-/** Only the settings that change; the API sends one ModifyVpcAttribute for each. */
-export function changedSettings(current: VpcSettings, next: VpcSettings): VpcSettingsInput {
-  const keys = ['dnsResolution', 'dnsHostnames', 'networkAddressUsageMetrics'] as const;
-  return Object.fromEntries(
-    keys.filter((key) => current[key] !== next[key]).map((key) => [key, next[key]]),
-  );
 }
 
 interface SettingsFormProps {
@@ -46,10 +44,10 @@ interface SettingsFormProps {
 
 function SettingsForm({ vpc }: SettingsFormProps) {
   const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const reportError = useReportError();
+  const flash = useFormFlash(`vpc-edit-settings-${vpc.vpcId}`);
   const updateSettings = useUpdateVpcSettings();
-  const [settings, setSettings] = useState<VpcSettings>(() => currentSettings(vpc));
+  const [opened] = useState(() => currentSettings(vpc));
+  const [settings, setSettings] = useState(opened);
   const detailsPath = vpcPaths.vpc(vpc.vpcId);
 
   function setResolution(dnsResolution: boolean): void {
@@ -63,23 +61,20 @@ function SettingsForm({ vpc }: SettingsFormProps) {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    const changes = changedSettings(currentSettings(vpc), settings);
-    const done = () => {
-      notify({
-        type: 'success',
-        content: `You have successfully modified the settings for ${vpc.vpcId}.`,
-      });
-      navigate(detailsPath);
-    };
+    const changes: VpcSettingsInput = changedValues(opened, settings);
     if (Object.keys(changes).length === 0) {
-      done();
+      navigate(detailsPath);
       return;
     }
     updateSettings.mutate(
       { vpcId: vpc.vpcId, settings: changes },
       {
-        onSuccess: done,
-        onError: (error) => reportError(error, `Failed to modify the settings for ${vpc.vpcId}`),
+        onSuccess: () => {
+          flash.reportSuccess(`You have successfully modified the settings for ${vpc.vpcId}.`);
+          navigate(detailsPath);
+        },
+        onError: (error) =>
+          flash.reportFailure(error, `Failed to modify the settings for ${vpc.vpcId}`),
       },
     );
   }
@@ -99,6 +94,14 @@ function SettingsForm({ vpc }: SettingsFormProps) {
         <SpaceBetween size="l">
           <Container header={<Header variant="h2">VPC details</Header>}>
             <KeyValuePairs columns={1} items={[{ label: 'VPC ID', value: vpc.vpcId }]} />
+          </Container>
+          <Container header={<Header variant="h2">DHCP settings</Header>}>
+            <DhcpOptionSetField
+              dhcpOptionsId={settings.dhcpOptionsId}
+              onChange={(dhcpOptionsId) =>
+                setSettings((current) => ({ ...current, dhcpOptionsId }))
+              }
+            />
           </Container>
           <Container header={<Header variant="h2">DNS settings</Header>}>
             <SpaceBetween size="s">
