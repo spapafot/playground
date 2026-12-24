@@ -344,4 +344,37 @@ describe('VpcListPage', () => {
     expect(await within(dialog).findByText(`Failed to delete VPC ${VPC_ID}`)).toBeInTheDocument();
     expect(within(dialog).getByText(blocker)).toBeInTheDocument();
   });
+
+  it('should name what blocks the delete next to a failure that does not name it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const blocker = 'Delete the network interfaces in this VPC first: eni-0aaa.';
+    const refusal = 'The subnet has dependencies. The VPC is still there.';
+    const resourceMaps = [createResourceMap(), createResourceMap({ deletionBlockers: [blocker] })];
+    mockApi({
+      [VPCS_API]: { body: { vpcs: [createVpcSummary()] } },
+      [vpcApi(VPC_ID)]: { body: { vpc: createVpcDetail() } },
+      [vpcApi(VPC_ID, '/resource-map')]: () => ({
+        body: {
+          resourceMap: resourceMaps.length > 1 ? resourceMaps.shift() : resourceMaps[0],
+        },
+      }),
+      [`DELETE ${vpcApi(VPC_ID)}`]: {
+        status: 409,
+        body: errorBody('DependencyViolation', refusal),
+      },
+    });
+    renderApp(vpcPaths.vpcs);
+    await openActions(user, VPC_ID);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete VPC' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('delete'), 'delete');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    // Assert
+    expect(await within(dialog).findByText(refusal)).toBeInTheDocument();
+    expect(await within(dialog).findByText(blocker)).toBeInTheDocument();
+  });
 });

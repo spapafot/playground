@@ -14,6 +14,7 @@ import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
 import type { ListEdit } from '../list-edits.js';
 import { notFoundError } from '../vpc-errors.js';
 import { nameTagSpecifications } from '../vpc-tags.js';
+import type { RemovedResources } from '../vpcs/network-connection-removal.js';
 
 /** "None" creates no control; the console's other two tiles. */
 export const ENCRYPTION_CONTROL_CHOICES = ['none', 'monitor', 'enforce'] as const;
@@ -144,7 +145,11 @@ export async function createEncryptionControl(
 }
 
 /** Deletes the VPC's controls; run before DeleteVpc, which would leave them listed. */
-export async function deleteEncryptionControls(client: EC2Client, vpcId: string): Promise<void> {
+export async function deleteEncryptionControls(
+  client: EC2Client,
+  vpcId: string,
+  removed: RemovedResources = [],
+): Promise<void> {
   const controls = await listEncryptionControls(client, [vpcId]);
   for (const control of controls) {
     await client.send(
@@ -152,6 +157,7 @@ export async function deleteEncryptionControls(client: EC2Client, vpcId: string)
         VpcEncryptionControlId: control.VpcEncryptionControlId,
       }),
     );
+    removed.push(control.VpcEncryptionControlId);
   }
 }
 

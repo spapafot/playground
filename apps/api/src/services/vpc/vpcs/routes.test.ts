@@ -1376,6 +1376,31 @@ describe('DELETE /api/vpc/vpcs/:vpcId', () => {
     expect(commandNames()).not.toContain('DeleteVpcCommand');
   });
 
+  it('should say that the encryption control is gone when the VPC stays', async () => {
+    // Arrange
+    ec2Mock.onAnyCommand().resolves({});
+    ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [vpc()] });
+    ec2Mock.on(DescribeVpcEncryptionControlsCommand).resolves({
+      VpcEncryptionControls: [{ VpcId: VPC_ID, VpcEncryptionControlId: 'vec-0aaa' }],
+    });
+    ec2Mock
+      .on(DeleteVpcCommand)
+      .rejects(emulatorError('DependencyViolation', 'The VPC has dependencies'));
+
+    // Act
+    const response = await callRoutes(routes(), `/${VPC_ID}`, 'DELETE');
+
+    // Assert
+    expect(response).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          message: 'The VPC has dependencies. The VPC is still there. Already removed: vec-0aaa.',
+        },
+      },
+    });
+  });
+
   it('should answer 404 when the VPC does not exist', async () => {
     // Arrange
     ec2Mock.on(DescribeVpcsCommand).resolves({ Vpcs: [] });

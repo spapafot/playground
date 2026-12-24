@@ -131,7 +131,7 @@ export async function deleteVpc(
     await removeNetworkConnections(client, vpcId, removed, waitOptions);
     await deleteSubnets(client, vpcId, removed);
     await deleteSecurityGroups(client, vpcId, removed);
-    await deleteEncryptionControls(client, vpcId);
+    await deleteEncryptionControls(client, vpcId, removed);
     await client.send(new DeleteVpcCommand({ VpcId: vpcId }));
   } catch (error) {
     if (removed.length > 0) {

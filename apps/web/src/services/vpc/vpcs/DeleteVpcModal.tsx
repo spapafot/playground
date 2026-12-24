@@ -62,8 +62,10 @@ export function DeleteVpcModal({ vpc, onDismiss, onDeleted }: DeleteVpcModalProp
     (connection) => connection.type === 'nat-gateway',
   );
 
-  // The refusal of the API repeats them
-  const blockers = deleteVpc.error ? [] : (resourceMap.data?.deletionBlockers ?? []);
+  // A refusal repeats the ones it knows. A late failure can have a new one, which says why.
+  const blockers = (resourceMap.data?.deletionBlockers ?? []).filter(
+    (message) => !deleteVpc.error?.message.includes(message),
+  );
 
   function confirmDelete(): void {
     deleteVpc.mutate(vpc.vpcId, {
