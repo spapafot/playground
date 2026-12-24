@@ -300,6 +300,7 @@ export const dynamodbService: ServiceDefinition = {
     {
       path: dynamodbPaths.exploreTablePattern,
       component: ExploreItemsPage,
+      innerParams: ['table'],
       pageTitle: () => 'Items',
       sideNavigation: TableSideNavigation,
       breadcrumbs: (params) => [

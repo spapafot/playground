@@ -2,7 +2,7 @@ import { lazy } from 'react';
 
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { ec2Paths } from '../ec2-paths';
-import { STALE_RULES_PATH } from './security-group-paths';
+import { STALE_RULES_PATH, STALE_RULES_VPC_PARAM } from './security-group-paths';
 
 const SecurityGroupListPage = lazy(async () => ({
   default: (await import('./SecurityGroupListPage')).SecurityGroupListPage,
@@ -59,6 +59,7 @@ export const securityGroupsRoutes: ServiceRoute[] = [
       { text: 'Manage stale rules', href: STALE_RULES_PATH },
     ],
     closesNavigation: true,
+    innerParams: [STALE_RULES_VPC_PARAM],
   },
   {
     path: ec2Paths.securityGroupPattern,

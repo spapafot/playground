@@ -1,7 +1,7 @@
 import { lazy } from 'react';
 
 import type { Breadcrumb, ServiceRoute } from '../../types';
-import { vpcPaths } from '../vpc-paths';
+import { VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 import { VPCS_BREADCRUMB } from '../vpcs/vpcs-routes';
 
 const CreateVpcPage = lazy(async () => ({
@@ -21,6 +21,7 @@ export const createVpcRoutes: ServiceRoute[] = [
     pageTitle: () => 'Create VPC',
     breadcrumbs: () => [VPCS_BREADCRUMB, CREATE_VPC_BREADCRUMB],
     closesNavigation: true,
+    innerParams: [VPC_SEARCH_PARAMS.mode],
   },
   {
     path: vpcPaths.createVpcWorkflow,
