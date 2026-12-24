@@ -8,9 +8,10 @@ import {
   paginateListCodeSigningConfigs,
   paginateListFunctionsByCodeSigningConfig,
   PutFunctionCodeSigningConfigCommand,
+  ResourceConflictException,
   UpdateCodeSigningConfigCommand,
 } from '@aws-sdk/client-lambda';
-import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { normalizeLambdaDate } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 
@@ -121,9 +122,12 @@ export async function updateCodeSigningConfig(
       loaded.signingProfileVersionArns,
       signingProfileVersionArns,
     );
-    // Lambda needs at least one profile
     if (signingProfileVersionArns.length === 0) {
-      throw changedSinceOpenedError('The signing profiles');
+      throw new ResourceConflictException({
+        message:
+          'The other signing profiles were removed since you opened this page, and a configuration needs at least one. Nothing was saved. Open the page again to see the current profiles.',
+        $metadata: { httpStatusCode: 409 },
+      });
     }
   }
   const { CodeSigningConfig: config } = await context.lambda().send(

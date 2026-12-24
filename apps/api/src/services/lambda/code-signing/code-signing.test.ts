@@ -124,7 +124,7 @@ describe('code signing configurations', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { code: 'ChangedSinceOpened' } },
+      body: { error: { message: expect.stringContaining('needs at least one') } },
     });
     expect(lambdaMock.commandCalls(UpdateCodeSigningConfigCommand)).toHaveLength(0);
   });
