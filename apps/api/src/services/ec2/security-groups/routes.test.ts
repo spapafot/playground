@@ -472,6 +472,61 @@ describe('EC2 security groups routes', () => {
     });
   });
 
+  describe('a CIDR block with host bits', () => {
+    const rule = { ipProtocol: 'tcp', fromPort: 22, toPort: 22 };
+
+    it('should show in the preview as it is saved', async () => {
+      // Arrange
+      ec2Mock
+        .on(DescribeSecurityGroupsCommand)
+        .resolves({ SecurityGroups: [{ GroupId: GROUP_ID }] });
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({ SecurityGroupRules: [] });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/rule-changes`, 'POST', {
+        direction: 'inbound',
+        loaded: [],
+        rules: [
+          { ...rule, cidrIpv4: '10.50.0.7/16' },
+          { ...rule, cidrIpv6: '2001:DB8::1/64' },
+        ],
+      });
+
+      // Assert
+      expect(response.body).toMatchObject({
+        ruleChanges: { added: [{ cidrIpv4: '10.50.0.0/16' }, { cidrIpv6: '2001:db8::/64' }] },
+      });
+    });
+
+    it('should be the same rule as the one that EC2 stored', async () => {
+      // Arrange
+      const stored = { ...rule, ruleId: 'sgr-00000000000000022', cidrIpv4: '10.50.0.0/16' };
+      ec2Mock.on(DescribeSecurityGroupRulesCommand).resolves({
+        SecurityGroupRules: [
+          {
+            SecurityGroupRuleId: stored.ruleId,
+            IsEgress: false,
+            IpProtocol: 'tcp',
+            FromPort: 22,
+            ToPort: 22,
+            CidrIpv4: stored.cidrIpv4,
+          },
+        ],
+      });
+
+      // Act
+      const response = await callRoutes(routes, `/${GROUP_ID}/inbound-rules`, 'PUT', {
+        loaded: [stored],
+        rules: [{ ...rule, cidrIpv4: '10.50.0.7/16' }],
+      });
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(ec2Mock.commandCalls(AuthorizeSecurityGroupIngressCommand)).toHaveLength(0);
+      expect(ec2Mock.commandCalls(RevokeSecurityGroupIngressCommand)).toHaveLength(0);
+    });
+  });
+
   describe('PUT /:groupId/inbound-rules', () => {
     it('should revoke removed rules, modify changed ones and authorize new ones', async () => {
       // Arrange

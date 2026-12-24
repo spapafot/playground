@@ -6,6 +6,7 @@ import { tagListSchema } from './network-security-helpers.js';
 import { createRelatedResourcesService } from './related-resources-service.js';
 import { createSecurityGroupsService } from './security-groups-service.js';
 import { createStaleRulesService } from './stale-rules-service.js';
+import { toStoredCidr } from './stored-cidr.js';
 import { createVpcAssociationsService } from './vpc-associations-service.js';
 
 const GROUP_ID_PATTERN = /^sg-[0-9a-f]+$/;
@@ -30,14 +31,17 @@ const associationParam = groupParam.extend({ vpcId: vpcIdSchema });
 
 const port = z.number().int().min(MIN_PORT).max(MAX_PORT).nullable();
 
+/** In the form that EC2 stores, so that a preview and the check for changes see the saved rule. */
+const cidrSchema = z.string().min(1).transform(toStoredCidr);
+
 const ruleSchema = z
   .object({
     ruleId: z.string().regex(RULE_ID_PATTERN).optional(),
     ipProtocol: z.string().regex(PROTOCOL_PATTERN, 'Expected -1, tcp, udp, icmp or a number'),
     fromPort: port,
     toPort: port,
-    cidrIpv4: z.string().min(1).optional(),
-    cidrIpv6: z.string().min(1).optional(),
+    cidrIpv4: cidrSchema.optional(),
+    cidrIpv6: cidrSchema.optional(),
     prefixListId: z.string().min(1).optional(),
     referencedGroupId: z.string().regex(GROUP_ID_PATTERN).optional(),
     description: z.string().max(MAX_TEXT_LENGTH).optional(),

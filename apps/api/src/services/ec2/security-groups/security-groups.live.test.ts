@@ -28,6 +28,7 @@ import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.j
 import type { RelatedResource } from './related-resources-service.js';
 import type {
   PrefixListSummary,
+  RuleChangesPreview,
   RuleInput,
   SecurityGroupDetail,
   SecurityGroupRuleSummary,
@@ -382,6 +383,49 @@ describeLive('EC2 security groups against the emulator', () => {
       ]),
     );
     expect(after.tags).toHaveLength(2);
+  });
+
+  it('should preview a CIDR block in the form that EC2 stores', async () => {
+    // Arrange
+    const groupId = await createGroup({
+      groupName: uniqueName(NAME_PREFIX),
+      description: 'Playground live test',
+    });
+    const ipv4Blocks = ['10.50.0.7/16', '10.0.0.1/32'];
+    const ipv6Blocks = ['2001:DB8::1/64', '2001:0db8:0:0:1:0:0:1/128', '::ffff:1.2.3.4/128'];
+    const ports = { ipProtocol: 'tcp', fromPort: 22, toPort: 22 };
+
+    // Act
+    const response = await send(`/${groupId}/rule-changes`, 'POST', {
+      direction: 'inbound',
+      loaded: [],
+      rules: [
+        ...ipv4Blocks.map((cidrIpv4) => ({ ...ports, cidrIpv4 })),
+        ...ipv6Blocks.map((cidrIpv6) => ({ ...ports, cidrIpv6 })),
+      ],
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    const { ruleChanges } = (await response.json()) as { ruleChanges: RuleChangesPreview };
+    await getSeedClient().send(
+      new AuthorizeSecurityGroupIngressCommand({
+        GroupId: groupId,
+        IpPermissions: [
+          {
+            IpProtocol: 'tcp',
+            FromPort: 22,
+            ToPort: 22,
+            IpRanges: ipv4Blocks.map((CidrIp) => ({ CidrIp })),
+            Ipv6Ranges: ipv6Blocks.map((CidrIpv6) => ({ CidrIpv6 })),
+          },
+        ],
+      }),
+    );
+    const sourcesOf = (rules: SecurityGroupRuleSummary[]) =>
+      rules.map((rule) => rule.cidrIpv4 ?? rule.cidrIpv6).sort();
+    const { inboundRules } = await getGroup(groupId);
+    expect(sourcesOf(ruleChanges.added)).toEqual(sourcesOf(inboundRules));
   });
 
   it('should leave the rules and tags as they were when EC2 refuses a part of the save', async () => {
