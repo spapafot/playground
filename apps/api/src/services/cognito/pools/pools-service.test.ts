@@ -21,9 +21,9 @@ import {
   listUserPools,
   listUserPoolTags,
   renameUserPool,
-  replaceUserPoolTags,
   setDeletionProtection,
   setFeaturePlan,
+  setUserPoolTags,
   setUpApplication,
 } from './pools-service.js';
 
@@ -169,7 +169,7 @@ describe('tags', () => {
     cognitoMock.on(TagResourceCommand).resolves({});
 
     // Act
-    await replaceUserPoolTags(client, POOL_ID, { keep: 'same', change: 'new', add: '' });
+    await setUserPoolTags(client, POOL_ID, { keep: 'same', change: 'new', add: '' });
 
     // Assert
     expect(cognitoMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
@@ -186,10 +186,39 @@ describe('tags', () => {
     mockPool();
     cognitoMock.on(ListTagsForResourceCommand).resolves({ Tags: { team: 'lc' } });
 
-    await replaceUserPoolTags(client, POOL_ID, { team: 'lc' });
+    await setUserPoolTags(client, POOL_ID, { team: 'lc' });
 
     expect(cognitoMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
     expect(cognitoMock.commandCalls(TagResourceCommand)).toHaveLength(0);
+  });
+
+  it('should keep tags that were changed elsewhere and the tags of AWS', async () => {
+    mockPool();
+    cognitoMock.on(ListTagsForResourceCommand).resolves({
+      Tags: { team: 'web', elsewhere: 'yes', old: '1', 'aws:cloudformation:stack-name': 'pool' },
+    });
+    cognitoMock.on(UntagResourceCommand).resolves({});
+    cognitoMock.on(TagResourceCommand).resolves({});
+
+    await setUserPoolTags(client, POOL_ID, { team: 'lc', added: 'new' }, { team: 'lc', old: '1' });
+
+    expect(cognitoMock.commandCalls(TagResourceCommand)[0]?.args[0].input.Tags).toEqual({
+      added: 'new',
+    });
+    expect(cognitoMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.TagKeys).toEqual([
+      'old',
+    ]);
+  });
+
+  it('should remove nothing when a new tag is refused', async () => {
+    mockPool();
+    cognitoMock.on(ListTagsForResourceCommand).resolves({ Tags: { old: '1' } });
+    cognitoMock.on(TagResourceCommand).rejects(new Error('Too many tags'));
+
+    await expect(setUserPoolTags(client, POOL_ID, { added: 'new' })).rejects.toThrow(
+      'Too many tags',
+    );
+    expect(cognitoMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
   });
 });
 

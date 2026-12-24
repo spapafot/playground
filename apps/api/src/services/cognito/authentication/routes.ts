@@ -33,8 +33,8 @@ const POOL_PATH = '/user-pools/:poolId';
 
 /**
  * Authentication methods, sign-in, sign-up and message templates. Every section reads the pool
- * detail (GET /user-pools/:poolId) and saves through its own PUT, which changes only that
- * section's settings. Paths are absolute under /api/cognito.
+ * detail (GET /user-pools/:poolId) and saves through its own PUT, which changes only the
+ * settings it is given. Paths are absolute under /api/cognito.
  */
 export function createAuthenticationRoutes(context: CognitoContext): Hono {
   const param = validate('param', poolParamSchema);
@@ -80,10 +80,12 @@ export function createAuthenticationRoutes(context: CognitoContext): Hono {
       param,
       validate('json', schemas.signInFactors),
       async (c) => {
+        const { allowedFirstAuthFactors, loaded } = c.req.valid('json');
         await setSignInFactors(
           context.cognito(),
           c.req.valid('param').poolId,
-          c.req.valid('json').allowedFirstAuthFactors,
+          allowedFirstAuthFactors,
+          loaded,
         );
         return c.body(null, HTTP_NO_CONTENT);
       },

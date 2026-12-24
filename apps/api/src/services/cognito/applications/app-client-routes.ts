@@ -1,3 +1,4 @@
+import { ExplicitAuthFlowsType } from '@aws-sdk/client-cognito-identity-provider';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
@@ -26,15 +27,6 @@ const MIN_AUTH_SESSION_MINUTES = 3;
 const MAX_AUTH_SESSION_MINUTES = 15;
 const MAX_SECRET_ID_LENGTH = 256;
 
-export const EXPLICIT_AUTH_FLOWS = [
-  'ALLOW_USER_AUTH',
-  'ALLOW_ADMIN_USER_PASSWORD_AUTH',
-  'ALLOW_CUSTOM_AUTH',
-  'ALLOW_USER_PASSWORD_AUTH',
-  'ALLOW_USER_SRP_AUTH',
-  'ALLOW_REFRESH_TOKEN_AUTH',
-] as const;
-
 const clientIdSchema = z
   .string()
   .max(MAX_CLIENT_ID_LENGTH)
@@ -60,13 +52,15 @@ const urlListSchema = z.array(z.string().min(1).max(MAX_URL_LENGTH)).max(MAX_URL
 
 const clientSettingsSchema = z.object({
   clientName: clientNameSchema.optional(),
-  explicitAuthFlows: z.array(z.enum(EXPLICIT_AUTH_FLOWS)).optional(),
+  // The flows without "ALLOW_" are older ones, which a client from elsewhere can still have
+  explicitAuthFlows: z.array(z.enum(ExplicitAuthFlowsType)).optional(),
   tokenValidity: z
     .object({
       refreshToken: tokenValiditySchema,
       accessToken: tokenValiditySchema,
       idToken: tokenValiditySchema,
     })
+    .partial()
     .optional(),
   authSessionValidityMinutes: z
     .number()
@@ -81,6 +75,21 @@ const clientSettingsSchema = z.object({
   supportedIdentityProviders: z.array(z.string().min(1).max(MAX_PROVIDER_NAME_LENGTH)).optional(),
   allowedOAuthFlows: z.array(z.enum(['code', 'implicit', 'client_credentials'])).optional(),
   allowedOAuthScopes: z.array(z.string().min(1).max(MAX_SCOPE_LENGTH)).max(MAX_SCOPES).optional(),
+});
+
+const loadedListSchema = z.array(z.string()).optional();
+const updateClientSchema = clientSettingsSchema.extend({
+  // The lists that the form was opened with
+  loaded: z
+    .object({
+      explicitAuthFlows: loadedListSchema,
+      callbackUrls: loadedListSchema,
+      logoutUrls: loadedListSchema,
+      supportedIdentityProviders: loadedListSchema,
+      allowedOAuthFlows: loadedListSchema,
+      allowedOAuthScopes: loadedListSchema,
+    })
+    .optional(),
 });
 
 const createClientSchema = clientSettingsSchema.extend({
@@ -113,14 +122,16 @@ export function createAppClientRoutes(context: CognitoContext): Hono {
     .patch(
       clientPath,
       validate('param', clientParamSchema),
-      validate('json', clientSettingsSchema),
+      validate('json', updateClientSchema),
       async (c) => {
         const { poolId, clientId } = c.req.valid('param');
+        const { loaded, ...settings } = c.req.valid('json');
         const appClient = await updateAppClient(
           context.cognito(),
           poolId,
           clientId,
-          c.req.valid('json'),
+          settings,
+          loaded,
         );
         return c.json({ appClient });
       },

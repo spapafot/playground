@@ -39,6 +39,10 @@ function mockPool(customAttributeCount = 0): void {
       Id: POOL_ID,
       Name: 'lc-cog-auth-pool',
       MfaConfiguration: 'OFF',
+      AutoVerifiedAttributes: ['phone_number'],
+      UserAttributeUpdateSettings: {
+        AttributesRequireVerificationBeforeUpdate: ['phone_number'],
+      },
       AdminCreateUserConfig: {
         AllowAdminCreateUserOnly: false,
         InviteMessageTemplate: { EmailSubject: 'Welcome' },
@@ -72,6 +76,19 @@ describe('setAttributeVerification', () => {
     expect(cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input).toMatchObject({
       AutoVerifiedAttributes: ['email'],
       UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ['email'] },
+    });
+  });
+
+  it('should keep the list that the request leaves out', async () => {
+    mockPool();
+
+    await setAttributeVerification(client, POOL_ID, {
+      attributesRequireVerificationBeforeUpdate: [],
+    });
+
+    expect(cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input).toMatchObject({
+      AutoVerifiedAttributes: ['phone_number'],
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: [] },
     });
   });
 });

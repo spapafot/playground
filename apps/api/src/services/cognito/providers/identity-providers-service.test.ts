@@ -83,7 +83,6 @@ describe('mergeProviderDetails', () => {
   it('should keep the endpoints Cognito filled in for a social provider', () => {
     // Act
     const merged = mergeProviderDetails(
-      'Google',
       { client_id: 'old', client_secret: 'old', authorize_url: 'https://accounts.google.com/a' },
       { client_id: 'new', client_secret: 'secret', authorize_scopes: 'openid' },
     );
@@ -97,10 +96,9 @@ describe('mergeProviderDetails', () => {
     });
   });
 
-  it('should drop the manual OIDC endpoints when the form switches to the issuer URL', () => {
+  it('should drop the manual OIDC endpoints that the form removes', () => {
     // Act
     const merged = mergeProviderDetails(
-      'OIDC',
       {
         client_id: 'oid',
         oidc_issuer: 'https://issuer.example.com',
@@ -108,7 +106,7 @@ describe('mergeProviderDetails', () => {
         jwks_uri: 'https://issuer.example.com/jwks',
         attributes_url_add_attributes: 'false',
       },
-      { client_id: 'oid', oidc_issuer: 'https://issuer.example.com' },
+      { authorize_url: null, jwks_uri: null },
     );
 
     // Assert
@@ -122,7 +120,6 @@ describe('mergeProviderDetails', () => {
   it('should replace a SAML metadata file with a metadata URL and keep the other options', () => {
     // Act
     const merged = mergeProviderDetails(
-      'SAML',
       { MetadataFile: '<xml/>', IDPSignout: 'true' },
       { MetadataURL: 'https://idp.example.com/metadata' },
     );
@@ -147,6 +144,24 @@ describe('mergeAttributeMapping', () => {
 
     // Assert
     expect(merged).toEqual({ name: 'displayName' });
+  });
+
+  it('should change only what the user changed since the form was opened', () => {
+    // Act
+    const merged = mergeAttributeMapping(
+      { username: 'sub', email: 'mail2', nickname: 'nick', name: 'name' },
+      { email: 'mail', name: 'displayName', gender: 'gender' },
+      { username: 'sub', email: 'mail', name: 'name', locale: 'locale' },
+    );
+
+    // Assert
+    expect(merged).toEqual({
+      username: 'sub',
+      email: 'mail2',
+      nickname: 'nick',
+      name: 'displayName',
+      gender: 'gender',
+    });
   });
 });
 
@@ -263,6 +278,60 @@ describe('updateIdentityProvider', () => {
       ProviderName: 'lc-oidc',
       AttributeMapping: { username: 'sub', email: 'email' },
       IdpIdentifiers: ['example.com'],
+    });
+  });
+
+  it('should keep the identifiers and the mapping that were changed elsewhere', async () => {
+    // Arrange
+    cognitoMock.on(DescribeIdentityProviderCommand).resolves({
+      IdentityProvider: createGoogleProvider({
+        AttributeMapping: { username: 'sub', email: 'email', nickname: 'nick' },
+        IdpIdentifiers: ['one', 'elsewhere'],
+      }),
+    });
+    cognitoMock
+      .on(UpdateIdentityProviderCommand)
+      .resolves({ IdentityProvider: createGoogleProvider() });
+
+    // Act
+    await updateIdentityProvider(client, POOL_ID, 'Google', {
+      providerType: 'Google',
+      providerDetails: { client_id: 'gid2' },
+      attributeMapping: { email: 'email', name: 'name' },
+      idpIdentifiers: ['two'],
+      loaded: { attributeMapping: { email: 'email' }, idpIdentifiers: ['one'] },
+    });
+
+    // Assert
+    expect(cognitoMock.commandCalls(UpdateIdentityProviderCommand)[0]?.args[0].input).toEqual({
+      UserPoolId: POOL_ID,
+      ProviderName: 'Google',
+      ProviderDetails: { ...createGoogleProvider().ProviderDetails, client_id: 'gid2' },
+      AttributeMapping: { username: 'sub', email: 'email', nickname: 'nick', name: 'name' },
+      IdpIdentifiers: ['elsewhere', 'two'],
+    });
+  });
+
+  it('should send only the mapping when nothing else is in the request', async () => {
+    // Arrange
+    cognitoMock.on(DescribeIdentityProviderCommand).resolves({
+      IdentityProvider: createGoogleProvider({ IdpIdentifiers: ['one'] }),
+    });
+    cognitoMock
+      .on(UpdateIdentityProviderCommand)
+      .resolves({ IdentityProvider: createGoogleProvider() });
+
+    // Act
+    await updateIdentityProvider(client, POOL_ID, 'Google', {
+      providerType: 'Google',
+      attributeMapping: { name: 'name' },
+    });
+
+    // Assert
+    expect(cognitoMock.commandCalls(UpdateIdentityProviderCommand)[0]?.args[0].input).toEqual({
+      UserPoolId: POOL_ID,
+      ProviderName: 'Google',
+      AttributeMapping: { username: 'sub', name: 'name' },
     });
   });
 

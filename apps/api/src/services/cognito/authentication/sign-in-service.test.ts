@@ -4,6 +4,7 @@ import {
   GetUserPoolMfaConfigCommand,
   SetUserPoolMfaConfigCommand,
   UpdateUserPoolCommand,
+  type UserPoolType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -24,7 +25,7 @@ const client = new CognitoIdentityProviderClient({
   credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
 });
 
-function mockPool(): void {
+function mockPool(overrides: Partial<UserPoolType> = {}): void {
   cognitoMock.on(DescribeUserPoolCommand).resolves({
     UserPool: {
       Id: POOL_ID,
@@ -32,6 +33,7 @@ function mockPool(): void {
       MfaConfiguration: 'OFF',
       Policies: { PasswordPolicy: { MinimumLength: 12 } },
       AccountRecoverySetting: { RecoveryMechanisms: [{ Name: 'verified_email', Priority: 1 }] },
+      ...overrides,
     },
   });
   cognitoMock.on(UpdateUserPoolCommand).resolves({});
@@ -60,6 +62,22 @@ describe('setSignInFactors', () => {
       SignInPolicy: { AllowedFirstAuthFactors: ['PASSWORD', 'EMAIL_OTP', 'WEB_AUTHN'] },
     });
   });
+
+  it('should keep a factor that was added elsewhere while the form was open', async () => {
+    mockPool({
+      Policies: {
+        SignInPolicy: { AllowedFirstAuthFactors: ['PASSWORD', 'EMAIL_OTP', 'WEB_AUTHN'] },
+      },
+    });
+
+    await setSignInFactors(client, POOL_ID, ['PASSWORD', 'SMS_OTP'], ['PASSWORD', 'EMAIL_OTP']);
+
+    expect(sentUpdate()?.Policies?.SignInPolicy?.AllowedFirstAuthFactors).toEqual([
+      'PASSWORD',
+      'WEB_AUTHN',
+      'SMS_OTP',
+    ]);
+  });
 });
 
 describe('setMfa', () => {
@@ -71,7 +89,7 @@ describe('setMfa', () => {
     });
     cognitoMock.on(SetUserPoolMfaConfigCommand).resolves({});
 
-    await setMfa(client, POOL_ID, { enforcement: 'OFF', authenticatorApps: false, email: false });
+    await setMfa(client, POOL_ID, { enforcement: 'OFF' });
 
     expect(sentMfaConfig()).toMatchObject({
       MfaConfiguration: 'OFF',
@@ -116,7 +134,49 @@ describe('setMfa', () => {
   });
 });
 
+describe('setMfa after a change made elsewhere', () => {
+  it('should keep the methods that the request leaves out', async () => {
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({
+      MfaConfiguration: 'OPTIONAL',
+      SoftwareTokenMfaConfiguration: { Enabled: true },
+      EmailMfaConfiguration: { Message: 'Code {####}', Subject: 'Code' },
+    });
+    cognitoMock.on(SetUserPoolMfaConfigCommand).resolves({});
+
+    await setMfa(client, POOL_ID, { enforcement: 'ON' });
+
+    expect(sentMfaConfig()).toMatchObject({
+      MfaConfiguration: 'ON',
+      SoftwareTokenMfaConfiguration: { Enabled: true },
+      EmailMfaConfiguration: { Message: 'Code {####}', Subject: 'Code' },
+    });
+  });
+
+  it('should keep the enforcement when only a method changes', async () => {
+    cognitoMock.on(GetUserPoolMfaConfigCommand).resolves({ MfaConfiguration: 'ON' });
+    cognitoMock.on(SetUserPoolMfaConfigCommand).resolves({});
+
+    await setMfa(client, POOL_ID, { authenticatorApps: true });
+
+    expect(sentMfaConfig()).toMatchObject({
+      MfaConfiguration: 'ON',
+      SoftwareTokenMfaConfiguration: { Enabled: true },
+    });
+  });
+});
+
 describe('setDeviceTracking', () => {
+  it('should keep the challenge on new devices when only the mode is given', async () => {
+    mockPool({ DeviceConfiguration: { ChallengeRequiredOnNewDevice: true } });
+
+    await setDeviceTracking(client, POOL_ID, { mode: 'opt-in' });
+
+    expect(sentUpdate()?.DeviceConfiguration).toEqual({
+      ChallengeRequiredOnNewDevice: true,
+      DeviceOnlyRememberedOnUserPrompt: true,
+    });
+  });
+
   it('should clear the device configuration for "Don\'t remember"', async () => {
     mockPool();
 
@@ -173,6 +233,18 @@ describe('toAcrConfiguration', () => {
   it('should keep only the levels with a value', () => {
     expect(toAcrConfiguration({ '1': 'urn:example:1', '3': 'urn:example:3' })).toEqual({
       Level1: { AcrValue: 'urn:example:1' },
+      Level3: { AcrValue: 'urn:example:3' },
+    });
+  });
+
+  it('should keep the levels left out and drop those that go back to the default', () => {
+    const current = {
+      Level1: { AcrValue: 'urn:example:1' },
+      Level2: { AcrValue: 'urn:example:2' },
+    };
+
+    expect(toAcrConfiguration({ '1': null, '3': 'urn:example:3' }, current)).toEqual({
+      Level2: { AcrValue: 'urn:example:2' },
       Level3: { AcrValue: 'urn:example:3' },
     });
   });

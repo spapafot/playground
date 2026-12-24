@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   type CognitoIdentityProviderClient,
   CreateIdentityProviderCommand,
@@ -9,6 +10,7 @@ import {
   type ProviderDescription,
   UpdateIdentityProviderCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { ProvidersRequestError } from './providers-errors.js';
 
 /** ListIdentityProviders takes at most 60 per page. */
@@ -29,31 +31,6 @@ export const PROVIDER_TYPES = [
 ] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 
-const SOCIAL_FORM_KEYS = ['client_id', 'client_secret', 'authorize_scopes'] as const;
-
-/**
- * The ProviderDetails keys the add and edit forms set, per type. UpdateIdentityProvider replaces
- * the whole ProviderDetails map (probed: an update with only client_id dropped the client
- * secret), so an update sends these from the form and every other stored key as it was: the
- * endpoints Cognito fills in for social providers and SAML options set outside Playground.
- */
-export const FORM_DETAIL_KEYS: Record<ProviderType, readonly string[]> = {
-  Google: SOCIAL_FORM_KEYS,
-  Facebook: SOCIAL_FORM_KEYS,
-  LoginWithAmazon: SOCIAL_FORM_KEYS,
-  SignInWithApple: ['client_id', 'team_id', 'key_id', 'private_key', 'authorize_scopes'],
-  OIDC: [
-    ...SOCIAL_FORM_KEYS,
-    'attributes_request_method',
-    'oidc_issuer',
-    'authorize_url',
-    'token_url',
-    'attributes_url',
-    'jwks_uri',
-  ],
-  SAML: ['MetadataFile', 'MetadataURL'],
-};
-
 export interface IdentityProviderSummary {
   providerName: string;
   /** One of PROVIDER_TYPES for every provider the emulator creates. */
@@ -70,16 +47,24 @@ export interface IdentityProviderDetail extends IdentityProviderSummary {
   idpIdentifiers: string[];
 }
 
-export interface IdentityProviderChanges {
+export interface IdentityProviderInput {
+  providerName: string;
   providerType: ProviderType;
   providerDetails: Record<string, string>;
-  /** Without "username": the stored username mapping is kept. */
   attributeMapping: Record<string, string>;
   idpIdentifiers: string[];
 }
 
-export interface IdentityProviderInput extends IdentityProviderChanges {
-  providerName: string;
+/** What an edit form changed. A member that is left out stays as it is. */
+export interface IdentityProviderChanges {
+  providerType: ProviderType;
+  /** Only the changed keys; null removes one. */
+  providerDetails?: Record<string, string | null | undefined>;
+  /** Without "username": the stored username mapping is kept. */
+  attributeMapping?: Record<string, string>;
+  idpIdentifiers?: string[];
+  /** The mapping and identifiers that the form was opened with; without them they are replaced. */
+  loaded?: { attributeMapping?: Record<string, string>; idpIdentifiers?: string[] };
 }
 
 function isoDate(date: Date | undefined): string | null {
@@ -114,32 +99,43 @@ function requireProvider(
   return provider;
 }
 
-/** The stored details without the keys the form owns, plus the form's values. */
+/**
+ * The stored details with the changed keys. A key that is null goes. A SAML provider has one
+ * metadata source, so a new one replaces the other.
+ */
 export function mergeProviderDetails(
-  providerType: ProviderType,
   stored: Record<string, string>,
-  changes: Record<string, string>,
+  changes: Record<string, string | null | undefined>,
 ): Record<string, string> {
-  const formKeys = FORM_DETAIL_KEYS[providerType];
-  const kept = Object.entries(stored).filter(([key]) => !formKeys.includes(key));
-  return { ...Object.fromEntries(kept), ...changes };
+  const merged = { ...stored };
+  if (changes.MetadataFile) delete merged.MetadataURL;
+  if (changes.MetadataURL) delete merged.MetadataFile;
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) delete merged[key];
+    else if (value !== undefined) merged[key] = value;
+  }
+  return merged;
 }
 
-function sameDetails(first: Record<string, string>, second: Record<string, string>): boolean {
-  const firstEntries = Object.entries(first);
-  return (
-    firstEntries.length === Object.keys(second).length &&
-    firstEntries.every(([key, value]) => second[key] === value)
-  );
-}
-
-/** The new mapping, with the stored username mapping unless the change sets its own. */
+/**
+ * The stored mapping with only those attributes changed that the user mapped, edited or removed
+ * since the form was opened with `loaded`. The username mapping stays unless the form sets one.
+ */
 export function mergeAttributeMapping(
   stored: Record<string, string>,
-  changes: Record<string, string>,
+  desired: Record<string, string>,
+  loaded: Record<string, string> = stored,
 ): Record<string, string> {
-  const username = stored[USERNAME_ATTRIBUTE];
-  return username === undefined ? changes : { [USERNAME_ATTRIBUTE]: username, ...changes };
+  const merged = { ...stored };
+  for (const attribute of Object.keys(loaded)) {
+    if (attribute !== USERNAME_ATTRIBUTE && !Object.hasOwn(desired, attribute)) {
+      delete merged[attribute];
+    }
+  }
+  for (const [attribute, source] of Object.entries(desired)) {
+    if (loaded[attribute] !== source) merged[attribute] = source;
+  }
+  return merged;
 }
 
 /** GetSigningCertificate answers the bare base64 DER; the console offers it as a .crt (PEM). */
@@ -206,11 +202,11 @@ export async function createIdentityProvider(
 }
 
 /**
- * Saves the edit form. ProviderDetails and AttributeMapping each replace what the provider held,
- * so the stored values the form does not show are merged back in first. Unchanged details are
- * left out of the request: the emulator runs OIDC discovery on the issuer whenever an update
- * carries OIDC details without all four endpoints, and fails when the issuer is unreachable, so
- * sending them unchanged would block a mapping-only edit of such a provider.
+ * Saves the edit form. ProviderDetails, AttributeMapping and IdpIdentifiers each replace what the
+ * provider held, so the changes go into the stored ones first. What did not change is left out of
+ * the request: the emulator runs OIDC discovery on the issuer whenever an update carries OIDC
+ * details without all four endpoints, and fails when the issuer is unreachable, so sending them
+ * unchanged would block a mapping-only edit of such a provider.
  */
 export async function updateIdentityProvider(
   client: CognitoIdentityProviderClient,
@@ -226,22 +222,29 @@ export async function updateIdentityProvider(
         `not ${changes.providerType}.`,
     );
   }
+  const { providerDetails, attributeMapping, idpIdentifiers, loaded } = changes;
   const storedDetails = stored.ProviderDetails ?? {};
-  const details = mergeProviderDetails(
-    changes.providerType,
-    storedDetails,
-    changes.providerDetails,
-  );
+  const details = mergeProviderDetails(storedDetails, providerDetails ?? {});
+  const storedIdentifiers = stored.IdpIdentifiers ?? [];
   const { IdentityProvider } = await client.send(
     new UpdateIdentityProviderCommand({
       UserPoolId: userPoolId,
       ProviderName: providerName,
-      ProviderDetails: sameDetails(details, storedDetails) ? undefined : details,
-      AttributeMapping: mergeAttributeMapping(
-        stored.AttributeMapping ?? {},
-        changes.attributeMapping,
-      ),
-      IdpIdentifiers: changes.idpIdentifiers,
+      ProviderDetails: isDeepStrictEqual(details, storedDetails) ? undefined : details,
+      AttributeMapping:
+        attributeMapping &&
+        mergeAttributeMapping(
+          stored.AttributeMapping ?? {},
+          attributeMapping,
+          loaded?.attributeMapping,
+        ),
+      IdpIdentifiers:
+        idpIdentifiers &&
+        applyListEdit(
+          storedIdentifiers,
+          loaded?.idpIdentifiers ?? storedIdentifiers,
+          idpIdentifiers,
+        ),
     }),
   );
   return toIdentityProviderDetail(requireProvider(IdentityProvider, 'UpdateIdentityProvider'));

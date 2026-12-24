@@ -9,6 +9,7 @@ import {
   ListTermsCommand,
   ListUserPoolClientsCommand,
   ResourceNotFoundException,
+  SetUICustomizationCommand,
   UpdateUserPoolDomainCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -19,6 +20,7 @@ import {
   getUiCustomization,
   listStyles,
   listTerms,
+  setUiCustomization,
   updatePoolDomain,
 } from './branding-service.js';
 
@@ -66,6 +68,35 @@ describe('getPoolDomain', () => {
       .resolves({ DomainDescription: { Domain: PREFIX } });
 
     expect((await getPoolDomain(client, POOL_ID))?.managedLoginVersion).toBe(1);
+  });
+});
+
+describe('setUiCustomization', () => {
+  beforeEach(() => {
+    cognitoMock
+      .on(GetUICustomizationCommand)
+      .resolves({ UICustomization: { CSS: '.banner { color: red; }', CSSVersion: '2' } });
+    cognitoMock
+      .on(SetUICustomizationCommand)
+      .resolves({ UICustomization: { CSS: '.banner { color: blue; }', CSSVersion: '3' } });
+  });
+
+  it('should save the CSS without touching the logo', async () => {
+    await setUiCustomization(client, POOL_ID, 'new', '.banner { color: red; }');
+
+    expect(cognitoMock.commandCalls(SetUICustomizationCommand)[0]?.args[0].input).toEqual({
+      UserPoolId: POOL_ID,
+      ClientId: 'ALL',
+      CSS: 'new',
+    });
+  });
+
+  it('should refuse a save from an older state', async () => {
+    await expect(setUiCustomization(client, POOL_ID, 'new', 'older')).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      $metadata: { httpStatusCode: 409 },
+    });
+    expect(cognitoMock.commandCalls(SetUICustomizationCommand)).toHaveLength(0);
   });
 });
 

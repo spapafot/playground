@@ -9,7 +9,11 @@ import {
   ListUserPoolClientSecretsCommand,
   paginateListIdentityProviders,
   paginateListUserPoolClients,
+  type TokenValidityUnitsType,
+  type UserPoolClientType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { applyListEdit } from '../../shared/loaded-state.js';
+import { given } from '../given.js';
 import { updateUserPoolClient, type UserPoolClientChanges } from '../user-pool-update.js';
 import {
   type AppClientDetail,
@@ -30,8 +34,7 @@ const LIST_PAGE_SIZE = 60;
 export interface AppClientSettings {
   clientName?: string;
   explicitAuthFlows?: ExplicitAuthFlowsType[];
-  /** All three together, so the units always describe every validity that is sent. */
-  tokenValidity?: TokenValidities;
+  tokenValidity?: Partial<TokenValidities>;
   authSessionValidityMinutes?: number;
   enableTokenRevocation?: boolean;
   preventUserExistenceErrors?: boolean;
@@ -42,6 +45,18 @@ export interface AppClientSettings {
   allowedOAuthFlows?: OAuthFlow[];
   allowedOAuthScopes?: string[];
 }
+
+const LIST_SETTINGS = [
+  'explicitAuthFlows',
+  'callbackUrls',
+  'logoutUrls',
+  'supportedIdentityProviders',
+  'allowedOAuthFlows',
+  'allowedOAuthScopes',
+] as const;
+
+/** The lists that a form was opened with, to tell what the user changed in them. */
+export type LoadedClientLists = Partial<Record<(typeof LIST_SETTINGS)[number], string[]>>;
 
 export interface CreateAppClientInput extends AppClientSettings {
   clientName: string;
@@ -68,25 +83,36 @@ function toOAuthChanges(settings: AppClientSettings): UserPoolClientChanges {
   };
 }
 
-function toTokenValidityChanges(tokenValidity: TokenValidities | undefined): UserPoolClientChanges {
+function toTokenValidityChanges(
+  tokenValidity: Partial<TokenValidities> | undefined,
+  currentUnits: TokenValidityUnitsType | undefined,
+): UserPoolClientChanges {
   if (!tokenValidity) return {};
   const { refreshToken, accessToken, idToken } = tokenValidity;
   return {
-    RefreshTokenValidity: refreshToken.value,
-    AccessTokenValidity: accessToken.value,
-    IdTokenValidity: idToken.value,
+    ...given({
+      RefreshTokenValidity: refreshToken?.value,
+      AccessTokenValidity: accessToken?.value,
+      IdTokenValidity: idToken?.value,
+    }),
     TokenValidityUnits: {
-      RefreshToken: refreshToken.unit,
-      AccessToken: accessToken.unit,
-      IdToken: idToken.unit,
+      ...currentUnits,
+      ...given({
+        RefreshToken: refreshToken?.unit,
+        AccessToken: accessToken?.unit,
+        IdToken: idToken?.unit,
+      }),
     },
   };
 }
 
 /** The SDK members for the settings that are present; absent settings are left out. */
-export function toClientChanges(settings: AppClientSettings): UserPoolClientChanges {
+export function toClientChanges(
+  settings: AppClientSettings,
+  currentUnits?: TokenValidityUnitsType,
+): UserPoolClientChanges {
   const changes: UserPoolClientChanges = {
-    ...toTokenValidityChanges(settings.tokenValidity),
+    ...toTokenValidityChanges(settings.tokenValidity, currentUnits),
     ...toOAuthChanges(settings),
   };
   if (settings.clientName !== undefined) changes.ClientName = settings.clientName;
@@ -154,18 +180,55 @@ export async function createAppClient(
   return toAppClientDetail(UserPoolClient);
 }
 
-/** Saves through updateUserPoolClient, which keeps every setting the request leaves out. */
+/** Applies to the client's lists only what the user changed since the form was opened. */
+function withListEdits(
+  settings: AppClientSettings,
+  loaded: LoadedClientLists,
+  current: AppClientDetail,
+): AppClientSettings {
+  const lists = LIST_SETTINGS.flatMap((name) => {
+    const desired = settings[name];
+    if (desired === undefined) return [];
+    return [[name, applyListEdit(current[name], loaded[name] ?? current[name], desired)]];
+  });
+  return { ...settings, ...Object.fromEntries(lists) };
+}
+
+function toUpdateChanges(
+  settings: AppClientSettings,
+  loaded: LoadedClientLists,
+  stored: UserPoolClientType,
+): UserPoolClientChanges {
+  const current = toAppClientDetail(stored);
+  const edited = withListEdits(settings, loaded, current);
+  // Changed flows go out with the scopes, which stay when the request does not name them
+  const changes = toClientChanges(
+    edited.allowedOAuthFlows
+      ? { allowedOAuthScopes: current.allowedOAuthScopes, ...edited }
+      : edited,
+    stored.TokenValidityUnits,
+  );
+  const defaultUrl = stored.DefaultRedirectURI;
+  if (defaultUrl && changes.CallbackURLs && !changes.CallbackURLs.includes(defaultUrl)) {
+    // Cognito refuses a default redirect URI that is not one of the callback URLs
+    changes.DefaultRedirectURI = undefined;
+  }
+  return changes;
+}
+
+/**
+ * Saves through updateUserPoolClient, which keeps every setting the request leaves out. Without
+ * `loaded`, a list in the request replaces the client's own.
+ */
 export async function updateAppClient(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   clientId: string,
   settings: AppClientSettings,
+  loaded: LoadedClientLists = {},
 ): Promise<AppClientDetail> {
-  const updated = await updateUserPoolClient(
-    client,
-    userPoolId,
-    clientId,
-    toClientChanges(settings),
+  const updated = await updateUserPoolClient(client, userPoolId, clientId, (stored) =>
+    toUpdateChanges(settings, loaded, stored),
   );
   return toAppClientDetail(updated);
 }

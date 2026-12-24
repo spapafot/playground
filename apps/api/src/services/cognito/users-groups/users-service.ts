@@ -19,12 +19,15 @@ import {
   paginateListUsers,
   type UserType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { buildUserFilter, type UserFilterProperty } from './user-filter.js';
 
 /** ListUsers and AdminListDevices take at most 60 per page. */
 const PAGE_SIZE = 60;
 const TRUE_VALUE = 'true';
 const DEVICE_NAME_ATTRIBUTE = 'device_name';
+/** email_verified and phone_number_verified, which Cognito resets when the value changes. */
+const VERIFIED_SUFFIX = '_verified';
 
 export interface UserAttribute {
   name: string;
@@ -235,31 +238,75 @@ export async function deleteUser(
   await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: userName }));
 }
 
-/** Writes the changed attributes, then removes the deleted ones; either list may be empty. */
+async function writeUserAttributes(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  attributes: UserAttribute[],
+): Promise<void> {
+  if (attributes.length === 0) return;
+  await client.send(
+    new AdminUpdateUserAttributesCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      UserAttributes: attributes.map(({ name, value }) => ({ Name: name, Value: value })),
+    }),
+  );
+}
+
+async function deleteUserAttributes(
+  client: CognitoIdentityProviderClient,
+  poolId: string,
+  userName: string,
+  names: string[],
+): Promise<void> {
+  if (names.length === 0) return;
+  await client.send(
+    new AdminDeleteUserAttributesCommand({
+      UserPoolId: poolId,
+      Username: userName,
+      UserAttributeNames: names,
+    }),
+  );
+}
+
+/** The values that these attributes had, and whether an email or phone number was verified. */
+function previousAttributes(before: UserAttribute[], changedNames: string[]): UserAttribute[] {
+  const names = new Set(changedNames.flatMap((name) => [name, `${name}${VERIFIED_SUFFIX}`]));
+  return before.filter(({ name }) => names.has(name));
+}
+
+/**
+ * Writes the changed attributes, then removes the deleted ones; either list may be empty. When the
+ * removal fails, the changed ones get their old values back, so a failed save changes nothing.
+ */
 export async function updateUserAttributes(
   client: CognitoIdentityProviderClient,
   poolId: string,
   userName: string,
   changes: { attributes: UserAttribute[]; removedAttributeNames: string[] },
 ): Promise<void> {
-  if (changes.attributes.length > 0) {
-    await client.send(
-      new AdminUpdateUserAttributesCommand({
-        UserPoolId: poolId,
-        Username: userName,
-        UserAttributes: changes.attributes.map(({ name, value }) => ({ Name: name, Value: value })),
-      }),
-    );
+  const { attributes, removedAttributeNames } = changes;
+  if (attributes.length === 0 || removedAttributeNames.length === 0) {
+    await writeUserAttributes(client, poolId, userName, attributes);
+    await deleteUserAttributes(client, poolId, userName, removedAttributeNames);
+    return;
   }
-  if (changes.removedAttributeNames.length > 0) {
-    await client.send(
-      new AdminDeleteUserAttributesCommand({
-        UserPoolId: poolId,
-        Username: userName,
-        UserAttributeNames: changes.removedAttributeNames,
-      }),
-    );
-  }
+  const before = (await getUser(client, poolId, userName)).attributes;
+  const changedNames = attributes.map(({ name }) => name);
+  await withReportedRollback(
+    `These attributes keep their new values: ${changedNames.join(', ')}.`,
+    async (onFailure) => {
+      await writeUserAttributes(client, poolId, userName, attributes);
+      onFailure(async () => {
+        const previous = previousAttributes(before, changedNames);
+        const addedNames = changedNames.filter((name) => !before.some((old) => old.name === name));
+        await writeUserAttributes(client, poolId, userName, previous);
+        await deleteUserAttributes(client, poolId, userName, addedNames);
+      });
+      await deleteUserAttributes(client, poolId, userName, removedAttributeNames);
+    },
+  );
 }
 
 export async function setUserEnabled(

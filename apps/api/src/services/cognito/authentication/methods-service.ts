@@ -1,7 +1,9 @@
 import {
   type CognitoIdentityProviderClient,
+  DescribeUserPoolCommand,
   type EmailConfigurationType,
   GetUserPoolMfaConfigCommand,
+  type SmsConfigurationType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import {
   CreateRoleCommand,
@@ -10,8 +12,11 @@ import {
   type IAMClient,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
+import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
 import type { CognitoContext } from '../cognito-context.js';
+import { given } from '../given.js';
 import { updateMfaConfig, updateUserPool } from '../user-pool-update.js';
+import { CognitoSettingsRequestError } from './authentication-errors.js';
 import {
   type MfaConfigDetail,
   toMfaConfigDetail,
@@ -27,36 +32,38 @@ const COGNITO_SERVICE_PRINCIPAL = 'cognito-idp.amazonaws.com';
 export const SMS_ROLE_POLICY_NAME = 'CognitoSnsPublish';
 const SMS_ROLE_DESCRIPTION = 'Allows Amazon Cognito to send SMS messages with Amazon SNS.';
 
-export type EmailSettings =
-  | { sendingAccount: 'COGNITO_DEFAULT'; replyToEmailAddress: string | null }
-  | {
-      sendingAccount: 'DEVELOPER';
-      fromEmailAddress: string;
-      fromSenderName: string | null;
-      replyToEmailAddress: string | null;
-      configurationSet: string | null;
-    };
+/** A setting that is left out stays as it is; null clears one. */
+export interface EmailSettings {
+  sendingAccount?: 'COGNITO_DEFAULT' | 'DEVELOPER';
+  fromEmailAddress?: string;
+  fromSenderName?: string | null;
+  replyToEmailAddress?: string | null;
+  configurationSet?: string | null;
+}
 
+/** A setting that is left out stays as it is. */
 export interface SmsSettings {
-  role: { type: 'existing'; arn: string } | { type: 'new'; name: string };
-  externalId: string;
-  snsRegion: string;
+  role?: { type: 'existing'; arn: string } | { type: 'new'; name: string };
+  externalId?: string;
+  snsRegion?: string;
 }
 
+/** A setting that is left out stays as it is. */
 export interface PasswordPolicySettings {
-  minimumLength: number;
-  requireNumbers: boolean;
-  requireSymbols: boolean;
-  requireUppercase: boolean;
-  requireLowercase: boolean;
-  temporaryPasswordValidityDays: number;
+  minimumLength?: number;
+  requireNumbers?: boolean;
+  requireSymbols?: boolean;
+  requireUppercase?: boolean;
+  requireLowercase?: boolean;
+  temporaryPasswordValidityDays?: number;
   /** Null allows the reuse of previous passwords. */
-  passwordHistorySize: number | null;
+  passwordHistorySize?: number | null;
 }
 
+/** A setting that is left out stays as it is. */
 export interface PasskeySettings {
-  userVerification: UserVerification;
-  relyingPartyId: string;
+  userVerification?: UserVerification;
+  relyingPartyId?: string;
 }
 
 export async function getMfaConfig(
@@ -72,20 +79,67 @@ export function sesIdentityArn(emailAddress: string): string {
   return `${SES_IDENTITY_ARN_PREFIX}${emailAddress}`;
 }
 
-export function toEmailConfiguration(settings: EmailSettings): EmailConfigurationType {
-  const replyTo = settings.replyToEmailAddress ?? undefined;
-  if (settings.sendingAccount === 'COGNITO_DEFAULT') {
-    return { EmailSendingAccount: 'COGNITO_DEFAULT', ReplyToEmailAddress: replyTo };
-  }
-  const address = settings.fromEmailAddress;
-  return {
-    EmailSendingAccount: 'DEVELOPER',
-    SourceArn: sesIdentityArn(address),
-    // EmailConfiguration.From takes "Sender name <address>" or the address alone
-    From: settings.fromSenderName ? `${settings.fromSenderName} <${address}>` : address,
-    ReplyToEmailAddress: replyTo,
-    ConfigurationSet: settings.configurationSet ?? undefined,
+/** EmailConfiguration.From holds "Sender name <address>" or the address alone. */
+function parseFrom(from: string | undefined): { address?: string; senderName?: string } {
+  const [, senderName, address] = from?.match(/^(.*)<([^>]+)>\s*$/) ?? [];
+  if (address) return { address: address.trim(), senderName: senderName?.trim() || undefined };
+  return { address: from?.trim() || undefined };
+}
+
+/** A verified domain covers its addresses and those of its subdomains. */
+function coversAddress(identityArn: string | undefined, address: string): boolean {
+  const identity = identityArn?.split(':identity/')[1]?.toLowerCase();
+  if (!identity) return false;
+  const [, domain = ''] = address.toLowerCase().split('@');
+  return (
+    identity === address.toLowerCase() || identity === domain || domain.endsWith(`.${identity}`)
+  );
+}
+
+/** The current configuration with only the given settings changed. */
+export function toEmailConfiguration(
+  settings: EmailSettings,
+  current: EmailConfigurationType = {},
+): EmailConfigurationType {
+  const sendingAccount = settings.sendingAccount ?? current.EmailSendingAccount;
+  const isSwitchToCognito =
+    settings.sendingAccount === 'COGNITO_DEFAULT' && current.EmailSendingAccount === 'DEVELOPER';
+  const configuration: EmailConfigurationType = {
+    // The identity, the sender and the configuration set belong to Amazon SES
+    ...(isSwitchToCognito ? { ReplyToEmailAddress: current.ReplyToEmailAddress } : current),
+    EmailSendingAccount: sendingAccount,
   };
+  if (settings.replyToEmailAddress !== undefined) {
+    configuration.ReplyToEmailAddress = settings.replyToEmailAddress ?? undefined;
+  }
+  if (sendingAccount !== 'DEVELOPER') return configuration;
+
+  if (settings.configurationSet !== undefined) {
+    configuration.ConfigurationSet = settings.configurationSet ?? undefined;
+  }
+  if (settings.fromEmailAddress !== undefined || settings.fromSenderName !== undefined) {
+    const stored = parseFrom(current.From);
+    const address = settings.fromEmailAddress ?? stored.address;
+    if (address === undefined) {
+      throw new CognitoSettingsRequestError(
+        'InvalidParameterException',
+        'A sender name needs a FROM email address.',
+      );
+    }
+    const senderName =
+      settings.fromSenderName === undefined ? stored.senderName : settings.fromSenderName;
+    configuration.From = senderName ? `${senderName} <${address}>` : address;
+    if (!coversAddress(current.SourceArn, address)) {
+      configuration.SourceArn = sesIdentityArn(address);
+    }
+  }
+  if (settings.sendingAccount === 'DEVELOPER' && !configuration.SourceArn) {
+    throw new CognitoSettingsRequestError(
+      'InvalidParameterException',
+      'Sending email with Amazon SES needs a FROM email address.',
+    );
+  }
+  return configuration;
 }
 
 export async function setEmailConfiguration(
@@ -93,7 +147,9 @@ export async function setEmailConfiguration(
   userPoolId: string,
   settings: EmailSettings,
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, { EmailConfiguration: toEmailConfiguration(settings) });
+  await updateUserPool(client, userPoolId, ({ EmailConfiguration }) => ({
+    EmailConfiguration: toEmailConfiguration(settings, EmailConfiguration),
+  }));
 }
 
 /** The trust the emulator checks before it accepts an SMS role (otherwise InvalidSmsRoleTrustRelationshipException). */
@@ -120,6 +176,7 @@ async function createSmsRole(
   iam: IAMClient,
   roleName: string,
   externalId: string,
+  onFailure: OnFailure,
 ): Promise<string> {
   const { Role } = await iam.send(
     new CreateRoleCommand({
@@ -128,6 +185,7 @@ async function createSmsRole(
       Description: SMS_ROLE_DESCRIPTION,
     }),
   );
+  onFailure(() => iam.send(new DeleteRoleCommand({ RoleName: roleName })));
   if (!Role?.Arn) throw new Error(`CreateRole returned no ARN for ${roleName}.`);
   await iam.send(
     new PutRolePolicyCommand({
@@ -136,14 +194,18 @@ async function createSmsRole(
       PolicyDocument: SMS_ROLE_POLICY,
     }),
   );
+  onFailure(() =>
+    iam.send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: SMS_ROLE_POLICY_NAME })),
+  );
   return Role.Arn;
 }
 
-async function deleteSmsRole(iam: IAMClient, roleName: string): Promise<void> {
-  await iam.send(
-    new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: SMS_ROLE_POLICY_NAME }),
-  );
-  await iam.send(new DeleteRoleCommand({ RoleName: roleName }));
+async function currentSmsConfiguration(
+  client: CognitoIdentityProviderClient,
+  userPoolId: string,
+): Promise<SmsConfigurationType | undefined> {
+  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
+  return UserPool?.SmsConfiguration;
 }
 
 export async function setSmsConfiguration(
@@ -151,24 +213,38 @@ export async function setSmsConfiguration(
   userPoolId: string,
   settings: SmsSettings,
 ): Promise<void> {
-  const { role } = settings;
-  const roleArn =
-    role.type === 'existing'
-      ? role.arn
-      : await createSmsRole(context.iam(), role.name, settings.externalId);
-  try {
-    await updateUserPool(context.cognito(), userPoolId, {
-      SmsConfiguration: {
-        SnsCallerArn: roleArn,
-        ExternalId: settings.externalId,
-        SnsRegion: settings.snsRegion,
-      },
+  const { role, externalId, snsRegion } = settings;
+  // A role created for a save that fails would only clutter IAM
+  await withRollback(async (onFailure) => {
+    let roleArn = role?.type === 'existing' ? role.arn : undefined;
+    if (role?.type === 'new') {
+      const trustedExternalId =
+        externalId ?? (await currentSmsConfiguration(context.cognito(), userPoolId))?.ExternalId;
+      if (trustedExternalId === undefined) {
+        throw new CognitoSettingsRequestError(
+          'InvalidParameterException',
+          'A new IAM role needs an external ID.',
+        );
+      }
+      roleArn = await createSmsRole(context.iam(), role.name, trustedExternalId, onFailure);
+    }
+    await updateUserPool(context.cognito(), userPoolId, ({ SmsConfiguration }) => {
+      const callerArn = roleArn ?? SmsConfiguration?.SnsCallerArn;
+      if (!callerArn) {
+        throw new CognitoSettingsRequestError(
+          'InvalidParameterException',
+          'An SMS configuration needs an IAM role.',
+        );
+      }
+      return {
+        SmsConfiguration: {
+          ...SmsConfiguration,
+          SnsCallerArn: callerArn,
+          ...given({ ExternalId: externalId, SnsRegion: snsRegion }),
+        },
+      };
     });
-  } catch (error) {
-    // A role created for a save that failed would only clutter IAM; the save's error matters
-    if (role.type === 'new') await deleteSmsRole(context.iam(), role.name).catch(() => undefined);
-    throw error;
-  }
+  });
 }
 
 export async function setPasswordPolicy(
@@ -176,19 +252,25 @@ export async function setPasswordPolicy(
   userPoolId: string,
   settings: PasswordPolicySettings,
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, {
+  const { passwordHistorySize } = settings;
+  await updateUserPool(client, userPoolId, ({ Policies }) => ({
     Policies: {
       PasswordPolicy: {
-        MinimumLength: settings.minimumLength,
-        RequireNumbers: settings.requireNumbers,
-        RequireSymbols: settings.requireSymbols,
-        RequireUppercase: settings.requireUppercase,
-        RequireLowercase: settings.requireLowercase,
-        TemporaryPasswordValidityDays: settings.temporaryPasswordValidityDays,
-        PasswordHistorySize: settings.passwordHistorySize ?? undefined,
+        ...Policies?.PasswordPolicy,
+        ...given({
+          MinimumLength: settings.minimumLength,
+          RequireNumbers: settings.requireNumbers,
+          RequireSymbols: settings.requireSymbols,
+          RequireUppercase: settings.requireUppercase,
+          RequireLowercase: settings.requireLowercase,
+          TemporaryPasswordValidityDays: settings.temporaryPasswordValidityDays,
+        }),
+        ...(passwordHistorySize === undefined
+          ? {}
+          : { PasswordHistorySize: passwordHistorySize ?? undefined }),
       },
     },
-  });
+  }));
 }
 
 export async function setPasskeyConfiguration(
@@ -196,10 +278,13 @@ export async function setPasskeyConfiguration(
   userPoolId: string,
   settings: PasskeySettings,
 ): Promise<void> {
-  await updateMfaConfig(client, userPoolId, {
+  await updateMfaConfig(client, userPoolId, ({ WebAuthnConfiguration }) => ({
     WebAuthnConfiguration: {
-      RelyingPartyId: settings.relyingPartyId,
-      UserVerification: settings.userVerification,
+      ...WebAuthnConfiguration,
+      ...given({
+        RelyingPartyId: settings.relyingPartyId,
+        UserVerification: settings.userVerification,
+      }),
     },
-  });
+  }));
 }

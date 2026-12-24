@@ -134,7 +134,7 @@ const createGroupSchema = z.object({
 });
 
 const updateGroupSchema = z.object({
-  description: z.string().max(MAX_DESCRIPTION_LENGTH),
+  description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   roleArn: roleArnSchema.optional(),
   precedence: precedenceSchema.optional(),
 });

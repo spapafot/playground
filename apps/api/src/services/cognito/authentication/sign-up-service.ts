@@ -4,17 +4,19 @@ import {
   DescribeUserPoolCommand,
   type SchemaAttributeType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { given } from '../given.js';
 import { updateUserPool } from '../user-pool-update.js';
 import { CognitoSettingsRequestError } from './authentication-errors.js';
 
 export const VERIFIABLE_ATTRIBUTES = ['email', 'phone_number'] as const;
 export type VerifiableAttribute = (typeof VERIFIABLE_ATTRIBUTES)[number];
 
+/** A list that is left out stays as it is. */
 export interface AttributeVerificationSettings {
   /** Empty when Cognito does not send verification messages. */
-  attributesToVerify: VerifiableAttribute[];
+  attributesToVerify?: VerifiableAttribute[];
   /** "Keep original attribute value active when an update is pending" for these attributes. */
-  attributesRequireVerificationBeforeUpdate: VerifiableAttribute[];
+  attributesRequireVerificationBeforeUpdate?: VerifiableAttribute[];
 }
 
 export const CUSTOM_ATTRIBUTE_TYPES = ['String', 'Number', 'DateTime', 'Boolean'] as const;
@@ -40,12 +42,17 @@ export async function setAttributeVerification(
   userPoolId: string,
   settings: AttributeVerificationSettings,
 ): Promise<void> {
-  await updateUserPool(client, userPoolId, {
-    AutoVerifiedAttributes: settings.attributesToVerify,
-    UserAttributeUpdateSettings: {
-      AttributesRequireVerificationBeforeUpdate: settings.attributesRequireVerificationBeforeUpdate,
-    },
-  });
+  const { attributesToVerify, attributesRequireVerificationBeforeUpdate } = settings;
+  await updateUserPool(
+    client,
+    userPoolId,
+    given({
+      AutoVerifiedAttributes: attributesToVerify,
+      UserAttributeUpdateSettings: attributesRequireVerificationBeforeUpdate && {
+        AttributesRequireVerificationBeforeUpdate: attributesRequireVerificationBeforeUpdate,
+      },
+    }),
+  );
 }
 
 export function toCustomSchemaAttribute(attribute: CustomAttributeInput): SchemaAttributeType {

@@ -268,7 +268,7 @@ describeLive('Cognito authentication settings (live)', () => {
     });
 
     // Clearing puts every level back to its default name, which the detail leaves out
-    await save('PUT', '/acr-configuration', { levels: {} });
+    await save('PUT', '/acr-configuration', { levels: { '1': null, '3': null } });
 
     expect((await readPool()).acrConfiguration).toEqual({});
   });
@@ -408,7 +408,7 @@ describeLive('Cognito authentication settings (live)', () => {
   });
 
   it('should turn MFA off and keep its methods', async () => {
-    await save('PUT', '/mfa', { enforcement: 'OFF', authenticatorApps: false, email: false });
+    await save('PUT', '/mfa', { enforcement: 'OFF' });
 
     expect(await readMfa()).toMatchObject({
       mfaConfiguration: 'OFF',

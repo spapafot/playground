@@ -1,7 +1,6 @@
-import {
-  type CognitoIdentityProviderClient,
-  DescribeUserPoolCommand,
-  type LambdaConfigType,
+import type {
+  CognitoIdentityProviderClient,
+  LambdaConfigType,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { updateUserPool } from '../user-pool-update.js';
 import { ProvidersRequestError } from './providers-errors.js';
@@ -103,15 +102,6 @@ function checkVersion(trigger: EditableTrigger, attachment: LambdaTriggerAttachm
   }
 }
 
-async function readLambdaConfig(
-  client: CognitoIdentityProviderClient,
-  userPoolId: string,
-): Promise<LambdaConfigType> {
-  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
-  if (!UserPool) throw new Error(`DescribeUserPool returned no pool for ${userPoolId}.`);
-  return UserPool.LambdaConfig ?? {};
-}
-
 /**
  * Adds or replaces one trigger. UpdateUserPool replaces LambdaConfig as a whole, so the new map
  * is the current one with this trigger changed, saved through updateUserPool to keep the rest.
@@ -123,10 +113,9 @@ export async function setLambdaTrigger(
   attachment: LambdaTriggerAttachment,
 ): Promise<void> {
   checkVersion(trigger, attachment);
-  const current = await readLambdaConfig(client, userPoolId);
-  await updateUserPool(client, userPoolId, {
-    LambdaConfig: withLambdaTrigger(current, trigger, attachment),
-  });
+  await updateUserPool(client, userPoolId, ({ LambdaConfig = {} }) => ({
+    LambdaConfig: withLambdaTrigger(LambdaConfig, trigger, attachment),
+  }));
 }
 
 export async function removeLambdaTrigger(
@@ -134,15 +123,14 @@ export async function removeLambdaTrigger(
   userPoolId: string,
   trigger: RemovableTrigger,
 ): Promise<void> {
-  const current = await readLambdaConfig(client, userPoolId);
-  if (!hasLambdaTrigger(current, trigger)) {
-    throw new ProvidersRequestError(
-      'ResourceNotFoundException',
-      `The user pool ${userPoolId} has no ${trigger} trigger.`,
-      HTTP_NOT_FOUND,
-    );
-  }
-  await updateUserPool(client, userPoolId, {
-    LambdaConfig: withoutLambdaTrigger(current, trigger),
+  await updateUserPool(client, userPoolId, ({ LambdaConfig = {} }) => {
+    if (!hasLambdaTrigger(LambdaConfig, trigger)) {
+      throw new ProvidersRequestError(
+        'ResourceNotFoundException',
+        `The user pool ${userPoolId} has no ${trigger} trigger.`,
+        HTTP_NOT_FOUND,
+      );
+    }
+    return { LambdaConfig: withoutLambdaTrigger(LambdaConfig, trigger) };
   });
 }
