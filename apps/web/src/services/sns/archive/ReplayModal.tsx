@@ -68,7 +68,7 @@ export function ReplayModal({ subscription, onDismiss }: ReplayModalProps) {
       endingPoint: endMode === 'custom' ? utcToIso(end) : null,
     });
     updateSubscription.mutate(
-      { ReplayPolicy: replayPolicy },
+      { attributes: { ReplayPolicy: replayPolicy } },
       {
         onSuccess: () => notify({ type: 'success', content: 'Replay started successfully.' }),
         onError: (error) => reportError(error, 'Failed to start the replay'),

@@ -9,10 +9,12 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { snsPaths } from '../sns-paths';
 import { useTopics } from '../sns-queries';
 import { ApplicationNotFound } from './ApplicationNotFound';
@@ -25,7 +27,11 @@ import {
 } from './credentials-model';
 import { EVENT_TOPIC_FIELDS } from './event-topic-fields';
 import { usePlatformApplication, useUpdatePlatformApplication } from './mobile-push-queries';
-import type { EventTopics, PlatformApplication } from './mobile-push-types';
+import type {
+  EventTopics,
+  PlatformApplication,
+  UpdatePlatformApplicationInput,
+} from './mobile-push-types';
 
 const TOPIC_ARN_PREFIX = 'arn:aws:sns:';
 
@@ -75,36 +81,45 @@ function EditApplicationForm({ application }: { application: PlatformApplication
   const reportError = useReportError();
   const updateApplication = useUpdatePlatformApplication(application.arn);
   const service = pushServiceOf(application.platform);
-  const [eventTopics, setEventTopics] = useState(application.eventTopics);
+  // A later refetch must not make a change from elsewhere look like the user's own
+  const [openedTopics] = useState(application.eventTopics);
+  const [eventTopics, setEventTopics] = useState(openedTopics);
   const [replacesCredentials, setReplacesCredentials] = useState(false);
   const [credentials, setCredentials] = useState(emptyCredentials(service ?? 'GCM'));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const credentialErrors =
     service && replacesCredentials ? validateCredentials(service, credentials) : {};
 
+  function close(): void {
+    navigate(snsPaths.platformApplication(application.arn));
+  }
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     const hasTopicError = Object.values(eventTopics).some((arn) => topicError(arn) !== null);
     if (hasTopicError || Object.keys(credentialErrors).length > 0) return;
-    updateApplication.mutate(
-      {
-        eventTopics,
-        ...(service && replacesCredentials
-          ? { credentials: buildCredentials(service, credentials) }
-          : {}),
+    const changedTopics = changedFields(openedTopics, eventTopics);
+    const input: UpdatePlatformApplicationInput = {
+      ...(Object.keys(changedTopics).length > 0 ? { eventTopics: changedTopics } : {}),
+      ...(service && replacesCredentials
+        ? { credentials: buildCredentials(service, credentials) }
+        : {}),
+    };
+    if (Object.keys(input).length === 0) {
+      close();
+      return;
+    }
+    updateApplication.mutate(input, {
+      onSuccess: () => {
+        notify({
+          type: 'success',
+          content: `Platform application ${application.name} updated successfully.`,
+        });
+        close();
       },
-      {
-        onSuccess: () => {
-          notify({
-            type: 'success',
-            content: `Platform application ${application.name} updated successfully.`,
-          });
-          navigate(snsPaths.platformApplication(application.arn));
-        },
-        onError: (error) => reportError(error, 'Failed to save platform application'),
-      },
-    );
+      onError: (error) => reportError(error, 'Failed to save platform application'),
+    });
   }
 
   return (
@@ -115,7 +130,7 @@ function EditApplicationForm({ application }: { application: PlatformApplication
           <FormActions
             submitLabel="Save changes"
             isSubmitting={updateApplication.isPending}
-            onCancel={() => navigate(snsPaths.platformApplication(application.arn))}
+            onCancel={close}
           />
         }
       >
@@ -166,11 +181,12 @@ function EditApplicationForm({ application }: { application: PlatformApplication
 /** Built without a capture. */
 export function EditPlatformApplicationPage() {
   const { arn: applicationArn = '' } = useParams();
-  const { data: application, error, isPending, refetch } = usePlatformApplication(applicationArn);
+  const query = usePlatformApplication(applicationArn);
+  const { error, refetch } = query;
+  const application = freshData(query);
 
-  if (isPending) return <LoadingState text="Loading platform application" />;
   if (isNotFound(error)) return <ApplicationNotFound applicationArn={applicationArn} />;
-  if (!application) {
+  if (error && !application) {
     return (
       <ResourceErrorAlert
         error={error}
@@ -179,5 +195,6 @@ export function EditPlatformApplicationPage() {
       />
     );
   }
+  if (!application) return <LoadingState text="Loading platform application" />;
   return <EditApplicationForm key={application.arn} application={application} />;
 }

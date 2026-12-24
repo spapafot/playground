@@ -180,9 +180,7 @@ describe('platform applications', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${applicationUrl}/endpoints`)).toEqual([
       { token: 'device-2', userData: '' },
     ]);
-    expect(getRequestBodies(fetchMock, 'PATCH', endpointUrl)).toEqual([
-      { token: 'device-1', userData: '', enabled: false },
-    ]);
+    expect(getRequestBodies(fetchMock, 'PATCH', endpointUrl)).toEqual([{ enabled: false }]);
   });
 
   it('should save the event topics and leave the credentials alone', async () => {
@@ -201,9 +199,7 @@ describe('platform applications', () => {
       await screen.findByText('Platform application shop updated successfully.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', applicationUrl)).toEqual([
-      {
-        eventTopics: { ...application.eventTopics, endpointDeleted: topicArnFor('removals') },
-      },
+      { eventTopics: { endpointDeleted: topicArnFor('removals') } },
     ]);
   });
 });

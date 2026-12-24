@@ -11,6 +11,9 @@ import type {
   TopicDetail,
   TopicIntegration,
   TopicSummary,
+  TopicTagsInput,
+  UpdateSubscriptionInput,
+  UpdateTopicInput,
 } from './sns-types';
 
 /** API paths address topics and subscriptions by their URL-encoded ARN. */
@@ -36,13 +39,13 @@ export const snsApi = {
   createTopic: (input: CreateTopicInput): Promise<CreatedResource> =>
     request<CreatedResource>('/sns/topics', { method: 'POST', body: input }),
 
-  /** Changes only the attributes passed; each one is a separate SNS call. */
-  updateTopic: (topicArn: string, attributes: Record<string, string>): Promise<void> =>
-    request<void>(topicApiPath(topicArn), { method: 'PATCH', body: { attributes } }),
+  /** Changes only the attributes and tags passed, or nothing at all when SNS refuses one. */
+  updateTopic: (topicArn: string, input: UpdateTopicInput): Promise<void> =>
+    request<void>(topicApiPath(topicArn), { method: 'PATCH', body: input }),
 
-  /** Replaces the whole tag set of the topic; an empty object removes every tag. */
-  setTopicTags: (topicArn: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${topicApiPath(topicArn)}/tags`, { method: 'PUT', body: { tags } }),
+  /** Saves the difference between the tags and those that the form was opened with. */
+  setTopicTags: (topicArn: string, input: TopicTagsInput): Promise<void> =>
+    request<void>(`${topicApiPath(topicArn)}/tags`, { method: 'PUT', body: input }),
 
   deleteTopic: (topicArn: string): Promise<void> =>
     request<void>(topicApiPath(topicArn), { method: 'DELETE' }),
@@ -97,14 +100,8 @@ export const snsApi = {
   createSubscription: (input: CreateSubscriptionInput): Promise<CreatedResource> =>
     request<CreatedResource>('/sns/subscriptions', { method: 'POST', body: input }),
 
-  updateSubscription: (
-    subscriptionArn: string,
-    attributes: Record<string, string>,
-  ): Promise<void> =>
-    request<void>(subscriptionApiPath(subscriptionArn), {
-      method: 'PATCH',
-      body: { attributes },
-    }),
+  updateSubscription: (subscriptionArn: string, input: UpdateSubscriptionInput): Promise<void> =>
+    request<void>(subscriptionApiPath(subscriptionArn), { method: 'PATCH', body: input }),
 
   deleteSubscription: (subscriptionArn: string): Promise<void> =>
     request<void>(subscriptionApiPath(subscriptionArn), { method: 'DELETE' }),

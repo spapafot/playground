@@ -17,7 +17,7 @@ export function ReplayButton({ subscription }: { subscription: SubscriptionDetai
 
   function stopReplay(): void {
     updateSubscription.mutate(
-      { ReplayPolicy: '' },
+      { attributes: { ReplayPolicy: '' } },
       {
         onSuccess: () => notify({ type: 'success', content: 'Replay stopped successfully.' }),
         onError: (error) => reportError(error, 'Failed to stop the replay'),

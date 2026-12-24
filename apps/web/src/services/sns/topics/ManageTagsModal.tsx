@@ -1,13 +1,20 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
-import { useUpdateTopic } from '../sns-queries';
+import { useNotifications } from '../../../shell/notifications';
+import {
+  editableTags,
+  fromTagMap,
+  hasTagChanges,
+  toTagMap,
+  validateTags,
+  type TagDraft,
+} from '../../../utils/tags';
+import { useSetTopicTags } from '../sns-queries';
 import type { TopicDetail } from '../sns-types';
 
 interface ManageTagsModalProps {
@@ -18,9 +25,10 @@ interface ManageTagsModalProps {
 /** Built without a capture, from console conventions. Mount it only while it is open. */
 export function ManageTagsModal({ topic, onDismiss }: ManageTagsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const updateTopic = useUpdateTopic(topic.arn);
-  const [tags, setTags] = useState<TagDraft[]>(() => fromTagMap(topic.tags));
+  const setTopicTags = useSetTopicTags(topic.arn);
+  // The page reads the topic again meanwhile, and a tag added elsewhere is not one to remove
+  const [loadedTags] = useState(topic.tags);
+  const [tags, setTags] = useState<TagDraft[]>(() => fromTagMap(editableTags(topic.tags)));
   // Errors stay hidden until the first save, then follow every edit.
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const keyErrors = hasSubmitted ? validateTags(tags) : [];
@@ -30,8 +38,13 @@ export function ManageTagsModal({ topic, onDismiss }: ManageTagsModalProps) {
     if (validateTags(tags).some((message) => message !== null)) {
       return;
     }
-    updateTopic.mutate(
-      { attributes: {}, tags: toTagMap(tags) },
+    const editedTags = toTagMap(tags);
+    if (!hasTagChanges(loadedTags, editedTags)) {
+      onDismiss();
+      return;
+    }
+    setTopicTags.mutate(
+      { tags: editedTags, loaded: loadedTags },
       {
         onSuccess: () => {
           notify({
@@ -40,32 +53,24 @@ export function ManageTagsModal({ topic, onDismiss }: ManageTagsModalProps) {
           });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to update tags'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Manage tags"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saving={setTopicTags.isPending}
+      error={dialogFailure(setTopicTags.error, 'Failed to update tags')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateTopic.isPending} onClick={save}>
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <TagsEditor tags={tags} keyErrors={keyErrors} onChange={setTags} />
-    </Modal>
+      <SpaceBetween size="l">
+        <ReservedTags tags={loadedTags} />
+        <TagsEditor tags={tags} keyErrors={keyErrors} onChange={setTags} />
+      </SpaceBetween>
+    </FormModal>
   );
 }

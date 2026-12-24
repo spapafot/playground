@@ -1,4 +1,11 @@
-import { fromTagMap, toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
+import { changedFields } from '../../../utils/changed-fields';
+import {
+  editableTags,
+  fromTagMap,
+  toTagMap,
+  validateTags,
+  type TagDraft,
+} from '../../../utils/tags';
 import {
   archivePolicyText,
   DEFAULT_ARCHIVE_RETENTION_DAYS,
@@ -60,6 +67,8 @@ export interface TopicFormValues {
   advancedPolicy: string;
   useDefaultDeliveryPolicy: boolean;
   deliveryPolicy: DeliveryPolicyValues;
+  /** The policy that a topic was opened with. Its members without a field stay as they are. */
+  storedDeliveryPolicy: string | null;
   /** FIFO topics only. */
   archiveEnabled: boolean;
   archiveRetentionDays: string;
@@ -185,6 +194,7 @@ export function createDefaultValues(): TopicFormValues {
     advancedPolicy: '',
     useDefaultDeliveryPolicy: true,
     deliveryPolicy: DEFAULT_DELIVERY_POLICY_VALUES,
+    storedDeliveryPolicy: null,
     archiveEnabled: false,
     archiveRetentionDays: DEFAULT_ARCHIVE_RETENTION_DAYS,
     deliveryLogging: DEFAULT_DELIVERY_LOGGING_VALUES,
@@ -320,7 +330,7 @@ function previewNumber(text: string): number | string {
   return parseWholeNumber(text) ?? text;
 }
 
-export function buildDeliveryPolicy(values: DeliveryPolicyValues): object {
+export function buildDeliveryPolicy(values: DeliveryPolicyValues): Record<string, unknown> {
   const maxReceives = values.maxReceivesPerSecond.trim();
   return {
     http: {
@@ -340,6 +350,43 @@ export function buildDeliveryPolicy(values: DeliveryPolicyValues): object {
       defaultRequestPolicy: { headerContentType: values.headerContentType },
     },
   };
+}
+
+/** Where the delivery policy document keeps each field, inside its "http" member. */
+const DELIVERY_POLICY_GROUPS: Record<keyof DeliveryPolicyValues, string | null> = {
+  numRetries: 'defaultHealthyRetryPolicy',
+  numNoDelayRetries: 'defaultHealthyRetryPolicy',
+  minDelayTarget: 'defaultHealthyRetryPolicy',
+  maxDelayTarget: 'defaultHealthyRetryPolicy',
+  numMinDelayRetries: 'defaultHealthyRetryPolicy',
+  numMaxDelayRetries: 'defaultHealthyRetryPolicy',
+  backoffFunction: 'defaultHealthyRetryPolicy',
+  maxReceivesPerSecond: 'defaultThrottlePolicy',
+  headerContentType: 'defaultRequestPolicy',
+  disableSubscriptionOverrides: null,
+};
+
+/**
+ * The policy that a save stores. SNS replaces the whole document, so the fields that the user
+ * changed go into the stored one, which can hold members that the form does not show.
+ */
+export function editDeliveryPolicy(stored: string | null, values: DeliveryPolicyValues): object {
+  const builtPolicy = buildDeliveryPolicy(values);
+  const storedPolicy = parseJsonObject(stored);
+  if (!storedPolicy) return builtPolicy;
+
+  const builtHttp = readObject(builtPolicy, 'http');
+  const http = { ...readObject(storedPolicy, 'http') };
+  for (const field of Object.keys(changedFields(deliveryPolicyValuesFromJson(stored), values))) {
+    const group = DELIVERY_POLICY_GROUPS[field as keyof DeliveryPolicyValues];
+    // Without a receive rate its member is undefined, so the JSON leaves it out: no limit
+    if (group) {
+      http[group] = { ...readObject(http, group), [field]: readObject(builtHttp, group)?.[field] };
+    } else {
+      http[field] = builtHttp?.[field];
+    }
+  }
+  return { ...storedPolicy, http };
 }
 
 function readObject(
@@ -417,10 +464,11 @@ export function valuesFromTopic(topic: TopicDetail): TopicFormValues {
     advancedPolicy: topic.policy ? prettyPrintJson(topic.policy) : '',
     useDefaultDeliveryPolicy: topic.deliveryPolicy === null,
     deliveryPolicy: deliveryPolicyValuesFromJson(topic.deliveryPolicy),
+    storedDeliveryPolicy: topic.deliveryPolicy,
     archiveEnabled: topic.archiveRetentionDays !== null,
     archiveRetentionDays: String(topic.archiveRetentionDays ?? DEFAULT_ARCHIVE_RETENTION_DAYS),
     deliveryLogging: deliveryLoggingValuesFrom(topic.deliveryLogging),
-    tags: fromTagMap(topic.tags),
+    tags: fromTagMap(editableTags(topic.tags)),
     tracing: topic.tracingConfig === 'Active' ? 'Active' : 'PassThrough',
   };
 }
@@ -563,7 +611,7 @@ function policyText(values: TopicFormValues, context: TopicFormContext): string 
 function deliveryPolicyText(values: TopicFormValues): string {
   return values.useDefaultDeliveryPolicy
     ? ''
-    : JSON.stringify(buildDeliveryPolicy(values.deliveryPolicy));
+    : JSON.stringify(editDeliveryPolicy(values.storedDeliveryPolicy, values.deliveryPolicy));
 }
 
 function usesDefaultAccess(values: TopicFormValues): boolean {
@@ -656,15 +704,4 @@ export function buildEditAttributes(
 
 export function buildTags(tags: TagDraft[]): Record<string, string> {
   return toTagMap(tags);
-}
-
-export function areTagsEqual(
-  first: Readonly<Record<string, string>>,
-  second: Readonly<Record<string, string>>,
-): boolean {
-  const firstKeys = Object.keys(first);
-  return (
-    firstKeys.length === Object.keys(second).length &&
-    firstKeys.every((key) => key in second && first[key] === second[key])
-  );
 }

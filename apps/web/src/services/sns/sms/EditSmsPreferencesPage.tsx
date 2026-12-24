@@ -8,10 +8,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { LoggingRoleField } from '../delivery-logging/LoggingRoleField';
 import { snsPaths } from '../sns-paths';
 import {
@@ -33,7 +35,9 @@ function EditSmsPreferencesForm({ preferences }: { preferences: SmsPreferences }
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updatePreferences = useUpdateSmsPreferences();
-  const [values, setValues] = useState(() => valuesFromPreferences(preferences));
+  // A later refetch must not make a change from elsewhere look like the user's own
+  const [openedValues] = useState(() => valuesFromPreferences(preferences));
+  const [values, setValues] = useState(openedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateSmsForm(values) : {};
 
@@ -41,14 +45,23 @@ function EditSmsPreferencesForm({ preferences }: { preferences: SmsPreferences }
     setValues((current) => ({ ...current, ...changes }));
   }
 
+  function close(): void {
+    navigate(snsPaths.textMessaging);
+  }
+
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(validateSmsForm(values)).length > 0) return;
-    updatePreferences.mutate(buildSmsPreferences(values), {
+    const changes = changedFields(buildSmsPreferences(openedValues), buildSmsPreferences(values));
+    if (Object.keys(changes).length === 0) {
+      close();
+      return;
+    }
+    updatePreferences.mutate(changes, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Text messaging preferences updated successfully.' });
-        navigate(snsPaths.textMessaging);
+        close();
       },
       onError: (error) => reportError(error, 'Failed to save text messaging preferences'),
     });
@@ -62,7 +75,7 @@ function EditSmsPreferencesForm({ preferences }: { preferences: SmsPreferences }
           <FormActions
             submitLabel="Save changes"
             isSubmitting={updatePreferences.isPending}
-            onCancel={() => navigate(snsPaths.textMessaging)}
+            onCancel={close}
           />
         }
       >
@@ -153,10 +166,11 @@ function EditSmsPreferencesForm({ preferences }: { preferences: SmsPreferences }
 
 /** Built without a capture. */
 export function EditSmsPreferencesPage() {
-  const { data: preferences, error, isPending, refetch } = useSmsPreferences();
+  const query = useSmsPreferences();
+  const { error, refetch } = query;
+  const preferences = freshData(query);
 
-  if (isPending) return <LoadingState text="Loading text messaging preferences" />;
-  if (!preferences) {
+  if (error && !preferences) {
     return (
       <ResourceErrorAlert
         error={error}
@@ -165,5 +179,6 @@ export function EditSmsPreferencesPage() {
       />
     );
   }
+  if (!preferences) return <LoadingState text="Loading text messaging preferences" />;
   return <EditSmsPreferencesForm preferences={preferences} />;
 }

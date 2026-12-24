@@ -9,7 +9,7 @@ const FIFO_TOPIC_ARN = 'arn:aws:sns:us-east-1:000000000000:payments.fifo';
 function createServiceStub() {
   return {
     createTopic: vi.fn().mockResolvedValue(TOPIC_ARN),
-    updateTopicAttributes: vi.fn().mockResolvedValue(undefined),
+    updateTopic: vi.fn().mockResolvedValue(undefined),
     publish: vi.fn().mockResolvedValue({ messageId: 'message-1', sequenceNumber: null }),
     createSubscription: vi.fn().mockResolvedValue(`${TOPIC_ARN}:id`),
     confirmSubscription: vi.fn().mockResolvedValue(`${TOPIC_ARN}:id`),
@@ -93,7 +93,7 @@ describe('SNS routes', () => {
       // Assert
       expect([created.status, updated.status]).toEqual([201, 204]);
       expect(service.createTopic).toHaveBeenCalledWith({ name: 'orders', attributes });
-      expect(service.updateTopicAttributes).toHaveBeenCalledWith(TOPIC_ARN, attributes);
+      expect(service.updateTopic).toHaveBeenCalledWith(TOPIC_ARN, { attributes });
     });
   });
 
@@ -117,15 +117,16 @@ describe('SNS routes', () => {
     it('should pass the decoded ARN and the editable attributes to the service', async () => {
       const { routes, service } = createApp();
 
-      const response = await call(routes, topicPath(FIFO_TOPIC_ARN), 'PATCH', {
+      const input = {
         attributes: { ContentBasedDeduplication: 'true', DisplayName: 'Payments' },
-      });
+        tags: { team: 'a' },
+        loaded: { policy: '{}', deliveryPolicy: null, tags: {} },
+      };
+
+      const response = await call(routes, topicPath(FIFO_TOPIC_ARN), 'PATCH', input);
 
       expect(response.status).toBe(204);
-      expect(service.updateTopicAttributes).toHaveBeenCalledWith(FIFO_TOPIC_ARN, {
-        ContentBasedDeduplication: 'true',
-        DisplayName: 'Payments',
-      });
+      expect(service.updateTopic).toHaveBeenCalledWith(FIFO_TOPIC_ARN, input);
     });
 
     it('should answer 400 for content-based deduplication on a Standard topic', async () => {
@@ -136,7 +137,7 @@ describe('SNS routes', () => {
       });
 
       expect(response.status).toBe(400);
-      expect(service.updateTopicAttributes).not.toHaveBeenCalled();
+      expect(service.updateTopic).not.toHaveBeenCalled();
     });
 
     it('should answer 400 for an attribute that cannot be edited', async () => {

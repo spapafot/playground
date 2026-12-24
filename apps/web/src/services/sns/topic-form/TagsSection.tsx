@@ -3,13 +3,19 @@ import ExpandableSection from '@cloudscape-design/components/expandable-section'
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { OptionalHeading } from './OptionalHeading';
 import type { TopicFormSectionProps } from './topic-form-types';
 
 const TAGS_DOCUMENTATION_URL = 'https://docs.aws.amazon.com/sns/latest/dg/sns-tags.html';
 
-export function TagsSection({ mode, values, errors, onChange }: TopicFormSectionProps) {
+interface TagsSectionProps extends TopicFormSectionProps {
+  /** The tags of the topic that is edited, for those that AWS set. */
+  storedTags?: Record<string, string>;
+}
+
+export function TagsSection({ mode, values, errors, storedTags = {}, onChange }: TagsSectionProps) {
   return (
     <ExpandableSection
       variant="container"
@@ -29,6 +35,7 @@ export function TagsSection({ mode, values, errors, onChange }: TopicFormSection
             Learn more
           </Link>
         </Box>
+        <ReservedTags tags={storedTags} />
         <TagsEditor
           tags={values.tags}
           keyErrors={errors.tagKeys}

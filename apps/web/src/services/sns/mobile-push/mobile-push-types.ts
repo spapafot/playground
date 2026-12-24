@@ -34,7 +34,8 @@ export interface CreatePlatformApplicationInput extends PlatformCredentials {
 
 export interface UpdatePlatformApplicationInput {
   credentials?: PlatformCredentials;
-  eventTopics?: EventTopics;
+  /** Only the events that changed. */
+  eventTopics?: Partial<EventTopics>;
 }
 
 export interface PlatformEndpoint {
@@ -50,6 +51,7 @@ export interface EndpointInput {
   userData: string;
 }
 
-export interface UpdateEndpointInput extends EndpointInput {
-  enabled: boolean;
+/** Only what changed. */
+export interface UpdateEndpointInput extends Partial<EndpointInput> {
+  enabled?: boolean;
 }

@@ -23,7 +23,15 @@ import {
 import type { SQSClient } from '@aws-sdk/client-sqs';
 import { grantInvokePermission, lambdaStatementId } from '../shared/lambda-permission.js';
 import { addQueuePolicyStatement, queueSendStatement } from '../shared/resource-policy.js';
-import { type DeliveryLogging, toDeliveryLogging } from './delivery-logging/delivery-logging.js';
+import { assertLoadedPolicy } from '../shared/loaded-state.js';
+import { withReportedRollback } from '../shared/reported-rollback.js';
+import { diffTags } from '../shared/tags.js';
+import { type OnFailure, withRollback } from '../shared/with-rollback.js';
+import {
+  DELIVERY_LOGGING_ATTRIBUTES,
+  type DeliveryLogging,
+  toDeliveryLogging,
+} from './delivery-logging/delivery-logging.js';
 
 const FIFO_SUFFIX = '.fifo';
 const ARN_SEPARATOR = ':';
@@ -34,6 +42,22 @@ const SUBSCRIPTION_ID_ARN_INDEX = 6;
 const PENDING_CONFIRMATION_ARN = 'PendingConfirmation';
 const DELETED_ARN = 'Deleted';
 export const DEFAULT_MAXIMUM_MESSAGE_SIZE_BYTES = 262144;
+// What SNS uses for an attribute that was never set, where it refuses an empty value
+const UNSET_TOPIC_ATTRIBUTES: Readonly<Record<string, string>> = {
+  MaximumMessageSize: String(DEFAULT_MAXIMUM_MESSAGE_SIZE_BYTES),
+  TracingConfig: 'PassThrough',
+  ContentBasedDeduplication: 'false',
+  ...Object.fromEntries(
+    DELIVERY_LOGGING_ATTRIBUTES.filter((name) => name.endsWith('SampleRate')).map((name) => [
+      name,
+      '0',
+    ]),
+  ),
+};
+const UNSET_SUBSCRIPTION_ATTRIBUTES: Readonly<Record<string, string>> = {
+  FilterPolicyScope: 'MessageAttributes',
+  RawMessageDelivery: 'false',
+};
 const FUNCTION_STATEMENT_ID_PREFIX = 'playground-sns-';
 
 export type TopicType = 'Standard' | 'FIFO';
@@ -128,10 +152,21 @@ export interface CreateSubscriptionInput {
   allowFunctionInvoke?: boolean;
 }
 
-export interface TagChanges {
-  removedKeys: string[];
-  /** Tags to add or overwrite; unchanged tags are left out. */
-  changedTags: Record<string, string>;
+/** The parts of a topic that a save replaces whole, as the page loaded them. */
+export type LoadedTopic = Partial<Pick<TopicDetail, 'policy' | 'deliveryPolicy' | 'tags'>>;
+
+export interface UpdateTopicInput {
+  /** Only the attributes that the user changed. */
+  attributes: Record<string, string>;
+  /** The full tag set of the form. Left out when the tags did not change. */
+  tags?: Record<string, string>;
+  loaded?: LoadedTopic;
+}
+
+export interface UpdateSubscriptionInput {
+  /** Only the attributes that the user changed. */
+  attributes: Record<string, string>;
+  loaded?: Partial<Pick<SubscriptionDetail, 'filterPolicy'>>;
 }
 
 /** An error the API error mapper turns into 409 Conflict. */
@@ -278,16 +313,15 @@ export function toMessageAttributes(
   );
 }
 
-export function diffTags(
-  current: Record<string, string>,
-  desired: Record<string, string>,
-): TagChanges {
-  return {
-    removedKeys: Object.keys(current).filter((key) => !(key in desired)),
-    changedTags: Object.fromEntries(
-      Object.entries(desired).filter(([key, value]) => current[key] !== value),
-    ),
-  };
+/**
+ * SNS checks a filter policy against the scope at that moment. Only MessageBody takes a nested
+ * policy, so that scope goes first and MessageAttributes last.
+ */
+function inFilterOrder(attributes: Record<string, string>): [string, string][] {
+  const entries = Object.entries(attributes);
+  if (attributes.FilterPolicyScope !== 'MessageAttributes') return entries;
+  const isScope = ([name]: [string, string]) => name === 'FilterPolicyScope';
+  return [...entries.filter((entry) => !isScope(entry)), ...entries.filter(isScope)];
 }
 
 function toTagList(tags: Record<string, string>) {
@@ -364,36 +398,76 @@ export function createSnsService(
     return response.TopicArn ?? '';
   }
 
-  /** SetTopicAttributes takes one attribute per call, so they are applied one at a time. */
-  async function updateTopicAttributes(
-    topicArn: string,
-    attributes: Record<string, string>,
-  ): Promise<void> {
-    for (const [name, value] of Object.entries(attributes)) {
-      await getClient().send(
-        new SetTopicAttributesCommand({
-          TopicArn: topicArn,
-          AttributeName: name,
-          AttributeValue: value,
-        }),
-      );
-    }
+  async function setTopicAttribute(topicArn: string, name: string, value: string): Promise<void> {
+    await getClient().send(
+      new SetTopicAttributesCommand({
+        TopicArn: topicArn,
+        AttributeName: name,
+        AttributeValue: value,
+      }),
+    );
   }
 
-  /** Replaces the topic's tags with the given set. */
-  async function setTopicTags(topicArn: string, tags: Record<string, string>): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(await getTags(topicArn), tags);
-
+  async function saveTopicTags(
+    topicArn: string,
+    tags: Record<string, string>,
+    loaded: Record<string, string> | undefined,
+    onFailure: OnFailure,
+  ): Promise<void> {
+    const current = await getTags(topicArn);
+    const { removedKeys, changedTags } = diffTags(current, tags, loaded);
     if (removedKeys.length > 0) {
       await getClient().send(
         new UntagResourceCommand({ ResourceArn: topicArn, TagKeys: removedKeys }),
       );
+      const removedTags = Object.fromEntries(removedKeys.map((key) => [key, current[key] ?? '']));
+      onFailure(() => tagTopic(topicArn, removedTags));
     }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(
-        new TagResourceCommand({ ResourceArn: topicArn, Tags: toTagList(changedTags) }),
-      );
+    if (Object.keys(changedTags).length > 0) await tagTopic(topicArn, changedTags);
+  }
+
+  async function tagTopic(topicArn: string, tags: Record<string, string>): Promise<void> {
+    await getClient().send(
+      new TagResourceCommand({ ResourceArn: topicArn, Tags: toTagList(tags) }),
+    );
+  }
+
+  /**
+   * SetTopicAttributes takes one attribute per call, and tags have calls of their own. When one is
+   * refused, the finished ones are taken back, so a failed save changes nothing.
+   */
+  async function updateTopic(
+    topicArn: string,
+    { attributes, tags, loaded = {} }: UpdateTopicInput,
+  ): Promise<void> {
+    const current = await getTopicAttributes(topicArn);
+    if (attributes.Policy !== undefined) {
+      assertLoadedPolicy('The access policy', loaded.policy, emptyToNull(current.Policy));
     }
+    if (attributes.DeliveryPolicy !== undefined) {
+      const currentPolicy = emptyToNull(current.DeliveryPolicy);
+      assertLoadedPolicy('The delivery policy', loaded.deliveryPolicy, currentPolicy);
+    }
+    await withReportedRollback(
+      `Other settings of the topic were saved before that.`,
+      async (onFailure) => {
+        for (const [name, value] of Object.entries(attributes)) {
+          await setTopicAttribute(topicArn, name, value);
+          const previousValue = current[name] ?? UNSET_TOPIC_ATTRIBUTES[name] ?? '';
+          onFailure(() => setTopicAttribute(topicArn, name, previousValue));
+        }
+        if (tags) await saveTopicTags(topicArn, tags, loaded.tags, onFailure);
+      },
+    );
+  }
+
+  /** Saves what the user changed in the tags that the page loaded. */
+  async function setTopicTags(
+    topicArn: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
+    await withRollback((onFailure) => saveTopicTags(topicArn, tags, loaded, onFailure));
   }
 
   async function deleteTopic(topicArn: string): Promise<void> {
@@ -479,27 +553,57 @@ export function createSnsService(
     return response.SubscriptionArn ?? '';
   }
 
-  async function getSubscription(subscriptionArn: string): Promise<SubscriptionDetail> {
+  async function getSubscriptionAttributes(
+    subscriptionArn: string,
+  ): Promise<Record<string, string>> {
     const response = await getClient().send(
       new GetSubscriptionAttributesCommand({ SubscriptionArn: subscriptionArn }),
     );
-    return toSubscriptionDetail(subscriptionArn, response.Attributes ?? {});
+    return response.Attributes ?? {};
   }
 
-  /** SetSubscriptionAttributes takes one attribute per call, so they are applied in turn. */
-  async function updateSubscriptionAttributes(
+  async function getSubscription(subscriptionArn: string): Promise<SubscriptionDetail> {
+    return toSubscriptionDetail(subscriptionArn, await getSubscriptionAttributes(subscriptionArn));
+  }
+
+  async function setSubscriptionAttribute(
     subscriptionArn: string,
-    attributes: Record<string, string>,
+    name: string,
+    value: string,
   ): Promise<void> {
-    for (const [name, value] of Object.entries(attributes)) {
-      await getClient().send(
-        new SetSubscriptionAttributesCommand({
-          SubscriptionArn: subscriptionArn,
-          AttributeName: name,
-          AttributeValue: value,
-        }),
-      );
+    await getClient().send(
+      new SetSubscriptionAttributesCommand({
+        SubscriptionArn: subscriptionArn,
+        AttributeName: name,
+        // SNS refuses an empty RedrivePolicy, and removes it when the request has no value
+        AttributeValue: value || undefined,
+      }),
+    );
+  }
+
+  /**
+   * SetSubscriptionAttributes takes one attribute per call. When one is refused, the finished ones
+   * are taken back, so a failed save changes nothing.
+   */
+  async function updateSubscription(
+    subscriptionArn: string,
+    { attributes, loaded = {} }: UpdateSubscriptionInput,
+  ): Promise<void> {
+    const current = await getSubscriptionAttributes(subscriptionArn);
+    if (attributes.FilterPolicy !== undefined) {
+      const currentPolicy = emptyToNull(current.FilterPolicy);
+      assertLoadedPolicy('The filter policy', loaded.filterPolicy, currentPolicy);
     }
+    await withReportedRollback(
+      'Other settings of the subscription were saved before that.',
+      async (onFailure) => {
+        for (const [name, value] of inFilterOrder(attributes)) {
+          await setSubscriptionAttribute(subscriptionArn, name, value);
+          const previousValue = current[name] ?? UNSET_SUBSCRIPTION_ATTRIBUTES[name] ?? '';
+          onFailure(() => setSubscriptionAttribute(subscriptionArn, name, previousValue));
+        }
+      },
+    );
   }
 
   async function deleteSubscription(subscriptionArn: string): Promise<void> {
@@ -515,7 +619,7 @@ export function createSnsService(
     listTopics,
     getTopic,
     createTopic,
-    updateTopicAttributes,
+    updateTopic,
     setTopicTags,
     deleteTopic,
     listTopicSubscriptions,
@@ -524,7 +628,7 @@ export function createSnsService(
     createSubscription,
     confirmSubscription,
     getSubscription,
-    updateSubscriptionAttributes,
+    updateSubscription,
     deleteSubscription,
   };
 }

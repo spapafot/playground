@@ -157,7 +157,11 @@ function SubscriptionsTableView({ topicArn, query }: SubscriptionsTableViewProps
       selection: { trackBy: subscriptionKey },
     });
 
-  const selectedSubscriptions = collectionProps.selectedItems ?? [];
+  // The collection keeps the rows as they were when the user selected them
+  const selectedKeys = new Set(collectionProps.selectedItems?.map(subscriptionKey));
+  const selectedSubscriptions = (subscriptions ?? []).filter((subscription) =>
+    selectedKeys.has(subscriptionKey(subscription)),
+  );
   const selectedArns = selectedSubscriptions.flatMap((subscription) =>
     subscription.arn ? [subscription.arn] : [],
   );
