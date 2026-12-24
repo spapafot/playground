@@ -180,7 +180,7 @@ describe('repository creation templates', () => {
       [`PUT ${TEAM_URL}`]: () => {
         if (hasChanged) return { status: 204 };
         hasChanged = true;
-        return { status: 409, body: errorBody('ChangedSinceLoadedException', 'It changed.') };
+        return { status: 409, body: errorBody('ChangedSinceOpened', 'It changed.') };
       },
     });
     renderApp(`${PAGE_PATH}/edit/team%2Fweb`);

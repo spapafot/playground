@@ -333,7 +333,7 @@ describeLive('VPC subnets, route tables and internet gateways against the emulat
     expect(first.status).toBe(HTTP_NO_CONTENT);
     expect(stale).toMatchObject({
       status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+      body: { error: { code: 'ChangedSinceOpened' } },
     });
     expect(second.status).toBe(HTTP_NO_CONTENT);
     expect(local).toMatchObject({ status: 400, body: { error: { code: 'ROUTE_NOT_EDITABLE' } } });

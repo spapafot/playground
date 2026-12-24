@@ -504,7 +504,7 @@ describe('changes of a VPN connection', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+      body: { error: { code: 'ChangedSinceOpened' } },
     });
     expect(ec2Mock.commandCalls(DeleteVpnConnectionRouteCommand)).toHaveLength(0);
   });
@@ -698,7 +698,7 @@ describe('changes of a VPN connection', () => {
       status: 409,
       body: {
         error: {
-          code: 'CHANGED_SINCE_OPENED',
+          code: 'ChangedSinceOpened',
           message: expect.stringContaining(`The BGP log of tunnel ${TUNNEL_ADDRESS} changed`),
         },
       },

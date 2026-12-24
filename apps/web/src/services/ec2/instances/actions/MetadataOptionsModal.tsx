@@ -4,7 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import { useState } from 'react';
 
-import { changedFields } from '../../shared/changed-fields';
+import { changedFields } from '../../../../utils/changed-fields';
 import { instancesApi } from '../instances-api';
 import type { InstanceDetail, InstanceSummary, MetadataOptionsInput } from '../instances-types';
 import { InstanceDetailGate, InstanceSettingModal } from './InstanceSettingModal';

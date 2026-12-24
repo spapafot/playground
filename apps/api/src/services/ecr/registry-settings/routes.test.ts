@@ -137,8 +137,10 @@ describe('ECR registry settings routes', () => {
         expect(response.status).toBe(409);
         expect(await response.json()).toEqual({
           error: {
-            code: 'ChangedSinceLoadedException',
-            message: 'The registry policy changed since you opened this page.',
+            code: 'ChangedSinceOpened',
+            message: expect.stringContaining(
+              'The registry policy changed since you opened this page.',
+            ) as string,
           },
         });
         expect(ecrMock.calls()).toHaveLength(1);
@@ -326,8 +328,10 @@ describe('ECR registry settings routes', () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({
         error: {
-          code: 'ChangedSinceLoadedException',
-          message: 'The scanning configuration changed since you opened this page.',
+          code: 'ChangedSinceOpened',
+          message: expect.stringContaining(
+            'The scanning configuration changed since you opened this page.',
+          ) as string,
         },
       });
       expect(ecrMock.commandCalls(PutRegistryScanningConfigurationCommand)).toHaveLength(0);
@@ -404,7 +408,11 @@ describe('ECR registry settings routes', () => {
       // Assert
       expect(response.status).toBe(409);
       expect(await response.json()).toMatchObject({
-        error: { message: 'The replication rules changed since you opened this page.' },
+        error: {
+          message: expect.stringContaining(
+            'The replication rules changed since you opened this page.',
+          ) as string,
+        },
       });
       expect(ecrMock.commandCalls(PutReplicationConfigurationCommand)).toHaveLength(0);
     });

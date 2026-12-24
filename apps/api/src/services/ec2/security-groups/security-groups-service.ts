@@ -17,9 +17,9 @@ import {
   paginateDescribeSecurityGroupRules,
   paginateDescribeSecurityGroups,
 } from '@aws-sdk/client-ec2';
-import { changedSinceOpened } from '../changed-since-opened.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
-import { withReportedRollback } from '../reported-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { ec2Error, toTagSpecifications } from './network-security-helpers.js';
 
 const ALL_PROTOCOLS = '-1';
@@ -342,7 +342,7 @@ function assertRulesUnchanged(
     const before = loadedById.get(ruleId);
     const now = currentById.get(ruleId);
     if (before && now && sameTarget(before, now) && sameDescription(before, now)) continue;
-    throw changedSinceOpened(`The ${direction} rules of ${groupId}`);
+    throw changedSinceOpenedError(`The ${direction} rules of ${groupId}`);
   }
 }
 

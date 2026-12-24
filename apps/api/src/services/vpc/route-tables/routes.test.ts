@@ -464,7 +464,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/routes', () => {
       status: 409,
       body: {
         error: {
-          code: 'CHANGED_SINCE_OPENED',
+          code: 'ChangedSinceOpened',
           message: expect.stringContaining(`The routes of ${TABLE_ID} changed`) as string,
         },
       },
@@ -632,7 +632,7 @@ describe('PUT /api/vpc/route-tables/:routeTableId/subnet-associations', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+      body: { error: { code: 'ChangedSinceOpened' } },
     });
     expect(ec2Mock.commandCalls(DisassociateRouteTableCommand)).toHaveLength(0);
   });

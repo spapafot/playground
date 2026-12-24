@@ -77,7 +77,7 @@ describeLive('VPC endpoints against the emulator', () => {
     // Assert
     expect(changed).toMatchObject({ endpointType: 'Gateway', routeTableIds: [routeTableId] });
     expect(changed.policyDocument).toContain('s3:*');
-    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
+    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'ChangedSinceOpened' } } });
     expect(reset.routeTableIds).toEqual([]);
     expect(reset.policyDocument).not.toContain('s3:*');
     expect([deleted.status, missing.status]).toEqual([204, 404]);

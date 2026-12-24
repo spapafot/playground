@@ -11,7 +11,7 @@ import { JsonBlock } from '../../../components/JsonBlock';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { indentJson } from '../ecr-format';
+import { indentJson } from '../../../utils/json';
 import { usePolicy, useSavePolicy } from '../ecr-queries';
 import { EditPolicyModal } from './EditPolicyModal';
 

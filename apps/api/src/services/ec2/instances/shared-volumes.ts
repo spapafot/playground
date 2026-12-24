@@ -6,7 +6,7 @@ import {
   type VolumeAttachment,
 } from '@aws-sdk/client-ec2';
 
-import { withReportedRollback } from '../reported-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 
 const ENDED_STATES: ReadonlySet<string | undefined> = new Set(['shutting-down', 'terminated']);
 

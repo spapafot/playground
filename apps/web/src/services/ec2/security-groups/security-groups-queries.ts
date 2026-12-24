@@ -102,11 +102,8 @@ export function usePreviewRules(
   groupId: string,
   direction: RuleDirection,
 ): UseMutationResult<RuleChanges, ApiError, RulesEdit> {
-  const queryClient = useQueryClient();
   return useMutation<RuleChanges, ApiError, RulesEdit>({
     mutationFn: (edit) => securityGroupsApi.previewRules(groupId, direction, edit),
-    // The rules may have changed elsewhere; the page has to show them when it opens again
-    onError: () => invalidateEc2Areas(queryClient, ['security-groups']),
   });
 }
 

@@ -13,11 +13,11 @@ import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
-import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
-import { indentJson } from '../ecr-format';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { indentJson } from '../../../utils/json';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
-import { saveFailure, useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 import { policyStatementsOf, type PolicyStatement } from './policy-statements';
 import { registryKeys, useRegistryPolicy, useSaveRegistryPolicy } from './registry-queries';
 

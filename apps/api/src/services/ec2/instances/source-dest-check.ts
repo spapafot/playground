@@ -4,7 +4,7 @@ import {
   ModifyNetworkInterfaceAttributeCommand,
 } from '@aws-sdk/client-ec2';
 
-import { withReportedRollback } from '../reported-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 
 interface PrimaryInterface {
   instanceId: string;

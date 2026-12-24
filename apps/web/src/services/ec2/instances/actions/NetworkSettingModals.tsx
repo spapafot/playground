@@ -4,7 +4,7 @@ import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { changedFields } from '../../shared/changed-fields';
+import { changedFields } from '../../../../utils/changed-fields';
 import { instancesApi } from '../instances-api';
 import type {
   BandwidthWeighting,

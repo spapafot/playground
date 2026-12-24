@@ -15,7 +15,7 @@ import {
   toSdkTagMutability,
   toTagMutability,
 } from '../ecr-service.js';
-import { requireLoadedState } from '../loaded-state.js';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 
 export interface CreationTemplateInput {
   description: string;
@@ -116,7 +116,7 @@ export function createTemplatesService(getClient: () => ECRClient) {
     input: CreationTemplateInput,
     loaded: Record<string, unknown>,
   ): Promise<void> {
-    requireLoadedState('The creation template', loaded, await getTemplate(prefix));
+    assertLoadedState('The creation template', loaded, await getTemplate(prefix));
     await getClient().send(
       new UpdateRepositoryCreationTemplateCommand(toSdkTemplate(prefix, input)),
     );

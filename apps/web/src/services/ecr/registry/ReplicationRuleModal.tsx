@@ -7,8 +7,8 @@ import { useState } from 'react';
 
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
-import { saveFailure, useLoadedState } from '../use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 import { validateDraft } from './filter-list';
 import { FilterListField } from './FilterListField';
 import {

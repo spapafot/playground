@@ -6,7 +6,7 @@ import {
   paginateDescribeTags,
 } from '@aws-sdk/client-ec2';
 import type { Ec2Tag } from '../ec2-mappers.js';
-import { withReportedRollback } from '../reported-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 
 const DRY_RUN_PASSED = 'DryRunOperation';
 const ANY_TAG = { Key: 'Name', Value: '' };

@@ -16,7 +16,7 @@ import {
   ReleaseAddressCommand,
   ResetAddressAttributeCommand,
 } from '@aws-sdk/client-ec2';
-import { changedSinceOpened } from '../changed-since-opened.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { type Ec2Tag, nameFromTags, toTags } from '../ec2-mappers.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
@@ -242,7 +242,7 @@ export function createElasticIpsService(getClient: () => EC2Client) {
   /** EC2 replaces an offer that is still open, so one that was made elsewhere is kept here. */
   async function enableTransfer(allocationId: string, accountId: string): Promise<void> {
     if ((await getAddress(allocationId)).transfer?.status === PENDING_TRANSFER) {
-      throw changedSinceOpened(`The transfer of ${allocationId}`);
+      throw changedSinceOpenedError(`The transfer of ${allocationId}`);
     }
     await getClient().send(
       new EnableAddressTransferCommand({

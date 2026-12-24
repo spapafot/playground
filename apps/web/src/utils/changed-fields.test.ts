@@ -17,4 +17,15 @@ describe('changedFields', () => {
   it('should answer nothing for an untouched form', () => {
     expect(changedFields({ tokens: 'optional' }, { tokens: 'optional' })).toEqual({});
   });
+
+  it('should compare lists and objects by their content', () => {
+    // Arrange
+    const loaded = { groups: ['sg-1', 'sg-2'], window: { from: 1, to: 2 } };
+
+    // Act and assert
+    expect(changedFields(loaded, { groups: ['sg-1', 'sg-2'], window: { to: 2, from: 1 } })).toEqual(
+      {},
+    );
+    expect(changedFields(loaded, { ...loaded, groups: ['sg-1'] })).toEqual({ groups: ['sg-1'] });
+  });
 });

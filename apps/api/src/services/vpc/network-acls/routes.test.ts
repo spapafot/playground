@@ -252,7 +252,7 @@ describe('PUT /api/vpc/network-acls/:networkAclId/rules/:direction', () => {
     expect(status).toBe(409);
     expect(body).toMatchObject({
       error: {
-        code: 'CHANGED_SINCE_OPENED',
+        code: 'ChangedSinceOpened',
         message: expect.stringContaining(`The inbound rules of ${ACL_ID} changed`) as string,
       },
     });

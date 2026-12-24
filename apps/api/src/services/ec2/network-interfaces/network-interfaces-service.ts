@@ -23,11 +23,11 @@ import {
   paginateDescribeInstances,
   paginateDescribeNetworkInterfaces,
 } from '@aws-sdk/client-ec2';
-import { changedSinceOpened } from '../changed-since-opened.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
 import { setPrimarySourceDestCheck } from '../instances/source-dest-check.js';
-import { applyListEdit } from '../list-edits.js';
-import { withReportedRollback } from '../reported-rollback.js';
+import { applyListEdit } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** EC2 answers 400 for missing resources and wrong states; the mapper keys on the names. */
@@ -429,7 +429,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
     const current = groups.map((group) => group.groupId);
     const groupIds = applyListEdit(current, loaded, desired);
     if (groupIds.length === 0) {
-      throw changedSinceOpened(`The security groups of ${networkInterfaceId}`);
+      throw changedSinceOpenedError(`The security groups of ${networkInterfaceId}`);
     }
     return groupIds;
   }
@@ -651,7 +651,7 @@ export function createNetworkInterfacesService(getClient: () => EC2Client) {
   ): Promise<void> {
     const { subnetId, secondaryPrivateIpAddresses } = await getNetworkInterface(networkInterfaceId);
     if (change.unassignIpv4.some((address) => !secondaryPrivateIpAddresses.includes(address))) {
-      throw changedSinceOpened(`The IP addresses of ${networkInterfaceId}`);
+      throw changedSinceOpenedError(`The IP addresses of ${networkInterfaceId}`);
     }
     const holders = await findAddressHolders(subnetId, [
       ...change.assignIpv4,

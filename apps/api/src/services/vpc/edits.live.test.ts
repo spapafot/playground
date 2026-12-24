@@ -279,7 +279,7 @@ describeLive('edits of resources made elsewhere (live)', () => {
     const late = await live.send(`${filterPath}/rules/${ruleId}`, 'PATCH', {
       destinationPortRange: { from: 8443, to: 8443 },
     });
-    expect(late).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'ChangedSinceOpened' } } });
   });
 
   it('should keep the notifications of a route server', async () => {

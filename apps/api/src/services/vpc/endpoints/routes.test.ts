@@ -321,7 +321,7 @@ describe('PATCH /api/vpc/endpoints/:endpointId', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+      body: { error: { code: 'ChangedSinceOpened' } },
     });
     expect(ec2Mock.commandCalls(ModifyVpcEndpointCommand)).toHaveLength(0);
   });

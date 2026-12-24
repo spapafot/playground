@@ -184,7 +184,7 @@ describe('A save that ECR refuses', () => {
     mockEcr({
       [`PUT ${LIFECYCLE_URL}`]: {
         status: 409,
-        body: errorBody('ChangedSinceLoadedException', MESSAGE),
+        body: errorBody('ChangedSinceOpened', MESSAGE),
       },
     });
     renderApp(ecrPaths.repository(NAME, 'lifecycle'));

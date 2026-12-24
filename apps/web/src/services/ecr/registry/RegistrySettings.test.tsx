@@ -83,7 +83,7 @@ function changedElsewhere(url: string, before: object, after: object): Routes {
     hasChanged = true;
     return {
       status: 409,
-      body: errorBody('ChangedSinceLoadedException', 'It changed since you opened this page.'),
+      body: errorBody('ChangedSinceOpened', 'It changed since you opened this page.'),
     };
   };
   return {

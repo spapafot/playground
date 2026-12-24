@@ -27,7 +27,7 @@ import { diffTags } from '../shared/tags.js';
 
 export type { MetricWindow } from '../shared/metric-data.js';
 import { withPlainErrors } from './error-cause.js';
-import { requireLoadedPolicy } from './loaded-state.js';
+import { assertLoadedPolicy } from '../shared/loaded-state.js';
 import { importImageArchive, type ImportedImage } from './image-import.js';
 
 const ECR_NAMESPACE = 'AWS/ECR';
@@ -369,7 +369,7 @@ export function createEcrService(options: EcrServiceOptions) {
     repositoryName: string,
     loadedPolicy: string | null,
   ): Promise<void> {
-    requireLoadedPolicy('The repository policy', loadedPolicy, await getPolicy(repositoryName));
+    assertLoadedPolicy('The repository policy', loadedPolicy, await getPolicy(repositoryName));
   }
 
   async function setPolicy(

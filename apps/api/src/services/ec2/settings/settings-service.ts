@@ -28,8 +28,8 @@ import {
   type ImageCriterion,
   type ImageCriterionRequest,
 } from '@aws-sdk/client-ec2';
-import { changedSinceOpened } from '../changed-since-opened.js';
-import { withReportedRollback } from '../reported-rollback.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 
 export const SNAPSHOT_BLOCK_STATES = [
   'unblocked',
@@ -290,7 +290,7 @@ export function createSettingsService(getClient: () => EC2Client) {
   ): Promise<void> {
     const current = await getAllowedImages();
     if (!isSameJson(loaded, current)) {
-      throw changedSinceOpened('The Allowed AMIs settings');
+      throw changedSinceOpenedError('The Allowed AMIs settings');
     }
     await withReportedRollback(
       'The new AMI criteria could not be undone and stayed.',

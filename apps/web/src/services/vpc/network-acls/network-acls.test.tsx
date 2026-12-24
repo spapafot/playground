@@ -256,7 +256,7 @@ describe('Edit subnet associations of a network ACL', () => {
       [`${ACLS_API}/${ACL_ID}`]: { body: { networkAcl: networkAcl() } },
       [`PUT ${ACLS_API}/${ACL_ID}/subnet-associations`]: {
         status: 409,
-        body: errorBody('CHANGED_SINCE_OPENED', message),
+        body: errorBody('ChangedSinceOpened', message),
       },
     });
     renderApp(`/vpc/network-acls/${ACL_ID}/edit-subnet-associations`);

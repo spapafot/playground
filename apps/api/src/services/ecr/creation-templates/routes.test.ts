@@ -222,8 +222,10 @@ describe('ECR repository creation template routes', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       error: {
-        code: 'ChangedSinceLoadedException',
-        message: 'The creation template changed since you opened this page.',
+        code: 'ChangedSinceOpened',
+        message: expect.stringContaining(
+          'The creation template changed since you opened this page.',
+        ) as string,
       },
     });
     expect(ecrMock.commandCalls(UpdateRepositoryCreationTemplateCommand)).toHaveLength(0);

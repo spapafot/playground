@@ -42,10 +42,10 @@ import {
   type InstanceProfile,
   paginateListInstanceProfiles,
 } from '@aws-sdk/client-iam';
-import { changedSinceOpened } from '../changed-since-opened.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { Ec2Context } from '../ec2-context.js';
 import { type Ec2Tag, nameFromTags, toIsoTime, toTags } from '../ec2-mappers.js';
-import { applyListEdit } from '../list-edits.js';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { describeCpuCredits } from './instance-settings-service.js';
 import { listLiveInstanceIds, withSharedVolumesKept } from './shared-volumes.js';
 import { setPrimarySourceDestCheck } from './source-dest-check.js';
@@ -877,7 +877,7 @@ export function createInstancesService(
     loaded: InstanceUserData,
   ): Promise<void> {
     if (!isDeepStrictEqual(await getUserData(instanceId), loaded)) {
-      throw changedSinceOpened(`The user data of ${instanceId}`);
+      throw changedSinceOpenedError(`The user data of ${instanceId}`);
     }
     // The SDK base64-encodes blob attributes itself, so it gets the raw bytes
     await getClient().send(
@@ -946,7 +946,8 @@ export function createInstancesService(
     const { instance } = await findInstance(instanceId);
     const current = (instance.SecurityGroups ?? []).flatMap((group) => group.GroupId ?? []);
     const groupIds = applyListEdit(current, loaded, desired);
-    if (groupIds.length === 0) throw changedSinceOpened(`The security groups of ${instanceId}`);
+    if (groupIds.length === 0)
+      throw changedSinceOpenedError(`The security groups of ${instanceId}`);
     await getClient().send(
       new ModifyInstanceAttributeCommand({ InstanceId: instanceId, Groups: groupIds }),
     );

@@ -1,8 +1,8 @@
 import ExpandableSection from '@cloudscape-design/components/expandable-section';
 
-import { JsonBlock } from '../../components/JsonBlock';
+import { indentJson } from '../utils/json';
 import { ChangedElsewhereAlert } from './ChangedElsewhereAlert';
-import { indentJson } from './ecr-format';
+import { JsonBlock } from './JsonBlock';
 
 interface ChangedPolicyAlertProps {
   /** Such as "registry policy". */

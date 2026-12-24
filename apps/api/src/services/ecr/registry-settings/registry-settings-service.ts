@@ -14,7 +14,7 @@ import {
   type ScanFrequency,
 } from '@aws-sdk/client-ecr';
 import { withPlainErrors } from '../error-cause.js';
-import { requireLoadedPolicy, requireLoadedState } from '../loaded-state.js';
+import { assertLoadedPolicy, assertLoadedState } from '../../shared/loaded-state.js';
 
 const REGISTRY_POLICY_NOT_FOUND = 'RegistryPolicyNotFoundException';
 
@@ -107,7 +107,7 @@ export function createRegistrySettingsService(getClient: () => ECRClient) {
   }
 
   async function requireUnchangedPolicy(loadedPolicy: string | null): Promise<void> {
-    requireLoadedPolicy('The registry policy', loadedPolicy, await getRegistryPolicy());
+    assertLoadedPolicy('The registry policy', loadedPolicy, await getRegistryPolicy());
   }
 
   async function setRegistryPolicy(policyText: string, loadedPolicy: string | null): Promise<void> {
@@ -135,7 +135,7 @@ export function createRegistrySettingsService(getClient: () => ECRClient) {
     loaded: RegistryScanning,
   ): Promise<void> {
     const current = await readScanningConfiguration();
-    requireLoadedState('The scanning configuration', loaded, toRegistryScanning(current));
+    assertLoadedState('The scanning configuration', loaded, toRegistryScanning(current));
     // ECR refuses these rules for enhanced scanning
     const manualRules =
       scanning.scanType === 'BASIC'
@@ -168,7 +168,7 @@ export function createRegistrySettingsService(getClient: () => ECRClient) {
     rules: ReplicationRule[],
     loadedRules: ReplicationRule[],
   ): Promise<void> {
-    requireLoadedState('The replication rules', loadedRules, (await getReplication()).rules);
+    assertLoadedState('The replication rules', loadedRules, (await getReplication()).rules);
     await getClient().send(
       new PutReplicationConfigurationCommand({
         replicationConfiguration: {

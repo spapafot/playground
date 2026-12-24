@@ -1,15 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import FormField from '@cloudscape-design/components/form-field';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
-import { isReservedTagKey, type TagDraft } from '../../../utils/tags';
-import { formatValue } from '../ec2-format';
+import { isReservedTagKey, type TagDraft, toTagMap } from '../../../utils/tags';
 import type { Ec2QueryArea } from '../ec2-query-keys';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
 import { validateEc2Tags } from '../shared/ec2-tags';
@@ -38,7 +36,7 @@ export function ManageTagsModal({
   const { notify } = useNotifications();
   // A refetch while the dialog is open must not count as what the user saw
   const [loadedTags] = useState(() => tags.filter((tag) => !isReservedTagKey(tag.key)));
-  const [reservedTags] = useState(() => tags.filter((tag) => isReservedTagKey(tag.key)));
+  const [allTags] = useState(() => toTagMap([...tags]));
   const saveTags = useSetEc2Tags(resourceId, invalidates, loadedTags);
   const refreshTags = useRefreshEc2Tags(resourceId, invalidates);
   const [drafts, setDrafts] = useState<TagDraft[]>(() => loadedTags.map((tag) => ({ ...tag })));
@@ -79,21 +77,7 @@ export function ManageTagsModal({
           A tag is a label that you assign to an AWS resource. Each tag consists of a key and an
           optional value. You can use tags to search and filter your resources.
         </Box>
-        {reservedTags.length > 0 && (
-          <FormField
-            label="Tags of AWS services"
-            description="AWS sets the tags whose key starts with aws:, so you cannot change or remove them."
-            stretch
-          >
-            <KeyValuePairs
-              columns={2}
-              items={reservedTags.map(({ key, value }) => ({
-                label: key,
-                value: formatValue(value),
-              }))}
-            />
-          </FormField>
-        )}
+        <ReservedTags tags={allTags} />
         <TagsEditor
           tags={drafts}
           keyErrors={hasSubmitted ? errors : {}}

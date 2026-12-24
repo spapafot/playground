@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications } from '../../../shell/notifications';
 import { ActionModal } from '../network-interfaces/ActionModal';
-import { changedFields } from '../shared/changed-fields';
+import { changedFields } from '../../../utils/changed-fields';
 import { wholeNumberError } from '../shared/whole-number';
 import { MAX_FLEET_CAPACITY } from './spot-fleet-draft';
 import { isBelowTarget } from './spot-request-rules';

@@ -1,15 +1,15 @@
-import { withRollback } from '../shared/with-rollback.js';
+import { withRollback } from './with-rollback.js';
 
 /** Registers how to undo a finished step, and the sentence that says what stays if that fails. */
 type OnFailure = (undo: () => Promise<unknown>, leftover?: string) => void;
 
-/** The messages of EC2 end with or without a period. */
+/** AWS messages end with or without a period. */
 function asSentence(message: string): string {
   return /[.!?]$/.test(message) ? message : `${message}.`;
 }
 
 /**
- * withRollback for a change that takes several EC2 calls. When an undo step fails too, the first
+ * withRollback for a change that takes several calls. When an undo step fails too, the first
  * error also says so, with the sentences of the failed steps and then `leftoverText`: the user has
  * to know that something stayed.
  */

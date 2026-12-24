@@ -1,5 +1,5 @@
 import type { AutoScalingGroup, InstanceMaintenancePolicy } from '@aws-sdk/client-auto-scaling';
-import { changedSinceOpened } from '../changed-since-opened.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 
 /** What UpdateAutoScalingGroup takes for both percentages to remove a policy. */
 const NO_PERCENTAGE = -1;
@@ -53,7 +53,7 @@ export function assertMaintenancePolicyUnchanged(
   { loaded }: InstanceMaintenancePolicyChange,
 ): void {
   if (isSamePolicy(toInstanceMaintenancePolicy(group.InstanceMaintenancePolicy), loaded)) return;
-  throw changedSinceOpened(
+  throw changedSinceOpenedError(
     `The instance maintenance policy of ${group.AutoScalingGroupName ?? 'the group'}`,
   );
 }

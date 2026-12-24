@@ -13,7 +13,7 @@ describe('assertUnchanged', () => {
   ])('should answer 409 when %s', (_case, current, previous) => {
     expect(() => assertUnchanged('The routes of rtb-1', current, previous)).toThrow(
       expect.objectContaining({
-        name: 'CHANGED_SINCE_OPENED',
+        name: 'ChangedSinceOpened',
         message: expect.stringContaining(
           'The routes of rtb-1 changed since you opened this page.',
         ) as string,

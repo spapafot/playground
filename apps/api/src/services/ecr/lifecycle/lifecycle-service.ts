@@ -8,7 +8,7 @@ import {
   paginateGetLifecyclePolicyPreview,
 } from '@aws-sdk/client-ecr';
 import { withPlainErrors } from '../error-cause.js';
-import { requireLoadedPolicy } from '../loaded-state.js';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
 
 const POLICY_NOT_FOUND = 'LifecyclePolicyNotFoundException';
 const PREVIEW_NOT_FOUND = 'LifecyclePolicyPreviewNotFoundException';
@@ -59,7 +59,7 @@ export function createLifecycleService(getClient: () => ECRClient) {
 
   async function requireUnchanged(repositoryName: string, loaded: string | null): Promise<void> {
     const current = await getLifecyclePolicy(repositoryName);
-    requireLoadedPolicy('The lifecycle policy', loaded, current);
+    assertLoadedPolicy('The lifecycle policy', loaded, current);
   }
 
   async function setLifecyclePolicy(

@@ -184,6 +184,18 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - Each field: label, optional description above the control, constraint text below it, inline error text in `#db0000`.
 - Footer: "Cancel" (link button) then the primary action, right-aligned.
 
+### Saves and changes made elsewhere
+
+The CLI, an application or a second tab can change a resource while its form is open. A save must not undo that, and must not drop a stored setting that the form does not show.
+
+- **Fresh start:** a form that edits a resource waits for `freshData(query)` (`apps/web/src/api/fresh-data.ts`), because the cache can hold an old state. It keeps the state that it opened with and compares with that, never with the live query.
+- **Only the changes:** where AWS keeps a field that a request leaves out, the form sends `changedFields(loaded, edited)` (`apps/web/src/utils/changed-fields.ts`). A save without a change sends nothing.
+- **Settings that AWS replaces as a whole** (a policy, a list of rules, a configuration): the API reads the current state, puts the user's changes on top and keeps every field that the form does not know. Where that is not possible, the page sends the opened state as `loaded`, and the API compares it with `assertLoadedState`, `assertLoadedPolicy` or `applyListEdit` (`apps/api/src/services/shared/loaded-state.ts`). An older state gets a 409 `ChangedSinceOpened`.
+- **After that 409:** the form keeps what the user typed and shows a `ChangedElsewhereAlert` (`ChangedPolicyAlert` for a policy, with the stored text). `useLoadedState` takes over the new state, so that a second save goes through on purpose.
+- **Tags:** the form edits `editableTags(tags)`, shows the tags of AWS with `ReservedTags`, and sends its tags with `loaded`. The API saves the difference with `diffTags`.
+- **Several calls for one save:** undo the finished steps with `withRollback`, or with `withReportedRollback` when the user has to know what stayed (`apps/api/src/services/shared`).
+- **A refused save** is shown where the user looks: at the field, in the dialog (`error` of `FormModal`) or above the buttons of a long form.
+
 ### Console Home
 
 - A Cloudscape board (`Board` + `BoardItem`) in a centred column of at most 1280px (`contentType="dashboard"`). Rows are 96px with 20px gaps; a wide window has 4 columns.
@@ -214,6 +226,8 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 | Emulator disconnected       | Page-level warning alert, top bar status and Emulator health turn red     |
 | Action result               | Flashbar message: green for success, red for failure, dismissible         |
 
+Messages stay in view while a long page scrolls. Up to three are shown in full, such as the success and the failures of one action; more fold into one bar.
+
 ### JSON
 
 - Read-only JSON (policies, message bodies, attributes) in a monospace block with a copy button (`JsonBlock`).
@@ -229,7 +243,7 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 
 ### Shared components
 
-Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `CertificateSelect` (the account's ACM certificates; only issued ones can be chosen), `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions; `inlineEdit` saves a cell that is edited in place, such as Name: send only the edited value, not the whole resource), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `FormModal` (a dialog with "Cancel" and a primary button; pass it why the last save failed as `error`, made with `dialogFailure`, because a flash message would stand behind the dialog), `DialogError` (the same error for a dialog that is not a `FormModal`), `DateTimeField` (a date and a time; the form decides the time zone), `ResourceCount` (a linked resource count on a service dashboard), `ResourceMapGraph` (`resource-map/`: columns of linked resources with connector lines; hovering, focusing or pressing one highlights its chain), `focusInvalidField` (moves the focus to the first field with an error, for an answer of the API that belongs at a field).
+Use these from `apps/web/src/components` before writing a new one: `CopyableValue`, `FormActions`, `NotFoundState`, `TagsEditor`, `TagsTable`, `JsonEditor`, `JsonBlock`, `TypedConfirmationModal`, `TablePreferences` (optional wrap lines and page sizes), `EmptyState`, `LoadingState`, `ResourceErrorAlert`, `InfoLink`, `AmountWithUnitField`, `ServiceIcon`, `MetricChart`, `MetricTimeRangeControl`, `CertificateSelect` (the account's ACM certificates; only issued ones can be chosen), `LambdaFunctionField` (a function picker that falls back to typed text; `valueAs` picks ARN or name), `ResourceTable` (a resource list with search, sorting, pages, preferences and row actions; `inlineEdit` saves a cell that is edited in place, such as Name: send only the edited value, not the whole resource), `DeleteResourceModal` (the typed confirmation for one resource with its success and error messages), `FormModal` (a dialog with "Cancel" and a primary button; pass it why the last save failed as `error`, made with `dialogFailure`, because a flash message would stand behind the dialog), `DialogError` (the same error for a dialog that is not a `FormModal`), `DateTimeField` (a date and a time; the form decides the time zone), `ChangedElsewhereAlert` and `ChangedPolicyAlert` (a save that was refused because the setting changed meanwhile), `ReservedTags` (the tags of AWS, above a `TagsEditor`), `ResourceCount` (a linked resource count on a service dashboard), `ResourceMapGraph` (`resource-map/`: columns of linked resources with connector lines; hovering, focusing or pressing one highlights its chain), `focusInvalidField` (moves the focus to the first field with an error, for an answer of the API that belongs at a field).
 
 ### Metric graphs
 

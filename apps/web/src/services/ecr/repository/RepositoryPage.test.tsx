@@ -234,7 +234,7 @@ describe('RepositoryPage', () => {
           return {
             status: 409,
             body: errorBody(
-              'ChangedSinceLoadedException',
+              'ChangedSinceOpened',
               'The repository policy changed since you opened this page.',
             ),
           };

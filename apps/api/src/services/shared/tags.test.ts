@@ -23,4 +23,42 @@ describe('diffTags', () => {
       changedTags: {},
     });
   });
+
+  it('should save only what the user changed since the page was opened', () => {
+    // Arrange
+    const loaded = { team: 'orders', stage: 'dev', owner: 'ops', old: 'yes' };
+    // Elsewhere: stage changed, old removed, cost added
+    const current = { team: 'orders', stage: 'prod', owner: 'ops', cost: 'shared' };
+    // The user: owner removed, team changed, new added
+    const desired = { team: 'billing', stage: 'dev', old: 'yes', new: 'tag' };
+
+    // Act
+    const diff = diffTags(current, desired, loaded);
+
+    // Assert
+    expect(diff).toEqual({
+      removedKeys: ['owner'],
+      changedTags: { team: 'billing', new: 'tag' },
+    });
+  });
+
+  it('should not remove a tag again that is already gone', () => {
+    expect(diffTags({}, {}, { team: 'orders' })).toEqual({ removedKeys: [], changedTags: {} });
+  });
+
+  it('should never remove the tags that AWS sets', () => {
+    // Arrange
+    const current = { 'aws:cloudformation:stack-name': 'shop', team: 'orders' };
+
+    // Act and assert
+    expect(diffTags(current, {}).removedKeys).toEqual(['team']);
+    expect(diffTags(current, {}, current).removedKeys).toEqual(['team']);
+  });
+
+  it('should treat a key that every object has as a normal key', () => {
+    expect(diffTags({ constructor: 'a' }, {})).toEqual({
+      removedKeys: ['constructor'],
+      changedTags: {},
+    });
+  });
 });

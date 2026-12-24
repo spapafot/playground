@@ -18,7 +18,7 @@ import {
   type TrafficMirrorRuleAction,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, nameFromTags, toTags } from '../../ec2/ec2-mappers.js';
-import { changedSinceOpenedError } from '../stale-edits.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { notFoundError } from '../vpc-errors.js';
 import { collect } from '../vpc-pages.js';
 import { nameTagSpecifications } from '../vpc-tags.js';

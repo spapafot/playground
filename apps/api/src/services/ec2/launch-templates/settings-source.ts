@@ -9,7 +9,7 @@ import {
   type RunInstancesRequest,
 } from '@aws-sdk/client-ec2';
 import { z } from 'zod';
-import { changedSinceOpened } from '../changed-since-opened.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { ec2Error } from '../security-groups/network-security-helpers.js';
 import { readInstanceData, readInstanceLaunchData } from './instance-template-data.js';
 import {
@@ -374,7 +374,7 @@ function assertUnchanged(
 ): void {
   const current = toLaunchTemplateData(stored as ResponseLaunchTemplateData);
   if (!isDeepStrictEqual(asJson(current), asJson(loaded))) {
-    throw changedSinceOpened(`The instance ${instanceId}`);
+    throw changedSinceOpenedError(`The instance ${instanceId}`);
   }
 }
 

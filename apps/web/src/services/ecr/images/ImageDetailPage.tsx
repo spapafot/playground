@@ -16,10 +16,10 @@ import {
   formatEcrDateTime,
   formatImageSize,
   formatImageTags,
-  indentJson,
   imageUri,
   shortDigest,
 } from '../ecr-format';
+import { indentJson } from '../../../utils/json';
 import { ecrPaths } from '../ecr-paths';
 import { useImage, useRepository } from '../ecr-queries';
 import type { ImageDetail, RepositorySummary } from '../ecr-types';

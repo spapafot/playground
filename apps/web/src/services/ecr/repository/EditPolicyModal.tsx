@@ -1,10 +1,10 @@
 import { useNotifications } from '../../../shell/notifications';
-import { ChangedPolicyAlert } from '../ChangedPolicyAlert';
-import { indentJson } from '../ecr-format';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { indentJson } from '../../../utils/json';
 import { ecrQueryKeys, useSavePolicy } from '../ecr-queries';
 import { policyTextError } from '../policy-text';
 import { PolicyEditorModal } from '../PolicyEditorModal';
-import { saveFailure, useLoadedState } from '../use-loaded-state';
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 
 interface EditPolicyModalProps {
   repositoryName: string;

@@ -21,7 +21,7 @@ import {
 } from '../../shared/service-role.js';
 import type { OnFailure } from '../../shared/with-rollback.js';
 import type { Ec2Tag } from '../ec2-mappers.js';
-import { withReportedRollback } from '../reported-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { ec2Error, toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 const SPOT_FLEET_PRINCIPAL = 'spotfleet.amazonaws.com';

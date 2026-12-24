@@ -266,7 +266,7 @@ describe('changes of a prefix list', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+      body: { error: { code: 'ChangedSinceOpened' } },
     });
     expect(ec2Mock.commandCalls(ModifyManagedPrefixListCommand)).toHaveLength(0);
   });
@@ -301,7 +301,7 @@ describe('changes of a prefix list', () => {
     // Assert
     expect(response).toMatchObject({
       status: 409,
-      body: { error: { code: 'CHANGED_SINCE_OPENED' } },
+      body: { error: { code: 'ChangedSinceOpened' } },
     });
     expect(ec2Mock.commandCalls(RestoreManagedPrefixListVersionCommand)).toHaveLength(0);
   });

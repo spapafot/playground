@@ -146,8 +146,10 @@ describe('ECR lifecycle policy routes', () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({
         error: {
-          code: 'ChangedSinceLoadedException',
-          message: 'The lifecycle policy changed since you opened this page.',
+          code: 'ChangedSinceOpened',
+          message: expect.stringContaining(
+            'The lifecycle policy changed since you opened this page.',
+          ) as string,
         },
       });
       expect(ecrMock.commandCalls(PutLifecyclePolicyCommand)).toHaveLength(0);

@@ -8,7 +8,7 @@ import {
 } from '@aws-sdk/client-ec2';
 import { z } from 'zod';
 import { vpcIdSchema } from '../launch-templates/launch-settings.js';
-import { withReportedRollback } from '../reported-rollback.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_PORT = 65_535;

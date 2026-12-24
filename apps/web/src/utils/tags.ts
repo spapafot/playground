@@ -70,6 +70,16 @@ export function toTagMap(tags: TagDraft[]): Record<string, string> {
   return Object.fromEntries(tags.map((tag) => [tag.key.trim(), tag.value]));
 }
 
+/** The tags that a form can edit. Those of AWS go into ReservedTags, and no save sends them. */
+export function editableTags(tags: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(tags).filter(([key]) => !isReservedTagKey(key)));
+}
+
+/** The tags that AWS set itself. */
+export function reservedTags(tags: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(tags).filter(([key]) => isReservedTagKey(key)));
+}
+
 export function fromTagMap(tags: Readonly<Record<string, string>>): TagDraft[] {
   return Object.entries(tags).map(([key, value]) => ({ key, value }));
 }

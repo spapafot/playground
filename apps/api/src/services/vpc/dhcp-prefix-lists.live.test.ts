@@ -97,7 +97,7 @@ describeLive('DHCP option sets and managed prefix lists', () => {
     expect([updated.status, resized.status, restored.status, deleted.status]).toEqual([
       204, 204, 204, 204,
     ]);
-    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'CHANGED_SINCE_OPENED' } } });
+    expect(stale).toMatchObject({ status: 409, body: { error: { code: 'ChangedSinceOpened' } } });
     expect(contents).toEqual({
       version: 2,
       entries: [

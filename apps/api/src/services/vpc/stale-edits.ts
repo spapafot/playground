@@ -1,19 +1,9 @@
-import { VpcRequestError } from './vpc-errors.js';
-
-export const CHANGED_SINCE_OPENED = 'CHANGED_SINCE_OPENED';
+import { changedSinceOpenedError } from '../shared/loaded-state.js';
 
 function isSameSet(left: readonly string[], right: readonly string[]): boolean {
   const leftKeys = new Set(left);
   const rightKeys = new Set(right);
   return leftKeys.size === rightKeys.size && [...leftKeys].every((key) => rightKeys.has(key));
-}
-
-/** `subject` begins the message, such as "The routes of rtb-1". */
-export function changedSinceOpenedError(subject: string): VpcRequestError {
-  return new VpcRequestError(
-    CHANGED_SINCE_OPENED,
-    `${subject} changed since you opened this page. Nothing was saved. Open the page again to see the current state.`,
-  );
 }
 
 /**

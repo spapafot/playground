@@ -84,15 +84,6 @@ export function shortDigest(digest: string): string {
     : digest;
 }
 
-/** A JSON document indented for reading, such as a policy the emulator stores in its own layout. */
-export function indentJson(policy: string): string {
-  try {
-    return JSON.stringify(JSON.parse(policy), null, 2);
-  } catch {
-    return policy;
-  }
-}
-
 /** Statements in a policy document; one when Statement is a single object. */
 export function countPolicyStatements(policy: string | null | undefined): number {
   if (!policy) return 0;

@@ -1,11 +1,9 @@
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import type { ApiError } from '../../api/client';
-import { dialogFailure } from '../../components/dialog-failure';
-import type { FailureMessage } from '../../shell/notifications';
-
-const CHANGED_ERROR_CODE = 'ChangedSinceLoadedException';
+import { dialogFailure } from '../components/dialog-failure';
+import type { FailureMessage } from '../shell/notifications';
+import { type ApiError, isChangedSinceOpened } from './client';
 
 export interface LoadedState<State> {
   /** What a save is built from, and what it tells the API it was built from. */
@@ -24,12 +22,13 @@ export interface LoadedState<State> {
  * ChangedElsewhereAlert.
  */
 export function saveFailure(error: ApiError | null, header: string): FailureMessage | undefined {
-  return error?.code === CHANGED_ERROR_CODE ? undefined : dialogFailure(error, header);
+  return isChangedSinceOpened(error) ? undefined : dialogFailure(error, header);
 }
 
 /**
- * ECR replaces a whole setting at once, so a dialog holds on to the state it was opened with. The
- * API refuses a save that was built from an old one. The typed values live elsewhere and stay.
+ * For a setting that AWS replaces as a whole, such as a policy. The form holds on to the state it
+ * was opened with, and the API refuses a save that was built from an old one. The form can then
+ * offer to save over the new state. The typed values live elsewhere and stay.
  */
 export function useLoadedState<State>(queryKey: QueryKey, openedWith: State): LoadedState<State> {
   const queryClient = useQueryClient();
@@ -40,7 +39,7 @@ export function useLoadedState<State>(queryKey: QueryKey, openedWith: State): Lo
     state,
     hasChanged,
     reloadAfter: (error, onReload) => {
-      if (error.code !== CHANGED_ERROR_CODE) return false;
+      if (!isChangedSinceOpened(error)) return false;
       const newState = queryClient.getQueryData<State>(queryKey);
       if (newState !== undefined) {
         setState(newState);

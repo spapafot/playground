@@ -20,13 +20,9 @@ import {
   paginateDescribeAlarmHistory,
   paginateDescribeAlarms,
 } from '@aws-sdk/client-cloudwatch';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { diffTags } from '../../shared/tags.js';
-import {
-  CloudwatchRequestError,
-  alreadyExistsError,
-  changedSinceOpenedError,
-  notFoundError,
-} from '../cloudwatch-errors.js';
+import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import { isPercentile } from '../metrics/metric-statistics.js';
 import { type MetricDimension, toSdkDimensions } from '../metrics/metrics-service.js';
 import { mergeAlarmEdit } from './alarm-edit.js';

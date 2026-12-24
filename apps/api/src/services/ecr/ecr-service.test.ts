@@ -355,8 +355,10 @@ describe('createEcrService', () => {
     // Arrange
     ecrMock.on(GetRepositoryPolicyCommand).resolves({ policyText: '{"Statement":[]}' });
     const refusal = {
-      name: 'ChangedSinceLoadedException',
-      message: 'The repository policy changed since you opened this page.',
+      name: 'ChangedSinceOpened',
+      message: expect.stringContaining(
+        'The repository policy changed since you opened this page.',
+      ) as string,
       $metadata: { httpStatusCode: 409 },
     };
 

@@ -15,12 +15,12 @@ import { JsonEditor } from '../../../components/JsonEditor';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { validateTags } from '../../../utils/tags';
-import { ChangedElsewhereAlert } from '../ChangedElsewhereAlert';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { ecrPaths } from '../ecr-paths';
 import { PrefixChoiceField } from '../registry/PrefixChoiceField';
 import { EncryptionSection } from '../repositories/EncryptionSection';
 import { TagMutabilitySection } from '../repositories/TagMutabilitySection';
-import { useLoadedState } from '../use-loaded-state';
+import { useLoadedState } from '../../../api/use-loaded-state';
 import {
   templateKey,
   useSaveCreationTemplate,

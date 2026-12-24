@@ -7,7 +7,7 @@ import {
   PurchaseCapacityBlockCommand,
 } from '@aws-sdk/client-ec2';
 import { type Ec2Tag, toIsoTime } from '../ec2-mappers.js';
-import { afterFinalStep } from '../reported-rollback.js';
+import { afterFinalStep } from '../../shared/reported-rollback.js';
 import { toTagSpecifications } from '../security-groups/network-security-helpers.js';
 
 /** The console lists up to 10 offerings, the earliest first. */

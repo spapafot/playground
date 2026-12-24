@@ -16,6 +16,7 @@ import type {
 
 export const API_BASE_PATH = '/api';
 const UNSUPPORTED_CODE = 'UNSUPPORTED';
+const CHANGED_SINCE_OPENED_CODE = 'ChangedSinceOpened';
 const EMULATOR_UNREACHABLE_CODE = 'EMULATOR_UNREACHABLE';
 /** Used when the API itself cannot be reached, so there is no HTTP status. */
 const NETWORK_ERROR_STATUS = 0;
@@ -50,6 +51,11 @@ export class ApiError extends Error {
 
 export function isUnsupported(error: unknown): boolean {
   return error instanceof ApiError && error.code === UNSUPPORTED_CODE;
+}
+
+/** The API refused a save that was built from an older state than the current one. */
+export function isChangedSinceOpened(error: unknown): boolean {
+  return error instanceof ApiError && error.code === CHANGED_SINCE_OPENED_CODE;
 }
 
 export function isEmulatorUnreachable(error: unknown): boolean {

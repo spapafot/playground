@@ -14,3 +14,12 @@ export function getJsonErrorText(text: string): string | undefined {
     return `Invalid JSON: ${reason}`;
   }
 }
+
+/** A JSON document indented for reading, such as a policy the emulator stores in its own layout. */
+export function indentJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}

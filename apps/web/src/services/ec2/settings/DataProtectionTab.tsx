@@ -17,7 +17,7 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { changedFields } from '../shared/changed-fields';
+import { changedFields } from '../../../utils/changed-fields';
 import { settingsApi } from './settings-api';
 import {
   DEFAULT_EBS_KEY_ALIAS,
