@@ -44,6 +44,20 @@ describe('EditBasicSettingsPage', () => {
     ]);
   });
 
+  it('should focus the minutes from the label and give the seconds their own ID', async () => {
+    // Arrange
+    mockApi(functionPageRoutes(detail));
+
+    // Act
+    renderApp(`${BASE_PATH}/edit/basic-settings`);
+
+    // Assert
+    const minutes = await screen.findByRole('spinbutton', { name: 'Timeout minutes' });
+    const seconds = screen.getByRole('spinbutton', { name: 'Timeout seconds' });
+    expect(screen.getByText('Timeout')).toHaveAttribute('for', minutes.id);
+    expect(seconds.id).not.toBe(minutes.id);
+  });
+
   it('should start from the settings of now and not from those of the page before', async () => {
     // Arrange
     const user = userEvent.setup();

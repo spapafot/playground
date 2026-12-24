@@ -67,6 +67,10 @@ describe('EditAsyncInvocationPage', () => {
     });
     renderApp(`${BASE_PATH}/edit/asynchronous-invocation`);
     const hours = await screen.findByRole('spinbutton', { name: 'Maximum age of event, hours' });
+    const ageIds = screen
+      .getAllByRole('spinbutton', { name: /^Maximum age of event/ })
+      .map(({ id }) => id);
+    expect(new Set(ageIds).size).toBe(3);
 
     // Act
     await user.clear(hours);

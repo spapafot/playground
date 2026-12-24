@@ -4,7 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { changedFields } from '../../../utils/changed-fields';
@@ -53,6 +53,7 @@ function AsyncInvocationForm({
 }) {
   const mutation = useUpdateAsyncInvocation(functionName, qualifier);
   const [age, setAge] = useState(toEventAgeFields(settings.maximumEventAgeInSeconds));
+  const ageId = useId();
   const [retries, setRetries] = useState(String(settings.maximumRetryAttempts));
   const [deadLetterService, setDeadLetterService] = useState(
     deadLetterServiceOf(settings.deadLetterArn),
@@ -95,9 +96,11 @@ function AsyncInvocationForm({
             }
           >
             <div className="lambda-timeout-inputs">
-              {AGE_PARTS.map(({ key, unit }) => (
+              {AGE_PARTS.map(({ key, unit }, index) => (
                 <div key={key} className="lambda-unit-input">
                   <Input
+                    // The first part keeps the ID of the form field, which its label points at
+                    controlId={index === 0 ? undefined : `${ageId}-${key}`}
                     type="number"
                     value={age[key]}
                     ariaLabel={`Maximum age of event, ${key}`}

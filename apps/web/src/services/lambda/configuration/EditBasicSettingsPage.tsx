@@ -5,7 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import { RouterLink } from '../../../components/RouterLink';
@@ -104,6 +104,8 @@ function BasicSettingsForm({ functionDetail }: { functionDetail: FunctionDetail 
   const { functionName } = functionDetail;
   const mutation = useUpdateConfiguration(functionName);
   const [settings, setSettings] = useState(() => toBasicSettings(functionDetail));
+  // The form field gives its own ID to every control in it
+  const timeoutSecondsId = useId();
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = isSubmitted ? validate(settings) : {};
   const update = (key: keyof BasicSettings) => (value: string) =>
@@ -196,6 +198,7 @@ function BasicSettingsForm({ functionDetail }: { functionDetail: FunctionDetail 
               </div>
               <div className="lambda-unit-input">
                 <Input
+                  controlId={timeoutSecondsId}
                   type="number"
                   value={settings.timeoutSeconds}
                   ariaLabel="Timeout seconds"
