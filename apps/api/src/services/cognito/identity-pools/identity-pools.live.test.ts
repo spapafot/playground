@@ -108,7 +108,6 @@ describeLive('Cognito identity pools (live)', () => {
           kind: 'cognito',
           userPoolId: USER_POOL_ID,
           clientId: CLIENT_ID,
-          serverSideTokenCheck: false,
           roleMapping: { type: 'Token', ambiguousRoleResolution: 'AuthenticatedRole', rules: [] },
           claimMapping: { mode: 'default', tags: {} },
         },

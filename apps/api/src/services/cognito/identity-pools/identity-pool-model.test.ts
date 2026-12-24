@@ -18,7 +18,6 @@ const USER_POOL: ProviderDetails = {
   kind: 'cognito',
   userPoolId: 'eu-west-1_AbC123',
   clientId: 'client1',
-  serverSideTokenCheck: false,
 };
 const USER_POOL_NAME = 'cognito-idp.eu-west-1.amazonaws.com/eu-west-1_AbC123';
 const OIDC_ARN = 'arn:aws:iam::000000000000:oidc-provider/idp.example.com/tenant';
@@ -69,17 +68,21 @@ describe('toProviderDetails', () => {
 });
 
 describe('withProvider and withoutProvider', () => {
-  it('should add a second app client of one user pool and change the first in its place', () => {
-    const second = { ...USER_POOL, clientId: 'client2' };
-    const both = withProvider(withProvider({}, USER_POOL), second);
+  it('should add a second app client of one user pool and keep the settings of the first', () => {
+    const second: ProviderDetails = { ...USER_POOL, clientId: 'client2' };
+    const first = {
+      ProviderName: USER_POOL_NAME,
+      ClientId: 'client1',
+      ServerSideTokenCheck: true,
+    };
 
-    const changed = withProvider(both, { ...USER_POOL, serverSideTokenCheck: true });
+    const both = withProvider({ CognitoIdentityProviders: [first] }, second);
 
-    expect(changed.CognitoIdentityProviders).toEqual([
-      { ProviderName: USER_POOL_NAME, ClientId: 'client1', ServerSideTokenCheck: true },
-      { ProviderName: USER_POOL_NAME, ClientId: 'client2', ServerSideTokenCheck: false },
+    expect(both.CognitoIdentityProviders).toEqual([
+      first,
+      { ProviderName: USER_POOL_NAME, ClientId: 'client2' },
     ]);
-    expect(withoutProvider(changed, second).CognitoIdentityProviders).toHaveLength(1);
+    expect(withoutProvider(both, second).CognitoIdentityProviders).toEqual([first]);
   });
 
   it.each<ProviderDetails>([

@@ -30,7 +30,7 @@ import {
   setGuestAccess,
   setIdentityPoolTags,
   setProviderRoleMapping,
-  updateProviderDetails,
+  updateProviderAppId,
 } from './identity-pools-service.js';
 
 const POOL_ID = 'us-east-1:11111111-2222-4333-8444-555555555555';
@@ -180,7 +180,7 @@ describe('roles', () => {
 
 describe('providers', () => {
   it('should keep the Twitter secret when only the consumer key changes', async () => {
-    await updateProviderDetails(identity, POOL_ID, 'api.twitter.com', { appId: 'new' });
+    await updateProviderAppId(identity, POOL_ID, 'api.twitter.com', { appId: 'new' });
 
     expect(identityMock.commandCalls(UpdateIdentityPoolCommand)[0]?.args[0].input).toMatchObject({
       AllowClassicFlow: true,

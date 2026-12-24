@@ -493,34 +493,27 @@ export async function addProvider(
   return key;
 }
 
-/** The app ID of a social provider, or the token check of a user pool. */
-export async function updateProviderDetails(
+/** The app ID of a social provider. The other providers are what they name, so they have none. */
+export async function updateProviderAppId(
   client: CognitoIdentityClient,
   identityPoolId: string,
   key: string,
-  changes: { appId?: string; consumerSecret?: string; serverSideTokenCheck?: boolean },
+  changes: { appId?: string; consumerSecret?: string },
 ): Promise<void> {
   const pool = await describePool(client, identityPoolId);
-  const current = toUpdateIdentityPoolInput(pool);
   const details = findProvider(pool, key);
-  let changed: ProviderDetails;
-  if (details.kind === 'cognito') {
-    changed = {
-      ...details,
-      serverSideTokenCheck: changes.serverSideTokenCheck ?? details.serverSideTokenCheck,
-    };
-  } else if ('appId' in details) {
-    changed = toStoredDetails(
-      { ...details, appId: changes.appId ?? details.appId, consumerSecret: changes.consumerSecret },
-      pool.SupportedLoginProviders?.[SOCIAL_PROVIDER_DOMAINS.twitter],
-    );
-  } else {
+  if (!('appId' in details)) {
     throw requestError(
       'InvalidParameterException',
       'The details of this identity provider cannot be changed.',
       HTTP_BAD_REQUEST,
     );
   }
+  const changed = toStoredDetails(
+    { ...details, appId: changes.appId ?? details.appId, consumerSecret: changes.consumerSecret },
+    pool.SupportedLoginProviders?.[SOCIAL_PROVIDER_DOMAINS.twitter],
+  );
+  const current = toUpdateIdentityPoolInput(pool);
   await client.send(
     new UpdateIdentityPoolCommand({ ...current, ...withProvider(current, changed) }),
   );

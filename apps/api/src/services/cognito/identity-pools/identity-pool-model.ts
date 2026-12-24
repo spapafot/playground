@@ -54,7 +54,7 @@ export interface ClaimMapping {
 
 /** What names a provider in a pool, without its role and claim mappings. */
 export type ProviderDetails =
-  | { kind: 'cognito'; userPoolId: string; clientId: string; serverSideTokenCheck: boolean }
+  | { kind: 'cognito'; userPoolId: string; clientId: string }
   | { kind: SocialProviderKind; appId: string }
   | { kind: 'oidc' | 'saml'; arn: string }
   | { kind: 'developer'; developerProviderName: string };
@@ -141,7 +141,6 @@ function toUserPoolProvider(provider: CognitoIdentityProvider): ProviderDetails 
     kind: 'cognito',
     userPoolId: userPoolIdOf(provider.ProviderName ?? ''),
     clientId: provider.ClientId ?? '',
-    serverSideTokenCheck: provider.ServerSideTokenCheck ?? false,
   };
 }
 
@@ -282,26 +281,21 @@ export function withoutProvider(
   }
 }
 
-/** The pool's provider members with the given provider added, or changed in its place. */
+/** The pool's provider members with the given provider added, or with its new app ID. */
 export function withProvider(
   members: PoolProviderMembers,
   details: ProviderDetails,
 ): PoolProviderMembers {
   switch (details.kind) {
     case 'cognito': {
+      // The API adds a user pool, but has no setting of one to change
       const provider: CognitoIdentityProvider = {
         ProviderName: userPoolProviderName(details.userPoolId),
         ClientId: details.clientId,
-        ServerSideTokenCheck: details.serverSideTokenCheck,
       };
-      const current = members.CognitoIdentityProviders ?? [];
-      const isSame = (other: CognitoIdentityProvider) =>
-        other.ProviderName === provider.ProviderName && other.ClientId === provider.ClientId;
       return {
         ...members,
-        CognitoIdentityProviders: current.some(isSame)
-          ? current.map((other) => (isSame(other) ? provider : other))
-          : [...current, provider],
+        CognitoIdentityProviders: [...(members.CognitoIdentityProviders ?? []), provider],
       };
     }
     case 'oidc':

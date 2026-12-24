@@ -23,7 +23,7 @@ import {
   setProviderClaimMapping,
   setProviderRoleMapping,
   updateIdentityPool,
-  updateProviderDetails,
+  updateProviderAppId,
 } from './identity-pools-service.js';
 
 const MAX_NAME_LENGTH = 128;
@@ -108,7 +108,6 @@ const providerSchema = z.discriminatedUnion('kind', [
     kind: z.literal('cognito'),
     userPoolId: userPoolIdSchema,
     clientId: z.string().min(1).max(MAX_APP_ID_LENGTH),
-    serverSideTokenCheck: z.boolean(),
     ...mappingFields,
   }),
   z.object({
@@ -243,12 +242,11 @@ export function createIdentityPoolRoutes(context: CognitoContext): Hono {
         z.object({
           appId: appIdSchema.optional(),
           consumerSecret: z.string().min(1).optional(),
-          serverSideTokenCheck: z.boolean().optional(),
         }),
       ),
       async (c) => {
         const { identityPoolId, providerKey } = c.req.valid('param');
-        await updateProviderDetails(
+        await updateProviderAppId(
           context.cognitoIdentity(),
           identityPoolId,
           providerKey,
