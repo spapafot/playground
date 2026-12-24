@@ -18,9 +18,10 @@ import {
 } from '../../../components/date-time-value';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { formatDetailDate, formatValue } from '../ec2-format';
 import { ActionModal } from '../network-interfaces/ActionModal';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import {
@@ -173,7 +174,7 @@ export function SplitCapacityReservationModal({ reservation, onDismiss }: Reserv
       capacityReservationsApi.split(id, input),
   );
   const countError = wholeNumberError(count, 1, available - 1);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
 
   function submit(): void {
     setHasSubmitted(true);

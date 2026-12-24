@@ -16,7 +16,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { CREATE_LAUNCH_TEMPLATE_SEARCH_PARAMS, ec2Paths } from '../ec2-paths';
 import type { ImageSummary } from '../images/images-types';
 import {
@@ -34,6 +34,7 @@ import { useAlertFocus } from '../launch/use-alert-focus';
 import { useLaunchForm } from '../launch/use-launch-form';
 import { missingImageText, useLaunchImage } from '../launch/use-launch-image';
 import { useSourceTemplate } from '../launch/use-source-template';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useCreateLaunchTemplate, useInstanceTemplateData } from './launch-templates-queries';
 import type {
   LaunchSettingsInput,
@@ -131,7 +132,7 @@ export function CreateLaunchTemplatePage() {
   const request = templateRequestOf(form, new Date());
   const nameError = validateTemplateName(templateName);
   const descriptionError = validateVersionDescription(versionDescription);
-  const tagErrors = validateTags(templateTags);
+  const tagErrors = validateEc2Tags(templateTags);
   const errors = hasSubmitted ? form.errors : {};
 
   const hasSourceProblem = Boolean(problem.template ?? problem.version);

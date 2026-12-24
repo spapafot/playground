@@ -10,6 +10,7 @@ import type {
   Switch,
   WizardSecurityGroupInput,
 } from '../launch-templates/launch-templates-types';
+import { tagKeyLengthError } from '../shared/ec2-tags';
 import type { VolumeSettingsErrors } from '../volumes/volume-type-limits';
 import {
   EMPTY_ADVANCED_DRAFT,
@@ -545,7 +546,7 @@ function validateTagRows(tags: readonly LaunchTagDraft[]): Array<string | null> 
       );
     if (isTaken) return 'Tag keys must be unique for each resource type.';
     if (tag.resourceTypes.length === 0) return 'Choose at least one resource type.';
-    return null;
+    return tagKeyLengthError(key);
   });
 }
 

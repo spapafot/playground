@@ -13,9 +13,10 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { lookupStatusProps } from '../components/network-select-status';
 import { ec2Paths } from '../ec2-paths';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useCreatePlacementGroup, usePlacementGroups } from './placement-groups-queries';
 import type { PlacementStrategy } from './placement-group-types';
 
@@ -95,7 +96,7 @@ export function CreatePlacementGroupPage() {
   ];
   const nameError = validateName(groupName);
   const strategyError = strategy ? undefined : 'Choose a placement strategy.';
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
 
   function submit(event: FormEvent): void {
     event.preventDefault();

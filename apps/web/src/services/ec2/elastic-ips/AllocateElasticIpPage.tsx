@@ -13,8 +13,9 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { ec2Paths } from '../ec2-paths';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { elasticIpPaths } from './elastic-ip-paths';
 import { useAllocateElasticIp } from './elastic-ips-queries';
 
@@ -52,7 +53,7 @@ export function AllocateElasticIpPage() {
   const [networkBorderGroup, setNetworkBorderGroup] = useState(NETWORK_BORDER_GROUP);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
   const borderGroupError = networkBorderGroup.trim() ? undefined : 'Choose a network border group.';
 
   function submit(event: FormEvent): void {

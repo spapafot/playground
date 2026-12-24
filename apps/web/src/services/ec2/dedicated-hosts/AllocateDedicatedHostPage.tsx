@@ -13,11 +13,12 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { AvailabilityZoneSelect } from '../components/AvailabilityZoneSelect';
 import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
 import { lookupStatusProps } from '../components/network-select-status';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
@@ -89,7 +90,7 @@ export function AllocateDedicatedHostPage() {
     zone: selectedZone ? null : 'Select an Availability Zone.',
     quantity: wholeNumberError(quantity, 1, MAX_ALLOCATED_HOSTS),
   };
-  const tagErrors = validateTags(tags).map((error, index) => {
+  const tagErrors = validateEc2Tags(tags).map((error, index) => {
     const isNameTwice = name.trim() !== '' && tags[index]?.key.trim() === NAME_TAG;
     return error ?? (isNameTwice ? 'The Name tag is already set above.' : null);
   });

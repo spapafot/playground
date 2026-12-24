@@ -160,6 +160,17 @@ describe('launch-draft', () => {
     });
   });
 
+  it('should refuse a tag key that is longer than EC2 allows', () => {
+    const tags = [{ key: 'k'.repeat(128), value: '', resourceTypes: ['instance' as const] }];
+
+    const errors = validateLaunchDraft(
+      { ...createLaunchDraft('template'), tags },
+      { mode: 'template', fromTemplate: false },
+    );
+
+    expect(errors.tags).toEqual(['Tag keys can have up to 127 characters.']);
+  });
+
   describe('toWizardSecurityGroup', () => {
     it('should turn the checked rules into ingress rules with the custom SSH source', () => {
       // Arrange

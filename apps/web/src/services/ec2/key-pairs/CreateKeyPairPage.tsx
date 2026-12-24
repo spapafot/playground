@@ -10,8 +10,9 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { ec2Paths } from '../ec2-paths';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import {
   CreateKeyPairFields,
   DEFAULT_KEY_PAIR_DRAFT,
@@ -28,7 +29,7 @@ export function CreateKeyPairPage() {
   const [draft, setDraft] = useState<KeyPairDraft>(DEFAULT_KEY_PAIR_DRAFT);
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
 
   function submit(event: FormEvent): void {
     event.preventDefault();

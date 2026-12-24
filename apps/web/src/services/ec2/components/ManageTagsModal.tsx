@@ -8,14 +8,12 @@ import { useState } from 'react';
 
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { isReservedTagKey, validateTags, type TagDraft } from '../../../utils/tags';
+import { isReservedTagKey, type TagDraft } from '../../../utils/tags';
 import { formatValue } from '../ec2-format';
 import type { Ec2QueryArea } from '../ec2-query-keys';
 import type { Ec2Tag } from '../shared/ec2-shared-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useSetEc2Tags } from '../shared/tags-queries';
-
-/** EC2 accepts tag keys of up to 128 characters. */
-const MAX_KEY_LENGTH = 128;
 
 interface ManageTagsModalProps {
   /** Any EC2 resource ID: i-..., vol-..., sg-..., eipalloc-... */
@@ -25,14 +23,6 @@ interface ManageTagsModalProps {
   /** Areas whose lists or details show these tags, refreshed after saving. */
   invalidates: readonly Ec2QueryArea[];
   onDismiss: () => void;
-}
-
-function validateEc2Tags(tags: TagDraft[]): Array<string | null> {
-  return validateTags(tags).map((error, index) => {
-    if (error) return error;
-    const key = tags[index]?.key.trim() ?? '';
-    return key.length > MAX_KEY_LENGTH ? `Keys can have up to ${MAX_KEY_LENGTH} characters.` : null;
-  });
 }
 
 /**

@@ -22,9 +22,10 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { AvailabilityZoneSelect } from '../components/AvailabilityZoneSelect';
 import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
@@ -104,7 +105,7 @@ export function CreateCapacityReservationPage() {
     commitment: commitmentError,
     endDate: ends === 'limited' ? (endsAt ? endDateError(endsAt, future) : INCOMPLETE_DATE) : null,
   };
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
   const shown = (error: string | null) => (hasSubmitted ? error : undefined);
 
   function chooseType(value: string): void {

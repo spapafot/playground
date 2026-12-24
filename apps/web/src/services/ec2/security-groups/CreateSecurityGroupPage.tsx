@@ -12,9 +12,10 @@ import { InfoLink } from '../../../components/InfoLink';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { VpcSelect } from '../components/VpcSelect';
 import { ec2Paths } from '../ec2-paths';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { RulesEditor } from './RulesEditor';
 import { COPY_FROM_SEARCH_PARAM } from './security-group-paths';
 import {
@@ -80,7 +81,7 @@ export function CreateSecurityGroupPage() {
 
   const nameError = validateGroupName(groupName);
   const descriptionError = validateGroupDescription(description);
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
   const rulesInvalid =
     inboundRules.some((draft) => hasRuleErrors(validateRuleDraft(draft, 'inbound'))) ||
     outboundRules.some((draft) => hasRuleErrors(validateRuleDraft(draft, 'outbound')));

@@ -26,10 +26,11 @@ import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { InstanceTypeSelect } from '../components/InstanceTypeSelect';
 import { formatListDate, formatValue } from '../ec2-format';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { NO_BILLING_TEXT } from '../shared/no-billing';
 import { wholeNumberError } from '../shared/whole-number';
 import {
@@ -87,7 +88,7 @@ export function PurchaseCapacityBlockPage() {
         ? null
         : 'Enter a date and a time, or leave both empty.',
   };
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
   const shown = (error: string | null) => (hasSearched ? error : undefined);
 
   /** The offerings belong to one search, so a changed field takes them away. */

@@ -20,10 +20,11 @@ import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { validateTags, type TagDraft } from '../../../utils/tags';
+import { type TagDraft } from '../../../utils/tags';
 import { SubnetSelect } from '../components/SubnetSelect';
 import { ec2Paths } from '../ec2-paths';
 import type { SecurityGroupOption } from '../shared/ec2-shared-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useSecurityGroupOptions, useSubnets } from '../shared/network-queries';
 import {
   idleTimeoutChange,
@@ -158,7 +159,7 @@ export function CreateNetworkInterfacePage() {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const subnet = subnets.data?.find((candidate) => candidate.subnetId === subnetId);
   const vpcId = subnet?.vpcId ?? undefined;
-  const tagErrors = validateTags(tags);
+  const tagErrors = validateEc2Tags(tags);
   const errors = {
     description:
       description.length > MAX_DESCRIPTION_LENGTH

@@ -17,7 +17,6 @@ import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
 import { downloadTextFile } from '../../../utils/download-text-file';
-import { validateTags } from '../../../utils/tags';
 import { lookupStatusProps } from '../components/network-select-status';
 import { toSubnetOption } from '../components/SubnetSelect';
 import { VpcSelect } from '../components/VpcSelect';
@@ -29,6 +28,7 @@ import { supportsArchitecture } from '../launch/instance-type-options';
 import { SourceTemplateFields } from '../launch/SourceTemplateFields';
 import { useSourceTemplate } from '../launch/use-source-template';
 import type { InstanceTypeSummary } from '../shared/ec2-shared-types';
+import { validateEc2Tags } from '../shared/ec2-tags';
 import { useInstanceTypes } from '../shared/instance-types-queries';
 import { useSubnets, useVpcs } from '../shared/network-queries';
 import { RequestDetailsSection, TargetCapacitySection } from './FleetRequestFields';
@@ -145,7 +145,7 @@ export function CreateSpotFleetPage() {
   };
   const allErrors = validateSpotFleet(fleet, context);
   const errors = hasSubmitted ? allErrors : {};
-  const tagErrors = validateTags(draft.tags);
+  const tagErrors = validateEc2Tags(draft.tags);
 
   const isManual = draft.mode === 'manual';
   const templateType = types.find((type) => type.instanceType === version?.data.instanceType);
