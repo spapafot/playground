@@ -71,6 +71,7 @@ function EnableCorsForm({ apiId, resource, openedWith }: EnableCorsFormProps) {
   const flash = useFormFlash('apigateway-rest-cors-enable-cors-form');
   const enable = useEnableCors(apiId, resource.id);
   const resourceMethods = resource.methods.map((method) => method.httpMethod);
+  const listed = listedMethods(resourceMethods);
   const {
     state: loaded,
     hasChanged,
@@ -92,7 +93,7 @@ function EnableCorsForm({ apiId, resource, openedWith }: EnableCorsFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasCorsErrors(errors)) return;
-    enable.mutate(buildCorsInput(values, loaded), {
+    enable.mutate(buildCorsInput(values, listed, loaded), {
       onSuccess: (result) => {
         flash.reportSuccess(successMessage(resource.path, result));
         navigate(resourceHref);
@@ -160,7 +161,7 @@ function EnableCorsForm({ apiId, resource, openedWith }: EnableCorsFormProps) {
                   <Checkbox checked disabled>
                     {OPTIONS_METHOD}
                   </Checkbox>
-                  {listedMethods(resourceMethods).map((method) => (
+                  {listed.map((method) => (
                     <Checkbox
                       key={method}
                       checked={values.methods.includes(method)}
@@ -233,8 +234,9 @@ function EnableCorsForm({ apiId, resource, openedWith }: EnableCorsFormProps) {
             </SpaceBetween>
           </Container>
           {hasChanged && (
-            <ChangedElsewhereAlert setting={`The CORS settings of ${resource.path}`}>
-              Save again to replace the new settings.
+            <ChangedElsewhereAlert setting={`The methods or CORS settings of ${resource.path}`}>
+              The methods above are the ones that the resource has now. Save again to replace the
+              new settings.
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>

@@ -5,6 +5,8 @@ const MAX_AGE_LIMIT_SECONDS = 86400;
 const INTEGER_PATTERN = /^\d+$/;
 const OPTIONS_METHOD = 'OPTIONS';
 export const ANY_METHOD = 'ANY';
+/** A stored `*` allows every method. */
+const ALL_METHODS = '*';
 /** The console's default Access-Control-Allow-Headers. */
 export const DEFAULT_ALLOW_HEADERS =
   'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token';
@@ -50,7 +52,9 @@ export function createCorsValues(
     return {
       // The gateway responses belong to the whole API, so only the user adds headers to them
       gatewayResponses: [],
-      methods: methods.filter((method) => stored.methods.includes(method)),
+      methods: stored.methods.includes(ALL_METHODS)
+        ? methods
+        : methods.filter((method) => stored.methods.includes(method)),
       allowHeaders: stored.allowHeaders,
       allowOrigin: stored.allowOrigin,
       exposeHeaders: stored.exposeHeaders,
@@ -97,14 +101,16 @@ export function hasCorsErrors(errors: CorsFormErrors): boolean {
   return Object.values(errors).some(Boolean);
 }
 
+/** `listed` are the methods that the form shows: a ticked one can be deleted elsewhere. */
 export function buildCorsInput(
   values: CorsFormValues,
+  listed: string[],
   loaded: CorsSettings | null,
 ): EnableCorsInput {
   const maxAge = values.maxAge.trim();
   return {
     gatewayResponses: values.gatewayResponses,
-    methods: values.methods,
+    methods: values.methods.filter((method) => listed.includes(method)),
     allowHeaders: values.allowHeaders.trim(),
     allowOrigin: values.allowOrigin.trim(),
     exposeHeaders: values.exposeHeaders.trim(),

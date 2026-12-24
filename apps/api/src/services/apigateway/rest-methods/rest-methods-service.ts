@@ -58,6 +58,8 @@ export interface MethodKey {
   httpMethod: string;
 }
 
+const HTTP_CONFLICT = 409;
+
 /** The Edit method request form, with the console's validator choice instead of an ID. */
 export type EditMethodRequestInput = Omit<MethodRequestInput, 'requestValidatorId'> & {
   requestValidator?: RequestValidatorKind;
@@ -71,7 +73,7 @@ export interface IntegrationResponseInput {
 }
 
 function conflict(message: string): ConflictException {
-  return new ConflictException({ message, $metadata: {} });
+  return new ConflictException({ message, $metadata: { httpStatusCode: HTTP_CONFLICT } });
 }
 
 /** Editing a REST method after it exists: its request, integration and responses. */

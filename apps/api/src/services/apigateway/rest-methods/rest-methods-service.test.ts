@@ -466,7 +466,10 @@ describe('integration responses', () => {
     });
 
     // Assert
-    await expect(creating).rejects.toMatchObject({ name: 'ConflictException' });
+    await expect(creating).rejects.toMatchObject({
+      name: 'ConflictException',
+      $metadata: { httpStatusCode: 409 },
+    });
     expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)).toHaveLength(0);
   });
 

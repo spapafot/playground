@@ -4,7 +4,10 @@ import {
   DeleteRestApiCommand,
   GetMethodCommand,
   GetResourcesCommand,
+  PutIntegrationCommand,
+  PutIntegrationResponseCommand,
   PutMethodCommand,
+  PutMethodResponseCommand,
   UpdateMethodCommand,
 } from '@aws-sdk/client-api-gateway';
 import { afterAll, expect, it } from 'vitest';
@@ -18,6 +21,7 @@ import {
   sendJson,
 } from './apigateway-live-helpers.js';
 import type { RestMethodDetail } from './rest-apis/rest-api-mappers.js';
+import type { CorsSettings } from './rest-cors/rest-cors-service.js';
 
 const API = '/api/apigateway';
 const AUTHORIZER_URI =
@@ -43,6 +47,71 @@ describeLive('saves of a setting that changed elsewhere, against the emulator', 
     await client.send(new PutMethodCommand({ ...method, authorizationType: 'NONE' }));
     return method;
   }
+
+  it('should keep * as the allowed methods of a resource and add the origin to all of them', async () => {
+    // Arrange
+    const client = restSdkClient();
+    const method = await createRestMethod();
+    const options = { ...method, httpMethod: 'OPTIONS' };
+    const allow = (name: string) => `method.response.header.Access-Control-Allow-${name}`;
+    await client.send(new PutMethodCommand({ ...options, authorizationType: 'NONE' }));
+    for (const key of [method, options]) {
+      await client.send(
+        new PutIntegrationCommand({
+          ...key,
+          type: 'MOCK',
+          requestTemplates: { 'application/json': '{"statusCode": 200}' },
+        }),
+      );
+      await client.send(
+        new PutMethodResponseCommand({
+          ...key,
+          statusCode: '200',
+          responseParameters: { [allow('Origin')]: false, [allow('Methods')]: false },
+        }),
+      );
+      await client.send(
+        new PutIntegrationResponseCommand({
+          ...key,
+          statusCode: '200',
+          responseParameters: {
+            [allow('Origin')]: "'https://a.example.com'",
+            [allow('Methods')]: "'*'",
+          },
+        }),
+      );
+    }
+    const url = `${API}/rest-apis/${method.restApiId}/resources/${method.resourceId}/cors`;
+    const readMappings = async (key: typeof method) =>
+      (await client.send(new GetMethodCommand(key))).methodIntegration?.integrationResponses?.[
+        '200'
+      ]?.responseParameters;
+    const { cors: loaded } = await readJson<{ cors: CorsSettings }>(await app.request(url), 200);
+    const save = (methods: string[]) =>
+      sendJson(url, 'POST', {
+        ...loaded,
+        gatewayResponses: [],
+        methods,
+        allowHeaders: 'Content-Type',
+        allowOrigin: 'https://b.example.com',
+        loaded,
+      });
+
+    // Act
+    // The form showed a POST method that is gone by now
+    await expectStatus(await save(['GET', 'POST']), 409);
+    await expectStatus(await save(['GET']), 200);
+
+    // Assert
+    expect(loaded.methods).toEqual(['*']);
+    expect(await readMappings(options)).toMatchObject({
+      [allow('Origin')]: "'https://b.example.com'",
+      [allow('Methods')]: "'*'",
+    });
+    expect(await readMappings(method)).toMatchObject({
+      [allow('Origin')]: "'https://b.example.com'",
+    });
+  });
 
   it('should not put back the authorizer of a REST method that was switched elsewhere', async () => {
     // Arrange

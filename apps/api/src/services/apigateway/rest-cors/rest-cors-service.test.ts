@@ -131,6 +131,14 @@ describe('getCors', () => {
     },
   );
 
+  it.each(["'*'", "'*,OPTIONS'"])('should read a stored list of %s as *', async (allowMethods) => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves(optionsAllowing(allowMethods));
+
+    // Act and assert
+    expect(await service.getCors(API_ID, RESOURCE_ID)).toEqual({ ...RESTRICTED, methods: ['*'] });
+  });
+
   it('should answer null for a resource without an OPTIONS method', async () => {
     // Arrange
     apiGatewayMock
@@ -191,21 +199,45 @@ describe('enableCors on a resource that has CORS', () => {
   });
 });
 
-describe('enableCors on a resource with an ANY method', () => {
-  const storedMethods = () =>
-    apiGatewayMock.commandCalls(PutIntegrationResponseCommand)[0]?.args[0].input
-      .responseParameters?.[`${HEADER_PREFIX}Access-Control-Allow-Methods`];
+/** The Access-Control-Allow-Methods that a save writes. */
+function storedMethods(): string | undefined {
+  return apiGatewayMock.commandCalls(PutIntegrationResponseCommand)[0]?.args[0].input
+    .responseParameters?.[`${HEADER_PREFIX}Access-Control-Allow-Methods`];
+}
 
-  function arrangeResource(ownMethods: string[], allowMethods: string): void {
-    apiGatewayMock.on(GetResourceCommand).resolves({
-      resourceMethods: Object.fromEntries([...ownMethods, 'OPTIONS'].map((method) => [method, {}])),
+function arrangeResource(ownMethods: string[], allowMethods: string): void {
+  apiGatewayMock.on(GetResourceCommand).resolves({
+    resourceMethods: Object.fromEntries([...ownMethods, 'OPTIONS'].map((method) => [method, {}])),
+  });
+  apiGatewayMock.on(GetMethodCommand).resolves({ methodIntegration: { type: 'AWS_PROXY' } });
+  apiGatewayMock
+    .on(GetMethodCommand, { httpMethod: 'OPTIONS' })
+    .resolves(optionsAllowing(allowMethods));
+}
+
+describe('enableCors on a resource whose stored methods are *', () => {
+  it.each([
+    ['keep * while every method is ticked', ['GET', 'POST'], false, "'*'"],
+    ['name the ticked methods once one is not', ['GET'], false, "'GET,OPTIONS'"],
+    ['name the methods for credentials', ['GET', 'POST'], true, "'GET,OPTIONS,POST'"],
+  ])('should %s', async (_case, methods, allowCredentials, expected) => {
+    // Arrange
+    arrangeResource(['GET', 'POST'], "'*,OPTIONS'");
+
+    // Act
+    const result = await service.enableCors(API_ID, RESOURCE_ID, {
+      ...CORS,
+      methods,
+      allowCredentials,
     });
-    apiGatewayMock.on(GetMethodCommand).resolves({ methodIntegration: { type: 'AWS_PROXY' } });
-    apiGatewayMock
-      .on(GetMethodCommand, { httpMethod: 'OPTIONS' })
-      .resolves(optionsAllowing(allowMethods));
-  }
 
+    // Assert
+    expect(storedMethods()).toBe(expected);
+    expect(result.proxyMethods).toEqual(methods);
+  });
+});
+
+describe('enableCors on a resource with an ANY method', () => {
   it.each([[['ANY']], [EVERY_METHOD_BUT_OPTIONS]])(
     'should write the methods that ANY stands for when %j is sent',
     async (methods) => {
@@ -340,7 +372,7 @@ describe('enableCors', () => {
     });
   });
 
-  it('should refuse a method the resource does not have', async () => {
+  it('should refuse a method that the resource no longer has', async () => {
     // Arrange
     apiGatewayMock.on(GetResourceCommand).resolves({ resourceMethods: {} });
 
@@ -348,6 +380,25 @@ describe('enableCors', () => {
     const enabling = service.enableCors(API_ID, RESOURCE_ID, CORS);
 
     // Assert
-    await expect(enabling).rejects.toMatchObject({ name: 'ConflictException' });
+    await expect(enabling).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      message: expect.stringContaining('The methods of the resource changed') as string,
+      $metadata: { httpStatusCode: 409 },
+    });
+  });
+
+  it('should answer 409 for an OPTIONS method that a backend answers', async () => {
+    // Arrange
+    apiGatewayMock.on(GetResourceCommand).resolves({ resourceMethods: { GET: {}, OPTIONS: {} } });
+    apiGatewayMock.on(GetMethodCommand).resolves({ methodIntegration: { type: 'AWS_PROXY' } });
+
+    // Act
+    const enabling = service.enableCors(API_ID, RESOURCE_ID, CORS);
+
+    // Assert
+    await expect(enabling).rejects.toMatchObject({
+      name: 'ConflictException',
+      $metadata: { httpStatusCode: 409 },
+    });
   });
 });

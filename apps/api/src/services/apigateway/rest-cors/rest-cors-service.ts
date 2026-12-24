@@ -12,7 +12,7 @@ import {
   PutMethodResponseCommand,
   UpdateMethodResponseCommand,
 } from '@aws-sdk/client-api-gateway';
-import { assertLoadedState } from '../../shared/loaded-state.js';
+import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { REST_METHODS } from '../common-schemas.js';
 import {
@@ -25,6 +25,9 @@ const OPTIONS_METHOD = 'OPTIONS';
 const ANY_METHOD = 'ANY';
 /** What ANY stands for. Browsers know only these names, and take ANY for a method of that name. */
 const NAMED_METHODS: string[] = REST_METHODS.filter((method) => method !== ANY_METHOD);
+/** Every method for a browser, unless the answer allows credentials. */
+const WILDCARD = '*';
+const HTTP_CONFLICT = 409;
 const MOCK_REQUEST_TEMPLATE = '{"statusCode": 200}';
 const RESPONSE_HEADER_PREFIX = 'method.response.header.';
 const GATEWAY_HEADER_PREFIX = 'gatewayresponse.header.';
@@ -39,7 +42,7 @@ export type CorsGatewayResponse = 'DEFAULT_4XX' | 'DEFAULT_5XX';
 
 /** What the preflight answer of a resource allows. */
 export interface CorsSettings {
-  /** The methods that browsers may use, without OPTIONS. */
+  /** The methods that browsers may use, without OPTIONS, or only `*` for every method. */
   methods: string[];
   allowHeaders: string;
   allowOrigin: string;
@@ -86,6 +89,11 @@ function namedMethods(methods: string[]): string[] {
   return [...new Set(named)].filter((method) => method && method !== OPTIONS_METHOD);
 }
 
+function readMethods(allowMethods: string): string[] {
+  const methods = allowMethods.split(',').map((method) => method.trim());
+  return methods.includes(WILDCARD) ? [WILDCARD] : namedMethods(methods);
+}
+
 /** Null for a resource whose OPTIONS method answers without an allowed origin. */
 export function toCorsSettings(options: Method | undefined): CorsSettings | null {
   const mappings =
@@ -95,17 +103,33 @@ export function toCorsSettings(options: Method | undefined): CorsSettings | null
   if (!allowOrigin) return null;
   const maxAge = read('Access-Control-Max-Age');
   return {
-    methods: namedMethods(
-      read('Access-Control-Allow-Methods')
-        .split(',')
-        .map((method) => method.trim()),
-    ),
+    methods: readMethods(read('Access-Control-Allow-Methods')),
     allowHeaders: read('Access-Control-Allow-Headers'),
     allowOrigin,
     exposeHeaders: read('Access-Control-Expose-Headers'),
     maxAge: maxAge && Number.isInteger(Number(maxAge)) ? Number(maxAge) : null,
     allowCredentials: read('Access-Control-Allow-Credentials') === 'true',
   };
+}
+
+/**
+ * The page ticks each of `listed`, the methods that it shows, for a stored `*`, so that one stays
+ * while all of them are ticked. With credentials browsers take it for a method of that name, so
+ * the methods go in by name. A stored method that the page does not show stays as well.
+ */
+function allowedMethods(
+  input: CorsSettings,
+  stored: CorsSettings | null,
+  listed: string[],
+): string[] {
+  const storedMethods = stored?.methods ?? [];
+  if (!storedMethods.includes(WILDCARD)) {
+    return [...input.methods, ...storedMethods.filter((method) => !listed.includes(method))];
+  }
+  const isEveryMethodTicked = namedMethods(listed).every((method) =>
+    input.methods.includes(method),
+  );
+  return isEveryMethodTicked && !input.allowCredentials ? [WILDCARD] : input.methods;
 }
 
 function isProxy(method: Method | undefined): boolean {
@@ -125,7 +149,9 @@ export function responseCorsHeaders(input: CorsSettings): Record<string, string>
 
 /** The preflight's headers: what may be sent, with which methods, and for how long. */
 export function preflightCorsHeaders(input: CorsSettings): Record<string, string> {
-  const methods = [...namedMethods(input.methods), OPTIONS_METHOD].sort();
+  const methods = input.methods.includes(WILDCARD)
+    ? [WILDCARD]
+    : [...namedMethods(input.methods), OPTIONS_METHOD].sort();
   return {
     'Access-Control-Allow-Headers': literal(input.allowHeaders),
     'Access-Control-Allow-Methods': literal(methods.join(',')),
@@ -268,12 +294,7 @@ export function createRestCorsService(context: ApigatewayContext) {
     const unknown = hasAnyMethod
       ? []
       : input.methods.filter((method) => !existingMethods.includes(method));
-    if (unknown.length > 0) {
-      throw new ConflictException({
-        message: `The resource has no ${unknown.join(', ')} method.`,
-        $metadata: {},
-      });
-    }
+    if (unknown.length > 0) throw changedSinceOpenedError('The methods of the resource');
     const optionsKey = { restApiId, resourceId, httpMethod: OPTIONS_METHOD };
     const currentOptions = existingMethods.includes(OPTIONS_METHOD)
       ? await getClient().send(new GetMethodCommand(optionsKey))
@@ -282,20 +303,14 @@ export function createRestCorsService(context: ApigatewayContext) {
       throw new ConflictException({
         message:
           'The OPTIONS method of this resource uses a proxy integration, so its backend has to answer preflight requests.',
-        $metadata: {},
+        $metadata: { httpStatusCode: HTTP_CONFLICT },
       });
     }
     const stored = toCorsSettings(currentOptions);
     assertLoadedState('The CORS settings of the resource', input.loaded, stored);
-    // The page lists only what the resource answers, so it cannot take the other ones out
-    const listedMethods = hasAnyMethod ? NAMED_METHODS : existingMethods;
-    const otherMethods = stored?.methods.filter((method) => !listedMethods.includes(method)) ?? [];
+    const methods = allowedMethods(input, stored, hasAnyMethod ? NAMED_METHODS : existingMethods);
     const options = await ensurePreflightMethod(optionsKey, currentOptions);
-    await addHeaders(
-      optionsKey,
-      options,
-      preflightCorsHeaders({ ...input, methods: [...input.methods, ...otherMethods] }),
-    );
+    await addHeaders(optionsKey, options, preflightCorsHeaders({ ...input, methods }));
 
     const result: EnableCorsResult = { updatedMethods: [OPTIONS_METHOD], proxyMethods: [] };
     const answeringMethods = new Set(

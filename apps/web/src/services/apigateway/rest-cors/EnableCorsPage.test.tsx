@@ -180,7 +180,9 @@ describe('Enable CORS page', () => {
     await user.type(headers, ',X-Trace');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(
-      await screen.findByText('The CORS settings of /pets changed since you opened this page'),
+      await screen.findByText(
+        'The methods or CORS settings of /pets changed since you opened this page',
+      ),
     ).toBeInTheDocument();
     expect(headers).toHaveValue('Content-Type,X-Trace');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -190,6 +192,63 @@ describe('Enable CORS page', () => {
     expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toMatchObject([
       { allowHeaders: 'Content-Type,X-Trace', loaded: STORED_CORS },
       { allowHeaders: 'Content-Type,X-Trace', loaded: newer },
+    ]);
+  });
+
+  it('should leave out a method that was deleted elsewhere when it saves the second time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let resources = petsWithMethods('GET', 'POST');
+    const path = `${API_PATH}/resources`;
+    const fetchMock = mockCorsApi([], {
+      [path]: () => resources[path]!,
+      [`POST ${CORS_API_PATH}`]: refuseOnceAsChanged(
+        () => {
+          resources = petsWithMethods('POST');
+        },
+        { body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods: [] } } },
+      ),
+    });
+    renderApp(PAGE);
+    await screen.findByRole('heading', { name: 'Enable CORS' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/changed since you opened this page/);
+    expect(screen.queryByRole('checkbox', { name: /^GET / })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully enabled CORS on /pets.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toMatchObject([
+      { methods: ['GET', 'POST'] },
+      { methods: ['POST'] },
+    ]);
+  });
+
+  it('should tick every method of a resource whose stored value is *', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const stored = { ...STORED_CORS, methods: ['*'], allowCredentials: false };
+    const fetchMock = mockCorsApi([], {
+      ...petsWithMethods('GET', 'POST', 'OPTIONS'),
+      [CORS_API_PATH]: { body: { cors: stored } },
+    });
+    renderApp(PAGE);
+
+    // Act
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Access-Control-Allow-Origin' }),
+      ':8443',
+    );
+    expect(methodCheckbox('GET')).toBeChecked();
+    expect(methodCheckbox('POST')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText('Successfully enabled CORS on /pets.');
+    expect(getRequestBodies(fetchMock, 'POST', CORS_API_PATH)).toMatchObject([
+      { methods: ['GET', 'POST'], allowOrigin: 'https://shop.example.com:8443', loaded: stored },
     ]);
   });
 
