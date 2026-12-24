@@ -191,6 +191,7 @@ export function CreateEndpointPage() {
           )}
           {draft.service?.supportsPolicy && (type === 'Gateway' || type === 'Interface') && (
             <PolicyContainer
+              endpointType={type}
               policy={draft.policy}
               errorText={shownErrors.policy}
               onChange={(policy) => update({ policy })}

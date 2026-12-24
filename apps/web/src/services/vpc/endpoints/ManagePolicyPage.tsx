@@ -33,6 +33,7 @@ function PolicyForm({ endpoint }: { endpoint: EndpointSummary }) {
       }}
     >
       <PolicyContainer
+        endpointType={endpoint.endpointType}
         policy={policy}
         errorText={showErrors ? error : undefined}
         onChange={setPolicy}

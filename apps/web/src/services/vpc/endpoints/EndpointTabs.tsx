@@ -18,7 +18,7 @@ import { useRouteTables } from '../route-tables/route-tables-queries';
 import { useVpcSubnets } from '../subnets/subnets-queries';
 import { formatAvailabilityZone, formatYesNo } from '../vpc-format';
 import { endpointPaths, vpcPaths } from '../vpc-paths';
-import { formatPolicy } from './endpoint-format';
+import { describePolicy, formatPolicy } from './endpoint-format';
 import {
   type EndpointPage,
   getPageBlocker,
@@ -240,20 +240,13 @@ export function SecurityGroupsTab({ endpoint }: EndpointTabProps) {
   );
 }
 
-const POLICY_DESCRIPTION = 'Controls the access to the service through this endpoint.';
-const INTERFACE_POLICY_DESCRIPTION = `${POLICY_DESCRIPTION} The emulator stores the policy of an interface endpoint without applying it.`;
-
 export function PolicyTab({ endpoint }: EndpointTabProps) {
   return (
     <Container
       header={
         <Header
           variant="h2"
-          description={
-            endpoint.endpointType === 'Interface'
-              ? INTERFACE_POLICY_DESCRIPTION
-              : POLICY_DESCRIPTION
-          }
+          description={describePolicy(endpoint.endpointType)}
           actions={<ManageButton endpoint={endpoint} page={MANAGE_POLICY} />}
         >
           Policy

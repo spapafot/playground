@@ -24,7 +24,7 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
   - Gateway Load Balancer: "Subnet", "IP address type".
   - Instance Connect: "Subnet", "IP address type", "Security groups - optional".
 - "IP address type": "IPv4", "IPv6", "Dualstack". The last two are disabled for services without IPv6 and need an IPv6 block in each chosen subnet.
-- "Policy" (gateway and interface, when the service takes one): "Full access" or "Custom" with a JSON editor.
+- "Policy" (gateway and interface, when the service takes one): "Full access" or "Custom" with a JSON editor. For an interface endpoint, "Policy" says here, on Manage policy and on the Policy tab that the emulator stores the policy of an interface endpoint without applying it.
 - Messages: "Choose a service.", "Enter a service name and verify it.", "Choose a VPC.", "Choose at least one subnet.", "Choose a subnet.", "The subnet `<id>` has no IPv6 CIDR block.", "Turn on DNS resolution and DNS hostnames in the VPC first.", "Enter a policy."
 
 ### Details
@@ -32,7 +32,7 @@ The "PrivateLink and Lattice" pages of the VPC console. They are built without a
 - Details: Endpoint ID, Status, Status message, Creation time, Endpoint type, VPC ID, Service name (a link to the endpoint service when it is one of the account); for every type but gateway also IP address type and DNS names; "Private DNS names enabled" for interface endpoints and "Preserve Client IP" for Instance Connect.
 - Tabs by type:
   - Gateway: "Route tables", "Policy", "Tags".
-  - Interface: "Subnets", "Security groups", "Policy", "Tags". The policy tab says that the emulator stores the policy of an interface endpoint without applying it.
+  - Interface: "Subnets", "Security groups", "Policy", "Tags".
   - Gateway Load Balancer: "Subnets", "Tags".
   - Instance Connect: "Subnets", "Security groups", "Tags".
 - "Subnets" lists Name, Subnet ID, Availability Zone, IPv4 addresses, IPv6 addresses and Network interface ID.

@@ -27,6 +27,14 @@ export function formatEndpointType(type: string | null): string {
   return formatValue(TYPE_LABELS[type as EndpointType] ?? type);
 }
 
+/** What the policy of an endpoint does, on every page that shows or takes one. */
+export function describePolicy(endpointType: string | null): string {
+  const description = 'Controls the access to the service through this endpoint.';
+  return endpointType === 'Interface'
+    ? `${description} The emulator stores the policy of an interface endpoint without applying it.`
+    : description;
+}
+
 export function formatIpAddressType(type: string | null): string {
   return formatValue(IP_ADDRESS_TYPE_LABELS[type as EndpointIpAddressType] ?? type);
 }

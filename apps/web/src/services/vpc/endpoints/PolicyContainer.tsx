@@ -5,6 +5,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { JsonEditor } from '../../../components/JsonEditor';
 import type { PolicyDraft } from './endpoint-form';
+import { describePolicy } from './endpoint-format';
 
 const FULL_ACCESS = 'full';
 const CUSTOM = 'custom';
@@ -19,17 +20,23 @@ const ITEMS = [
 ];
 
 interface PolicyContainerProps {
+  endpointType: string | null;
   policy: PolicyDraft;
   errorText?: string;
   onChange: (policy: PolicyDraft) => void;
 }
 
 /** "Policy": which requests the endpoint lets through to the service. */
-export function PolicyContainer({ policy, errorText, onChange }: PolicyContainerProps) {
+export function PolicyContainer({
+  endpointType,
+  policy,
+  errorText,
+  onChange,
+}: PolicyContainerProps) {
   return (
     <Container
       header={
-        <Header variant="h2" description="Controls the access to the service.">
+        <Header variant="h2" description={describePolicy(endpointType)}>
           Policy
         </Header>
       }

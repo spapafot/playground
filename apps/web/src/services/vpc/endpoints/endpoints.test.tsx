@@ -375,6 +375,7 @@ describe('Endpoint settings', () => {
     const fetchMock = mockEndpoint(createEndpoint({ policyDocument }));
     renderApp(`/vpc/endpoints/${ENDPOINT_ID}/manage-policy`);
     expect(await screen.findByLabelText('Endpoint policy')).toBeInTheDocument();
+    expect(screen.getByText(/without applying it/)).toBeInTheDocument();
 
     // Act
     await user.click(screen.getByRole('radio', { name: /^Full access/ }));
@@ -452,6 +453,7 @@ describe('Create endpoint', () => {
     await chooseVpc(user);
     await user.click(await screen.findByRole('checkbox', { name: 'Select us-east-1a' }));
     expect(screen.getByRole('checkbox', { name: 'Select us-east-1c' })).toBeDisabled();
+    expect(screen.getByText(/without applying it/)).toBeInTheDocument();
 
     // Act
     await user.type(
