@@ -31,11 +31,19 @@ export const metricsFilterSchema = z.object({
   filter: objectFilterSchema,
 });
 
-export type MetricsFilter = z.infer<typeof metricsFilterSchema>;
+export type MetricsFilterInput = z.infer<typeof metricsFilterSchema>;
+
+export interface MetricsFilter extends MetricsFilterInput {
+  /** Only the AWS CLI and the SDKs can limit a filter to one access point. Null without one. */
+  accessPointArn: string | null;
+}
 
 export const putMetricsFilterSchema = metricsFilterSchema.extend({
   /** The filter as the page last read it, null for a new one. */
-  loaded: metricsFilterSchema.nullable().optional(),
+  loaded: metricsFilterSchema
+    .extend({ accessPointArn: z.string().nullable() })
+    .nullable()
+    .optional(),
 });
 
 function defineMetric(id: string, metricName: string, stat: string): MetricDefinition {
@@ -60,7 +68,12 @@ const REQUEST_METRICS = [
 ];
 
 function toMetricsFilter(configuration: SdkMetricsConfiguration): MetricsFilter {
-  return { name: configuration.Id ?? '', filter: fromSdkFilter(configuration.Filter) };
+  const { Id: name = '', Filter: filter } = configuration;
+  return {
+    name,
+    filter: fromSdkFilter(filter),
+    accessPointArn: filter?.AccessPointArn ?? filter?.And?.AccessPointArn ?? null,
+  };
 }
 
 export async function listMetricsFilters(
@@ -82,10 +95,10 @@ export async function listMetricsFilters(
   return filters;
 }
 
-/** Only the AWS CLI and the SDKs can limit a filter to one access point, so that part stays. */
+/** The form can't change the access point, so that part stays. */
 function toSdkMetricsFilter(
   filter: ObjectFilter,
-  accessPointArn: string | undefined,
+  accessPointArn: string | null,
 ): SdkMetricsFilter | undefined {
   if (!accessPointArn) return toSdkFilter(filter);
   const tags = toTagSet(filter.tags);
@@ -114,22 +127,20 @@ async function readMetricsConfiguration(
 export async function putMetricsFilter(
   context: S3Context,
   bucket: string,
-  { name, filter }: MetricsFilter,
+  { name, filter }: MetricsFilterInput,
   loaded?: MetricsFilter | null,
 ): Promise<void> {
-  const stored = await readMetricsConfiguration(context, bucket, name);
-  assertLoadedConfiguration({
-    itemLabel: 'filter',
-    name,
-    loaded,
-    stored: stored && toMetricsFilter(stored),
-  });
-  const accessPointArn = stored?.Filter?.AccessPointArn ?? stored?.Filter?.And?.AccessPointArn;
+  const configuration = await readMetricsConfiguration(context, bucket, name);
+  const stored = configuration && toMetricsFilter(configuration);
+  assertLoadedConfiguration({ itemLabel: 'filter', name, loaded, stored });
   await context.s3().send(
     new PutBucketMetricsConfigurationCommand({
       Bucket: bucket,
       Id: name,
-      MetricsConfiguration: { Id: name, Filter: toSdkMetricsFilter(filter, accessPointArn) },
+      MetricsConfiguration: {
+        Id: name,
+        Filter: toSdkMetricsFilter(filter, stored?.accessPointArn ?? null),
+      },
     }),
   );
 }

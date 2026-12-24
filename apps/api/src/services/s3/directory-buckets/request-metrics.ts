@@ -21,14 +21,23 @@ export const requestMetricsFilterBodySchema = z.object({
   prefix: z.string().min(1).nullable(),
 });
 
-export interface RequestMetricsFilter {
+export interface NewRequestMetricsFilter {
   name: string;
   prefix: string | null;
 }
 
+export interface RequestMetricsFilter extends NewRequestMetricsFilter {
+  /** Set by the AWS CLI or an SDK, which can limit a filter to one access point. */
+  accessPointArn: string | null;
+}
+
 function toFilter(configuration: MetricsConfiguration): RequestMetricsFilter {
   const filter = configuration.Filter;
-  return { name: configuration.Id ?? '', prefix: filter?.Prefix ?? filter?.And?.Prefix ?? null };
+  return {
+    name: configuration.Id ?? '',
+    prefix: filter?.Prefix ?? filter?.And?.Prefix ?? null,
+    accessPointArn: filter?.AccessPointArn ?? filter?.And?.AccessPointArn ?? null,
+  };
 }
 
 export async function listRequestMetricsFilters(
@@ -51,7 +60,7 @@ export async function listRequestMetricsFilters(
 export async function createRequestMetricsFilter(
   context: S3AreaContext,
   bucket: string,
-  filter: RequestMetricsFilter,
+  filter: NewRequestMetricsFilter,
 ): Promise<void> {
   const stored = await readNamedConfiguration(async () => {
     const response = await context

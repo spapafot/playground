@@ -8,6 +8,7 @@ import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditConfigurationPage } from '../components/EditConfigurationPage';
 import { SettingForm } from '../components/SettingForm';
 import {
+  accessPointNameOf,
   getObjectFilterError,
   MATCH_ALL_OBJECTS,
   toObjectFilter,
@@ -21,7 +22,12 @@ import {
 import { s3Paths } from '../s3-paths';
 import { useBucketLocation } from '../use-bucket-location';
 import { useSaveLoadedSetting } from '../use-save-bucket-setting';
-import { metricsApi, type MetricsFilter, useBucketMetrics } from './metrics-api';
+import {
+  metricsApi,
+  type MetricsFilter,
+  type MetricsFilterInput,
+  useBucketMetrics,
+} from './metrics-api';
 
 interface MetricsFilterFormProps {
   current: MetricsFilter | undefined;
@@ -39,12 +45,12 @@ function MetricsFilterForm({ current, existingNames, reload }: MetricsFilterForm
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'metrics');
   const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
-    MetricsFilter,
+    MetricsFilterInput,
     MetricsFilter | null
   >({
     bucketName,
     openedWith: current ?? null,
-    openedInput: current,
+    openedInput: current && { name: current.name, filter: current.filter },
     reload,
     save: (input, stored) => metricsApi.putFilter(bucketName, input, stored),
     successText: `Successfully ${isNew ? 'created' : 'edited'} filter "${name.trim()}".`,
@@ -86,6 +92,12 @@ function MetricsFilterForm({ current, existingNames, reload }: MetricsFilterForm
           </FormField>
           <ObjectFilterFields
             label="Choose a filter scope"
+            description={
+              current?.accessPointArn
+                ? 'This filter counts only the requests through the access point ' +
+                  `${accessPointNameOf(current.accessPointArn)}. That limit stays as it is.`
+                : undefined
+            }
             itemLabel="filter"
             value={filter}
             onChange={setFilter}

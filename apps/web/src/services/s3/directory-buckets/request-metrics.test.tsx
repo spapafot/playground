@@ -21,7 +21,7 @@ const BUCKET = {
 function mockFilters() {
   return mockApi({
     [DETAIL_PATH]: { body: { bucket: BUCKET } },
-    [METRICS_PATH]: { body: { filters: [{ name: 'all', prefix: null }] } },
+    [METRICS_PATH]: { body: { filters: [{ name: 'all', prefix: null, accessPointArn: null }] } },
     [`PUT ${METRICS_PATH}/logs`]: { status: 204 },
     [`DELETE ${METRICS_PATH}/all`]: { status: 204 },
   });
@@ -50,6 +50,18 @@ describe('Directory bucket request metrics', () => {
         { prefix: 'logs/' },
       ]);
     });
+  });
+
+  it('should name the access point that a filter is limited to', async () => {
+    const accessPointArn = `arn:aws:s3express:us-east-1:000000000000:accesspoint/reports--use1-az4--xa-s3`;
+    mockApi({
+      [DETAIL_PATH]: { body: { bucket: BUCKET } },
+      [METRICS_PATH]: { body: { filters: [{ name: 'reports', prefix: null, accessPointArn }] } },
+    });
+
+    renderApp(`/s3/directory-buckets/${NAME}?tab=metrics`);
+
+    expect(await screen.findByText('Access point reports--use1-az4--xa-s3')).toBeInTheDocument();
   });
 
   it('should not send a filter whose name is taken', async () => {

@@ -23,8 +23,8 @@ const TWO_FILTERS: BucketMetrics = {
   metricsFilters: {
     status: 'ok',
     value: [
-      { name: 'EntireBucket', filter: { prefix: '', tags: {} } },
-      { name: 'logs', filter: { prefix: 'logs/', tags: {} } },
+      { name: 'EntireBucket', filter: { prefix: '', tags: {} }, accessPointArn: null },
+      { name: 'logs', filter: { prefix: 'logs/', tags: {} }, accessPointArn: null },
     ],
   },
 };
@@ -115,8 +115,8 @@ describe('metrics configuration pages', () => {
     // Arrange
     const user = userEvent.setup();
     const route = `PUT ${BUCKET_API}/metrics-filters`;
-    const opened = { name: 'logs', filter: { prefix: 'logs/', tags: {} } };
-    const changed = { name: 'logs', filter: { prefix: 'new/', tags: {} } };
+    const opened = { name: 'logs', filter: { prefix: 'logs/', tags: {} }, accessPointArn: null };
+    const changed = { name: 'logs', filter: { prefix: 'new/', tags: {} }, accessPointArn: null };
     const api = mockS3Api({
       ...bucketRoute('demo'),
       ...changedElsewhere({
@@ -148,6 +148,52 @@ describe('metrics configuration pages', () => {
       { ...input, loaded: opened },
       { ...input, loaded: changed },
     ]);
+  });
+
+  describe('when the filter is limited to an access point', () => {
+    const accessPointArn = 'arn:aws:s3:us-east-1:111111111111:accesspoint/reports';
+    const filter = { name: 'reports', filter: { prefix: '', tags: {} }, accessPointArn };
+    const metrics: BucketMetrics = {
+      ...NO_METRICS,
+      metricsFilters: { status: 'ok', value: [filter] },
+    };
+
+    it('should name the access point in the list', async () => {
+      mockS3Api({ [METRICS_ROUTE]: { body: metrics } });
+
+      renderTab();
+
+      const row = await screen.findByRole('row', { name: /reports/ });
+      expect(row).toHaveTextContent('Access point: reports');
+      expect(row).not.toHaveTextContent('Entire bucket');
+    });
+
+    it('should name it in the form, and send it as part of what was loaded', async () => {
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/metrics-filters`;
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        [METRICS_ROUTE]: { body: metrics },
+        [route]: { status: HTTP_NO_CONTENT },
+      });
+      renderSettingsRoute(s3Paths.editConfiguration('demo', 'metrics', 'reports'), [
+        { path: s3Paths.editConfigurationPattern('metrics'), element: <MetricsFilterPage /> },
+        { path: s3Paths.bucketPattern, element: <LocationProbe /> },
+      ]);
+
+      const note = await screen.findByText(/only the requests through the access point reports/);
+      await user.click(screen.getByRole('radio', { name: /Limit the scope of this filter/ }));
+      await user.type(screen.getByRole('textbox', { name: 'Prefix' }), '2026/');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(note).toBeDefined();
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)[0]?.body).toEqual({
+        name: 'reports',
+        filter: { prefix: '2026/', tags: {} },
+        loaded: filter,
+      });
+    });
   });
 
   it('should save an analytics configuration with its export', async () => {

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { saveFailure } from '../../../api/use-loaded-state';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
+import { accessPointNameOf } from '../filters/object-filter';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import {
@@ -23,6 +24,11 @@ const FILTER_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 interface FilterErrors {
   name?: string;
   prefix?: string;
+}
+
+function describeScope({ prefix, accessPointArn }: RequestMetricsFilter): string {
+  if (accessPointArn) return `Access point ${accessPointNameOf(accessPointArn)}`;
+  return prefix === null ? 'Entire bucket' : `Directory ${prefix}`;
 }
 
 function filterErrors(
@@ -159,7 +165,7 @@ export function RequestMetricsTab({ bucketName }: { bucketName: string }) {
           {
             id: 'scope',
             header: 'Filter scope',
-            cell: ({ prefix }) => (prefix === null ? 'Entire bucket' : `Directory ${prefix}`),
+            cell: describeScope,
           },
         ]}
       />

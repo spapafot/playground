@@ -41,7 +41,7 @@ describe('S3 metrics routes', () => {
     expect(body).toEqual({
       metricsFilters: {
         status: 'ok',
-        value: [{ name: 'EntireBucket', filter: { prefix: '', tags: {} } }],
+        value: [{ name: 'EntireBucket', filter: { prefix: '', tags: {} }, accessPointArn: null }],
       },
       analyticsConfigurations: {
         status: 'ok',
@@ -74,7 +74,7 @@ describe('S3 metrics routes', () => {
     s3.on(GetBucketMetricsConfigurationCommand).resolves({
       MetricsConfiguration: { Id: 'reports', Filter: { AccessPointArn: accessPointArn } },
     });
-    const loaded = { name: 'reports', filter: { prefix: '', tags: {} } };
+    const loaded = { name: 'reports', filter: { prefix: '', tags: {} }, accessPointArn };
 
     await callRoute(routes, '/buckets/b/metrics-filters', 'PUT', { ...loaded, loaded });
     await callRoute(routes, '/buckets/b/metrics-filters', 'PUT', {
@@ -83,6 +83,11 @@ describe('S3 metrics routes', () => {
       loaded,
     });
 
+    const outdated = await callRoute(routes, '/buckets/b/metrics-filters', 'PUT', {
+      ...loaded,
+      loaded: { ...loaded, accessPointArn: null },
+    });
+    expect(outdated.status).toBe(409);
     const filters = s3
       .commandCalls(PutBucketMetricsConfigurationCommand)
       .map((call) => call.args[0].input.MetricsConfiguration?.Filter);
@@ -100,7 +105,10 @@ describe('S3 metrics routes', () => {
     const path = '/buckets/b/metrics-filters';
 
     const created = await callRoute(routes, path, 'PUT', { ...filter, loaded: null });
-    const edited = await callRoute(routes, path, 'PUT', { ...filter, loaded: filter });
+    const edited = await callRoute(routes, path, 'PUT', {
+      ...filter,
+      loaded: { ...filter, accessPointArn: null },
+    });
 
     expect([created.status, edited.status]).toEqual([409, 409]);
     expect(created.body).toMatchObject({ error: { code: 'ConfigurationAlreadyExists' } });

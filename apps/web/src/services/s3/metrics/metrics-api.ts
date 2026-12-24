@@ -14,9 +14,14 @@ import type { ObjectFilter, Section } from '../s3-types';
 const METRICS_REFRESH_MS = 30_000;
 
 /** S3 publishes request metrics for the objects each filter matches. */
-export interface MetricsFilter {
+export interface MetricsFilterInput {
   name: string;
   filter: ObjectFilter;
+}
+
+export interface MetricsFilter extends MetricsFilterInput {
+  /** Set by the AWS CLI or an SDK, which can limit a filter to one access point. */
+  accessPointArn: string | null;
 }
 
 /** One Storage Class Analysis configuration. */
@@ -62,7 +67,7 @@ async function deleteAll(
 }
 
 export const metricsApi = {
-  putFilter: (bucketName: string, filter: MetricsFilter, loaded: MetricsFilter | null) =>
+  putFilter: (bucketName: string, filter: MetricsFilterInput, loaded: MetricsFilter | null) =>
     put(bucketName, 'metrics-filters', filter, loaded),
   deleteFilters: (bucketName: string, names: string[]) =>
     deleteAll(bucketName, 'metrics-filters', names),

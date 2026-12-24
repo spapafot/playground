@@ -49,10 +49,15 @@ function metricsKey(name: string) {
   return ['s3', 'directory-buckets', 'metrics', name] as const;
 }
 
-export interface RequestMetricsFilter {
+export interface NewRequestMetricsFilter {
   name: string;
   /** The directory the filter counts requests in, or null for the whole bucket. */
   prefix: string | null;
+}
+
+export interface RequestMetricsFilter extends NewRequestMetricsFilter {
+  /** Set by the AWS CLI or an SDK, which can limit a filter to one access point. */
+  accessPointArn: string | null;
 }
 
 export function useDirectoryBuckets() {
@@ -159,7 +164,7 @@ export function useRequestMetricsFilters(name: string) {
 
 export function useCreateRequestMetricsFilter(name: string) {
   return useInvalidatingMutation(
-    ({ name: filterName, prefix }: RequestMetricsFilter) =>
+    ({ name: filterName, prefix }: NewRequestMetricsFilter) =>
       request<void>(`${bucketApiPath(name)}/metrics/${encodeURIComponent(filterName)}`, {
         method: 'PUT',
         body: { prefix },

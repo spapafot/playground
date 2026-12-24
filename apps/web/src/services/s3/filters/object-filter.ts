@@ -40,9 +40,22 @@ export function getObjectFilterError(
   return 'Enter a prefix or add at least one tag.';
 }
 
-/** One line per condition, for tables and summaries. */
-export function describeObjectFilter(filter: ObjectFilter): string[] {
-  if (isEmptyFilter(filter)) return ['Entire bucket'];
-  const lines = filter.prefix ? [`Prefix: ${filter.prefix}`] : [];
-  return [...lines, ...Object.entries(filter.tags).map(([key, value]) => `Tag: ${key}=${value}`)];
+export function accessPointNameOf(arn: string): string {
+  return arn.slice(arn.lastIndexOf('/') + 1);
+}
+
+/**
+ * One line per condition, for tables and summaries. Only a request metrics filter can have an
+ * access point.
+ */
+export function describeObjectFilter(
+  filter: ObjectFilter,
+  accessPointArn: string | null = null,
+): string[] {
+  const lines = [
+    ...(accessPointArn ? [`Access point: ${accessPointNameOf(accessPointArn)}`] : []),
+    ...(filter.prefix ? [`Prefix: ${filter.prefix}`] : []),
+    ...Object.entries(filter.tags).map(([key, value]) => `Tag: ${key}=${value}`),
+  ];
+  return lines.length > 0 ? lines : ['Entire bucket'];
 }

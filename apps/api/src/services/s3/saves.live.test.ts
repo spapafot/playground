@@ -212,7 +212,7 @@ describeLive('Saves of S3 settings next to other clients', () => {
           MetricsConfiguration: { Id: 'reports', Filter: { AccessPointArn: accessPointArn } },
         }),
       );
-      const loaded = { name: 'reports', filter: { prefix: '', tags: {} } };
+      const loaded = { name: 'reports', filter: { prefix: '', tags: {} }, accessPointArn };
 
       const saved = await sendS3(`${path}/metrics-filters`, 'PUT', {
         name: 'reports',

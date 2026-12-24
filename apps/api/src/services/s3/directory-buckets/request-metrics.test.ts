@@ -16,6 +16,8 @@ import {
 import { createDirectoryBucketsRoutes } from './routes.js';
 
 const s3Mock = mockClient(S3Client);
+const ACCESS_POINT_ARN =
+  'arn:aws:s3express:us-east-1:000000000000:accesspoint/reports--use1-az4--xa-s3';
 const PATH = '/directory-buckets/demo--use1-az4--x-s3/metrics';
 
 function routes() {
@@ -38,14 +40,20 @@ describe('S3 directory bucket request metrics routes', () => {
         IsTruncated: true,
         NextContinuationToken: 'next',
       })
-      .resolves({ MetricsConfigurationList: [{ Id: 'logs', Filter: { Prefix: 'logs/' } }] });
+      .resolves({
+        MetricsConfigurationList: [
+          { Id: 'logs', Filter: { Prefix: 'logs/' } },
+          { Id: 'reports', Filter: { AccessPointArn: ACCESS_POINT_ARN } },
+        ],
+      });
 
     const response = await callRoute(routes(), PATH);
 
     expect(response.body).toEqual({
       filters: [
-        { name: 'all', prefix: null },
-        { name: 'logs', prefix: 'logs/' },
+        { name: 'all', prefix: null, accessPointArn: null },
+        { name: 'logs', prefix: 'logs/', accessPointArn: null },
+        { name: 'reports', prefix: null, accessPointArn: ACCESS_POINT_ARN },
       ],
     });
   });
