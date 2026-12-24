@@ -7,6 +7,7 @@ import type {
   DefaultRetention,
   EventNotification,
   EventNotificationInput,
+  StaticWebsite,
   StaticWebsiteInput,
 } from '../s3-types';
 
@@ -30,8 +31,9 @@ export const propertiesApi = {
   putEventBridge: (bucketName: string, enabled: boolean) =>
     put(bucketName, 'eventbridge', { enabled }),
 
-  putEncryption: (bucketName: string, encryption: BucketEncryption) =>
-    put(bucketName, 'encryption', encryption),
+  /** Changes the given settings and keeps the others. */
+  changeEncryption: (bucketName: string, changes: Partial<BucketEncryption>) =>
+    put(bucketName, 'encryption', changes),
 
   /** Null turns logging off. */
   putAccessLogging: (
@@ -41,14 +43,17 @@ export const propertiesApi = {
   ) => put(bucketName, 'access-logging', { logging, loaded }),
 
   /** Enables Object Lock when it is off; it can't be turned off again. */
-  putObjectLock: (bucketName: string, defaultRetention: DefaultRetention | null) =>
-    put(bucketName, 'object-lock', { defaultRetention }),
+  putObjectLock: (
+    bucketName: string,
+    defaultRetention: DefaultRetention | null,
+    loaded: DefaultRetention | null,
+  ) => put(bucketName, 'object-lock', { defaultRetention, loaded }),
 
-  putWebsite: (bucketName: string, website: StaticWebsiteInput) =>
-    put(bucketName, 'website', website),
+  putWebsite: (bucketName: string, website: StaticWebsiteInput, loaded: StaticWebsite | null) =>
+    put(bucketName, 'website', { ...website, loaded }),
 
-  deleteWebsite: (bucketName: string): Promise<void> =>
-    request<void>(`${bucketApiPath(bucketName)}/website`, { method: 'DELETE' }),
+  deleteWebsite: (bucketName: string, loaded: StaticWebsite | null): Promise<void> =>
+    request<void>(`${bucketApiPath(bucketName)}/website`, { method: 'DELETE', body: { loaded } }),
 
   /** Loaded is the configuration as the page last read it, null for a new one. */
   putArchiveConfiguration: (

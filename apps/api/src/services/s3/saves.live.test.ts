@@ -1,18 +1,23 @@
 import {
   GetBucketAnalyticsConfigurationCommand,
+  GetBucketEncryptionCommand,
   GetBucketInventoryConfigurationCommand,
   GetBucketLoggingCommand,
   GetBucketMetricsConfigurationCommand,
   GetBucketReplicationCommand,
   PutBucketAnalyticsConfigurationCommand,
+  PutBucketEncryptionCommand,
   PutBucketInventoryConfigurationCommand,
   PutBucketLoggingCommand,
   PutBucketMetricsConfigurationCommand,
   PutBucketReplicationCommand,
+  PutBucketWebsiteCommand,
+  PutObjectLockConfigurationCommand,
   type AnalyticsConfiguration,
   type InventoryConfiguration,
   type LoggingEnabled,
   type ReplicationConfiguration,
+  type ServerSideEncryptionRule,
 } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
@@ -259,6 +264,85 @@ describeLive('Saves of S3 settings next to other clients', () => {
       expect(outdated).toMatchObject(CHANGED);
       const stored = await s3().send(new GetBucketLoggingCommand({ Bucket: bucket }));
       expect(stored.LoggingEnabled).toMatchObject({ ...logging, TargetPrefix: 'web/' });
+    });
+  });
+
+  describe('properties that somebody else changes while a page is open', () => {
+    async function getProperties(): Promise<BucketProperties> {
+      return (await sendS3<BucketProperties>(`${path}/properties`)).body;
+    }
+
+    it('should keep the encryption type when only the block of SSE-C changes', async () => {
+      const rule: ServerSideEncryptionRule = {
+        ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms' },
+        BucketKeyEnabled: true,
+        BlockedEncryptionTypes: { EncryptionType: ['SSE-C'] },
+      };
+      await s3().send(
+        new PutBucketEncryptionCommand({
+          Bucket: bucket,
+          ServerSideEncryptionConfiguration: { Rules: [rule] },
+        }),
+      );
+
+      const saved = await sendS3(`${path}/encryption`, 'PUT', { isSseCBlocked: false });
+
+      expect(saved.status).toBe(204);
+      const stored = await s3().send(new GetBucketEncryptionCommand({ Bucket: bucket }));
+      expect(stored.ServerSideEncryptionConfiguration?.Rules).toEqual([
+        { ...rule, BlockedEncryptionTypes: { EncryptionType: ['NONE'] } },
+      ]);
+    });
+
+    it('should not shorten a default retention that was extended', async () => {
+      const putRetention = (days: number) =>
+        s3().send(
+          new PutObjectLockConfigurationCommand({
+            Bucket: bucket,
+            ObjectLockConfiguration: {
+              ObjectLockEnabled: 'Enabled',
+              Rule: { DefaultRetention: { Mode: 'GOVERNANCE', Days: days } },
+            },
+          }),
+        );
+      const getRetention = async () => valueOf((await getProperties()).objectLock).defaultRetention;
+      await putRetention(1);
+      const opened = await getRetention();
+      await putRetention(9);
+
+      const body = { defaultRetention: null, loaded: opened };
+      const refused = await sendS3(`${path}/object-lock`, 'PUT', body);
+      const extended = await getRetention();
+      const saved = await sendS3(`${path}/object-lock`, 'PUT', { ...body, loaded: extended });
+
+      expect(refused).toMatchObject(CHANGED);
+      expect(extended).toEqual({ mode: 'GOVERNANCE', period: 9, unit: 'days' });
+      expect(saved.status).toBe(204);
+      expect(await getRetention()).toBeNull();
+    });
+
+    it('should not delete a website that was set up since', async () => {
+      const opened = valueOf((await getProperties()).website);
+      await s3().send(
+        new PutBucketWebsiteCommand({
+          Bucket: bucket,
+          WebsiteConfiguration: {
+            IndexDocument: { Suffix: 'index.html' },
+            RoutingRules: [{ Redirect: { ReplaceKeyWith: 'home.html' } }],
+          },
+        }),
+      );
+
+      const refused = await sendS3(`${path}/website`, 'DELETE', { loaded: opened });
+      const loaded = valueOf((await getProperties()).website);
+      const website = { hostingType: 'redirect', hostName: 'example.com', protocol: null };
+      const saved = await sendS3(`${path}/website`, 'PUT', { ...website, loaded });
+
+      expect(opened).toBeNull();
+      expect(refused).toMatchObject(CHANGED);
+      expect(loaded).toMatchObject({ indexDocument: 'index.html' });
+      expect(saved.status).toBe(204);
+      expect(valueOf((await getProperties()).website)).toMatchObject(website);
     });
   });
 });

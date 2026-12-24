@@ -5,7 +5,7 @@ import { tagsSchema } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import { accessLoggingSchema, setAccessLogging } from './access-logging.js';
 import { setBucketTags } from './bucket-tags.js';
-import { bucketEncryptionSchema, setEncryption } from './encryption.js';
+import { bucketEncryptionChangesSchema, changeEncryption } from './encryption.js';
 import {
   archiveConfigurationSchema,
   deleteArchiveConfiguration,
@@ -13,7 +13,12 @@ import {
 } from './intelligent-tiering.js';
 import { objectLockSchema, setObjectLock } from './object-lock.js';
 import { getBucketProperties, setAbac, setVersioning } from './properties-service.js';
-import { deleteStaticWebsite, setStaticWebsite, staticWebsiteSchema } from './static-website.js';
+import {
+  deleteStaticWebsite,
+  loadedWebsiteSchema,
+  saveWebsiteSchema,
+  setStaticWebsite,
+} from './static-website.js';
 import { setRequesterPays, setTransferAcceleration } from './transfer-settings.js';
 
 type SwitchSetter = (context: S3Context, bucket: string, enabled: boolean) => Promise<void>;
@@ -49,10 +54,14 @@ export function createPropertiesRoutes(context: S3Context): Hono {
     return c.body(null, 204);
   });
 
-  routes.put('/buckets/:bucket/encryption', validate('json', bucketEncryptionSchema), async (c) => {
-    await setEncryption(context, c.req.param('bucket'), c.req.valid('json'));
-    return c.body(null, 204);
-  });
+  routes.put(
+    '/buckets/:bucket/encryption',
+    validate('json', bucketEncryptionChangesSchema),
+    async (c) => {
+      await changeEncryption(context, c.req.param('bucket'), c.req.valid('json'));
+      return c.body(null, 204);
+    },
+  );
 
   routes.put(
     '/buckets/:bucket/access-logging',
@@ -65,17 +74,19 @@ export function createPropertiesRoutes(context: S3Context): Hono {
   );
 
   routes.put('/buckets/:bucket/object-lock', validate('json', objectLockSchema), async (c) => {
-    await setObjectLock(context, c.req.param('bucket'), c.req.valid('json').defaultRetention);
+    const { defaultRetention, loaded } = c.req.valid('json');
+    await setObjectLock(context, c.req.param('bucket'), defaultRetention, loaded);
     return c.body(null, 204);
   });
 
-  routes.put('/buckets/:bucket/website', validate('json', staticWebsiteSchema), async (c) => {
-    await setStaticWebsite(context, c.req.param('bucket'), c.req.valid('json'));
+  routes.put('/buckets/:bucket/website', validate('json', saveWebsiteSchema), async (c) => {
+    const { loaded, ...website } = c.req.valid('json');
+    await setStaticWebsite(context, c.req.param('bucket'), website, loaded);
     return c.body(null, 204);
   });
 
-  routes.delete('/buckets/:bucket/website', async (c) => {
-    await deleteStaticWebsite(context, c.req.param('bucket'));
+  routes.delete('/buckets/:bucket/website', validate('json', loadedWebsiteSchema), async (c) => {
+    await deleteStaticWebsite(context, c.req.param('bucket'), c.req.valid('json').loaded);
     return c.body(null, 204);
   });
 

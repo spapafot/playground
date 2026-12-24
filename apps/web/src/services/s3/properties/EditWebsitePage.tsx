@@ -6,13 +6,14 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { s3Paths } from '../s3-paths';
 import { useBucketProperties } from '../s3-queries';
 import type { StaticWebsite, StaticWebsiteInput } from '../s3-types';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { propertiesApi } from './properties-api';
 import { STATIC_WEBSITE_DESCRIPTION } from './property-descriptions';
 import { getWebsiteErrors, toWebsiteDraft, toWebsiteInput } from './website-draft';
@@ -26,21 +27,29 @@ const PUBLIC_CONTENT_NOTE =
   'publicly readable. To do so, edit the Block Public Access settings of the bucket and add a ' +
   'bucket policy.';
 
-function WebsiteForm({
-  bucketName,
-  current,
-}: {
+interface WebsiteFormProps {
   bucketName: string;
   current: StaticWebsite | null;
-}) {
+  reload: () => Promise<StaticWebsite | null | undefined>;
+}
+
+function WebsiteForm({ bucketName, current, reload }: WebsiteFormProps) {
   const [isEnabled, setIsEnabled] = useState(current !== null);
   const [draft, setDraft] = useState(() => toWebsiteDraft(current));
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'properties');
-  const { save, isSaving, errorText } = useSaveBucketSetting<StaticWebsiteInput | null>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    StaticWebsiteInput | null,
+    StaticWebsite | null
+  >({
     bucketName,
-    save: (input) =>
-      input ? propertiesApi.putWebsite(bucketName, input) : propertiesApi.deleteWebsite(bucketName),
+    openedWith: current,
+    openedInput: current && toWebsiteInput(toWebsiteDraft(current)),
+    reload,
+    save: (input, stored) =>
+      input
+        ? propertiesApi.putWebsite(bucketName, input, stored)
+        : propertiesApi.deleteWebsite(bucketName, stored),
     successText: 'Successfully edited static website hosting.',
     returnPath,
   });
@@ -56,7 +65,13 @@ function WebsiteForm({
   }
 
   return (
-    <SettingForm cancelPath={returnPath} isSaving={isSaving} errorText={errorText} onSave={submit}>
+    <SettingForm
+      cancelPath={returnPath}
+      isSaving={isSaving}
+      errorText={errorText}
+      notice={hasChanged && <ChangedSettingAlert setting={TITLE} isDeleted={loaded === null} />}
+      onSave={submit}
+    >
       <Container
         header={
           <Header variant="h2" description={STATIC_WEBSITE_DESCRIPTION}>
@@ -97,7 +112,9 @@ export function EditWebsitePage() {
       resourceLabel="bucket properties"
       selectSection={(properties) => properties.website}
     >
-      {(website) => <WebsiteForm bucketName={bucketName} current={website} />}
+      {(website, { reload }) => (
+        <WebsiteForm bucketName={bucketName} current={website} reload={reload} />
+      )}
     </EditSettingPage>
   );
 }
