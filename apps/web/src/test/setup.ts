@@ -25,7 +25,13 @@ vi.mock(
 // Whole-app renders with lazy routes can take far longer than the 1 second default when the
 // test files run in parallel.
 const ASYNC_QUERY_TIMEOUT_MS = 15000;
-configure({ asyncUtilTimeout: ASYNC_QUERY_TIMEOUT_MS });
+// Cloudscape repeats errors and messages in a hidden live region about two seconds later, so a slow
+// test would find the same text twice.
+const IGNORED_BY_TEXT_QUERIES = 'script, style, [aria-live][aria-atomic]';
+configure({
+  asyncUtilTimeout: ASYNC_QUERY_TIMEOUT_MS,
+  defaultIgnore: IGNORED_BY_TEXT_QUERIES,
+});
 
 // Cloudscape measures layout through these browser APIs, which jsdom does not implement.
 class ResizeObserverShim implements ResizeObserver {
