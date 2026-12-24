@@ -221,6 +221,34 @@ describe('LaunchInstancePage', () => {
     expect(volumeType.id).not.toBe(size.id);
   });
 
+  it('should keep a typed root size that is also the size of the AMI in between', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const windows = windowsImage();
+    const root = { ...windows.blockDevices[0]!, deviceName: '/dev/sda1', volumeSizeGiB: 30 };
+    mockApi(
+      launchFormRoutes({
+        '/api/ec2/images?scope=public': {
+          body: { images: [image(), { ...windows, blockDevices: [root] }] },
+        },
+      }),
+    );
+    renderApp(ec2Paths.launchInstance());
+    await screen.findByText(AL2023_TITLE);
+    const size = () => screen.getByRole('spinbutton', { name: /^Storage size for/ });
+    await user.clear(size());
+    await user.type(size(), '30');
+
+    // Act
+    await user.click(screen.getByRole('radio', { name: 'Windows' }));
+    await waitFor(() => expect(size()).toHaveAccessibleName('Storage size for /dev/sda1'));
+    await user.click(screen.getByRole('radio', { name: 'Amazon Linux' }));
+
+    // Assert
+    await waitFor(() => expect(size()).toHaveAccessibleName('Storage size for /dev/xvda'));
+    expect(size()).toHaveValue(30);
+  });
+
   it('should open the advanced view on a device name that is taken', async () => {
     // Arrange
     const user = userEvent.setup();

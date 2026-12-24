@@ -149,7 +149,8 @@ export function StorageSection({ mode, draft, onChange, errors, image }: Storage
   const firstDataNumber = hasRoot ? 2 : 1;
 
   function updateRoot(next: RootVolumeDraft | null): void {
-    onChange({ rootVolume: next });
+    const isSizeChanged = next && rootVolume && next.size !== rootVolume.size;
+    onChange({ rootVolume: isSizeChanged ? { ...next, isSizeTyped: true } : next });
   }
 
   function updateData(next: DataVolumeDraft): void {
