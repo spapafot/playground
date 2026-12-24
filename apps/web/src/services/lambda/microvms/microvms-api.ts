@@ -111,6 +111,8 @@ export interface CreateImageInput extends ImageSettings {
 
 export interface UpdateImageInput extends ImageSettings {
   buildRoleArn: string;
+  /** The latest version when the form opened, whose settings it started from. */
+  loaded: { latestVersion: string };
 }
 
 export interface RunMicrovmInput {

@@ -2,7 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import { ACCOUNT_ID, roleArn } from '../lambda-test-data';
 import type { NetworkConnectorDetail } from './network-connectors-api';
 
@@ -184,6 +189,13 @@ describe('CreateNetworkConnectorPage', () => {
 });
 
 describe('EditNetworkConnectorPage', () => {
+  const LOADED_SETTINGS = {
+    subnetIds: connector.subnetIds,
+    securityGroupIds: connector.securityGroupIds,
+    networkProtocol: connector.networkProtocol,
+    computeResourceType: connector.computeResourceType,
+  };
+
   it('should save the settings for both resource types', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -203,12 +215,62 @@ describe('EditNetworkConnectorPage', () => {
       await screen.findByText(`The network connector ${NAME} was updated to a new version.`),
     ).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', CONNECTOR_URL)).toEqual([
+      { computeResourceType: null, loaded: LOADED_SETTINGS },
+    ]);
+  });
+
+  it('should keep the choice when the connector changed elsewhere, then replace it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let current = connector;
+    const fetchMock = mockApi({
+      ...NETWORK_ROUTES,
+      [CONNECTOR_URL]: () => ({ body: { networkConnector: current } }),
+      [`PUT ${CONNECTOR_URL}`]: refuseOnceAsChanged(
+        () => {
+          current = { ...connector, networkProtocol: 'DualStack' };
+        },
+        { status: 204 },
+      ),
+    });
+    renderApp(`/lambda/network-connectors/${NAME}/edit`);
+    await user.click(await screen.findByRole('radio', { name: 'MicroVMs and Web Functions' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(`The settings of ${NAME} changed since you opened this page`),
+    ).toBeVisible();
+    expect(screen.getByText(/It now uses subnet-1, sg-1, dual-stack addresses/)).toBeVisible();
+    expect(screen.getByRole('radio', { name: 'MicroVMs and Web Functions' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`The network connector ${NAME} was updated to a new version.`);
+    expect(getRequestBodies(fetchMock, 'PUT', CONNECTOR_URL)).toEqual([
+      { computeResourceType: null, loaded: LOADED_SETTINGS },
       {
-        subnetIds: ['subnet-1'],
-        securityGroupIds: ['sg-1'],
-        networkProtocol: 'IPv4',
         computeResourceType: null,
+        networkProtocol: 'IPv4',
+        loaded: { ...LOADED_SETTINGS, networkProtocol: 'DualStack' },
       },
     ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...NETWORK_ROUTES,
+      [CONNECTOR_URL]: { body: { networkConnector: connector } },
+    });
+    renderApp(`/lambda/network-connectors/${NAME}/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: NAME })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', CONNECTOR_URL)).toHaveLength(0);
   });
 });

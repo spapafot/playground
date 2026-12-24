@@ -1,3 +1,4 @@
+import { changedFields } from '../../../utils/changed-fields';
 import type {
   AutoDeploymentMode,
   CreateEndpointInput,
@@ -124,6 +125,21 @@ export function toEndpointSettings(draft: EndpointDraft): EndpointSettings {
     rateLimit: toLimit(draft.rateLimit),
     maxEnvironments: toLimit(draft.maxEnvironments),
   };
+}
+
+/** The settings that differ from the endpoint that the form was opened with. */
+export function toEndpointChanges(
+  opened: EndpointDraft,
+  draft: EndpointDraft,
+): Partial<EndpointSettings> {
+  // An empty description clears the stored one, so an update can't leave it out
+  const toSettings = (values: EndpointDraft) => ({
+    ...toEndpointSettings(values),
+    description: values.description.trim(),
+  });
+  const { revisionWeights, ...changes } = changedFields(toSettings(opened), toSettings(draft));
+  // An endpoint always serves a revision, so without rows its weights stay as they are
+  return revisionWeights ? { ...changes, revisionWeights } : changes;
 }
 
 export function toCreateEndpointInput(draft: EndpointDraft): CreateEndpointInput {

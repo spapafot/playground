@@ -2,7 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  getRequestBodies,
+  mockApi,
+  refuseOnceAsChanged,
+  renderApp,
+} from '../../../test/test-utils';
 import { ACCOUNT_ID, roleArn } from '../lambda-test-data';
 import type {
   BaseImage,
@@ -207,7 +212,44 @@ describe('MicroVM images', () => {
         environment: { GREETING: 'hi' },
         allOsCapabilities: false,
         buildRoleArn: BUILD_ROLE,
+        loaded: { latestVersion: '2.0' },
       },
+    ]);
+  });
+
+  it('should keep the form when a newer version exists, then build another one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let current = image;
+    const fetchMock = mockApi({
+      ...SHARED_ROUTES,
+      [IMAGE_URL]: () => ({ body: { image: current } }),
+      [`PUT ${IMAGE_URL}`]: refuseOnceAsChanged(
+        () => {
+          current = { ...image, versions: [version('3.0'), ...image.versions] };
+        },
+        { status: 204 },
+      ),
+    });
+    renderApp('/lambda/microvm-images/greeter/update');
+    const description = await screen.findByRole('textbox', { name: 'Description' });
+    await user.clear(description);
+    await user.type(description, 'Mine');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Build new version' }));
+    expect(
+      await screen.findByText(`The latest version of ${IMAGE} changed since you opened this page`),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: '3.0' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('Mine');
+    await user.click(screen.getByRole('button', { name: 'Build new version' }));
+
+    // Assert
+    expect(await screen.findByText(`A new version of ${IMAGE} is building.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', IMAGE_URL)).toMatchObject([
+      { description: 'Mine', loaded: { latestVersion: '2.0' } },
+      { description: 'Mine', loaded: { latestVersion: '3.0' } },
     ]);
   });
 

@@ -12,13 +12,16 @@ import {
   UpdateMicrovmImageCommand,
   UpdateMicrovmImageVersionCommand,
   type CreateMicrovmImageRequest,
+  type MicrovmImageVersionSummary,
 } from '@aws-sdk/client-lambda-microvms';
 import { type RoleChoice, withRole } from '../execution-role/new-role.js';
 import { apiError, isAwsError } from '../lambda-common.js';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
   compareVersionsDescending,
   imageNameFromArn,
+  ownConnector,
   toBaseImageVersion,
   toImageBuild,
   toImageSummary,
@@ -56,6 +59,8 @@ export interface CreateImageInput extends ImageSettings {
 
 export interface UpdateImageInput extends ImageSettings {
   buildRoleArn: string;
+  /** The latest version when the form opened, whose settings it started from. */
+  loaded?: { latestVersion: string };
 }
 
 export interface MicrovmImageVersionDetail extends MicrovmImageVersion {
@@ -79,6 +84,20 @@ function toImageConfig(settings: ImageSettings, buildRoleArn: string) {
     additionalOsCapabilities: settings.allOsCapabilities ? ['ALL'] : undefined,
     kmsKeyIdentifier: settings.kmsKeyArn,
   } satisfies Partial<CreateMicrovmImageRequest>;
+}
+
+/**
+ * The form shows one connector of an image. A new choice takes the place of that one, and choosing
+ * the internet drops them all.
+ */
+function toEgressConnectors(
+  chosen: string | undefined,
+  current: string[] | undefined,
+): string[] | undefined {
+  const shown = ownConnector(current);
+  if ((chosen ?? null) === shown) return current;
+  if (!chosen) return undefined;
+  return [chosen, ...(shown ? (current ?? []).filter((arn) => arn !== shown) : [])];
 }
 
 /** The new build role reads the code package and writes the build logs. */
@@ -107,20 +126,23 @@ export async function listImages(context: LambdaContext): Promise<MicrovmImageSu
   return images;
 }
 
-async function listImageVersions(
+/** The versions of an image, newest first. */
+async function readImageVersions(
   context: LambdaContext,
   imageName: string,
-): Promise<MicrovmImageVersion[]> {
-  const versions: MicrovmImageVersion[] = [];
+): Promise<MicrovmImageVersionSummary[]> {
+  const versions: MicrovmImageVersionSummary[] = [];
   let nextToken: string | undefined;
   do {
     const page = await context
       .lambdaMicrovms()
       .send(new ListMicrovmImageVersionsCommand({ imageIdentifier: imageName, nextToken }));
-    versions.push(...(page.items ?? []).map(toImageVersion));
+    versions.push(...(page.items ?? []));
     nextToken = page.nextToken ?? undefined;
   } while (nextToken);
-  return versions.sort((first, second) => compareVersionsDescending(first.version, second.version));
+  return versions.sort((first, second) =>
+    compareVersionsDescending(first.imageVersion ?? '', second.imageVersion ?? ''),
+  );
 }
 
 /**
@@ -153,13 +175,13 @@ export async function getImage(
     imageName,
     Promise.all([
       context.lambdaMicrovms().send(new GetMicrovmImageCommand({ imageIdentifier: imageName })),
-      listImageVersions(context, imageName),
+      readImageVersions(context, imageName),
     ]),
   );
   return {
     ...toImageSummary(image),
     updatedAt: image.updatedAt?.toISOString() ?? null,
-    versions,
+    versions: versions.map(toImageVersion),
   };
 }
 
@@ -184,17 +206,31 @@ export async function createImage(
   );
 }
 
-/** Builds a new version of the image with these settings. */
+/**
+ * Builds a new version of the image. It has these settings and, as an update starts from nothing,
+ * those of the latest version that the form doesn't have.
+ */
 export async function updateImage(
   context: LambdaContext,
   imageName: string,
   input: UpdateImageInput,
 ): Promise<void> {
+  const [latest] = await forImage(imageName, readImageVersions(context, imageName));
+  assertLoadedState(`The latest version of ${imageName}`, input.loaded, {
+    latestVersion: latest?.imageVersion,
+  });
   await forImage(
     imageName,
     context.lambdaMicrovms().send(
       new UpdateMicrovmImageCommand({
         ...toImageConfig(input, input.buildRoleArn),
+        egressNetworkConnectors: toEgressConnectors(
+          input.networkConnectorArn,
+          latest?.egressNetworkConnectors,
+        ),
+        logging: latest?.logging,
+        hooks: latest?.hooks,
+        cpuConfigurations: latest?.cpuConfigurations,
         imageIdentifier: imageName,
       }),
     ),

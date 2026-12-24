@@ -21,7 +21,9 @@ import { WebFunctionState } from './WebFunctionState';
 export function RevisionsTab({ webFunction }: { webFunction: WebFunctionDetail }) {
   const navigate = useNavigate();
   const deleteRevision = useDeleteWebRevision(webFunction.name);
-  const [selected, setSelected] = useState<WebRevisionSummary | null>(null);
+  const [selectedRevisionId, setSelectedRevisionId] = useState<string | null>(null);
+  const selected =
+    webFunction.revisions.find((item) => item.revisionId === selectedRevisionId) ?? null;
   const [deleting, setDeleting] = useState<WebRevisionSummary | null>(null);
   const { revisions } = webFunction;
 
@@ -33,7 +35,9 @@ export function RevisionsTab({ webFunction }: { webFunction: WebFunctionDetail }
         variant="container"
         selectionType="single"
         selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0] ?? null)}
+        onSelectionChange={({ detail }) =>
+          setSelectedRevisionId(detail.selectedItems[0]?.revisionId ?? null)
+        }
         ariaLabels={{
           itemSelectionLabel: (_selection, item) => `Select ${item.revisionId}`,
           selectionGroupLabel: 'Revision selection',
@@ -87,7 +91,7 @@ export function RevisionsTab({ webFunction }: { webFunction: WebFunctionDetail }
           mutation={deleteRevision}
           onDismiss={() => {
             setDeleting(null);
-            setSelected(null);
+            setSelectedRevisionId(null);
           }}
         />
       )}

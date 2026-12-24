@@ -24,7 +24,8 @@ export function ImageVersionsTab({ image }: { image: MicrovmImageDetail }) {
   const reportError = useReportError();
   const setStatus = useSetImageVersionStatus(image.name);
   const deleteVersion = useDeleteImageVersion(image.name);
-  const [selected, setSelected] = useState<MicrovmImageVersion | null>(null);
+  const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+  const selected = image.versions.find((item) => item.version === selectedVersion) ?? null;
   const [deleting, setDeleting] = useState<MicrovmImageVersion | null>(null);
   const isActive = selected?.status === 'ACTIVE';
 
@@ -39,7 +40,7 @@ export function ImageVersionsTab({ image }: { image: MicrovmImageDetail }) {
             type: 'success',
             content: `Version ${selected.version} was ${isActive ? 'deactivated' : 'activated'}.`,
           });
-          setSelected(null);
+          setSelectedVersion(null);
         },
         onError: (error) => reportError(error, `Failed to change version ${selected.version}`),
       },
@@ -54,7 +55,9 @@ export function ImageVersionsTab({ image }: { image: MicrovmImageDetail }) {
         variant="container"
         selectionType="single"
         selectedItems={selected ? [selected] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0] ?? null)}
+        onSelectionChange={({ detail }) =>
+          setSelectedVersion(detail.selectedItems[0]?.version ?? null)
+        }
         ariaLabels={{
           itemSelectionLabel: (_selection, item) => `Select version ${item.version}`,
           selectionGroupLabel: 'Version selection',
@@ -117,7 +120,7 @@ export function ImageVersionsTab({ image }: { image: MicrovmImageDetail }) {
           mutation={deleteVersion}
           onDismiss={() => {
             setDeleting(null);
-            setSelected(null);
+            setSelectedVersion(null);
           }}
         />
       )}

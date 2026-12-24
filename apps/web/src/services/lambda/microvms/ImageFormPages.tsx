@@ -8,12 +8,15 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
+import { RouterLink } from '../../../components/RouterLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { toTagMap, type TagDraft, validateTags } from '../../../utils/tags';
 import { ExecutionRolePicker } from '../components/ExecutionRolePicker';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import {
   hasErrors,
@@ -28,9 +31,11 @@ import {
 } from './image-form';
 import { ImageCodeFields, ImageConfigurationFields } from './ImageSettingsFields';
 import {
+  microvmKeys,
   useCreateMicrovmImage,
   useMicrovmImage,
   useUpdateMicrovmImage,
+  type MicrovmImageDetail,
   type MicrovmImageVersion,
 } from './microvms-api';
 
@@ -145,11 +150,20 @@ export function CreateMicrovmImagePage() {
   );
 }
 
-function UpdateImageForm({ name, latest }: { name: string; latest: MicrovmImageVersion }) {
+interface UpdateImageFormProps {
+  image: MicrovmImageDetail;
+  /** The version that the form starts from. */
+  latest: MicrovmImageVersion;
+}
+
+function UpdateImageForm({ image, latest }: UpdateImageFormProps) {
+  const { name } = image;
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateImage = useUpdateMicrovmImage(name);
+  const { state, hasChanged, reloadAfter } = useLoadedState(microvmKeys.image(name), image);
+  const latestVersion = state.versions[0]?.version ?? latest.version;
   const [draft, setDraft] = useState<ImageSettingsDraft>(() => toSettingsDraft(latest));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const errors = validateSettings(draft, true);
@@ -162,12 +176,15 @@ function UpdateImageForm({ name, latest }: { name: string; latest: MicrovmImageV
     event.preventDefault();
     setIsSubmitted(true);
     if (hasErrors(errors)) return;
-    updateImage.mutate(toUpdateImageInput(draft), {
+    const input = { ...toUpdateImageInput(draft), loaded: { latestVersion } };
+    updateImage.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: `A new version of ${name} is building.` });
         navigate(backPath);
       },
-      onError: (error) => reportError(error, 'Failed to update the MicroVM image'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to update the MicroVM image');
+      },
     });
   }
 
@@ -203,6 +220,16 @@ function UpdateImageForm({ name, latest }: { name: string; latest: MicrovmImageV
             />
           </Container>
           <ImageConfigurationFields value={draft} errors={shownErrors} onChange={change} />
+          {hasChanged && (
+            <ChangedElsewhereAlert setting={`The latest version of ${name}`}>
+              Version{' '}
+              <RouterLink href={lambdaPaths.microvmImageVersion(name, latestVersion)}>
+                {latestVersion}
+              </RouterLink>{' '}
+              is the latest now, and this form does not show its settings. Building again uses the
+              settings above.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>
@@ -213,7 +240,7 @@ export function UpdateMicrovmImagePage() {
   const { image: name = '' } = useParams();
   const query = useMicrovmImage(name);
   return (
-    <QueryState
+    <FormQueryState
       query={query}
       resourceLabel="MicroVM image"
       notFound={{
@@ -224,8 +251,8 @@ export function UpdateMicrovmImagePage() {
     >
       {(image) => {
         const [latest] = image.versions;
-        return latest ? <UpdateImageForm name={name} latest={latest} /> : null;
+        return latest ? <UpdateImageForm image={image} latest={latest} /> : null;
       }}
-    </QueryState>
+    </FormQueryState>
   );
 }

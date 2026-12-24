@@ -6,6 +6,7 @@ import {
   type CapacityProviderScalingConfig,
   paginateListCapacityProviders,
   paginateListFunctionVersionsByCapacityProvider,
+  type TargetTrackingScalingPolicy,
   UpdateCapacityProviderCommand,
 } from '@aws-sdk/client-lambda';
 import { type RoleChoice, withRole } from '../execution-role/new-role.js';
@@ -55,6 +56,17 @@ export interface CreateCapacityProviderInput extends CapacityProviderScaling {
   tags: Record<string, string>;
 }
 
+/** What is left out stays as it is. */
+export interface CapacityProviderScalingUpdate {
+  /** Null goes back to Lambda's default. */
+  maxVCpuCount?: number | null;
+  targetCpuUtilization?: number | null;
+}
+
+function isCpuPolicy(policy: TargetTrackingScalingPolicy): boolean {
+  return policy.PredefinedMetricType === CPU_METRIC;
+}
+
 function toCapacityProvider(provider: LambdaCapacityProvider | undefined): CapacityProvider {
   const arn = provider?.CapacityProviderArn ?? '';
   const instances = provider?.InstanceRequirements;
@@ -72,22 +84,34 @@ function toCapacityProvider(provider: LambdaCapacityProvider | undefined): Capac
     maxVCpuCount: scaling?.MaxVCpuCount ?? null,
     targetCpuUtilization:
       scaling?.ScalingMode === 'Manual'
-        ? (scaling.ScalingPolicies?.[0]?.TargetValue ?? null)
+        ? (scaling.ScalingPolicies?.find(isCpuPolicy)?.TargetValue ?? null)
         : null,
     kmsKeyArn: provider?.KmsKeyArn ?? null,
     lastModified: normalizeLambdaDate(provider?.LastModified),
   };
 }
 
-function toScalingConfig({
-  maxVCpuCount,
-  targetCpuUtilization,
-}: CapacityProviderScaling): CapacityProviderScalingConfig {
-  if (targetCpuUtilization === null) return { MaxVCpuCount: maxVCpuCount, ScalingMode: 'Auto' };
+/** Lambda replaces the scaling as a whole, so the changes go on top of the current one. */
+function toScalingConfig(
+  { maxVCpuCount, targetCpuUtilization }: CapacityProviderScalingUpdate,
+  current: CapacityProviderScalingConfig = {},
+): CapacityProviderScalingConfig {
+  const config = {
+    ...current,
+    ...(maxVCpuCount !== undefined && { MaxVCpuCount: maxVCpuCount ?? undefined }),
+  };
+  if (targetCpuUtilization === undefined) return config;
+  if (targetCpuUtilization === null) {
+    return { ...config, ScalingMode: 'Auto', ScalingPolicies: undefined };
+  }
+  const otherPolicies = (current.ScalingPolicies ?? []).filter((policy) => !isCpuPolicy(policy));
   return {
-    MaxVCpuCount: maxVCpuCount,
+    ...config,
     ScalingMode: 'Manual',
-    ScalingPolicies: [{ PredefinedMetricType: CPU_METRIC, TargetValue: targetCpuUtilization }],
+    ScalingPolicies: [
+      { PredefinedMetricType: CPU_METRIC, TargetValue: targetCpuUtilization },
+      ...otherPolicies,
+    ],
   };
 }
 
@@ -152,12 +176,18 @@ export async function createCapacityProvider(
 export async function updateCapacityProvider(
   context: LambdaContext,
   name: string,
-  scaling: CapacityProviderScaling,
+  changes: CapacityProviderScalingUpdate,
 ): Promise<CapacityProvider> {
+  const { CapacityProvider: current } = await context
+    .lambda()
+    .send(new GetCapacityProviderCommand({ CapacityProviderName: name }));
   const { CapacityProvider: provider } = await context.lambda().send(
     new UpdateCapacityProviderCommand({
       CapacityProviderName: name,
-      CapacityProviderScalingConfig: toScalingConfig(scaling),
+      CapacityProviderScalingConfig: toScalingConfig(
+        changes,
+        current?.CapacityProviderScalingConfig,
+      ),
     }),
   );
   return toCapacityProvider(provider);

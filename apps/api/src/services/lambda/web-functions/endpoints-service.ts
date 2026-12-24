@@ -30,7 +30,7 @@ export interface CreateEndpointInput extends EndpointSettings {
 }
 
 /** An empty config removes its limit, while a missing one keeps it. */
-function toLimits(settings: EndpointSettings) {
+function toLimits(settings: Pick<EndpointSettings, 'rateLimit' | 'maxEnvironments'>) {
   return {
     throttleConfig:
       settings.rateLimit === undefined ? undefined : { rateLimit: settings.rateLimit ?? undefined },
@@ -77,7 +77,7 @@ export async function updateWebEndpoint(
   context: LambdaContext,
   functionName: string,
   endpointName: string,
-  settings: EndpointSettings,
+  settings: Partial<EndpointSettings>,
 ): Promise<void> {
   await context.lambdaWeb().send(
     new UpdateWebFunctionEndpointCommand({

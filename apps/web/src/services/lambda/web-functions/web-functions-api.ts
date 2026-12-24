@@ -96,6 +96,14 @@ export interface CreateWebFunctionInput extends RevisionSettings {
 
 export interface CreateRevisionInput extends RevisionSettings {
   executionRoleArn: string;
+  /** The latest revision when the form opened, null for a function without one. */
+  loaded: { latestRevisionId: string | null };
+}
+
+export interface PutWebPolicyInput {
+  policy: string;
+  /** The policy that the editor opened with, null for none. */
+  loaded: string | null;
 }
 
 export interface EndpointSettings {
@@ -252,7 +260,7 @@ export function useCreateWebEndpoint(name: string) {
 }
 
 export function useUpdateWebEndpoint(name: string, endpoint: string) {
-  return useWebMutation((settings: EndpointSettings) =>
+  return useWebMutation((settings: Partial<EndpointSettings>) =>
     request<void>(webFunctionApiPath(name, `/endpoints/${encodeURIComponent(endpoint)}`), {
       method: 'PUT',
       body: settings,
@@ -269,8 +277,8 @@ export function useDeleteWebEndpoint(name: string) {
 }
 
 export function usePutWebPolicy(name: string) {
-  return useWebMutation((policy: string) =>
-    request<void>(webFunctionApiPath(name, '/policy'), { method: 'PUT', body: { policy } }),
+  return useWebMutation((input: PutWebPolicyInput) =>
+    request<void>(webFunctionApiPath(name, '/policy'), { method: 'PUT', body: input }),
   );
 }
 

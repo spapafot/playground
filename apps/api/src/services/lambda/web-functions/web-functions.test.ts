@@ -2,12 +2,15 @@ import { CreateRoleCommand, IAMClient, PutRolePolicyCommand } from '@aws-sdk/cli
 import {
   CreateWebFunctionCommand,
   CreateWebFunctionEndpointCommand,
+  CreateWebFunctionRevisionCommand,
   GetResourcePolicyCommand,
   GetWebFunctionCommand,
+  GetWebFunctionRevisionCommand,
   LambdaWebClient,
   ListTagsCommand,
   ListWebFunctionEndpointsCommand,
   ListWebFunctionRevisionsCommand,
+  PutResourcePolicyCommand,
   UpdateWebFunctionEndpointCommand,
 } from '@aws-sdk/client-lambda-web';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -209,6 +212,92 @@ describe('Lambda Web Functions routes', () => {
     const [update] = webMock.commandCalls(UpdateWebFunctionEndpointCommand);
     expect(update?.args[0].input).toMatchObject({ throttleConfig: {}, scalingConfig: {} });
     expect(update?.args[0].input.throttleConfig?.rateLimit).toBeUndefined();
+  });
+
+  it('should send only the settings of an endpoint that changed', async () => {
+    webMock.on(UpdateWebFunctionEndpointCommand).resolves({});
+
+    await callRoute(routes, `/web-functions/${NAME}/endpoints/canary`, 'PUT', { description: '' });
+
+    expect(webMock.commandCalls(UpdateWebFunctionEndpointCommand)[0]?.args[0].input).toEqual({
+      functionName: NAME,
+      endpointName: 'canary',
+      description: '',
+    });
+  });
+
+  describe('a new revision', () => {
+    const NEW_REVISION = {
+      s3Bucket: 'code',
+      s3Key: 'shop-v2.zip',
+      runtime: 'nodejs24.x',
+      environment: { STAGE: 'prod' },
+      executionRoleArn: TEST_ROLE_ARN,
+    };
+    const LATEST = {
+      revisionId: SECOND_REVISION,
+      kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/web',
+      serviceConfig: {
+        executionRoleArn: TEST_ROLE_ARN,
+        environmentVariables: { STAGE: 'dev', REMOVED: '1' },
+        egressNetworkConnectorArn: 'arn:removed-in-the-form',
+        maxConcurrencyPerEnvironment: 7,
+        telemetryConfig: { loggingConfig: { logGroup: '/shop', systemLogLevel: 'WARN' as const } },
+      },
+    };
+
+    beforeEach(() => {
+      webMock.on(ListWebFunctionRevisionsCommand).resolves({
+        revisions: [FIRST_REVISION, SECOND_REVISION].map((revisionId) => ({ revisionId })) as never,
+      });
+      webMock.on(GetWebFunctionRevisionCommand).resolves(LATEST as never);
+      webMock.on(CreateWebFunctionRevisionCommand).resolves({ revisionId: 'new' });
+    });
+
+    it('should keep the settings of the latest one that the form does not have', async () => {
+      const response = await callRoute(routes, `/web-functions/${NAME}/revisions`, 'POST', {
+        ...NEW_REVISION,
+        loaded: { latestRevisionId: SECOND_REVISION },
+      });
+
+      expect(response.status).toBe(201);
+      const input = webMock.commandCalls(CreateWebFunctionRevisionCommand)[0]?.args[0].input;
+      expect(input).toMatchObject({ kmsKeyArn: LATEST.kmsKeyArn });
+      expect(input?.serviceConfig).toEqual({
+        executionRoleArn: TEST_ROLE_ARN,
+        environmentVariables: { STAGE: 'prod' },
+        maxConcurrencyPerEnvironment: 7,
+        telemetryConfig: LATEST.serviceConfig.telemetryConfig,
+      });
+    });
+
+    it('should be refused when the form started from an older one', async () => {
+      const response = await callRoute(routes, `/web-functions/${NAME}/revisions`, 'POST', {
+        ...NEW_REVISION,
+        loaded: { latestRevisionId: FIRST_REVISION },
+      });
+
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(webMock.commandCalls(CreateWebFunctionRevisionCommand)).toHaveLength(0);
+    });
+  });
+
+  it('should refuse a policy when another one was stored since the editor opened', async () => {
+    webMock.on(GetWebFunctionCommand).resolves({ functionName: NAME, functionArn: ARN });
+    webMock.on(GetResourcePolicyCommand).resolves({ policy: '{"Statement":[{"Sid":"new"}]}' });
+    webMock.on(PutResourcePolicyCommand).resolves({});
+    const save = (loaded: string | null) =>
+      callRoute(routes, `/web-functions/${NAME}/policy`, 'PUT', { policy: '{}', loaded });
+
+    const refused = await save(null);
+    const saved = await save('{ "Statement": [{ "Sid": "new" }] }');
+
+    expect(refused).toMatchObject({ status: 409, body: { error: { code: 'ChangedSinceOpened' } } });
+    expect(saved.status).toBe(204);
+    expect(webMock.commandCalls(PutResourcePolicyCommand)).toHaveLength(1);
   });
 
   it.each([50, 1500, 20_000])('should refuse the rate limit %d', async (rateLimit) => {

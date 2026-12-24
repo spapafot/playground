@@ -14,14 +14,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState, QueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import {
   newEndpointDraft,
   RATE_LIMIT_VALUES,
   toCreateEndpointInput,
+  toEndpointChanges,
   toEndpointDraft,
-  toEndpointSettings,
   validateEndpoint,
   type EndpointDraft,
   type EndpointErrors,
@@ -236,8 +236,13 @@ function EndpointForm({ name, revisions, initial, isNew }: EndpointFormProps) {
       onError: (error: ApiError) =>
         reportError(error, `Failed to ${isNew ? 'create' : 'update'} the endpoint`),
     };
-    if (isNew) createEndpoint.mutate(toCreateEndpointInput(draft), callbacks);
-    else updateEndpoint.mutate(toEndpointSettings(draft), callbacks);
+    if (isNew) {
+      createEndpoint.mutate(toCreateEndpointInput(draft), callbacks);
+      return;
+    }
+    const changes = toEndpointChanges(initial, draft);
+    if (Object.keys(changes).length === 0) navigate(backPath);
+    else updateEndpoint.mutate(changes, callbacks);
   }
 
   return (
@@ -293,7 +298,7 @@ function EditEndpointForm({ name, endpointName }: { name: string; endpointName: 
   const endpoint = useWebEndpoint(name, endpointName);
   const webFunction = useWebFunction(name);
   return (
-    <QueryState
+    <FormQueryState
       query={endpoint}
       resourceLabel="endpoint"
       notFound={{
@@ -310,7 +315,7 @@ function EditEndpointForm({ name, endpointName }: { name: string; endpointName: 
           isNew={false}
         />
       )}
-    </QueryState>
+    </FormQueryState>
   );
 }
 

@@ -76,7 +76,11 @@ const createFunctionSchema = revisionSettingsSchema.extend({
   endpoint: endpointModesSchema.extend({ name: nameSchema }).nullable(),
   tags: tagsSchema.default({}),
 });
-const createRevisionSchema = revisionSettingsSchema.extend({ executionRoleArn: roleArnSchema });
+const createRevisionSchema = revisionSettingsSchema.extend({
+  executionRoleArn: roleArnSchema,
+  /** The latest revision when the form opened, null for a function without one. */
+  loaded: z.object({ latestRevisionId: z.string().min(1).nullable() }).optional(),
+});
 /** The service takes 0, 100 to 1000 in steps of 100, and 1000 to 10000 in steps of 1000. */
 function isAllowedRateLimit(rateLimit: number): boolean {
   if (rateLimit === 0) return true;
@@ -115,6 +119,8 @@ const endpointSettingsSchema = endpointModesSchema.extend({
     .nullable()
     .optional(),
 });
+/** What is left out stays as it is. */
+const updateEndpointSchema = endpointSettingsSchema.partial();
 const policySchema = z.object({
   policy: z.string().refine((text) => {
     try {
@@ -123,6 +129,8 @@ const policySchema = z.object({
       return false;
     }
   }, 'The policy must be a JSON document'),
+  /** The policy as the editor opened with it, null for none. */
+  loaded: z.string().nullable().optional(),
 });
 
 async function functionArn(context: LambdaContext, functionName: string): Promise<string> {
@@ -184,7 +192,7 @@ export function createWebFunctionsRoutes(context: LambdaContext): Hono {
       endpoint: await getWebEndpoint(context, c.req.param('name'), c.req.param('endpoint')),
     }),
   );
-  routes.put(`${base}/endpoints/:endpoint`, validate('json', endpointSettingsSchema), async (c) => {
+  routes.put(`${base}/endpoints/:endpoint`, validate('json', updateEndpointSchema), async (c) => {
     await updateWebEndpoint(
       context,
       c.req.param('name'),
@@ -205,7 +213,8 @@ export function createWebFunctionsRoutes(context: LambdaContext): Hono {
   );
   routes.put(`${base}/policy`, validate('json', policySchema), async (c) => {
     const arn = await functionArn(context, c.req.param('name'));
-    await putWebResourcePolicy(context, arn, c.req.valid('json').policy);
+    const { policy, loaded } = c.req.valid('json');
+    await putWebResourcePolicy(context, arn, policy, loaded);
     return c.body(null, 204);
   });
   routes.delete(`${base}/policy`, async (c) => {
