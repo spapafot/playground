@@ -116,6 +116,7 @@ export interface InstanceSummary {
   /** Launched with HibernationOptions.Configured, so it can be hibernated. */
   hibernationConfigured: boolean;
   placementGroupName: string | null;
+  iamInstanceProfileArn: string | null;
   tags: Ec2Tag[];
 }
 
@@ -204,7 +205,6 @@ export interface InstanceDetail extends InstanceSummary {
   hostnameType: string | null;
   resourceNameDnsARecord: boolean | null;
   resourceNameDnsAaaaRecord: boolean | null;
-  iamInstanceProfileArn: string | null;
   /** The role of the instance profile; the profile name when IAM does not know the profile. */
   iamRoleName: string | null;
   autoScalingGroupName: string | null;
@@ -367,6 +367,7 @@ export function toInstanceSummary(
     imageId: emptyToNull(instance.ImageId),
     hibernationConfigured: instance.HibernationOptions?.Configured ?? false,
     placementGroupName: emptyToNull(instance.Placement?.GroupName),
+    iamInstanceProfileArn: emptyToNull(instance.IamInstanceProfile?.Arn),
     tags: toTags(instance.Tags),
   };
 }
@@ -508,7 +509,6 @@ export function toInstanceDetail(
     resourceNameDnsARecord: instance.PrivateDnsNameOptions?.EnableResourceNameDnsARecord ?? null,
     resourceNameDnsAaaaRecord:
       instance.PrivateDnsNameOptions?.EnableResourceNameDnsAAAARecord ?? null,
-    iamInstanceProfileArn: emptyToNull(instance.IamInstanceProfile?.Arn),
     iamRoleName: extras.iamRoleName,
     autoScalingGroupName:
       instance.Tags?.find((tag) => tag.Key === AUTO_SCALING_GROUP_TAG)?.Value ?? null,

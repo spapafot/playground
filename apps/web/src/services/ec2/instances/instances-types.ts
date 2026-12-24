@@ -39,6 +39,7 @@ export interface InstanceSummary {
   imageId: string | null;
   hibernationConfigured: boolean;
   placementGroupName: string | null;
+  iamInstanceProfileArn: string | null;
   tags: Ec2Tag[];
 }
 
@@ -130,7 +131,6 @@ export interface InstanceDetail extends InstanceSummary {
   hostnameType: string | null;
   resourceNameDnsARecord: boolean | null;
   resourceNameDnsAaaaRecord: boolean | null;
-  iamInstanceProfileArn: string | null;
   iamRoleName: string | null;
   autoScalingGroupName: string | null;
   sourceDestCheck: boolean | null;

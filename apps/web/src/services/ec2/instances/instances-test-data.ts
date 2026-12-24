@@ -40,6 +40,7 @@ export function createInstanceSummary(overrides: Partial<InstanceSummary> = {}):
     imageId: 'ami-0000000000000003c',
     hibernationConfigured: false,
     placementGroupName: null,
+    iamInstanceProfileArn: null,
     tags: [{ key: 'Name', value: 'web' }],
     ...overrides,
   };
@@ -90,7 +91,6 @@ export function createInstanceDetail(overrides: Partial<InstanceDetail> = {}): I
     hostnameType: 'ip-name',
     resourceNameDnsARecord: false,
     resourceNameDnsAaaaRecord: false,
-    iamInstanceProfileArn: null,
     iamRoleName: null,
     autoScalingGroupName: null,
     sourceDestCheck: true,
