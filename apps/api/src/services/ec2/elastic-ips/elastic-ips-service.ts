@@ -12,6 +12,7 @@ import {
   ModifyAddressAttributeCommand,
   paginateDescribeAddressesAttribute,
   paginateDescribeAddressTransfers,
+  paginateDescribeNatGateways,
   ReleaseAddressCommand,
   ResetAddressAttributeCommand,
 } from '@aws-sdk/client-ec2';
@@ -22,6 +23,7 @@ import { ec2Error, toTagSpecifications } from '../security-groups/network-securi
 /** EC2 answers 400 for a missing allocation; the error mapper makes the NotFound name a 404. */
 const HTTP_BAD_REQUEST = 400;
 const PENDING_TRANSFER = 'pending';
+const DELETED_NAT_GATEWAY = 'deleted';
 
 /** The offer to move an address to another account. */
 export interface ElasticIpTransfer {
@@ -178,10 +180,35 @@ export function createElasticIpsService(getClient: () => EC2Client) {
     return { allocationId: response.AllocationId ?? '', publicIp: response.PublicIp ?? '' };
   }
 
+  /**
+   * EC2 never takes an address away from a NAT gateway. The emulator does, and the gateway goes on
+   * as if it still had the address.
+   */
+  async function refuseNatGatewayAddress(associationId: string): Promise<void> {
+    for await (const page of paginateDescribeNatGateways({ client: getClient() }, {})) {
+      for (const { NatGatewayId, State, NatGatewayAddresses } of page.NatGateways ?? []) {
+        const address = NatGatewayAddresses?.find((item) => item.AssociationId === associationId);
+        if (!address || State === DELETED_NAT_GATEWAY) continue;
+        const wayOut = address.IsPrimary
+          ? 'Delete the NAT gateway to free it.'
+          : 'Remove it from the secondary addresses of the NAT gateway.';
+        throw ec2Error(
+          'InvalidIPAddress.InUse',
+          `The NAT gateway ${NatGatewayId} uses the address ${address.PublicIp}. ${wayOut}`,
+          HTTP_BAD_REQUEST,
+        );
+      }
+    }
+  }
+
   async function associateAddress(
     allocationId: string,
     input: AssociateAddressInput,
   ): Promise<{ associationId: string }> {
+    if (input.allowReassociation) {
+      const { associationId } = await getAddress(allocationId);
+      if (associationId) await refuseNatGatewayAddress(associationId);
+    }
     const response = await getClient().send(
       new AssociateAddressCommand({
         AllocationId: allocationId,
@@ -195,6 +222,7 @@ export function createElasticIpsService(getClient: () => EC2Client) {
   }
 
   async function disassociateAddress(associationId: string): Promise<void> {
+    await refuseNatGatewayAddress(associationId);
     await getClient().send(new DisassociateAddressCommand({ AssociationId: associationId }));
   }
 
