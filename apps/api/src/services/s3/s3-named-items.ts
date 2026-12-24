@@ -20,10 +20,10 @@ export function noSuchItemError(itemLabel: string, name: string): Error {
   );
 }
 
-function itemExistsError(itemLabel: string, name: string): Error {
+function itemExistsError(itemLabel: string, name: string, ownerLabel = 'bucket'): Error {
   return namedItemError(
     'ConfigurationAlreadyExists',
-    `The bucket already has the ${itemLabel} "${name}".`,
+    `The ${ownerLabel} already has the ${itemLabel} "${name}".`,
     CONFLICT,
   );
 }
@@ -93,6 +93,8 @@ interface LoadedConfigurationOptions<State> {
   /** In lower case, for example "inventory configuration". */
   itemLabel: string;
   name: string;
+  /** What has the configuration, "bucket" unless it is something else. */
+  ownerLabel?: string;
   /**
    * The configuration as the page last read it, null when the page adds one. Without it nothing
    * is compared.
@@ -109,9 +111,10 @@ interface LoadedConfigurationOptions<State> {
 export function assertLoadedConfiguration<State>({
   itemLabel,
   name,
+  ownerLabel,
   loaded,
   stored,
 }: LoadedConfigurationOptions<State>): void {
-  if (loaded === null && stored !== undefined) throw itemExistsError(itemLabel, name);
+  if (loaded === null && stored !== undefined) throw itemExistsError(itemLabel, name, ownerLabel);
   assertLoadedItem(itemLabel, name, loaded, stored);
 }

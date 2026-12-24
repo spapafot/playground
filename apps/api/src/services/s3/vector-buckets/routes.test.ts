@@ -197,7 +197,12 @@ describe('S3 vector bucket routes', () => {
     );
 
     expect(status).toBe(409);
-    expect(body).toMatchObject({ error: { code: 'ConfigurationAlreadyExists' } });
+    expect(body).toMatchObject({
+      error: {
+        code: 'ConfigurationAlreadyExists',
+        message: 'The vector index already has the full-text search field "title".',
+      },
+    });
     expect(vectorsMock.commandCalls(UpdateMetadataConfigurationCommand)).toHaveLength(0);
   });
 

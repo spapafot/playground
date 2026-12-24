@@ -73,6 +73,7 @@ export async function addTextSearchField(
   assertLoadedConfiguration({
     itemLabel: 'full-text search field',
     name: field.metadataKey,
+    ownerLabel: 'vector index',
     loaded: null,
     stored: fields.find(({ metadataKey }) => metadataKey === field.metadataKey),
   });
