@@ -16,7 +16,8 @@ import type {
   CreateEventBusInput,
   CreateRuleInput,
   EventBusDetail,
-  EventBusSettingsInput,
+  EventBusEdit,
+  EventBusPolicyEdit,
   EventBusSummary,
   EventEntryInput,
   PutEventsResult,
@@ -129,22 +130,23 @@ export function useCreateEventBus(): UseMutationResult<
 
 export function useUpdateEventBus(
   eventBusName: string,
-): UseMutationResult<{ arn: string }, ApiError, EventBusSettingsInput> {
+): UseMutationResult<{ arn: string }, ApiError, EventBusEdit> {
   const queryClient = useQueryClient();
-  return useMutation<{ arn: string }, ApiError, EventBusSettingsInput>({
-    mutationFn: (settings) => eventbridgeApi.updateEventBus(eventBusName, settings),
-    // Also after a failure: the bus may have been saved before its log delivery failed
+  return useMutation<{ arn: string }, ApiError, EventBusEdit>({
+    mutationFn: (edit) => eventbridgeApi.updateEventBus(eventBusName, edit),
+    // Also after a failure: a part of the changes can have stayed
     onSettled: () => invalidateEventBridge(queryClient),
   });
 }
 
 export function useSetEventBusPolicy(
   eventBusName: string,
-): UseMutationResult<void, ApiError, string | null> {
+): UseMutationResult<void, ApiError, EventBusPolicyEdit> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, string | null>({
-    mutationFn: (policy) => eventbridgeApi.setEventBusPolicy(eventBusName, policy),
-    onSuccess: () => invalidateEventBridge(queryClient),
+  return useMutation<void, ApiError, EventBusPolicyEdit>({
+    mutationFn: (edit) => eventbridgeApi.setEventBusPolicy(eventBusName, edit),
+    // Also after a refusal: the page then takes over the new policy
+    onSettled: () => invalidateEventBridge(queryClient),
   });
 }
 

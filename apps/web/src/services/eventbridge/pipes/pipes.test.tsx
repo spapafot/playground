@@ -80,6 +80,14 @@ async function goToNextStep(user: User, heading: string) {
   await screen.findByRole('heading', { name: heading });
 }
 
+async function goThroughEditSteps(user: User) {
+  await goToNextStep(user, 'Event patterns');
+  await goToNextStep(user, 'Enrichment');
+  await goToNextStep(user, 'Target');
+  await goToNextStep(user, 'Permissions');
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+}
+
 function enterArn(field: RegExp, arn: string) {
   fireEvent.change(screen.getByRole('combobox', { name: field }), { target: { value: arn } });
 }
@@ -264,7 +272,7 @@ describe('Create pipe', () => {
 });
 
 describe('Edit pipe', () => {
-  it('should send back every setting it was opened with', async () => {
+  it('should send the changed settings with those it was opened with', async () => {
     // Arrange
     const path = `${PIPES}/orders-pipe`;
     const fetchMock = mockApi({ ...routes, [`PUT ${path}`]: { body: { arn: pipe.arn } } });
@@ -272,17 +280,15 @@ describe('Edit pipe', () => {
     renderApp('/eventbridge/pipes/orders-pipe/edit');
 
     // Act
-    await screen.findByRole('heading', { name: 'Pipe detail' });
-    await goToNextStep(user, 'Event patterns');
-    await goToNextStep(user, 'Enrichment');
-    await goToNextStep(user, 'Target');
-    await goToNextStep(user, 'Permissions');
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const description = await screen.findByRole('textbox', { name: /Description/ });
+    await user.clear(description);
+    await user.type(description, 'Paid orders');
+    await goThroughEditSteps(user);
     await user.click(await screen.findByRole('button', { name: 'Save pipe' }));
 
     // Assert
     await waitFor(() => expect(getRequestBodies(fetchMock, 'PUT', path)).toHaveLength(1));
-    expect(getRequestBodies(fetchMock, 'PUT', path)[0]).toEqual({
+    const loaded = {
       description: 'Order changes',
       source: {
         batchSize: 5,
@@ -302,7 +308,31 @@ describe('Edit pipe', () => {
       roleArn: ROLE_ARN,
       logging: { level: 'ERROR', includesExecutionData: true, logGroupName: '/aws/pipes/orders' },
       kmsKeyArn: KEY_ARN,
+    };
+    expect(getRequestBodies(fetchMock, 'PUT', path)[0]).toEqual({
+      ...loaded,
+      description: 'Paid orders',
+      loaded,
     });
+  });
+
+  it('should send nothing for an unchanged pipe that logs to a bucket', async () => {
+    // Arrange
+    const path = `${PIPES}/orders-pipe`;
+    const logging = { level: 'ERROR' as const, includesExecutionData: true, logGroupName: null };
+    const fetchMock = mockApi({ ...routes, [path]: { body: { pipe: { ...pipe, logging } } } });
+    const user = userEvent.setup();
+    renderApp('/eventbridge/pipes/orders-pipe/edit');
+    await screen.findByRole('heading', { name: 'Pipe detail' });
+
+    // Act
+    await goThroughEditSteps(user);
+
+    // Assert: the review names no log group that the save would make
+    expect(screen.queryByText('/aws/vendedlogs/pipes/orders-pipe')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Save pipe' }));
+    expect(await screen.findByRole('heading', { name: 'orders-pipe' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', path)).toEqual([]);
   });
 });
 

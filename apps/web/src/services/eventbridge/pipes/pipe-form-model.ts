@@ -9,6 +9,7 @@ import {
   type LoggingDraft,
   logGroupNameError,
   NO_LOGGING,
+  toLoggingDraft,
 } from '../components/logging-draft';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import type { RoleUsage } from '../service-roles/resolve-role';
@@ -108,11 +109,7 @@ export function pipeToFormValues(pipe: PipeDetail): PipeFormValues {
     enrichment: pipeEnrichmentToDraft(pipe),
     target: pipeTargetToDraft(pipe),
     startsImmediately: pipe.state !== 'STOPPED',
-    logging: {
-      level: pipe.logging?.level ?? 'OFF',
-      includesData: pipe.logging?.includesExecutionData ?? false,
-      logGroupName: pipe.logging?.logGroupName ?? '',
-    },
+    logging: toLoggingDraft(pipe.logging, pipe.logging?.includesExecutionData ?? false),
     usesCustomKey: Boolean(pipe.kmsKeyArn),
     kmsKeyArn: pipe.kmsKeyArn ?? '',
     role: { mode: 'existing', roleArn: pipe.roleArn },
@@ -124,7 +121,8 @@ export function suggestedPipeLogGroup({ name }: PipeFormValues): string {
   return `${DEFAULT_LOG_GROUP_PREFIX}${name.trim()}`;
 }
 
-export function pipeLogGroupName(values: PipeFormValues): string {
+/** Undefined when the records keep going to a bucket or a delivery stream. */
+export function pipeLogGroupName(values: PipeFormValues): string | undefined {
   return chosenLogGroupName(values.logging, suggestedPipeLogGroup(values));
 }
 
@@ -214,6 +212,7 @@ export function buildPipeInput(values: PipeFormValues, roleArn: string): PipeInp
 export function pipeRoleUsage(sourceArn: string, input: PipeInput): RoleUsage {
   const [, , , region = '', accountId = ''] = sourceArn.split(':');
   const deadLetterQueueArn = input.source.stream?.deadLetterQueueArn;
+  const logGroupName = input.logging?.logGroupName;
   return {
     sourceArns: [sourceArn],
     targetArns: [
@@ -221,8 +220,8 @@ export function pipeRoleUsage(sourceArn: string, input: PipeInput): RoleUsage {
       ...(input.enrichment ? [input.enrichment.arn] : []),
       ...(deadLetterQueueArn ? [deadLetterQueueArn] : []),
     ],
-    logGroupArns: input.logging
-      ? [`arn:aws:logs:${region}:${accountId}:log-group:${input.logging.logGroupName}`]
+    logGroupArns: logGroupName
+      ? [`arn:aws:logs:${region}:${accountId}:log-group:${logGroupName}`]
       : [],
     kmsKeyArns: input.kmsKeyArn ? [input.kmsKeyArn] : [],
   };

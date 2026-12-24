@@ -1,4 +1,10 @@
 import {
+  CloudWatchLogsClient,
+  DescribeDeliverySourcesCommand,
+} from '@aws-sdk/client-cloudwatch-logs';
+import {
+  CreateEventBusCommand,
+  DescribeEventBusCommand,
   DescribeRuleCommand,
   EventBridgeClient,
   ListTagsForResourceCommand,
@@ -6,18 +12,28 @@ import {
   PutRuleCommand,
   PutTargetsCommand,
   type Target,
+  UpdateEventBusCommand,
 } from '@aws-sdk/client-eventbridge';
+import {
+  CreatePipeCommand,
+  DescribePipeCommand,
+  PipesClient,
+  UpdatePipeCommand,
+} from '@aws-sdk/client-pipes';
 import { DescribeSchemaCommand, SchemasClient, UpdateSchemaCommand } from '@aws-sdk/client-schemas';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
 import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
+import type { EventBusDetail } from './buses/bus-service.js';
 import { createEventBridgeLiveHelpers } from './eventbridge-live-helpers.js';
 import type { RuleDetail } from './rules/rule-service.js';
 import type { SchemaDetail } from './schema-registry/schema-registry-service.js';
 
 const HTTP_CONFLICT = 409;
+const POLL_INTERVAL_MS = 250;
+const POLL_ATTEMPTS = 40;
 
 /**
  * Resources with settings that Playground has no field for, made with the SDK. A save through the
@@ -30,6 +46,8 @@ describeLive('EventBridge saves against the live emulator', () => {
   const config = loadConfig();
   const clients = new ClientFactory(config, new EmulatorConnection(config));
   const eventbridge = clients.provider('eventbridge-saves', (base) => new EventBridgeClient(base));
+  const pipes = clients.provider('pipes-saves', (base) => new PipesClient(base));
+  const logs = clients.provider('logs-saves', (base) => new CloudWatchLogsClient(base));
   const schemas = clients.provider('schemas-saves', (base) => new SchemasClient(base));
   let queueArn = '';
   let roleArn = '';
@@ -120,6 +138,183 @@ describeLive('EventBridge saves against the live emulator', () => {
       });
     } finally {
       await live.send('DELETE', rulePath);
+    }
+  });
+
+  it('should keep the settings of a bus that changed meanwhile, and its other log delivery', async () => {
+    // Arrange: the bus logs to a bucket, which Playground has no field for
+    const busPath = `/api/eventbridge/buses/${prefix}`;
+    const LogConfig = { Level: 'ERROR' as const, IncludeDetail: 'NONE' as const };
+    await eventbridge().send(
+      new CreateEventBusCommand({ Name: prefix, Description: 'Before', LogConfig }),
+    );
+    const readBus = () => eventbridge().send(new DescribeEventBusCommand({ Name: prefix }));
+    try {
+      const { eventBus } = await live.sendJson<{ eventBus: EventBusDetail }>('GET', busPath);
+      const loaded = { description: 'Before', logging: { level: 'ERROR', includesDetail: false } };
+      await eventbridge().send(
+        new UpdateEventBusCommand({ Name: prefix, DeadLetterConfig: { Arn: queueArn } }),
+      );
+
+      // Act
+      await live.sendJson('PUT', busPath, {
+        ...loaded,
+        logging: { level: 'INFO', includesDetail: false },
+        loaded,
+      });
+
+      // Assert
+      expect(eventBus.logging).toEqual({ ...loaded.logging, logGroupName: null });
+      expect(await readBus()).toMatchObject({
+        Description: 'Before',
+        DeadLetterConfig: { Arn: queueArn },
+        LogConfig: { ...LogConfig, Level: 'INFO' },
+      });
+      const { deliverySources = [] } = await logs().send(new DescribeDeliverySourcesCommand({}));
+      expect(
+        deliverySources.filter(({ resourceArns }) => resourceArns?.includes(eventBus.arn)),
+      ).toEqual([]);
+    } finally {
+      await live.send('DELETE', busPath);
+    }
+  });
+
+  it('should refuse a bus policy that was built from an old one', async () => {
+    // Arrange
+    const busName = `${prefix}-policy`;
+    const policyPath = `/api/eventbridge/buses/${busName}/policy`;
+    const { EventBusArn = '' } = await eventbridge().send(
+      new CreateEventBusCommand({ Name: busName }),
+    );
+    const policy = (sid: string) =>
+      JSON.stringify({
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Sid: sid,
+            Effect: 'Allow',
+            Principal: { AWS: `arn:aws:iam::${EventBusArn.split(':')[4]}:root` },
+            Action: 'events:PutEvents',
+            Resource: EventBusArn,
+          },
+        ],
+      });
+    const readPolicy = async () =>
+      (await eventbridge().send(new DescribeEventBusCommand({ Name: busName }))).Policy ?? '';
+    try {
+      await live.sendJson('PUT', policyPath, { policy: policy('elsewhere'), loaded: null }, 204);
+
+      // Act
+      const replaced = await live.send('PUT', policyPath, {
+        policy: policy('mine'),
+        loaded: policy('before'),
+      });
+      const removed = await live.send('DELETE', policyPath, { loaded: null });
+      const afterRefusal = await readPolicy();
+      const loaded = policy('elsewhere');
+      await live.sendJson('PUT', policyPath, { policy: policy('mine'), loaded }, 204);
+
+      // Assert
+      expect([replaced.status, removed.status]).toEqual([HTTP_CONFLICT, HTTP_CONFLICT]);
+      expect(JSON.parse(afterRefusal)).toEqual(JSON.parse(policy('elsewhere')));
+      expect(JSON.parse(await readPolicy())).toEqual(JSON.parse(policy('mine')));
+    } finally {
+      await live.send('DELETE', `/api/eventbridge/buses/${busName}`);
+    }
+  });
+
+  it('should keep the logs in a bucket and the changes made elsewhere of a pipe', async () => {
+    // Arrange
+    const pipePath = `/api/eventbridge/pipes/${prefix}`;
+    const S3LogDestination = {
+      BucketName: prefix,
+      BucketOwner: queueArn.split(':')[4] ?? '',
+      Prefix: 'pipes/',
+      OutputFormat: 'json' as const,
+    };
+    const filter = JSON.stringify({ body: { id: [1] } });
+    const pipeRoleArn = await live.createRole(`${prefix}-pipe`, 'pipes', {
+      sourceArns: [queueArn],
+      targetArns: [queueArn],
+    });
+    const { Arn: targetArn = '' } = await eventbridge().send(
+      new DescribeEventBusCommand({ Name: 'default' }),
+    );
+    const readPipe = () => pipes().send(new DescribePipeCommand({ Name: prefix }));
+    const waitForPipe = async () => {
+      for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
+        if ((await readPipe()).CurrentState === 'STOPPED') return;
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+      }
+    };
+    await pipes().send(
+      new CreatePipeCommand({
+        Name: prefix,
+        Description: 'Before',
+        DesiredState: 'STOPPED',
+        Source: queueArn,
+        SourceParameters: {
+          FilterCriteria: { Filters: [{ Pattern: filter }] },
+          SqsQueueParameters: { BatchSize: 5, MaximumBatchingWindowInSeconds: 3 },
+        },
+        Target: targetArn,
+        TargetParameters: {
+          EventBridgeEventBusParameters: { Source: 'before', DetailType: 'Test', Time: '$.time' },
+        },
+        RoleArn: pipeRoleArn,
+        LogConfiguration: { Level: 'ERROR', S3LogDestination },
+      }),
+    );
+    try {
+      await waitForPipe();
+      const loaded = {
+        description: 'Before',
+        source: { batchSize: 5, batchingWindowInSeconds: 3 },
+        filters: [filter],
+        target: { arn: targetArn, event: { source: 'before', detailType: 'Test' } },
+        roleArn: pipeRoleArn,
+        logging: { level: 'ERROR', includesExecutionData: false },
+      };
+      await pipes().send(
+        new UpdatePipeCommand({
+          Name: prefix,
+          RoleArn: pipeRoleArn,
+          Description: 'Elsewhere',
+          SourceParameters: {
+            SqsQueueParameters: { BatchSize: 5, MaximumBatchingWindowInSeconds: 9 },
+          },
+        }),
+      );
+      await waitForPipe();
+
+      // Act
+      await live.sendJson('PUT', pipePath, {
+        ...loaded,
+        source: { ...loaded.source, batchSize: 7 },
+        target: { arn: targetArn, event: { source: 'mine', detailType: 'Test' } },
+        logging: { level: 'INFO', includesExecutionData: true },
+        loaded,
+      });
+      await waitForPipe();
+
+      // Assert
+      const { SourceParameters, ...pipe } = await readPipe();
+      expect(SourceParameters).toEqual({
+        FilterCriteria: { Filters: [{ Pattern: filter }] },
+        SqsQueueParameters: { BatchSize: 7, MaximumBatchingWindowInSeconds: 9 },
+      });
+      expect(pipe.Description).toBe('Elsewhere');
+      expect(pipe.TargetParameters).toEqual({
+        EventBridgeEventBusParameters: { Source: 'mine', DetailType: 'Test', Time: '$.time' },
+      });
+      expect(pipe.LogConfiguration).toEqual({
+        Level: 'INFO',
+        IncludeExecutionData: ['ALL'],
+        S3LogDestination,
+      });
+    } finally {
+      await live.send('DELETE', pipePath);
+      await live.deleteRole(`${prefix}-pipe`);
     }
   });
 

@@ -4,7 +4,7 @@ import type { ApiError } from '../../../api/client';
 import type { TagsChange } from '../eventbridge-types';
 import { useRefreshingMutation } from '../use-refreshing-mutation';
 import { isPipeInTransition } from './pipe-state';
-import type { PipeDetail, PipeInput, PipeSummary } from './pipe-types';
+import type { PipeDetail, PipeEdit, PipeSummary } from './pipe-types';
 import { pipesApi } from './pipes-api';
 
 const TRANSITION_REFRESH_MS = 1000;
@@ -40,10 +40,7 @@ export function useCreatePipe() {
 }
 
 export function useUpdatePipe(name: string) {
-  return useRefreshingMutation(
-    (input: PipeInput) => pipesApi.updatePipe(name, input),
-    pipeKeys.all,
-  );
+  return useRefreshingMutation((edit: PipeEdit) => pipesApi.updatePipe(name, edit), pipeKeys.all);
 }
 
 export function useSetPipeRunning() {

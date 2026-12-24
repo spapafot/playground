@@ -2,16 +2,22 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameJson } from '../../../utils/json';
 import { ResourcePage } from '../components/ResourcePage';
 import { accountIdFromArn, prettyPrintJson } from '../eventbridge-format';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { useEventBus, useSetEventBusPolicy } from '../eventbridge-queries';
+import { eventbridgeKeys, useEventBus, useSetEventBusPolicy } from '../eventbridge-queries';
 import type { EventBusDetail } from '../eventbridge-types';
 
 const POLICY_TAB_ID = 'resource-based-policy';
@@ -45,12 +51,19 @@ function policyError(text: string): string | undefined {
   }
 }
 
+function isSamePolicy(first: string | null, second: string | null): boolean {
+  if (first === null || second === null) return first === second;
+  return isSameJson(first, second);
+}
+
 function PolicyForm({ eventBus }: { eventBus: EventBusDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const setPolicy = useSetEventBusPolicy(eventBus.name);
-  const [text, setText] = useState(() => (eventBus.policy ? prettyPrintJson(eventBus.policy) : ''));
+  const opened = useLoadedState(eventbridgeKeys.eventBus(eventBus.name), eventBus);
+  const storedPolicy = opened.state.policy;
+  const [text, setText] = useState(() => (storedPolicy ? prettyPrintJson(storedPolicy) : ''));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const error = policyError(text);
   const openTab = () => navigate(eventbridgePaths.eventBus(eventBus.name, POLICY_TAB_ID));
@@ -59,13 +72,23 @@ function PolicyForm({ eventBus }: { eventBus: EventBusDetail }) {
     event.preventDefault();
     setHasSubmitted(true);
     if (error) return;
-    setPolicy.mutate(text.trim() || null, {
-      onSuccess: () => {
-        notify({ type: 'success', content: `The policy of ${eventBus.name} was saved.` });
-        openTab();
+    const policy = text.trim() || null;
+    if (isSamePolicy(policy, storedPolicy)) {
+      openTab();
+      return;
+    }
+    setPolicy.mutate(
+      { policy, loaded: storedPolicy },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `The policy of ${eventBus.name} was saved.` });
+          openTab();
+        },
+        onError: (saveError) => {
+          if (!opened.reloadAfter(saveError)) reportError(saveError, 'Failed to save the policy');
+        },
       },
-      onError: (saveError) => reportError(saveError, 'Failed to save the policy'),
-    });
+    );
   }
 
   return (
@@ -80,29 +103,34 @@ function PolicyForm({ eventBus }: { eventBus: EventBusDetail }) {
           />
         }
       >
-        <Container
-          header={
-            <Header
-              variant="h2"
-              description="Says who may send events to this event bus or manage its rules. An empty policy is removed."
-              actions={
-                <Button formAction="none" onClick={() => setText(policyTemplate(eventBus.arn))}>
-                  Load template
-                </Button>
-              }
-            >
-              Resource-based policy
-            </Header>
-          }
-        >
-          <JsonEditor
-            ariaLabel="Resource-based policy"
-            value={text}
-            height={EDITOR_HEIGHT_PX}
-            errorText={hasSubmitted ? error : undefined}
-            onChange={setText}
-          />
-        </Container>
+        <SpaceBetween size="l">
+          {opened.hasChanged && (
+            <ChangedPolicyAlert policyName="resource-based policy" storedPolicy={storedPolicy} />
+          )}
+          <Container
+            header={
+              <Header
+                variant="h2"
+                description="Says who may send events to this event bus or manage its rules. An empty policy is removed."
+                actions={
+                  <Button formAction="none" onClick={() => setText(policyTemplate(eventBus.arn))}>
+                    Load template
+                  </Button>
+                }
+              >
+                Resource-based policy
+              </Header>
+            }
+          >
+            <JsonEditor
+              ariaLabel="Resource-based policy"
+              value={text}
+              height={EDITOR_HEIGHT_PX}
+              errorText={hasSubmitted ? error : undefined}
+              onChange={setText}
+            />
+          </Container>
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -113,8 +141,10 @@ export function EventBusPolicyPage() {
   const { bus = '' } = useParams();
   const query = useEventBus(bus);
 
+  const eventBus = freshData(query);
+
   // The form brings its own heading
-  if (query.data) return <PolicyForm eventBus={query.data} />;
+  if (eventBus) return <PolicyForm eventBus={eventBus} />;
   return (
     <ResourcePage
       resourceType="event bus"
@@ -123,7 +153,7 @@ export function EventBusPolicyPage() {
       backHref={eventbridgePaths.eventBuses}
       backText="Event buses"
     >
-      {() => null}
+      {() => <LoadingState text="Loading event bus" />}
     </ResourcePage>
   );
 }

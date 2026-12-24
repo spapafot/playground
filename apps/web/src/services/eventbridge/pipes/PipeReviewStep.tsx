@@ -91,7 +91,7 @@ function reviewItems(
         { label: 'Log level', value: LOG_LEVEL_LABELS[logging.level] },
         {
           label: 'CloudWatch log group',
-          value: logging.level === 'OFF' ? EMPTY_VALUE : pipeLogGroupName(values),
+          value: (logging.level !== 'OFF' && pipeLogGroupName(values)) || EMPTY_VALUE,
         },
         ...(mode === 'create' ? [{ label: 'Tags', value: values.tags.length }] : []),
       ],

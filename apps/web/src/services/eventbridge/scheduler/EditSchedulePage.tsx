@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications } from '../../../shell/notifications';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
@@ -42,7 +43,7 @@ export function EditSchedulePage() {
       backHref={eventbridgePaths.schedules}
       backText="Schedules"
     >
-      {() => null}
+      {() => <LoadingState text="Loading schedule" />}
     </ResourcePage>
   );
 }

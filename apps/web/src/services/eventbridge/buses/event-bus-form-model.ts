@@ -4,6 +4,7 @@ import {
   type LoggingDraft,
   logGroupNameError,
   NO_LOGGING,
+  toLoggingDraft,
 } from '../components/logging-draft';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
 import { toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
@@ -72,13 +73,7 @@ export function eventBusToFormValues(eventBus: EventBusDetail): EventBusFormValu
       usesDeadLetterQueue: deadLetterQueueArn !== null,
       deadLetterQueueArn: deadLetterQueueArn ?? '',
     },
-    logging: logging
-      ? {
-          level: logging.level,
-          includesData: logging.includesDetail,
-          logGroupName: logging.logGroupName ?? '',
-        }
-      : NO_LOGGING,
+    logging: toLoggingDraft(logging, logging?.includesDetail ?? false),
     tags: fromTagMap(eventBus.tags),
   };
 }

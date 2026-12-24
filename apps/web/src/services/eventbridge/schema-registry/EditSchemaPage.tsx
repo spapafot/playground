@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
 import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
@@ -84,7 +85,7 @@ export function EditSchemaPage() {
       backHref={eventbridgePaths.schemas(registry)}
       backText="Schemas"
     >
-      {() => null}
+      {() => <LoadingState text="Loading schema" />}
     </ResourcePage>
   );
 }

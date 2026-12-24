@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   CreatePipeCommand,
   DeletePipeCommand,
@@ -13,6 +14,7 @@ import {
   UntagResourceCommand,
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
@@ -25,10 +27,12 @@ import {
 } from './pipe-logging.js';
 import {
   type PipeSourceKind,
+  type PipeSourceChange,
   pipeSourceKind,
   type PipeSourceSettings,
   type PipeSourceSettingsInput,
   toCreatedSourceParameters,
+  toFilterCriteria,
   toPipeFilters,
   toPipeSourceSettings,
   toUpdatedSourceParameters,
@@ -76,6 +80,11 @@ export interface PipeInput {
   roleArn: string;
   logging?: PipeLoggingInput;
   kmsKeyArn?: string;
+}
+
+/** The settings of a pipe that exists: it can have no batch size of its own. */
+export interface PipeSettings extends Omit<PipeInput, 'source'> {
+  source: PipeSourceChange;
 }
 
 export interface CreatePipeInput extends PipeInput {
@@ -171,37 +180,117 @@ export async function createPipe(
   return response.Arn ?? '';
 }
 
-/** UpdatePipe keeps what it isn't sent, so a setting without a value is sent as an empty one. */
+/** The stored pipe in the shape that its form sends. */
+function toPipeSettings(pipe: DescribePipeCommandOutput): PipeSettings {
+  const { source, target, logging, ...detail } = toPipeDetail(pipe);
+  const { stream } = source;
+  return {
+    description: detail.description ?? undefined,
+    source: {
+      batchSize: source.batchSize ?? undefined,
+      batchingWindowInSeconds: source.batchingWindowInSeconds,
+      stream: stream
+        ? {
+            ...stream,
+            startingAt: stream.startingAt ?? undefined,
+            deadLetterQueueArn: stream.deadLetterQueueArn ?? undefined,
+          }
+        : undefined,
+    },
+    filters: detail.filters,
+    enrichment: detail.enrichmentArn
+      ? {
+          arn: detail.enrichmentArn,
+          inputTemplate: detail.enrichmentInputTemplate ?? undefined,
+        }
+      : undefined,
+    target: {
+      arn: detail.targetArn,
+      inputTemplate: target.inputTemplate ?? undefined,
+      waitsForResponse: target.waitsForResponse,
+      sqsMessageGroupId: target.sqsMessageGroupId ?? undefined,
+      sqsMessageDeduplicationId: target.sqsMessageDeduplicationId ?? undefined,
+      kinesisPartitionKey: target.kinesisPartitionKey ?? undefined,
+      event: {
+        source: target.event.source ?? undefined,
+        detailType: target.event.detailType ?? undefined,
+      },
+    },
+    roleArn: detail.roleArn,
+    logging: logging ? { ...logging, logGroupName: logging.logGroupName ?? undefined } : undefined,
+    kmsKeyArn: detail.kmsKeyArn ?? undefined,
+  };
+}
+
+/** The settings of another target or enrichment don't fit a new one, so that is taken as sent. */
+function mergePipeSettings(
+  current: PipeSettings,
+  edited: PipeSettings,
+  loaded: PipeSettings | undefined,
+): PipeSettings {
+  if (!loaded) return edited;
+  const merged = mergeEdit(current, edited, loaded, { nested: ['enrichment', 'logging'] });
+  return {
+    ...merged,
+    source: mergeEdit(current.source, edited.source, loaded.source, { nested: ['stream'] }),
+    enrichment:
+      edited.enrichment?.arn === loaded.enrichment?.arn ? merged.enrichment : edited.enrichment,
+    target:
+      edited.target.arn === loaded.target.arn
+        ? mergeEdit(current.target, edited.target, loaded.target, { nested: ['event'] })
+        : edited.target,
+  };
+}
+
+/**
+ * Saves what changed since `loaded`. UpdatePipe keeps what it isn't sent, so a setting that was
+ * cleared goes as an empty one. It replaces the parameters of one service, such as those of a
+ * queue, and the log configuration as a whole.
+ */
 export async function updatePipe(
   context: EventBridgeContext,
   name: string,
-  input: PipeInput,
+  edited: PipeSettings,
+  loaded?: PipeSettings,
 ): Promise<string> {
   const current = await describePipe(context, name);
-  const { enrichment } = input;
-  const isSameEnrichment = enrichment?.arn === current.Enrichment;
+  const settings = mergePipeSettings(toPipeSettings(current), edited, loaded);
+  const { enrichment, target } = settings;
+  const isChanged = (setting: keyof PipeSettings) =>
+    !loaded || !isDeepStrictEqual(edited[setting], loaded[setting]);
+  const sourceParameters = {
+    ...(isChanged('source') &&
+      toUpdatedSourceParameters(pipeSourceKind(current.Source ?? ''), settings.source)),
+    ...(isChanged('filters') && { FilterCriteria: toFilterCriteria(settings.filters) }),
+  };
   const response = await context.pipes().send(
     new UpdatePipeCommand({
       Name: name,
-      Description: input.description ?? '',
-      SourceParameters: toUpdatedSourceParameters(
-        pipeSourceKind(current.Source ?? ''),
-        input.source,
-        input.filters,
-      ),
-      Enrichment: enrichment?.arn ?? '',
-      EnrichmentParameters: {
-        ...(isSameEnrichment ? current.EnrichmentParameters : {}),
-        InputTemplate: enrichment?.inputTemplate ?? '',
-      },
-      Target: input.target.arn,
-      TargetParameters: toSdkTargetParameters(
-        input.target,
-        input.target.arn === current.Target ? current.TargetParameters : undefined,
-      ),
-      RoleArn: input.roleArn,
-      LogConfiguration: await prepareLogConfiguration(context, input.logging),
-      KmsKeyIdentifier: input.kmsKeyArn ?? '',
+      RoleArn: settings.roleArn,
+      ...(isChanged('description') && { Description: settings.description ?? '' }),
+      ...(Object.keys(sourceParameters).length > 0 && { SourceParameters: sourceParameters }),
+      ...(isChanged('enrichment') && {
+        Enrichment: enrichment?.arn ?? '',
+        EnrichmentParameters: {
+          ...(enrichment?.arn === current.Enrichment ? current.EnrichmentParameters : {}),
+          InputTemplate: enrichment?.inputTemplate ?? '',
+        },
+      }),
+      ...(isChanged('target') && {
+        Target: target.arn,
+        TargetParameters: toSdkTargetParameters(
+          target,
+          target.arn === current.Target ? current.TargetParameters : undefined,
+        ),
+      }),
+      ...(isChanged('logging') && {
+        LogConfiguration: await prepareLogConfiguration(
+          context,
+          settings.logging,
+          current.LogConfiguration,
+        ),
+      }),
+      ...(isChanged('kmsKeyArn') && { KmsKeyIdentifier: settings.kmsKeyArn ?? '' }),
     }),
   );
   return response.Arn ?? '';

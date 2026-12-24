@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   CreateEventBusCommand,
   DeleteEventBusCommand,
@@ -7,9 +8,14 @@ import {
   PutPermissionCommand,
   RemovePermissionCommand,
   UpdateEventBusCommand,
+  type UpdateEventBusCommandInput,
 } from '@aws-sdk/client-eventbridge';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
+import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { addQueuePolicyStatement, queueSendStatement } from '../../shared/resource-policy.js';
 import type { TagsChange } from '../../shared/save-tags.js';
+import { withRollback } from '../../shared/with-rollback.js';
 import { emptyToNull, getTags, PAGE_SIZE, recordToTags, setTags } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import {
@@ -119,16 +125,6 @@ async function grantDeadLetterAccess(
   );
 }
 
-async function connectSettings(
-  context: EventBridgeContext,
-  name: string,
-  busArn: string,
-  { deadLetterQueueArn, logging }: EventBusSettings,
-): Promise<void> {
-  if (deadLetterQueueArn) await grantDeadLetterAccess(context, name, busArn, deadLetterQueueArn);
-  await setBusLogDelivery(context, busArn, logging);
-}
-
 export async function createEventBus(
   context: EventBridgeContext,
   input: CreateEventBusInput,
@@ -144,36 +140,100 @@ export async function createEventBus(
     }),
   );
   const arn = response.EventBusArn ?? '';
-  if (input.deadLetterQueueArn || input.logging)
-    await connectSettings(context, input.name, arn, input);
+  if (input.deadLetterQueueArn) {
+    await grantDeadLetterAccess(context, input.name, arn, input.deadLetterQueueArn);
+  }
+  if (input.logging) {
+    // The bus stays when its logs can't be connected
+    await withRollback((onFailure) => setBusLogDelivery(context, arn, input.logging, onFailure));
+  }
   return arn;
 }
 
+type SettingName = keyof EventBusSettings;
+const SETTING_NAMES: readonly SettingName[] = [
+  'description',
+  'kmsKeyIdentifier',
+  'deadLetterQueueArn',
+  'logging',
+];
+
+/** UpdateEventBus keeps what is left out, so a cleared setting is sent as an empty value. */
+function toUpdateInput(
+  name: string,
+  settings: EventBusSettings,
+  changed: ReadonlySet<SettingName>,
+): UpdateEventBusCommandInput {
+  const { description, kmsKeyIdentifier, deadLetterQueueArn, logging } = settings;
+  return {
+    Name: name,
+    ...(changed.has('description') && { Description: description ?? '' }),
+    ...(changed.has('kmsKeyIdentifier') && { KmsKeyIdentifier: kmsKeyIdentifier ?? '' }),
+    ...(changed.has('deadLetterQueueArn') && {
+      DeadLetterConfig: deadLetterQueueArn ? { Arn: deadLetterQueueArn } : {},
+    }),
+    ...(changed.has('logging') && { LogConfig: toLogConfig(logging) }),
+  };
+}
+
+/** Saves what changed since `loaded`. When a step fails, the bus is as it was before. */
 export async function updateEventBus(
   context: EventBridgeContext,
   name: string,
-  settings: EventBusSettings,
+  edited: EventBusSettings,
+  loaded?: EventBusSettings,
 ): Promise<string> {
-  // UpdateEventBus keeps what is left out, so a cleared setting is sent as an empty value
-  const response = await context.eventbridge().send(
-    new UpdateEventBusCommand({
-      Name: name,
-      Description: settings.description ?? '',
-      KmsKeyIdentifier: settings.kmsKeyIdentifier ?? '',
-      DeadLetterConfig: settings.deadLetterQueueArn ? { Arn: settings.deadLetterQueueArn } : {},
-      LogConfig: toLogConfig(settings.logging),
-    }),
+  const eventBus = await describeEventBus(context, name);
+  const arn = eventBus.Arn ?? '';
+  const logging = await getBusLogging(context, arn, eventBus.LogConfig);
+  const current: EventBusSettings = {
+    description: eventBus.Description || undefined,
+    kmsKeyIdentifier: eventBus.KmsKeyIdentifier || undefined,
+    deadLetterQueueArn: eventBus.DeadLetterConfig?.Arn,
+    logging: logging ? { ...logging, logGroupName: logging.logGroupName ?? undefined } : undefined,
+  };
+  const settings = mergeEdit(current, edited, loaded, { nested: ['logging'] });
+  const changed = new Set(
+    SETTING_NAMES.filter((setting) => !isDeepStrictEqual(settings[setting], current[setting])),
   );
-  const arn = response.Arn ?? '';
-  await connectSettings(context, name, arn, settings);
-  return arn;
+  if (changed.size === 0) return arn;
+
+  return withReportedRollback('A part of the changes stays.', async (onFailure) => {
+    const update = (values: EventBusSettings) =>
+      context.eventbridge().send(new UpdateEventBusCommand(toUpdateInput(name, values, changed)));
+    await update(settings);
+    onFailure(() => update(current), 'The new settings of the event bus are saved.');
+    if (changed.has('logging')) {
+      await setBusLogDelivery(context, arn, settings.logging, (undo) =>
+        onFailure(undo, 'The delivery of its logs changed.'),
+      );
+    }
+    if (changed.has('deadLetterQueueArn') && settings.deadLetterQueueArn) {
+      await grantDeadLetterAccess(context, name, arn, settings.deadLetterQueueArn);
+    }
+    return arn;
+  });
 }
 
+/** `loaded` is the text of the policy that was opened, null for no policy. */
+async function assertLoadedBusPolicy(
+  context: EventBridgeContext,
+  name: string,
+  loaded: string | null | undefined,
+): Promise<void> {
+  if (loaded === undefined) return;
+  const { Policy } = await describeEventBus(context, name);
+  assertLoadedPolicy(`The policy of ${name}`, loaded, emptyToNull(Policy));
+}
+
+/** PutPermission with a policy replaces all of it. */
 export async function setEventBusPolicy(
   context: EventBridgeContext,
   name: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertLoadedBusPolicy(context, name, loaded);
   await context
     .eventbridge()
     .send(new PutPermissionCommand({ EventBusName: name, Policy: policy }));
@@ -182,7 +242,9 @@ export async function setEventBusPolicy(
 export async function deleteEventBusPolicy(
   context: EventBridgeContext,
   name: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertLoadedBusPolicy(context, name, loaded);
   await context
     .eventbridge()
     .send(new RemovePermissionCommand({ EventBusName: name, RemoveAllPermissions: true }));

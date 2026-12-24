@@ -13,7 +13,7 @@ import {
   tagsSchema,
   validationError,
 } from '../schemas.js';
-import { busLoggingSchema } from './bus-logging.js';
+import { busLoggingChangeSchema, busLoggingSchema } from './bus-logging.js';
 import {
   createEventBus,
   deleteEventBus,
@@ -40,12 +40,31 @@ const settingsSchema = z.object({
   logging: busLoggingSchema.optional(),
 });
 
+const updateEventBusSchema = settingsSchema.extend({
+  logging: busLoggingChangeSchema.optional(),
+  // Only compared, so a stored value that the form would refuse doesn't block a save
+  loaded: z
+    .object({
+      description: z.string().optional(),
+      kmsKeyIdentifier: z.string().optional(),
+      deadLetterQueueArn: z.string().optional(),
+      logging: busLoggingChangeSchema.optional(),
+    })
+    .optional(),
+});
+
+// The text of the policy that the page was opened with, null for no policy
+const loadedPolicySchema = z.string().nullable().optional();
+
 const policySchema = z.object({
+  loaded: loadedPolicySchema,
   policy: z
     .string()
     .max(MAX_POLICY_LENGTH)
     .refine(isJsonObject, 'The policy must be a JSON object'),
 });
+
+const policyDeletionSchema = z.object({ loaded: loadedPolicySchema });
 
 const createEventBusSchema = settingsSchema.extend({
   name: z
@@ -70,18 +89,19 @@ export const createBusRoutes: EventBridgeAreaRoutes = (eventbridge) =>
     .get('/buses/:bus', async (context) =>
       context.json({ eventBus: await getEventBus(eventbridge, context.req.param('bus')) }),
     )
-    .put('/buses/:bus', validate('json', settingsSchema), async (context) => {
-      const settings = context.req.valid('json');
-      const arn = await updateEventBus(eventbridge, context.req.param('bus'), settings);
+    .put('/buses/:bus', validate('json', updateEventBusSchema), async (context) => {
+      const { loaded, ...settings } = context.req.valid('json');
+      const arn = await updateEventBus(eventbridge, context.req.param('bus'), settings, loaded);
       return context.json({ arn });
     })
     .put('/buses/:bus/policy', validate('json', policySchema), async (context) => {
-      const { policy } = context.req.valid('json');
-      await setEventBusPolicy(eventbridge, context.req.param('bus'), policy);
+      const { policy, loaded } = context.req.valid('json');
+      await setEventBusPolicy(eventbridge, context.req.param('bus'), policy, loaded);
       return context.body(null, 204);
     })
-    .delete('/buses/:bus/policy', async (context) => {
-      await deleteEventBusPolicy(eventbridge, context.req.param('bus'));
+    .delete('/buses/:bus/policy', validate('json', policyDeletionSchema), async (context) => {
+      const { loaded } = context.req.valid('json');
+      await deleteEventBusPolicy(eventbridge, context.req.param('bus'), loaded);
       return context.body(null, 204);
     })
     .delete('/buses/:bus', async (context) => {

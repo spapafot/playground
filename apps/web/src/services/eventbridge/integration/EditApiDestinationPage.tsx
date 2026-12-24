@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
@@ -61,7 +62,7 @@ export function EditApiDestinationPage() {
       backHref={eventbridgePaths.apiDestinations}
       backText="API destinations"
     >
-      {() => null}
+      {() => <LoadingState text="Loading API destination" />}
     </ResourcePage>
   );
 }

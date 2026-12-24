@@ -103,7 +103,21 @@ export interface EventBusSettingsInput {
   description?: string;
   kmsKeyIdentifier?: string;
   deadLetterQueueArn?: string;
-  logging?: { level: LogLevel; includesDetail: boolean; logGroupName: string };
+  /** Without a log group, the records keep going where they go now. */
+  logging?: { level: LogLevel; includesDetail: boolean; logGroupName?: string };
+}
+
+export interface EventBusEdit {
+  settings: EventBusSettingsInput;
+  /** The settings that the form was opened with: only the difference is saved. */
+  loaded: EventBusSettingsInput;
+}
+
+export interface EventBusPolicyEdit {
+  /** Null removes the policy. */
+  policy: string | null;
+  /** The policy that the page was opened with. */
+  loaded: string | null;
 }
 
 export interface CreateEventBusInput extends EventBusSettingsInput {

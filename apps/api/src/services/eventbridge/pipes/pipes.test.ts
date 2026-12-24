@@ -166,6 +166,75 @@ describe('PUT /pipes/:name', () => {
   });
 });
 
+describe('PUT /pipes/:name since the pipe was opened', () => {
+  const S3_DESTINATION = { BucketName: 'logs', BucketOwner: ACCOUNT_ID, Prefix: 'pipes/' };
+  const STORED = {
+    Source: QUEUE_ARN,
+    SourceParameters: {
+      FilterCriteria: { Filters: [{ Pattern: '{"a":[1]}' }] },
+      SqsQueueParameters: { BatchSize: 5, MaximumBatchingWindowInSeconds: 30 },
+    },
+    Target: BUS_ARN,
+    TargetParameters: {
+      EventBridgeEventBusParameters: { Source: 'my.orders', DetailType: 'Elsewhere' },
+    },
+    RoleArn: `${ROLE_ARN}-elsewhere`,
+    LogConfiguration: { Level: 'ERROR' as const, S3LogDestination: S3_DESTINATION },
+  };
+
+  it('should send only the changed settings, on top of the stored ones', async () => {
+    // Arrange: the window, the detail type, the filter and the role changed meanwhile
+    pipesMock.on(DescribePipeCommand).resolves(STORED);
+
+    // Act
+    const response = await send('PUT', '/pipes/orders', {
+      ...SETTINGS,
+      source: { ...SETTINGS.source, batchSize: 7 },
+      target: { ...SETTINGS.target, event: { ...SETTINGS.target.event, source: 'my.stock' } },
+      loaded: { ...SETTINGS, filters: [] },
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input).toEqual({
+      Name: 'orders',
+      RoleArn: `${ROLE_ARN}-elsewhere`,
+      SourceParameters: {
+        SqsQueueParameters: { BatchSize: 7, MaximumBatchingWindowInSeconds: 30 },
+      },
+      Target: BUS_ARN,
+      TargetParameters: {
+        EventBridgeEventBusParameters: { Source: 'my.stock', DetailType: 'Elsewhere' },
+      },
+    });
+  });
+
+  it('should keep the bucket of the logs and make no log group for them', async () => {
+    // Arrange
+    pipesMock.on(DescribePipeCommand).resolves(STORED);
+    const loaded = {
+      ...SETTINGS,
+      filters: [],
+      logging: { level: 'ERROR', includesExecutionData: false },
+    };
+
+    // Act
+    await send('PUT', '/pipes/orders', {
+      ...loaded,
+      logging: { level: 'INFO', includesExecutionData: false },
+      loaded,
+    });
+
+    // Assert
+    expect(pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input.LogConfiguration).toEqual({
+      Level: 'INFO',
+      IncludeExecutionData: [],
+      S3LogDestination: S3_DESTINATION,
+    });
+    expect(logsMock.calls()).toHaveLength(0);
+  });
+});
+
 describe('GET /pipes', () => {
   it('should list the pipes that read from one source', async () => {
     pipesMock.on(ListPipesCommand).resolves({
