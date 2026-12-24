@@ -79,6 +79,7 @@ Unit select options were not captured. Use Seconds / Minutes / Hours for visibil
 
 - Description: "Identify which source queues can use this queue as the dead-letter queue."
 - FormField "Select which source queues can use this queue as the dead-letter queue.": radio Disabled / Enabled, "Disabled" selected.
+- "By queue" also lists the stored queues that the account doesn't have, such as a deleted one, with their ARN.
 
 ### Dead-letter queue - Optional (+ Info)
 
