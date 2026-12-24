@@ -19,6 +19,7 @@ import {
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -30,7 +31,6 @@ const ACCOUNT_ID = '000000000000';
 const STEP_TIMEOUT_MS = 30_000;
 const POLL_TIMEOUT_MS = 45_000;
 const POLL_INTERVAL_MS = 2000;
-const VIEWPORT = { width: 1440, height: 1000 };
 const SENT_MESSAGES = 2;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
@@ -479,7 +479,7 @@ async function run(iam) {
   await setUp(iam);
 
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
 

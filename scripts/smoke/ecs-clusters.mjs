@@ -13,6 +13,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 import { containerInsightsLogGroup } from './lib/ecs-smoke.mjs';
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -24,7 +25,6 @@ const TASK_START_TIMEOUT_MS = 90_000;
 const CLEANUP_TIMEOUT_MS = 60_000;
 const POLL_MS = 1000;
 const SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 const NGINX_IMAGE = 'public.ecr.aws/docker/library/nginx:latest';
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
@@ -389,7 +389,7 @@ async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
     await registerTaskDefinition();
-    const page = await browser.newPage({ viewport: VIEWPORT });
+    const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
     await warmUp(page);

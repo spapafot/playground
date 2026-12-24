@@ -24,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -39,7 +40,6 @@ const LOG_POLL_ATTEMPTS = 40;
 const POLL_INTERVAL_MS = 500;
 const LOGS_POLICY_NAME = 'logs';
 const EDITOR_SETTLE_MS = 600;
-const VIEWPORT = { width: 1440, height: 1000 };
 const COLLAPSED_SECTIONS = [
   /^Encryption/,
   /^Access policy/,
@@ -551,7 +551,7 @@ async function run() {
   await createFunction();
 
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
 

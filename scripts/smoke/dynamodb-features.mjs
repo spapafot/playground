@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -20,7 +21,6 @@ const POLL_INTERVAL_MS = 1000;
 const SETTLE_MS = 1500;
 const EDITOR_SETTLE_MS = 600;
 const SCREENSHOT_SETTLE_MS = 400;
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
@@ -324,7 +324,7 @@ const steps = {
 
 async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT, acceptDownloads: true });
+  const page = await browser.newPage({ ...PAGE_OPTIONS, acceptDownloads: true });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchConsole(page, recordProblem);
   page.on('response', (response) => {

@@ -28,6 +28,7 @@ import { cleanUpIngestion, useIngestionAndSetup } from './lib/cloudwatch-ingesti
 import { cleanUpLogAnalyticsExtras, useLogAnalyticsExtras } from './lib/cloudwatch-insights.mjs';
 import { cleanUpLogGroupSettings, useLogGroupSettings } from './lib/cloudwatch-log-settings.mjs';
 import { cleanUpMetricPages, useMetricPages } from './lib/cloudwatch-metric-pages.mjs';
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -37,7 +38,6 @@ const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:92
 const EMULATOR_PORT = new URL(EMULATOR_ENDPOINT).port;
 const REGION = 'us-east-1';
 const STEP_TIMEOUT_MS = 20_000;
-const VIEWPORT = { width: 1440, height: 1000 };
 const EVENT_SPACING_MS = 250;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
@@ -817,7 +817,7 @@ async function cleanUp() {
 
 async function run() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
-  const page = await browser.newPage({ viewport: VIEWPORT });
+  const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   watchForProblems(page);
 

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -17,7 +18,6 @@ const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 
@@ -418,7 +418,7 @@ async function cleanUp() {
 }
 
 const browser = await chromium.launch({ channel: 'msedge' });
-const context = await browser.newContext({ viewport: VIEWPORT, acceptDownloads: true });
+const context = await browser.newContext({ ...PAGE_OPTIONS, acceptDownloads: true });
 const page = await context.newPage();
 watchForProblems(page);
 let failed = false;

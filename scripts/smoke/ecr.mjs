@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
+import { PAGE_OPTIONS } from './lib/page-options.mjs';
 import { takePagePicture } from './lib/page-picture.mjs';
 import { watchConsole } from './lib/watch-console.mjs';
 
@@ -21,7 +22,6 @@ const REGISTRY_HOST = new URL(process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.
 const STEP_TIMEOUT_MS = 20_000;
 const COMMAND_TIMEOUT_MS = 180_000;
 const SETTLE_MS = 1500;
-const VIEWPORT = { width: 1440, height: 1000 };
 // The Windows tab runs in PowerShell; PLAYGROUND_SMOKE_SHELL=bash runs the macOS / Linux tab in
 // bash instead (Git Bash on Windows)
 const USE_POWERSHELL =
@@ -290,7 +290,7 @@ async function cleanUp() {
 async function main() {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   try {
-    const page = await browser.newPage({ viewport: VIEWPORT });
+    const page = await browser.newPage({ ...PAGE_OPTIONS });
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     watchForProblems(page);
     await warmUp(page);
