@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { ec2Paths } from '../ec2-paths';
 import {
   allTrafficFromDefault,
@@ -152,6 +152,33 @@ describe('EditRulesPage', () => {
         return { loaded, rules };
       }),
     );
+  });
+
+  it('should read the group again when the preview says that the rules changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let reads = 0;
+    mockApi({
+      ...networkLookups,
+      [`${SECURITY_GROUPS_API}/${GROUP_ID}`]: () => {
+        reads += 1;
+        return { body: { securityGroup: createGroup() } };
+      },
+      [`POST ${SECURITY_GROUPS_API}/${GROUP_ID}/rule-changes`]: {
+        status: 409,
+        body: errorBody('ChangedSinceOpened', 'The rules changed since you opened this page.'),
+      },
+    });
+    renderApp(ec2Paths.editInboundRules(GROUP_ID));
+    await user.click(await screen.findByRole('button', { name: 'Inbound rule 2 Delete' }));
+    const readsBefore = reads;
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Preview changes' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to preview the changes')).toBeInTheDocument();
+    await waitFor(() => expect(reads).toBe(readsBefore + 1));
   });
 
   it('should show the row errors instead of a preview for an incomplete new rule', async () => {
