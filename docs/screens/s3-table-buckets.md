@@ -37,7 +37,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 - A policy that was never set answers NotFoundException, the same error as a missing bucket, so the API reads the bucket first.
 - Replication of a bucket or a table is stored with one rule and up to 5 destinations (6 answer 400). Destination buckets aren't checked, and the source bucket itself is accepted. The role must look like an IAM role ARN (400 otherwise).
 - Replication never runs: every destination stays "pending" in GetTableReplicationStatus and no replica table appears. The status lists the bucket's destinations for a table without its own configuration.
-- DeleteTableReplication needs the configuration's current version token; without one the emulator answers 501. The API reads the token first. A put without a token replaces the configuration.
+- DeleteTableReplication needs the configuration's current version token; without one the emulator answers 501. The API reads the token first. A put without a token replaces the configuration, and one with an old token answers 409 ConflictException, which the dialogs use to notice a change made elsewhere.
 - Request metrics are one configuration with the ID "EntireBucket". None answers 404.
 - Server access logging is stored and the destination bucket isn't checked. No log objects are delivered.
 - PutRows accepts rows, but they never reach a committed snapshot, so there is no data to preview, and Athena can't see S3 Tables catalogs.

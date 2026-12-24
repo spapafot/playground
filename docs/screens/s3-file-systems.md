@@ -32,7 +32,7 @@ Built without a capture: the pages follow the console's S3 conventions (`s3.md`)
 - A file system, an access point and a mount target are "creating" for about a second, then "available". The pages refresh until then.
 - An EC2 instance of the emulator can mount the file system with `mount -t s3files`. Files written there appear as objects of the bucket.
 - An empty tag list answers 400, so it is left out.
-- GetSynchronizationConfiguration answers 404 until the first rules are saved. The first save takes no version number, every later one the current number, otherwise 409.
+- GetSynchronizationConfiguration answers 404 until the first rules are saved. The first save takes no version number, every later one the current number, otherwise 409. The page sends the number it was opened with, so rules saved elsewhere are not replaced. "Edit" of a mount target's security groups adds and removes only the groups that the user changed.
 - A second mount target in the same Availability Zone answers 409.
 - GetAccessPoint adds the tags and the client token to what ListAccessPoints returns. Tags on access points can be added and removed.
 - A file system with mount targets can't be deleted (409), with or without `forceDelete`. One with access points can only be deleted with `forceDelete`.
