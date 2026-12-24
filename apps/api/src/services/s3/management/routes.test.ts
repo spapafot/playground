@@ -16,6 +16,7 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { awsError, callRoute, createTestS3Context, withApiErrors } from '../s3-test-context.js';
+import type { BucketManagement } from './management-service.js';
 import { createManagementRoutes } from './routes.js';
 
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/replicate';
@@ -336,6 +337,76 @@ describe('S3 management routes', () => {
       expect(input.ReplicationConfiguration?.Rules?.[0]).toMatchObject({
         ...STORED_REPLICATION_RULE,
         Status: 'Disabled',
+      });
+    });
+
+    describe('when S3 stores a part of the rule in another way than the form writes it', () => {
+      const METRICS_WITHOUT_THRESHOLD: ReplicationRule = {
+        ...STORED_REPLICATION_RULE,
+        SourceSelectionCriteria: { ReplicaModifications: { Status: 'Disabled' } },
+        Destination: { Bucket: 'arn:aws:s3:::replicas', Metrics: { Status: 'Enabled' } },
+      };
+      const OLD_VERSION: ReplicationRule = {
+        ID: 'copy all',
+        Status: 'Enabled',
+        Prefix: 'logs/',
+        Destination: { Bucket: 'arn:aws:s3:::replicas' },
+      };
+
+      async function editRule(
+        stored: ReplicationRule,
+        change: Partial<typeof REPLICATION_RULE>,
+      ): Promise<ReplicationRule | undefined> {
+        s3.on(GetBucketReplicationCommand).resolves({
+          ReplicationConfiguration: { Role: ROLE_ARN, Rules: [stored] },
+        });
+        const { body } = await callRoute(routes, '/buckets/b/management');
+        const { replication } = body as unknown as BucketManagement;
+        const loadedRule = replication.status === 'ok' ? replication.value.rules[0] : undefined;
+        const { status } = await callRoute(routes, '/buckets/b/replication-rules/copy all', 'PUT', {
+          rule: { ...loadedRule, ...change },
+          role: { mode: 'existing', roleArn: ROLE_ARN },
+          loaded: { roleArn: ROLE_ARN, rule: loadedRule },
+        });
+        expect(status).toBe(204);
+        const { input } = s3.commandCalls(PutBucketReplicationCommand)[0]!.args[0];
+        return input.ReplicationConfiguration?.Rules?.[0];
+      }
+
+      it('should add nothing to the metrics and the source criteria of an edited rule', async () => {
+        const saved = await editRule(METRICS_WITHOUT_THRESHOLD, {
+          filter: { prefix: 'new/', tags: {} },
+        });
+
+        expect(saved).toEqual({ ...METRICS_WITHOUT_THRESHOLD, Filter: { Prefix: 'new/' } });
+      });
+
+      it('should add the threshold that Replication Time Control needs', async () => {
+        const saved = await editRule(METRICS_WITHOUT_THRESHOLD, { replicationTimeControl: true });
+
+        expect(saved?.Destination).toMatchObject({
+          ReplicationTime: { Status: 'Enabled', Time: { Minutes: 15 } },
+          Metrics: { Status: 'Enabled', EventThreshold: { Minutes: 15 } },
+        });
+      });
+
+      it('should leave a rule of the old API version in that version', async () => {
+        const saved = await editRule(OLD_VERSION, { enabled: false });
+
+        expect(saved).toEqual({ ...OLD_VERSION, Status: 'Disabled' });
+      });
+
+      it('should go on with the delete markers that a rule of the old version replicates', async () => {
+        const saved = await editRule(OLD_VERSION, { priority: 2 });
+
+        expect(saved).toEqual({
+          ID: 'copy all',
+          Status: 'Enabled',
+          Priority: 2,
+          Filter: { Prefix: 'logs/' },
+          DeleteMarkerReplication: { Status: 'Enabled' },
+          Destination: { Bucket: 'arn:aws:s3:::replicas' },
+        });
       });
     });
 

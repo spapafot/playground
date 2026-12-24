@@ -17,6 +17,7 @@ import {
   type InventoryConfiguration,
   type LoggingEnabled,
   type ReplicationConfiguration,
+  type ReplicationRule,
   type ServerSideEncryptionRule,
 } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -116,6 +117,47 @@ describeLive('Saves of S3 settings next to other clients', () => {
         ...configuration,
         Rules: [{ ...onlyItem(configuration.Rules ?? []), Status: 'Disabled' }],
       });
+    });
+
+    it('should leave the metrics and an old rule as they are when another part changes', async () => {
+      const metricsRule: ReplicationRule = {
+        ID: 'metrics',
+        Status: 'Enabled',
+        Priority: 1,
+        Filter: { Prefix: 'a/' },
+        DeleteMarkerReplication: { Status: 'Disabled' },
+        Destination: { Bucket: targetArn, Metrics: { Status: 'Enabled' } },
+      };
+      // Without a filter, S3 replicates delete markers although the rule doesn't say so
+      const oldRule: ReplicationRule = {
+        ID: 'old',
+        Status: 'Enabled',
+        Prefix: 'b/',
+        Destination: { Bucket: targetArn },
+      };
+      await s3().send(
+        new PutBucketReplicationCommand({
+          Bucket: bucket,
+          ReplicationConfiguration: { Role: ROLE_ARN, Rules: [metricsRule, oldRule] },
+        }),
+      );
+      const { roleArn, rules } = valueOf((await getManagement()).replication);
+
+      for (const rule of rules) {
+        const { status } = await sendS3(`${path}/replication-rules/${rule.name}`, 'PUT', {
+          rule: { ...rule, enabled: false },
+          role: { mode: 'existing', roleArn },
+          loaded: { roleArn, rule },
+        });
+        expect(status).toBe(204);
+      }
+
+      expect(rules.map(({ deleteMarkers }) => deleteMarkers)).toEqual([false, true]);
+      const stored = await s3().send(new GetBucketReplicationCommand({ Bucket: bucket }));
+      expect(stored.ReplicationConfiguration?.Rules).toEqual([
+        { ...metricsRule, Status: 'Disabled' },
+        { ...oldRule, Status: 'Disabled' },
+      ]);
     });
 
     it('should keep the account of an inventory destination and all optional fields', async () => {
