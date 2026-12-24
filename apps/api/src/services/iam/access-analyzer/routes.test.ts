@@ -294,14 +294,12 @@ describe('Access Analyzer routes', () => {
           'condition.aws:PrincipalOrgID': { exists: true },
           resourceType: { neq: ['AWS::S3::Bucket'], exists: true },
         };
-        analyzerMock.on(GetArchiveRuleCommand).resolves({
-          archiveRule: {
-            ruleName: 'roles',
-            filter: stored,
-            createdAt: CREATED,
-            updatedAt: CREATED,
-          },
-        });
+        const rule = { ruleName: 'roles', createdAt: CREATED, updatedAt: CREATED };
+        const inAnotherOrder = Object.fromEntries(Object.entries(stored).toReversed());
+        analyzerMock
+          .on(GetArchiveRuleCommand)
+          .resolvesOnce({ archiveRule: { ...rule, filter: stored } })
+          .resolves({ archiveRule: { ...rule, filter: inAnotherOrder } });
         const { body } = await callRoute(routes(), `${RULES_PATH}/roles`);
         const loaded = (body as { archiveRule: { criteria: unknown[] } }).archiveRule.criteria;
 

@@ -129,15 +129,18 @@ export function toFilter(criteria: ArchiveRuleCriterion[]): Record<string, Crite
 }
 
 function toCriteria(filter: Record<string, Criterion> | undefined): ArchiveRuleCriterion[] {
-  // Sorted, as the answer of Access Analyzer has no order and two reads are compared
-  const entries = Object.entries(filter ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  return entries.flatMap(([key, criterion]) =>
+  return Object.entries(filter ?? {}).flatMap(([key, criterion]) =>
     CRITERION_OPERATORS.filter((operator) => criterion[operator] !== undefined).map((operator) => ({
       key,
       operator,
       values: operator === 'exists' ? [String(criterion.exists)] : (criterion[operator] ?? []),
     })),
   );
+}
+
+/** A filter has no order, so two reads of the same one can differ in it. */
+function inKeyOrder(criteria: ArchiveRuleCriterion[]): ArchiveRuleCriterion[] {
+  return criteria.toSorted((first, second) => first.key.localeCompare(second.key));
 }
 
 function toArchiveRule(rule: ArchiveRuleSummary): ArchiveRule {
@@ -326,8 +329,11 @@ export async function updateArchiveRule(
   loaded?: { criteria: ArchiveRuleCriterion[] },
 ): Promise<void> {
   const current = await getSdkArchiveRule(context, analyzerName, ruleName);
-  const { criteria } = toArchiveRule(current);
-  assertLoadedState(`The archive rule ${ruleName}`, loaded, { criteria });
+  assertLoadedState(
+    `The archive rule ${ruleName}`,
+    loaded && inKeyOrder(loaded.criteria),
+    inKeyOrder(toArchiveRule(current).criteria),
+  );
   const setFilter = (filter: Record<string, Criterion>) =>
     context.accessAnalyzer().send(new UpdateArchiveRuleCommand({ analyzerName, ruleName, filter }));
   await withReportedRollback(
