@@ -10,6 +10,7 @@ import type {
   KmsKey,
   Snapshot,
   StartExportTaskInput,
+  UpgradeTarget,
 } from './backups-types';
 
 /**
@@ -55,6 +56,21 @@ export const backupsApi = {
       await request<{ snapshot: Snapshot }>(`${snapshotsPath(kind)}/${encode(sourceId)}/copy`, {
         method: 'POST',
         body: input,
+      })
+    ).snapshot,
+
+  listUpgradeTargets: async (id: string): Promise<UpgradeTarget[]> =>
+    (
+      await request<{ upgradeTargets: UpgradeTarget[] }>(
+        `${snapshotsPath('instance')}/${encode(id)}/upgrade-targets`,
+      )
+    ).upgradeTargets,
+
+  upgradeSnapshot: async (id: string, engineVersion: string): Promise<Snapshot> =>
+    (
+      await request<{ snapshot: Snapshot }>(`${snapshotsPath('instance')}/${encode(id)}`, {
+        method: 'PATCH',
+        body: { engineVersion },
       })
     ).snapshot,
 

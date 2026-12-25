@@ -8,7 +8,9 @@ import {
   DeleteDBClusterSnapshotCommand,
   DeleteDBSnapshotCommand,
   DescribeDBClusterSnapshotsCommand,
+  DescribeDBEngineVersionsCommand,
   DescribeDBSnapshotsCommand,
+  ModifyDBSnapshotCommand,
   paginateDescribeDBClusterSnapshots,
   paginateDescribeDBSnapshots,
 } from '@aws-sdk/client-rds';
@@ -245,6 +247,41 @@ export async function copyClusterSnapshot(
     }),
   );
   return toClusterSnapshotDto(result.DBClusterSnapshot ?? {});
+}
+
+export interface UpgradeTargetDto {
+  version: string;
+  description: string | null;
+  isMajorUpgrade: boolean;
+}
+
+/** The engine versions a DB snapshot can be upgraded to, oldest first; none for the newest. */
+export async function listUpgradeTargets(
+  context: RdsContext,
+  id: string,
+): Promise<UpgradeTargetDto[]> {
+  const { engine, engineVersion } = await getInstanceSnapshot(context, id);
+  if (!engineVersion) return [];
+  const result = await context
+    .rds()
+    .send(new DescribeDBEngineVersionsCommand({ Engine: engine, EngineVersion: engineVersion }));
+  return (result.DBEngineVersions?.[0]?.ValidUpgradeTarget ?? []).map((target) => ({
+    version: target.EngineVersion ?? '',
+    description: target.Description ?? null,
+    isMajorUpgrade: target.IsMajorVersionUpgrade ?? false,
+  }));
+}
+
+/** Changes the snapshot itself; RDS refuses an older version and an automated snapshot. */
+export async function upgradeInstanceSnapshot(
+  context: RdsContext,
+  id: string,
+  engineVersion: string,
+): Promise<SnapshotDto> {
+  const result = await context
+    .rds()
+    .send(new ModifyDBSnapshotCommand({ DBSnapshotIdentifier: id, EngineVersion: engineVersion }));
+  return toInstanceSnapshotDto(result.DBSnapshot ?? {});
 }
 
 export async function deleteInstanceSnapshot(context: RdsContext, id: string): Promise<void> {

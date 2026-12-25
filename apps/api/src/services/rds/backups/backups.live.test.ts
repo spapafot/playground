@@ -6,6 +6,7 @@ import {
   DeleteDBInstanceAutomatedBackupCommand,
   DeleteDBInstanceCommand,
   DeleteDBSnapshotCommand,
+  DescribeDBEngineVersionsCommand,
   RDSClient,
   waitUntilDBClusterAvailable,
   waitUntilDBInstanceAvailable,
@@ -26,7 +27,7 @@ import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { AutomatedBackupDto } from './automated-backups-service.js';
 import type { ExportTaskDto, KmsKeyDto, ServiceRoleDto } from './exports-service.js';
-import type { SnapshotDto } from './snapshots-service.js';
+import type { SnapshotDto, UpgradeTargetDto } from './snapshots-service.js';
 
 const NAME_PREFIX = 'lc-rds-backups';
 const PASSWORD = 'LcTest-Pass1';
@@ -98,12 +99,23 @@ async function emptyAndDeleteBucket(bucket: string): Promise<void> {
   await s3().send(new DeleteBucketCommand({ Bucket: bucket }));
 }
 
+/** The newest PostgreSQL version that still has a newer minor version to upgrade to. */
+async function upgradableVersion(): Promise<string | undefined> {
+  const { DBEngineVersions = [] } = await rds().send(
+    new DescribeDBEngineVersionsCommand({ Engine: 'postgres' }),
+  );
+  return DBEngineVersions.findLast(({ ValidUpgradeTarget }) =>
+    ValidUpgradeTarget?.some((target) => !target.IsMajorVersionUpgrade),
+  )?.EngineVersion;
+}
+
 describeLive('RDS backups routes (live)', () => {
   beforeAll(async () => {
     await rds().send(
       new CreateDBInstanceCommand({
         DBInstanceIdentifier: names.instance,
         Engine: 'postgres',
+        EngineVersion: await upgradableVersion(),
         DBInstanceClass: 'db.t3.micro',
         AllocatedStorage: 20,
         MasterUsername: 'postgres',
@@ -241,6 +253,26 @@ describeLive('RDS backups routes (live)', () => {
     const copy = await untilAvailable('db-snapshots', names.copy);
 
     expect(copy?.encrypted).toBe(true);
+  });
+
+  it('should upgrade a copy to a newer version and refuse the way back', async () => {
+    const path = `/db-snapshots/${names.copy}`;
+    const before = await snapshotOf('db-snapshots', names.copy);
+    const { body } = await json<{ upgradeTargets: UpgradeTargetDto[] }>(`${path}/upgrade-targets`);
+    const target = body?.upgradeTargets.find(({ isMajorUpgrade }) => !isMajorUpgrade);
+    expect(target).toBeDefined();
+    const engineVersion = target?.version;
+
+    const upgraded = await json(path, { method: 'PATCH', body: { engineVersion } });
+
+    expect(upgraded.status).toBe(200);
+    const after = await untilAvailable('db-snapshots', names.copy);
+    expect(after?.engineVersion).toBe(engineVersion);
+    const back = await json(path, {
+      method: 'PATCH',
+      body: { engineVersion: before?.engineVersion },
+    });
+    expect(back.status).toBe(400);
   });
 
   it('should take a cluster snapshot without a port or storage', async () => {

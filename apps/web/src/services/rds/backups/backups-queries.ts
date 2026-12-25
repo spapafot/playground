@@ -21,6 +21,7 @@ import type {
   KmsKey,
   Snapshot,
   StartExportTaskInput,
+  UpgradeTarget,
 } from './backups-types';
 
 function snapshotsArea(kind: DatabaseKind) {
@@ -42,7 +43,7 @@ export const backupsKeys = {
   exportRoles: serviceRolesQueryKey(EXPORT_PICKERS_SERVICE_ID),
 };
 
-/** Snapshots settle in under a second; the lists poll while one is creating or copying. */
+/** Snapshots settle in under a second; the lists poll while one is creating, copying or upgrading. */
 function pollWhileChanging(items: readonly { status: string }[] | undefined): number | false {
   return items?.some((item) => isTransitionalStatus(item.status))
     ? TRANSITION_POLL_INTERVAL_MS
@@ -87,6 +88,29 @@ export function useCopySnapshot(): UseMutationResult<
   return useRdsMutation(
     ({ kind, sourceId, input }) => backupsApi.copySnapshot(kind, sourceId, input),
     ({ kind }) => [backupsKeys.snapshots(kind)],
+  );
+}
+
+/** The key holds the snapshot's version, so the targets are read again after an upgrade. */
+export function useUpgradeTargets(snapshot: Snapshot): UseQueryResult<UpgradeTarget[], ApiError> {
+  return useQuery<UpgradeTarget[], ApiError>({
+    queryKey: [
+      ...backupsKeys.snapshot('instance', snapshot.id),
+      'upgrade-targets',
+      snapshot.engineVersion,
+    ],
+    queryFn: () => backupsApi.listUpgradeTargets(snapshot.id),
+  });
+}
+
+export function useUpgradeSnapshot(): UseMutationResult<
+  Snapshot,
+  ApiError,
+  { id: string; engineVersion: string }
+> {
+  return useRdsMutation(
+    ({ id, engineVersion }) => backupsApi.upgradeSnapshot(id, engineVersion),
+    () => [backupsKeys.snapshots('instance')],
   );
 }
 

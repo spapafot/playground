@@ -29,12 +29,15 @@ import {
   getInstanceSnapshot,
   listClusterSnapshots,
   listInstanceSnapshots,
+  listUpgradeTargets,
+  upgradeInstanceSnapshot,
 } from './snapshots-service.js';
 
 const MAX_SNAPSHOT_ID_LENGTH = 255;
 const MAX_EXPORT_ID_LENGTH = 60;
 const MAX_DATABASE_ID_LENGTH = 63;
 const MAX_EXPORT_ONLY_ITEMS = 100;
+const MAX_ENGINE_VERSION_LENGTH = 64;
 const MAX_KMS_DESCRIPTION_LENGTH = 8192;
 // RDS identifiers: a letter first, then letters, digits and hyphens, no "--", no trailing "-"
 const RDS_ID_PATTERN = /^[A-Za-z](?!.*--)[A-Za-z0-9-]*(?<!-)$/;
@@ -70,6 +73,10 @@ const copySnapshotSchema = z.object({
   targetSnapshotId: snapshotIdSchema,
   copyTags: z.boolean(),
   kmsKeyId: z.string().min(1).optional(),
+});
+
+const upgradeSnapshotSchema = z.object({
+  engineVersion: z.string().min(1).max(MAX_ENGINE_VERSION_LENGTH),
 });
 
 const startExportTaskSchema = z.object({
@@ -116,6 +123,20 @@ export const createBackupsRoutes: RdsAreaRoutes = (context) => {
       { snapshot: await copyInstanceSnapshot(context, c.req.param('id'), c.req.valid('json')) },
       201,
     ),
+  );
+
+  routes.get('/db-snapshots/:id/upgrade-targets', async (c) =>
+    c.json({ upgradeTargets: await listUpgradeTargets(context, c.req.param('id')) }),
+  );
+
+  routes.patch('/db-snapshots/:id', validate('json', upgradeSnapshotSchema), async (c) =>
+    c.json({
+      snapshot: await upgradeInstanceSnapshot(
+        context,
+        c.req.param('id'),
+        c.req.valid('json').engineVersion,
+      ),
+    }),
   );
 
   routes.delete('/db-snapshots/:id', async (c) => {

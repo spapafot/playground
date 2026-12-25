@@ -69,11 +69,14 @@ export const rdsPaths = {
   restoreClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/restore`,
   copyInstanceSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/copy`,
   copyClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/copy`,
+  upgradeSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/upgrade`,
   exportInstanceSnapshotPattern: `${INSTANCE_SNAPSHOTS}/:id/export`,
   exportClusterSnapshotPattern: `${CLUSTER_SNAPSHOTS}/:id/export`,
   snapshot: snapshotPath,
   restoreSnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/restore`,
   copySnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/copy`,
+  /** Only DB instance snapshots can be upgraded. */
+  upgradeSnapshot: (id: string) => `${snapshotPath('instance', id)}/upgrade`,
   exportSnapshot: (kind: DatabaseKind, id: string) => `${snapshotPath(kind, id)}/export`,
   /** Take snapshot with the DB instance or cluster already chosen. */
   takeSnapshotOf: (kind: DatabaseKind, id: string) =>

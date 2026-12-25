@@ -26,9 +26,11 @@ import {
   DeleteDBSnapshotCommand,
   DescribeDBClusterAutomatedBackupsCommand,
   DescribeDBClusterSnapshotsCommand,
+  DescribeDBEngineVersionsCommand,
   DescribeDBInstanceAutomatedBackupsCommand,
   DescribeDBSnapshotsCommand,
   DescribeExportTasksCommand,
+  ModifyDBSnapshotCommand,
   RDSClient,
   StartExportTaskCommand,
 } from '@aws-sdk/client-rds';
@@ -231,6 +233,52 @@ describe('RDS backups routes', () => {
         TargetDBClusterSnapshotIdentifier: 'lc-rds-backups-copy',
         CopyTags: true,
         KmsKeyId: KEY_ARN,
+      });
+    });
+
+    it('should list the versions a snapshot can be upgraded to', async () => {
+      // Arrange
+      rdsMock
+        .on(DescribeDBSnapshotsCommand, { DBSnapshotIdentifier: 'lc-snap' })
+        .resolves({ DBSnapshots: [{ Engine: 'postgres', EngineVersion: '16.4' }] })
+        .on(DescribeDBEngineVersionsCommand, { Engine: 'postgres', EngineVersion: '16.4' })
+        .resolves({
+          DBEngineVersions: [
+            {
+              ValidUpgradeTarget: [
+                { EngineVersion: '16.13', IsMajorVersionUpgrade: false },
+                { EngineVersion: '17.4', IsMajorVersionUpgrade: true },
+              ],
+            },
+          ],
+        });
+
+      // Act
+      const response = await callRoute(routes(), '/db-snapshots/lc-snap/upgrade-targets');
+
+      // Assert
+      expect(response.body?.upgradeTargets).toEqual([
+        { version: '16.13', description: null, isMajorUpgrade: false },
+        { version: '17.4', description: null, isMajorUpgrade: true },
+      ]);
+    });
+
+    it('should upgrade a snapshot to the given version and change nothing else', async () => {
+      // Arrange
+      rdsMock.on(ModifyDBSnapshotCommand).resolves({
+        DBSnapshot: { DBSnapshotIdentifier: 'lc-snap', EngineVersion: '17.4', Status: 'upgrading' },
+      });
+
+      // Act
+      const response = await callRoute(routes(), '/db-snapshots/lc-snap', 'PATCH', {
+        engineVersion: '17.4',
+      });
+
+      // Assert
+      expect(response.body?.snapshot).toMatchObject({ id: 'lc-snap', status: 'upgrading' });
+      expect(rdsMock.commandCalls(ModifyDBSnapshotCommand)[0]?.args[0].input).toEqual({
+        DBSnapshotIdentifier: 'lc-snap',
+        EngineVersion: '17.4',
       });
     });
 
