@@ -142,6 +142,12 @@ describe('CreateGuardrailPage', () => {
         profanityFilter: false,
         piiEntities: [],
         regexes: [],
+        tiers: {
+          guardrailProfileId: null,
+          contentFilters: 'CLASSIC',
+          deniedTopics: 'CLASSIC',
+          contextualGrounding: 'CLASSIC',
+        },
         tags: { team: 'lc' },
       },
     ]);
@@ -229,6 +235,56 @@ describe('CreateGuardrailPage', () => {
         piiEntities: [{ type: 'EMAIL', action: 'BLOCK' }],
         contextualGrounding: { relevanceThreshold: 0.7 },
         automatedReasoning: { policyArns: [`${POLICY_ARN}:1`] },
+      }),
+    ]);
+  });
+
+  it('should send the Standard tier, the guardrail profile and the KMS key', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const kmsKeyArn = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+    const fetchMock = mockWizardApi({ 'GET /api/kms/keys': { body: { keys: [] } } });
+    renderApp(CREATE_PATH);
+    await typeName(user, 'lc-guardrail');
+    await user.click(screen.getByRole('button', { name: /^KMS key selection/ }));
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Customize encryption settings (advanced)' }),
+    );
+    await user.type(screen.getByRole('combobox', { name: 'Choose an AWS KMS key' }), kmsKeyArn);
+    await nextTo(user, 'Configure content filters');
+    await user.click(screen.getByRole('checkbox', { name: 'Configure prompt attacks filter' }));
+    await user.click(screen.getByRole('radio', { name: /^Standard/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const error = await screen.findByText(/^The Standard tier requires Cross-Region inference/);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Previous' }));
+    await user.click(await screen.findByRole('button', { name: /^Cross-Region inference/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Enable Cross-Region inference/ }));
+    await nextTo(user, 'Configure content filters');
+    await nextTo(user, 'Add denied topics');
+    for (let step = 3; step < 8; step += 1) {
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+    }
+    await screen.findByRole('heading', { level: 1, name: 'Review and create' });
+    const shown = ['us.guardrail.v1:0', kmsKeyArn, 'Standard'].map((text) =>
+      screen.getByText(text),
+    );
+    await user.click(screen.getByRole('button', { name: 'Create guardrail' }));
+
+    // Assert
+    expect(error).not.toBeInTheDocument();
+    expect(shown).toHaveLength(3);
+    await screen.findByText('Guardrail lc-guardrail created.');
+    expect(getRequestBodies(fetchMock, 'POST', GUARDRAILS_API)).toEqual([
+      expect.objectContaining({
+        kmsKeyArn,
+        tiers: {
+          guardrailProfileId: 'us.guardrail.v1:0',
+          contentFilters: 'STANDARD',
+          deniedTopics: 'CLASSIC',
+          contextualGrounding: 'CLASSIC',
+        },
       }),
     ]);
   });

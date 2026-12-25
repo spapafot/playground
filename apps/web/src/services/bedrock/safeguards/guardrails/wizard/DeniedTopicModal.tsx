@@ -7,11 +7,20 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
+import type { GuardrailTier } from '../../safeguards-types';
 import { parseExamples, validateTopic, type DeniedTopicRow } from '../guardrail-form';
+
+const DEFINITION_CONSTRAINTS: Record<GuardrailTier, string> = {
+  CLASSIC: 'The definition can have up to 200 characters.',
+  STANDARD:
+    'The definition can have up to 1,000 characters in the Standard tier. The emulator takes up to 200.',
+};
 
 interface DeniedTopicModalProps {
   /** The topic to edit; null adds a new one. */
   topic: DeniedTopicRow | null;
+  /** AWS takes longer definitions in the Standard tier. */
+  tier: GuardrailTier;
   /** The other topics' names, which this one may not take. */
   otherNames: readonly string[];
   onSave: (topic: DeniedTopicRow) => void;
@@ -19,7 +28,13 @@ interface DeniedTopicModalProps {
 }
 
 /** Built without a capture. Mount it only while it is open. */
-export function DeniedTopicModal({ topic, otherNames, onSave, onDismiss }: DeniedTopicModalProps) {
+export function DeniedTopicModal({
+  topic,
+  tier,
+  otherNames,
+  onSave,
+  onDismiss,
+}: DeniedTopicModalProps) {
   const [name, setName] = useState(topic?.name ?? '');
   const [definition, setDefinition] = useState(topic?.definition ?? '');
   const [examplesText, setExamplesText] = useState(topic?.examples.join('\n') ?? '');
@@ -30,7 +45,7 @@ export function DeniedTopicModal({ topic, otherNames, onSave, onDismiss }: Denie
     definition,
     examples: parseExamples(examplesText),
   };
-  const validation = validateTopic(draft, otherNames, topic);
+  const validation = validateTopic(draft, otherNames, topic, tier);
   const errors = hasSubmitted ? validation : {};
   const title = topic ? 'Edit denied topic' : 'Add denied topic';
 
@@ -70,7 +85,7 @@ export function DeniedTopicModal({ topic, otherNames, onSave, onDismiss }: Denie
         <FormField
           label="Definition"
           description="Describe the topic the guardrail denies."
-          constraintText="The definition can have up to 200 characters."
+          constraintText={DEFINITION_CONSTRAINTS[tier]}
           errorText={errors.definition}
         >
           <Textarea value={definition} onChange={({ detail }) => setDefinition(detail.value)} />

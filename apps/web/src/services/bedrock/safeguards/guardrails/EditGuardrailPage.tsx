@@ -15,8 +15,8 @@ import { ChangedGuardrailAlert } from './ChangedGuardrailAlert';
 import {
   changedGuardrailFields,
   GUARDRAIL_STEP,
-  listsChangedElsewhere,
-  loadedLists,
+  partsChangedElsewhere,
+  loadedParts,
   valuesFromGuardrail,
   type GuardrailFormValues,
 } from './guardrail-form';
@@ -57,7 +57,7 @@ function EditGuardrailForm({ guardrail, initialStepIndex }: EditGuardrailFormPro
       return;
     }
     updateGuardrail.mutate(
-      { ...changes, loaded: loadedLists(loadedGuardrail.state, changes) },
+      { ...changes, loaded: loadedParts(loadedGuardrail.state, changes) },
       {
         onSuccess: (updated) => {
           notify({ type: 'success', content: `Guardrail ${updated.name} updated.` });
@@ -79,7 +79,7 @@ function EditGuardrailForm({ guardrail, initialStepIndex }: EditGuardrailFormPro
         loadedGuardrail.hasChanged && (
           <ChangedGuardrailAlert
             stored={loadedGuardrail.state}
-            lists={listsChangedElsewhere(
+            parts={partsChangedElsewhere(
               openedGuardrail,
               loadedGuardrail.state,
               changedGuardrailFields(initialValues, values),

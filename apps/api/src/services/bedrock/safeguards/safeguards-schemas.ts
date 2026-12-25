@@ -1,5 +1,6 @@
 import {
   AutomatedReasoningPolicyBuildDocumentContentType,
+  GuardrailContentFiltersTierName,
   GuardrailContentFilterType,
   GuardrailFilterStrength,
   GuardrailPiiEntityType,
@@ -7,6 +8,7 @@ import {
 } from '@aws-sdk/client-bedrock';
 import { z } from 'zod';
 import { tagsSchema } from '../shared/bedrock-tags.js';
+import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 
 // Bedrock's own limits (CreateGuardrail and CreateAutomatedReasoningPolicy)
 const MAX_GUARDRAIL_NAME_LENGTH = 50;
@@ -43,6 +45,9 @@ const POLICY_ARN_PATTERN =
   /^arn:aws(-[^:]+)?:bedrock:[a-z0-9-]{1,20}:[0-9]{12}:automated-reasoning-policy\/[a-z0-9]{12}(:([1-9][0-9]{0,11}))?$/;
 /** DRAFT or a version number, as ApplyGuardrail and GetGuardrail take it. */
 export const GUARDRAIL_VERSION_PATTERN = /^(DRAFT|[1-9][0-9]{0,7})$/;
+/** The identifier of a guardrail profile (CreateGuardrail), an ID or an ARN. */
+const GUARDRAIL_PROFILE_PATTERN =
+  /^([a-z0-9-]+[.]guardrail[.]v[0-9:]+|arn:aws(-[^:]+)?:bedrock:[a-z0-9-]{1,20}:[0-9]{12}:guardrail-profile\/[a-z0-9-]+[.]guardrail[.]v[0-9:]+)$/;
 const NUMBERED_VERSION_PATTERN = /^[1-9][0-9]{0,7}$/;
 
 function values<Enum extends Record<string, string>>(enumObject: Enum) {
@@ -106,6 +111,18 @@ const automatedReasoningSchema = z.object({
   confidenceThreshold: z.number().min(0).max(1).optional(),
 });
 
+const tierSchema = z.enum(values(GuardrailContentFiltersTierName));
+
+const tiersSchema = z.object({
+  guardrailProfileId: z
+    .string()
+    .regex(GUARDRAIL_PROFILE_PATTERN, 'Expected a guardrail profile ID or ARN')
+    .nullable(),
+  contentFilters: tierSchema,
+  deniedTopics: tierSchema,
+  contextualGrounding: tierSchema,
+});
+
 const guardrailConfigShape = {
   name: z
     .string()
@@ -138,10 +155,12 @@ const guardrailConfigShape = {
   regexes: z.array(regexSchema).max(MAX_REGEX_COUNT).optional(),
   contextualGrounding: contextualGroundingSchema.optional(),
   automatedReasoning: automatedReasoningSchema.optional(),
+  tiers: tiersSchema.optional(),
+  kmsKeyArn: kmsKeyArnSchema.optional(),
 };
 
-/** The lists of a guardrail as GET /guardrails/:id answers them. */
-const loadedGuardrailListsSchema = z
+/** The parts of a guardrail as GET /guardrails/:id answers them. */
+const loadedGuardrailPartsSchema = z
   .object({
     contentFilters: z.array(
       z.object({ type: z.string(), inputStrength: z.string(), outputStrength: z.string() }),
@@ -168,6 +187,13 @@ const loadedGuardrailListsSchema = z
     automatedReasoning: z
       .object({ policyArns: z.array(z.string()), confidenceThreshold: z.number().nullable() })
       .nullable(),
+    tiers: z.object({
+      guardrailProfileId: z.string().nullable(),
+      contentFilters: z.string(),
+      deniedTopics: z.string(),
+      contextualGrounding: z.string(),
+    }),
+    kmsKeyArn: z.string().nullable(),
   })
   .partial();
 
@@ -194,12 +220,20 @@ export const updateGuardrailSchema = z
       })
       .nullable(),
     automatedReasoning: automatedReasoningSchema.nullable(),
-    loaded: loadedGuardrailListsSchema,
+    kmsKeyArn: kmsKeyArnSchema.nullable(),
+    loaded: loadedGuardrailPartsSchema,
   })
   .partial();
 
 export const createGuardrailSchema = z.object({
   ...guardrailConfigShape,
+  tiers: tiersSchema
+    .refine(
+      ({ guardrailProfileId, ...policyTiers }) =>
+        guardrailProfileId !== null || !Object.values(policyTiers).includes('STANDARD'),
+      { message: 'The Standard tier needs a guardrail profile (Cross-Region inference)' },
+    )
+    .optional(),
   tags: tagsSchema.optional(),
 });
 

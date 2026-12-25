@@ -51,6 +51,13 @@ export function guardrail(overrides: Partial<Guardrail> = {}): Guardrail {
     regexes: [],
     contextualGrounding: null,
     automatedReasoning: null,
+    tiers: {
+      guardrailProfileId: null,
+      contentFilters: 'CLASSIC',
+      deniedTopics: 'CLASSIC',
+      contextualGrounding: 'CLASSIC',
+    },
+    kmsKeyArn: null,
     statusReasons: [],
     failureRecommendations: [],
     limitedChecks: [],

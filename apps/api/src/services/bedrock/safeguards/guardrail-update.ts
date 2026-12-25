@@ -10,10 +10,15 @@ import type {
   UpdateGuardrailCommandInput,
 } from '@aws-sdk/client-bedrock';
 import { assertLoadedState } from '../../shared/loaded-state.js';
-import { type GuardrailConfigInput, type GuardrailDto } from './guardrails-service.js';
+import {
+  type GuardrailConfigInput,
+  type GuardrailDto,
+  tierConfigOf,
+  type TierName,
+} from './guardrails-service.js';
 
-/** The parts of a guardrail that go in as a whole list, and how an error message names them. */
-const LIST_LABELS = {
+/** The parts of a guardrail that go in as a whole, and how an error message names them. */
+const PART_LABELS = {
   contentFilters: 'content filters',
   deniedTopics: 'denied topics',
   words: 'custom words',
@@ -21,12 +26,14 @@ const LIST_LABELS = {
   regexes: 'regex patterns',
   contextualGrounding: 'contextual grounding check',
   automatedReasoning: 'Automated Reasoning check',
+  tiers: 'safeguard tiers and guardrail profile',
+  kmsKeyArn: 'KMS key',
 } as const;
 
-type GuardrailList = keyof typeof LIST_LABELS;
+type GuardrailPart = keyof typeof PART_LABELS;
 
-/** The lists as the GET route answered them, for a form that was opened with them. */
-export type LoadedGuardrailLists = Partial<Pick<GuardrailDto, GuardrailList>>;
+/** The parts as the GET route answered them, for a form that was opened with them. */
+export type LoadedGuardrailParts = Partial<Pick<GuardrailDto, GuardrailPart>>;
 
 type Topic = NonNullable<GuardrailConfigInput['deniedTopics']>[number];
 type Regex = NonNullable<GuardrailConfigInput['regexes']>[number];
@@ -43,29 +50,30 @@ interface Renamed {
 export interface GuardrailUpdateInput extends Partial<
   Omit<
     GuardrailConfigInput,
-    'deniedTopics' | 'regexes' | 'contextualGrounding' | 'automatedReasoning'
+    'deniedTopics' | 'regexes' | 'contextualGrounding' | 'automatedReasoning' | 'kmsKeyArn'
   >
 > {
   deniedTopics?: Array<Topic & Renamed>;
   regexes?: Array<Regex & Renamed>;
   contextualGrounding?: GuardrailConfigInput['contextualGrounding'] | null;
   automatedReasoning?: GuardrailConfigInput['automatedReasoning'] | null;
-  /** The state of the lists that the form was opened with. A save from an older one is refused. */
-  loaded?: LoadedGuardrailLists;
+  kmsKeyArn?: string | null;
+  /** The state of the parts that the form was opened with. A save from an older one is refused. */
+  loaded?: LoadedGuardrailParts;
 }
 
 function nonEmpty<Item>(items: Item[]): Item[] | undefined {
   return items.length > 0 ? items : undefined;
 }
 
-/** Refuses a list that the form built from a state that is no longer the stored one. */
-export function assertLoadedLists(current: GuardrailDto, input: GuardrailUpdateInput): void {
-  for (const list of Object.keys(LIST_LABELS) as GuardrailList[]) {
-    if (input[list] !== undefined) {
+/** Refuses a part that the form built from a state that is no longer the stored one. */
+export function assertLoadedParts(current: GuardrailDto, input: GuardrailUpdateInput): void {
+  for (const part of Object.keys(PART_LABELS) as GuardrailPart[]) {
+    if (input[part] !== undefined) {
       assertLoadedState(
-        `The ${LIST_LABELS[list]} of guardrail ${current.name}`,
-        input.loaded?.[list],
-        current[list],
+        `The ${PART_LABELS[part]} of guardrail ${current.name}`,
+        input.loaded?.[part],
+        current[part],
       );
     }
   }
@@ -103,6 +111,7 @@ function storedEntry<Entry extends { name: string | undefined }>(
 function contentPolicyConfig(
   { contentPolicy }: GetGuardrailResponse,
   filters: GuardrailUpdateInput['contentFilters'],
+  tierName: TierName | undefined,
 ): CreateGuardrailCommandInput['contentPolicyConfig'] {
   const stored: GuardrailContentFilterConfig[] = contentPolicy?.filters ?? [];
   const next = filters
@@ -111,12 +120,15 @@ function contentPolicyConfig(
         ...filter,
       }))
     : stored;
-  return next.length > 0 ? { filtersConfig: next, tierConfig: contentPolicy?.tier } : undefined;
+  return next.length > 0
+    ? { filtersConfig: next, tierConfig: tierConfigOf(tierName) ?? contentPolicy?.tier }
+    : undefined;
 }
 
 function topicPolicyConfig(
   { topicPolicy }: GetGuardrailResponse,
   topics: GuardrailUpdateInput['deniedTopics'],
+  tierName: TierName | undefined,
 ): CreateGuardrailCommandInput['topicPolicyConfig'] {
   const stored = (topicPolicy?.topics ?? []).map((topic): GuardrailTopicConfig => ({
     ...topic,
@@ -131,7 +143,9 @@ function topicPolicyConfig(
         type: 'DENY',
       }))
     : stored;
-  return next.length > 0 ? { topicsConfig: next, tierConfig: topicPolicy?.tier } : undefined;
+  return next.length > 0
+    ? { topicsConfig: next, tierConfig: tierConfigOf(tierName) ?? topicPolicy?.tier }
+    : undefined;
 }
 
 function wordPolicyConfig(
@@ -185,20 +199,28 @@ function sensitiveInformationPolicyConfig(
 function groundingPolicyConfig(
   { contextualGroundingPolicy }: GetGuardrailResponse,
   grounding: GuardrailUpdateInput['contextualGrounding'],
+  tierName: TierName | undefined,
 ): CreateGuardrailCommandInput['contextualGroundingPolicyConfig'] {
   const stored: GuardrailContextualGroundingFilterConfig[] =
     contextualGroundingPolicy?.filters ?? [];
-  if (grounding === undefined) return stored.length > 0 ? { filtersConfig: stored } : undefined;
   const thresholds = [
     { type: 'GROUNDING' as const, threshold: grounding?.groundingThreshold },
     { type: 'RELEVANCE' as const, threshold: grounding?.relevanceThreshold },
   ];
-  const next = thresholds.flatMap(({ type, threshold }) =>
-    threshold === undefined
-      ? []
-      : [{ ...stored.find((filter) => filter.type === type), type, threshold }],
-  );
-  return next.length > 0 ? { filtersConfig: next } : undefined;
+  const next =
+    grounding === undefined
+      ? stored
+      : thresholds.flatMap(({ type, threshold }) =>
+          threshold === undefined
+            ? []
+            : [{ ...stored.find((filter) => filter.type === type), type, threshold }],
+        );
+  return next.length > 0
+    ? {
+        filtersConfig: next,
+        tierConfig: tierConfigOf(tierName) ?? contextualGroundingPolicy?.tier,
+      }
+    : undefined;
 }
 
 function reasoningPolicyConfig(
@@ -215,35 +237,48 @@ function reasoningPolicyConfig(
   return { policies, confidenceThreshold: automatedReasoningPolicy?.confidenceThreshold };
 }
 
+/** The guardrail profile, where null removes the stored one. */
+function crossRegionConfig(
+  { crossRegionDetails }: GetGuardrailResponse,
+  tiers: GuardrailUpdateInput['tiers'],
+): CreateGuardrailCommandInput['crossRegionConfig'] {
+  const guardrailProfileIdentifier = tiers
+    ? tiers.guardrailProfileId
+    : (crossRegionDetails?.guardrailProfileArn ?? crossRegionDetails?.guardrailProfileId);
+  return guardrailProfileIdentifier ? { guardrailProfileIdentifier } : undefined;
+}
+
 /**
  * The whole UpdateGuardrail request. UpdateGuardrail replaces the working draft and drops what a
  * request leaves out, so everything the input does not change goes in as it is stored, with the
- * settings that no form shows: tiers, the KMS key, the guardrail profile, actions and modalities.
+ * settings that no form shows, such as the actions and modalities.
  */
 export function toUpdateGuardrailInput(
   current: GetGuardrailResponse,
   input: GuardrailUpdateInput,
 ): UpdateGuardrailCommandInput {
-  const { crossRegionDetails } = current;
-  const guardrailProfileIdentifier =
-    crossRegionDetails?.guardrailProfileArn ?? crossRegionDetails?.guardrailProfileId;
+  const { tiers } = input;
   return {
     guardrailIdentifier: current.guardrailId,
     name: input.name ?? current.name,
     description: (input.description ?? current.description) || undefined,
     blockedInputMessaging: input.blockedInputMessaging ?? current.blockedInputMessaging,
     blockedOutputsMessaging: input.blockedOutputsMessaging ?? current.blockedOutputsMessaging,
-    contentPolicyConfig: contentPolicyConfig(current, input.contentFilters),
-    topicPolicyConfig: topicPolicyConfig(current, input.deniedTopics),
+    contentPolicyConfig: contentPolicyConfig(current, input.contentFilters, tiers?.contentFilters),
+    topicPolicyConfig: topicPolicyConfig(current, input.deniedTopics, tiers?.deniedTopics),
     wordPolicyConfig: wordPolicyConfig(current, input.words, input.profanityFilter),
     sensitiveInformationPolicyConfig: sensitiveInformationPolicyConfig(
       current,
       input.piiEntities,
       input.regexes,
     ),
-    contextualGroundingPolicyConfig: groundingPolicyConfig(current, input.contextualGrounding),
+    contextualGroundingPolicyConfig: groundingPolicyConfig(
+      current,
+      input.contextualGrounding,
+      tiers?.contextualGrounding,
+    ),
     automatedReasoningPolicyConfig: reasoningPolicyConfig(current, input.automatedReasoning),
-    crossRegionConfig: guardrailProfileIdentifier ? { guardrailProfileIdentifier } : undefined,
-    kmsKeyId: current.kmsKeyArn,
+    crossRegionConfig: crossRegionConfig(current, tiers),
+    kmsKeyId: input.kmsKeyArn === undefined ? current.kmsKeyArn : (input.kmsKeyArn ?? undefined),
   };
 }

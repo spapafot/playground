@@ -16,6 +16,7 @@ import type { FilterStrength, HarmfulCategory } from '../../safeguards-types';
 import type { CategoryStrengths, GuardrailFormValues } from '../guardrail-form';
 import { limitText } from '../limited-checks';
 import { LimitNote } from '../LimitNote';
+import { TierField } from './TierField';
 
 const STRENGTH_OPTIONS: SelectProps.Option[] = FILTER_STRENGTHS.map((strength) => ({
   value: strength,
@@ -28,11 +29,12 @@ function strengthOption(strength: FilterStrength): SelectProps.Option {
 
 interface ContentFiltersStepProps {
   values: GuardrailFormValues;
+  tierError?: string;
   onChange: (change: Partial<GuardrailFormValues>) => void;
 }
 
 /** Step 2, built without a capture from the CreateGuardrail content policy. */
-export function ContentFiltersStep({ values, onChange }: ContentFiltersStepProps) {
+export function ContentFiltersStep({ values, tierError, onChange }: ContentFiltersStepProps) {
   function setStrength(
     category: HarmfulCategory,
     direction: keyof CategoryStrengths,
@@ -139,6 +141,12 @@ export function ContentFiltersStep({ values, onChange }: ContentFiltersStepProps
           )}
         </SpaceBetween>
       </Container>
+      <TierField
+        policy="contentFilters"
+        value={values.tiers.contentFilters}
+        errorText={tierError}
+        onChange={(contentFilters) => onChange({ tiers: { ...values.tiers, contentFilters } })}
+      />
     </SpaceBetween>
   );
 }

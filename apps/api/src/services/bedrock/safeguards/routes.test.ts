@@ -109,6 +109,13 @@ const GUARDRAIL_DTO_BASE = {
   regexes: [],
   contextualGrounding: null,
   automatedReasoning: null,
+  tiers: {
+    guardrailProfileId: null,
+    contentFilters: 'CLASSIC',
+    deniedTopics: 'CLASSIC',
+    contextualGrounding: 'CLASSIC',
+  },
+  kmsKeyArn: null,
   limitedChecks: [],
   statusReasons: [],
   failureRecommendations: [],
@@ -123,6 +130,15 @@ const POLICY_DTO = {
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:05:00.000Z',
   definitionHash: DEFINITION_HASH,
+};
+
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+
+const STANDARD_TIERS = {
+  guardrailProfileId: 'us.guardrail.v1:0',
+  contentFilters: 'STANDARD',
+  deniedTopics: 'STANDARD',
+  contextualGrounding: 'STANDARD',
 };
 
 const VALID_GUARDRAIL_BODY = {
@@ -256,7 +272,37 @@ describe('Bedrock safeguards routes', () => {
       });
     });
 
+    it('should send the tiers with the guardrail profile, and the KMS key', async () => {
+      // Arrange
+      bedrockMock.on(CreateGuardrailCommand).resolves({ guardrailId: GUARDRAIL_ID });
+      bedrockMock.on(GetGuardrailCommand).resolves(guardrail());
+
+      // Act
+      const response = await callRoute(routes, '/guardrails', 'POST', {
+        ...VALID_GUARDRAIL_BODY,
+        contentFilters: [{ type: 'HATE', inputStrength: 'HIGH', outputStrength: 'LOW' }],
+        deniedTopics: [{ name: 'Investment advice', definition: 'Stocks.', examples: [] }],
+        contextualGrounding: { relevanceThreshold: 0.5 },
+        tiers: { ...STANDARD_TIERS, deniedTopics: 'CLASSIC' },
+        kmsKeyArn: KMS_KEY_ARN,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(bedrockMock.commandCalls(CreateGuardrailCommand)[0]?.args[0].input).toMatchObject({
+        contentPolicyConfig: { tierConfig: { tierName: 'STANDARD' } },
+        topicPolicyConfig: { tierConfig: { tierName: 'CLASSIC' } },
+        contextualGroundingPolicyConfig: { tierConfig: { tierName: 'STANDARD' } },
+        crossRegionConfig: { guardrailProfileIdentifier: 'us.guardrail.v1:0' },
+        kmsKeyId: KMS_KEY_ARN,
+      });
+    });
+
     it.each([
+      [
+        'the Standard tier without a guardrail profile',
+        { ...VALID_GUARDRAIL_BODY, tiers: { ...STANDARD_TIERS, guardrailProfileId: null } },
+      ],
       ['an invalid name', { ...VALID_GUARDRAIL_BODY, name: 'bad name' }],
       ['a name over 50 characters', { ...VALID_GUARDRAIL_BODY, name: 'a'.repeat(51) }],
       ['no blocked response message', { ...VALID_GUARDRAIL_BODY, blockedOutputsMessaging: '' }],
@@ -331,7 +377,6 @@ describe('Bedrock safeguards routes', () => {
   });
 
   describe('PATCH /guardrails/:id', () => {
-    const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/lc-key';
     const PROFILE_ARN =
       'arn:aws:bedrock:us-east-1:000000000000:guardrail-profile/us.guardrail.v1:0';
     /** A draft with every setting that no form shows. */
@@ -391,6 +436,7 @@ describe('Bedrock safeguards routes', () => {
           { type: 'GROUNDING', threshold: 0.7, action: 'NONE', enabled: false },
           { type: 'RELEVANCE', threshold: 0.5, action: 'BLOCK', enabled: true },
         ],
+        tier: { tierName: 'STANDARD' },
       },
       crossRegionDetails: {
         guardrailProfileId: 'us.guardrail.v1:0',
@@ -422,6 +468,7 @@ describe('Bedrock safeguards routes', () => {
       },
       contextualGroundingPolicyConfig: {
         filtersConfig: FULL_DRAFT.contextualGroundingPolicy.filters,
+        tierConfig: { tierName: 'STANDARD' },
       },
       automatedReasoningPolicyConfig: undefined,
       crossRegionConfig: { guardrailProfileIdentifier: PROFILE_ARN },
@@ -518,6 +565,70 @@ describe('Bedrock safeguards routes', () => {
         sensitiveInformationPolicyConfig: undefined,
         contextualGroundingPolicyConfig: undefined,
       });
+    });
+
+    it('should keep the tier of the grounding check with a new threshold', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        contextualGrounding: { groundingThreshold: 0.9, relevanceThreshold: 0.5 },
+      });
+
+      // Assert
+      const [grounding, relevance] = FULL_DRAFT.contextualGroundingPolicy.filters;
+      expect(input).toEqual({
+        ...STORED_CONFIG,
+        contextualGroundingPolicyConfig: {
+          filtersConfig: [{ ...grounding, threshold: 0.9 }, relevance],
+          tierConfig: { tierName: 'STANDARD' },
+        },
+      });
+    });
+
+    it('should change the tiers and remove the guardrail profile and the KMS key', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        tiers: {
+          guardrailProfileId: null,
+          contentFilters: 'CLASSIC',
+          deniedTopics: 'CLASSIC',
+          contextualGrounding: 'CLASSIC',
+        },
+        kmsKeyArn: null,
+        loaded: { tiers: STANDARD_TIERS, kmsKeyArn: KMS_KEY_ARN },
+      });
+
+      // Assert
+      const tierConfig = { tierName: 'CLASSIC' };
+      expect(input).toEqual({
+        ...STORED_CONFIG,
+        contentPolicyConfig: { ...STORED_CONFIG.contentPolicyConfig, tierConfig },
+        topicPolicyConfig: { ...STORED_CONFIG.topicPolicyConfig, tierConfig },
+        contextualGroundingPolicyConfig: {
+          ...STORED_CONFIG.contextualGroundingPolicyConfig,
+          tierConfig,
+        },
+        crossRegionConfig: undefined,
+        kmsKeyId: undefined,
+      });
+    });
+
+    it.each([
+      [
+        'the tiers',
+        {
+          tiers: STANDARD_TIERS,
+          loaded: { tiers: { ...STANDARD_TIERS, guardrailProfileId: null } },
+        },
+      ],
+      ['the KMS key', { kmsKeyArn: null, loaded: { kmsKeyArn: null } }],
+    ])('should refuse a save when %s changed since the form was opened', async (_case, body) => {
+      // Act
+      const { response, input } = await patchGuardrail(body);
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(input).toBeUndefined();
     });
 
     it('should refuse a list that changed since the form was opened', async () => {

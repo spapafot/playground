@@ -21,6 +21,7 @@ import { safeguardsPaths } from '../safeguards-paths';
 import { useGuardrail, useGuardrailTags, useSetGuardrailTags } from '../safeguards-queries';
 import type { Guardrail } from '../safeguards-types';
 import { DeleteGuardrailModal } from './DeleteGuardrailModal';
+import { DEFAULT_KEY, NOT_ENABLED } from './guardrail-tiers';
 import { GuardrailPolicySections } from './GuardrailPolicySections';
 import { GuardrailTestPanel } from './GuardrailTestPanel';
 import { GuardrailVersionsTable } from './GuardrailVersionsTable';
@@ -43,6 +44,11 @@ function GuardrailOverview({ guardrail }: { guardrail: Guardrail }) {
           { label: 'Description', value: guardrail.description ?? EMPTY_VALUE },
           { label: 'Messaging for blocked prompts', value: guardrail.blockedInputMessaging },
           { label: 'Messaging for blocked responses', value: guardrail.blockedOutputsMessaging },
+          {
+            label: 'Cross-Region inference',
+            value: guardrail.tiers.guardrailProfileId ?? NOT_ENABLED,
+          },
+          { label: 'KMS key', value: guardrail.kmsKeyArn ?? DEFAULT_KEY },
           { label: 'Creation time', value: formatDateTime(guardrail.createdAt) },
           { label: 'Last updated', value: formatDateTime(guardrail.updatedAt) },
         ]}

@@ -159,6 +159,7 @@ function hiddenSettingsGuardrail(name: string, kmsKeyId: string): CreateGuardrai
       regexesConfig: [{ name: 'order', pattern: 'ORD', action: 'BLOCK', outputEnabled: false }],
     },
     contextualGroundingPolicyConfig: {
+      tierConfig: { tierName: 'STANDARD' },
       filtersConfig: [{ type: 'GROUNDING', threshold: 0.7, action: 'NONE', enabled: false }],
     },
   };
@@ -308,6 +309,59 @@ describeLive('Bedrock guardrails against the emulator', () => {
       expect(versions).toEqual([]);
       expect(deleted.status).toBe(204);
       expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should store the tiers, the guardrail profile and the KMS key, and take them away again',
+    async () => {
+      // Arrange
+      const keyId = await createLiveKmsKey(app, uniqueName(NAME_PREFIX));
+      createdKeys.push(keyId);
+      const kmsKeyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
+      const standardTiers = {
+        guardrailProfileId: 'us.guardrail.v1:0',
+        contentFilters: 'STANDARD',
+        deniedTopics: 'STANDARD',
+        contextualGrounding: 'STANDARD',
+      };
+      const classicTiers = {
+        guardrailProfileId: null,
+        contentFilters: 'CLASSIC',
+        deniedTopics: 'CLASSIC',
+        contextualGrounding: 'CLASSIC',
+      };
+
+      // Act
+      const created = await createGuardrail({
+        ...guardrailBody(uniqueName(NAME_PREFIX)),
+        contextualGrounding: { groundingThreshold: 0.7 },
+        tiers: standardTiers,
+        kmsKeyArn,
+      });
+      const path = `${GUARDRAILS_API}/${created.id}`;
+      const updated = await sendJson(path, 'PATCH', {
+        tiers: classicTiers,
+        kmsKeyArn: null,
+        loaded: { tiers: standardTiers, kmsKeyArn },
+      });
+      const stale = await sendJson(path, 'PATCH', {
+        tiers: standardTiers,
+        loaded: { tiers: standardTiers },
+      });
+
+      // Assert
+      expect(created).toMatchObject({ tiers: standardTiers, kmsKeyArn });
+      expect(updated.status).toBe(200);
+      const { guardrail } = (await updated.json()) as { guardrail: GuardrailDto };
+      expect(guardrail).toEqual({
+        ...created,
+        tiers: classicTiers,
+        kmsKeyArn: null,
+        updatedAt: guardrail.updatedAt,
+      });
+      expect(stale.status).toBe(409);
     },
     TEST_TIMEOUT_MS,
   );

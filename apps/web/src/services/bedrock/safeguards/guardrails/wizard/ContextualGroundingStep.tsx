@@ -7,6 +7,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import type { GroundingErrors, GuardrailFormValues } from '../guardrail-form';
 import { limitText } from '../limited-checks';
+import { TierField } from './TierField';
 
 const THRESHOLD_CONSTRAINT = 'Enter a value between 0 and 0.99.';
 
@@ -21,6 +22,7 @@ function thresholdConstraint(
 interface ContextualGroundingStepProps {
   values: GuardrailFormValues;
   errors: GroundingErrors;
+  tierError?: string;
   onChange: (change: Partial<GuardrailFormValues>) => void;
 }
 
@@ -28,6 +30,7 @@ interface ContextualGroundingStepProps {
 export function ContextualGroundingStep({
   values,
   errors,
+  tierError,
   onChange,
 }: ContextualGroundingStepProps) {
   return (
@@ -100,6 +103,14 @@ export function ContextualGroundingStep({
           )}
         </SpaceBetween>
       </Container>
+      <TierField
+        policy="contextualGrounding"
+        value={values.tiers.contextualGrounding}
+        errorText={tierError}
+        onChange={(contextualGrounding) =>
+          onChange({ tiers: { ...values.tiers, contextualGrounding } })
+        }
+      />
     </SpaceBetween>
   );
 }

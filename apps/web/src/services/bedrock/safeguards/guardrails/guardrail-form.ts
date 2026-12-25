@@ -1,6 +1,12 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import { toTagMap, type TagDraft } from '../../../../utils/tags';
 import { validateBedrockTags } from '../../components/bedrock-tags';
+import {
+  DEFAULT_KMS_KEY,
+  toKmsKeyArn,
+  validateKmsKeyDraft,
+  type KmsKeyDraft,
+} from '../../components/kms-key-draft';
 import { HARMFUL_CATEGORIES, parsePolicyArn } from '../safeguards-format';
 import type {
   ContentFilterType,
@@ -9,12 +15,22 @@ import type {
   Guardrail,
   GuardrailChanges,
   GuardrailInput,
-  GuardrailLists,
+  GuardrailParts,
   GuardrailPolicies,
+  GuardrailTier,
+  GuardrailTiers,
   HarmfulCategory,
   LimitedCheck,
   SensitiveAction,
+  TieredPolicy,
 } from '../safeguards-types';
+import {
+  CLASSIC_TIERS,
+  DEFAULT_GUARDRAIL_PROFILE,
+  lacksProfile,
+  MAX_DEFINITION_LENGTH,
+  TIERED_POLICIES,
+} from './guardrail-tiers';
 import { renameLimits } from './limited-checks';
 
 /** The wizard's steps, in the console's order. */
@@ -51,7 +67,6 @@ export const MAX_DESCRIPTION_LENGTH = 200;
 export const MAX_MESSAGE_LENGTH = 500;
 export const MAX_TOPICS = 30;
 export const MAX_TOPIC_NAME_LENGTH = 100;
-export const MAX_TOPIC_DEFINITION_LENGTH = 200;
 export const MAX_TOPIC_EXAMPLES = 5;
 export const MAX_TOPIC_EXAMPLE_LENGTH = 100;
 export const MAX_WORD_LENGTH = 100;
@@ -105,6 +120,10 @@ export interface GuardrailFormValues {
   blockedInputMessaging: string;
   sameMessageForResponses: boolean;
   blockedOutputsMessaging: string;
+  crossRegionEnabled: boolean;
+  /** Kept while Cross-Region inference is off, so that turning it on again finds it. */
+  guardrailProfileId: string;
+  kmsKey: KmsKeyDraft;
   tags: TagDraft[];
   harmfulCategoriesEnabled: boolean;
   harmfulCategories: Record<HarmfulCategory, CategoryStrengths>;
@@ -126,6 +145,8 @@ export interface GuardrailFormValues {
   automatedReasoningEnabled: boolean;
   reasoningPolicies: ReasoningPolicyRow[];
   confidenceThreshold: string;
+  /** What the form shows, also for a policy without entries, which stores no tier. */
+  tiers: Record<TieredPolicy, GuardrailTier>;
 }
 
 export interface DetailsErrors {
@@ -133,6 +154,7 @@ export interface DetailsErrors {
   description?: string;
   blockedInputMessaging?: string;
   blockedOutputsMessaging?: string;
+  kmsKeyArn?: string;
   tags: Array<string | null>;
 }
 
@@ -177,6 +199,9 @@ export function defaultGuardrailValues(): GuardrailFormValues {
     blockedInputMessaging: DEFAULT_BLOCKED_MESSAGE,
     sameMessageForResponses: true,
     blockedOutputsMessaging: DEFAULT_BLOCKED_MESSAGE,
+    crossRegionEnabled: false,
+    guardrailProfileId: DEFAULT_GUARDRAIL_PROFILE,
+    kmsKey: DEFAULT_KMS_KEY,
     tags: [],
     harmfulCategoriesEnabled: false,
     harmfulCategories: allCategories(DEFAULT_STRENGTH),
@@ -196,6 +221,7 @@ export function defaultGuardrailValues(): GuardrailFormValues {
     automatedReasoningEnabled: false,
     reasoningPolicies: [],
     confidenceThreshold: '',
+    tiers: CLASSIC_TIERS,
   };
 }
 
@@ -227,6 +253,7 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
   }
   const grounding = guardrail.contextualGrounding;
   const reasoning = guardrail.automatedReasoning;
+  const { guardrailProfileId, ...tiers } = guardrail.tiers;
   return {
     ...defaults,
     name: guardrail.name,
@@ -234,6 +261,9 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
     blockedInputMessaging: guardrail.blockedInputMessaging,
     sameMessageForResponses: guardrail.blockedInputMessaging === guardrail.blockedOutputsMessaging,
     blockedOutputsMessaging: guardrail.blockedOutputsMessaging,
+    crossRegionEnabled: guardrailProfileId !== null,
+    guardrailProfileId: guardrailProfileId ?? DEFAULT_GUARDRAIL_PROFILE,
+    kmsKey: { usesCustomKey: guardrail.kmsKeyArn !== null, kmsKeyArn: guardrail.kmsKeyArn ?? '' },
     harmfulCategoriesEnabled: harmful.length > 0,
     harmfulCategories,
     promptAttackEnabled: promptAttack !== undefined,
@@ -267,6 +297,7 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
       reasoning?.confidenceThreshold === null || reasoning?.confidenceThreshold === undefined
         ? ''
         : String(reasoning.confidenceThreshold),
+    tiers,
   };
 }
 
@@ -310,6 +341,23 @@ function reasoningOf(values: GuardrailFormValues): GuardrailInput['automatedReas
   return { policyArns, confidenceThreshold: threshold ? Number(threshold) : undefined };
 }
 
+/** The tiers as Bedrock stores them: a policy without entries has none, which is Classic. */
+function tiersOf(values: GuardrailFormValues): GuardrailTiers {
+  const isConfigured: Record<TieredPolicy, boolean> = {
+    contentFilters: (contentFiltersOf(values) ?? []).length > 0,
+    deniedTopics: values.deniedTopics.length > 0,
+    contextualGrounding: groundingOf(values) !== undefined,
+  };
+  const tierOf = (policy: TieredPolicy) =>
+    isConfigured[policy] ? values.tiers[policy] : CLASSIC_TIERS[policy];
+  return {
+    guardrailProfileId: values.crossRegionEnabled ? values.guardrailProfileId : null,
+    contentFilters: tierOf('contentFilters'),
+    deniedTopics: tierOf('deniedTopics'),
+    contextualGrounding: tierOf('contextualGrounding'),
+  };
+}
+
 /** The body of a new guardrail. Every policy is sent, empty or not. */
 export function toGuardrailInput(
   values: GuardrailFormValues,
@@ -342,6 +390,8 @@ export function toGuardrailInput(
     })),
     contextualGrounding: groundingOf(values),
     automatedReasoning: reasoningOf(values),
+    tiers: tiersOf(values),
+    kmsKeyArn: toKmsKeyArn(values.kmsKey),
     tags: includeTags && Object.keys(tags).length > 0 ? tags : undefined,
   };
 }
@@ -355,8 +405,10 @@ function renamedFrom(row: StoredEntry & { name: string }): StoredEntry & { name:
   };
 }
 
+type GuardrailUpdate = Omit<GuardrailChanges, 'loaded'>;
+
 /** Everything the edit form holds, in the shape of the update. */
-function toUpdate(values: GuardrailFormValues): Omit<GuardrailChanges, 'loaded'> {
+function toUpdate(values: GuardrailFormValues): GuardrailUpdate & { tiers: GuardrailTiers } {
   const input = toGuardrailInput(values, false);
   return {
     name: input.name,
@@ -380,18 +432,34 @@ function toUpdate(values: GuardrailFormValues): Omit<GuardrailChanges, 'loaded'>
     })),
     contextualGrounding: input.contextualGrounding ?? null,
     automatedReasoning: input.automatedReasoning ?? null,
+    tiers: tiersOf(values),
+    kmsKeyArn: input.kmsKeyArn ?? null,
   };
 }
 
-/** What the user changed since the form was opened with `initialValues`. */
+/**
+ * What the user changed since the form was opened with `initialValues`. A policy and its tier
+ * make sense only together, so a change of one sends the other with it.
+ */
 export function changedGuardrailFields(
   initialValues: GuardrailFormValues,
   values: GuardrailFormValues,
-): Omit<GuardrailChanges, 'loaded'> {
-  return changedFields(toUpdate(initialValues), toUpdate(values));
+): GuardrailUpdate {
+  const opened = toUpdate(initialValues);
+  const next = toUpdate(values);
+  const changes = changedFields(opened, next);
+  const policies = TIERED_POLICIES.filter(
+    (policy) => policy in changes || next.tiers[policy] !== opened.tiers[policy],
+  );
+  if (policies.length === 0) return changes;
+  return {
+    ...changes,
+    tiers: next.tiers,
+    ...Object.fromEntries(policies.map((policy) => [policy, next[policy]])),
+  };
 }
 
-const LIST_NAMES: ReadonlyArray<keyof GuardrailLists> = [
+const PART_NAMES: ReadonlyArray<keyof GuardrailParts> = [
   'contentFilters',
   'deniedTopics',
   'words',
@@ -399,29 +467,31 @@ const LIST_NAMES: ReadonlyArray<keyof GuardrailLists> = [
   'regexes',
   'contextualGrounding',
   'automatedReasoning',
+  'tiers',
+  'kmsKeyArn',
 ];
 
-/** The stored state of the lists that a save replaces, for the API to compare. */
-export function loadedLists(
+/** The stored state of the parts that a save replaces, for the API to compare. */
+export function loadedParts(
   guardrail: Guardrail,
   changes: GuardrailChanges,
-): Partial<GuardrailLists> {
+): Partial<GuardrailParts> {
   return Object.fromEntries(
-    LIST_NAMES.filter((name) => changes[name] !== undefined).map((name) => [name, guardrail[name]]),
+    PART_NAMES.filter((name) => changes[name] !== undefined).map((name) => [name, guardrail[name]]),
   );
 }
 
-/** The lists that a save replaces and that somebody else changed since the form was opened. */
-export function listsChangedElsewhere(
+/** The parts that a save replaces and that somebody else changed since the form was opened. */
+export function partsChangedElsewhere(
   opened: Guardrail,
   stored: Guardrail,
   changes: GuardrailChanges,
-): Array<keyof GuardrailLists> {
+): Array<keyof GuardrailParts> {
   const changedElsewhere = changedFields(
-    loadedLists(opened, changes),
-    loadedLists(stored, changes),
+    loadedParts(opened, changes),
+    loadedParts(stored, changes),
   );
-  return LIST_NAMES.filter((name) => name in changedElsewhere);
+  return PART_NAMES.filter((name) => name in changedElsewhere);
 }
 
 /** What the guardrail's policies will be, for the review step. */
@@ -454,6 +524,7 @@ export function previewPolicies(values: GuardrailFormValues): GuardrailPolicies 
           confidenceThreshold: reasoning.confidenceThreshold ?? null,
         }
       : null,
+    tiers: tiersOf(values),
     limitedChecks: renameLimits(
       renameLimits(values.limitedChecks, 'deniedTopics', values.deniedTopics),
       'regexes',
@@ -521,8 +592,39 @@ export function validateDetails(
       values.sameMessageForResponses || isStored('blockedOutputsMessaging')
         ? undefined
         : messageError(values.blockedOutputsMessaging),
+    kmsKeyArn: isSameValue(values.kmsKey, opened?.kmsKey)
+      ? undefined
+      : validateKmsKeyDraft(values.kmsKey),
     tags: validateBedrockTags(values.tags),
   };
+}
+
+function definitionLengthError(tier: GuardrailTier): string {
+  return tier === 'STANDARD'
+    ? 'The definition can have up to 1,000 characters.'
+    : 'The definition can have up to 200 characters.';
+}
+
+/** Why the tier of a policy cannot be saved. */
+export function validateTier(
+  policy: TieredPolicy,
+  values: GuardrailFormValues,
+  opened?: GuardrailFormValues,
+): string | undefined {
+  const tiers = tiersOf(values);
+  const openedTiers = opened && tiersOf(opened);
+  if (lacksProfile(tiers, policy) && !(openedTiers && lacksProfile(openedTiers, policy))) {
+    return 'The Standard tier requires Cross-Region inference. Enable it in step 1, or choose Classic.';
+  }
+  if (policy !== 'deniedTopics') return undefined;
+  // What was too long for the stored tier already can stay
+  const openedTopics = openedTiers?.deniedTopics === tiers.deniedTopics ? opened?.deniedTopics : [];
+  const tooLong = values.deniedTopics.find(
+    ({ definition }) =>
+      definition.length > MAX_DEFINITION_LENGTH[tiers.deniedTopics] &&
+      !openedTopics?.some((topic) => topic.definition === definition),
+  );
+  return tooLong && `${tooLong.name}: ${definitionLengthError(tiers.deniedTopics)}`;
 }
 
 /** `stored` is the topic before the edit: what the user does not change in it can stay. */
@@ -530,6 +632,7 @@ export function validateTopic(
   topic: DeniedTopic,
   otherNames: readonly string[],
   stored?: DeniedTopic | null,
+  tier: GuardrailTier = 'CLASSIC',
 ): TopicErrors {
   const name = topic.name.trim();
   let nameError: string | undefined;
@@ -542,8 +645,8 @@ export function validateTopic(
   } else if (otherNames.includes(name)) nameError = 'Another denied topic has this name.';
   let definitionError: string | undefined;
   if (!topic.definition.trim()) definitionError = 'Enter a definition.';
-  else if (topic.definition.length > MAX_TOPIC_DEFINITION_LENGTH) {
-    definitionError = 'The definition can have up to 200 characters.';
+  else if (topic.definition.length > MAX_DEFINITION_LENGTH[tier]) {
+    definitionError = definitionLengthError(tier);
   }
   const examplesError =
     topic.examples.length > MAX_TOPIC_EXAMPLES ||
@@ -689,12 +792,19 @@ export function isStepValid(
   switch (step) {
     case GUARDRAIL_STEP.details:
       return !hasError(validateDetails(values, opened));
+    case GUARDRAIL_STEP.contentFilters:
+      return !validateTier('contentFilters', values, opened);
+    case GUARDRAIL_STEP.deniedTopics:
+      return !validateTier('deniedTopics', values, opened);
     case GUARDRAIL_STEP.wordFilters:
       return !validateWords(values, opened).some(Boolean);
     case GUARDRAIL_STEP.sensitiveInformation:
       return !hasError(validateSensitiveInformation(values, opened));
     case GUARDRAIL_STEP.contextualGrounding:
-      return !hasError(validateGrounding(values, opened));
+      return (
+        !hasError(validateGrounding(values, opened)) &&
+        !validateTier('contextualGrounding', values, opened)
+      );
     case GUARDRAIL_STEP.automatedReasoning:
       return !hasError(validateReasoning(values));
     default:

@@ -76,6 +76,16 @@ export interface LimitedCheck {
   responses: LimitedAction | null;
 }
 
+export type GuardrailTier = 'CLASSIC' | 'STANDARD';
+
+/** The policies that have a safeguard tier. */
+export type TieredPolicy = 'contentFilters' | 'deniedTopics' | 'contextualGrounding';
+
+/** The tiers with the guardrail profile (Cross-Region inference) that the Standard tier needs. */
+export interface GuardrailTiers extends Record<TieredPolicy, GuardrailTier> {
+  guardrailProfileId: string | null;
+}
+
 /** What a guardrail's policies hold; the details page and the wizard's review show it. */
 export interface GuardrailPolicies {
   contentFilters: ContentFilter[];
@@ -86,12 +96,14 @@ export interface GuardrailPolicies {
   regexes: RegexFilter[];
   contextualGrounding: ContextualGrounding | null;
   automatedReasoning: AutomatedReasoningCheck | null;
+  tiers: GuardrailTiers;
   limitedChecks: LimitedCheck[];
 }
 
 export interface Guardrail extends GuardrailSummary, GuardrailPolicies {
   blockedInputMessaging: string;
   blockedOutputsMessaging: string;
+  kmsKeyArn: string | null;
   statusReasons: string[];
   failureRecommendations: string[];
 }
@@ -114,11 +126,14 @@ export interface GuardrailInput {
   regexes?: Array<{ name: string; pattern: string; action: SensitiveAction; description?: string }>;
   contextualGrounding?: { groundingThreshold?: number; relevanceThreshold?: number };
   automatedReasoning?: { policyArns: string[]; confidenceThreshold?: number };
+  tiers?: GuardrailTiers;
+  kmsKeyArn?: string;
   tags?: Record<string, string>;
 }
 
 /** The parts of a guardrail that go in as a whole. */
-export type GuardrailLists = Omit<GuardrailPolicies, 'profanityFilter' | 'limitedChecks'>;
+export type GuardrailParts = Omit<GuardrailPolicies, 'profanityFilter' | 'limitedChecks'> &
+  Pick<Guardrail, 'kmsKeyArn'>;
 
 /**
  * The body of PATCH /guardrails/:id: only what the user changed. An empty text or list and null
@@ -127,7 +142,7 @@ export type GuardrailLists = Omit<GuardrailPolicies, 'profanityFilter' | 'limite
 export interface GuardrailChanges extends Partial<
   Omit<
     GuardrailInput,
-    'deniedTopics' | 'regexes' | 'contextualGrounding' | 'automatedReasoning' | 'tags'
+    'deniedTopics' | 'regexes' | 'contextualGrounding' | 'automatedReasoning' | 'kmsKeyArn' | 'tags'
   >
 > {
   /** `storedName` is the name that a renamed entry had. */
@@ -135,8 +150,9 @@ export interface GuardrailChanges extends Partial<
   regexes?: Array<NonNullable<GuardrailInput['regexes']>[number] & StoredName>;
   contextualGrounding?: GuardrailInput['contextualGrounding'] | null;
   automatedReasoning?: GuardrailInput['automatedReasoning'] | null;
-  /** The state that the changed lists were built from; a save from an older one is refused. */
-  loaded?: Partial<GuardrailLists>;
+  kmsKeyArn?: string | null;
+  /** The state that the changed parts were built from; a save from an older one is refused. */
+  loaded?: Partial<GuardrailParts>;
 }
 
 interface StoredName {

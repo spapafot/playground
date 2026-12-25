@@ -167,6 +167,16 @@ async function guardrailsList(page) {
   await screenshot(page, 'guardrails');
 }
 
+function expectTiers({ tiers }, guardrailProfileId, contentFilters, deniedTopics) {
+  if (
+    tiers.guardrailProfileId !== guardrailProfileId ||
+    tiers.contentFilters !== contentFilters ||
+    tiers.deniedTopics !== deniedTopics
+  ) {
+    throw new Error(`Unexpected safeguard tiers: ${JSON.stringify(tiers)}`);
+  }
+}
+
 async function createGuardrail(page) {
   log('Create guardrail wizard');
   await page.getByRole('button', { name: 'Create guardrail', exact: true }).last().click();
@@ -174,12 +184,20 @@ async function createGuardrail(page) {
   await expectTitle(page, 'Create Guardrails | Amazon Bedrock');
   await page.getByPlaceholder('Enter name').fill(guardrailName);
   await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await page.getByRole('button', { name: /^Cross-Region inference/ }).click();
+  await page.getByRole('checkbox', { name: /^Enable Cross-Region inference/ }).check();
+  await page.getByRole('button', { name: /^KMS key selection/ }).click();
+  const customKey = page.getByRole('checkbox', { name: /^Customize encryption settings/ });
+  await customKey.check();
   await screenshot(page, 'wizard-details');
+  await customKey.uncheck();
 
   await nextStep(page, 'Configure content filters');
   await page.getByRole('checkbox', { name: 'Configure harmful categories filters' }).check();
   await chooseOption(page, /Violence responses/, 'Medium');
   await page.getByRole('checkbox', { name: 'Configure prompt attacks filter' }).check();
+  await page.getByRole('radio', { name: /^Standard/ }).check();
+  await screenshot(page, 'wizard-content-filters');
 
   await nextStep(page, 'Add denied topics');
   await page.getByRole('button', { name: 'Add denied topic', exact: true }).click();
@@ -193,6 +211,8 @@ async function createGuardrail(page) {
     .fill('Which stock should I buy?');
   await topicDialog.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('rowheader', { name: 'Investment advice' }).waitFor();
+  await page.getByRole('radio', { name: /^Standard/ }).check();
+  await screenshot(page, 'wizard-denied-topics');
 
   await nextStep(page, 'Add word filters');
   await page.getByRole('checkbox', { name: /Filter profanity/ }).check();
@@ -221,6 +241,7 @@ async function createGuardrail(page) {
   if (guardrail.contentFilters.length !== 6 || guardrail.words[0] !== 'flibbertigibbet') {
     throw new Error(`Unexpected guardrail policies: ${JSON.stringify(guardrail)}`);
   }
+  expectTiers(guardrail, 'us.guardrail.v1:0', 'STANDARD', 'STANDARD');
   log(`Created ${guardrailId}`);
   await screenshot(page, 'guardrail');
 }
@@ -270,11 +291,16 @@ async function editGuardrail(page) {
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Provide guardrail details' }).waitFor();
   await page.getByPlaceholder('Enter description').fill('Edited by the smoke test');
+  await nextStep(page, 'Configure content filters');
+  await nextStep(page, 'Add denied topics');
+  await page.getByRole('radio', { name: /^Classic/ }).check();
   await page.getByRole('button', { name: 'Skip to Review and save', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: 'Review and save' }).waitFor();
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expectFlash(page, `Guardrail ${guardrailName} updated.`);
   await page.getByText('Edited by the smoke test').first().waitFor();
+  const { guardrail } = await api(`/bedrock/guardrails/${guardrailId}`);
+  expectTiers(guardrail, 'us.guardrail.v1:0', 'STANDARD', 'CLASSIC');
 
   log('Delete version 1');
   await page.getByRole('radio', { name: 'Select Version 1' }).check();

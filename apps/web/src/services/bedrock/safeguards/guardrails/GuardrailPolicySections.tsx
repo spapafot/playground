@@ -25,8 +25,10 @@ import type {
   LimitedCheck,
   PiiEntity,
   RegexFilter,
+  TieredPolicy,
 } from '../safeguards-types';
 import { GUARDRAIL_STEP } from './guardrail-form';
+import { TIER_LABELS, tierLabel } from './guardrail-tiers';
 import { limitText, PROFANITY_LIST } from './limited-checks';
 import { LimitNote } from './LimitNote';
 
@@ -171,6 +173,10 @@ const regexColumns = (
   { id: 'description', header: 'Description', cell: (regex) => regex.description ?? EMPTY_VALUE },
 ];
 
+function tierItem({ tiers }: GuardrailPolicies, policy: TieredPolicy) {
+  return { label: TIER_LABELS[policy], value: tierLabel(tiers[policy]) };
+}
+
 function withLimit(word: string, limitedChecks: readonly LimitedCheck[]): string {
   const text = limitText(limitedChecks, 'words', word);
   return text ? `${word} (${text})` : word;
@@ -207,22 +213,28 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
     <SpaceBetween size="l">
       <Section title="Content filters" step={GUARDRAIL_STEP.contentFilters} onEdit={onEdit}>
         {policies.contentFilters.length > 0 ? (
-          <PolicyTable
-            items={policies.contentFilters}
-            columns={contentFilterColumns(limitedChecks)}
-            label="Content filters"
-          />
+          <SpaceBetween size="m">
+            <PolicyTable
+              items={policies.contentFilters}
+              columns={contentFilterColumns(limitedChecks)}
+              label="Content filters"
+            />
+            <KeyValuePairs items={[tierItem(policies, 'contentFilters')]} />
+          </SpaceBetween>
         ) : (
           <NotConfigured />
         )}
       </Section>
       <Section title="Denied topics" step={GUARDRAIL_STEP.deniedTopics} onEdit={onEdit}>
         {policies.deniedTopics.length > 0 ? (
-          <PolicyTable
-            items={policies.deniedTopics}
-            columns={topicColumns(limitedChecks)}
-            label="Denied topics"
-          />
+          <SpaceBetween size="m">
+            <PolicyTable
+              items={policies.deniedTopics}
+              columns={topicColumns(limitedChecks)}
+              label="Denied topics"
+            />
+            <KeyValuePairs items={[tierItem(policies, 'deniedTopics')]} />
+          </SpaceBetween>
         ) : (
           <NotConfigured />
         )}
@@ -292,7 +304,7 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
       >
         {grounding ? (
           <KeyValuePairs
-            columns={2}
+            columns={3}
             items={[
               {
                 label: 'Grounding score threshold',
@@ -320,6 +332,7 @@ export function GuardrailPolicySections({ policies, onEdit }: GuardrailPolicySec
                   </>
                 ),
               },
+              tierItem(policies, 'contextualGrounding'),
             ]}
           />
         ) : (

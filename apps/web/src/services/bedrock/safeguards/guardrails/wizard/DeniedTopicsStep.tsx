@@ -7,9 +7,10 @@ import { useState } from 'react';
 
 import { EMPTY_VALUE } from '../../../../../config';
 import type { LimitedCheck } from '../../safeguards-types';
-import { MAX_TOPICS, type DeniedTopicRow } from '../guardrail-form';
+import { MAX_TOPICS, type DeniedTopicRow, type GuardrailFormValues } from '../guardrail-form';
 import { LimitNote } from '../LimitNote';
 import { DeniedTopicModal } from './DeniedTopicModal';
+import { TierField } from './TierField';
 
 const columns = (
   limitedChecks: readonly LimitedCheck[],
@@ -34,15 +35,16 @@ const columns = (
 ];
 
 interface DeniedTopicsStepProps {
-  topics: DeniedTopicRow[];
-  limitedChecks: readonly LimitedCheck[];
-  onChange: (topics: DeniedTopicRow[]) => void;
+  values: GuardrailFormValues;
+  tierError?: string;
+  onChange: (change: Partial<GuardrailFormValues>) => void;
 }
 
 type ModalState = { mode: 'add' } | { mode: 'edit'; index: number } | null;
 
 /** Step 3, built without a capture from the CreateGuardrail topic policy. */
-export function DeniedTopicsStep({ topics, limitedChecks, onChange }: DeniedTopicsStepProps) {
+export function DeniedTopicsStep({ values, tierError, onChange }: DeniedTopicsStepProps) {
+  const { deniedTopics: topics, limitedChecks, tiers } = values;
   const [selected, setSelected] = useState<DeniedTopicRow[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const [first] = selected;
@@ -54,21 +56,23 @@ export function DeniedTopicsStep({ topics, limitedChecks, onChange }: DeniedTopi
 
   function save(topic: DeniedTopicRow): void {
     if (modal?.mode === 'edit') {
-      onChange(topics.map((current, index) => (index === modal.index ? topic : current)));
+      onChange({
+        deniedTopics: topics.map((current, index) => (index === modal.index ? topic : current)),
+      });
     } else {
-      onChange([...topics, topic]);
+      onChange({ deniedTopics: [...topics, topic] });
     }
     setSelected([]);
     setModal(null);
   }
 
   function remove(): void {
-    onChange(topics.filter((topic) => topic !== first));
+    onChange({ deniedTopics: topics.filter((topic) => topic !== first) });
     setSelected([]);
   }
 
   return (
-    <>
+    <SpaceBetween size="l">
       <Table
         items={topics}
         columnDefinitions={columns(limitedChecks)}
@@ -119,14 +123,21 @@ export function DeniedTopicsStep({ topics, limitedChecks, onChange }: DeniedTopi
           </Box>
         }
       />
+      <TierField
+        policy="deniedTopics"
+        value={tiers.deniedTopics}
+        errorText={tierError}
+        onChange={(deniedTopics) => onChange({ tiers: { ...tiers, deniedTopics } })}
+      />
       {modal && (
         <DeniedTopicModal
           topic={editing}
+          tier={tiers.deniedTopics}
           otherNames={otherNames}
           onSave={save}
           onDismiss={() => setModal(null)}
         />
       )}
-    </>
+    </SpaceBetween>
   );
 }

@@ -400,6 +400,42 @@ describe('EditGuardrailPage', () => {
     });
   });
 
+  it('should name the tiers that changed elsewhere and save those of the form', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const { tiers } = guardrail();
+    const elsewhere = { ...tiers, guardrailProfileId: 'us.guardrail.v1:0' };
+    const fetchMock = mockDetailsApi({
+      ...changedElsewhere({
+        read: `GET ${GUARDRAIL_API}`,
+        save: `PATCH ${GUARDRAIL_API}`,
+        before: { guardrail: guardrail() },
+        after: { guardrail: guardrail({ tiers: elsewhere }) },
+        saved: { status: 200, body: { guardrail: guardrail() } },
+      }),
+    });
+    renderApp(`${DETAILS_PATH}/edit?step=2`);
+    await user.click(await screen.findByRole('radio', { name: 'Select Investment advice' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await user.click(screen.getByRole('button', { name: 'Skip to Review and save' }));
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+    const stored = await screen.findByText(
+      /^Safeguard tiers and guardrail profile: Guardrail profile us.guardrail.v1:0; Content filters tier Classic/,
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(stored).toBeInTheDocument();
+    expect(await screen.findByText('Guardrail lc-guardrail updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', GUARDRAIL_API)[1]).toEqual({
+      deniedTopics: [],
+      tiers,
+      loaded: { deniedTopics: guardrail().deniedTopics, tiers: elsewhere },
+    });
+  });
+
   it('should show a refused save on the review step', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -423,6 +459,7 @@ describe('EditGuardrailPage', () => {
     // Arrange
     const user = userEvent.setup();
     const topic = { name: 'Investment advice', definition: 'a'.repeat(300), examples: [] };
+    const { tiers } = guardrail();
     const fetchMock = mockDetailsApi({
       [`GET ${GUARDRAIL_API}`]: { body: { guardrail: guardrail({ deniedTopics: [topic] }) } },
       [`PATCH ${GUARDRAIL_API}`]: { body: { guardrail: guardrail() } },
@@ -445,7 +482,8 @@ describe('EditGuardrailPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', GUARDRAIL_API)).toEqual([
       {
         deniedTopics: [{ ...topic, name: 'Investing', storedName: 'Investment advice' }],
-        loaded: { deniedTopics: [topic] },
+        tiers,
+        loaded: { deniedTopics: [topic], tiers },
       },
     ]);
   });

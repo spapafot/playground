@@ -2,6 +2,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
 import { type ReactNode, useState } from 'react';
 
+import type { TieredPolicy } from '../../safeguards-types';
 import {
   GUARDRAIL_STEP,
   GUARDRAIL_STEP_TITLES,
@@ -10,6 +11,7 @@ import {
   validateGrounding,
   validateReasoning,
   validateSensitiveInformation,
+  validateTier,
   validateWords,
   type GuardrailFormValues,
 } from '../guardrail-form';
@@ -116,6 +118,8 @@ export function GuardrailWizard({
   }
 
   const isChecked = (step: number) => checkedSteps.has(step);
+  const tierError = (step: number, policy: TieredPolicy) =>
+    isChecked(step) ? validateTier(policy, values, openedValues) : undefined;
   const steps: WizardProps.Step[] = [
     {
       title: titles[GUARDRAIL_STEP.details] ?? '',
@@ -133,16 +137,22 @@ export function GuardrailWizard({
     {
       title: titles[GUARDRAIL_STEP.contentFilters] ?? '',
       isOptional: true,
-      content: <ContentFiltersStep values={values} onChange={change} />,
+      content: (
+        <ContentFiltersStep
+          values={values}
+          tierError={tierError(GUARDRAIL_STEP.contentFilters, 'contentFilters')}
+          onChange={change}
+        />
+      ),
     },
     {
       title: titles[GUARDRAIL_STEP.deniedTopics] ?? '',
       isOptional: true,
       content: (
         <DeniedTopicsStep
-          topics={values.deniedTopics}
-          limitedChecks={values.limitedChecks}
-          onChange={(deniedTopics) => change({ deniedTopics })}
+          values={values}
+          tierError={tierError(GUARDRAIL_STEP.deniedTopics, 'deniedTopics')}
+          onChange={change}
         />
       ),
     },
@@ -185,6 +195,7 @@ export function GuardrailWizard({
               ? validateGrounding(values, openedValues)
               : {}
           }
+          tierError={tierError(GUARDRAIL_STEP.contextualGrounding, 'contextualGrounding')}
           onChange={change}
         />
       ),
