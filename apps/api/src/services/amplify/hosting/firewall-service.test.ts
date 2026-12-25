@@ -14,6 +14,7 @@ import {
   UpdateIPSetCommand,
   UpdateWebACLCommand,
   WAFV2Client,
+  type CountryCode,
   type IPSetSummary,
   type Rule,
   type WebACL,
@@ -22,7 +23,7 @@ import {
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestApp } from '../amplify-test-utils.js';
-import { editFirewallRules } from './firewall-rules.js';
+import { editFirewallRules, ruleFingerprint, type FirewallSettings } from './firewall-rules.js';
 import type { FirewallDto, WebAclSummaryDto } from './firewall-service.js';
 import { createHostingRoutes } from './routes.js';
 
@@ -62,6 +63,20 @@ const RATE_RULE: Rule = {
   Statement: { RateBasedStatement: { Limit: 500, AggregateKeyType: 'IP' } },
   VisibilityConfig: VISIBILITY,
 };
+/** Playground's rule for the countries, or what somebody made of it. */
+function countryRule(
+  action: 'Block' | 'Count' | 'Allow',
+  countryCodes: CountryCode[] = ['DE'],
+): Rule {
+  return {
+    Name: 'CountryProtection',
+    Priority: 5,
+    Action: { [action]: {} },
+    Statement: { GeoMatchStatement: { CountryCodes: countryCodes } },
+    VisibilityConfig: VISIBILITY,
+  };
+}
+
 const amplifyMock = mockClient(AmplifyClient);
 const wafMock = mockClient(WAFV2Client);
 
@@ -203,18 +218,46 @@ describe('Amplify firewall routes', () => {
             priority: 0,
             action: 'Block',
             managedRuleGroup: null,
-            isOwnRule: true,
+            protection: 'restrictDefaultDomain',
+            isChanged: false,
           },
           {
             name: 'IpAddressProtection',
             priority: 1,
             action: 'Block',
             managedRuleGroup: null,
-            isOwnRule: true,
+            protection: 'ipProtection',
+            isChanged: false,
           },
         ],
       });
     });
+  });
+
+  it('should tell the rules of somebody else and changed rules from its own', async () => {
+    // Arrange
+    givenApp(OWN_ACL.ARN);
+    givenOwnWebAcl([
+      { ...countryRule('Allow'), Name: 'germany', Priority: 0 },
+      countryRule('Count'),
+      RATE_RULE,
+    ]);
+
+    // Act
+    const { body } = await call('/firewall');
+
+    // Assert
+    expect(body?.firewall?.settings.countryProtection).toBeNull();
+    expect(body?.firewall?.rules).toEqual([
+      expect.objectContaining({ name: 'germany', protection: null, isChanged: false }),
+      expect.objectContaining({
+        name: 'CountryProtection',
+        action: 'Count',
+        protection: 'countryProtection',
+        isChanged: true,
+      }),
+      expect.objectContaining({ name: 'rate', protection: null, isChanged: false }),
+    ]);
   });
 
   describe('POST /apps/:appId/firewall', () => {
@@ -436,6 +479,120 @@ describe('Amplify firewall routes', () => {
         expect(body?.error?.code).toBe('ChangedSinceOpened');
       }
       expect(wafMock.commandCalls(UpdateWebACLCommand)).toHaveLength(0);
+    });
+
+    /** What the form sends back of the web ACL that it was opened with. */
+    function loadedFrom(rules: Rule[], settings: Partial<FirewallSettings> = {}) {
+      return {
+        webAclArn: OWN_ACL.ARN,
+        settings: {
+          ...LOADED.settings,
+          ipProtection: null,
+          ...settings,
+        },
+        ownRules: Object.fromEntries(rules.map((rule) => [rule.Name, ruleFingerprint(rule)])),
+      };
+    }
+    const RESTRICT_RULES = editFirewallRules([], { restrictDefaultDomain: true }, []);
+    const RECOMMENDED_RULES = editFirewallRules([], { amplifyRecommended: true }, []);
+    const NEW_COUNTRIES = { action: 'BLOCK' as const, countryCodes: ['FR'] };
+
+    it.each([
+      {
+        change: 'the switch was turned on',
+        opened: [],
+        now: RESTRICT_RULES,
+        settings: {},
+        input: { restrictDefaultDomain: true },
+        subject: 'The restriction of amplifyapp.com',
+      },
+      {
+        change: 'the rule was set to Count',
+        opened: RECOMMENDED_RULES,
+        now: RECOMMENDED_RULES.map((rule) => ({ ...rule, OverrideAction: { Count: {} } })),
+        settings: { amplifyRecommended: true },
+        input: { amplifyRecommended: false },
+        subject: 'The Amplify-recommended protection',
+      },
+      {
+        change: 'a changed rule was changed again',
+        opened: [countryRule('Count')],
+        now: [countryRule('Allow')],
+        settings: {},
+        input: { countryProtection: NEW_COUNTRIES },
+        subject: 'The country protection',
+      },
+      {
+        change: 'the response of the rule was changed',
+        opened: [countryRule('Block')],
+        now: [
+          { ...countryRule('Block'), Action: { Block: { CustomResponse: { ResponseCode: 404 } } } },
+        ],
+        settings: { countryProtection: { action: 'BLOCK' as const, countryCodes: ['DE'] } },
+        input: { countryProtection: NEW_COUNTRIES },
+        subject: 'The country protection',
+      },
+    ])('should refuse the save of a switch when $change', async (testCase) => {
+      // Arrange
+      givenOwnWebAcl(testCase.now);
+
+      // Act
+      const { status, body } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        ...testCase.input,
+        loaded: loadedFrom(testCase.opened, testCase.settings),
+      });
+
+      // Assert
+      expect(status).toBe(409);
+      expect(body?.error?.message).toContain(`${testCase.subject} changed`);
+      expect(wafMock.commandCalls(UpdateWebACLCommand)).toHaveLength(0);
+    });
+
+    it('should save on the rules as they are now when only rules of somebody else changed', async () => {
+      // Arrange: since the form was opened, one foreign rule was changed and another one added
+      const opened = [RATE_RULE, countryRule('Block')];
+      const changedRate: Rule = { ...RATE_RULE, Priority: 1, Action: { Count: {} } };
+      const added: Rule = { ...countryRule('Allow'), Name: 'germany', Priority: 0 };
+      givenOwnWebAcl([added, changedRate, countryRule('Block')]);
+
+      // Act
+      const { status } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        countryProtection: NEW_COUNTRIES,
+        loaded: loadedFrom(opened, {
+          countryProtection: { action: 'BLOCK', countryCodes: ['DE'] },
+        }),
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect((wafInputs(UpdateWebACLCommand)[0] as WebACL).Rules).toEqual([
+        added,
+        changedRate,
+        countryRule('Block', ['FR']),
+      ]);
+    });
+
+    it('should save another switch when the rule of this one changed', async () => {
+      // Arrange
+      givenOwnWebAcl([countryRule('Allow')]);
+
+      // Act
+      const { status } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        restrictDefaultDomain: true,
+        loaded: loadedFrom([countryRule('Block')], {
+          countryProtection: { action: 'BLOCK', countryCodes: ['DE'] },
+        }),
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect((wafInputs(UpdateWebACLCommand)[0] as WebACL).Rules).toEqual([
+        countryRule('Allow'),
+        { ...RESTRICT_RULES[0], Priority: 6 },
+      ]);
     });
 
     it('should keep an IP set that another rule names', async () => {

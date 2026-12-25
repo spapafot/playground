@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isIPv4 } from 'node:net';
 import type { CountryCode, Rule, Statement } from '@aws-sdk/client-wafv2';
 
@@ -10,6 +11,8 @@ export const AMPLIFY_RECOMMENDED_RULE_GROUPS = [
   'AWSManagedRulesCommonRuleSet',
   'AWSManagedRulesKnownBadInputsRuleSet',
 ] as const;
+
+export type FirewallSwitch = keyof FirewallSettings;
 
 const AWS_VENDOR = 'AWS';
 const DEFAULT_DOMAIN_SUFFIX = 'amplifyapp.com';
@@ -82,13 +85,12 @@ export function splitAddresses(addresses: string[]): SplitAddresses {
   return { ipv4, ipv6: addresses.filter((address) => !ipv4.includes(address)) };
 }
 
-function isRecommendedRule(rule: Rule, groupName: string): boolean {
-  const group = rule.Statement?.ManagedRuleGroupStatement;
-  return group?.VendorName === AWS_VENDOR && group.Name === groupName;
+function recommendedRuleName(groupName: string): string {
+  return `${AWS_VENDOR}-${groupName}`;
 }
 
 function recommendedRule(groupName: string): NewRule {
-  const name = `${AWS_VENDOR}-${groupName}`;
+  const name = recommendedRuleName(groupName);
   return {
     Name: name,
     OverrideAction: { None: {} },
@@ -122,17 +124,108 @@ function countryStatement({ action, countryCodes }: CountryProtection): Statemen
   });
 }
 
+const OWN_RULE_NAMES: Readonly<Record<FirewallSwitch, readonly string[]>> = {
+  amplifyRecommended: AMPLIFY_RECOMMENDED_RULE_GROUPS.map(recommendedRuleName),
+  restrictDefaultDomain: [RESTRICT_DEFAULT_DOMAIN_RULE],
+  ipProtection: [IP_PROTECTION_RULE],
+  countryProtection: [COUNTRY_PROTECTION_RULE],
+};
+
+export const FIREWALL_SWITCHES = Object.keys(OWN_RULE_NAMES) as FirewallSwitch[];
+
+/** The switch whose rule has this name in a web ACL that Playground writes. */
+export function switchOfRule(rule: Rule): FirewallSwitch | null {
+  return FIREWALL_SWITCHES.find((name) => OWN_RULE_NAMES[name].includes(rule.Name ?? '')) ?? null;
+}
+
+/** Whether somebody added rules to the web ACL that no switch of the form stands for. */
+export function hasOtherRules(rules: Rule[]): boolean {
+  return rules.some((rule) => switchOfRule(rule) === null);
+}
+
 /** The statement inside a NotStatement, or the statement itself. */
 function matchOf(rule: Rule): Statement | undefined {
   return rule.Statement?.NotStatement?.Statement ?? rule.Statement;
 }
 
+function listActionOf(rule: Rule): FirewallListAction {
+  return rule.Statement?.NotStatement ? 'ALLOW' : 'BLOCK';
+}
+
 function ipSetArnsOf(rule: Rule): string[] {
   const match = matchOf(rule);
   const references = match?.OrStatement?.Statements ?? (match ? [match] : []);
-  const arns = references.flatMap((statement) => statement.IPSetReferenceStatement?.ARN ?? []);
-  // A rule with other conditions beside the IP sets is not the IP address protection
-  return arns.length === references.length ? arns : [];
+  return references.flatMap((statement) => statement.IPSetReferenceStatement?.ARN ?? []);
+}
+
+function countryCodesOf(rule: Rule): string[] {
+  return matchOf(rule)?.GeoMatchStatement?.CountryCodes ?? [];
+}
+
+/** The rule that Playground writes under this name for the IP sets or countries of the rule. */
+function asPlaygroundWrites(rule: Rule): NewRule | null {
+  switch (rule.Name) {
+    case RESTRICT_DEFAULT_DOMAIN_RULE:
+      return blockRule(RESTRICT_DEFAULT_DOMAIN_RULE, DEFAULT_DOMAIN_STATEMENT);
+    case IP_PROTECTION_RULE:
+      return blockRule(IP_PROTECTION_RULE, ipStatement(listActionOf(rule), ipSetArnsOf(rule)));
+    case COUNTRY_PROTECTION_RULE:
+      return blockRule(
+        COUNTRY_PROTECTION_RULE,
+        countryStatement({ action: listActionOf(rule), countryCodes: countryCodesOf(rule) }),
+      );
+    default: {
+      const groupName = AMPLIFY_RECOMMENDED_RULE_GROUPS.find(
+        (candidate) => recommendedRuleName(candidate) === rule.Name,
+      );
+      return groupName ? recommendedRule(groupName) : null;
+    }
+  }
+}
+
+/** The content of a rule part as text, equal for parts that differ only in their layout. */
+function contentText(part: unknown): string {
+  return JSON.stringify(part, (_key, value: unknown) => {
+    if (value instanceof Uint8Array) return new TextDecoder().decode(value);
+    if (Array.isArray(value)) {
+      return value.every((entry) => typeof entry === 'string') ? [...value].sort() : value;
+    }
+    if (typeof value !== 'object' || value === null) return value;
+    const fields = Object.entries(value).filter(
+      ([, field]) => !(Array.isArray(field) && field.length === 0),
+    );
+    return Object.fromEntries(fields.sort(([left], [right]) => (left < right ? -1 : 1)));
+  });
+}
+
+/**
+ * Whether the rule is the one that Playground made for a switch: its name, its statement and its
+ * action. Only such a rule stands for the switch. A rule that somebody else added never does, also
+ * when it blocks the same requests, and neither does one that somebody changed in AWS WAF. A Block
+ * with a response of its own still blocks.
+ */
+export function isPlaygroundRule(rule: Rule): boolean {
+  const written = asPlaygroundWrites(rule);
+  if (!written) return false;
+  const isActionKept = written.Action
+    ? Boolean(rule.Action?.Block)
+    : Boolean(rule.OverrideAction?.None);
+  return isActionKept && contentText(rule.Statement) === contentText(written.Statement);
+}
+
+/** Tells whether the statement or the action of a rule changed between two reads. */
+export function ruleFingerprint({ Action, OverrideAction, Statement }: Rule): string {
+  return createHash('sha256')
+    .update(contentText({ Action, OverrideAction, Statement }))
+    .digest('hex');
+}
+
+/** The fingerprints of a switch's rules, null for a rule that is not there. */
+export function switchFingerprints(
+  name: FirewallSwitch,
+  fingerprints: Readonly<Record<string, string>>,
+): (string | null)[] {
+  return OWN_RULE_NAMES[name].map((ruleName) => fingerprints[ruleName] ?? null);
 }
 
 /** Whether a rule only counts the requests that it matches, which a test of a new rule does. */
@@ -140,39 +233,12 @@ export function isCountOnly(rule: Rule): boolean {
   return Boolean(rule.Action?.Count ?? rule.OverrideAction?.Count);
 }
 
-/** One switch of the form, with the name that Playground gives its rule. */
-interface RuleKind {
-  name: string;
-  matches: (rule: Rule) => boolean;
-}
-
-const DEFAULT_DOMAIN_KIND: RuleKind = {
-  name: RESTRICT_DEFAULT_DOMAIN_RULE,
-  matches: isDefaultDomainRule,
-};
-const IP_KIND: RuleKind = {
-  name: IP_PROTECTION_RULE,
-  matches: (rule) => ipSetArnsOf(rule).length > 0,
-};
-const COUNTRY_KIND: RuleKind = {
-  name: COUNTRY_PROTECTION_RULE,
-  matches: (rule) => Boolean(matchOf(rule)?.GeoMatchStatement),
-};
-
-/**
- * The rule behind a switch that is on: the one Playground named, or else one that does the same.
- * A rule that counts or allows the matching requests protects nothing, so it is not the switch.
- */
-function findRule(rules: Rule[], { name, matches }: RuleKind): Rule | undefined {
-  const blocking = rules.filter((rule) => rule.Action?.Block && matches(rule));
-  return blocking.find((rule) => rule.Name === name) ?? blocking[0];
-}
-
 /**
  * The rules of a web ACL after a change of the form's switches; `ipSetArns` are the IP sets that
- * hold the new IP protection list. A switch that is left out keeps its rule. Every rule that no
- * switch stands for stays as it is. Playground's own rule that somebody set to count or to allow
- * blocks again once its switch is turned on, because a web ACL takes each name only once.
+ * hold the new IP protection list. A switch that is left out keeps its rule. Turning a switch on
+ * writes Playground's rule: in place of one with its name that somebody changed, because a web ACL
+ * takes each name only once, and otherwise after all others. Turning it off takes only Playground's
+ * own rule away. Every other rule stays as it is, in its place.
  */
 export function editFirewallRules(
   current: Rule[],
@@ -180,114 +246,66 @@ export function editFirewallRules(
   ipSetArns: string[],
 ): Rule[] {
   let rules = current;
-  let nextPriority = Math.max(-1, ...current.map((rule) => rule.Priority ?? 0)) + 1;
 
-  function add(rule: NewRule): void {
-    rules = [...rules, { ...rule, Priority: nextPriority }];
-    nextPriority += 1;
+  function put(rule: NewRule): void {
+    const stored = rules.find((candidate) => candidate.Name === rule.Name);
+    if (!stored) {
+      const lastPriority = Math.max(-1, ...rules.map(({ Priority }) => Priority ?? 0));
+      rules = [...rules, { ...rule, Priority: lastPriority + 1 }];
+      return;
+    }
+    const edited = isPlaygroundRule(stored)
+      ? { ...stored, Statement: rule.Statement }
+      : { ...rule, Priority: stored.Priority };
+    rules = rules.map((candidate) => (candidate === stored ? edited : candidate));
   }
 
-  /** Puts the statement of a switch into its rule, or takes the rule away for null. */
-  function setRule(kind: RuleKind, statement: Statement | null): void {
-    const existing = findRule(rules, kind);
-    if (!statement) {
-      rules = rules.filter((rule) => rule !== existing);
-      return;
+  function edit(name: FirewallSwitch, newRules: readonly NewRule[] | null): void {
+    if (newRules) newRules.forEach(put);
+    else {
+      rules = rules.filter((rule) => switchOfRule(rule) !== name || !isPlaygroundRule(rule));
     }
-    const edited = existing ?? rules.find((rule) => rule.Name === kind.name && kind.matches(rule));
-    if (!edited) {
-      add(blockRule(kind.name, statement));
-      return;
-    }
-    // A blocking rule can have a response of its own
-    const action = existing?.Action ?? { Block: {} };
-    rules = rules.map((rule) =>
-      rule === edited ? { ...rule, Action: action, Statement: statement } : rule,
+  }
+
+  const { amplifyRecommended, restrictDefaultDomain, ipProtection, countryProtection } = changes;
+  if (amplifyRecommended !== undefined) {
+    edit(
+      'amplifyRecommended',
+      amplifyRecommended ? AMPLIFY_RECOMMENDED_RULE_GROUPS.map(recommendedRule) : null,
     );
   }
-
-  for (const groupName of AMPLIFY_RECOMMENDED_RULE_GROUPS) {
-    if (changes.amplifyRecommended === false) {
-      rules = rules.filter((rule) => !isRecommendedRule(rule, groupName));
-    } else if (changes.amplifyRecommended) {
-      const isInPlace = rules.some((rule) => isRecommendedRule(rule, groupName));
-      if (!isInPlace) add(recommendedRule(groupName));
-      rules = rules.map((rule) =>
-        isRecommendedRule(rule, groupName) && isCountOnly(rule)
-          ? { ...rule, OverrideAction: { None: {} } }
-          : rule,
-      );
-    }
+  if (restrictDefaultDomain !== undefined) {
+    const rule = blockRule(RESTRICT_DEFAULT_DOMAIN_RULE, DEFAULT_DOMAIN_STATEMENT);
+    edit('restrictDefaultDomain', restrictDefaultDomain ? [rule] : null);
   }
-  if (changes.restrictDefaultDomain === false) {
-    setRule(DEFAULT_DOMAIN_KIND, null);
-  } else if (changes.restrictDefaultDomain && !findRule(rules, DEFAULT_DOMAIN_KIND)) {
-    setRule(DEFAULT_DOMAIN_KIND, DEFAULT_DOMAIN_STATEMENT);
+  if (ipProtection !== undefined) {
+    edit(
+      'ipProtection',
+      ipProtection && [blockRule(IP_PROTECTION_RULE, ipStatement(ipProtection.action, ipSetArns))],
+    );
   }
-  if (changes.ipProtection !== undefined) {
-    const statement = changes.ipProtection
-      ? ipStatement(changes.ipProtection.action, ipSetArns)
-      : null;
-    setRule(IP_KIND, statement);
-  }
-  if (changes.countryProtection !== undefined) {
-    const statement = changes.countryProtection
-      ? countryStatement(changes.countryProtection)
-      : null;
-    setRule(COUNTRY_KIND, statement);
+  if (countryProtection !== undefined) {
+    edit(
+      'countryProtection',
+      countryProtection && [
+        blockRule(COUNTRY_PROTECTION_RULE, countryStatement(countryProtection)),
+      ],
+    );
   }
   return rules;
 }
 
-const OWN_RULE_NAMES: ReadonlySet<string | undefined> = new Set([
-  ...AMPLIFY_RECOMMENDED_RULE_GROUPS.map((groupName) => recommendedRule(groupName).Name),
-  RESTRICT_DEFAULT_DOMAIN_RULE,
-  IP_PROTECTION_RULE,
-  COUNTRY_PROTECTION_RULE,
-]);
-
-/** Whether the rule has a name that Playground gives to the rule of a switch. */
-export function isOwnRule(rule: Rule): boolean {
-  return OWN_RULE_NAMES.has(rule.Name);
-}
-
-/** Whether somebody added rules to the web ACL that no switch of the form stands for. */
-export function hasOtherRules(rules: Rule[]): boolean {
-  return rules.some((rule) => !isOwnRule(rule));
-}
-
-function listActionOf(statement: Statement | undefined): FirewallListAction {
-  return statement?.NotStatement ? 'ALLOW' : 'BLOCK';
-}
-
-function isDefaultDomainRule(rule: Rule): boolean {
-  const byteMatch = rule.Statement?.ByteMatchStatement;
-  if (!byteMatch?.SearchString) return false;
-  const header = byteMatch.FieldToMatch?.SingleHeader?.Name ?? '';
-  const searchString = new TextDecoder().decode(byteMatch.SearchString).toLowerCase();
-  return header.toLowerCase() === HOST_HEADER && searchString.endsWith(DEFAULT_DOMAIN_SUFFIX);
-}
-
-/**
- * Reads the form's switches back from a web ACL's rules, by what the rules do rather than their
- * names, so a web ACL made elsewhere reads as far as it matches.
- */
+/** Reads the form's switches back from a web ACL, each from the rule that Playground made. */
 export function parseFirewallRules(rules: Rule[]): ParsedFirewallRules {
-  const ipRule = findRule(rules, IP_KIND);
-  const countryRule = findRule(rules, COUNTRY_KIND);
+  const own = new Map(rules.filter(isPlaygroundRule).map((rule) => [rule.Name, rule]));
+  const ipRule = own.get(IP_PROTECTION_RULE);
+  const countryRule = own.get(COUNTRY_PROTECTION_RULE);
   return {
-    amplifyRecommended: AMPLIFY_RECOMMENDED_RULE_GROUPS.every((groupName) =>
-      rules.some((rule) => isRecommendedRule(rule, groupName) && !isCountOnly(rule)),
-    ),
-    restrictDefaultDomain: findRule(rules, DEFAULT_DOMAIN_KIND) !== undefined,
-    ipProtection: ipRule
-      ? { action: listActionOf(ipRule.Statement), ipSetArns: ipSetArnsOf(ipRule) }
-      : null,
+    amplifyRecommended: OWN_RULE_NAMES.amplifyRecommended.every((name) => own.has(name)),
+    restrictDefaultDomain: own.has(RESTRICT_DEFAULT_DOMAIN_RULE),
+    ipProtection: ipRule ? { action: listActionOf(ipRule), ipSetArns: ipSetArnsOf(ipRule) } : null,
     countryProtection: countryRule
-      ? {
-          action: listActionOf(countryRule.Statement),
-          countryCodes: matchOf(countryRule)?.GeoMatchStatement?.CountryCodes ?? [],
-        }
+      ? { action: listActionOf(countryRule), countryCodes: countryCodesOf(countryRule) }
       : null,
   };
 }

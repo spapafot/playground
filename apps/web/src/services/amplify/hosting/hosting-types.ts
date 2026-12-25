@@ -116,8 +116,12 @@ export interface FirewallRule {
   priority: number;
   action: string | null;
   managedRuleGroup: string | null;
-  /** The rule of a switch, by the name that Playground gives it. */
-  isOwnRule: boolean;
+  /** The switch whose rule has this name; null for a rule that somebody else added. */
+  protection: keyof FirewallSettings | null;
+  /** A switch's rule that somebody changed in AWS WAF, so it no longer stands for the switch. */
+  isChanged: boolean;
+  /** Changes with the statement and the action of the rule. */
+  fingerprint: string;
 }
 
 export interface Firewall {
@@ -144,7 +148,12 @@ export type FirewallInput = (
   | { source: 'EXISTING'; webAclArn: string }
 ) & {
   /** What the form was opened with. The API refuses to replace a newer state. */
-  loaded: { webAclArn: string | null; settings: FirewallSettings };
+  loaded: {
+    webAclArn: string | null;
+    settings: FirewallSettings;
+    /** The fingerprints of the switches' rules by rule name. */
+    ownRules: Record<string, string>;
+  };
 };
 
 export interface CustomRuleInput {

@@ -20,10 +20,11 @@ import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, type AppPageContentProps } from './AppPage';
 import {
   describeCountryProtection,
-  describeInactiveRules,
   describeIpProtection,
   FIREWALL_DESCRIPTION,
 } from './firewall-model';
+import { describeOtherRules } from './firewall-warnings';
+import { FirewallWarnings } from './FirewallWarnings';
 import { useFirewall, useRemoveFirewall } from './hosting-queries';
 import type { Firewall } from './hosting-types';
 
@@ -81,7 +82,7 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
   const [isRemoving, setIsRemoving] = useState(false);
   const { webAcl, settings } = firewall;
   const status = webAcl ? wafStatus(firewall) : null;
-  const inactiveRules = describeInactiveRules(firewall.rules);
+  const otherRules = describeOtherRules(firewall.rules);
 
   return (
     <Card variation="elevated" as="section" aria-label="Firewall protections">
@@ -129,9 +130,10 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
             </CardField>
             <CardField label="IP address protection">{describeIpProtection(settings)}</CardField>
             <CardField label="Country protection">{describeCountryProtection(settings)}</CardField>
+            {otherRules && <CardField label="Other rules of the web ACL">{otherRules}</CardField>}
           </div>
         )}
-        {inactiveRules && <Alert variation="warning">{inactiveRules}</Alert>}
+        <FirewallWarnings rules={firewall.rules} />
       </div>
       <RemoveFirewallDialog appId={appId} open={isRemoving} onClose={() => setIsRemoving(false)} />
     </Card>

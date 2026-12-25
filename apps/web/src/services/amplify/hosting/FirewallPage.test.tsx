@@ -6,7 +6,7 @@ import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
-import type { Firewall, FirewallSettings } from './hosting-types';
+import type { Firewall, FirewallRule, FirewallSettings } from './hosting-types';
 
 const FIREWALL_PATH = appPath('/firewall');
 const WEB_ACLS_PATH = appPath('/web-acls');
@@ -44,6 +44,28 @@ const ENABLED_FIREWALL: Firewall = {
   rules: [],
 };
 
+const BLOCKED_GERMANY: FirewallSettings = {
+  ...NO_SETTINGS,
+  countryProtection: { action: 'BLOCK', countryCodes: ['DE'] },
+};
+const ALLOWS_GERMANY =
+  'These rules allow requests before the protections can block them, so what they match gets ' +
+  'through: allow-germany.';
+
+/** A rule that blocks and that somebody else added, unless told otherwise. */
+function createRule(overrides: Partial<FirewallRule>): FirewallRule {
+  return {
+    name: 'rule',
+    priority: 0,
+    action: 'Block',
+    managedRuleGroup: null,
+    protection: null,
+    isChanged: false,
+    fingerprint: 'f1',
+    ...overrides,
+  };
+}
+
 describe('FirewallPage', () => {
   afterEach(() => {
     resetNavbarState();
@@ -77,33 +99,84 @@ describe('FirewallPage', () => {
     expect(within(card).getByText(/192\.0\.2\.0\/24/)).toBeInTheDocument();
   });
 
-  it('should name the rules that block nothing', async () => {
-    const rule = { priority: 0, managedRuleGroup: null, isOwnRule: true };
-    mockApi({
-      ...appRoutes(),
-      [FIREWALL_PATH]: {
-        body: {
-          firewall: {
-            ...ENABLED_FIREWALL,
-            rules: [
-              { ...rule, name: 'CountryProtection', action: 'Count' },
-              { ...rule, name: 'IpAddressProtection', action: 'Allow' },
-              { ...rule, name: 'office', action: 'Allow', isOwnRule: false },
-              { ...rule, name: 'RestrictAmplifyAppDomain', action: 'Block' },
-            ],
-          },
-        },
-      },
-    });
+  it('should list the rules of somebody else and warn about those that let requests through', async () => {
+    // Arrange
+    const firewall: Firewall = {
+      ...ENABLED_FIREWALL,
+      settings: BLOCKED_GERMANY,
+      rules: [
+        createRule({ name: 'office', priority: 9, action: 'Allow' }),
+        createRule({ name: 'allow-germany', priority: 0, action: 'Allow' }),
+        createRule({ name: 'test', priority: 2, action: 'Count', managedRuleGroup: 'AWS/Common' }),
+        createRule({ name: 'CountryProtection', priority: 5, protection: 'countryProtection' }),
+      ],
+    };
+    mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
 
+    // Act
     renderApp(`/amplify/apps/${APP_ID}/firewall`);
 
+    // Assert
+    expect(
+      await screen.findByText('allow-germany (Allow), test (Count, AWS/Common), office (Allow)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enabled - Block Germany')).toBeInTheDocument();
+    expect(
+      screen.getByText('These rules only count requests and block nothing: test.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(ALLOWS_GERMANY)).toBeInTheDocument();
+  });
+
+  it('should not warn about an Allow rule that comes after the protections', async () => {
+    // Arrange
+    const firewall: Firewall = {
+      ...ENABLED_FIREWALL,
+      settings: BLOCKED_GERMANY,
+      rules: [
+        createRule({ name: 'CountryProtection', priority: 5, protection: 'countryProtection' }),
+        createRule({ name: 'office', priority: 9, action: 'Allow' }),
+      ],
+    };
+    mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
+
+    // Act
+    renderApp(`/amplify/apps/${APP_ID}/firewall`);
+
+    // Assert
+    expect(await screen.findByText('office (Allow)')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('should name the rules of its own that somebody changed', async () => {
+    // Arrange
+    const changed = { isChanged: true, protection: 'amplifyRecommended' as const, action: null };
+    const firewall: Firewall = {
+      ...ENABLED_FIREWALL,
+      settings: NO_SETTINGS,
+      rules: [
+        createRule({ ...changed, name: 'AWS-Common' }),
+        createRule({ ...changed, name: 'AWS-BadInputs', action: 'Count' }),
+        createRule({ ...changed, name: 'AWS-IpReputation', isChanged: false }),
+      ],
+    };
+    mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
+
+    // Act
+    renderApp(`/amplify/apps/${APP_ID}/firewall`);
+
+    // Assert
     expect(
       await screen.findByText(
-        'These rules of the web ACL block nothing, because their action is not Block: ' +
-          'CountryProtection (Count), IpAddressProtection (Allow).',
+        'Somebody changed these rules in AWS WAF, so their protections are not enabled: ' +
+          'AWS-Common (other settings), AWS-BadInputs (Count).',
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Only these rules of the Amplify-recommended protection are in place: AWS-IpReputation.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Other rules of the web ACL')).toBeNull();
   });
 
   it('should remove the firewall after confirming', async () => {
@@ -175,7 +248,7 @@ describe('AddFirewallPage', () => {
         restrictDefaultDomain: false,
         ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24', '2001:db8::/32'] },
         countryProtection: null,
-        loaded: { webAclArn: null, settings: NO_SETTINGS },
+        loaded: { webAclArn: null, settings: NO_SETTINGS, ownRules: {} },
       },
     ]);
   });
@@ -222,9 +295,97 @@ describe('AddFirewallPage', () => {
       {
         source: 'NEW',
         ipProtection,
-        loaded: { webAclArn, settings: ENABLED_FIREWALL.settings },
+        loaded: { webAclArn, settings: ENABLED_FIREWALL.settings, ownRules: {} },
       },
-      { source: 'NEW', ipProtection, loaded: { webAclArn, settings: elsewhere.settings } },
+      {
+        source: 'NEW',
+        ipProtection,
+        loaded: { webAclArn, settings: elsewhere.settings, ownRules: {} },
+      },
+    ]);
+  });
+
+  it('should warn that a rule of somebody else wins over a protection that is turned on', async () => {
+    // Arrange
+    const firewall: Firewall = {
+      ...ENABLED_FIREWALL,
+      settings: NO_SETTINGS,
+      rules: [
+        createRule({ name: 'allow-germany', action: 'Allow', priority: 3 }),
+        createRule({
+          name: 'RestrictAmplifyAppDomain',
+          priority: 1,
+          protection: 'restrictDefaultDomain',
+        }),
+      ],
+    };
+    mockApi({ ...appRoutes(), [FIREWALL_PATH]: { body: { firewall } } });
+    const user = userEvent.setup();
+    await openAddFirewall();
+    expect(screen.queryByText(ALLOWS_GERMANY)).toBeNull();
+
+    // Act
+    await user.click(screen.getByRole('switch', { name: 'Enable country protection' }));
+
+    // Assert
+    expect(screen.getByText(ALLOWS_GERMANY)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Other rules of the web ACL, which stay as they are when you save: allow-germany (Allow).',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('should name the changed rule that a second save replaces', async () => {
+    // Arrange: the form is opened without the rule, then somebody adds it with Count
+    const before: Firewall = { ...ENABLED_FIREWALL, settings: NO_SETTINGS };
+    const counting = createRule({
+      name: 'RestrictAmplifyAppDomain',
+      action: 'Count',
+      protection: 'restrictDefaultDomain',
+      isChanged: true,
+      fingerprint: 'counting',
+    });
+    const after: Firewall = { ...before, rules: [counting] };
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${FIREWALL_PATH}`,
+        save: `PUT ${FIREWALL_PATH}`,
+        before: { firewall: before },
+        after: { firewall: after },
+        saved: { body: { firewall: after } },
+      }),
+    });
+    const user = userEvent.setup();
+    await openAddFirewall();
+    await user.click(screen.getByRole('switch', { name: 'Restrict access to amplifyapp.com' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(/Saving again replaces these/)).toHaveTextContent(
+      'Restrict access to amplifyapp.com: Not enabled ' +
+        '(changed in AWS WAF: RestrictAmplifyAppDomain (Count))',
+    );
+    expect(
+      screen.getByText(/A protection that you turn on and save gets its own rule back/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Successfully updated firewall.')).toBeInTheDocument();
+    const webAclArn = ENABLED_FIREWALL.webAcl?.arn;
+    const input = { source: 'NEW', restrictDefaultDomain: true };
+    expect(getRequestBodies(fetchMock, 'PUT', FIREWALL_PATH)).toEqual([
+      { ...input, loaded: { webAclArn, settings: NO_SETTINGS, ownRules: {} } },
+      {
+        ...input,
+        loaded: {
+          webAclArn,
+          settings: NO_SETTINGS,
+          ownRules: { RestrictAmplifyAppDomain: 'counting' },
+        },
+      },
     ]);
   });
 
@@ -299,7 +460,7 @@ describe('AddFirewallPage', () => {
       {
         source: 'EXISTING',
         webAclArn: 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/shared-acl/acl-2',
-        loaded: { webAclArn: null, settings: NO_SETTINGS },
+        loaded: { webAclArn: null, settings: NO_SETTINGS, ownRules: {} },
       },
     ]);
   });

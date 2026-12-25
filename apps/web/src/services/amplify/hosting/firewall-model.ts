@@ -1,10 +1,10 @@
 import { changedFields } from '../../../utils/changed-fields';
 import { reapplyFields } from '../../../utils/edited-form';
+import { describeChangeOf, type Protection } from './firewall-warnings';
 import type {
   Firewall,
   FirewallInput,
   FirewallListAction,
-  FirewallRule,
   FirewallSettings,
 } from './hosting-types';
 
@@ -150,6 +150,17 @@ export function firewallErrors(draft: FirewallDraft): FirewallErrors {
   return errors;
 }
 
+/** The protections that are turned on in the form. */
+export function protectionsOf(draft: FirewallDraft): Protection[] {
+  const isOn: Record<Protection, boolean> = {
+    amplifyRecommended: draft.amplifyRecommended,
+    restrictDefaultDomain: draft.restrictDefaultDomain,
+    ipProtection: draft.ipEnabled,
+    countryProtection: draft.countryEnabled,
+  };
+  return (Object.keys(isOn) as Protection[]).filter((protection) => isOn[protection]);
+}
+
 function draftSettings(draft: FirewallDraft): FirewallSettings {
   return {
     amplifyRecommended: draft.amplifyRecommended,
@@ -165,8 +176,11 @@ function draftSettings(draft: FirewallDraft): FirewallSettings {
 
 /** What a save sends, or null when nothing was changed. */
 export function firewallInput(draft: FirewallDraft, opened: Firewall): FirewallInput | null {
-  const { settings, webAcl } = opened;
-  const loaded = { webAclArn: webAcl?.arn ?? null, settings };
+  const { settings, webAcl, rules } = opened;
+  const ownRules = Object.fromEntries(
+    rules.flatMap(({ name, protection, fingerprint }) => (protection ? [[name, fingerprint]] : [])),
+  );
+  const loaded = { webAclArn: webAcl?.arn ?? null, settings, ownRules };
   if (draft.source === 'EXISTING') {
     return draft.webAclArn === loaded.webAclArn
       ? null
@@ -202,24 +216,6 @@ export function reapplyFirewall(
   return { ...values, source: current.source, webAclArn: current.webAclArn };
 }
 
-/** The action of a rule that counts requests and lets them through, to test it. */
-const COUNT_ACTION = 'Count';
-const BLOCK_ACTION = 'Block';
-
-/**
- * Says which rules look like a protection and are none: those that only count, and the ones of
- * the switches that somebody gave another action in AWS WAF. Null when there are none.
- */
-export function describeInactiveRules(rules: readonly FirewallRule[]): string | null {
-  const inactive = rules.filter(
-    ({ action, isOwnRule }) =>
-      action === COUNT_ACTION || (isOwnRule && action !== null && action !== BLOCK_ACTION),
-  );
-  if (inactive.length === 0) return null;
-  const names = inactive.map(({ name, action }) => `${name} (${action})`).join(', ');
-  return `These rules of the web ACL block nothing, because their action is not Block: ${names}.`;
-}
-
 export function describeProtection(
   action: FirewallListAction | undefined,
   entries: readonly string[],
@@ -241,18 +237,18 @@ export function describeCountryProtection({ countryProtection }: FirewallSetting
 export function replacedFirewall(draft: FirewallDraft, stored: Firewall): string[] {
   const input = firewallInput(draft, stored);
   if (!input) return [];
-  const { webAcl, settings } = stored;
+  const { webAcl, settings, rules } = stored;
   if (input.source === 'EXISTING' || !webAcl?.managedByPlayground) {
     return [`Web ACL: ${webAcl?.name ?? 'none'}`];
   }
   const onOff = (isOn: boolean) => (isOn ? 'Enabled' : 'Not enabled');
-  const texts: Record<keyof FirewallSettings, string> = {
+  const texts: Record<Protection, string> = {
     amplifyRecommended: `Amplify-recommended protection: ${onOff(settings.amplifyRecommended)}`,
     restrictDefaultDomain: `Restrict access to amplifyapp.com: ${onOff(settings.restrictDefaultDomain)}`,
     ipProtection: `IP address protection: ${describeIpProtection(settings)}`,
     countryProtection: `Country protection: ${describeCountryProtection(settings)}`,
   };
-  return (Object.keys(texts) as (keyof FirewallSettings)[])
+  return (Object.keys(texts) as Protection[])
     .filter((name) => name in input)
-    .map((name) => texts[name]);
+    .map((name) => `${texts[name]}${describeChangeOf(name, rules)}`);
 }

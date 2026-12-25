@@ -222,6 +222,7 @@ const loadedFirewallSchema = z
         .object({ action: listActionSchema, countryCodes: z.array(z.string()) })
         .nullable(),
     }),
+    ownRules: z.record(z.string(), z.string()).optional(),
   })
   .optional();
 

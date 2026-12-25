@@ -28,13 +28,17 @@ import { type OnFailure, withRollback } from '../../shared/with-rollback.js';
 import type { AmplifyContext } from '../amplify-context.js';
 import {
   editFirewallRules,
+  FIREWALL_SWITCHES,
   hasOtherRules,
   isCountOnly,
-  isOwnRule,
+  isPlaygroundRule,
   parseFirewallRules,
+  ruleFingerprint,
   splitAddresses,
-  type CountryProtection,
+  switchFingerprints,
+  switchOfRule,
   type FirewallSettings,
+  type FirewallSwitch,
   type IpProtection,
 } from './firewall-rules.js';
 
@@ -53,6 +57,12 @@ const READ_ONLY_WEB_ACL_FIELDS: ReadonlySet<string> = new Set([
   'PreProcessFirewallManagerRuleGroups',
   'RetrofittedByFirewallManager',
 ]);
+const PROTECTION_LABELS: Readonly<Record<FirewallSwitch, string>> = {
+  amplifyRecommended: 'The Amplify-recommended protection',
+  restrictDefaultDomain: 'The restriction of amplifyapp.com',
+  ipProtection: 'The IP address protection',
+  countryProtection: 'The country protection',
+};
 const NO_SETTINGS: FirewallSettings = {
   amplifyRecommended: false,
   restrictDefaultDomain: false,
@@ -74,8 +84,12 @@ export interface FirewallRuleDto {
   action: string | null;
   /** "AWS/<group name>" for a managed rule group. */
   managedRuleGroup: string | null;
-  /** The rule of a switch, by the name that Playground gives it. */
-  isOwnRule: boolean;
+  /** The switch whose rule has this name; null for a rule that somebody else added. */
+  protection: FirewallSwitch | null;
+  /** A switch's rule that somebody changed in AWS WAF, so it no longer stands for the switch. */
+  isChanged: boolean;
+  /** Changes with the statement and the action of the rule. */
+  fingerprint: string;
 }
 
 export interface FirewallDto {
@@ -97,7 +111,12 @@ export type FirewallInput = (
   ({ source: 'NEW' } & Partial<FirewallSettings>) | { source: 'EXISTING'; webAclArn: string }
 ) & {
   /** What the page was opened with. A save is refused when the part that it replaces changed. */
-  loaded?: { webAclArn: string | null; settings: FirewallSettings };
+  loaded?: {
+    webAclArn: string | null;
+    settings: FirewallSettings;
+    /** The fingerprints of the switches' rules by rule name. */
+    ownRules?: Record<string, string>;
+  };
 };
 
 interface WafResourceId {
@@ -200,7 +219,9 @@ function toFirewallRuleDto(rule: Rule): FirewallRuleDto {
     priority: rule.Priority ?? 0,
     action: isCountOnly(rule) ? 'Count' : (Object.keys(rule.Action ?? {})[0] ?? null),
     managedRuleGroup: group ? `${group.VendorName}/${group.Name}` : null,
-    isOwnRule: isOwnRule(rule),
+    protection: switchOfRule(rule),
+    isChanged: switchOfRule(rule) !== null && !isPlaygroundRule(rule),
+    fingerprint: ruleFingerprint(rule),
   };
 }
 
@@ -412,29 +433,39 @@ async function updateWebAclRules(
 }
 
 /** A list in any order, as WAF does not keep the one of an IP set. */
-function sorted(protection: IpProtection | CountryProtection | null) {
-  return (
-    protection &&
-    Object.fromEntries(
-      Object.entries(protection).map(([field, value]) => [
-        field,
-        Array.isArray(value) ? [...value].sort() : value,
-      ]),
-    )
+function sorted(setting: FirewallSettings[FirewallSwitch]) {
+  if (typeof setting === 'boolean' || !setting) return setting;
+  return Object.fromEntries(
+    Object.entries(setting).map(([field, value]) => [
+      field,
+      Array.isArray(value) ? [...value].sort() : value,
+    ]),
   );
 }
 
-/** The action of a list says what the entries mean, so the two are replaced only together. */
-function assertLoadedProtections(input: FirewallInput, current: FirewallSettings): void {
-  if (input.source !== 'NEW' || !input.loaded) return;
-  const { settings } = input.loaded;
-  if (input.ipProtection !== undefined) {
-    const [opened, now] = [settings.ipProtection, current.ipProtection].map(sorted);
-    assertLoadedState('The IP address protection', opened, now);
-  }
-  if (input.countryProtection !== undefined) {
-    const [opened, now] = [settings.countryProtection, current.countryProtection].map(sorted);
-    assertLoadedState('The country protection', opened, now);
+/**
+ * Each switch is replaced as a whole: its rule with statement and action, and the addresses of its
+ * IP sets. A change of the rules that somebody else added is no conflict, they stay as they are.
+ */
+function assertLoadedProtections(
+  input: Extract<FirewallInput, { source: 'NEW' }>,
+  rules: Rule[],
+  current: FirewallSettings,
+): void {
+  if (!input.loaded) return;
+  const { settings, ownRules } = input.loaded;
+  const fingerprints = Object.fromEntries(
+    rules.map((rule) => [rule.Name ?? '', ruleFingerprint(rule)]),
+  );
+  for (const name of FIREWALL_SWITCHES) {
+    if (input[name] === undefined) continue;
+    const label = PROTECTION_LABELS[name];
+    assertLoadedState(label, sorted(settings[name]), sorted(current[name]));
+    assertLoadedState(
+      label,
+      ownRules && switchFingerprints(name, ownRules),
+      switchFingerprints(name, fingerprints),
+    );
   }
 }
 
@@ -451,7 +482,9 @@ async function saveOwnFirewall(
       )
     : {};
   const storedRules = stored?.Rules ?? [];
-  if (isAssociated) assertLoadedProtections(input, await readSettings(client, storedRules));
+  if (isAssociated) {
+    assertLoadedProtections(input, storedRules, await readSettings(client, storedRules));
+  }
 
   const rules = await withRollback(async (onFailure) => {
     const ipSetArns = input.ipProtection
