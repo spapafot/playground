@@ -63,6 +63,7 @@ describe('bedrockModule', () => {
       'bedrock-agent-runtime',
       'bedrock-data-automation',
       'bedrock-iam',
+      'bedrock-s3vectors',
       'bedrock-logs',
     ]);
   });
