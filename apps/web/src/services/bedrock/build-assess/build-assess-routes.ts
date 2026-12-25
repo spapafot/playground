@@ -52,6 +52,9 @@ const CreateJudgeEvaluationPage = lazy(async () => ({
 const CreateRagEvaluationPage = lazy(async () => ({
   default: (await import('./evaluations/rag/CreateRagEvaluationPage')).CreateRagEvaluationPage,
 }));
+const CompareEvaluationsPage = lazy(async () => ({
+  default: (await import('./evaluations/compare/CompareEvaluationsPage')).CompareEvaluationsPage,
+}));
 const EvaluationJobDetailsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationJobDetailsPage')).EvaluationJobDetailsPage,
 }));
@@ -191,6 +194,15 @@ export const buildAssessRoutes: ServiceRoute[] = [
     title: 'Evaluation Jobs List',
     crumbText: EVALUATIONS_CRUMB.text,
   }),
+  {
+    path: buildAssessPaths.compareEvaluations,
+    component: CompareEvaluationsPage,
+    pageTitle: () => 'Compare evaluations',
+    breadcrumbs: () => [
+      EVALUATIONS_CRUMB,
+      { text: 'Compare evaluations', href: buildAssessPaths.compareEvaluations },
+    ],
+  },
   {
     path: buildAssessPaths.createEvaluation,
     component: CreateProgrammaticEvaluationPage,

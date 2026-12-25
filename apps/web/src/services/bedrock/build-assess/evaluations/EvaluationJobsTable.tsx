@@ -29,6 +29,7 @@ import { matchCountText } from '../../../../utils/match-count';
 import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'evaluations';
+const COMPARED_JOB_COUNT = 2;
 
 function jobColumns(
   describeSource: (job: EvaluationJobSummary) => string,
@@ -92,6 +93,8 @@ interface EvaluationJobsTableProps {
   description: string;
   filterLabel: string;
   createControl: ReactNode;
+  /** Shows "Compare" for two completed jobs. */
+  onCompare?: (jobs: readonly EvaluationJobSummary[]) => void;
   /** What a job evaluates, by name. */
   describeSource: (job: EvaluationJobSummary) => string;
 }
@@ -103,6 +106,7 @@ export function EvaluationJobsTable({
   description,
   filterLabel,
   createControl,
+  onCompare,
   describeSource,
 }: EvaluationJobsTableProps) {
   const { data: jobs, error, isPending, isFetching, refetch } = useEvaluationJobs(applicationType);
@@ -132,6 +136,9 @@ export function EvaluationJobsTable({
       selection: { trackBy: 'arn', keepSelection: true },
     });
   const selected = selectedRows(jobs, collectionProps.selectedItems, (job) => job.arn);
+  const canCompare =
+    selected.length === COMPARED_JOB_COUNT &&
+    selected.every(({ status }) => status === 'Completed');
   const canStop =
     selected.length > 0 && selected.every((job) => isEvaluationJobStoppable(job.status));
   const canDelete =
@@ -169,6 +176,11 @@ export function EvaluationJobsTable({
                   loading={isFetching && !isPending}
                   onClick={() => void refetch()}
                 />
+                {onCompare && (
+                  <Button disabled={!canCompare} onClick={() => onCompare(selected)}>
+                    Compare
+                  </Button>
+                )}
                 <Button disabled={!canStop} onClick={() => setStoppingJobs(selected)}>
                   Stop
                 </Button>

@@ -19,7 +19,7 @@ const RUNNING_ARN = 'arn:aws:bedrock:us-east-1:000000000000:evaluation-job/00000
 const RUNNING = createJobSummary({ arn: RUNNING_ARN, name: 'lc-running', status: 'InProgress' });
 
 describe('EvaluationsPage', () => {
-  it('should show the console empty state without Compare and Human', async () => {
+  it('should show the console empty state without Human', async () => {
     // Arrange
     mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
@@ -32,7 +32,7 @@ describe('EvaluationsPage', () => {
     // Assert
     expect(await screen.findByText('No model evaluations to display')).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: /^Model evaluation\b/ })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Compare' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Compare' })).toBeDisabled();
     expect(screen.queryByText('Human')).toBeNull();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
@@ -84,6 +84,8 @@ describe('EvaluationsPage', () => {
     const row = within(await screen.findByRole('row', { name: /lc-rag/ }));
     expect(await row.findByText('lc-docs')).toBeInTheDocument();
     expect(row.getByText('Automatic: LLM as a judge')).toBeInTheDocument();
+    // The emulator writes no results for these jobs
+    expect(screen.queryByRole('button', { name: 'Compare' })).toBeNull();
   });
 
   it('should not offer Stop for a selected job that a refresh shows as completed', async () => {

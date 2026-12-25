@@ -13,6 +13,7 @@ import { useModelName } from '../../components/use-model-name';
 import { useKnowledgeBases } from '../../knowledge-bases/knowledge-bases-queries';
 import {
   buildAssessPaths,
+  compareEvaluationsOf,
   EVALUATIONS_TAB_IDS,
   type EvaluationsTabId,
 } from '../build-assess-paths';
@@ -20,6 +21,7 @@ import { CreateEvaluationMenu } from './CreateEvaluationMenu';
 import { EvaluationJobsTable } from './EvaluationJobsTable';
 
 function ModelEvaluationsTab() {
+  const navigate = useNavigate();
   const modelName = useModelName();
   return (
     <SpaceBetween size="l">
@@ -55,6 +57,7 @@ function ModelEvaluationsTab() {
         description="Assess the performance or effectiveness of your model."
         filterLabel="Find evaluation"
         createControl={<CreateEvaluationMenu variant="primary" />}
+        onCompare={(jobs) => navigate(compareEvaluationsOf(jobs.map(({ arn }) => arn)))}
         describeSource={({ modelIdentifiers, ownResponsesNames }) =>
           [...modelIdentifiers.map(modelName), ...ownResponsesNames].join(', ')
         }
@@ -109,8 +112,8 @@ function RagEvaluationsTab() {
 }
 
 /**
- * The console's two tabs; the tab is kept in ?tab= so it can be linked. Compare and the human
- * evaluations are left out (see docs/screens/bedrock-evaluations.md).
+ * The console's two tabs; the tab is kept in ?tab= so it can be linked. The human evaluations and
+ * Compare for RAG are left out (see docs/screens/bedrock-evaluations.md).
  */
 export function EvaluationsPage() {
   const [searchParams] = useSearchParams();

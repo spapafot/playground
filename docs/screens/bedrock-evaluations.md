@@ -10,13 +10,14 @@ Not captured: a list with jobs, a job's details page, its report and Compare.
 
 ## Playground routes
 
-| Route                                         | Page                                             | Document title                                   |
-| --------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
-| `/bedrock/evaluations` (`?tab=models`, `rag`) | Evaluations                                      | Evaluation Jobs List                             |
-| `/bedrock/evaluations/create`                 | Create automatic evaluation                      | Create automatic evaluation                      |
-| `/bedrock/evaluations/create-judge`           | Create automatic evaluation with LLM as a judge  | Create automatic evaluation using LLM as a judge |
-| `/bedrock/evaluations/create-rag`             | Create automatic evaluation: RAG                 | Create automatic RAG evaluation                  |
-| `/bedrock/evaluations/:jobArn`                | Evaluation job details (built without a capture) | `<job id>`                                       |
+| Route                                               | Page                                             | Document title                                   |
+| --------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
+| `/bedrock/evaluations` (`?tab=models`, `rag`)       | Evaluations                                      | Evaluation Jobs List                             |
+| `/bedrock/evaluations/create`                       | Create automatic evaluation                      | Create automatic evaluation                      |
+| `/bedrock/evaluations/create-judge`                 | Create automatic evaluation with LLM as a judge  | Create automatic evaluation using LLM as a judge |
+| `/bedrock/evaluations/create-rag`                   | Create automatic evaluation: RAG                 | Create automatic RAG evaluation                  |
+| `/bedrock/evaluations/compare` (`?job=<arn>` twice) | Compare evaluations                              | Compare evaluations                              |
+| `/bedrock/evaluations/:jobArn`                      | Evaluation job details (built without a capture) | `<job id>`                                       |
 
 ## API
 
@@ -47,14 +48,14 @@ Under `/api/bedrock`.
   - h3 "Human": "The human approach offers 2 options for evaluation:" with "**AWS Managed work team**: ..." and "**Bring your own work team**: ...". Button "Create". **Left out.**
   - Playground keeps the Automatic card only.
 - Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown: "Automatic: Programmatic", "Automatic: LLM as a judge", "Human: AWS Managed work team", "Human: Bring your own work team"). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name", "Creation time (GMT)", "Status", "Inference source", "Evaluation type". Empty state "No model evaluations" / "No model evaluations to display" (no button).
-- Playground: refresh first, "Compare" left out, "Create" without the human evaluations. "Stop" is enabled when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
+- Playground: refresh first, "Create" without the human evaluations. "Compare" is enabled for exactly two completed jobs (convention), "Stop" when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
 - "Evaluation type" (convention): "Automatic: Programmatic", "Automatic: LLM as a judge" (a job with evaluator models) or "Human"; "Inference source" is the model name (the model id when the catalog lacks it).
 
 ### RAG tab
 
 - Blue banner "Introducing RAG evaluation" (left out).
 - h2 "RAG evaluation" with "Info", description "Dive into the details of retrieval-augmented generation (RAG) system performance using metrics such as context relevance, correctness, completeness, and more. Define metric criteria and use LLMs to evaluate your RAG system, whether it's your own custom system or built on Amazon Bedrock Knowledge Bases."
-- "How it works", one card "Automatic": "**LLM as a judge**: Use LLMs to evaluate your RAG systems using metrics such as context relevance, correctness, completeness, and more. Optionally, you can compare up to 2 evaluations." and the button "Create". Playground leaves the last sentence out with "Compare".
+- "How it works", one card "Automatic": "**LLM as a judge**: Use LLMs to evaluate your RAG systems using metrics such as context relevance, correctness, completeness, and more. Optionally, you can compare up to 2 evaluations." and the button "Create". Playground leaves the last sentence and the "Compare" button of the table out: these jobs get no results in the emulator.
 - Table "RAG evaluations", description "Assess the performance or effectiveness of your Knowledge Base.", placeholder "Find evaluations", the actions and columns of the Models tab, "Create" as a plain button. Empty state "No RAG evaluations" / "No RAG evaluations to display".
 - "Inference source" (convention) is the name of the knowledge base, or the name of your own responses.
 
@@ -159,6 +160,13 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 - Container "Evaluation results S3 location": "S3 URI" of the output location (copy).
 - Table "Tags" with "Manage tags".
 - Refreshes every 3 seconds while the job is in progress or stopping.
+
+## Compare evaluations (built without a capture)
+
+- h1 "Compare evaluations", description "Compare the average scores of two evaluations, metric by metric."
+- Table "Evaluations": "Evaluation name" (link), "Inference source", "Evaluation type", "Prompt datasets" (own datasets with their S3 URI), "Creation time".
+- Table "Metrics comparison", "Metrics are matched by task type and by the name of the prompt dataset.": "Metric", "Task type", "Prompt dataset", one column per evaluation under its name ("Not scored", or "-" when it does not have the metric), "Difference" (second minus first, with its sign). No colors for better or worse: a low toxicity is good, a low accuracy is not.
+- Without two different jobs in the address: "Choose two evaluations".
 
 ## Left out
 

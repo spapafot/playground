@@ -1,5 +1,5 @@
 // Browser smoke test for the Bedrock evaluations: create a programmatic job with a new service role
-// and watch it complete, create a job with an evaluator model and a RAG job, stop a job and delete
+// and watch it complete, create a job with an evaluator model and a RAG job, compare two jobs, stop a job and delete
 // them all. Needs the API, the web dev server and the emulator running. Everything it creates is deleted at
 // the end (names start with lc-br-eval).
 // Usage: node scripts/smoke/bedrock-evaluations.mjs [screenshot directory]
@@ -187,6 +187,18 @@ async function createRag(tools, roleArn) {
   await page.getByRole('tab', { name: 'RAG', selected: true }).waitFor();
 }
 
+async function compareJobs({ page, log, openPage, screenshot }) {
+  log('Compare the two completed jobs');
+  await openPage('/bedrock/evaluations');
+  await page.getByRole('checkbox', { name: `Select ${programmaticName}` }).check();
+  await page.getByRole('checkbox', { name: `Select ${judgeName}` }).check();
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  const metrics = page.getByRole('table', { name: 'Metrics comparison' });
+  await metrics.getByRole('row', { name: /^Accuracy Question and answer BoolQ/ }).waitFor();
+  await metrics.getByRole('row', { name: /^Politeness .* Not scored/ }).waitFor();
+  await screenshot('compare');
+}
+
 async function stopAndDelete(
   { page, log, openPage, screenshot, expectText, confirmDeletion },
   roleArn,
@@ -253,6 +265,7 @@ await runSmoke({
     await prepareBucket();
     const { roleArn } = await createProgrammatic(tools);
     await createJudge(tools, roleArn);
+    await compareJobs(tools);
     await createRag(tools, roleArn);
     await stopAndDelete(tools, roleArn);
   },

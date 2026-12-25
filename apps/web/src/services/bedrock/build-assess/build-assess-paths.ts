@@ -6,6 +6,9 @@ const EVALUATIONS = bedrockPaths.evaluations;
 export const EVALUATIONS_TAB_IDS = ['models', 'rag'] as const;
 export type EvaluationsTabId = (typeof EVALUATIONS_TAB_IDS)[number];
 
+/** One per evaluation on the Compare page. */
+const JOB_SEARCH_PARAM = 'job';
+
 /** The query parameter Create project reads its preselected blueprints from. */
 export const BLUEPRINTS_SEARCH_PARAM = 'blueprints';
 const BLUEPRINT_LIST_SEPARATOR = ',';
@@ -13,7 +16,7 @@ const BLUEPRINT_LIST_SEPARATOR = ',';
 /**
  * The build-assess area's pages. The projects and blueprints pages sit under Data Automation,
  * as in the console (#/bda/project, #/bda/blueprint). ARNs hold ":" and "/", so each is one
- * URL-encoded segment; "create" is registered before the parameter routes.
+ * URL-encoded segment; "create" and "compare" are registered before the parameter routes.
  */
 export const buildAssessPaths = {
   dataAutomation: DATA_AUTOMATION,
@@ -34,6 +37,7 @@ export const buildAssessPaths = {
   createEvaluation: `${EVALUATIONS}/create`,
   createJudgeEvaluation: `${EVALUATIONS}/create-judge`,
   createRagEvaluation: `${EVALUATIONS}/create-rag`,
+  compareEvaluations: `${EVALUATIONS}/compare`,
   evaluationPattern: `${EVALUATIONS}/:jobArn`,
   evaluation: (arn: string) => `${EVALUATIONS}/${pathSegment(arn)}`,
 };
@@ -44,6 +48,15 @@ export function createProjectWithBlueprints(blueprintArns: readonly string[]): s
     [BLUEPRINTS_SEARCH_PARAM]: blueprintArns.join(BLUEPRINT_LIST_SEPARATOR),
   });
   return `${buildAssessPaths.createProject}?${search.toString()}`;
+}
+
+export function compareEvaluationsOf(jobArns: readonly string[]): string {
+  const search = new URLSearchParams(jobArns.map((arn) => [JOB_SEARCH_PARAM, arn]));
+  return `${buildAssessPaths.compareEvaluations}?${search.toString()}`;
+}
+
+export function readComparedJobs(searchParams: URLSearchParams): string[] {
+  return [...new Set(searchParams.getAll(JOB_SEARCH_PARAM).filter(Boolean))];
 }
 
 export function readPreselectedBlueprints(searchParams: URLSearchParams): string[] {
