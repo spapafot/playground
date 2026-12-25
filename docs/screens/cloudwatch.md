@@ -25,8 +25,15 @@ Capture limitations, not features: 07 is "access denied" for `logs:GetLogEvents`
 - Playground URLs (cross-service contract, Lambda links here): log group page `/cloudwatch/log-groups/<encodeURIComponent(group)>`, stream events `/cloudwatch/log-groups/<encoded group>/streams/<encodeURIComponent(stream)>`, search `/cloudwatch/log-groups/<encoded group>/events?filterPattern=<pattern>`, create `/cloudwatch/log-groups/create` (so a group literally named "create" cannot be opened).
 - Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"), on every form of CloudWatch, also those of the other CloudWatch specs:
   - A save changes only the fields that the user changed. The other ones keep the values that they have by then. A single value, such as a description, replaces the stored one.
-  - A text, a list or a group of fields (a query, a policy, the dimensions of a metric filter) that changed on both sides is not replaced without asking: nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons. Fields that the user left alone then show their new values. A second save goes through.
-  - Fields that make sense only together are such a group: a metric with its dimensions, a threshold with its condition, the datapoints to alarm with the evaluation periods, the namespace and the name of a metric filter's metric, a subscription destination with its role, the filters of a stream with their mode, the sum of a Contributor Insights rule with its value field.
+  - A text, a list or a group of fields (a query, a policy, the dimensions of a metric filter) that changed on both sides is not replaced without asking: nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons and names the stored values that the next save replaces. Fields that the user left alone then show their new values. A second save goes through and stores the group as the form shows it.
+  - Fields that make sense only together are such a group:
+    - Alarms: the metric, metric math or query with the statistic, period, threshold, condition, datapoints and evaluation window; the scheduled query of a log alarm with its condition; the warm-up period with its option; the suppressor of a composite alarm with both periods.
+    - Alarm mute rules: the schedule with its time zone, duration, start and expire date.
+    - Metric streams: the Firehose stream with its role, the filters with their mode, the output format with the additional statistics.
+    - Metric filters: the pattern with the metric value, unit, default value and dimensions; the namespace with the metric name.
+    - Subscription filters: the destination with its role and distribution.
+    - Contributor Insights rules: the log format, keys, filters and what is summed.
+    - Enablement rules: a new resource or telemetry type takes every setting from the form.
   - Settings that Playground doesn't show stay as they are stored, and so do values that a form doesn't offer, such as the statistic `tm99` of an alarm or a log group pattern of a Contributor Insights rule.
   - Tags are saved one by one. "Manage tags" lists the tags of AWS services for reading only.
   - A save without a change sends nothing and goes back or closes the dialog.

@@ -18,6 +18,12 @@ Not captured (build from console conventions): Event buses list, Create event bu
 - Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"), on every form of EventBridge:
   - A save changes only the fields that the user changed. The other ones keep the values that they have by then. A single value, such as a description, replaces the stored one.
   - A text, a list or a group of fields (an event pattern, the input of a target, its HTTP headers, the filters of a pipe) that changed on both sides is not replaced without asking: nothing is saved, the form keeps what was typed and a warning "<setting> changed since you opened this page" stands above the buttons. Fields that the user left alone then show their new values. A second save goes through.
+  - Fields that make sense only together are such a group, and the next save stores it as the form shows it:
+    - The target of a rule or a schedule: the resource with its execution role, input, parameters, retry policy and dead-letter queue. In a pipe: the target and the enrichment with their input templates and the execution role.
+    - A schedule: the expression with its time zone, start and end date. The schedule of a rule.
+    - A pipe source: the batch size with the batch window.
+    - An API destination: the connection with the endpoint and the HTTP method. The authorization of a connection.
+  - The warning names the stored values that the next save replaces, without secret values. For a rule it also names each target that was added, removed or replaced elsewhere. A rule with more than 5 targets by then says how many have to go.
   - Settings that Playground doesn't show stay as they are stored, such as the role of a rule or the ECS placement of a schedule.
   - An edit that takes several requests is undone when one of them fails.
   - Tags are saved one by one. "Manage tags" lists the tags of AWS services for reading only.
@@ -357,7 +363,7 @@ Wizard with four steps: "Specify schedule detail", "Select target", "Settings", 
 Built without a capture.
 
 - Table "Schedule groups (<n>)" with "Delete" and primary "Create schedule group". The default group can't be deleted. Deleting a group deletes its schedules, which the dialog says.
-- "Create schedule group": name and tags. The name error says whether it is empty, too long or has characters other than letters, numbers, ".", "-" and "_". A taken name shows on the Name field. Details page: container "Schedule group detail", tabs "Schedules" (the same table, limited to the group; "Create schedule" preselects it) and "Tags".
+- "Create schedule group": name and tags. EventBridge Scheduler refuses a tag without a value, so the form and "Manage tags" ask for one ("Enter a value. Every tag of a schedule group needs one."). The name error says whether it is empty, too long or has characters other than letters, numbers, ".", "-" and "_". A taken name shows on the Name field. Details page: container "Schedule group detail", tabs "Schedules" (the same table, limited to the group; "Create schedule" preselects it) and "Tags".
 
 ## Delete confirmations
 
