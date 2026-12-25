@@ -169,6 +169,18 @@ describe('assertNotChangedByBoth', () => {
     expect(save('{ "source": [ "c" ] }', '{"source":["b"]}')).toThrow('The rule changed');
   });
 
+  it('should take an empty text for the same as none', () => {
+    const save = (now: string | undefined) => () =>
+      assertNotChangedByBoth<{ pattern?: string }>(
+        'The rule',
+        { current: { pattern: now }, edited: { pattern: '{"a":[1]}' }, loaded: { pattern: '' } },
+        ['pattern'],
+      );
+
+    expect(save(undefined)).not.toThrow();
+    expect(save('{"b":[1]}')).toThrow('The rule changed');
+  });
+
   it('should not count blanks around a text or between its words as a change', () => {
     const save = (stored: string, opened: string) => () =>
       assertNotChangedByBoth(

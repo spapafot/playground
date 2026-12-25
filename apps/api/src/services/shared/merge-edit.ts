@@ -105,7 +105,8 @@ export function assertNotChangedByBoth<Settings extends object>(
   const isInConflict = fields.some((fieldOrGroup) => {
     const group = Array.isArray(fieldOrGroup) ? fieldOrGroup : [fieldOrGroup];
     const [opened, now, wanted] = [loaded, current, edited].map((settings) =>
-      group.map((field: keyof Settings) => settings[field] ?? null),
+      // An empty text and a field that is left out both say that there is none
+      group.map((field: keyof Settings) => (settings[field] === '' ? null : settings[field])),
     );
     return (
       !isSameContent(opened, wanted) && !isSameContent(opened, now) && !isSameContent(wanted, now)
