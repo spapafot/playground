@@ -1,7 +1,11 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagMap, TagsChange } from '../s3-types';
 import type { DashboardSummary } from '../storage-lens/storage-lens-types';
-import type { TableDashboard, TableDashboardSettings } from './table-dashboards-types';
+import type {
+  TableDashboard,
+  TableDashboardChange,
+  TableDashboardSettings,
+} from './table-dashboards-types';
 
 const TABLE_DASHBOARDS_PATH = '/s3/storage-lens-tables';
 
@@ -16,9 +20,9 @@ export const tableDashboardsApi = {
     (await request<{ dashboard: TableDashboard }>(dashboardPath(name))).dashboard,
   create: (input: { name: string; settings: TableDashboardSettings; tags?: TagMap }) =>
     request<unknown>(TABLE_DASHBOARDS_PATH, { method: 'POST', body: input }),
-  update: (name: string, settings: TableDashboardSettings) =>
-    request<void>(dashboardPath(name), { method: 'PUT', body: { settings } }),
-  setTags: (name: string, tags: TagMap) =>
-    request<void>(`${dashboardPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  update: (name: string, change: TableDashboardChange) =>
+    request<void>(dashboardPath(name), { method: 'PUT', body: change }),
+  setTags: (name: string, change: TagsChange) =>
+    request<void>(`${dashboardPath(name)}/tags`, { method: 'PUT', body: change }),
   delete: (name: string) => request<void>(dashboardPath(name), { method: 'DELETE' }),
 };

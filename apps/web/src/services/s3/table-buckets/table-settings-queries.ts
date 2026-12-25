@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import { request, type ApiError } from '../../../api/client';
 import type { ServerAccessLogging } from '../shared/server-access-logging';
+import type { LoggingChange } from '../shared/ServerAccessLoggingSection';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import type {
   ReplicationConfiguration,
-  ReplicationInput,
+  ReplicationChange,
   TableId,
   TableReplication,
 } from './table-buckets-types';
@@ -39,8 +40,8 @@ export function useTableBucketLogging(name: string) {
 
 export function usePutTableBucketLogging(name: string) {
   return useInvalidatingMutation(
-    (logging: ServerAccessLogging | null) =>
-      request<void>(`${bucketPath(name)}/logging`, { method: 'PUT', body: { logging } }),
+    (change: LoggingChange) =>
+      request<void>(`${bucketPath(name)}/logging`, { method: 'PUT', body: change }),
     [keys.logging(name)],
   );
 }
@@ -78,7 +79,7 @@ export function useTableBucketReplication(name: string) {
 
 export function usePutTableBucketReplication(name: string) {
   return useInvalidatingMutation(
-    (input: ReplicationInput) =>
+    (input: ReplicationChange) =>
       request<void>(`${bucketPath(name)}/replication`, { method: 'PUT', body: input }),
     [keys.bucketReplication(name)],
   );
@@ -102,7 +103,7 @@ export function useTableReplication(id: TableId) {
 
 export function usePutTableReplication(id: TableId) {
   return useInvalidatingMutation(
-    (input: ReplicationInput) =>
+    (input: ReplicationChange) =>
       request<void>(`${tablePath(id)}/replication`, { method: 'PUT', body: input }),
     [keys.tableReplication(id)],
   );

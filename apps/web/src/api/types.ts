@@ -52,6 +52,15 @@ export interface CreateQueueInput {
   tags?: Record<string, string>;
 }
 
+export interface UpdateQueueInput {
+  /** Only the attributes that changed. */
+  attributes: Record<string, string>;
+  /** The complete tag set of the form. Left out when the tags did not change. */
+  tags?: Record<string, string>;
+  /** What the form was opened with: a save must not undo a change made elsewhere since. */
+  loaded: Pick<QueueDetail, 'attributes' | 'tags'>;
+}
+
 export interface CreatedQueue {
   name: string;
   url: string;

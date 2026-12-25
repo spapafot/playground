@@ -5,7 +5,7 @@ import type { ServiceRoleChoice } from '../../../components/service-role';
 import { createWithServiceRole } from '../shared/new-service-role';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { accessGrantsApi } from './access-grants-api';
-import type { TagMap } from '../s3-types';
+import type { TagMap, TagsChange } from '../s3-types';
 import type {
   AccessGrant,
   AccessGrantsInstance,
@@ -112,7 +112,7 @@ export function useGrantsResourceTags(kind: GrantsResourceKind, id: string) {
 
 export function useSetGrantsResourceTags(kind: GrantsResourceKind, id: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => accessGrantsApi.setResourceTags(kind, id, tags),
+    (change: TagsChange) => accessGrantsApi.setResourceTags(kind, id, change),
     [resourceTagsKey(kind, id)],
   );
 }

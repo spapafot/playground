@@ -87,12 +87,14 @@ export const objectActionsApi = {
   editMetadata: (
     bucketName: string,
     targets: ActionTargets,
-    mode: EditMode,
-    metadata: ObjectMetadata,
-  ) => runAction(bucketName, 'metadata', { targets, mode, metadata }),
+    change: { mode: EditMode; metadata: ObjectMetadata; loaded?: ObjectMetadata },
+  ) => runAction(bucketName, 'metadata', { targets, ...change }),
 
-  editTags: (bucketName: string, targets: ActionTargets, mode: EditMode, tags: TagMap) =>
-    runAction(bucketName, 'tags', { targets, mode, tags }),
+  editTags: (
+    bucketName: string,
+    targets: ActionTargets,
+    change: { mode: EditMode; tags: TagMap; loaded?: TagMap },
+  ) => runAction(bucketName, 'tags', { targets, ...change }),
 
   makePublic: (bucketName: string, targets: ActionTargets) =>
     runAction(bucketName, 'make-public', { targets }),
@@ -114,8 +116,11 @@ export const objectActionsApi = {
     return (await request<{ acl: AccessControlList }>(path)).acl;
   },
 
-  putAcl: (bucketName: string, object: ObjectRef, grants: AclGrant[]) =>
-    request<void>(objectApiPath(bucketName, object, '/acl'), { method: 'PUT', body: { grants } }),
+  putAcl: (bucketName: string, object: ObjectRef, grants: AclGrant[], loaded: AccessControlList) =>
+    request<void>(objectApiPath(bucketName, object, '/acl'), {
+      method: 'PUT',
+      body: { grants, loaded },
+    }),
 
   putLegalHold: (bucketName: string, object: ObjectRef, enabled: boolean) =>
     request<void>(objectApiPath(bucketName, object, '/legal-hold'), {
@@ -126,7 +131,11 @@ export const objectActionsApi = {
   putRetention: (
     bucketName: string,
     object: ObjectRef,
-    input: { retention: ObjectRetention | null; bypassGovernance: boolean },
+    input: {
+      retention: ObjectRetention | null;
+      bypassGovernance: boolean;
+      loaded: ObjectRetention | null;
+    },
   ) =>
     request<void>(objectApiPath(bucketName, object, '/retention'), { method: 'PUT', body: input }),
 };

@@ -1,15 +1,23 @@
 import {
   DeleteBucketMetricsConfigurationCommand,
+  GetBucketMetricsConfigurationCommand,
   ListBucketMetricsConfigurationsCommand,
   PutBucketMetricsConfigurationCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestAreaContext, withApiErrors } from '../shared/area-test-context.js';
+import {
+  awsError,
+  callRoute,
+  createTestAreaContext,
+  withApiErrors,
+} from '../shared/area-test-context.js';
 import { createDirectoryBucketsRoutes } from './routes.js';
 
 const s3Mock = mockClient(S3Client);
+const ACCESS_POINT_ARN =
+  'arn:aws:s3express:us-east-1:000000000000:accesspoint/reports--use1-az4--xa-s3';
 const PATH = '/directory-buckets/demo--use1-az4--x-s3/metrics';
 
 function routes() {
@@ -19,6 +27,9 @@ function routes() {
 describe('S3 directory bucket request metrics routes', () => {
   beforeEach(() => {
     s3Mock.reset();
+    s3Mock
+      .on(GetBucketMetricsConfigurationCommand)
+      .rejects(awsError('NoSuchConfiguration', 404, 'The specified configuration does not exist.'));
   });
 
   it('should list the filters of every page', async () => {
@@ -29,14 +40,20 @@ describe('S3 directory bucket request metrics routes', () => {
         IsTruncated: true,
         NextContinuationToken: 'next',
       })
-      .resolves({ MetricsConfigurationList: [{ Id: 'logs', Filter: { Prefix: 'logs/' } }] });
+      .resolves({
+        MetricsConfigurationList: [
+          { Id: 'logs', Filter: { Prefix: 'logs/' } },
+          { Id: 'reports', Filter: { AccessPointArn: ACCESS_POINT_ARN } },
+        ],
+      });
 
     const response = await callRoute(routes(), PATH);
 
     expect(response.body).toEqual({
       filters: [
-        { name: 'all', prefix: null },
-        { name: 'logs', prefix: 'logs/' },
+        { name: 'all', prefix: null, accessPointArn: null },
+        { name: 'logs', prefix: 'logs/', accessPointArn: null },
+        { name: 'reports', prefix: null, accessPointArn: ACCESS_POINT_ARN },
       ],
     });
   });
@@ -52,6 +69,20 @@ describe('S3 directory bucket request metrics routes', () => {
       { Id: 'logs', Filter: { Prefix: 'logs/' } },
       { Id: 'all', Filter: undefined },
     ]);
+  });
+
+  it('should refuse the name of a stored filter, which S3 would replace', async () => {
+    s3Mock.on(GetBucketMetricsConfigurationCommand).resolves({
+      MetricsConfiguration: { Id: 'logs', Filter: { Prefix: 'archive/' } },
+    });
+
+    const response = await callRoute(routes(), `${PATH}/logs`, 'PUT', { prefix: 'logs/' });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ConfigurationAlreadyExists' } },
+    });
+    expect(s3Mock.commandCalls(PutBucketMetricsConfigurationCommand)).toHaveLength(0);
   });
 
   it('should refuse a filter name with spaces', async () => {

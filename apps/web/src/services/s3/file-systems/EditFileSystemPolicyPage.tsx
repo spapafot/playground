@@ -3,7 +3,7 @@ import Header from '@cloudscape-design/components/header';
 import { useParams } from 'react-router-dom';
 
 import { PolicyForm } from '../shared/PolicyForm';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
 import { fileSystemPaths } from './file-systems-paths';
 import { useFileSystem, usePutFileSystemPolicy } from './file-systems-queries';
 
@@ -14,7 +14,7 @@ export function EditFileSystemPolicyPage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Edit file system policy</Header>}>
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="file system"
         resourceName={id}
         query={query}
@@ -32,7 +32,7 @@ export function EditFileSystemPolicyPage() {
             returnPath={fileSystemPaths.tab(id, 'permissions')}
           />
         )}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

@@ -1,5 +1,5 @@
 import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../config';
-import { getJsonErrorText } from '../../../utils/json';
+import { getJsonErrorText, isSameJson } from '../../../utils/json';
 import { topicTypeFromArn } from '../sns-format';
 import type {
   CreateSubscriptionInput,
@@ -341,17 +341,8 @@ export function buildCreateInput(values: SubscriptionFormValues): CreateSubscrip
   };
 }
 
-function isSameJson(first: string, second: string): boolean {
-  const firstObject = parseJsonObject(first);
-  const secondObject = parseJsonObject(second);
-  if (!firstObject || !secondObject) {
-    return first.trim() === second.trim();
-  }
-  return JSON.stringify(firstObject) === JSON.stringify(secondObject);
-}
-
 /**
- * The attributes that differ from the saved subscription. An empty FilterPolicy removes the
+ * The attributes that differ from the subscription that the form was opened with. An empty FilterPolicy removes the
  * policy and its scope; an empty RedrivePolicy is what SNS expects to remove that policy.
  */
 export function buildAttributeChanges(

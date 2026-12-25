@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { useFormQuery } from '../shared/use-form-query';
 import { accessGrantsPaths } from './access-grants-paths';
 import { useAccessGrantsInstance } from './access-grants-queries';
 import type { AccessGrantsInstance } from './access-grants-types';
@@ -15,7 +16,7 @@ interface AccessGrantsInstanceGateProps {
 
 /** Shows a form of S3 Access Grants only once the instance it belongs to exists. */
 export function AccessGrantsInstanceGate({ action, children }: AccessGrantsInstanceGateProps) {
-  const { data: instance, error, refetch } = useAccessGrantsInstance();
+  const { data: instance, error, refetch } = useFormQuery(useAccessGrantsInstance());
 
   if (error) {
     return (

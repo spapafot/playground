@@ -18,7 +18,13 @@ import { RequestMetricsSection } from './RequestMetricsSection';
 
 const FILTER_COLUMNS: TableProps.ColumnDefinition<MetricsFilter>[] = [
   { id: 'name', header: 'Filter name', cell: (item) => item.name, isRowHeader: true },
-  { id: 'scope', header: 'Scope', cell: (item) => <ObjectFilterSummary filter={item.filter} /> },
+  {
+    id: 'scope',
+    header: 'Scope',
+    cell: (item) => (
+      <ObjectFilterSummary filter={item.filter} accessPointArn={item.accessPointArn} />
+    ),
+  },
 ];
 
 const ANALYTICS_COLUMNS: TableProps.ColumnDefinition<AnalyticsConfiguration>[] = [

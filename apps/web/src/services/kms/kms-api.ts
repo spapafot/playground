@@ -8,9 +8,11 @@ import type {
   KeyDetail,
   KeyManager,
   KeyMaterial,
+  KeyPolicyInput,
   KeyPrincipal,
   KeyRotation,
   KeySummary,
+  KeyTagsInput,
   PublicKey,
   RotationInput,
   ScheduledDeletion,
@@ -108,14 +110,14 @@ export const kmsApi = {
   getPolicy: async (keyId: string): Promise<string> =>
     (await request<{ policy: string }>(keyApiPath(keyId, '/policy'))).policy,
 
-  putPolicy: (keyId: string, policy: string): Promise<void> =>
-    request<void>(keyApiPath(keyId, '/policy'), { method: 'PUT', body: { policy } }),
+  putPolicy: (keyId: string, input: KeyPolicyInput): Promise<void> =>
+    request<void>(keyApiPath(keyId, '/policy'), { method: 'PUT', body: input }),
 
   getTags: async (keyId: string): Promise<Record<string, string>> =>
     (await request<{ tags: Record<string, string> }>(keyApiPath(keyId, '/tags'))).tags,
 
-  putTags: (keyId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(keyApiPath(keyId, '/tags'), { method: 'PUT', body: { tags } }),
+  putTags: (keyId: string, input: KeyTagsInput): Promise<void> =>
+    request<void>(keyApiPath(keyId, '/tags'), { method: 'PUT', body: input }),
 
   getRotation: async (keyId: string): Promise<KeyRotation> =>
     (await request<{ rotation: KeyRotation }>(keyApiPath(keyId, '/rotation'))).rotation,

@@ -14,6 +14,8 @@ const SCOPE_ALL = 'all';
 interface ObjectFilterFieldsProps {
   /** The field's label, for example "Choose a configuration scope". */
   label: string;
+  /** Names a condition that the form can't change. */
+  description?: string;
   /** What is limited, for example "configuration" or "rule". */
   itemLabel: string;
   value: ObjectFilterDraft;
@@ -27,6 +29,7 @@ interface ObjectFilterFieldsProps {
 /** "Limit the scope ... using one or more filters", with the prefix and the object tags. */
 export function ObjectFilterFields({
   label,
+  description,
   itemLabel,
   value,
   onChange,
@@ -41,7 +44,7 @@ export function ObjectFilterFields({
   const errorText = showErrors ? (filterError ?? undefined) : undefined;
   return (
     <SpaceBetween size="l">
-      <FormField label={label} errorText={errorText}>
+      <FormField label={label} description={description} errorText={errorText}>
         <RadioGroup
           value={value.appliesToAll ? SCOPE_ALL : SCOPE_FILTER}
           ariaLabel={label}

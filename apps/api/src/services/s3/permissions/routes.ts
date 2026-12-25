@@ -6,16 +6,16 @@ import {
   bucketCorsSchema,
   bucketPolicySchema,
   ownershipBodySchema,
-  publicAccessBlockSchema,
+  publicAccessBlockChangesSchema,
 } from './permissions-schemas.js';
 import {
+  changePublicAccessBlock,
   deleteBucketPolicy,
   getBucketPermissions,
   setBucketAcl,
   setBucketCors,
   setBucketPolicy,
   setObjectOwnership,
-  setPublicAccessBlock,
 } from './permissions-service.js';
 
 /** The bucket page's Permissions tab (/buckets/:bucket/permissions and one route per setting). */
@@ -28,15 +28,16 @@ export function createPermissionsRoutes(context: S3Context): Hono {
 
   routes.put(
     '/buckets/:bucket/public-access-block',
-    validate('json', publicAccessBlockSchema),
+    validate('json', publicAccessBlockChangesSchema),
     async (c) => {
-      await setPublicAccessBlock(context, c.req.param('bucket'), c.req.valid('json'));
+      await changePublicAccessBlock(context, c.req.param('bucket'), c.req.valid('json'));
       return c.body(null, 204);
     },
   );
 
   routes.put('/buckets/:bucket/policy', validate('json', bucketPolicySchema), async (c) => {
-    await setBucketPolicy(context, c.req.param('bucket'), c.req.valid('json').policy);
+    const { policy, loaded } = c.req.valid('json');
+    await setBucketPolicy(context, c.req.param('bucket'), policy, loaded);
     return c.body(null, 204);
   });
 
@@ -51,13 +52,15 @@ export function createPermissionsRoutes(context: S3Context): Hono {
   });
 
   routes.put('/buckets/:bucket/acl', validate('json', bucketAclSchema), async (c) => {
-    await setBucketAcl(context, c.req.param('bucket'), c.req.valid('json').grants);
+    const { grants, loaded } = c.req.valid('json');
+    await setBucketAcl(context, c.req.param('bucket'), grants, loaded);
     return c.body(null, 204);
   });
 
   routes.put('/buckets/:bucket/cors', validate('json', bucketCorsSchema), async (c) => {
     // S3 validates the methods itself, with a message that names the wrong one
-    await setBucketCors(context, c.req.param('bucket'), c.req.valid('json').rules);
+    const { rules, loaded } = c.req.valid('json');
+    await setBucketCors(context, c.req.param('bucket'), rules, loaded);
     return c.body(null, 204);
   });
 

@@ -17,10 +17,12 @@ import type {
   Item,
   ItemPage,
   KinesisDestination,
-  PutItemMode,
+  PutItemInput,
+  PutPolicyInput,
   QueryInput,
   ResourcePolicy,
   ScanInput,
+  SetTagsInput,
   TableDetail,
   TableStatus,
   TableSummary,
@@ -166,10 +168,10 @@ export function useUpdateTtl(tableName: string): UseMutationResult<void, ApiErro
 
 export function useSetTableTags(
   tableName: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, SetTagsInput> {
   const invalidateTables = useInvalidateTables();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => dynamodbApi.setTags(tableName, tags),
+  return useMutation<void, ApiError, SetTagsInput>({
+    mutationFn: (input) => dynamodbApi.setTags(tableName, input),
     onSuccess: () => invalidateTables(tableName),
   });
 }
@@ -225,13 +227,12 @@ function useInvalidateItems(tableName: string): () => Promise<void> {
   };
 }
 
-export function usePutItem(
-  tableName: string,
-): UseMutationResult<void, ApiError, { item: Item; mode: PutItemMode }> {
+export function usePutItem(tableName: string): UseMutationResult<void, ApiError, PutItemInput> {
   const invalidateItems = useInvalidateItems(tableName);
-  return useMutation<void, ApiError, { item: Item; mode: PutItemMode }>({
-    mutationFn: ({ item, mode }) => dynamodbApi.putItem(tableName, item, mode),
-    onSuccess: invalidateItems,
+  return useMutation<void, ApiError, PutItemInput>({
+    mutationFn: (input) => dynamodbApi.putItem(tableName, input),
+    // Also after a refused save: the editor then shows the item as it is stored now
+    onSettled: invalidateItems,
   });
 }
 
@@ -263,8 +264,15 @@ export function useTablePolicy(tableName: string): UseQueryResult<ResourcePolicy
   });
 }
 
-export function usePutTablePolicy(tableName: string): UseMutationResult<void, ApiError, string> {
-  return useTableMutation(tableName, (policy: string) => dynamodbApi.putPolicy(tableName, policy));
+export function usePutTablePolicy(
+  tableName: string,
+): UseMutationResult<void, ApiError, PutPolicyInput> {
+  const invalidateTables = useInvalidateTables();
+  return useMutation<void, ApiError, PutPolicyInput>({
+    mutationFn: (input) => dynamodbApi.putPolicy(tableName, input),
+    // Also after a refused save: the form then shows the policy as it is stored now
+    onSettled: () => invalidateTables(tableName),
+  });
 }
 
 export function useDeleteTablePolicy(tableName: string): UseMutationResult<void, ApiError, void> {

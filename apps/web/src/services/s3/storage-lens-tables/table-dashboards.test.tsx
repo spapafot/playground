@@ -211,6 +211,7 @@ describe('Edit S3 Storage Lens for Tables dashboard', () => {
           metricCategories: ['maintenance'],
           isCloudWatchPublished: false,
         },
+        loaded: DASHBOARD.settings,
       },
     ]);
   });

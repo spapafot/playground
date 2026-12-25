@@ -124,6 +124,29 @@ describe('S3 event notification routes', () => {
     });
   });
 
+  it('should refuse an edit of a notification that changed since the page was opened', async () => {
+    const loaded = {
+      name: 'removals',
+      events: ['s3:ObjectRemoved:Delete'],
+      prefix: '',
+      suffix: '',
+      destinationType: 'sns',
+      destinationArn: TOPIC_ARN,
+    };
+
+    const refused = await send('PUT', `${PATH}/removals`, { ...NOTIFICATION, loaded });
+    const storedBefore = storedConfigurations().length;
+    const saved = await send('PUT', `${PATH}/removals`, {
+      ...NOTIFICATION,
+      loaded: { ...loaded, events: ['s3:ObjectRemoved:*'] },
+    });
+
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(storedBefore).toBe(0);
+    expect(saved.status).toBe(204);
+  });
+
   describe('when S3 refuses the notification', () => {
     const refusal = Object.assign(new Error('Configuration is ambiguously defined.'), {
       name: 'InvalidArgument',

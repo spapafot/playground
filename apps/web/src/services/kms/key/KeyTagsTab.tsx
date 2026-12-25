@@ -1,15 +1,22 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { LoadingState } from '../../../components/LoadingState';
+import { ReservedTags } from '../../../components/ReservedTags';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { TagsTable } from '../../../components/TagsTable';
-import { useNotifications, useReportError } from '../../../shell/notifications';
-import { fromTagMap, toTagMap, type TagDraft } from '../../../utils/tags';
+import { useNotifications } from '../../../shell/notifications';
+import {
+  editableTags,
+  fromTagMap,
+  hasTagChanges,
+  toTagMap,
+  type TagDraft,
+} from '../../../utils/tags';
 import { useKeyTags, usePutKeyTags } from '../kms-queries';
 import { validateKeyTags } from '../kms-validation';
 
@@ -22,9 +29,10 @@ interface EditTagsModalProps {
 /** Built without a capture. Mount it only while it is open. */
 function EditTagsModal({ keyId, tags: currentTags, onDismiss }: EditTagsModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const putTags = usePutKeyTags(keyId);
-  const [tags, setTags] = useState<TagDraft[]>(() => fromTagMap(currentTags));
+  // A refetch while the dialog is open must not count as what the user saw
+  const [loaded] = useState(currentTags);
+  const [tags, setTags] = useState<TagDraft[]>(() => fromTagMap(editableTags(loaded)));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const keyErrors = hasSubmitted ? validateKeyTags(tags) : [];
@@ -32,44 +40,40 @@ function EditTagsModal({ keyId, tags: currentTags, onDismiss }: EditTagsModalPro
   function save(): void {
     setHasSubmitted(true);
     if (validateKeyTags(tags).some((message) => message !== null)) return;
-    putTags.mutate(toTagMap(tags), {
+    if (!hasTagChanges(loaded, toTagMap(tags))) {
+      onDismiss();
+      return;
+    }
+    const input = { tags: toTagMap(tags), loaded };
+    putTags.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: `Updated the tags of ${keyId}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to update tags'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Edit tags"
-      closeAriaLabel="Close dialog"
+      saving={putTags.isPending}
+      error={dialogFailure(putTags.error, 'Failed to update tags')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={putTags.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <TagsEditor
-        tags={tags}
-        keyErrors={keyErrors}
-        onChange={setTags}
-        empty="This key has no tags."
-        addButtonText="Add tag"
-        additionalInfo={(remainingTags) => `You can add up to ${remainingTags} more tags.`}
-      />
-    </Modal>
+      <SpaceBetween size="m">
+        <ReservedTags tags={loaded} />
+        <TagsEditor
+          tags={tags}
+          keyErrors={keyErrors}
+          onChange={setTags}
+          empty="This key has no tags."
+          addButtonText="Add tag"
+          additionalInfo={(remainingTags) => `You can add up to ${remainingTags} more tags.`}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }
 

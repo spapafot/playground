@@ -12,13 +12,14 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { saveFailure } from '../../../api/use-loaded-state';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { EmptyState } from '../../../components/EmptyState';
+import { FormModal } from '../../../components/FormModal';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
 import { formatDateTime } from '../../../utils/format';
 import { EncryptionSection } from '../shared/EncryptionSection';
-import { FormModal } from '../shared/FormModal';
 import { PolicySection } from '../shared/PolicySection';
 import { ResourceGuard } from '../shared/ResourceGuard';
 import { ResourceTagsSection } from '../shared/ResourceTagsSection';
@@ -61,11 +62,11 @@ function RenameTableModal({ id, onDismiss }: { id: TableId; onDismiss: () => voi
 
   return (
     <FormModal
-      title="Rename table"
-      errorHeader="Failed to rename table"
-      error={renameTable.error}
-      isSubmitting={renameTable.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Rename table"
+      error={saveFailure(renameTable.error, 'Failed to rename table')}
+      saving={renameTable.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
       <FormField label="Table name" errorText={errorText}>

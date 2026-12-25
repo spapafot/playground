@@ -140,7 +140,7 @@ describe('Directory bucket page', () => {
 
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `${DETAIL_PATH}/encryption`)).toEqual([
-        { type: 'aws:kms', kmsKeyId: 'key-1' },
+        { type: 'aws:kms', kmsKeyId: 'key-1', loaded: BUCKET.encryption },
       ]),
     );
   });

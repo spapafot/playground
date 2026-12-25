@@ -9,6 +9,7 @@ import {
   PutTableBucketMetricsConfigurationCommand,
   PutTableBucketReplicationCommand,
   PutTableBucketStorageClassCommand,
+  PutTableReplicationCommand,
   S3TablesClient,
 } from '@aws-sdk/client-s3tables';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -32,6 +33,8 @@ const REPLICATION = {
   roleArn: ROLE_ARN,
   destinations: [{ bucketArn: DESTINATION_ARN, publishMetrics: true }],
 };
+
+const STORED_REPLICATION = { versionToken: 'v1', configuration: { role: ROLE_ARN, rules: [] } };
 
 function routes() {
   return withApiErrors(createTableBucketsRoutes(createTestAreaContext()));
@@ -91,6 +94,69 @@ describe('S3 table bucket settings routes', () => {
 
     expect(response.status).toBe(400);
   });
+
+  describe.each([
+    {
+      resource: 'a table bucket',
+      path: '/table-buckets/demo/replication',
+      store: () => tablesMock.on(GetTableBucketReplicationCommand).resolves(STORED_REPLICATION),
+      refuse: (error: Error) => tablesMock.on(PutTableBucketReplicationCommand).rejects(error),
+      savedTokens: () =>
+        tablesMock
+          .commandCalls(PutTableBucketReplicationCommand)
+          .map((call) => call.args[0].input.versionToken),
+    },
+    {
+      resource: 'a table',
+      path: `${TABLE_PATH}/replication`,
+      store: () => tablesMock.on(GetTableReplicationCommand).resolves(STORED_REPLICATION),
+      refuse: (error: Error) => tablesMock.on(PutTableReplicationCommand).rejects(error),
+      savedTokens: () =>
+        tablesMock
+          .commandCalls(PutTableReplicationCommand)
+          .map((call) => call.args[0].input.versionToken),
+    },
+  ])(
+    'with the replication of $resource as the page last read it',
+    ({ path, store, refuse, savedTokens }) => {
+      const LOADED = { ...REPLICATION, versionToken: 'v1' };
+
+      beforeEach(() => {
+        tablesMock.on(PutTableBucketReplicationCommand).resolves({});
+        tablesMock.on(PutTableReplicationCommand).resolves({});
+      });
+
+      it('should send its version token', async () => {
+        const response = await callRoute(routes(), path, 'PUT', { ...REPLICATION, loaded: LOADED });
+
+        expect(response.status).toBe(204);
+        expect(savedTokens()).toEqual(['v1']);
+      });
+
+      it.each([
+        ['changed', awsError('ConflictException', 409)],
+        ['deleted', awsError('NotFoundException', 404)],
+      ])('should refuse a configuration that was %s since', async (_label, refusal) => {
+        refuse(refusal);
+
+        const response = await callRoute(routes(), path, 'PUT', { ...REPLICATION, loaded: LOADED });
+
+        expect(response).toMatchObject({
+          status: 409,
+          body: { error: { code: 'ChangedSinceOpened' } },
+        });
+      });
+
+      it('should refuse a new configuration when one was added since', async () => {
+        store();
+
+        const response = await callRoute(routes(), path, 'PUT', { ...REPLICATION, loaded: null });
+
+        expect(response.status).toBe(409);
+        expect(savedTokens()).toEqual([]);
+      });
+    },
+  );
 
   it('should describe the replication of a table with the status of each destination', async () => {
     tablesMock.on(GetTableReplicationCommand).rejects(awsError('NotFoundException', 404));

@@ -207,6 +207,67 @@ describe('S3 Storage Lens for Tables routes', () => {
     expect(storedRequest()?.storageLensConfiguration?.include).toEqual({ regions: ['us-east-1'] });
   });
 
+  it('should keep a table bucket and an export bucket of another account', async () => {
+    const foreignArn = 'arn:aws:s3tables:eu-west-1:111122223333:bucket/analytics';
+    const stored: StorageLensConfiguration = {
+      ...FULL_CONFIGURATION,
+      include: { tableBuckets: [foreignArn] },
+      dataExport: {
+        ...FULL_CONFIGURATION.dataExport,
+        s3BucketDestination: {
+          format: 'Parquet',
+          outputSchemaVersion: 'V_1',
+          accountId: '111122223333',
+          arn: 'arn:aws:s3:::report-bucket',
+          prefix: 'lens',
+          encryption: { sseAlgorithm: 'AES256' },
+        },
+      },
+    };
+    tablesMock
+      .on(GetStorageLensConfigurationCommand)
+      .resolves({ storageLensConfiguration: stored });
+
+    await callRoute(routes(), '/storage-lens-tables/tables', 'PUT', {
+      settings: {
+        ...FULL_SETTINGS,
+        scope: { mode: 'include', tableBuckets: ['analytics', 'new-bucket'] },
+        metricsExport: { ...FULL_SETTINGS.metricsExport, prefix: 'other' },
+      },
+      loaded: FULL_SETTINGS,
+    });
+
+    expect(storedRequest()?.storageLensConfiguration).toMatchObject({
+      include: {
+        tableBuckets: [
+          foreignArn,
+          `arn:aws:s3tables:us-east-1:${TEST_ACCOUNT_ID}:bucket/new-bucket`,
+        ],
+      },
+      dataExport: {
+        s3BucketDestination: { accountId: '111122223333', prefix: 'other' },
+        storageLensTableDestination: stored.dataExport?.storageLensTableDestination,
+      },
+    });
+  });
+
+  it('should refuse settings that were built from older ones', async () => {
+    tablesMock
+      .on(GetStorageLensConfigurationCommand)
+      .resolves({ storageLensConfiguration: FULL_CONFIGURATION });
+
+    const response = await callRoute(routes(), '/storage-lens-tables/tables', 'PUT', {
+      settings: FULL_SETTINGS,
+      loaded: BASIC_SETTINGS,
+    });
+
+    expect(response).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(storedRequest()).toBeUndefined();
+  });
+
   it('should refuse a list of included table buckets without a bucket', async () => {
     const { status } = await callRoute(routes(), '/storage-lens-tables', 'POST', {
       name: 'empty',

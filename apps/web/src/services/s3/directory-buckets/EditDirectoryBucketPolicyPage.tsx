@@ -5,7 +5,7 @@ import { useParams } from 'react-router-dom';
 import { InfoLink } from '../../../components/InfoLink';
 import { TAB_PARAM } from '../s3-paths';
 import { PolicyForm } from '../shared/PolicyForm';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
 import { directoryBucketPaths } from './directory-buckets-paths';
 import { useDirectoryBucket, usePutDirectoryBucketPolicy } from './directory-buckets-queries';
 
@@ -22,7 +22,7 @@ export function EditDirectoryBucketPolicyPage() {
         </Header>
       }
     >
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="bucket"
         resourceName={name}
         query={query}
@@ -42,7 +42,7 @@ export function EditDirectoryBucketPolicyPage() {
             returnPath={`${directoryBucketPaths.detail(name)}?${TAB_PARAM}=permissions`}
           />
         )}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

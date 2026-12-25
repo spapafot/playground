@@ -9,8 +9,9 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { FormModal } from '../shared/FormModal';
 import { ServerAccessLoggingSection } from '../shared/ServerAccessLoggingSection';
 import { ReplicationSection } from './ReplicationSection';
 import { useSetTableBucketStorageClass } from './table-buckets-queries';
@@ -35,11 +36,16 @@ export function EditStorageClassModal({
 }) {
   const { notify } = useNotifications();
   const setStorageClass = useSetTableBucketStorageClass(bucket.name);
-  const [storageClass, setChoice] = useState<TableStorageClass>(
+  const [openedClass] = useState<TableStorageClass>(
     bucket.storageClass === 'INTELLIGENT_TIERING' ? 'INTELLIGENT_TIERING' : 'STANDARD',
   );
+  const [storageClass, setChoice] = useState(openedClass);
 
   function submit(): void {
+    if (storageClass === openedClass) {
+      onDismiss();
+      return;
+    }
     setStorageClass.mutate(storageClass, {
       onSuccess: () => {
         notify({ type: 'success', content: 'Successfully edited the default storage class' });
@@ -50,11 +56,11 @@ export function EditStorageClassModal({
 
   return (
     <FormModal
-      title="Edit default storage class"
-      errorHeader="Failed to edit the default storage class"
-      error={setStorageClass.error}
-      isSubmitting={setStorageClass.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Edit default storage class"
+      error={saveFailure(setStorageClass.error, 'Failed to edit the default storage class')}
+      saving={setStorageClass.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
       <FormField
@@ -111,11 +117,11 @@ function EditRequestMetricsModal({
 
   return (
     <FormModal
-      title="Edit request metrics"
-      errorHeader="Failed to edit request metrics"
-      error={setMetrics.error}
-      isSubmitting={setMetrics.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Edit request metrics"
+      error={saveFailure(setMetrics.error, 'Failed to edit request metrics')}
+      saving={setMetrics.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
       <FormField label="Request metrics">

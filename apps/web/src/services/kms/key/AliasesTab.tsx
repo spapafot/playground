@@ -1,15 +1,15 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { CopyableValue } from '../../../components/CopyableValue';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
 import { useCreateKeyAlias, useDeleteKeyAlias, useKeyAliases } from '../kms-queries';
 import type { KeyAlias } from '../kms-types';
 import { TAKEN_ALIAS_MESSAGE, validateAlias } from '../kms-validation';
@@ -28,7 +28,6 @@ const ALIAS_COLUMNS: TableProps.ColumnDefinition<KeyAlias>[] = [
 
 function CreateAliasModal({ keyId, onDismiss }: { keyId: string; onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createAlias = useCreateKeyAlias(keyId);
   const [alias, setAlias] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -47,36 +46,24 @@ function CreateAliasModal({ keyId, onDismiss }: { keyId: string; onDismiss: () =
         onDismiss();
       },
       onError: (failure) => {
-        if (failure.status === HTTP_CONFLICT) {
-          setTakenAlias(trimmed);
-          return;
-        }
-        reportError(failure, 'Failed to create alias');
+        if (failure.status === HTTP_CONFLICT) setTakenAlias(trimmed);
       },
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Create alias"
-      closeAriaLabel="Close dialog"
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={createAlias.isPending} onClick={save}>
-              Create alias
-            </Button>
-          </SpaceBetween>
-        </Box>
+      saveLabel="Create alias"
+      saving={createAlias.isPending}
+      error={
+        takenAlias === null ? dialogFailure(createAlias.error, 'Failed to create alias') : undefined
       }
+      onSave={save}
+      onDismiss={onDismiss}
     >
       <AliasField value={alias} errorText={error} onChange={setAlias} />
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -90,7 +77,6 @@ function DeleteAliasModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const deleteAlias = useDeleteKeyAlias(keyId);
 
   function confirm(): void {
@@ -99,31 +85,20 @@ function DeleteAliasModal({
         notify({ type: 'success', content: `Deleted the alias ${alias}.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to delete alias'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={`Delete alias ${alias}?`}
-      closeAriaLabel="Close dialog"
+      saveLabel="Delete"
+      saving={deleteAlias.isPending}
+      error={dialogFailure(deleteAlias.error, 'Failed to delete alias')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={deleteAlias.isPending} onClick={confirm}>
-              Delete
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       The alias is deleted. The key is not affected.
-    </Modal>
+    </FormModal>
   );
 }
 

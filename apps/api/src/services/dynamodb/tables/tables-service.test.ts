@@ -132,4 +132,45 @@ describe('Tables service', () => {
       { Key: 'add', Value: '3' },
     ]);
   });
+
+  it('should keep tags that were added elsewhere and the tags of AWS', async () => {
+    // Arrange
+    dynamodbMock.on(DescribeTableCommand).resolves({ Table: onDemandTable() });
+    const current = [
+      { Key: 'aws:cloudformation:stack-name', Value: 'shop' },
+      { Key: 'elsewhere', Value: '1' },
+      { Key: 'team', Value: 'a' },
+    ];
+    dynamodbMock
+      .on(ListTagsOfResourceCommand)
+      .resolvesOnce({ Tags: current })
+      .resolves({ Tags: [...current.slice(0, 2), { Key: 'team', Value: 'b' }] });
+    dynamodbMock.on(TagResourceCommand).resolves({});
+
+    // Act
+    await service.setTags('orders', { team: 'b' }, { team: 'a' });
+
+    // Assert
+    expect(dynamodbMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
+    expect(dynamodbMock.commandCalls(TagResourceCommand)[0]?.args[0].input.Tags).toEqual([
+      { Key: 'team', Value: 'b' },
+    ]);
+  });
+
+  it('should put removed tags back when the new ones are refused', async () => {
+    // Arrange
+    dynamodbMock.on(DescribeTableCommand).resolves({ Table: onDemandTable() });
+    dynamodbMock.on(ListTagsOfResourceCommand).resolves({ Tags: [{ Key: 'drop', Value: '2' }] });
+    dynamodbMock.on(UntagResourceCommand).resolves({});
+    dynamodbMock.on(TagResourceCommand).rejectsOnce(new Error('Too many tags')).resolves({});
+
+    // Act
+    const save = service.setTags('orders', { add: '3' }, { drop: '2' });
+
+    // Assert
+    await expect(save).rejects.toThrow('Too many tags');
+    expect(dynamodbMock.commandCalls(TagResourceCommand)[1]?.args[0].input.Tags).toEqual([
+      { Key: 'drop', Value: '2' },
+    ]);
+  });
 });

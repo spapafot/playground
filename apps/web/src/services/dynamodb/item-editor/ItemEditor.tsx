@@ -1,4 +1,5 @@
 import Button from '@cloudscape-design/components/button';
+import ExpandableSection from '@cloudscape-design/components/expandable-section';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import Link from '@cloudscape-design/components/link';
@@ -7,15 +8,20 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { JsonBlock } from '../../../components/JsonBlock';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { dynamodbPaths } from '../dynamodb-paths';
-import { usePutItem } from '../dynamodb-queries';
+import { dynamodbKeys, usePutItem } from '../dynamodb-queries';
 import type { Item, TableDetail } from '../dynamodb-types';
 import { describeKey, extractKey, getTableKeySchema, type KeySchema } from '../explore/item-keys';
 import { AttributeRowsTable } from './AttributeRowsTable';
 import {
   createKeyRows,
   hasRowErrors,
+  applyItemChanges,
+  isSameItem,
   itemToRows,
   rowsToItem,
   validateItemKeys,
@@ -41,6 +47,8 @@ const VIEW_OPTIONS = [
 interface ItemEditorProps {
   mode: ItemEditorMode;
   table: TableDetail;
+  /** The key that the page has read the item with. */
+  itemKey?: Item;
   /** The item to edit or duplicate; null starts from the key attributes only. */
   initialItem: Item | null;
 }
@@ -55,43 +63,52 @@ function buildKeyTypeHints(keySchema: KeySchema): KeyTypeHints {
   return hints;
 }
 
-function isSameKey(first: Item, second: Item): boolean {
-  return JSON.stringify(first) === JSON.stringify(second);
-}
-
 /** Create item, Edit item and Duplicate item share this form with a Form and a JSON view. */
-export function ItemEditor({ mode, table, initialItem }: ItemEditorProps) {
+export function ItemEditor({ mode, table, itemKey = {}, initialItem }: ItemEditorProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const putItem = usePutItem(table.name);
   const keySchema = getTableKeySchema(table);
   const keyTypes = buildKeyTypeHints(keySchema);
-  const originalKey = initialItem ? extractKey(initialItem, keySchema) : null;
   const isEdit = mode === 'edit';
+  const loaded = useLoadedState(dynamodbKeys.item(table.name, itemKey), initialItem);
+  const storedItem = loaded.state;
 
   const [view, setView] = useState<EditorView>('form');
   const [rows, setRows] = useState(() =>
     initialItem ? itemToRows(initialItem, keySchema) : createKeyRows(keySchema),
   );
+  // As the form shows the item, so what it can't show exactly doesn't count as a change
+  const [openedItem] = useState(() => rowsToItem(rows));
   const [isDynamoDbJson, setIsDynamoDbJson] = useState(true);
   const [jsonText, setJsonText] = useState('');
+  const [itemInJson, setItemInJson] = useState<Item>({});
   const [jsonError, setJsonError] = useState<string | null>(null);
   // Form errors stay hidden until the first save, then follow every edit.
   const [hasTriedSave, setHasTriedSave] = useState(false);
   const formErrors = hasTriedSave ? validateRows(rows) : NO_ERRORS;
+
+  function parseJson() {
+    return parseItemJson(jsonText, isDynamoDbJson, keyTypes, itemInJson);
+  }
+
+  function showAsJson(item: Item, nextIsDynamoDbJson: boolean): void {
+    setItemInJson(item);
+    setJsonText(formatItemJson(item, nextIsDynamoDbJson));
+    setJsonError(null);
+  }
 
   function changeView(nextView: EditorView): void {
     if (nextView === view) {
       return;
     }
     if (nextView === 'json') {
-      setJsonText(formatItemJson(rowsToItem(rows), isDynamoDbJson));
-      setJsonError(null);
+      showAsJson(rowsToItem(rows), isDynamoDbJson);
       setView('json');
       return;
     }
-    const parsed = parseItemJson(jsonText, isDynamoDbJson, keyTypes);
+    const parsed = parseJson();
     if (!parsed.ok) {
       setJsonError(parsed.error);
       return;
@@ -101,13 +118,12 @@ export function ItemEditor({ mode, table, initialItem }: ItemEditorProps) {
   }
 
   function changeJsonFormat(nextIsDynamoDbJson: boolean): void {
-    const parsed = parseItemJson(jsonText, isDynamoDbJson, keyTypes);
+    const parsed = parseJson();
     if (!parsed.ok) {
       setJsonError(parsed.error);
       return;
     }
-    setJsonText(formatItemJson(parsed.value, nextIsDynamoDbJson));
-    setJsonError(null);
+    showAsJson(parsed.value, nextIsDynamoDbJson);
     setIsDynamoDbJson(nextIsDynamoDbJson);
   }
 
@@ -117,7 +133,7 @@ export function ItemEditor({ mode, table, initialItem }: ItemEditorProps) {
       setHasTriedSave(true);
       return hasRowErrors(validateRows(rows)) ? null : rowsToItem(rows);
     }
-    const parsed = parseItemJson(jsonText, isDynamoDbJson, keyTypes);
+    const parsed = parseJson();
     if (!parsed.ok) {
       setJsonError(parsed.error);
       return null;
@@ -132,17 +148,24 @@ export function ItemEditor({ mode, table, initialItem }: ItemEditorProps) {
 
   function submit(event: FormEvent): void {
     event.preventDefault();
-    const item = buildItemToSave();
-    if (!item) {
+    const editedItem = buildItemToSave();
+    if (!editedItem) {
       return;
     }
-    const key = extractKey(item, keySchema);
-    if (isEdit && originalKey && !isSameKey(key, originalKey)) {
+    const key = extractKey(editedItem, keySchema);
+    if (isEdit && !isSameItem(key, extractKey(openedItem, keySchema))) {
       setJsonError("Key attribute values can't be changed. Duplicate the item to use a new key.");
       return;
     }
+    const item = storedItem ? applyItemChanges(storedItem, openedItem, editedItem) : editedItem;
+    if (isEdit && storedItem && isSameItem(item, storedItem)) {
+      navigate(dynamodbPaths.exploreTable(table.name));
+      return;
+    }
     putItem.mutate(
-      { item, mode: isEdit ? 'replace' : 'create' },
+      isEdit && storedItem
+        ? { mode: 'replace', item, loaded: storedItem }
+        : { mode: 'create', item },
       {
         onSuccess: () => {
           notify({
@@ -154,6 +177,9 @@ export function ItemEditor({ mode, table, initialItem }: ItemEditorProps) {
           navigate(dynamodbPaths.exploreTable(table.name));
         },
         onError: (error) => {
+          if (loaded.reloadAfter(error)) {
+            return;
+          }
           if (error.status === HTTP_CONFLICT && !isEdit) {
             notify({
               type: 'error',
@@ -209,25 +235,35 @@ export function ItemEditor({ mode, table, initialItem }: ItemEditorProps) {
           </SpaceBetween>
         }
       >
-        {view === 'form' ? (
-          <AttributeRowsTable
-            rows={rows}
-            errors={formErrors}
-            areKeysLocked={isEdit}
-            onChange={setRows}
-          />
-        ) : (
-          <ItemJsonView
-            text={jsonText}
-            isDynamoDbJson={isDynamoDbJson}
-            errorText={jsonError}
-            onTextChange={(text) => {
-              setJsonText(text);
-              setJsonError(null);
-            }}
-            onDynamoDbJsonChange={changeJsonFormat}
-          />
-        )}
+        <SpaceBetween size="l">
+          {view === 'form' ? (
+            <AttributeRowsTable
+              rows={rows}
+              errors={formErrors}
+              areKeysLocked={isEdit}
+              onChange={setRows}
+            />
+          ) : (
+            <ItemJsonView
+              text={jsonText}
+              isDynamoDbJson={isDynamoDbJson}
+              errorText={jsonError}
+              onTextChange={(text) => {
+                setJsonText(text);
+                setJsonError(null);
+              }}
+              onDynamoDbJsonChange={changeJsonFormat}
+            />
+          )}
+          {loaded.hasChanged && storedItem && (
+            <ChangedElsewhereAlert setting="The item">
+              Saving again replaces only the attributes that you changed.
+              <ExpandableSection headerText="Stored item">
+                <JsonBlock text={formatItemJson(storedItem, true)} label="Stored item" />
+              </ExpandableSection>
+            </ChangedElsewhereAlert>
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );

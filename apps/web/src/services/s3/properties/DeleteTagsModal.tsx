@@ -1,11 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
+import { FormModal } from '../../../components/FormModal';
+import type { FailureMessage } from '../../../shell/notifications';
 
 interface DeleteTagsModalProps {
   tagKeys: string[];
   isDeleting: boolean;
+  error: FailureMessage | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
 }
@@ -13,29 +12,22 @@ interface DeleteTagsModalProps {
 export function DeleteTagsModal({
   tagKeys,
   isDeleting,
+  error,
   onDismiss,
   onConfirm,
 }: DeleteTagsModalProps) {
   return (
-    <Modal
-      visible
+    <FormModal
+      size="medium"
       header={tagKeys.length === 1 ? 'Delete tag?' : 'Delete tags?'}
-      closeAriaLabel="Close"
+      saveLabel="Delete"
+      saving={isDeleting}
+      saveDisabled={tagKeys.length === 0}
+      error={error}
+      onSave={onConfirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isDeleting} onClick={onConfirm}>
-              Delete
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       The following tags will be removed from this bucket: <strong>{tagKeys.join(', ')}</strong>
-    </Modal>
+    </FormModal>
   );
 }

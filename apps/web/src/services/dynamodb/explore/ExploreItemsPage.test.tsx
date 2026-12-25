@@ -220,7 +220,7 @@ describe('ExploreItemsPage', () => {
 
       // Act
       await user.type(screen.getByLabelText('pk (Partition key)'), 'user#3');
-      await chooseOption(user, /Sort key condition/, 'Between');
+      await chooseOption(user, /^Sort key condition/, 'Between');
       await user.type(screen.getByLabelText('sk (Sort key) value'), '1');
       await user.type(screen.getByLabelText('sk (Sort key) second value'), '9');
       await user.click(screen.getByRole('checkbox', { name: 'Sort descending' }));

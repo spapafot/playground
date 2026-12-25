@@ -42,6 +42,7 @@ describe('Vector bucket server access logging', () => {
             targetPrefix: 'vectors/',
             partitionDateSource: 'DeliveryTime',
           },
+          loaded: null,
         },
       ]);
     });

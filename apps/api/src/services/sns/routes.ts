@@ -31,6 +31,7 @@ const SUBSCRIPTION_PROTOCOLS = [
 ] as const;
 
 const booleanText = z.enum(['true', 'false']);
+const tagMap = z.record(z.string().min(1), z.string());
 const filterPolicyScope = z.enum(['MessageAttributes', 'MessageBody']);
 
 /** The success and failure roles and the sample rate of every protocol, all optional. */
@@ -75,9 +76,19 @@ const updateTopicSchema = z.object({
     ArchivePolicy: z.string().optional(),
     ...deliveryLoggingFields,
   }),
+  tags: tagMap.optional(),
+  // What the page was opened with: a save must not undo a change made elsewhere since
+  loaded: z
+    .object({
+      policy: z.string().nullable(),
+      deliveryPolicy: z.string().nullable(),
+      tags: tagMap,
+    })
+    .partial()
+    .optional(),
 });
 
-const topicTagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
+const topicTagsSchema = z.object({ tags: tagMap, loaded: tagMap.optional() });
 
 function isJsonArray(text: string): boolean {
   try {
@@ -172,7 +183,10 @@ const createSubscriptionSchema = z
 
 const confirmSubscriptionSchema = z.object({ token: z.string().min(1) });
 
-const updateSubscriptionSchema = z.object({ attributes: subscriptionAttributesSchema });
+const updateSubscriptionSchema = z.object({
+  attributes: subscriptionAttributesSchema,
+  loaded: z.object({ filterPolicy: z.string().nullable() }).partial().optional(),
+});
 
 function validationError(message: string) {
   return { error: { code: 'VALIDATION_ERROR', message } };
@@ -204,7 +218,7 @@ function createTopicAndSubscriptionRoutes(service: SnsService) {
     )
     .patch('/topics/:arn', validate('json', updateTopicSchema), async (context) => {
       const topicArn = context.req.param('arn');
-      const { attributes } = context.req.valid('json');
+      const { attributes, ...input } = context.req.valid('json');
       const isStandard = topicTypeFromName(topicNameFromArn(topicArn)) === 'Standard';
       if (isStandard && attributes.ContentBasedDeduplication !== undefined) {
         return context.json(
@@ -212,11 +226,15 @@ function createTopicAndSubscriptionRoutes(service: SnsService) {
           400,
         );
       }
-      await service.updateTopicAttributes(topicArn, attributes as Record<string, string>);
+      await service.updateTopic(topicArn, {
+        ...input,
+        attributes: attributes as Record<string, string>,
+      });
       return context.body(null, 204);
     })
     .put('/topics/:arn/tags', validate('json', topicTagsSchema), async (context) => {
-      await service.setTopicTags(context.req.param('arn'), context.req.valid('json').tags);
+      const { tags, loaded } = context.req.valid('json');
+      await service.setTopicTags(context.req.param('arn'), tags, loaded);
       return context.body(null, 204);
     })
     .delete('/topics/:arn', async (context) => {
@@ -254,10 +272,11 @@ function createTopicAndSubscriptionRoutes(service: SnsService) {
       context.json({ subscription: await service.getSubscription(context.req.param('arn')) }),
     )
     .patch('/subscriptions/:arn', validate('json', updateSubscriptionSchema), async (context) => {
-      await service.updateSubscriptionAttributes(
-        context.req.param('arn'),
-        context.req.valid('json').attributes as Record<string, string>,
-      );
+      const { attributes, loaded } = context.req.valid('json');
+      await service.updateSubscription(context.req.param('arn'), {
+        attributes: attributes as Record<string, string>,
+        loaded,
+      });
       return context.body(null, 204);
     })
     .delete('/subscriptions/:arn', async (context) => {

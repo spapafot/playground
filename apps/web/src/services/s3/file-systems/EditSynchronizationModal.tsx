@@ -2,14 +2,24 @@ import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
-import { FormModal } from '../shared/FormModal';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
+import { isSameContent } from '../shared/is-same-content';
+import { useLoadedValue } from '../shared/use-loaded-value';
 import { wholeNumberError } from '../shared/whole-number';
-import { IMPORT_TRIGGER_LABELS, importPrefixError, importRulesError } from './file-system-text';
+import {
+  DEFAULT_SYNCHRONIZATION,
+  IMPORT_TRIGGER_LABELS,
+  importPrefixError,
+  importRulesError,
+} from './file-system-text';
 import { useSetSynchronization } from './file-systems-queries';
-import type { ImportTrigger, Synchronization } from './file-systems-types';
+import type { ImportTrigger, StoredSynchronization, Synchronization } from './file-systems-types';
 
 const MAX_IMPORT_RULES = 10;
 const IMPORT_SIZE_RANGE = { min: 0, max: 52_673_613_135_872 };
@@ -98,22 +108,28 @@ function ImportRulesEditor({
 
 export function EditSynchronizationModal({
   fileSystemId,
-  synchronization,
+  current,
   onDismiss,
 }: {
   fileSystemId: string;
-  synchronization: Synchronization;
+  /** The stored rules, null while the default rules apply. */
+  current: StoredSynchronization | null;
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
   const setSynchronization = useSetSynchronization(fileSystemId);
+  const { loaded, hasChanged, noteRefusal } = useLoadedValue(current);
+  const [opened] = useState<Synchronization>(() => ({
+    importRules: (current ?? DEFAULT_SYNCHRONIZATION).importRules,
+    expirationDays: (current ?? DEFAULT_SYNCHRONIZATION).expirationDays,
+  }));
   const [rules, setRules] = useState<RuleDraft[]>(() =>
-    synchronization.importRules.map((rule) => ({
+    opened.importRules.map((rule) => ({
       ...rule,
       sizeLessThan: String(rule.sizeLessThan),
     })),
   );
-  const [expirationDays, setExpirationDays] = useState(String(synchronization.expirationDays));
+  const [expirationDays, setExpirationDays] = useState(String(opened.expirationDays));
   const [isSubmitted, setIsSubmitted] = useState(false);
   const rulesError = importRulesError(rules);
   const expirationError = wholeNumberError(expirationDays, EXPIRATION_RANGE);
@@ -125,49 +141,58 @@ export function EditSynchronizationModal({
   function save(): void {
     setIsSubmitted(true);
     if (hasErrors) return;
+    const synchronization = {
+      importRules: rules.map((rule) => ({ ...rule, sizeLessThan: Number(rule.sizeLessThan) })),
+      expirationDays: Number(expirationDays),
+    };
+    if (!hasChanged && isSameContent(synchronization, opened)) {
+      onDismiss();
+      return;
+    }
     setSynchronization.mutate(
-      {
-        importRules: rules.map((rule) => ({ ...rule, sizeLessThan: Number(rule.sizeLessThan) })),
-        expirationDays: Number(expirationDays),
-      },
+      { ...synchronization, loaded },
       {
         onSuccess: () => {
           notify({ type: 'success', content: 'Successfully edited the synchronization rules.' });
           onDismiss();
         },
+        onError: noteRefusal,
       },
     );
   }
 
   return (
     <FormModal
-      title="Edit synchronization rules"
-      errorHeader="Failed to save changes"
-      error={setSynchronization.error}
-      isSubmitting={setSynchronization.isPending}
-      onSubmit={save}
+      size="large"
+      header="Edit synchronization rules"
+      error={saveFailure(setSynchronization.error, 'Failed to save changes')}
+      saving={setSynchronization.isPending}
+      onSave={save}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Import data rules"
-        description="The rule with the most specific prefix applies to a file."
-        errorText={isSubmitted ? rulesError : undefined}
-        stretch
-      >
-        <ImportRulesEditor rules={rules} showErrors={isSubmitted} onChange={setRules} />
-      </FormField>
-      <FormField
-        label="Days after last access"
-        description="File data that is not read for this long leaves the file system. It stays in the bucket."
-        errorText={expirationError}
-      >
-        <Input
-          type="number"
-          inputMode="numeric"
-          value={expirationDays}
-          onChange={({ detail }) => setExpirationDays(detail.value)}
-        />
-      </FormField>
+      <SpaceBetween size="l">
+        <FormField
+          label="Import data rules"
+          description="The rule with the most specific prefix applies to a file."
+          errorText={isSubmitted ? rulesError : undefined}
+          stretch
+        >
+          <ImportRulesEditor rules={rules} showErrors={isSubmitted} onChange={setRules} />
+        </FormField>
+        <FormField
+          label="Days after last access"
+          description="File data that is not read for this long leaves the file system. It stays in the bucket."
+          errorText={expirationError}
+        >
+          <Input
+            type="number"
+            inputMode="numeric"
+            value={expirationDays}
+            onChange={({ detail }) => setExpirationDays(detail.value)}
+          />
+        </FormField>
+        {hasChanged && <ChangedSettingAlert setting="The synchronization" />}
+      </SpaceBetween>
     </FormModal>
   );
 }

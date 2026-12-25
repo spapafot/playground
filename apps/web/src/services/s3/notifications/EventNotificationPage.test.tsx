@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody } from '../../../test/test-utils';
 import { createProperties, PROPERTIES_ROUTE } from '../properties/properties-test-data';
 import { LocationProbe, renderSettingsRoute } from '../properties/render-settings-route';
@@ -163,7 +164,51 @@ describe('EventNotificationPage', () => {
       prefix: 'in/',
       suffix: '.txt',
       destinationArn: QUEUE_ARN,
+      loaded: UPLOADS,
     });
+  });
+
+  it('should keep what was entered when the notification was changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const route = `PUT ${NOTIFICATIONS_PATH}/uploads`;
+    const changed: EventNotification = { ...UPLOADS, prefix: 'other/' };
+    const toProperties = (notification: EventNotification) =>
+      createProperties({
+        notifications: {
+          status: 'ok',
+          value: { eventBridgeEnabled: false, eventNotifications: [notification] },
+        },
+      });
+    const api = mockPage(
+      [],
+      changedElsewhere({
+        read: PROPERTIES_ROUTE,
+        save: route,
+        before: toProperties(UPLOADS),
+        after: toProperties(changed),
+      }),
+    );
+    renderPage(s3Paths.editConfiguration('demo', 'notification', 'uploads'));
+
+    // Act
+    const suffix = await screen.findByLabelText('Suffix - optional');
+    await user.type(suffix, '.txt');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alertText = await screen.findByText(
+      'The event notification changed since you opened this page',
+    );
+    const keptValue = (suffix as HTMLInputElement).value;
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(alertText).toBeDefined();
+    expect(keptValue).toBe('.txt');
+    expect(await screen.findByTestId('location')).toBeInTheDocument();
+    expect(api.requestsTo(route).map((request) => request.body)).toMatchObject([
+      { suffix: '.txt', prefix: 'in/', loaded: UPLOADS },
+      { suffix: '.txt', prefix: 'in/', loaded: changed },
+    ]);
   });
 
   it('should show why S3 refused the destination', async () => {
@@ -178,7 +223,8 @@ describe('EventNotificationPage', () => {
     renderPage(s3Paths.editConfiguration('demo', 'notification', 'uploads'));
 
     // Act
-    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+    await user.type(await screen.findByLabelText('Suffix - optional'), '.txt');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert
     expect(

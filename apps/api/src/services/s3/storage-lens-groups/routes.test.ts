@@ -109,6 +109,32 @@ describe('Storage Lens group routes', () => {
     });
   });
 
+  it('should refuse a filter that was built from an older one', async () => {
+    controlMock.on(GetStorageLensGroupCommand).resolves({
+      StorageLensGroup: {
+        Name: 'logs',
+        StorageLensGroupArn: GROUP_ARN,
+        Filter: { MatchAnyPrefix: ['logs/'] },
+      },
+    });
+    controlMock.on(UpdateStorageLensGroupCommand).resolves({});
+    const save = (loaded: object) =>
+      callRoute(routes(), '/storage-lens-groups/logs', 'PUT', {
+        filter: { ...NO_FILTER, prefixes: ['audit/'] },
+        loaded,
+      });
+
+    const outdated = await save({ ...NO_FILTER, prefixes: ['old/'] });
+    const current = await save({ ...NO_FILTER, prefixes: ['logs/'] });
+
+    expect(outdated).toMatchObject({
+      status: 409,
+      body: { error: { code: 'ChangedSinceOpened' } },
+    });
+    expect(current.status).toBe(204);
+    expect(controlMock.commandCalls(UpdateStorageLensGroupCommand)).toHaveLength(1);
+  });
+
   it('should read a group with its filter and tags', async () => {
     controlMock.on(GetStorageLensGroupCommand).resolves({
       StorageLensGroup: {

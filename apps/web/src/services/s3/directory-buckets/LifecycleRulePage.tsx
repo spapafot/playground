@@ -11,15 +11,19 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications } from '../../../shell/notifications';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { TAB_PARAM } from '../s3-paths';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { isSameContent } from '../shared/is-same-content';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
+import { useLoadedValue } from '../shared/use-loaded-value';
 import { useBucketLocation } from '../use-bucket-location';
 import { directoryBucketPaths } from './directory-buckets-paths';
 import {
   useDirectoryLifecycleRules,
-  usePutDirectoryLifecycleRules,
+  useChangeDirectoryLifecycleRules,
 } from './directory-buckets-queries';
 import {
   EMPTY_RULE_DRAFT,
@@ -33,19 +37,26 @@ import {
 interface RuleFormProps {
   bucketName: string;
   rules: DirectoryLifecycleRule[];
-  /** The rule being edited, or undefined on the create page. */
+  /** The rule as the page was opened with it, or undefined on the create page. */
   editedRule: DirectoryLifecycleRule | undefined;
+}
+
+interface RuleLoaderProps extends Omit<RuleFormProps, 'editedRule'> {
+  /** Undefined on the create page. */
+  ruleId: string | undefined;
 }
 
 function RuleForm({ bucketName, rules, editedRule }: RuleFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const putRules = usePutDirectoryLifecycleRules(bucketName);
+  const changeRules = useChangeDirectoryLifecycleRules(bucketName);
+  const { loaded, hasChanged, noteRefusal } = useLoadedValue(rules);
   const [draft, setDraft] = useState(() =>
     editedRule ? toRuleDraft(editedRule) : EMPTY_RULE_DRAFT,
   );
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const otherRules = rules.filter((rule) => rule.id !== editedRule?.id);
+  const otherRules = loaded.filter((rule) => rule.id !== editedRule?.id);
+  const isDeleted = editedRule !== undefined && otherRules.length === loaded.length;
   const errors = ruleDraftErrors(
     draft,
     otherRules.map((rule) => rule.id),
@@ -62,30 +73,35 @@ function RuleForm({ bucketName, rules, editedRule }: RuleFormProps) {
     setIsSubmitted(true);
     if (Object.keys(errors).length > 0) return;
     const rule = toRule(draft);
-    const nextRules = editedRule
-      ? rules.map((old) => (old.id === editedRule.id ? rule : old))
-      : [...rules, rule];
-    putRules.mutate(nextRules, {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: editedRule
-            ? `Successfully edited lifecycle rule "${rule.id}"`
-            : `Successfully created lifecycle rule "${rule.id}"`,
-        });
-        navigate(returnPath);
+    if (!hasChanged && isSameContent(rule, editedRule)) {
+      navigate(returnPath);
+      return;
+    }
+    changeRules.mutate(
+      { rules: [...otherRules, rule], loaded },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: editedRule
+              ? `Successfully edited lifecycle rule "${rule.id}"`
+              : `Successfully created lifecycle rule "${rule.id}"`,
+          });
+          navigate(returnPath);
+        },
+        onError: noteRefusal,
       },
-    });
+    );
   }
 
   return (
     <form onSubmit={submit}>
       <Form
-        errorText={putRules.error?.message}
+        errorText={isChangedSinceOpened(changeRules.error) ? undefined : changeRules.error?.message}
         actions={
           <FormActions
             submitLabel={editedRule ? 'Save changes' : 'Create rule'}
-            isSubmitting={putRules.isPending}
+            isSubmitting={changeRules.isPending}
             onCancel={() => navigate(returnPath)}
           />
         }
@@ -218,10 +234,20 @@ function RuleForm({ bucketName, rules, editedRule }: RuleFormProps) {
               )}
             </SpaceBetween>
           </Container>
+          {hasChanged && <ChangedSettingAlert setting="The lifecycle rule" isDeleted={isDeleted} />}
         </SpaceBetween>
       </Form>
     </form>
   );
+}
+
+/** Finds the rule once, so a rule that is deleted meanwhile doesn't close the form. */
+function RuleLoader({ ruleId, rules, ...rest }: RuleLoaderProps) {
+  const [editedRule] = useState(() => rules.find((rule) => rule.id === ruleId));
+  if (ruleId && !editedRule) {
+    return <Alert type="error">The lifecycle rule &quot;{ruleId}&quot; does not exist.</Alert>;
+  }
+  return <RuleForm {...rest} rules={rules} editedRule={editedRule} />;
 }
 
 export function LifecycleRulePage() {
@@ -235,23 +261,15 @@ export function LifecycleRulePage() {
         <Header variant="h1">{ruleId ? 'Edit lifecycle rule' : 'Create lifecycle rule'}</Header>
       }
     >
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="bucket"
         resourceName={bucketName}
         query={query}
         listPath={directoryBucketPaths.list}
         listText="View all directory buckets"
       >
-        {(rules) => {
-          const editedRule = rules.find((rule) => rule.id === ruleId);
-          if (ruleId && !editedRule) {
-            return (
-              <Alert type="error">The lifecycle rule &quot;{ruleId}&quot; does not exist.</Alert>
-            );
-          }
-          return <RuleForm bucketName={bucketName} rules={rules} editedRule={editedRule} />;
-        }}
-      </ResourceGuard>
+        {(rules) => <RuleLoader bucketName={bucketName} rules={rules} ruleId={ruleId} />}
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

@@ -49,9 +49,21 @@ describe('buildCapacityUpdate', () => {
     expect(update).toBeNull();
   });
 
-  it('should send the billing mode with both units when one unit changed', () => {
+  it('should send only the unit that changed, as the other can have changed elsewhere', () => {
     // Act
     const update = buildCapacityUpdate(provisionedTable, {
+      billingMode: 'PROVISIONED',
+      readCapacity: '5',
+      writeCapacity: '9',
+    });
+
+    // Assert
+    expect(update).toEqual({ writeCapacity: 9 });
+  });
+
+  it('should send both units when an on-demand table becomes provisioned', () => {
+    // Act
+    const update = buildCapacityUpdate(createTableSummary(), {
       billingMode: 'PROVISIONED',
       readCapacity: '5',
       writeCapacity: '9',

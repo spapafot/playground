@@ -1,3 +1,4 @@
+import { changedFields } from '../../../../utils/changed-fields';
 import type { BillingMode, TableSummary, UpdateTableInput } from '../../dynamodb-types';
 
 /** The console's default for new provisioned tables. */
@@ -71,8 +72,8 @@ export function toCapacityUnits(values: CapacityValues): {
 }
 
 /**
- * The PATCH body for valid values, or null when nothing changed. DynamoDB rejects an update
- * that repeats the current throughput, so unchanged settings are not sent.
+ * The PATCH body for valid values, or null when nothing changed. `table` is the one that the form
+ * was opened with: units that the user left alone are not sent, as they can have changed since.
  */
 export function buildCapacityUpdate(
   table: TableSummary,
@@ -82,9 +83,9 @@ export function buildCapacityUpdate(
     return table.billingMode === 'PAY_PER_REQUEST' ? null : { billingMode: 'PAY_PER_REQUEST' };
   }
   const units = toCapacityUnits(values);
-  const isUnchanged =
-    table.billingMode === 'PROVISIONED' &&
-    table.readCapacity === units.readCapacity &&
-    table.writeCapacity === units.writeCapacity;
-  return isUnchanged ? null : { billingMode: 'PROVISIONED', ...units };
+  if (table.billingMode !== 'PROVISIONED') {
+    return { billingMode: 'PROVISIONED', ...units };
+  }
+  const changes = changedFields(toCapacityUnits(capacityValuesFromTable(table)), units);
+  return Object.keys(changes).length > 0 ? changes : null;
 }

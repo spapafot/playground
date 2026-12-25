@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { TagMap } from '../s3-types';
-import type { ServerAccessLogging } from '../shared/server-access-logging';
+import type { TagsChange } from '../s3-types';
+import type { PolicyInput } from '../shared/PolicyForm';
+import type { LoggingChange } from '../shared/ServerAccessLoggingSection';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { vectorBucketsApi } from './vector-buckets-api';
 import type {
@@ -56,7 +57,7 @@ export function useDeleteVectorBucket() {
 
 export function usePutVectorBucketPolicy(name: string) {
   return useInvalidatingMutation(
-    (policy: string) => vectorBucketsApi.putPolicy(name, policy),
+    (input: PolicyInput) => vectorBucketsApi.putPolicy(name, input),
     [keys.bucket(name)],
   );
 }
@@ -70,14 +71,14 @@ export function useDeleteVectorBucketPolicy(name: string) {
 
 export function useSetVectorBucketTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => vectorBucketsApi.setBucketTags(name, tags),
+    (change: TagsChange) => vectorBucketsApi.setBucketTags(name, change),
     [keys.bucket(name)],
   );
 }
 
 export function usePutVectorBucketLogging(name: string) {
   return useInvalidatingMutation(
-    (logging: ServerAccessLogging | null) => vectorBucketsApi.putLogging(name, logging),
+    (change: LoggingChange) => vectorBucketsApi.putLogging(name, change),
     [keys.bucket(name)],
   );
 }
@@ -123,7 +124,7 @@ export function useRemoveTextSearchField(id: VectorIndexId) {
 
 export function useSetVectorIndexTags(id: VectorIndexId) {
   return useInvalidatingMutation(
-    (tags: TagMap) => vectorBucketsApi.setIndexTags(id, tags),
+    (change: TagsChange) => vectorBucketsApi.setIndexTags(id, change),
     [keys.index(id)],
   );
 }

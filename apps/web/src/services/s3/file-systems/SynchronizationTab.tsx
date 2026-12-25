@@ -69,7 +69,7 @@ export function SynchronizationTab({ fileSystem }: { fileSystem: FileSystemDetai
       {isEditing && (
         <EditSynchronizationModal
           fileSystemId={fileSystem.id}
-          synchronization={synchronization}
+          current={fileSystem.synchronization}
           onDismiss={() => setIsEditing(false)}
         />
       )}

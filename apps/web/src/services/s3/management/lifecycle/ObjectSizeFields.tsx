@@ -3,6 +3,7 @@ import Grid from '@cloudscape-design/components/grid';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useId } from 'react';
 
 import { SIZE_UNITS, type SizeDraft, type SizeUnit } from './object-size';
 
@@ -18,6 +19,8 @@ interface SizeFieldProps {
 }
 
 function SizeField({ label, constraintText, value, onChange, errorText }: SizeFieldProps) {
+  // A FormField gives its ID and its label to every control in it, so the unit refuses both
+  const unitControlId = useId();
   return (
     <FormField label={label} constraintText={constraintText} errorText={errorText}>
       <Grid gridDefinition={SIZE_COLUMNS}>
@@ -28,9 +31,11 @@ function SizeField({ label, constraintText, value, onChange, errorText }: SizeFi
           onChange={({ detail }) => onChange({ ...value, value: detail.value })}
         />
         <Select
+          controlId={unitControlId}
           selectedOption={UNIT_OPTIONS.find((option) => option.value === value.unit) ?? null}
           options={UNIT_OPTIONS}
           ariaLabel={`Unit of the ${label.toLowerCase()}`}
+          ariaLabelledby=""
           onChange={({ detail }) =>
             onChange({ ...value, unit: detail.selectedOption.value as SizeUnit })
           }

@@ -1,18 +1,17 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { EMPTY_VALUE } from '../../../../config';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { StatusLabel } from '../../components/LastUpdated';
 import { getOnOffDisplay } from '../../dynamodb-format';
 import { isTableBusy, useUpdateTable } from '../../dynamodb-queries';
@@ -44,7 +43,6 @@ interface StreamModalProps {
 
 function TurnOnStreamModal({ table, onDismiss }: StreamModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateTable = useUpdateTable(table.name);
   const [viewType, setViewType] = useState<StreamViewType>('NEW_AND_OLD_IMAGES');
 
@@ -56,29 +54,18 @@ function TurnOnStreamModal({ table, onDismiss }: StreamModalProps) {
           notify({ type: 'success', content: `The DynamoDB stream of ${table.name} is on.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to turn on the DynamoDB stream'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Turn on DynamoDB stream"
-      closeAriaLabel="Close dialog"
+      saveLabel="Turn on stream"
+      saving={updateTable.isPending}
+      error={dialogFailure(updateTable.error, 'Failed to turn on the DynamoDB stream')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateTable.isPending} onClick={confirm}>
-              Turn on stream
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label="View type"
@@ -91,13 +78,12 @@ function TurnOnStreamModal({ table, onDismiss }: StreamModalProps) {
           onChange={({ detail }) => setViewType(detail.value as StreamViewType)}
         />
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }
 
 function TurnOffStreamModal({ table, onDismiss }: StreamModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateTable = useUpdateTable(table.name);
 
   function confirm(): void {
@@ -108,33 +94,22 @@ function TurnOffStreamModal({ table, onDismiss }: StreamModalProps) {
           notify({ type: 'success', content: `The DynamoDB stream of ${table.name} is off.` });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to turn off the DynamoDB stream'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Turn off DynamoDB stream?"
-      closeAriaLabel="Close dialog"
+      saveLabel="Turn off"
+      saving={updateTable.isPending}
+      error={dialogFailure(updateTable.error, 'Failed to turn off the DynamoDB stream')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={updateTable.isPending} onClick={confirm}>
-              Turn off
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Lambda triggers stop receiving changes from {table.name}. Turning the stream on again creates
       a new stream with a new ARN.
-    </Modal>
+    </FormModal>
   );
 }
 

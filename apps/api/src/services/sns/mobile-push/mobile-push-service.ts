@@ -50,7 +50,8 @@ export interface CreatePlatformApplicationInput extends PlatformCredentials {
 
 export interface UpdatePlatformApplicationInput {
   credentials?: PlatformCredentials;
-  eventTopics?: EventTopics;
+  /** Only the events that the user changed. */
+  eventTopics?: Partial<EventTopics>;
 }
 
 export interface PlatformEndpoint {
@@ -115,13 +116,22 @@ function credentialAttributes(credentials: PlatformCredentials): Attributes {
   };
 }
 
-/** An empty value stops the notifications of that event. */
-function eventTopicAttributes(eventTopics: EventTopics): Attributes {
-  return {
-    EventEndpointCreated: eventTopics.endpointCreated ?? '',
-    EventEndpointUpdated: eventTopics.endpointUpdated ?? '',
-    EventEndpointDeleted: eventTopics.endpointDeleted ?? '',
-  };
+const EVENT_TOPIC_ATTRIBUTES: Record<keyof EventTopics, string> = {
+  endpointCreated: 'EventEndpointCreated',
+  endpointUpdated: 'EventEndpointUpdated',
+  endpointDeleted: 'EventEndpointDeleted',
+};
+
+/** Only the given events, as SNS keeps the others. An empty value stops the notifications. */
+function eventTopicAttributes(eventTopics: Partial<EventTopics>): Attributes {
+  return Object.fromEntries(
+    Object.entries(eventTopics)
+      .filter(([, topicArn]) => topicArn !== undefined)
+      .map(([event, topicArn]) => [
+        EVENT_TOPIC_ATTRIBUTES[event as keyof EventTopics],
+        topicArn ?? '',
+      ]),
+  );
 }
 
 export async function listPlatformApplications(client: SNSClient): Promise<PlatformApplication[]> {

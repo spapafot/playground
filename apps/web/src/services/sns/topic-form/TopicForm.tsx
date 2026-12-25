@@ -1,7 +1,7 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
 import { ArchivePolicySection } from '../archive/ArchivePolicySection';
@@ -35,6 +35,10 @@ interface TopicFormProps {
   initialValues: TopicFormValues;
   context: TopicFormContext;
   isSubmitting: boolean;
+  /** The tags of the topic that is edited. */
+  storedTags?: Record<string, string>;
+  /** Stands above the buttons, such as why the last save was refused. */
+  notice?: ReactNode;
   /** Called with values that passed validation. */
   onSubmit: (values: TopicFormValues) => void;
   onCancel: () => void;
@@ -47,6 +51,8 @@ export function TopicForm({
   initialValues,
   context,
   isSubmitting,
+  storedTags,
+  notice,
   onSubmit,
   onCancel,
 }: TopicFormProps) {
@@ -87,8 +93,9 @@ export function TopicForm({
             <ArchivePolicySection {...sectionProps} />
           )}
           <DeliveryLoggingSection {...sectionProps} />
-          <TagsSection {...sectionProps} />
+          <TagsSection storedTags={storedTags} {...sectionProps} />
           <ActiveTracingSection {...sectionProps} />
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

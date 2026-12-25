@@ -44,6 +44,7 @@ function SwitchForm({ setting, current }: { setting: SwitchSetting; current: boo
     save: (input) => setting.save(bucketName, input),
     successText: `Successfully edited ${setting.name}.`,
     returnPath,
+    openedInput: current,
   });
 
   return (

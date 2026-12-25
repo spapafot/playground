@@ -23,11 +23,17 @@ interface EditDescriptionModalProps {
 export function EditDescriptionModal({ keyId, description, onDismiss }: EditDescriptionModalProps) {
   const { notify } = useNotifications();
   const updateDescription = useUpdateKeyDescription(keyId);
-  const [text, setText] = useState(description);
+  // A refetch while the dialog is open must not count as what the user saw
+  const [loaded] = useState(description);
+  const [text, setText] = useState(loaded);
   const tooLong = text.trim().length > MAX_DESCRIPTION_LENGTH;
 
   function save(): void {
     if (tooLong) return;
+    if (text.trim() === loaded) {
+      onDismiss();
+      return;
+    }
     updateDescription.mutate(text.trim(), {
       onSuccess: () => {
         notify({ type: 'success', content: `Updated the description of ${keyId}.` });

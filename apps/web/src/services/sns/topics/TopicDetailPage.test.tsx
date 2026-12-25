@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import { createTopicDetail, topicApiUrl } from '../sns-test-data';
 import type { TopicDetail } from '../sns-types';
 
@@ -101,7 +107,7 @@ describe('TopicDetailPage', () => {
       expect(screen.getByText('Content-based message deduplication')).toBeInTheDocument();
     });
 
-    it('should save the managed tags as the full tag set', async () => {
+    it('should save the managed tags with those that the dialog was opened with', async () => {
       // Arrange
       const user = userEvent.setup();
       const topic = createTopicDetail({ tags: { team: 'checkout' } });
@@ -127,8 +133,34 @@ describe('TopicDetailPage', () => {
         await screen.findByText('Tags for topic orders updated successfully.'),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', `${topicApiUrl(topic.arn)}/tags`)).toEqual([
-        { tags: { team: 'checkout', env: '' } },
+        { tags: { team: 'checkout', env: '' }, loaded: topic.tags },
       ]);
+    });
+
+    it('should show why the tags were refused in the dialog', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const topic = createTopicDetail({ tags: { team: 'checkout' } });
+      mockTopicApi(topic, {
+        [`PUT ${topicApiUrl(topic.arn)}/tags`]: {
+          status: 400,
+          body: errorBody('InvalidParameterException', 'Too many tags'),
+        },
+      });
+      renderApp(topicPagePath(topic));
+      await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+      await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+      const dialog = within(await screen.findByRole('dialog'));
+
+      // Act
+      await user.type(dialog.getByDisplayValue('checkout'), '-2');
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+      // Assert
+      await expectErrorInDialog('Manage tags', {
+        header: 'Failed to update tags',
+        message: 'Too many tags',
+      });
     });
   });
 

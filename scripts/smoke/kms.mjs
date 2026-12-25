@@ -258,6 +258,14 @@ async function checkImportedKey(page) {
   log(`Imported key ${importedKeyId}: import, new key material and rotation work`);
 }
 
+async function replaceEditorText(dialog, text) {
+  const editor = dialog.locator('.ace_editor').first();
+  await editor.waitFor({ timeout: STEP_TIMEOUT_MS });
+  await editor.locator('.ace_content').click();
+  await dialog.page().keyboard.press('Control+A');
+  await dialog.page().keyboard.insertText(text);
+}
+
 async function checkPolicyAndConfiguration(page) {
   await openPage(page, keyPagePath(), page.getByRole('heading', { name: 'General configuration' }));
   await page.getByText(alias, { exact: true }).first().waitFor();
@@ -271,6 +279,9 @@ async function checkPolicyAndConfiguration(page) {
   await screenshot(page, 'key-policy');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const policyDialog = page.getByRole('dialog', { name: 'Edit key policy' });
+  const { policy } = await api('GET', `/kms/keys/${keyId}/policy`);
+  // A save without a change sends nothing, so the policy gets another ID
+  await replaceEditorText(policyDialog, JSON.stringify({ ...JSON.parse(policy), Id: 'smoke' }));
   await policyDialog.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Updated the key policy of ${keyId}.`);
 

@@ -3,8 +3,12 @@ import {
   GetQueueAttributesCommand,
   GetQueueUrlCommand,
   ListQueuesCommand,
+  ListQueueTagsCommand,
   ReceiveMessageCommand,
+  SetQueueAttributesCommand,
   SQSClient,
+  TagQueueCommand,
+  UntagQueueCommand,
 } from '@aws-sdk/client-sqs';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -125,6 +129,104 @@ describe('SQS service', () => {
     });
 
     expect(messages).toEqual([]);
+  });
+
+  describe('updateQueue', () => {
+    beforeEach(() => {
+      sqsMock.on(GetQueueUrlCommand).resolves({ QueueUrl: QUEUE_URL });
+      sqsMock.on(SetQueueAttributesCommand).resolves({});
+      sqsMock.on(TagQueueCommand).resolves({});
+      sqsMock.on(UntagQueueCommand).resolves({});
+    });
+
+    it('should send only the attributes of the request, as SQS keeps the others', async () => {
+      // Act
+      await service.updateQueue('orders', { attributes: { DelaySeconds: '5' } });
+
+      // Assert
+      expect(sqsMock.commandCalls(SetQueueAttributesCommand)[0]?.args[0].input).toEqual({
+        QueueUrl: QUEUE_URL,
+        Attributes: { DelaySeconds: '5' },
+      });
+      expect(sqsMock.commandCalls(ListQueueTagsCommand)).toHaveLength(0);
+    });
+
+    it('should save tags alone, and keep one that was added since', async () => {
+      // Arrange
+      sqsMock
+        .on(ListQueueTagsCommand)
+        .resolves({ Tags: { team: 'a', added: 'cli', 'aws:owner': 'stack' } });
+
+      // Act
+      await service.updateQueue('orders', {
+        attributes: {},
+        tags: { env: 'dev' },
+        loaded: { tags: { team: 'a', 'aws:owner': 'stack' } },
+      });
+
+      // Assert
+      expect(sqsMock.commandCalls(UntagQueueCommand)[0]?.args[0].input.TagKeys).toEqual(['team']);
+      expect(sqsMock.commandCalls(TagQueueCommand)[0]?.args[0].input.Tags).toEqual({ env: 'dev' });
+      expect(sqsMock.commandCalls(SetQueueAttributesCommand)).toHaveLength(0);
+    });
+
+    it('should set the tags back when SQS refuses the attributes', async () => {
+      // Arrange
+      sqsMock.on(ListQueueTagsCommand).resolves({ Tags: { team: 'a', env: 'dev' } });
+      sqsMock.on(SetQueueAttributesCommand).rejects(new Error('Invalid attribute'));
+
+      // Act
+      const update = service.updateQueue('orders', {
+        attributes: { DelaySeconds: '5000' },
+        tags: { env: 'prod', owner: 'b' },
+      });
+
+      // Assert
+      await expect(update).rejects.toThrow(/^Invalid attribute$/);
+      expect(sqsMock.commandCalls(UntagQueueCommand)[1]?.args[0].input.TagKeys).toEqual(['owner']);
+      expect(sqsMock.commandCalls(TagQueueCommand)[1]?.args[0].input.Tags).toEqual({
+        team: 'a',
+        env: 'dev',
+      });
+    });
+
+    it.each([
+      ['Policy', 'The access policy'],
+      ['RedrivePolicy', 'The dead-letter queue'],
+      ['RedriveAllowPolicy', 'The redrive allow policy'],
+    ])('should refuse a new %s when it changed since', async (attribute, subject) => {
+      // Arrange
+      sqsMock.on(GetQueueAttributesCommand).resolves({ Attributes: { [attribute]: '{"a":2}' } });
+
+      // Act
+      const update = service.updateQueue('orders', {
+        attributes: { [attribute]: '{"a":3}' },
+        tags: { team: 'a' },
+        loaded: { attributes: { [attribute]: '{"a":1}' }, tags: {} },
+      });
+
+      // Assert
+      await expect(update).rejects.toMatchObject({
+        name: 'ChangedSinceOpened',
+        message: expect.stringContaining(subject) as string,
+      });
+      expect(sqsMock.commandCalls(SetQueueAttributesCommand)).toHaveLength(0);
+      expect(sqsMock.commandCalls(TagQueueCommand)).toHaveLength(0);
+    });
+
+    it('should not mind a policy that changed when the request does not replace it', async () => {
+      // Arrange
+      sqsMock.on(GetQueueAttributesCommand).resolves({ Attributes: { Policy: '{"a":2}' } });
+
+      // Act
+      await service.updateQueue('orders', {
+        attributes: { DelaySeconds: '5' },
+        loaded: { attributes: { Policy: '{"a":1}' } },
+      });
+
+      // Assert
+      expect(sqsMock.commandCalls(SetQueueAttributesCommand)).toHaveLength(1);
+    });
   });
 
   describe('getMetrics', () => {

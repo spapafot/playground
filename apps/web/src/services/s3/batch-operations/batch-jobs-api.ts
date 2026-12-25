@@ -1,5 +1,5 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import type { BatchJobDetail, BatchJobSummary, CreateBatchJobInput } from './batch-jobs-types';
 
 const JOBS_PATH = '/s3/batch-jobs';
@@ -19,6 +19,6 @@ export const batchJobsApi = {
     request<void>(`${jobPath(id)}/status`, { method: 'PUT', body: { status: 'Ready' } }),
   cancel: (id: string) =>
     request<void>(`${jobPath(id)}/status`, { method: 'PUT', body: { status: 'Cancelled' } }),
-  setTags: (id: string, tags: TagMap) =>
-    request<void>(`${jobPath(id)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (id: string, change: TagsChange) =>
+    request<void>(`${jobPath(id)}/tags`, { method: 'PUT', body: change }),
 };

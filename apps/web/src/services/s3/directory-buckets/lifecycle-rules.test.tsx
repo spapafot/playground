@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { DirectoryLifecycleRule } from './lifecycle-rule-form';
 
@@ -69,7 +70,7 @@ describe('Directory bucket lifecycle rules', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([
-        { rules: [LOGS_RULE, UPLOADS_RULE] },
+        { rules: [LOGS_RULE, UPLOADS_RULE], loaded: [LOGS_RULE] },
       ]);
     });
   });
@@ -90,7 +91,7 @@ describe('Directory bucket lifecycle rules', () => {
     expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([]);
   });
 
-  it('should save an edited rule in its place', async () => {
+  it('should send an edited rule with the rules as they were loaded', async () => {
     const user = userEvent.setup();
     const fetchMock = mockRules([LOGS_RULE, UPLOADS_RULE]);
     renderApp(`/s3/directory-buckets/${NAME}/lifecycle/logs/edit`);
@@ -102,9 +103,55 @@ describe('Directory bucket lifecycle rules', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([
-        { rules: [{ ...LOGS_RULE, expirationDays: 30 }, UPLOADS_RULE] },
+        {
+          rules: [UPLOADS_RULE, { ...LOGS_RULE, expirationDays: 30 }],
+          loaded: [LOGS_RULE, UPLOADS_RULE],
+        },
       ]);
     });
+  });
+
+  it('should say that nothing was saved when the rule changed elsewhere', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [DETAIL_PATH]: { body: { bucket: BUCKET } },
+      ...changedElsewhere({
+        read: `GET ${LIFECYCLE_PATH}`,
+        save: `PUT ${LIFECYCLE_PATH}`,
+        before: { rules: [LOGS_RULE] },
+        after: { rules: [{ ...LOGS_RULE, expirationDays: 90 }] },
+      }),
+    });
+    renderApp(`/s3/directory-buckets/${NAME}?tab=management`);
+    await user.click(await screen.findByRole('radio', { name: 'Select logs' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Disable' }));
+
+    expect(
+      await screen.findByText('Lifecycle rule "logs" changed since you opened this page'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Nothing was saved\./)).toBeInTheDocument();
+    expect(await screen.findByText('90 days after object creation')).toBeInTheDocument();
+  });
+
+  it('should keep the focus on the Actions menu while a rule is saved', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [DETAIL_PATH]: { body: { bucket: BUCKET } },
+      [LIFECYCLE_PATH]: { body: { rules: [LOGS_RULE] } },
+      [`PUT ${LIFECYCLE_PATH}`]: () => new Promise(() => {}),
+    });
+    renderApp(`/s3/directory-buckets/${NAME}?tab=management`);
+    await user.click(await screen.findByRole('radio', { name: 'Select logs' }));
+    const actions = screen.getByRole('button', { name: 'Actions' });
+    await user.click(actions);
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Disable' }));
+
+    await waitFor(() => expect(actions).toHaveAttribute('aria-disabled', 'true'));
+    expect(actions).toBeEnabled();
+    expect(actions).toHaveFocus();
   });
 
   it('should disable the selected rule and delete it after the confirmation', async () => {
@@ -123,8 +170,11 @@ describe('Directory bucket lifecycle rules', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', LIFECYCLE_PATH)).toEqual([
-        { rules: [{ ...LOGS_RULE, isEnabled: false }, UPLOADS_RULE] },
-        { rules: [UPLOADS_RULE] },
+        {
+          rules: [{ ...LOGS_RULE, isEnabled: false }, UPLOADS_RULE],
+          loaded: [LOGS_RULE, UPLOADS_RULE],
+        },
+        { rules: [UPLOADS_RULE], loaded: [LOGS_RULE, UPLOADS_RULE] },
       ]);
     });
   });

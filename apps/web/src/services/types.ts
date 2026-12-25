@@ -41,6 +41,13 @@ export interface ServiceRoute {
   /** Opens the page with the side navigation closed, as the console does on form pages. */
   closesNavigation?: boolean;
   /**
+   * Path and query parameters that the page changes itself while it is open, such as the item
+   * chosen in a tree. The shell mounts a page anew when another parameter of its path changes,
+   * and on a form page also when one of its query changes: a form must never keep the state of
+   * the last resource. A page that is not mounted anew has to reset what belongs to the last item.
+   */
+  innerParams?: readonly string[];
+  /**
    * Replaces the service's side navigation on this route, as the console does inside one
    * resource (an API's own sections, for example). Routes that share the same component keep
    * one mounted navigation, so expanded sections stay open while moving between them.

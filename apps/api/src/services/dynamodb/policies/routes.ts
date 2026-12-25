@@ -24,7 +24,11 @@ export const policyDocumentSchema = z
     { message: 'The policy must be a JSON object' },
   );
 
-const putPolicySchema = z.object({ policy: policyDocumentSchema });
+const putPolicySchema = z.object({
+  policy: policyDocumentSchema,
+  /** The policy that the page was opened with, as the GET route answered it. */
+  loaded: z.object({ policy: z.string().nullable(), revisionId: z.string().nullable() }).optional(),
+});
 
 /** The table's resource-based policy (/tables/:name/policy). */
 export function createPoliciesRoutes(service: PoliciesService): Hono {
@@ -33,7 +37,8 @@ export function createPoliciesRoutes(service: PoliciesService): Hono {
       context.json(await service.getPolicy(context.req.param('name'))),
     )
     .put('/tables/:name/policy', validate('json', putPolicySchema), async (context) => {
-      await service.putPolicy(context.req.param('name'), context.req.valid('json').policy);
+      const { policy, loaded } = context.req.valid('json');
+      await service.putPolicy(context.req.param('name'), policy, loaded);
       return context.body(null, 204);
     })
     .delete('/tables/:name/policy', async (context) => {

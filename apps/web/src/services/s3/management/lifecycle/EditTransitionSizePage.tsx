@@ -22,6 +22,7 @@ function TransitionSizeForm({ current }: { current: TransitionMinimumSize }) {
     save: (input) => managementApi.putTransitionMinimumSize(bucketName, input),
     successText: 'Successfully edited the default minimum object size for transitions.',
     returnPath,
+    openedInput: current,
   });
 
   return (

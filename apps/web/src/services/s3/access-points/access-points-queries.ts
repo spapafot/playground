@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import type { PolicyInput } from '../shared/PolicyForm';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
 import { accessPointsApi } from './access-points-api';
 import type {
   AccessPointBucketType,
   AccessPointDetail,
-  AccessPointScope,
+  ScopeChange,
   AccessPointSummary,
 } from './access-points-types';
 
@@ -45,7 +46,7 @@ export function useDeleteAccessPoint() {
 
 export function usePutAccessPointPolicy(name: string) {
   return useInvalidatingMutation(
-    (policy: string) => accessPointsApi.putPolicy(name, policy),
+    (input: PolicyInput) => accessPointsApi.putPolicy(name, input),
     [accessPointKeys.detail(name)],
   );
 }
@@ -59,14 +60,14 @@ export function useDeleteAccessPointPolicy(name: string) {
 
 export function usePutAccessPointScope(name: string) {
   return useInvalidatingMutation(
-    (scope: AccessPointScope) => accessPointsApi.putScope(name, scope),
+    (change: ScopeChange) => accessPointsApi.putScope(name, change),
     [accessPointKeys.detail(name)],
   );
 }
 
 export function useSetAccessPointTags(name: string) {
   return useInvalidatingMutation(
-    (tags: TagMap) => accessPointsApi.setTags(name, tags),
+    (change: TagsChange) => accessPointsApi.setTags(name, change),
     [accessPointKeys.detail(name)],
   );
 }

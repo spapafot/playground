@@ -110,6 +110,6 @@ export const createBatchOperationsRoutes: S3AreaRoutes = (context) =>
       return c.body(null, 204);
     })
     .put('/batch-jobs/:id/tags', validate('json', tagsBodySchema), async (c) => {
-      await setBatchJobTags(context, c.req.param('id'), c.req.valid('json').tags);
+      await setBatchJobTags(context, c.req.param('id'), c.req.valid('json'));
       return c.body(null, 204);
     });

@@ -6,6 +6,7 @@ import {
   PutTableBucketMetricsConfigurationCommand,
   PutTableBucketStorageClassCommand,
 } from '@aws-sdk/client-s3tables';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { nullWhenMissing } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 import {
@@ -35,7 +36,16 @@ export async function putTableBucketLogging(
   context: S3AreaContext,
   bucketName: string,
   logging: ServerAccessLogging | null,
+  loaded?: ServerAccessLogging | null,
 ): Promise<void> {
+  if (loaded !== undefined) {
+    const current = await getTableBucketLogging(context, bucketName);
+    assertLoadedState(
+      `The server access logging of the table bucket "${bucketName}"`,
+      loaded,
+      current,
+    );
+  }
   await context.s3Tables().send(
     new PutTableBucketLoggingCommand({
       tableBucketARN: await tableBucketArn(context, bucketName),

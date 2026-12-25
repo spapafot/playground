@@ -4,10 +4,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
 import { useNotifications } from '../../../shell/notifications';
 import { InfoLink } from '../../../components/InfoLink';
+import { isReservedTagKey } from '../../../utils/tags';
 import { usePutBucketTags } from '../s3-queries';
 import type { TagMap } from '../s3-types';
 import { AddTagModal } from './AddTagModal';
@@ -56,21 +58,30 @@ export function UserDefinedTagsTable({
   const rows = toTagRows(tags);
   // A refresh can drop tags that were selected, so the selection is narrowed to what exists.
   const selectedRows = rows.filter((row) => selectedKeys.includes(row.tagKey));
+  const deletedKeys = selectedRows.map((row) => row.tagKey);
 
-  function saveTags(nextTags: TagMap, successText: string): void {
-    putTags.mutate(nextTags, {
-      onSuccess: () => {
-        notify({ type: 'success', content: successText });
-        setSelectedKeys([]);
-      },
-      onError: (error) => {
-        notify({ type: 'error', header: 'Failed to edit tags', content: error.message });
-      },
-      onSettled: () => setOpenModal(null),
-    });
+  const error = dialogFailure(putTags.error, 'Failed to edit tags');
+
+  function openDialog(modal: OpenModal): void {
+    // An earlier failure must not greet the next attempt
+    putTags.reset();
+    setOpenModal(modal);
   }
 
-  const addTagButton = <Button onClick={() => setOpenModal('add')}>Add new tag</Button>;
+  function saveTags(nextTags: TagMap, successText: string): void {
+    putTags.mutate(
+      { tags: nextTags, loaded: tags },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: successText });
+          setSelectedKeys([]);
+          setOpenModal(null);
+        },
+      },
+    );
+  }
+
+  const addTagButton = <Button onClick={() => openDialog('add')}>Add new tag</Button>;
 
   return (
     <>
@@ -81,6 +92,8 @@ export function UserDefinedTagsTable({
         trackBy="tagKey"
         selectionType="multi"
         selectedItems={selectedRows}
+        // AWS refuses to delete the tags it set itself
+        isItemDisabled={(row) => isReservedTagKey(row.tagKey)}
         onSelectionChange={({ detail }) =>
           setSelectedKeys(detail.selectedItems.map((row) => row.tagKey))
         }
@@ -103,7 +116,7 @@ export function UserDefinedTagsTable({
                   loading={isRefreshing}
                   onClick={onRefresh}
                 />
-                <Button disabled={selectedRows.length === 0} onClick={() => setOpenModal('delete')}>
+                <Button disabled={selectedRows.length === 0} onClick={() => openDialog('delete')}>
                   Delete
                 </Button>
                 {addTagButton}
@@ -125,6 +138,7 @@ export function UserDefinedTagsTable({
         <AddTagModal
           existingTags={tags}
           isSaving={putTags.isPending}
+          error={error}
           onDismiss={() => setOpenModal(null)}
           onSave={(tagKey, tagValue) =>
             saveTags({ ...tags, [tagKey]: tagValue }, `Successfully added tag "${tagKey}".`)
@@ -133,10 +147,11 @@ export function UserDefinedTagsTable({
       )}
       {openModal === 'delete' && (
         <DeleteTagsModal
-          tagKeys={selectedKeys}
+          tagKeys={deletedKeys}
           isDeleting={putTags.isPending}
+          error={error}
           onDismiss={() => setOpenModal(null)}
-          onConfirm={() => saveTags(withoutKeys(tags, selectedKeys), 'Successfully deleted tags.')}
+          onConfirm={() => saveTags(withoutKeys(tags, deletedKeys), 'Successfully deleted tags.')}
         />
       )}
     </>

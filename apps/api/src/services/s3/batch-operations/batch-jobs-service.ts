@@ -17,9 +17,9 @@ import {
   notFound,
   toOptionalS3Tags,
   toS3Tags,
-  type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import { applyTagsChange, type TagsChange } from '../shared/tags-change.js';
 import { toBatchJobDetail, toBatchJobSummary } from './batch-job-mappers.js';
 import {
   toCsvManifest,
@@ -155,11 +155,14 @@ export async function setBatchJobStatus(
 export async function setBatchJobTags(
   context: S3AreaContext,
   id: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const AccountId = await context.accountId();
   const client = context.s3Control();
   await withJobNotFound(async () => {
+    // PutJobTagging replaces every tag, so the ones of others go with it
+    const { Tags } = await client.send(new GetJobTaggingCommand({ AccountId, JobId: id }));
+    const tags = applyTagsChange(fromS3Tags(Tags), change);
     if (Object.keys(tags).length === 0) {
       await client.send(new DeleteJobTaggingCommand({ AccountId, JobId: id }));
       return;

@@ -338,6 +338,7 @@ describe('File system page', () => {
           { prefix: 'logs/', trigger: 'ON_FILE_ACCESS', sizeLessThan: 131072 },
         ],
         expirationDays: 7,
+        loaded: null,
       },
     ]);
   });
@@ -390,7 +391,7 @@ describe('File system page', () => {
 
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', groupsPath)).toEqual([
-        { securityGroupIds: ['sg-1', 'sg-2'] },
+        { securityGroupIds: ['sg-1', 'sg-2'], loaded: ['sg-1'] },
       ]),
     );
   });
@@ -441,7 +442,7 @@ describe('File system access points', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', `${path}/tags`)).toEqual([
-        { tags: { Name: 'app', team: '' } },
+        { tags: { Name: 'app', team: '' }, loaded: { Name: 'app' } },
       ]);
     });
   });

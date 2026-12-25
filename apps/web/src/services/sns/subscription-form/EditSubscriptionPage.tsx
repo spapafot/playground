@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { useQueues } from '../../../api/queries';
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { subscriptionIdFromArn } from '../sns-format';
 import { snsPaths } from '../sns-paths';
-import { useSubscription, useUpdateSubscription } from '../sns-queries';
+import { snsQueryKeys, useSubscription, useUpdateSubscription } from '../sns-queries';
 import type { SubscriptionDetail } from '../sns-types';
 import { SubscriptionForm } from './SubscriptionForm';
 import {
@@ -25,21 +28,44 @@ function EditSubscriptionForm({ subscription }: { subscription: SubscriptionDeta
   const { data: queues } = useQueues();
   const subscriptionArn = subscription.arn ?? '';
   const updateSubscription = useUpdateSubscription(subscriptionArn);
-  // Prefilled once: a background refetch must not overwrite what the user is typing.
+  // Kept from the start: a background refetch must not overwrite what the user is typing, or make
+  // a change from elsewhere look like the user's own
+  const [openedSubscription] = useState(subscription);
   const [initialValues] = useState(() => valuesFromSubscription(subscription));
+  const loadedSubscription = useLoadedState(
+    snsQueryKeys.subscription(subscriptionArn),
+    subscription,
+  );
   const subscriptionId = subscriptionIdFromArn(subscriptionArn);
 
+  function close(): void {
+    navigate(snsPaths.subscription(subscriptionArn));
+  }
+
   function submit(values: SubscriptionFormValues): void {
-    updateSubscription.mutate(buildAttributeChanges(values, subscription), {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Subscription ${subscriptionId} updated successfully.`,
-        });
-        navigate(snsPaths.subscription(subscriptionArn));
+    const attributes = buildAttributeChanges(values, openedSubscription);
+    if (Object.keys(attributes).length === 0) {
+      close();
+      return;
+    }
+    const { filterPolicy } = loadedSubscription.state;
+    updateSubscription.mutate(
+      { attributes, loaded: { filterPolicy } },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Subscription ${subscriptionId} updated successfully.`,
+          });
+          close();
+        },
+        onError: (error) => {
+          if (!loadedSubscription.reloadAfter(error)) {
+            reportError(error, 'Failed to save subscription');
+          }
+        },
       },
-      onError: (error) => reportError(error, 'Failed to save subscription'),
-    });
+    );
   }
 
   return (
@@ -51,19 +77,26 @@ function EditSubscriptionForm({ subscription }: { subscription: SubscriptionDeta
       topics={[]}
       queues={queues ?? []}
       isSubmitting={updateSubscription.isPending}
+      notice={
+        loadedSubscription.hasChanged && (
+          <ChangedPolicyAlert
+            policyName="filter policy"
+            storedPolicy={loadedSubscription.state.filterPolicy}
+          />
+        )
+      }
       onSubmit={submit}
-      onCancel={() => navigate(snsPaths.subscription(subscriptionArn))}
+      onCancel={close}
     />
   );
 }
 
 export function EditSubscriptionPage() {
   const { arn: subscriptionArn = '' } = useParams();
-  const { data: subscription, error, isPending, refetch } = useSubscription(subscriptionArn);
+  const query = useSubscription(subscriptionArn);
+  const { error, refetch } = query;
+  const subscription = freshData(query);
 
-  if (isPending) {
-    return <LoadingState text="Loading subscription" />;
-  }
   if (isNotFound(error)) {
     return (
       <NotFoundState
@@ -74,7 +107,7 @@ export function EditSubscriptionPage() {
       />
     );
   }
-  if (!subscription) {
+  if (error && !subscription) {
     return (
       <ResourceErrorAlert
         error={error}
@@ -82,6 +115,9 @@ export function EditSubscriptionPage() {
         onRetry={() => void refetch()}
       />
     );
+  }
+  if (!subscription) {
+    return <LoadingState text="Loading subscription" />;
   }
   return <EditSubscriptionForm key={subscriptionArn} subscription={subscription} />;
 }

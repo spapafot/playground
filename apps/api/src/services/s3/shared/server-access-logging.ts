@@ -9,6 +9,8 @@ export const serverAccessLoggingSchema = z.object({
 
 export const serverAccessLoggingBodySchema = z.object({
   logging: serverAccessLoggingSchema.nullable(),
+  /** The logging as the page last read it, null when it was off. */
+  loaded: serverAccessLoggingSchema.nullable().optional(),
 });
 
 /** Where S3 delivers the access logs of a vector or table bucket. */

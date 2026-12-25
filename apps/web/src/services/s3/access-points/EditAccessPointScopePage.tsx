@@ -2,13 +2,18 @@ import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications } from '../../../shell/notifications';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { TAB_PARAM } from '../s3-paths';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { isSameContent } from '../shared/is-same-content';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
+import { useLoadedValue } from '../shared/use-loaded-value';
 import { AccessPointScopeFields } from './AccessPointScopeFields';
 import { scopeDraftError, toScope, toScopeDraft } from './access-point-scope-form';
 import { directoryAccessPointPaths } from './access-points-paths';
@@ -19,7 +24,9 @@ function ScopeForm({ accessPoint }: { accessPoint: AccessPointDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const putScope = usePutAccessPointScope(accessPoint.name);
-  const [scope, setScope] = useState(() => toScopeDraft(accessPoint.scope));
+  const [opened] = useState(() => toScopeDraft(accessPoint.scope));
+  const [scope, setScope] = useState(opened);
+  const { loaded, hasChanged, noteRefusal } = useLoadedValue(accessPoint.scope);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const error = scopeDraftError(scope);
   const returnPath = `${directoryAccessPointPaths.detail(accessPoint.name)}?${TAB_PARAM}=permissions`;
@@ -28,21 +35,30 @@ function ScopeForm({ accessPoint }: { accessPoint: AccessPointDetail }) {
     event.preventDefault();
     setIsSubmitted(true);
     if (error) return;
-    putScope.mutate(toScope(scope), {
-      onSuccess: () => {
-        notify({
-          type: 'success',
-          content: `Successfully edited the scope of access point "${accessPoint.name}"`,
-        });
-        navigate(returnPath);
+    // An unchanged empty scope must not remove one that was set since
+    if (!hasChanged && isSameContent(toScope(scope), toScope(opened))) {
+      navigate(returnPath);
+      return;
+    }
+    putScope.mutate(
+      { ...toScope(scope), loaded: loaded ?? undefined },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Successfully edited the scope of access point "${accessPoint.name}"`,
+          });
+          navigate(returnPath);
+        },
+        onError: noteRefusal,
       },
-    });
+    );
   }
 
   return (
     <form onSubmit={submit}>
       <Form
-        errorText={putScope.error?.message}
+        errorText={isChangedSinceOpened(putScope.error) ? undefined : putScope.error?.message}
         actions={
           <FormActions
             submitLabel="Save changes"
@@ -51,13 +67,16 @@ function ScopeForm({ accessPoint }: { accessPoint: AccessPointDetail }) {
           />
         }
       >
-        <Container header={<Header variant="h2">Access point scope</Header>}>
-          <AccessPointScopeFields
-            value={scope}
-            onChange={setScope}
-            errorText={isSubmitted ? error : undefined}
-          />
-        </Container>
+        <SpaceBetween size="l">
+          <Container header={<Header variant="h2">Access point scope</Header>}>
+            <AccessPointScopeFields
+              value={scope}
+              onChange={setScope}
+              errorText={isSubmitted ? error : undefined}
+            />
+          </Container>
+          {hasChanged && <ChangedSettingAlert setting="The access point scope" />}
+        </SpaceBetween>
       </Form>
     </form>
   );
@@ -69,7 +88,7 @@ export function EditAccessPointScopePage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Edit access point scope</Header>}>
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="access point"
         resourceName={name}
         query={query}
@@ -77,7 +96,7 @@ export function EditAccessPointScopePage() {
         listText="View all access points"
       >
         {(accessPoint) => <ScopeForm accessPoint={accessPoint} />}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

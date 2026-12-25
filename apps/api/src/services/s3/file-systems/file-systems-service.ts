@@ -14,9 +14,11 @@ import {
   UntagResourceCommand,
   type ImportDataRule,
 } from '@aws-sdk/client-s3files';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { bucketArn, bucketNameFromArn } from '../shared/s3-arns.js';
 import {
   collectPages,
+  assertPolicyUnchanged,
   hasErrorName,
   notFound,
   nullWhenMissing,
@@ -24,6 +26,7 @@ import {
   type TagMap,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import { saveTagsChange, type TagsChange } from '../shared/tags-change.js';
 import {
   createFileSystemAccessPoint,
   deleteFileSystemAccessPoint,
@@ -34,6 +37,7 @@ import { toFileSystemTags } from './file-system-tags.js';
 import { createMountTarget, deleteMountTarget, listMountTargets } from './mount-targets.js';
 
 const NOT_FOUND_ERROR = 'ResourceNotFoundException';
+const CONFLICT_ERROR = 'ConflictException';
 const MOUNT_TARGET_POLL_MS = 200;
 const MOUNT_TARGET_POLL_LIMIT = 50;
 
@@ -59,13 +63,18 @@ export interface Synchronization {
   expirationDays: number;
 }
 
+export interface StoredSynchronization extends Synchronization {
+  /** Changes with every save; S3 Files refuses a save that names an older one. */
+  version: number | null;
+}
+
 export interface FileSystemDetail extends FileSystemSummary {
   prefix: string;
   roleArn: string;
   kmsKeyId: string | null;
   policy: string | null;
   /** Null while the file system runs on the service's defaults. */
-  synchronization: Synchronization | null;
+  synchronization: StoredSynchronization | null;
   tags: TagMap;
 }
 
@@ -111,7 +120,7 @@ export async function listFileSystems(
 async function getSynchronization(
   context: S3AreaContext,
   fileSystemId: string,
-): Promise<(Synchronization & { version: number | undefined }) | null> {
+): Promise<StoredSynchronization | null> {
   const response = await nullWhenMissing(
     () => context.s3Files().send(new GetSynchronizationConfigurationCommand({ fileSystemId })),
     isMissing,
@@ -124,8 +133,15 @@ async function getSynchronization(
       sizeLessThan: rule.sizeLessThan ?? 0,
     })),
     expirationDays: response.expirationDataRules?.[0]?.daysAfterLastAccess ?? 0,
-    version: response.latestVersionNumber,
+    version: response.latestVersionNumber ?? null,
   };
+}
+
+function getPolicy(context: S3AreaContext, fileSystemId: string): Promise<string | null> {
+  return nullWhenMissing(async () => {
+    const response = await context.s3Files().send(new GetFileSystemPolicyCommand({ fileSystemId }));
+    return response.policy ?? null;
+  }, isMissing);
 }
 
 async function getTags(context: S3AreaContext, resourceId: string): Promise<TagMap> {
@@ -153,11 +169,7 @@ export async function getFileSystem(
       );
     });
   const [policy, synchronization, tags] = await Promise.all([
-    nullWhenMissing(
-      async () =>
-        (await client.send(new GetFileSystemPolicyCommand({ fileSystemId }))).policy ?? null,
-      isMissing,
-    ),
+    getPolicy(context, fileSystemId),
     getSynchronization(context, fileSystemId),
     getTags(context, fileSystemId),
   ]);
@@ -173,10 +185,7 @@ export async function getFileSystem(
     roleArn: fileSystem.roleArn ?? '',
     kmsKeyId: fileSystem.kmsKeyId ?? null,
     policy,
-    synchronization: synchronization && {
-      importRules: synchronization.importRules,
-      expirationDays: synchronization.expirationDays,
-    },
+    synchronization,
     tags,
   };
 }
@@ -241,7 +250,11 @@ export async function putFileSystemPolicy(
   context: S3AreaContext,
   fileSystemId: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  await assertPolicyUnchanged(`The policy of the file system ${fileSystemId}`, loaded, () =>
+    getPolicy(context, fileSystemId),
+  );
   await context.s3Files().send(new PutFileSystemPolicyCommand({ fileSystemId, policy }));
 }
 
@@ -256,31 +269,36 @@ export async function setSynchronization(
   context: S3AreaContext,
   fileSystemId: string,
   { importRules, expirationDays }: Synchronization,
+  /** The rules as the page last read them, null while the defaults applied. */
+  loaded?: Pick<StoredSynchronization, 'version'> | null,
 ): Promise<void> {
-  const current = await getSynchronization(context, fileSystemId);
-  await context.s3Files().send(
-    new PutSynchronizationConfigurationCommand({
-      fileSystemId,
-      // The first configuration takes no version, every later one the current version
-      latestVersionNumber: current?.version,
-      importDataRules: importRules,
-      expirationDataRules: [{ daysAfterLastAccess: expirationDays }],
-    }),
-  );
+  // The first configuration takes no version, every later one the current version
+  const base = loaded === undefined ? await getSynchronization(context, fileSystemId) : loaded;
+  try {
+    await context.s3Files().send(
+      new PutSynchronizationConfigurationCommand({
+        fileSystemId,
+        latestVersionNumber: base?.version ?? undefined,
+        importDataRules: importRules,
+        expirationDataRules: [{ daysAfterLastAccess: expirationDays }],
+      }),
+    );
+  } catch (error) {
+    if (!hasErrorName(error, CONFLICT_ERROR)) throw error;
+    throw changedSinceOpenedError(`The synchronization of the file system ${fileSystemId}`);
+  }
 }
 
+/** The tags of a file system or one of its access points. */
 export async function setFileSystemTags(
   context: S3AreaContext,
   resourceId: string,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
-  const current = await getTags(context, resourceId);
-  const tagKeys = Object.keys(current).filter((key) => !(key in tags));
-  if (tagKeys.length > 0) {
-    await context.s3Files().send(new UntagResourceCommand({ resourceId, tagKeys }));
-  }
-  const sdkTags = toFileSystemTags(tags);
-  if (sdkTags) {
-    await context.s3Files().send(new TagResourceCommand({ resourceId, tags: sdkTags }));
-  }
+  const client = context.s3Files();
+  await saveTagsChange(await getTags(context, resourceId), change, {
+    remove: (tagKeys) => client.send(new UntagResourceCommand({ resourceId, tagKeys })),
+    set: (tags) =>
+      client.send(new TagResourceCommand({ resourceId, tags: toFileSystemTags(tags) })),
+  });
 }

@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { s3Paths, type BucketSettingId } from '../s3-paths';
 import { bucketRoute, mockS3Api, type MockRoute } from '../s3-test-utils';
-import type { BucketProperties } from '../s3-types';
+import type { AccessLogging, BucketProperties, DefaultRetention, StaticWebsite } from '../s3-types';
 import { ArchiveConfigurationPage } from './ArchiveConfigurationPage';
 import { EditAccessLoggingPage } from './EditAccessLoggingPage';
 import { EditEncryptionPage } from './EditEncryptionPage';
@@ -59,6 +60,18 @@ describe('bucket property edit pages', () => {
         expect(screen.getByTestId('location')).toHaveTextContent('/s3/buckets/demo?tab=properties'),
       );
       expect(api.requestsTo(route)[0]?.body).toEqual({ enabled: true });
+    });
+
+    it('should send nothing when nothing was changed', async () => {
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/transfer-acceleration`;
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('acceleration', <EditTransferAccelerationPage />);
+
+      await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(0);
     });
   });
 
@@ -126,8 +139,37 @@ describe('bucket property edit pages', () => {
         type: 'aws:kms:dsse',
         kmsKeyId: 'alias/photos',
         bucketKeyEnabled: false,
-        isSseCBlocked: true,
       });
+    });
+
+    it('should send only the bucket key when only that was changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockProperties(
+        {
+          encryption: {
+            status: 'ok',
+            value: {
+              type: 'aws:kms',
+              kmsKeyId: null,
+              bucketKeyEnabled: true,
+              isSseCBlocked: true,
+            },
+          },
+        },
+        { [route]: { status: HTTP_NO_CONTENT } },
+      );
+      renderEditPage('encryption', <EditEncryptionPage />);
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Disable' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { bucketKeyEnabled: false },
+      ]);
     });
   });
 
@@ -156,7 +198,49 @@ describe('bucket property edit pages', () => {
       expect(errorText).toBeDefined();
       expect(await screen.findByTestId('location')).toBeInTheDocument();
       expect(api.requestsTo(route).map((request) => request.body)).toEqual([
-        { defaultRetention: { mode: 'GOVERNANCE', period: 30, unit: 'days' } },
+        { defaultRetention: { mode: 'GOVERNANCE', period: 30, unit: 'days' }, loaded: null },
+      ]);
+    });
+
+    it('should keep the entered period when the retention was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const retention: DefaultRetention = { mode: 'GOVERNANCE', period: 30, unit: 'days' };
+      const newRetention: DefaultRetention = { ...retention, period: 365 };
+      const toProperties = (defaultRetention: DefaultRetention) =>
+        createProperties({
+          objectLock: { status: 'ok', value: { enabled: true, defaultRetention } },
+        });
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        ...changedElsewhere({
+          read: PROPERTIES_ROUTE,
+          save: route,
+          before: toProperties(retention),
+          after: toProperties(newRetention),
+        }),
+      });
+      renderEditPage('objectlock', <EditObjectLockPage />);
+
+      // Act
+      const period = await screen.findByRole('spinbutton', { name: 'Default retention period' });
+      await user.clear(period);
+      await user.type(period, '31');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(
+        'The default retention changed since you opened this page',
+      );
+      const keptValue = (period as HTMLInputElement).value;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(keptValue).toBe('31');
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      const input = { ...retention, period: 31 };
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { defaultRetention: input, loaded: retention },
+        { defaultRetention: input, loaded: newRetention },
       ]);
     });
 
@@ -173,7 +257,7 @@ describe('bucket property edit pages', () => {
       await user.type(period, '36501');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
       const daysError = await screen.findByText('Enter up to 36,500 days.');
-      await user.click(screen.getByRole('button', { name: /Default retention period unit/ }));
+      await user.click(screen.getByRole('button', { name: 'Default retention period unit Days' }));
       await user.click(await screen.findByRole('option', { name: 'Years' }));
       await user.clear(period);
       await user.type(period, '101');
@@ -208,7 +292,51 @@ describe('bucket property edit pages', () => {
       expect(errorText).toBeDefined();
       expect(await screen.findByTestId('location')).toBeInTheDocument();
       expect(api.requestsTo(route).map((request) => request.body)).toEqual([
-        { logging: { targetBucket: 'logs', targetPrefix: 'a/b', keyFormat: 'delivery-time' } },
+        {
+          logging: { targetBucket: 'logs', targetPrefix: 'a/b', keyFormat: 'delivery-time' },
+          loaded: null,
+        },
+      ]);
+    });
+
+    it('should keep what was entered when the logging was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const logging: AccessLogging = {
+        targetBucket: 'logs',
+        targetPrefix: 'a/',
+        keyFormat: 'simple',
+      };
+      const newLogging: AccessLogging = { ...logging, keyFormat: 'event-time' };
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        ...changedElsewhere({
+          read: PROPERTIES_ROUTE,
+          save: route,
+          before: createProperties({ accessLogging: { status: 'ok', value: logging } }),
+          after: createProperties({ accessLogging: { status: 'ok', value: newLogging } }),
+        }),
+      });
+      renderEditPage('logging', <EditAccessLoggingPage />);
+
+      // Act
+      const destination = await screen.findByRole('textbox', { name: 'Destination' });
+      await user.type(destination, 'b/');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(
+        'Server access logging changed since you opened this page',
+      );
+      const keptValue = (destination as HTMLInputElement).value;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(keptValue).toBe('s3://logs/a/b/');
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      const input = { ...logging, targetPrefix: 'a/b/' };
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { logging: input, loaded: logging },
+        { logging: input, loaded: newLogging },
       ]);
     });
   });
@@ -244,8 +372,68 @@ describe('bucket property edit pages', () => {
           indexDocument: 'index.html',
           errorDocument: null,
           redirectionRules: rules,
+          loaded: null,
         },
       ]);
+    });
+
+    it('should not send a request for "Disable" that nobody touched', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `DELETE ${BUCKET_API}/website`;
+      const api = mockProperties({}, { [route]: { status: HTTP_NO_CONTENT } });
+      renderEditPage('website', <EditWebsitePage />);
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route)).toHaveLength(0);
+    });
+
+    it('should keep what was entered when the website was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/website`;
+      const website: StaticWebsite = {
+        hostingType: 'host',
+        indexDocument: 'index.html',
+        errorDocument: null,
+        redirectionRules: [],
+        endpoint: 'https://127.0.0.1:9297/_aws/s3-website/demo/',
+      };
+      const newWebsite: StaticWebsite = { ...website, errorDocument: 'error.html' };
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        ...changedElsewhere({
+          read: PROPERTIES_ROUTE,
+          save: route,
+          before: createProperties({ website: { status: 'ok', value: website } }),
+          after: createProperties({ website: { status: 'ok', value: newWebsite } }),
+        }),
+      });
+      renderEditPage('website', <EditWebsitePage />);
+
+      // Act
+      const indexDocument = await screen.findByPlaceholderText('index.html');
+      await user.clear(indexDocument);
+      await user.type(indexDocument, 'home.html');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(
+        'Static website hosting changed since you opened this page',
+      );
+      const keptValue = (indexDocument as HTMLInputElement).value;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(keptValue).toBe('home.html');
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      const loadedWebsites = api
+        .requestsTo(route)
+        .map((request) => (request.body as { loaded: StaticWebsite }).loaded);
+      expect(loadedWebsites).toEqual([website, newWebsite]);
     });
 
     it('should delete the configuration when hosting is disabled', async () => {
@@ -387,7 +575,39 @@ describe('bucket property edit pages', () => {
       expect(api.requestsTo(route)[0]?.body).toEqual({
         ...configuration,
         deepArchiveAccessDays: 180,
+        loaded: configuration,
       });
+    });
+
+    it('should store a configuration again that was deleted elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const api = mockS3Api({
+        ...bucketRoute('demo'),
+        ...changedElsewhere({
+          read: PROPERTIES_ROUTE,
+          save: route,
+          before: createProperties(overrides),
+          after: createProperties({ archiveConfigurations: { status: 'ok', value: [] } }),
+        }),
+      });
+      renderConfigurationPage(s3Paths.editConfiguration('demo', 'archive', 'reports'));
+
+      // Act
+      await user.click(await screen.findByRole('radio', { name: 'Disable' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(/It was deleted\. Saving again stores yours\./);
+      const isKept = (screen.getByRole('radio', { name: 'Disable' }) as HTMLInputElement).checked;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(isKept).toBe(true);
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+        { ...configuration, enabled: false, loaded: configuration },
+        { ...configuration, enabled: false, loaded: null },
+      ]);
     });
 
     it('should say when the configuration in the URL does not exist', async () => {

@@ -81,6 +81,11 @@ export interface ReportFormValues {
   prefix: string;
   encryption: ExportEncryption;
   keyArn: string;
+  /**
+   * The table bucket export that is stored next to the one to a general purpose bucket. The form
+   * edits one destination, so this one goes back as it was.
+   */
+  otherTableExport: TableExport | null;
 }
 
 export const REPORT_BUCKET_TYPE_LABELS: Record<ReportBucketType, string> = {
@@ -136,6 +141,7 @@ export const EMPTY_REPORT: ReportFormValues = {
   prefix: '',
   encryption: 'none',
   keyArn: '',
+  otherTableExport: null,
 };
 
 export const EMPTY_DASHBOARD_FORM: DashboardFormValues = {
@@ -176,7 +182,7 @@ export function tierOf(settings: DashboardSettings): StorageLensTier {
   return hasAdvancedFeature ? 'advanced' : 'free';
 }
 
-/** The form edits one destination per report, as the console does. */
+/** The form edits one destination per report, as the console does, and keeps the other one. */
 export function toReportForm(
   bucket: MetricsExport | null,
   table: TableExport | null,
@@ -190,6 +196,7 @@ export function toReportForm(
       prefix: bucket.prefix ?? '',
       encryption: bucket.encryption,
       keyArn: bucket.kmsKeyArn ?? '',
+      otherTableExport: table,
     };
   }
   if (!table) return EMPTY_REPORT;
@@ -330,7 +337,7 @@ export function toReport(report: ReportFormValues): {
       ...(prefix ? { prefix } : {}),
       ...encryption,
     },
-    table: null,
+    table: report.otherTableExport,
   };
 }
 

@@ -5,7 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
-import type { ApiError } from '../../../api/client';
+import { isChangedSinceOpened, type ApiError } from '../../../api/client';
 import { FormActions } from '../../../components/FormActions';
 import { DEFAULT_REGION } from '../../../config';
 import { formatRegion } from '../../../utils/format';
@@ -23,6 +23,8 @@ interface GroupFormProps {
   renderNameField: (isSubmitted: boolean) => ReactNode;
   /** Sections after the scope, such as the tags of a new group. */
   renderFooter?: (isSubmitted: boolean) => ReactNode;
+  /** Stands above the buttons, such as a warning about a change made elsewhere. */
+  notice?: ReactNode;
   submitLabel: string;
   error: ApiError | null;
   isSubmitting: boolean;
@@ -36,6 +38,7 @@ export function GroupForm({
   initialValues,
   renderNameField,
   renderFooter,
+  notice,
   submitLabel,
   error,
   isSubmitting,
@@ -56,7 +59,7 @@ export function GroupForm({
   return (
     <form onSubmit={submit}>
       <Form
-        errorText={error?.message}
+        errorText={isChangedSinceOpened(error) ? undefined : error?.message}
         actions={
           <FormActions submitLabel={submitLabel} isSubmitting={isSubmitting} onCancel={onCancel} />
         }
@@ -74,6 +77,7 @@ export function GroupForm({
             onChange={(update) => setForm((current) => ({ ...current, ...update }))}
           />
           {renderFooter?.(isSubmitted)}
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

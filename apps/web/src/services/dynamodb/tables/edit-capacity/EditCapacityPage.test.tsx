@@ -71,6 +71,30 @@ describe('EditCapacityPage', () => {
     ]);
   });
 
+  it('should send only the units that the user changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockTableApi(
+      createTableDetail({
+        name: 'orders',
+        billingMode: 'PROVISIONED',
+        readCapacity: 3,
+        writeCapacity: 4,
+      }),
+    );
+    renderApp(EDIT_CAPACITY_PATH);
+    const readInput = await screen.findByRole('spinbutton', { name: 'Read capacity units' });
+
+    // Act
+    await user.clear(readInput);
+    await user.type(readInput, '9');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('The read/write capacity settings of orders were updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', TABLE_API_PATH)).toEqual([{ readCapacity: 9 }]);
+  });
+
   it('should return to the table without a request when nothing changed', async () => {
     // Arrange
     const user = userEvent.setup();

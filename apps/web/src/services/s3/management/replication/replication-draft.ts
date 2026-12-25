@@ -13,7 +13,7 @@ import type {
   ReplicationConfiguration,
   ReplicationRoleInput,
   ReplicationRule,
-  SaveReplicationRuleInput,
+  ReplicationRuleChoice,
 } from '../management-types';
 
 const MAX_NAME_LENGTH = 255;
@@ -132,7 +132,7 @@ function toRoleInput(role: ServiceRoleChoice): ReplicationRoleInput {
   return role.mode === 'new' ? role : { mode: 'existing', roleArn: role.roleArn ?? '' };
 }
 
-export function toSaveReplicationInput(draft: ReplicationDraft): SaveReplicationRuleInput {
+export function toSaveReplicationInput(draft: ReplicationDraft): ReplicationRuleChoice {
   return {
     role: toRoleInput(draft.role),
     rule: {

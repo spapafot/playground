@@ -1,3 +1,4 @@
+import { changedFields } from '../../../utils/changed-fields';
 import type { AttributeType, AttributeValue, Item, KeyAttribute } from '../dynamodb-types';
 import type { KeySchema } from '../explore/item-keys';
 import { getAttributeType, isBase64, isNumeric, validateAttributeValue } from './attribute-values';
@@ -147,6 +148,24 @@ export function rowsToItem(rows: readonly AttributeRow[]): Item {
     item[name] = rowToAttribute(row);
   }
   return item;
+}
+
+export function isSameItem(first: Item, second: Item): boolean {
+  return (
+    Object.keys(first).length === Object.keys(second).length &&
+    Object.keys(changedFields(first, second)).length === 0
+  );
+}
+
+/** The stored item with only the changes that the user made between `opened` and `edited`. */
+export function applyItemChanges(stored: Item, opened: Item, edited: Item): Item {
+  const changed = changedFields(opened, edited);
+  return Object.fromEntries([
+    ...Object.entries(stored).filter(
+      ([name]) => !Object.hasOwn(opened, name) || Object.hasOwn(edited, name),
+    ),
+    ...Object.entries(edited).filter(([name]) => Object.hasOwn(changed, name)),
+  ]);
 }
 
 function validateSetValue(row: AttributeRow): string | undefined {

@@ -57,7 +57,12 @@ const vectorSearchSchema = z.object({
 });
 
 const getItemSchema = z.object({ key: nonEmptyItemSchema });
-const putItemSchema = z.object({ item: nonEmptyItemSchema, mode: z.enum(['create', 'replace']) });
+const putItemSchema = z.object({
+  item: nonEmptyItemSchema,
+  mode: z.enum(['create', 'replace']),
+  /** With "replace": the item that the page was opened with. Only the difference is saved. */
+  loaded: nonEmptyItemSchema.optional(),
+});
 const deleteItemsSchema = z.object({
   keys: z.array(nonEmptyItemSchema).min(1).max(MAX_DELETE_KEYS),
 });
@@ -76,8 +81,8 @@ export function createItemsRoutes(service: ItemsService): Hono {
       return context.json({ item });
     })
     .put('/tables/:name/items', validate('json', putItemSchema), async (context) => {
-      const { item, mode } = context.req.valid('json');
-      await service.putItem(context.req.param('name'), item, mode);
+      const { item, mode, loaded } = context.req.valid('json');
+      await service.putItem(context.req.param('name'), item, mode, loaded);
       return context.body(null, 204);
     })
     .post('/tables/:name/items/delete', validate('json', deleteItemsSchema), async (context) => {

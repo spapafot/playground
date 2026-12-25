@@ -2,7 +2,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import { createAlarm, createSeries } from '../../../cloudwatch/cloudwatch-test-data';
 import { createEventSourceMapping } from '../../../lambda/lambda-test-data';
 import {
@@ -547,7 +554,71 @@ describe('Table page tabs', () => {
       expect(
         await screen.findByText('The resource-based policy of orders was saved.'),
       ).toBeInTheDocument();
-      expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API_PATH}/policy`)).toEqual([{ policy }]);
+      expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API_PATH}/policy`)).toEqual([
+        { policy, loaded: { policy: null, revisionId: null } },
+      ]);
+    });
+
+    it('should keep the typed policy and show the stored one when it changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const policyWith = (sid: string) =>
+        JSON.stringify({ Version: '2012-10-17', Statement: [{ Sid: sid }] });
+      const before = { policy: policyWith('Opened'), revisionId: '1' };
+      const after = { policy: policyWith('Elsewhere'), revisionId: '2' };
+      const fetchMock = mockTable(
+        createTableDetail(),
+        changedElsewhere({
+          read: `GET ${TABLE_API_PATH}/policy`,
+          save: `PUT ${TABLE_API_PATH}/policy`,
+          before,
+          after,
+        }),
+      );
+      renderApp('/dynamodb/tables/orders/edit-policy');
+      const editor = await screen.findByLabelText('Policy document');
+      const policy = policyWith('Mine');
+      fireEvent.change(editor, { target: { value: policy } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await screen.findByText('The resource-based policy changed since you opened this page');
+      const storedPolicy = screen.getByText(/"Elsewhere"/);
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await screen.findByText('The resource-based policy of orders was saved.');
+      expect(storedPolicy).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API_PATH}/policy`)).toEqual([
+        { policy, loaded: before },
+        { policy, loaded: after },
+      ]);
+    });
+
+    it('should show inside the dialog why the policy could not be deleted', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockTable(createTableDetail(), {
+        [`GET ${TABLE_API_PATH}/policy`]: {
+          body: { policy: '{"Version":"2012-10-17","Statement":[]}', revisionId: '1' },
+        },
+        [`DELETE ${TABLE_API_PATH}/policy`]: {
+          status: 409,
+          body: errorBody('ResourceInUseException', 'The table is being updated.'),
+        },
+      });
+      renderApp('/dynamodb/tables/orders?tab=permissions');
+      await user.click(await screen.findByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete resource-based policy?' });
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      await expectErrorInDialog('Delete resource-based policy?', {
+        header: 'Failed to delete the resource-based policy',
+        message: 'The table is being updated.',
+      });
     });
 
     it('should refuse a policy that is not a JSON object', async () => {

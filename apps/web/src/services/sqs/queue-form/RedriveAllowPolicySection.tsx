@@ -4,6 +4,7 @@ import Header from '@cloudscape-design/components/header';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
 import type { QueueSummary } from '../../../api/types';
 import { InfoLink } from '../../../components/InfoLink';
@@ -39,11 +40,18 @@ export function RedriveAllowPolicySection({
   candidateQueues,
   onChange,
 }: QueueFormSectionProps & { candidateQueues: QueueSummary[] }) {
-  const sourceQueueOptions = candidateQueues.map((queue) => ({
+  // Kept for as long as the form is open, so that a queue taken out by mistake can be put back
+  const [openedArns] = useState(values.redriveSourceQueueArns);
+  const listedOptions = candidateQueues.map((queue) => ({
     value: queue.arn,
     label: queue.name,
     description: queue.arn,
   }));
+  // The policy can name a queue of another account, or one that is deleted or not created yet
+  const unlistedOptions = openedArns
+    .filter((arn) => !candidateQueues.some((queue) => queue.arn === arn))
+    .map((arn) => ({ value: arn, label: arn }));
+  const sourceQueueOptions = [...listedOptions, ...unlistedOptions];
 
   return (
     <Container

@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody } from '../../../test/test-utils';
+import { errorBody, expectErrorInDialog } from '../../../test/test-utils';
 import { createTestBucket, mockS3Api, type MockRoute } from '../s3-test-utils';
 import type { BucketProperties } from '../s3-types';
 import { BucketPropertiesTab } from './BucketPropertiesTab';
@@ -252,6 +252,7 @@ describe('BucketPropertiesTab', () => {
       expect(await screen.findByText('Successfully added tag "owner".')).toBeInTheDocument();
       expect(api.requestsTo(TAGS_ROUTE)[0]?.body).toEqual({
         tags: { team: 'checkout', stage: 'dev', owner: 'me' },
+        loaded: { team: 'checkout', stage: 'dev' },
       });
     });
 
@@ -289,7 +290,43 @@ describe('BucketPropertiesTab', () => {
 
       // Assert
       expect(await screen.findByText('Successfully deleted tags.')).toBeInTheDocument();
-      expect(api.requestsTo(TAGS_ROUTE)[0]?.body).toEqual({ tags: { team: 'checkout' } });
+      expect(api.requestsTo(TAGS_ROUTE)[0]?.body).toEqual({
+        tags: { team: 'checkout' },
+        loaded: { team: 'checkout', stage: 'dev' },
+      });
+    });
+
+    it('should keep the dialog and what was typed when the save is refused', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockProperties(createProperties(), {
+        [TAGS_ROUTE]: { status: 400, body: errorBody('TooManyTags', 'Too many tags.') },
+      });
+      renderPropertiesTab();
+      await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+      const dialog = screen.getByRole('dialog');
+
+      // Act
+      await user.type(within(dialog).getByPlaceholderText('Enter key'), 'owner');
+      await user.click(within(dialog).getByRole('button', { name: 'Add tag' }));
+
+      // Assert
+      await expectErrorInDialog('Add new tag', {
+        header: 'Failed to edit tags',
+        message: 'Too many tags.',
+      });
+      expect(within(dialog).getByPlaceholderText('Enter key')).toHaveValue('owner');
+    });
+
+    it('should not offer to delete a tag that AWS set', async () => {
+      // Arrange
+      mockProperties(createProperties({ tags: { status: 'ok', value: { 'aws:owner': 'x' } } }));
+
+      // Act
+      renderPropertiesTab();
+
+      // Assert
+      expect(await screen.findByRole('checkbox', { name: 'Select tag aws:owner' })).toBeDisabled();
     });
   });
 });

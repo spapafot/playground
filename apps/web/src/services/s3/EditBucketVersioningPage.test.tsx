@@ -89,6 +89,17 @@ describe('EditBucketVersioningPage', () => {
       );
     });
 
+    it('should send nothing when nothing was changed', async () => {
+      const user = userEvent.setup();
+      const api = mockEditPage(disabledVersioning, { status: HTTP_NO_CONTENT });
+      renderEditPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(VERSIONING_ROUTE)).toHaveLength(0);
+    });
+
     it('should show the API error and stay on the page when saving fails', async () => {
       // Arrange
       const user = userEvent.setup();

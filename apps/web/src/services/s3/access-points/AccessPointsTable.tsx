@@ -99,7 +99,7 @@ export function AccessPointsTable({
         description={text.description}
         query={query}
         itemKey={(accessPoint) => accessPoint.name}
-        filterPlaceholder="Find Access Points by name"
+        filterPlaceholder="Find access points by name"
         emptyDescription={
           bucketName
             ? "This bucket doesn't have any access points."

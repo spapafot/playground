@@ -5,10 +5,10 @@ import { EMPTY_VALUE } from '../../../config';
 import type { AccessControlList, AclPermission } from '../s3-types';
 import {
   ACL_COLUMNS,
+  describePermissions,
   findPermissions,
   getAccountGrants,
   PREDEFINED_GRANTEES,
-  type AclColumn,
   type AclResourceType,
 } from './acl-grants';
 import { GranteeCell } from './GranteeCell';
@@ -34,11 +34,6 @@ function toRows(acl: AccessControlList, resourceType: AclResourceType): AclRow[]
   ];
 }
 
-function formatPermissions(permissions: AclPermission[], column: AclColumn): string {
-  const granted = column.options.filter((option) => permissions.includes(option.permission));
-  return granted.map((option) => option.label).join(', ') || EMPTY_VALUE;
-}
-
 interface AclTableProps {
   acl: AccessControlList;
   resourceType: AclResourceType;
@@ -51,7 +46,7 @@ export function AclTable({ acl, resourceType }: AclTableProps) {
     ...ACL_COLUMNS[resourceType].map((column) => ({
       id: column.id,
       header: column.header,
-      cell: (row: AclRow) => formatPermissions(row.permissions, column),
+      cell: (row: AclRow) => describePermissions(row.permissions, column) || EMPTY_VALUE,
     })),
   ];
   return (

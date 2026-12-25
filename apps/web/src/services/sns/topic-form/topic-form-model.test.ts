@@ -9,6 +9,7 @@ import {
   createDefaultValues,
   DEFAULT_DELIVERY_POLICY_VALUES,
   deliveryPolicyValuesFromJson,
+  editDeliveryPolicy,
   fullTopicName,
   hasErrors,
   validateDeliveryPolicy,
@@ -166,6 +167,53 @@ describe('buildDeliveryPolicy', () => {
       numRetries: '7',
       backoffFunction: 'exponential',
     });
+  });
+});
+
+describe('editDeliveryPolicy', () => {
+  const storedPolicy = {
+    http: {
+      defaultHealthyRetryPolicy: { numRetries: 7, minDelayTarget: 1 },
+      defaultSicklyRetryPolicy: { numRetries: 2 },
+      defaultThrottlePolicy: { maxReceivesPerSecond: 5 },
+    },
+    sns: { note: 'from the CLI' },
+  };
+  const stored = JSON.stringify(storedPolicy);
+  const values = deliveryPolicyValuesFromJson(stored);
+
+  it('should put only the changed fields into the stored policy and keep the rest', () => {
+    // Act
+    const policy = editDeliveryPolicy(stored, {
+      ...values,
+      numRetries: '9',
+      disableSubscriptionOverrides: true,
+    });
+
+    // Assert
+    expect(policy).toEqual({
+      ...storedPolicy,
+      http: {
+        ...storedPolicy.http,
+        defaultHealthyRetryPolicy: { numRetries: 9, minDelayTarget: 1 },
+        disableSubscriptionOverrides: true,
+      },
+    });
+  });
+
+  it('should leave the receive rate out of the JSON when it was emptied', () => {
+    const policy = editDeliveryPolicy(stored, { ...values, maxReceivesPerSecond: '' });
+
+    expect(JSON.parse(JSON.stringify(policy))).toEqual({
+      ...storedPolicy,
+      http: { ...storedPolicy.http, defaultThrottlePolicy: {} },
+    });
+  });
+
+  it('should build a whole policy when none is stored', () => {
+    expect(editDeliveryPolicy(null, DEFAULT_DELIVERY_POLICY_VALUES)).toEqual(
+      buildDeliveryPolicy(DEFAULT_DELIVERY_POLICY_VALUES),
+    );
   });
 });
 

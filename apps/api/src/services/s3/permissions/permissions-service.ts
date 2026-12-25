@@ -15,6 +15,7 @@ import {
   PutBucketPolicyCommand,
   PutPublicAccessBlockCommand,
 } from '@aws-sdk/client-s3';
+import { assertLoadedPolicy, assertLoadedState } from '../../shared/loaded-state.js';
 import {
   type AccessControlList,
   type AclGrant,
@@ -22,7 +23,7 @@ import {
   toAccessControlList,
   toAccessControlPolicy,
 } from '../s3-acl.js';
-import { loadSection, type Section } from '../s3-common.js';
+import { loadSection, readSetting, type Section } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import { type BucketAccess, summarizeAccess } from './access-summary.js';
 
@@ -43,6 +44,12 @@ export interface BucketPermissions {
   cors: Section<string | null>;
 }
 
+const BLOCK_NOTHING: PublicAccessBlock = {
+  blockPublicAcls: false,
+  ignorePublicAcls: false,
+  blockPublicPolicy: false,
+  restrictPublicBuckets: false,
+};
 const EMPTY_ACL: AccessControlList = { ownerId: null, grants: [] };
 
 async function getPublicAccessBlock(
@@ -132,11 +139,27 @@ export async function setPublicAccessBlock(
   );
 }
 
+/** S3 stores the four settings together, so a change reads them and writes them back whole. */
+export async function changePublicAccessBlock(
+  context: S3Context,
+  bucket: string,
+  changes: Partial<PublicAccessBlock>,
+): Promise<void> {
+  const current = await readSetting(() => getPublicAccessBlock(context, bucket));
+  await setPublicAccessBlock(context, bucket, { ...BLOCK_NOTHING, ...current, ...changes });
+}
+
+/** Replaces the policy. Loaded is the one the page last read, and a newer one is not replaced. */
 export async function setBucketPolicy(
   context: S3Context,
   bucket: string,
   policy: string,
+  loaded?: string | null,
 ): Promise<void> {
+  if (loaded !== undefined) {
+    const current = await readSetting(() => getPolicy(context, bucket));
+    assertLoadedPolicy(`The policy of the bucket "${bucket}"`, loaded, current);
+  }
   await context.s3().send(new PutBucketPolicyCommand({ Bucket: bucket, Policy: policy }));
 }
 
@@ -161,11 +184,17 @@ export async function setBucketAcl(
   context: S3Context,
   bucket: string,
   grants: AclGrant[],
+  loaded?: AccessControlList,
 ): Promise<void> {
   // S3 wants the owner repeated in the policy, and only S3 knows its canonical ID
-  const { Owner: owner = {} } = await context
+  const { Owner: owner = {}, Grants: currentGrants } = await context
     .s3()
     .send(new GetBucketAclCommand({ Bucket: bucket }));
+  assertLoadedState(
+    `The access control list of the bucket "${bucket}"`,
+    loaded,
+    toAccessControlList(owner, currentGrants, BUCKET_ACL_PERMISSIONS),
+  );
   await context.s3().send(
     new PutBucketAclCommand({
       Bucket: bucket,
@@ -179,7 +208,12 @@ export async function setBucketCors(
   context: S3Context,
   bucket: string,
   rules: CORSRule[],
+  loaded?: string | null,
 ): Promise<void> {
+  if (loaded !== undefined) {
+    const current = await readSetting(() => getCors(context, bucket));
+    assertLoadedPolicy(`The CORS configuration of the bucket "${bucket}"`, loaded, current);
+  }
   if (rules.length === 0) {
     await context.s3().send(new DeleteBucketCorsCommand({ Bucket: bucket }));
     return;

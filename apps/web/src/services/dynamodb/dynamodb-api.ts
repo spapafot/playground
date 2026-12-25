@@ -5,11 +5,13 @@ import type {
   GlobalIndexInput,
   Item,
   ItemPage,
-  PutItemMode,
   KinesisDestination,
+  PutItemInput,
+  PutPolicyInput,
   QueryInput,
   ResourcePolicy,
   ScanInput,
+  SetTagsInput,
   TableDetail,
   TableSummary,
   UpdateTableInput,
@@ -48,9 +50,9 @@ export const dynamodbApi = {
   updateTtl: (tableName: string, input: UpdateTtlInput): Promise<void> =>
     request<void>(`${tablePath(tableName)}/ttl`, { method: 'PUT', body: input }),
 
-  /** Replaces the whole tag set; an empty object removes every tag. */
-  setTags: (tableName: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${tablePath(tableName)}/tags`, { method: 'PUT', body: { tags } }),
+  /** Saves what changed between the loaded tags and the edited ones. */
+  setTags: (tableName: string, input: SetTagsInput): Promise<void> =>
+    request<void>(`${tablePath(tableName)}/tags`, { method: 'PUT', body: input }),
 
   /** Counts every item with a COUNT scan, unlike the periodic count in the table details. */
   countItems: async (tableName: string): Promise<number> => {
@@ -75,8 +77,8 @@ export const dynamodbApi = {
   },
 
   /** "create" fails with 409 when the key exists; "replace" fails with 409 when it does not. */
-  putItem: (tableName: string, item: Item, mode: PutItemMode): Promise<void> =>
-    request<void>(`${tablePath(tableName)}/items`, { method: 'PUT', body: { item, mode } }),
+  putItem: (tableName: string, input: PutItemInput): Promise<void> =>
+    request<void>(`${tablePath(tableName)}/items`, { method: 'PUT', body: input }),
 
   deleteItems: async (tableName: string, keys: Item[]): Promise<number> => {
     const body = await request<{ deleted: number }>(`${tablePath(tableName)}/items/delete`, {
@@ -101,8 +103,8 @@ export const dynamodbApi = {
   getPolicy: (tableName: string): Promise<ResourcePolicy> =>
     request<ResourcePolicy>(`${tablePath(tableName)}/policy`),
 
-  putPolicy: (tableName: string, policy: string): Promise<void> =>
-    request<void>(`${tablePath(tableName)}/policy`, { method: 'PUT', body: { policy } }),
+  putPolicy: (tableName: string, input: PutPolicyInput): Promise<void> =>
+    request<void>(`${tablePath(tableName)}/policy`, { method: 'PUT', body: input }),
 
   deletePolicy: (tableName: string): Promise<void> =>
     request<void>(`${tablePath(tableName)}/policy`, { method: 'DELETE' }),

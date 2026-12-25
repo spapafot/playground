@@ -71,7 +71,8 @@ export function ReportFields(props: ReportFieldsProps) {
         description={
           report.bucketType === 'table'
             ? 'AWS keeps the report in read-only tables of its own aws-s3 table bucket.'
-            : undefined
+            : report.otherTableExport &&
+              'This report also goes to a table bucket. That export stays as it is.'
         }
       >
         <RadioGroup
