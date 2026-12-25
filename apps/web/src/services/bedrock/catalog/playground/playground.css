@@ -145,7 +145,55 @@
   color: var(--playground-color-text-secondary);
 }
 
+/* Compare mode: the chats side by side, with a divider between them, and the prompt below */
+.bedrock-playground__compared {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  min-height: 45vh;
+  margin-bottom: 16px;
+}
+
+.bedrock-playground__compared > section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bedrock-playground__compared > section + section {
+  margin-left: 20px;
+  padding-left: 20px;
+  border-left: 1px solid var(--playground-color-border);
+}
+
+/* From the top, so that the same prompt starts at the same height in every column */
+.bedrock-playground__compared .bedrock-playground__chat {
+  justify-content: flex-start;
+  min-height: 0;
+}
+
+.bedrock-playground__no-model {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
 @media (max-width: 688px) {
+  .bedrock-playground__compared {
+    grid-auto-flow: row;
+    gap: 20px;
+  }
+
+  .bedrock-playground__compared > section + section {
+    margin-left: 0;
+    padding-top: 20px;
+    padding-left: 0;
+    border-top: 1px solid var(--playground-color-border);
+    border-left: 0;
+  }
+
   .bedrock-playground__body--with-configurations {
     grid-template-columns: minmax(0, 1fr);
   }

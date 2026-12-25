@@ -1,6 +1,7 @@
 // Browser smoke test for the Amazon Bedrock catalog area: the Overview, the Model catalog
 // (filters, find, table view), a model's details page, the Playground (a model from
-// the modal and from "Open in playground", Run, configurations, Clear) and the Tokenizer. Needs
+// the modal and from "Open in playground", Run, configurations, Clear, Compare mode with a
+// model that refuses) and the Tokenizer. Needs
 // the API, the web dev server and the emulator running. The area creates no resources: it reads
 // the catalog and calls Converse and CountTokens, so there is nothing to clean up.
 // Usage: node scripts/smoke/bedrock-catalog.mjs [screenshot directory]
@@ -33,6 +34,7 @@ mkdirSync(screenshotDirectory, { recursive: true });
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
+let isRefusalExpected = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 
@@ -68,6 +70,7 @@ function watchForProblems(page) {
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    if (isRefusalExpected && url.endsWith('/converse-stream') && response.status() === 400) return;
     recordProblem(`API ${response.request().method()} ${url} -> ${response.status()}`);
   });
   page.on('requestfailed', (request) => {
@@ -217,6 +220,33 @@ async function playground(page) {
   await screenshot(page, 'playground-nova');
 }
 
+async function compareMode(page) {
+  log('Playground: compare three models, one of which refuses');
+  await page.getByText('Compare mode', { exact: true }).click();
+  await page.getByRole('button', { name: 'Add model' }).click();
+  const second = page.getByRole('region', { name: 'Model 2' });
+  const third = page.getByRole('region', { name: 'Model 3' });
+  await second.getByRole('button', { name: 'Select model' }).click();
+  await chooseModel(page, 'Anthropic', MODEL_NAME);
+  await third.getByRole('button', { name: 'Select model' }).click();
+  await chooseModel(page, 'Cohere', 'Command Light (cohere.command-light-text-v14)');
+  await second.getByRole('button', { name: 'Open configurations' }).click();
+  await second.getByRole('spinbutton', { name: 'Maximum length' }).fill('5');
+  await screenshot(page, 'playground-compare-configurations');
+  await second.getByRole('button', { name: 'Close configurations' }).click();
+  isRefusalExpected = true;
+  await page.getByRole('textbox', { name: PROMPT_LABEL }).fill('Compare this');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await second.getByText('max_tokens').waitFor();
+  await third.getByText('Failed to run the prompt').waitFor();
+  await page
+    .getByRole('region', { name: 'Model 1' })
+    .getByText('Compare this', { exact: true })
+    .waitFor();
+  isRefusalExpected = false;
+  await screenshot(page, 'playground-compare');
+}
+
 async function tokenizer(page) {
   log('Tokenizer');
   await openPage(
@@ -253,6 +283,7 @@ async function run() {
     await modelCatalog(page);
     await modelDetails(page);
     await playground(page);
+    await compareMode(page);
     await tokenizer(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

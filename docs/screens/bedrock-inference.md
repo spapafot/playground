@@ -198,7 +198,7 @@ The console's form was not opened. Playground builds it from the API and console
 ### List
 
 - H1 "Provisioned Throughput" + Info, "Provisioned Throughput allows you to have dedicated capacity to deploy your models."
-- Container "Overview" with four large numbers: "Active", "Failed", "Updating", "Inactive". The capture has no rows, so what each one counts is a guess: In service, Failed, Updating, and the rest (Creating).
+- Container "Overview" with four large numbers: "Active", "Failed", "Updating", "Inactive". The capture has no rows. Convention: they count In service, Failed, Updating, and every other status (Creating).
 - Table "Provisioned Throughput (n)", description "Provisioned Throughput": refresh, "Actions" (menu), "Purchase Provisioned Throughput" (primary); search "Find Provisioned Throughput"; one row can be selected. Columns "Name" (link), "Status" ("Creating", "In service", "Updating", "Failed"), "Model" (link to the model), "Model units", "Commitment term" ("1 month", "6 months", "No commitment"), "Creation time", "End time". Empty: "No Provisioned Throughput" / "There are currently no resources." with the purchase button.
 - "Actions" holds only "Delete": the emulator can't change a Provisioned Throughput.
 - The pages refresh every 3 seconds while one is Creating or Updating.
