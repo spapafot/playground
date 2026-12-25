@@ -11,7 +11,8 @@ This file holds the shared chrome, the side navigation, the routes, the scope an
 | customization   | `bedrock-customization.md`   | Custom models (models and jobs), Settings                                    |
 | knowledge-bases | `bedrock-knowledge-bases.md` | Knowledge Bases (KB), data sources, sync, test                               |
 | safeguards      | `bedrock-safeguards.md`      | Guardrails, Automated Reasoning                                              |
-| build-assess    | `bedrock-build-assess.md`    | Data Automation, Evaluations                                                 |
+| build-assess    | `bedrock-build-assess.md`    | Data Automation                                                              |
+| build-assess    | `bedrock-evaluations.md`     | Evaluations                                                                  |
 
 ## Captures
 

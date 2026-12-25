@@ -11,7 +11,6 @@ import {
   MODEL_OPTIONS,
   NOVA_PRO_ID,
   PAGES,
-  ROLE_ARN,
 } from '../build-assess-test-data';
 
 const RUNNING_ARN = 'arn:aws:bedrock:us-east-1:000000000000:evaluation-job/00000running';
@@ -22,7 +21,7 @@ describe('EvaluationsPage', () => {
     // Arrange
     mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.jobs]: { body: { evaluationJobs: [] } },
+      [API.modelJobs]: { body: { evaluationJobs: [] } },
     });
 
     // Act
@@ -43,7 +42,7 @@ describe('EvaluationsPage', () => {
     // Arrange
     mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.jobs]: { body: { evaluationJobs: [createJobSummary()] } },
+      [API.modelJobs]: { body: { evaluationJobs: [createJobSummary()] } },
     });
 
     // Act
@@ -65,7 +64,7 @@ describe('EvaluationsPage', () => {
     let job = RUNNING;
     mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.jobs]: () => ({ body: { evaluationJobs: [job] } }),
+      [API.modelJobs]: () => ({ body: { evaluationJobs: [job] } }),
     });
     renderApp(PAGES.evaluations);
     await user.click(await screen.findByRole('checkbox', { name: 'Select lc-running' }));
@@ -89,7 +88,7 @@ describe('EvaluationsPage', () => {
     const deletePath = `${API.jobs}/batch-delete`;
     const fetchMock = mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.jobs]: () => ({
+      [API.modelJobs]: () => ({
         body: {
           evaluationJobs: [
             { ...RUNNING, status: runningStatus },
@@ -133,106 +132,6 @@ describe('EvaluationsPage', () => {
   });
 });
 
-describe('CreateEvaluationPage', () => {
-  function mockCreateApi() {
-    return mockApi({
-      [API.modelOptions]: { body: MODEL_OPTIONS },
-      [API.buckets]: { body: { buckets: [{ name: 'lc-bucket', createdAt: null }] } },
-      [`POST ${API.serviceRoles}`]: {
-        status: 201,
-        body: {
-          role: {
-            name: 'lc-eval-role',
-            arn: ROLE_ARN,
-            servicePrincipals: ['bedrock.amazonaws.com'],
-            createdAt: null,
-          },
-        },
-      },
-      [`POST ${API.jobs}`]: {
-        status: 201,
-        body: { evaluationJob: createJob({ status: 'InProgress' }) },
-      },
-      [API.job(JOB_ARN)]: { body: { evaluationJob: createJob() } },
-    });
-  }
-
-  it('should refuse an uppercase name, a missing model and a dataset that is not .jsonl', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const fetchMock = mockCreateApi();
-    renderApp(`${PAGES.evaluations}/create`);
-    await user.type(await screen.findByPlaceholderText('Enter an evaluation name'), 'LC_Eval');
-    await user.click(screen.getByRole('radio', { name: 'Use your own prompt dataset' }));
-    await user.type(screen.getByPlaceholderText('Enter a dataset name'), 'my-prompts');
-    await user.type(
-      screen.getByRole('textbox', { name: 'S3 URI for your prompt dataset' }),
-      's3://lc-bucket/prompts/',
-    );
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-
-    // Assert
-    expect(
-      screen.getAllByText(
-        'Up to 63 lowercase letters, numbers and hyphens. Start and end with a letter or number.',
-      ).length,
-    ).toBeGreaterThan(1);
-    expect(screen.getByText('Select a model.')).toBeInTheDocument();
-    expect(
-      screen.getByText('Enter the S3 URI of a .jsonl file, such as s3://bucket/prompts.jsonl.'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Enter the S3 URI for the evaluation results.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(0);
-  });
-
-  it('should create the role, then a summarization job on a built-in dataset', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const fetchMock = mockCreateApi();
-    renderApp(`${PAGES.evaluations}/create`);
-    await user.type(await screen.findByPlaceholderText('Enter an evaluation name'), 'lc-eval');
-    await user.click(screen.getByRole('button', { name: 'Select model' }));
-    const modal = await screen.findByRole('dialog', { name: 'Select model' });
-    await user.click(await within(modal).findByRole('option', { name: 'Amazon' }));
-    expect(within(modal).queryByRole('option', { name: /Titan Image Generator/ })).toBeNull();
-    await user.click(within(modal).getByRole('option', { name: /Nova Pro/ }));
-    await user.click(within(modal).getByRole('button', { name: 'Apply' }));
-    await user.click(screen.getByRole('button', { name: /Task type/ }));
-    await user.click(await screen.findByRole('option', { name: 'Text summarization' }));
-    await user.click(screen.getByRole('checkbox', { name: /^Toxicity/ }));
-    await user.type(
-      screen.getByRole('textbox', { name: 'S3 URI for evaluation results' }),
-      's3://lc-bucket/results/',
-    );
-    const roleName = screen.getByRole('textbox', { name: 'Service role name' });
-    await user.clear(roleName);
-    await user.type(roleName, 'lc-eval-role');
-
-    // Act
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-
-    // Assert
-    expect(await screen.findByText('Evaluation job lc-eval created.')).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toEqual([
-      { roleName: 'lc-eval-role' },
-    ]);
-    expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toEqual([
-      {
-        jobName: 'lc-eval',
-        modelIdentifier: NOVA_PRO_ID,
-        taskType: 'Summarization',
-        datasetName: 'Builtin.Gigaword',
-        metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
-        outputS3Uri: 's3://lc-bucket/results/',
-        roleArn: ROLE_ARN,
-      },
-    ]);
-    expect(await screen.findByRole('heading', { level: 1, name: 'lc-eval' })).toBeVisible();
-  });
-});
-
 describe('EvaluationJobDetailsPage', () => {
   it('should show the configuration, the dataset and the results location', async () => {
     // Arrange
@@ -253,6 +152,54 @@ describe('EvaluationJobDetailsPage', () => {
     expect(await screen.findByText(`Nova Pro (${NOVA_PRO_ID})`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('should show the knowledge base, the judge, the custom metrics, the key and the tags', async () => {
+    // Arrange
+    const keyArn = `arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555`;
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.jobTags(JOB_ARN)]: { body: { tags: { team: 'lc-search' } } },
+      [API.job(JOB_ARN)]: {
+        body: {
+          evaluationJob: createJob({
+            models: [],
+            knowledgeBase: {
+              knowledgeBaseId: 'LCKB123456',
+              responseModelIdentifier: null,
+              numberOfResults: 7,
+              searchType: 'HYBRID',
+              filter: { equals: { key: 'year', value: 2026 } },
+            },
+            evaluatorModelIdentifiers: [NOVA_PRO_ID],
+            customMetrics: [
+              {
+                name: 'Politeness',
+                instructions: 'Rate how polite {{prediction}} is.',
+                ratingScale: [{ definition: 'Rude', value: 0 }],
+              },
+            ],
+            kmsKeyArn: keyArn,
+          }),
+        },
+      },
+    });
+
+    // Act
+    renderApp(PAGES.evaluation(JOB_ARN));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'LCKB123456' })).toHaveAttribute(
+      'href',
+      '/bedrock/knowledge-bases/LCKB123456',
+    );
+    expect(screen.getByText('None: retrieval only')).toBeInTheDocument();
+    expect(screen.getByText('Hybrid search (semantic & text)')).toBeInTheDocument();
+    expect(screen.getByText('Automatic: LLM as a judge')).toBeInTheDocument();
+    expect(screen.getByText(/"year"/)).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Custom metrics' })).toHaveTextContent('0: Rude');
+    expect(screen.getByText(keyArn)).toBeInTheDocument();
+    expect(await screen.findByText('lc-search')).toBeInTheDocument();
   });
 
   it('should show why a job failed and offer Stop only while it runs', async () => {

@@ -353,7 +353,7 @@ async function evaluations(page) {
   await screenshot(page, 'evaluations');
   await page.getByRole('button', { name: 'Create', exact: true }).last().click();
   await page.getByRole('heading', { level: 1, name: 'Create automatic evaluation' }).waitFor();
-  await page.getByPlaceholder('Enter an evaluation name').fill(jobName);
+  await page.getByRole('textbox', { name: 'Evaluation name' }).fill(jobName);
   await page.getByRole('button', { name: 'Select model' }).click();
   const modal = page.getByRole('dialog', { name: 'Select model' });
   await modal.getByRole('option', { name: 'Amazon', exact: true }).click();
@@ -362,6 +362,12 @@ async function evaluations(page) {
     .getByRole('option', { name: 'Nova Pro', exact: true })
     .click();
   await modal.getByRole('button', { name: 'Apply' }).click();
+  await page.getByRole('radio', { name: 'Question and answer' }).check();
+  // Accuracy of BoolQ only: every other metric and dataset makes the job longer
+  await page.getByRole('button', { name: 'Remove Toxicity' }).click();
+  await page.getByRole('button', { name: 'Remove Robustness' }).click();
+  await page.getByRole('checkbox', { name: 'Natural Questions' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Trivia QA' }).uncheck();
   await page.getByRole('button', { name: 'Browse S3' }).click();
   const browser = page.getByRole('dialog', { name: 'Choose an S3 bucket' });
   await browser.getByRole('radio', { name: bucketName, exact: true }).check();
@@ -390,10 +396,14 @@ async function evaluations(page) {
     '/bedrock/evaluation-jobs',
     jsonInit('POST', {
       jobName: stopJobName,
-      modelIdentifier: NOVA_PRO_ID,
-      taskType: 'Summarization',
-      datasetName: 'Builtin.Gigaword',
-      metricNames: ['Builtin.Accuracy'],
+      source: { type: 'model', modelIdentifier: NOVA_PRO_ID },
+      datasets: [
+        {
+          taskType: 'Summarization',
+          name: 'Builtin.Gigaword',
+          metricNames: ['Builtin.Accuracy'],
+        },
+      ],
       outputS3Uri: `s3://${bucketName}/stopped/`,
       roleArn: evaluationJob.roleArn,
     }),

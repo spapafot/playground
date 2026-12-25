@@ -13,6 +13,8 @@ interface ModelSelectFieldProps {
   filterModel?: (model: FoundationModel) => boolean;
   includeInferenceProfiles?: boolean;
   disabled?: boolean;
+  /** What the model is for. Set it on a page with more than one of these fields. */
+  purpose?: string;
 }
 
 /** The chosen model and a "Select model" button that opens the modal; wrap it in a FormField. */
@@ -22,14 +24,21 @@ export function ModelSelectField({
   filterModel,
   includeInferenceProfiles,
   disabled,
+  purpose,
 }: ModelSelectFieldProps) {
   const [open, setOpen] = useState(false);
+  const buttonText = value ? 'Change' : 'Select model';
   return (
     <SpaceBetween size="xs">
       {value && <Box>{formatModelSelection(value)}</Box>}
       {/* Inside a form a Cloudscape Button submits it unless told otherwise */}
-      <Button formAction="none" disabled={disabled} onClick={() => setOpen(true)}>
-        {value ? 'Change' : 'Select model'}
+      <Button
+        formAction="none"
+        disabled={disabled}
+        ariaLabel={purpose ? `${buttonText}: ${purpose}` : undefined}
+        onClick={() => setOpen(true)}
+      >
+        {buttonText}
       </Button>
       {open && (
         <ModelSelectorModal

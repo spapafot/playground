@@ -144,16 +144,21 @@ describeLive('Bedrock build-assess (live)', () => {
     }
   }
 
-  async function createJob(prefix: string, dataset: Record<string, string>) {
+  async function createJob(prefix: string, settings: Record<string, unknown> = {}) {
     const created = await send('/evaluation-jobs', 'POST', {
       jobName: uniqueName(prefix),
       description: 'Playground live test',
-      modelIdentifier: NOVA_PRO_ID,
-      taskType: 'QuestionAndAnswer',
-      metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
+      source: { type: 'model', modelIdentifier: NOVA_PRO_ID },
+      datasets: [
+        {
+          taskType: 'QuestionAndAnswer',
+          name: 'Builtin.BoolQ',
+          metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
+        },
+      ],
       outputS3Uri: `s3://${bucketName}/results/`,
       roleArn,
-      ...dataset,
+      ...settings,
     });
     expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
     const { evaluationJob } = created.body as { evaluationJob: EvaluationJobDto };
@@ -400,7 +405,7 @@ describeLive('Bedrock build-assess (live)', () => {
     'should run an evaluation on a built-in dataset, write its results and delete it',
     async () => {
       // Act
-      const job = await createJob('lc-bedrock-build-eval', { datasetName: 'Builtin.BoolQ' });
+      const job = await createJob('lc-bedrock-build-eval');
 
       // Assert
       expect(job).toMatchObject({
@@ -434,5 +439,59 @@ describeLive('Bedrock build-assess (live)', () => {
       expect((await send(jobPath(job.arn))).status).toBe(HTTP_NOT_FOUND);
     },
     WAIT_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it.each([
+    { name: 'responses of a model of your own', source: { type: 'ownModelResponses', name: 'm' } },
+    {
+      name: 'a knowledge base',
+      source: {
+        type: 'knowledgeBase',
+        knowledgeBaseId: 'ABCDEFGHIJ',
+        responseModelIdentifier: NOVA_PRO_ID,
+        retrieval: { numberOfResults: 3, filter: { key: 'a', operator: 'equals', value: 'b' } },
+      },
+    },
+  ])(
+    'should run an evaluation of $name with a judge and keep its tags',
+    async ({ source }) => {
+      // Arrange
+      const dataset = {
+        taskType: 'QuestionAndAnswer',
+        name: 'prompts',
+        s3Uri: `s3://${bucketName}/${DATASET_KEY}`,
+        metricNames: ['Builtin.Correctness', 'Tone'],
+      };
+      const metric = { name: 'Tone', instructions: 'Rate {{prediction}}' };
+
+      // Act
+      const job = await createJob('lc-br-judge', {
+        source,
+        datasets: [dataset],
+        evaluatorModelIdentifier: NOVA_PRO_ID,
+        customMetrics: { evaluatorModelIdentifier: NOVA_PRO_ID, metrics: [metric] },
+        tags: { team: 'lc' },
+      });
+      const saved = await send(`${jobPath(job.arn)}/tags`, 'PUT', { tags: { team: 'new' } });
+      const finished = await waitForJob(job.arn, (status) => FINAL_JOB_STATUSES.has(status));
+
+      // Assert
+      expect(saved.status).toBe(HTTP_NO_CONTENT);
+      expect(finished).toMatchObject({
+        status: 'Completed',
+        evaluatorModelIdentifiers: [NOVA_PRO_ID],
+        customMetrics: [{ ...metric, ratingScale: [] }],
+      });
+      expect((await send(`${jobPath(job.arn)}/tags`)).body).toEqual({ tags: { team: 'new' } });
+      const isRag = source.type === 'knowledgeBase';
+      const type = isRag ? 'RagEvaluation' : 'ModelEvaluation';
+      const { body } = await send(`/evaluation-jobs?applicationType=${type}`);
+      const { evaluationJobs } = body as { evaluationJobs: EvaluationJobSummaryDto[] };
+      expect(evaluationJobs.find(({ arn }) => arn === job.arn)).toMatchObject({
+        knowledgeBaseIds: isRag ? ['ABCDEFGHIJ'] : [],
+        ownResponsesNames: isRag ? [] : ['m'],
+      });
+    },
+    WAIT_TIMEOUT_MS,
   );
 });

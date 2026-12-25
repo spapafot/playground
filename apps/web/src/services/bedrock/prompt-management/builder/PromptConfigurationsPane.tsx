@@ -9,17 +9,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { JsonEditor } from '../../../../components/JsonEditor';
-import type { FoundationModel } from '../../bedrock-types';
+import { hasTextOutput } from '../../catalog/catalog-format';
 import { ModelSelectorModal } from '../../components/ModelSelectorModal';
 import { MAX_STOP_SEQUENCES, type PromptFormErrors, type PromptFormValues } from '../prompt-form';
 import { useModelName } from '../../components/use-model-name';
 
 const FIELDS_EDITOR_HEIGHT_PX = 120;
 const DEFAULT_TEXT = 'Model default';
-
-function hasTextOutput(model: FoundationModel): boolean {
-  return model.outputModalities.includes('TEXT');
-}
 
 interface NumberFieldProps {
   label: string;

@@ -91,11 +91,17 @@ function matchesJob(job: EvaluationJobSummary, filteringText: string): boolean {
 
 /**
  * The console's Models tab with what Playground builds: the RAG tab, Compare, Human and LLM as
- * a judge are left out (see docs/screens/bedrock-build-assess.md), so Create opens the
+ * a judge are left out (see docs/screens/bedrock-evaluations.md), so Create opens the
  * programmatic form directly.
  */
 export function EvaluationsPage() {
-  const { data: jobs, error, isPending, isFetching, refetch } = useEvaluationJobs();
+  const {
+    data: jobs,
+    error,
+    isPending,
+    isFetching,
+    refetch,
+  } = useEvaluationJobs('ModelEvaluation');
   const modelName = useModelName();
   const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);

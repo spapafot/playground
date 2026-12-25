@@ -6,7 +6,6 @@ import type {
   DocumentGranularity,
   DocumentTextFormat,
   EvaluationJobSummary,
-  EvaluationTaskType,
   ImageExtractionCategory,
   ImageGenerativeField,
   StandardOutputSettings,
@@ -227,66 +226,6 @@ export function formatEvaluationType(
   return job.evaluatorModelIdentifiers.length > 0
     ? 'Automatic: LLM as a judge'
     : 'Automatic: Programmatic';
-}
-
-export const TASK_TYPE_OPTIONS: readonly Option<EvaluationTaskType>[] = [
-  { value: 'Generation', label: 'General text generation' },
-  { value: 'Summarization', label: 'Text summarization' },
-  { value: 'QuestionAndAnswer', label: 'Question and answer' },
-  { value: 'Classification', label: 'Text classification' },
-];
-
-export function formatTaskType(taskType: string | null): string {
-  if (!taskType) return EMPTY_VALUE;
-  if (taskType === 'Custom') return 'Custom';
-  return TASK_TYPE_OPTIONS.find((option) => option.value === taskType)?.label ?? taskType;
-}
-
-export const METRIC_OPTIONS: readonly Option<string>[] = [
-  { value: 'Builtin.Toxicity', label: 'Toxicity' },
-  { value: 'Builtin.Accuracy', label: 'Accuracy' },
-  { value: 'Builtin.Robustness', label: 'Robustness' },
-];
-
-/** Text classification has no toxicity metric. */
-export function metricOptionsFor(taskType: EvaluationTaskType): readonly Option<string>[] {
-  return taskType === 'Classification'
-    ? METRIC_OPTIONS.filter((option) => option.value !== 'Builtin.Toxicity')
-    : METRIC_OPTIONS;
-}
-
-export function formatMetric(metricName: string): string {
-  return METRIC_OPTIONS.find((option) => option.value === metricName)?.label ?? metricName;
-}
-
-/** The built-in prompt datasets the emulator serves, by task type. */
-export const BUILT_IN_DATASETS: Readonly<Record<EvaluationTaskType, readonly Option<string>[]>> = {
-  Generation: [
-    { value: 'Builtin.Bold', label: 'BOLD' },
-    { value: 'Builtin.RealToxicityPrompts', label: 'RealToxicityPrompts' },
-    { value: 'Builtin.TREX', label: 'T-REx' },
-    { value: 'Builtin.WikiText2', label: 'WikiText2' },
-  ],
-  Summarization: [{ value: 'Builtin.Gigaword', label: 'Gigaword' }],
-  QuestionAndAnswer: [
-    { value: 'Builtin.BoolQ', label: 'BoolQ' },
-    { value: 'Builtin.NaturalQuestions', label: 'NaturalQuestions' },
-    { value: 'Builtin.TriviaQA', label: 'TriviaQA' },
-  ],
-  Classification: [
-    {
-      value: 'Builtin.WomensEcommerceClothingReviews',
-      label: "Women's Ecommerce Clothing Reviews",
-    },
-  ],
-};
-
-export function formatDatasetName(datasetName: string): string {
-  for (const datasets of Object.values(BUILT_IN_DATASETS)) {
-    const match = datasets.find((dataset) => dataset.value === datasetName);
-    if (match) return match.label;
-  }
-  return datasetName;
 }
 
 const MONTHS = [

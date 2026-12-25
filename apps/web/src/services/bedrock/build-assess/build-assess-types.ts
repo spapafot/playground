@@ -131,6 +131,9 @@ export interface EvaluationJobSummary {
   applicationType: string | null;
   taskTypes: string[];
   modelIdentifiers: string[];
+  knowledgeBaseIds: string[];
+  /** The names given to responses that came with the dataset. */
+  ownResponsesNames: string[];
   evaluatorModelIdentifiers: string[];
   createdAt: string | null;
 }
@@ -147,6 +150,23 @@ export interface EvaluationDatasetMetrics {
   metricNames: string[];
 }
 
+export interface CustomMetric {
+  name: string;
+  instructions: string;
+  ratingScale: { definition: string; value: string | number }[];
+}
+
+export interface EvaluatedKnowledgeBase {
+  knowledgeBaseId: string;
+  /** Null when only the retrieval is evaluated. */
+  responseModelIdentifier: string | null;
+  numberOfResults: number | null;
+  searchType: string | null;
+  filter: Record<string, unknown> | null;
+}
+
+export type EvaluationApplicationType = 'ModelEvaluation' | 'RagEvaluation';
+
 export interface EvaluationJob {
   arn: string;
   id: string;
@@ -160,21 +180,60 @@ export interface EvaluationJob {
   lastModifiedAt: string | null;
   failureMessages: string[];
   models: EvaluationModel[];
+  knowledgeBase: EvaluatedKnowledgeBase | null;
+  ownResponsesName: string | null;
   datasetMetricConfigs: EvaluationDatasetMetrics[];
   evaluatorModelIdentifiers: string[];
+  customMetrics: CustomMetric[];
+  customMetricsEvaluatorModelIdentifier: string | null;
   outputS3Uri: string | null;
+  kmsKeyArn: string | null;
+}
+
+export type SearchType = 'HYBRID' | 'SEMANTIC';
+
+export interface RetrievalSettings {
+  numberOfResults?: number;
+  searchType?: SearchType;
+  filter?: { key: string; operator: string; value: string | number | boolean | string[] };
+}
+
+export type EvaluationSource =
+  | { type: 'model'; modelIdentifier: string }
+  | { type: 'ownModelResponses'; name: string }
+  | {
+      type: 'knowledgeBase';
+      knowledgeBaseId: string;
+      responseModelIdentifier?: string;
+      retrieval?: RetrievalSettings;
+    }
+  | { type: 'ownRagResponses'; name: string; retrievalOnly: boolean };
+
+export interface EvaluationDatasetInput {
+  taskType: EvaluationTaskType;
+  name: string;
+  s3Uri?: string;
+  metricNames: string[];
 }
 
 export interface CreateEvaluationJobInput {
   jobName: string;
   description?: string;
-  modelIdentifier: string;
-  taskType: EvaluationTaskType;
-  datasetName: string;
-  datasetS3Uri?: string;
-  metricNames: string[];
+  source: EvaluationSource;
+  datasets: EvaluationDatasetInput[];
+  evaluatorModelIdentifier?: string;
+  customMetrics?: {
+    evaluatorModelIdentifier: string;
+    metrics: {
+      name: string;
+      instructions: string;
+      ratingScale?: { definition: string; value: string | number }[];
+    }[];
+  };
   outputS3Uri: string;
+  kmsKeyArn?: string;
   roleArn: string;
+  tags?: Record<string, string>;
 }
 
 export interface DeleteEvaluationJobsResult {

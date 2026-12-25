@@ -41,8 +41,9 @@ const EditBlueprintPage = lazy(async () => ({
 const EvaluationsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationsPage')).EvaluationsPage,
 }));
-const CreateEvaluationPage = lazy(async () => ({
-  default: (await import('./evaluations/CreateEvaluationPage')).CreateEvaluationPage,
+const CreateProgrammaticEvaluationPage = lazy(async () => ({
+  default: (await import('./evaluations/programmatic/CreateProgrammaticEvaluationPage'))
+    .CreateProgrammaticEvaluationPage,
 }));
 const EvaluationJobDetailsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationJobDetailsPage')).EvaluationJobDetailsPage,
@@ -185,7 +186,7 @@ export const buildAssessRoutes: ServiceRoute[] = [
   }),
   {
     path: buildAssessPaths.createEvaluation,
-    component: CreateEvaluationPage,
+    component: CreateProgrammaticEvaluationPage,
     pageTitle: () => 'Create automatic evaluation',
     breadcrumbs: () => [
       EVALUATIONS_CRUMB,

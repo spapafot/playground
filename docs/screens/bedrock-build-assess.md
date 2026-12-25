@@ -1,6 +1,6 @@
-# Amazon Bedrock: Data Automation and Evaluations
+# Amazon Bedrock: Data Automation
 
-The build-assess area of the Bedrock console: Data Automation (overview, projects, custom blueprints) and Evaluations (automatic model evaluation jobs). See `bedrock.md` for the shared chrome, side navigation, scope and the service-wide emulator behaviour. Labels are verbatim from the real console unless marked "(convention)". Agents (classic) is out of scope (see `bedrock.md` "Scope").
+Data Automation of the Bedrock console: overview, projects and custom blueprints. Evaluations, which share the code folder, are in `bedrock-evaluations.md`. See `bedrock.md` for the shared chrome, side navigation, scope and the service-wide emulator behaviour. Labels are verbatim from the real console unless marked "(convention)". Agents (classic) is out of scope (see `bedrock.md` "Scope").
 
 ## Captures
 
@@ -12,28 +12,24 @@ Saved console pages of 2026-11-20; values seen in them are written here as `<acc
 | `37-data-automation-projects.html`          | Projects, empty (`#/bda/project`)                                  |
 | `38-data-automation-blueprints-sample.html` | Custom output setup, Sample blueprints tab, 41 blueprints as cards |
 | `39-data-automation-blueprints-custom.html` | Custom output setup, Custom blueprints tab, empty                  |
-| `41-evaluations.html`                       | Evaluations, Models tab, empty (`#/eval/evaluation`)               |
 
-Not opened in the console: the Evaluations RAG tab, the Create menus of Evaluations, the create project and create blueprint forms, any project, blueprint or evaluation job details page, Libraries, and the demo.
+Not opened in the console: the create project and create blueprint forms, any project or blueprint details page, Libraries, and the demo.
 
 ## Playground routes
 
 ARNs hold `:` and `/`, so each travels as one URL-encoded path segment. Static segments (`create`) are registered before the parameters.
 
-| Route                                                    | Page                                                  | Document title segment      |
-| -------------------------------------------------------- | ----------------------------------------------------- | --------------------------- |
-| `/bedrock/data-automation`                               | Data Automation overview                              | Data Automation overview    |
-| `/bedrock/data-automation/projects`                      | Projects                                              | Data Automation Projects    |
-| `/bedrock/data-automation/projects/create`               | Create project (built without a capture)              | Create project              |
-| `/bedrock/data-automation/projects/:projectArn`          | Project details (built without a capture)             | `<project id>`              |
-| `/bedrock/data-automation/projects/:projectArn/edit`     | Edit project (built without a capture)                | Edit project                |
-| `/bedrock/data-automation/blueprints`                    | Custom output setup                                   | Data Automation Blueprints  |
-| `/bedrock/data-automation/blueprints/create`             | Create blueprint (built without a capture)            | Create blueprint            |
-| `/bedrock/data-automation/blueprints/:blueprintArn`      | Blueprint details (built without a capture)           | `<blueprint id>`            |
-| `/bedrock/data-automation/blueprints/:blueprintArn/edit` | Edit blueprint schema (built without a capture)       | Edit blueprint              |
-| `/bedrock/evaluations`                                   | Evaluations                                           | Evaluation Jobs List        |
-| `/bedrock/evaluations/create`                            | Create automatic model evaluation (without a capture) | Create automatic evaluation |
-| `/bedrock/evaluations/:jobArn`                           | Evaluation job details (built without a capture)      | `<job id>`                  |
+| Route                                                    | Page                                            | Document title segment     |
+| -------------------------------------------------------- | ----------------------------------------------- | -------------------------- |
+| `/bedrock/data-automation`                               | Data Automation overview                        | Data Automation overview   |
+| `/bedrock/data-automation/projects`                      | Projects                                        | Data Automation Projects   |
+| `/bedrock/data-automation/projects/create`               | Create project (built without a capture)        | Create project             |
+| `/bedrock/data-automation/projects/:projectArn`          | Project details (built without a capture)       | `<project id>`             |
+| `/bedrock/data-automation/projects/:projectArn/edit`     | Edit project (built without a capture)          | Edit project               |
+| `/bedrock/data-automation/blueprints`                    | Custom output setup                             | Data Automation Blueprints |
+| `/bedrock/data-automation/blueprints/create`             | Create blueprint (built without a capture)      | Create blueprint           |
+| `/bedrock/data-automation/blueprints/:blueprintArn`      | Blueprint details (built without a capture)     | `<blueprint id>`           |
+| `/bedrock/data-automation/blueprints/:blueprintArn/edit` | Edit blueprint schema (built without a capture) | Edit blueprint             |
 
 API routes (under `/api/bedrock`):
 
@@ -53,17 +49,12 @@ API routes (under `/api/bedrock`):
 | `GET /data-automation/blueprints/:arn/versions`       | GetBlueprint of each version from 1 to the latest; deleted versions are skipped             |
 | `POST /data-automation/blueprints/:arn/versions`      | CreateBlueprintVersion; 201                                                                 |
 | `DELETE /data-automation/blueprints/:arn/versions/:v` | DeleteBlueprint with `blueprintVersion`; 204                                                |
-| `GET /evaluation-jobs`                                | ListEvaluationJobs `applicationTypeEquals` `ModelEvaluation` (every page, newest first)     |
-| `POST /evaluation-jobs`                               | CreateEvaluationJob (automated, one dataset and its metrics), then Get; 201                 |
-| `GET /evaluation-jobs/:arn`                           | GetEvaluationJob                                                                            |
-| `POST /evaluation-jobs/:arn/stop`                     | StopEvaluationJob; 204                                                                      |
-| `POST /evaluation-jobs/batch-delete`                  | BatchDeleteEvaluationJob; 200 with the deleted jobs and the per-job errors                  |
 
 ## Shared chrome
 
-- **Document titles:** "Data Automation overview | Amazon Bedrock | <region>", "Data Automation Projects | Amazon Bedrock | <region>", "Data Automation Blueprints - sample blueprints | Amazon Bedrock | <region>" (both blueprint tabs) and "Evaluation Jobs List | AmazonBedrock | <region>" (sic). Playground keeps the segments, drops " - sample blueprints" (Playground shows no sample blueprints) and names the form and details pages.
-- **Breadcrumbs:** "Amazon Bedrock" > "Data Automation"; "Amazon Bedrock" > "Data Automation" > "Projects"; "Amazon Bedrock" > "Data Automation" > "Custom output setup"; "Amazon Bedrock" > "Evaluations". Form and details pages add the resource name and the form name (convention).
-- **Side nav:** "Data Automation" under **Build** and "Evaluations" under **Assess** (see `bedrock.md`). The projects and blueprints pages are reached from the Data Automation overview, as in the console.
+- **Document titles:** "Data Automation overview | Amazon Bedrock | <region>", "Data Automation Projects | Amazon Bedrock | <region>", "Data Automation Blueprints - sample blueprints | Amazon Bedrock | <region>" (both blueprint tabs). Playground keeps the segments, drops " - sample blueprints" (Playground shows no sample blueprints) and names the form and details pages.
+- **Breadcrumbs:** "Amazon Bedrock" > "Data Automation"; "Amazon Bedrock" > "Data Automation" > "Projects"; "Amazon Bedrock" > "Data Automation" > "Custom output setup". Form and details pages add the resource name and the form name (convention).
+- **Side nav:** "Data Automation" under **Build** (see `bedrock.md`). The projects and blueprints pages are reached from the Data Automation overview, as in the console.
 
 ## Data Automation overview
 
@@ -145,40 +136,6 @@ Convention labels; the console's create flow (upload a sample, generate with a p
 
 h1 "Edit blueprint"; the schema in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint, with the KMS key the blueprint has). When the schema was changed elsewhere meanwhile, the save is refused and "Stored schema" shows it; saving again replaces it. Any other failure shows above the buttons.
 
-## Evaluations
-
-- h1 "Evaluations" with "Info".
-- Tabs "Models" and "RAG". **RAG is left out**, so Playground shows the Models content without the tab bar.
-- h2 "Model evaluation" with "Info", description "Create and review model evaluation jobs".
-- Expandable container "How it works" (expanded), two cards:
-  - h3 "Automatic": "The automatic approach offers 2 options for evaluation:" with the bullets "**Programmatic**: Evaluate performances using just the model and metrics you select." and "**LLM as a judge**: A pre-trained model evaluates your model's responses using metrics you've selected." Button dropdown "Create" (items not captured).
-  - h3 "Human": "**Bring your own work team**: Evaluate responses from up to 2 models using your own work team. You can define evaluation metrics specific to your job." Button "Create". **Left out.**
-  - Playground keeps the Automatic card with only the Programmatic bullet (without the "2 options" sentence) and a plain "Create" button that opens the programmatic form.
-- Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name", "Creation time (GMT)", "Status", "Inference source", "Evaluation type". Empty state "No model evaluations" / "No model evaluations to display" (no button).
-- Playground: refresh first, "Compare" left out, "Create" is a plain primary button (the only built form). "Stop" is enabled when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
-- "Evaluation type" (convention): "Automatic: Programmatic", "Automatic: LLM as a judge" (a job with evaluator models) or "Human"; "Inference source" is the model name (the model id when the catalog lacks it).
-
-### Create automatic model evaluation (built without a capture)
-
-Convention labels after the console's create form. Breadcrumbs "Evaluations" > "Create automatic evaluation".
-
-- Container "Evaluation details": "Evaluation name" (constraint "Up to 63 lowercase letters, numbers and hyphens. Start and end with a letter or number."), "Description - optional" (up to 200 characters).
-- Container "Model": "Model" with "Select model" (on-demand foundation models only: `includeInferenceProfiles={false}`).
-- Container "Task type": "Task type" select "General text generation", "Text summarization", "Question and answer", "Text classification".
-- Container "Metrics and datasets": "Metrics" checkboxes "Toxicity", "Accuracy", "Robustness" (text classification offers Accuracy and Robustness); "Prompt dataset" radio "Use a built-in dataset" or "Use your own prompt dataset"; "Built-in dataset" select, by task type: General text generation "BOLD", "RealToxicityPrompts", "T-REx", "WikiText2"; Text summarization "Gigaword"; Question and answer "BoolQ", "NaturalQuestions", "TriviaQA"; Text classification "Women's Ecommerce Clothing Reviews"; own dataset: "Dataset name" and "S3 URI for your prompt dataset" (a `.jsonl` object; S3 picker).
-- Container "Evaluation results": "S3 URI for evaluation results" (S3 picker).
-- Container "Permissions": "Service role" via the shared service role field, a new role suggested as `AmazonBedrockExecutionRoleForEvaluation_<suffix>`.
-- Footer "Cancel", "Create". Success: "Evaluation job <name> created." and the job details page.
-
-### Evaluation job details (built without a capture)
-
-- h1 the job name; actions "Stop" while in progress, "Delete" once finished.
-- Container "Evaluation details": "Evaluation name", "Job ARN" (copy), "Status", "Evaluation type", "Description", "Service role", "Creation time", "Last modified time", "Failure messages" (when the job failed).
-- Container "Models": "Model" (name and id).
-- Container "Task type and metrics": "Task type", "Prompt dataset" (built-in name, or the dataset name and its S3 URI), "Metrics".
-- Container "Evaluation results": "S3 URI" of the output location (copy); the emulator writes `<output prefix>/<job name>/<job id>/models/<model id>/taskTypes/<task type>/datasets/<dataset>/output.jsonl`.
-- Refreshes every 3 seconds while the job is in progress or stopping.
-
 ## Left out
 
 | Item                                                    | Why                                                                                                                                                                                                      |
@@ -190,12 +147,6 @@ Convention labels after the console's create form. Breadcrumbs "Evaluations" > "
 | Test a project in the console, project inference        | InvokeDataAutomationAsync on files; out of scope like the demo.                                                                                                                                          |
 | Copy a blueprint stage (DEVELOPMENT to LIVE)            | The console screens captured show no stage action; the emulator keeps one stage per blueprint, so the details page only shows it.                                                                        |
 | Tags on projects and blueprints                         | Not on any captured screen; the emulator supports them (`ListTagsForResource`).                                                                                                                          |
-| Evaluations RAG tab                                     | Not opened in the console. RAG evaluation jobs need a knowledge base that can retrieve, and Retrieve fails on managed knowledge bases (see `bedrock.md`).                                                |
-| "Compare"                                               | Compares the result reports of completed jobs; the emulator's results hold no model output (every score 0).                                                                                              |
-| Human evaluation ("Bring your own work team")           | Needs a SageMaker flow definition and a work team the emulator does not model.                                                                                                                           |
-| LLM as a judge                                          | Not probed with an evaluator model; the Create menu's items were not captured.                                                                                                                           |
-| Evaluation result report (metric scores)                | Not built: the job writes `output.jsonl` with each record's scores to S3, and the details page shows the results location instead.                                                                       |
-| Evaluation inference parameters, KMS key, tags          | Not needed by the emulator; the form keeps to the model, task, dataset, metrics, output and role.                                                                                                        |
 
 ## Emulator behaviour
 
@@ -213,10 +164,3 @@ Release 1.0.533, probed 2026-11-20 (the general write probe is in `bedrock.md`):
 - **Deleting a blueprint** that a project uses succeeds.
 - **Update without a description** clears it: UpdateDataAutomationProject without `projectDescription` removes the description, so Playground always sends the current one. UpdateDataAutomationProject and UpdateBlueprint without `encryptionConfiguration` also remove the KMS key.
 - **Filters:** `ListBlueprints` with `blueprintArn` works (Playground reads the latest version that way); `ListDataAutomationProjects` with `blueprintFilter` answers no projects even when one uses the blueprint.
-- **Evaluation jobs by ARN only:** GetEvaluationJob, StopEvaluationJob and BatchDeleteEvaluationJob refuse a bare job id (400), so Playground's routes carry the job ARN.
-- **Deleting a running job:** (up to 1.0.1111, when jobs still ran) BatchDeleteEvaluationJob of an `InProgress` job fails the whole request with 400 `ValidationException` "Evaluation job: <arn> is in status InProgress and cannot be deleted. An evaluation job can only be deleted if it has following status FAILED, COMPLETED, and STOPPED." A missing job comes back in `errors` (code 404). Deleted jobs come back by id, not ARN; their results stay in S3.
-- **ListEvaluationJobs** answers 5 jobs per page when `maxResults` is not set; `applicationTypeEquals`, `statusEquals`, `nameContains` and sorting work. Summaries carry `modelIdentifiers`, `evaluationTaskTypes`, `jobType` and `applicationType`.
-- **Built-in datasets** served: `Builtin.BoolQ`, `Builtin.NaturalQuestions`, `Builtin.TriviaQA`, `Builtin.Gigaword`, `Builtin.Bold`, `Builtin.RealToxicityPrompts`, `Builtin.TREX`, `Builtin.WikiText2`, `Builtin.WomensEcommerceClothingReviews`. Any other name (`Builtin.T-REx`) is accepted on create and fails the job: "The dataset <name> is neither one of the built-in prompt datasets this emulator serves nor a dataset with a datasetLocation. ..."
-- **Models:** a foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").
-- **Job run:** since 1.0.1166 a job is already `Completed` in the CreateEvaluationJob answer (up to 1.0.1111 it ran `InProgress` to `Completed` in about three seconds), so Stop and the delete refusal can no longer be reached; deleting it answers status `Deleting`, then 404. The output (`output.jsonl`) holds each prompt, the emulator's fixed model response and `automatedEvaluationResult.scores` per metric.
-- **Stop** of a finished job is 400 "Evaluation job: <arn> is already in a stopped state."

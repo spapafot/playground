@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput, Tags } from '../bedrock-types';
 import {
   addBlueprintsToProject,
   createBlueprint,
@@ -14,11 +15,13 @@ import {
   deleteProject,
   getBlueprint,
   getEvaluationJob,
+  getEvaluationJobTags,
   getProject,
   listBlueprints,
   listBlueprintVersions,
   listEvaluationJobs,
   listProjects,
+  setEvaluationJobTags,
   stopEvaluationJob,
   updateBlueprintSchema,
   updateProject,
@@ -28,6 +31,7 @@ import type {
   Blueprint,
   BlueprintSummary,
   BlueprintVersion,
+  EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
   Project,
@@ -53,8 +57,10 @@ export const buildAssessKeys = {
   blueprint: (arn: string) => [...BLUEPRINTS_KEY, arn] as const,
   blueprintVersions: (arn: string) => [...BLUEPRINTS_KEY, arn, 'versions'] as const,
   evaluations: EVALUATIONS_KEY,
-  evaluationList: [...EVALUATIONS_KEY, 'list'] as const,
+  evaluationList: (applicationType: EvaluationApplicationType) =>
+    [...EVALUATIONS_KEY, 'list', applicationType] as const,
   evaluation: (arn: string) => bedrockKeys.resource('evaluations', arn),
+  evaluationTags: (arn: string) => [...bedrockKeys.resource('evaluations', arn), 'tags'] as const,
 };
 
 export function useProjects(): UseQueryResult<ProjectSummary[], ApiError> {
@@ -157,10 +163,12 @@ export function useDeleteBlueprintVersion() {
   );
 }
 
-export function useEvaluationJobs(): UseQueryResult<EvaluationJobSummary[], ApiError> {
+export function useEvaluationJobs(
+  applicationType: EvaluationApplicationType,
+): UseQueryResult<EvaluationJobSummary[], ApiError> {
   return useQuery<EvaluationJobSummary[], ApiError>({
-    queryKey: buildAssessKeys.evaluationList,
-    queryFn: listEvaluationJobs,
+    queryKey: buildAssessKeys.evaluationList(applicationType),
+    queryFn: () => listEvaluationJobs(applicationType),
     refetchInterval: (query) =>
       (query.state.data ?? []).some((job) => isEvaluationJobRunning(job.status))
         ? EVALUATION_REFRESH_MS
@@ -175,6 +183,20 @@ export function useEvaluationJob(arn: string): UseQueryResult<EvaluationJob, Api
     refetchInterval: (query) =>
       isEvaluationJobRunning(query.state.data?.status ?? null) ? EVALUATION_REFRESH_MS : false,
   });
+}
+
+export function useEvaluationJobTags(arn: string): UseQueryResult<Tags, ApiError> {
+  return useQuery<Tags, ApiError>({
+    queryKey: buildAssessKeys.evaluationTags(arn),
+    queryFn: () => getEvaluationJobTags(arn),
+  });
+}
+
+export function useSetEvaluationJobTags(arn: string) {
+  return useBedrockMutation(
+    (input: SaveTagsInput) => setEvaluationJobTags(arn, input),
+    () => [buildAssessKeys.evaluationTags(arn)],
+  );
 }
 
 /** A new role shows up in the service role picker of every Bedrock form. */

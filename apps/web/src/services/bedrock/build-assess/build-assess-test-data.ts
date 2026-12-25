@@ -99,6 +99,8 @@ export function createJobSummary(
     applicationType: 'ModelEvaluation',
     taskTypes: ['QuestionAndAnswer'],
     modelIdentifiers: [NOVA_PRO_ID],
+    knowledgeBaseIds: [],
+    ownResponsesNames: [],
     evaluatorModelIdentifiers: [],
     createdAt: '2026-11-20T19:50:47.867Z',
     ...overrides,
@@ -127,8 +129,13 @@ export function createJob(overrides: Partial<EvaluationJob> = {}): EvaluationJob
         metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
       },
     ],
+    knowledgeBase: null,
+    ownResponsesName: null,
     evaluatorModelIdentifiers: [],
+    customMetrics: [],
+    customMetricsEvaluatorModelIdentifier: null,
     outputS3Uri: 's3://lc-bucket/results/',
+    kmsKeyArn: null,
     ...overrides,
   };
 }
@@ -173,8 +180,35 @@ export const API = {
   blueprints: '/api/bedrock/data-automation/blueprints',
   blueprint: (arn: string) => `/api/bedrock/data-automation/blueprints/${encode(arn)}`,
   jobs: '/api/bedrock/evaluation-jobs',
+  modelJobs: '/api/bedrock/evaluation-jobs?applicationType=ModelEvaluation',
+  ragJobs: '/api/bedrock/evaluation-jobs?applicationType=RagEvaluation',
   job: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}`,
+  jobTags: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}/tags`,
 };
+
+/** What every create form of an evaluation asks the API for. */
+export function createEvaluationRoutes() {
+  return {
+    [API.modelOptions]: { body: MODEL_OPTIONS },
+    [API.buckets]: { body: { buckets: [{ name: 'lc-bucket', createdAt: null }] } },
+    [`POST ${API.serviceRoles}`]: {
+      status: 201,
+      body: {
+        role: {
+          name: 'lc-eval-role',
+          arn: ROLE_ARN,
+          servicePrincipals: ['bedrock.amazonaws.com'],
+          createdAt: null,
+        },
+      },
+    },
+    [`POST ${API.jobs}`]: {
+      status: 201,
+      body: { evaluationJob: createJob({ status: 'InProgress' }) },
+    },
+    [API.job(JOB_ARN)]: { body: { evaluationJob: createJob() } },
+  };
+}
 
 export const PAGES = {
   dataAutomation: '/bedrock/data-automation',

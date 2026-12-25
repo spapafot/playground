@@ -1,13 +1,4 @@
 import {
-  BatchDeleteEvaluationJobCommand,
-  BedrockClient,
-  CreateEvaluationJobCommand,
-  GetEvaluationJobCommand,
-  ListEvaluationJobsCommand,
-  StopEvaluationJobCommand,
-  ValidationException,
-} from '@aws-sdk/client-bedrock';
-import {
   BedrockDataAutomationClient,
   ConflictException,
   CreateBlueprintCommand,
@@ -30,7 +21,6 @@ import { createBuildAssessRoutes } from './routes.js';
 import type { StandardOutputSettings } from './standard-output.js';
 
 const dataAutomationMock = mockClient(BedrockDataAutomationClient);
-const bedrockMock = mockClient(BedrockClient);
 const routes = withApiErrors(createBuildAssessRoutes(createTestBedrockContext()));
 
 const ACCOUNT = '000000000000';
@@ -39,10 +29,6 @@ const PROJECT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:data-automation-projec
 const BLUEPRINT_ID = '20225f9a-0000000000000007';
 const BLUEPRINT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:blueprint/${BLUEPRINT_ID}`;
 const OTHER_BLUEPRINT_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:blueprint/20980823-0000000000000008`;
-const JOB_ID = '00000cecjnnh';
-const JOB_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:evaluation-job/${JOB_ID}`;
-const ROLE_ARN = `arn:aws:iam::${ACCOUNT}:role/lc-bedrock-build-role`;
-const NOVA_PRO_ID = 'amazon.nova-pro-v1:0';
 const CREATED_AT = new Date('2026-11-20T19:49:20.614Z');
 const MODIFIED_AT = new Date('2026-11-20T19:49:22.614Z');
 const SCHEMA = JSON.stringify({
@@ -122,7 +108,6 @@ function blueprint(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   dataAutomationMock.reset();
-  bedrockMock.reset();
 });
 
 describe('Bedrock build-assess routes', () => {
@@ -789,278 +774,6 @@ describe('Bedrock build-assess routes', () => {
         { blueprintArn: BLUEPRINT_ARN, blueprintVersion: '2' },
         { blueprintArn: BLUEPRINT_ARN },
       ]);
-    });
-  });
-
-  describe('evaluation jobs', () => {
-    const validJob = {
-      jobName: 'lc-bedrock-build-eval',
-      modelIdentifier: NOVA_PRO_ID,
-      taskType: 'QuestionAndAnswer',
-      datasetName: 'Builtin.BoolQ',
-      metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
-      outputS3Uri: 's3://lc-bucket/out/',
-      roleArn: ROLE_ARN,
-    };
-
-    it('should list every page of model evaluations, newest first', async () => {
-      // Arrange
-      bedrockMock
-        .on(ListEvaluationJobsCommand)
-        .resolvesOnce({
-          jobSummaries: [
-            {
-              jobArn: JOB_ARN,
-              jobName: 'lc-eval',
-              status: 'Completed',
-              creationTime: CREATED_AT,
-              jobType: 'Automated',
-              evaluationTaskTypes: ['QuestionAndAnswer'],
-              modelIdentifiers: [NOVA_PRO_ID],
-              inferenceConfigSummary: { modelConfigSummary: { bedrockModelIdentifiers: [] } },
-              applicationType: 'ModelEvaluation',
-            },
-          ],
-          nextToken: 'page-2',
-        })
-        .resolvesOnce({ jobSummaries: [] });
-
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs');
-
-      // Assert
-      expect(response).toEqual({
-        status: 200,
-        body: {
-          evaluationJobs: [
-            {
-              arn: JOB_ARN,
-              id: JOB_ID,
-              name: 'lc-eval',
-              status: 'Completed',
-              jobType: 'Automated',
-              applicationType: 'ModelEvaluation',
-              taskTypes: ['QuestionAndAnswer'],
-              modelIdentifiers: [NOVA_PRO_ID],
-              evaluatorModelIdentifiers: [],
-              createdAt: CREATED_AT.toISOString(),
-            },
-          ],
-        },
-      });
-      const calls = bedrockMock.commandCalls(ListEvaluationJobsCommand);
-      expect(calls.map((call) => call.args[0].input)).toEqual([
-        {
-          applicationTypeEquals: 'ModelEvaluation',
-          sortBy: 'CreationTime',
-          sortOrder: 'Descending',
-          maxResults: 100,
-          nextToken: undefined,
-        },
-        expect.objectContaining({ nextToken: 'page-2' }),
-      ]);
-    });
-
-    it('should create an automatic evaluation with a built-in dataset and answer 201', async () => {
-      // Arrange
-      bedrockMock.on(CreateEvaluationJobCommand).resolves({ jobArn: JOB_ARN });
-      bedrockMock.on(GetEvaluationJobCommand).resolves({
-        jobArn: JOB_ARN,
-        jobName: 'lc-bedrock-build-eval',
-        status: 'InProgress',
-        roleArn: ROLE_ARN,
-        jobType: 'Automated',
-        creationTime: CREATED_AT,
-        evaluationConfig: {
-          automated: {
-            datasetMetricConfigs: [
-              {
-                taskType: 'QuestionAndAnswer',
-                dataset: { name: 'Builtin.BoolQ' },
-                metricNames: ['Builtin.Accuracy'],
-              },
-            ],
-          },
-        },
-        inferenceConfig: { models: [{ bedrockModel: { modelIdentifier: NOVA_PRO_ID } }] },
-        outputDataConfig: { s3Uri: 's3://lc-bucket/out/' },
-      });
-
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs', 'POST', validJob);
-
-      // Assert
-      expect(response.status).toBe(201);
-      expect(response.body).toEqual({
-        evaluationJob: {
-          arn: JOB_ARN,
-          id: JOB_ID,
-          name: 'lc-bedrock-build-eval',
-          description: null,
-          status: 'InProgress',
-          jobType: 'Automated',
-          applicationType: null,
-          roleArn: ROLE_ARN,
-          createdAt: CREATED_AT.toISOString(),
-          lastModifiedAt: null,
-          failureMessages: [],
-          models: [{ modelIdentifier: NOVA_PRO_ID, inferenceParams: null }],
-          datasetMetricConfigs: [
-            {
-              taskType: 'QuestionAndAnswer',
-              datasetName: 'Builtin.BoolQ',
-              datasetS3Uri: null,
-              metricNames: ['Builtin.Accuracy'],
-            },
-          ],
-          evaluatorModelIdentifiers: [],
-          outputS3Uri: 's3://lc-bucket/out/',
-        },
-      });
-      expect(bedrockMock.commandCalls(CreateEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobName: 'lc-bedrock-build-eval',
-        jobDescription: undefined,
-        roleArn: ROLE_ARN,
-        applicationType: 'ModelEvaluation',
-        evaluationConfig: {
-          automated: {
-            datasetMetricConfigs: [
-              {
-                taskType: 'QuestionAndAnswer',
-                dataset: { name: 'Builtin.BoolQ', datasetLocation: undefined },
-                metricNames: ['Builtin.Accuracy', 'Builtin.Robustness'],
-              },
-            ],
-          },
-        },
-        inferenceConfig: { models: [{ bedrockModel: { modelIdentifier: NOVA_PRO_ID } }] },
-        outputDataConfig: { s3Uri: 's3://lc-bucket/out/' },
-      });
-      expect(bedrockMock.commandCalls(GetEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifier: JOB_ARN,
-      });
-    });
-
-    it('should send the S3 location of a prompt dataset of your own', async () => {
-      // Arrange
-      bedrockMock.on(CreateEvaluationJobCommand).resolves({ jobArn: JOB_ARN });
-      bedrockMock.on(GetEvaluationJobCommand).resolves({ jobArn: JOB_ARN });
-
-      // Act
-      await callRoute(routes, '/evaluation-jobs', 'POST', {
-        ...validJob,
-        datasetName: 'my-prompts',
-        datasetS3Uri: 's3://lc-bucket/prompts.jsonl',
-      });
-
-      // Assert
-      const input = bedrockMock.commandCalls(CreateEvaluationJobCommand)[0]?.args[0].input;
-      expect(input?.evaluationConfig?.automated?.datasetMetricConfigs?.[0]?.dataset).toEqual({
-        name: 'my-prompts',
-        datasetLocation: { s3Uri: 's3://lc-bucket/prompts.jsonl' },
-      });
-    });
-
-    it.each<[Record<string, unknown>, string]>([
-      [{ jobName: 'LC_Eval' }, 'uppercase letters and an underscore'],
-      [{ jobName: 'lc-eval-' }, 'a trailing hyphen'],
-      [{ jobName: 'a'.repeat(64) }, 'a 64-character name'],
-      [{ taskType: 'Custom' }, 'the Custom task type'],
-      [{ metricNames: [] }, 'no metric'],
-      [{ datasetS3Uri: 'https://lc-bucket/prompts.jsonl' }, 'a dataset that is not an S3 URI'],
-      [{ roleArn: 'lc-role' }, 'a role name instead of an ARN'],
-    ])('should refuse %j (%s)', async (changes) => {
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs', 'POST', {
-        ...validJob,
-        ...changes,
-      });
-
-      // Assert
-      expect(response.status).toBe(400);
-      expect(bedrockMock.commandCalls(CreateEvaluationJobCommand)).toHaveLength(0);
-    });
-
-    it('should read the failure messages of a failed job by its URL-encoded ARN', async () => {
-      // Arrange
-      bedrockMock.on(GetEvaluationJobCommand).resolves({
-        jobArn: JOB_ARN,
-        jobName: 'lc-eval',
-        status: 'Failed',
-        failureMessages: ['The provided model identifier is invalid.'],
-      });
-
-      // Act
-      const response = await callRoute(routes, `/evaluation-jobs/${encodeURIComponent(JOB_ARN)}`);
-
-      // Assert
-      expect(response.body).toMatchObject({
-        evaluationJob: {
-          status: 'Failed',
-          failureMessages: ['The provided model identifier is invalid.'],
-        },
-      });
-    });
-
-    it('should stop a job and pass on the 400 for one that already finished', async () => {
-      // Arrange
-      bedrockMock
-        .on(StopEvaluationJobCommand)
-        .resolvesOnce({})
-        .rejectsOnce(
-          new ValidationException({
-            message: `Evaluation job: ${JOB_ARN} is already in a stopped state.`,
-            $metadata: { httpStatusCode: 400 },
-          }),
-        );
-      const path = `/evaluation-jobs/${encodeURIComponent(JOB_ARN)}/stop`;
-
-      // Act
-      const first = await callRoute(routes, path, 'POST');
-      const second = await callRoute(routes, path, 'POST');
-
-      // Assert
-      expect(first).toEqual({ status: 204, body: null });
-      expect(second.status).toBe(400);
-      expect(bedrockMock.commandCalls(StopEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifier: JOB_ARN,
-      });
-    });
-
-    it('should delete finished jobs and report each one the emulator refused', async () => {
-      // Arrange
-      const runningArn = `arn:aws:bedrock:us-east-1:${ACCOUNT}:evaluation-job/00000running`;
-      bedrockMock.on(BatchDeleteEvaluationJobCommand).resolves({
-        evaluationJobs: [{ jobIdentifier: JOB_ID, jobStatus: 'Deleting' }],
-        errors: [{ jobIdentifier: runningArn, code: '400', message: 'The job is in progress.' }],
-      });
-
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs/batch-delete', 'POST', {
-        jobArns: [JOB_ARN, runningArn],
-      });
-
-      // Assert
-      expect(response).toEqual({
-        status: 200,
-        body: {
-          deleted: [{ arn: JOB_ARN, status: 'Deleting' }],
-          errors: [{ arn: runningArn, code: '400', message: 'The job is in progress.' }],
-        },
-      });
-      expect(bedrockMock.commandCalls(BatchDeleteEvaluationJobCommand)[0]?.args[0].input).toEqual({
-        jobIdentifiers: [JOB_ARN, runningArn],
-      });
-    });
-
-    it('should refuse a delete without jobs', async () => {
-      // Act
-      const response = await callRoute(routes, '/evaluation-jobs/batch-delete', 'POST', {
-        jobArns: [],
-      });
-
-      // Assert
-      expect(response.status).toBe(400);
     });
   });
 });

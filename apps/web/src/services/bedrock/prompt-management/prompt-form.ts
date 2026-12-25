@@ -1,3 +1,4 @@
+import { isKmsKeyArn } from '../components/kms-key-arn';
 import { isSameJson } from '../../../utils/json';
 import type { ConverseRequest } from '../catalog/catalog-types';
 import type { JsonObject, Prompt, PromptChanges, PromptMessage, PromptParts } from './prompt-types';
@@ -7,7 +8,6 @@ export const MAX_STOP_SEQUENCES = 4;
 export const NAME_CONSTRAINT =
   'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name can have up to 100 characters.';
 const NAME_PATTERN = /^([0-9a-zA-Z][_-]?){1,100}$/;
-const KMS_KEY_ARN_PATTERN = /^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key\/[a-zA-Z0-9-]{36}$/;
 const VARIABLE_PATTERN = /\{\{\s*([^{}]+?)\s*\}\}/g;
 const MAX_VARIABLES = 20;
 
@@ -78,7 +78,7 @@ export function validatePromptDescription(description: string): string | undefin
 }
 
 export function validateKmsKeyArn(kmsKeyArn: string): string | undefined {
-  return KMS_KEY_ARN_PATTERN.test(kmsKeyArn.trim())
+  return isKmsKeyArn(kmsKeyArn)
     ? undefined
     : 'Choose a key or enter its ARN. Prompts take no alias.';
 }

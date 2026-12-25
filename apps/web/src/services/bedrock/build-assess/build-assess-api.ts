@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput, Tags } from '../bedrock-types';
 import type {
   Blueprint,
   BlueprintSummary,
@@ -8,6 +9,7 @@ import type {
   CreateEvaluationJobInput,
   CreateProjectInput,
   DeleteEvaluationJobsResult,
+  EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
   Project,
@@ -113,8 +115,12 @@ export function deleteBlueprintVersion(arn: string, version: string): Promise<vo
   });
 }
 
-export async function listEvaluationJobs(): Promise<EvaluationJobSummary[]> {
-  const body = await request<{ evaluationJobs: EvaluationJobSummary[] }>(EVALUATION_JOBS_PATH);
+export async function listEvaluationJobs(
+  applicationType: EvaluationApplicationType,
+): Promise<EvaluationJobSummary[]> {
+  const body = await request<{ evaluationJobs: EvaluationJobSummary[] }>(
+    `${EVALUATION_JOBS_PATH}?applicationType=${applicationType}`,
+  );
   return body.evaluationJobs;
 }
 
@@ -133,6 +139,15 @@ export async function createEvaluationJob(input: CreateEvaluationJobInput): Prom
 
 export function stopEvaluationJob(arn: string): Promise<void> {
   return request<void>(`${evaluationJobApiPath(arn)}/stop`, { method: 'POST' });
+}
+
+export async function getEvaluationJobTags(arn: string): Promise<Tags> {
+  const body = await request<{ tags: Tags }>(`${evaluationJobApiPath(arn)}/tags`);
+  return body.tags;
+}
+
+export function setEvaluationJobTags(arn: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${evaluationJobApiPath(arn)}/tags`, { method: 'PUT', body: input });
 }
 
 export function deleteEvaluationJobs(jobArns: string[]): Promise<DeleteEvaluationJobsResult> {
