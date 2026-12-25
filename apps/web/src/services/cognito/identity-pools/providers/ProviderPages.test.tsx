@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import type { ConnectedProvider } from '../identity-pool-types';
 import {
   createIdentityPoolDetail,
   GOOGLE_PROVIDER,
@@ -13,6 +14,7 @@ import {
   poolRoute,
   ROLES_ROUTE,
   TEST_OIDC_ARN,
+  trustPolicyRoute,
 } from '../identity-pools-test-data';
 
 const OIDC_PATH = `${IDENTITY_POOL_PATH}/providers/${encodeURIComponent(TEST_OIDC_ARN)}`;
@@ -99,11 +101,105 @@ describe('ProviderPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText('Client ID updated.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PATCH', GOOGLE_URL)).toEqual([{ appId: 'new-app' }]);
+    expect(getRequestBodies(fetchMock, 'PATCH', GOOGLE_URL)).toEqual([
+      { appId: 'new-app', loadedAppId: 'google-app' },
+    ]);
+  });
+
+  it('should ask again before a new Twitter secret goes to an app ID from elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const twitter: ConnectedProvider = {
+      ...GOOGLE_PROVIDER,
+      key: 'api.twitter.com',
+      kind: 'twitter',
+      appId: 'old-key',
+    };
+    const url = `${IDENTITY_POOL_URL}/providers/api.twitter.com`;
+    const fetchMock = mockApi(
+      changedElsewhere({
+        read: `GET ${IDENTITY_POOL_URL}`,
+        save: `PATCH ${url}`,
+        before: { identityPool: createIdentityPoolDetail({ providers: [twitter] }) },
+        after: {
+          identityPool: createIdentityPoolDetail({
+            providers: [{ ...twitter, appId: 'other-key' }],
+          }),
+        },
+      }),
+    );
+    renderApp(`${IDENTITY_POOL_PATH}/providers/api.twitter.com`);
+    await user.click(await screen.findByRole('button', { name: 'Edit identity provider details' }));
+    await user.type(await screen.findByLabelText('Consumer secret'), 'new-secret');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/It is other-key now/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Consumer key updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', url)).toEqual([
+      { consumerSecret: 'new-secret', loadedAppId: 'old-key' },
+      { appId: 'old-key', consumerSecret: 'new-secret', loadedAppId: 'other-key' },
+    ]);
+  });
+
+  it('should name the app client that it deletes and the one that stays', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const poolName = 'cognito-idp.us-east-1.amazonaws.com/us-east-1_TestPool1';
+    const appClient = (clientId: string): ConnectedProvider => ({
+      kind: 'cognito',
+      key: `${poolName}:${clientId}`,
+      userPoolId: 'us-east-1_TestPool1',
+      clientId,
+      roleMapping: null,
+      claimMapping: { mode: 'default', tags: {} },
+    });
+    const providerPart = `providers/${encodeURIComponent(`${poolName}:web`)}`;
+    mockApi({
+      ...poolRoute({ providers: [appClient('web'), appClient('mobile')] }),
+      [`DELETE ${IDENTITY_POOL_URL}/${providerPart}`]: { status: 204 },
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/${providerPart}`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Delete identity provider' }));
+    const dialog = screen.getByRole('dialog');
+
+    // Assert
+    expect(dialog).toHaveTextContent(
+      'sign in to user pool us-east-1_TestPool1 with app client web',
+    );
+    expect(dialog).toHaveTextContent('stays connected through app client mobile');
+    expect(dialog).toHaveTextContent('Its role settings are deleted with it.');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(
+      await screen.findByText('Identity provider us-east-1_TestPool1, app client web deleted.'),
+    ).toBeInTheDocument();
   });
 });
 
 describe('the mappings of a provider', () => {
+  it.each([
+    { actions: ['sts:AssumeRoleWithWebIdentity'], isWarned: true },
+    { actions: ['sts:AssumeRoleWithWebIdentity', 'sts:TagSession'], isWarned: false },
+  ])('should warn ($isWarned) about a role that allows $actions', async ({ actions, isWarned }) => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolRoute(), ...ROLES_ROUTE, ...trustPolicyRoute(actions) });
+    renderApp(`${GOOGLE_PATH}/attributes/edit`);
+
+    await user.click(await screen.findByRole('radio', { name: 'Use default mappings' }));
+
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'GET', '/api/iam/roles/lc-cog-signed-in')).toHaveLength(1),
+    );
+    const warning = 'Users will get no credentials with this role';
+    if (isWarned) expect(await screen.findByText(warning)).toBeInTheDocument();
+    else expect(screen.queryByText(warning)).not.toBeInTheDocument();
+  });
+
   it('should save role settings again after they changed elsewhere', async () => {
     const user = userEvent.setup();
     const save = `${GOOGLE_URL}/role-mapping`;

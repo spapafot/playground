@@ -71,13 +71,18 @@ export interface CreateIdentityPoolInput {
 }
 
 export interface GuestAccessInput {
-  active: boolean;
+  /** Left out, guest access stays on or off as it is now. */
+  active?: boolean;
   role?: RoleChoice;
+  /** The stored role that the form offered to guests, null for none. */
+  loadedRoleArn?: string | null;
 }
 
 export interface AppIdChanges {
   appId?: string;
   consumerSecret?: string;
+  /** The app ID that the dialog was opened with: Twitter's secret belongs to it. */
+  loadedAppId: string;
 }
 
 export interface Identity {

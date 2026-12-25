@@ -90,9 +90,12 @@ export interface IdentityPoolChanges {
 }
 
 export interface GuestAccessInput {
-  active: boolean;
+  /** Left out, guest access stays on or off, also when that was changed elsewhere. */
+  active?: boolean;
   /** The guest role from now on; the current one stays without it. */
   role?: RoleChoice;
+  /** The stored role that the form offered to guests, null for none. */
+  loadedRoleArn?: string | null;
 }
 
 interface PoolRoles {
@@ -370,12 +373,17 @@ export async function setAuthenticatedRole(
 export async function setGuestAccess(
   { identity, iam }: IdentityPoolClients,
   identityPoolId: string,
-  { active, role }: GuestAccessInput,
+  { active, role, loadedRoleArn }: GuestAccessInput,
 ): Promise<void> {
   const pool = await describePool(identity, identityPoolId);
+  const current = await readRoles(identity, pool);
+  assertLoadedState(
+    'The guest role of this identity pool',
+    loadedRoleArn,
+    current.roles[UNAUTHENTICATED_ROLE] ?? null,
+  );
   await withReportedRollback('Check the guest access of the identity pool.', async (onFailure) => {
     if (role) {
-      const current = await readRoles(identity, pool);
       const roleArn = await resolveRole(iam, role, identityPoolId, UNAUTHENTICATED_ROLE, onFailure);
       await writeRoles(identity, identityPoolId, {
         ...current,
@@ -386,7 +394,7 @@ export async function setGuestAccess(
         'The guest role of the identity pool was changed.',
       );
     }
-    if (pool.AllowUnauthenticatedIdentities === active) return;
+    if (active === undefined || pool.AllowUnauthenticatedIdentities === active) return;
     await identity.send(
       new UpdateIdentityPoolCommand({
         ...toUpdateIdentityPoolInput(pool),
@@ -498,7 +506,7 @@ export async function updateProviderAppId(
   client: CognitoIdentityClient,
   identityPoolId: string,
   key: string,
-  changes: { appId?: string; consumerSecret?: string },
+  changes: { appId?: string; consumerSecret?: string; loadedAppId?: string },
 ): Promise<void> {
   const pool = await describePool(client, identityPoolId);
   const details = findProvider(pool, key);
@@ -509,6 +517,8 @@ export async function updateProviderAppId(
       HTTP_BAD_REQUEST,
     );
   }
+  // Twitter's secret belongs to its app ID, so one of them cannot go with a new other half
+  assertLoadedState('The app ID of this identity provider', changes.loadedAppId, details.appId);
   const changed = toStoredDetails(
     { ...details, appId: changes.appId ?? details.appId, consumerSecret: changes.consumerSecret },
     pool.SupportedLoginProviders?.[SOCIAL_PROVIDER_DOMAINS.twitter],

@@ -19,6 +19,16 @@ export const TEST_ROLES: RoleOption[] = [
 ];
 export const ROLES_ROUTE = { '/api/iam/roles': { body: { roles: TEST_ROLES } } };
 
+/** The role of TEST_ROLE_ARN as IAM answers it, whose trust policy allows the given actions. */
+export function trustPolicyRoute(actions: string[]) {
+  const trustPolicy = JSON.stringify({ Statement: [{ Effect: 'Allow', Action: actions }] });
+  return {
+    '/api/iam/roles/lc-cog-signed-in': {
+      body: { role: { roleName: 'lc-cog-signed-in', arn: TEST_ROLE_ARN, trustPolicy } },
+    },
+  };
+}
+
 export const GOOGLE_PROVIDER: ConnectedProvider = {
   key: 'accounts.google.com',
   kind: 'google',

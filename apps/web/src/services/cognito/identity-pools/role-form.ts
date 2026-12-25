@@ -1,3 +1,4 @@
+import type { ApiError } from '../../../api/client';
 import type { RoleChoice, RoleOption } from './identity-pool-types';
 
 const MAX_ROLE_NAME_LENGTH = 64;
@@ -28,6 +29,19 @@ export function validateRole(values: RoleValues): RoleValueErrors {
     };
   }
   return {};
+}
+
+/** IAM's refusal of a new role whose name is taken. */
+export function isRoleNameTaken(error: ApiError | null): boolean {
+  return error?.code.startsWith('EntityAlreadyExists') ?? false;
+}
+
+/** The refusal for the field with the name. IAM's text holds the name, so another one is fine. */
+export function takenRoleNameError(error: ApiError | null, roleName: string): string | undefined {
+  const name = roleName.trim();
+  if (!error || !isRoleNameTaken(error) || !error.message.split(' ').includes(name))
+    return undefined;
+  return `A role with the name ${name} exists already. Enter another name.`;
 }
 
 export function isRoleValid(values: RoleValues): boolean {

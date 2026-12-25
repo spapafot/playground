@@ -26,6 +26,15 @@ export const DEFAULT_ROLE_POLICY = {
   ],
 };
 
+/**
+ * Cognito passes the attributes for access control as session tags. Without the second action the
+ * users of a provider with a claim mapping get no credentials. Guests have no claims.
+ */
+const TRUSTED_ACTIONS: Record<IdentityType, string[]> = {
+  [AUTHENTICATED_ROLE]: ['sts:AssumeRoleWithWebIdentity', 'sts:TagSession'],
+  [UNAUTHENTICATED_ROLE]: ['sts:AssumeRoleWithWebIdentity'],
+};
+
 /** Lets only the identities of one pool take the role, and only guests or only signed-in users. */
 export function toTrustPolicy(identityPoolId: string, identityType: IdentityType): object {
   return {
@@ -34,7 +43,7 @@ export function toTrustPolicy(identityPoolId: string, identityType: IdentityType
       {
         Effect: 'Allow',
         Principal: { Federated: 'cognito-identity.amazonaws.com' },
-        Action: ['sts:AssumeRoleWithWebIdentity'],
+        Action: TRUSTED_ACTIONS[identityType],
         Condition: {
           StringEquals: { 'cognito-identity.amazonaws.com:aud': identityPoolId },
           'ForAnyValue:StringLike': { 'cognito-identity.amazonaws.com:amr': identityType },

@@ -93,6 +93,11 @@ export function ProvidersStep({ values, showErrors, onChange }: ProvidersStepPro
               kind={kind}
               values={draft.values}
               errors={showErrors ? validateProvider(kind, draft.values) : NO_ERRORS}
+              authenticatedRoleArn={
+                values.authenticatedRole.mode === 'existing'
+                  ? values.authenticatedRole.roleArn
+                  : null
+              }
               onChange={(changed) => onChange(kind, { ...draft, values: changed })}
             />
           </ExpandableSection>

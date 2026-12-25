@@ -4,7 +4,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import type { ProviderKind } from '../identity-pool-types';
-import type { ProviderErrors, ProviderValues } from '../provider-form';
+import { type ProviderErrors, type ProviderValues, rolesOfUsers } from '../provider-form';
 import { isSocialProvider } from '../provider-sources';
 import { ClaimMappingFields } from './ClaimMappingFields';
 import { ProviderIdFields, RegistrationSection } from './ProviderIdFields';
@@ -21,11 +21,19 @@ interface ProviderFieldsProps {
   kind: ProviderKind;
   values: ProviderValues;
   errors: ProviderErrors;
+  /** The authenticated role of the pool, null while it is still to be created. */
+  authenticatedRoleArn: string | null;
   onChange: (values: ProviderValues) => void;
 }
 
 /** Everything the console asks for when it connects an identity provider, with its dividers. */
-export function ProviderFields({ kind, values, errors, onChange }: ProviderFieldsProps) {
+export function ProviderFields({
+  kind,
+  values,
+  errors,
+  authenticatedRoleArn,
+  onChange,
+}: ProviderFieldsProps) {
   return (
     <ColumnLayout columns={SINGLE_COLUMN} borders="horizontal">
       {isSocialProvider(kind) && <RegistrationSection kind={kind} />}
@@ -66,6 +74,7 @@ export function ProviderFields({ kind, values, errors, onChange }: ProviderField
             kind={kind}
             values={values.claimMapping}
             errors={errors.claims}
+            roleArns={rolesOfUsers(authenticatedRoleArn, values.roleSettings)}
             onChange={(claimMapping) => onChange({ ...values, claimMapping })}
           />
         </SpaceBetween>

@@ -13,11 +13,13 @@ import { changesSince } from '../../changes-since';
 import { ClaimMappingFields } from '../fields/ClaimMappingFields';
 import { ATTRIBUTES_DESCRIPTION, ROLE_SETTINGS_DESCRIPTION } from '../fields/ProviderFields';
 import { RoleSettingsFields } from '../fields/RoleSettingsFields';
+import { TagSessionWarning } from '../fields/TagSessionWarning';
 import type { ConnectedProvider, IdentityPoolDetail } from '../identity-pool-types';
 import { identityPoolsPaths } from '../identity-pools-paths';
 import { identityPoolKeys, useSetClaimMapping, useSetRoleMapping } from '../identity-pools-queries';
 import { OpenedIdentityPool, ProviderContent } from '../pool/IdentityPoolContent';
 import {
+  rolesOfUsers,
   toClaimMapping,
   toClaimMappingValues,
   toRoleMapping,
@@ -139,6 +141,9 @@ function RoleSettingsForm(props: MappingFormProps) {
         errors={hasSubmitted ? errors : []}
         onChange={setValues}
       />
+      {values.selection === 'Rules' && provider.claimMapping.mode !== 'inactive' && (
+        <TagSessionWarning roleArns={rolesOfUsers(null, values)} />
+      )}
     </MappingForm>
   );
 }
@@ -192,6 +197,10 @@ function AttributesForm(props: MappingFormProps) {
         kind={provider.kind}
         values={values}
         errors={hasSubmitted ? errors : []}
+        roleArns={rolesOfUsers(
+          pool.authenticatedRoleArn,
+          toRoleSettingsValues(provider.roleMapping),
+        )}
         onChange={setValues}
       />
     </MappingForm>

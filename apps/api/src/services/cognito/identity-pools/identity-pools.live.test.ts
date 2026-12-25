@@ -1,8 +1,19 @@
 import {
   CognitoIdentityClient,
+  GetCredentialsForIdentityCommand,
   GetIdCommand,
   GetOpenIdTokenForDeveloperIdentityCommand,
+  UpdateIdentityPoolCommand,
 } from '@aws-sdk/client-cognito-identity';
+import {
+  AdminCreateUserCommand,
+  AdminSetUserPasswordCommand,
+  CognitoIdentityProviderClient,
+  CreateUserPoolClientCommand,
+  CreateUserPoolCommand,
+  DeleteUserPoolCommand,
+  InitiateAuthCommand,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { afterAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../../../config.js';
@@ -24,15 +35,55 @@ const RULES = {
   rules: [{ claim: 'team', matchType: 'StartsWith', value: 'dev', roleArn: OTHER_ROLE_ARN }],
 };
 
-function emulatorClient(): CognitoIdentityClient {
+function clientSettings() {
   const config = loadConfig();
   const session = new EmulatorConnection(config).getSession();
-  return new CognitoIdentityClient({
+  return {
     endpoint: config.emulatorEndpoint,
     region: config.region,
     credentials: session.credentials,
     requestHandler: new NodeHttpHandler({ httpsAgent: session.httpsAgent }),
-  });
+  };
+}
+
+function emulatorClient(): CognitoIdentityClient {
+  return new CognitoIdentityClient(clientSettings());
+}
+
+/** A user pool with one signed-in user, and what an identity pool needs to trust it. */
+async function signInToNewUserPool(cognito: CognitoIdentityProviderClient) {
+  const { UserPool } = await cognito.send(
+    new CreateUserPoolCommand({ PoolName: uniqueName(PREFIX) }),
+  );
+  const userPoolId = UserPool?.Id ?? '';
+  const { UserPoolClient } = await cognito.send(
+    new CreateUserPoolClientCommand({
+      UserPoolId: userPoolId,
+      ClientName: uniqueName(PREFIX),
+      ExplicitAuthFlows: ['ALLOW_USER_PASSWORD_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH'],
+    }),
+  );
+  const clientId = UserPoolClient?.ClientId ?? '';
+  const Username = uniqueName(`${PREFIX}-user`);
+  const Password = 'Lc-cog-test-1';
+  await cognito.send(new AdminCreateUserCommand({ UserPoolId: userPoolId, Username }));
+  await cognito.send(
+    new AdminSetUserPasswordCommand({
+      UserPoolId: userPoolId,
+      Username,
+      Password,
+      Permanent: true,
+    }),
+  );
+  const { AuthenticationResult } = await cognito.send(
+    new InitiateAuthCommand({
+      ClientId: clientId,
+      AuthFlow: 'USER_PASSWORD_AUTH',
+      AuthParameters: { USERNAME: Username, PASSWORD: Password },
+    }),
+  );
+  const providerName = `cognito-idp.us-east-1.amazonaws.com/${userPoolId}`;
+  return { userPoolId, clientId, logins: { [providerName]: AuthenticationResult?.IdToken ?? '' } };
 }
 
 describeLive('Cognito identity pools (live)', () => {
@@ -140,6 +191,72 @@ describeLive('Cognito identity pools (live)', () => {
     const list = await send('GET', '/cognito/identity-pools');
     expect(await list.json()).toMatchObject({
       identityPools: expect.arrayContaining([{ id, name: pool.name }]) as unknown,
+    });
+  });
+
+  it('should give signed-in users credentials with a default role and a claim mapping', async () => {
+    // Arrange
+    const cognito = new CognitoIdentityProviderClient(clientSettings());
+    const { userPoolId, clientId, logins } = await signInToNewUserPool(cognito);
+    const identity = emulatorClient();
+    const claimMapping = { mode: 'default', tags: {} };
+    const provider = { kind: 'cognito', userPoolId, clientId, claimMapping };
+    const wizardPool = await createPool({
+      authenticatedRole: { mode: 'new', roleName: newRoleName() },
+      providers: [provider],
+    });
+    const editedPool = await createPool({
+      authenticatedRole: { mode: 'existing', roleArn: OTHER_ROLE_ARN },
+      providers: [provider],
+    });
+    await save('PUT', `${editedPool}/authenticated-access`, {
+      role: { mode: 'new', roleName: newRoleName() },
+    });
+
+    try {
+      for (const IdentityPoolId of [wizardPool, editedPool]) {
+        // Act
+        const { IdentityId } = await identity.send(
+          new GetIdCommand({ IdentityPoolId, Logins: logins }),
+        );
+        const { Credentials } = await identity.send(
+          new GetCredentialsForIdentityCommand({ IdentityId, Logins: logins }),
+        );
+
+        // Assert
+        expect(Credentials?.AccessKeyId).toBeTruthy();
+      }
+    } finally {
+      await cognito.send(new DeleteUserPoolCommand({ UserPoolId: userPoolId }));
+    }
+  });
+
+  it('should keep guest access off when it was turned off elsewhere', async () => {
+    const id = await createPool({
+      allowUnauthenticatedIdentities: true,
+      unauthenticatedRole: { mode: 'existing', roleArn: OTHER_ROLE_ARN },
+    });
+    const opened = await readPool(id);
+    await emulatorClient().send(
+      new UpdateIdentityPoolCommand({
+        IdentityPoolId: id,
+        IdentityPoolName: opened.name,
+        AllowUnauthenticatedIdentities: false,
+      }),
+    );
+
+    await save('PUT', `${id}/guest-access`, {
+      role: { mode: 'existing', roleArn: `${OTHER_ROLE_ARN}-2` },
+    });
+    const oldRole = await send('PUT', `/cognito/identity-pools/${id}/guest-access`, {
+      active: true,
+      loadedRoleArn: opened.unauthenticatedRoleArn,
+    });
+
+    expect(oldRole.status).toBe(409);
+    expect(await readPool(id)).toMatchObject({
+      allowUnauthenticatedIdentities: false,
+      unauthenticatedRoleArn: `${OTHER_ROLE_ARN}-2`,
     });
   });
 

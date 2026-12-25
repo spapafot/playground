@@ -14,6 +14,7 @@ import {
   MAX_CLAIM_MAPPINGS,
 } from '../provider-form';
 import { CLAIM_MAPPING_LABELS, DEFAULT_CLAIM_MAPPING } from '../provider-labels';
+import { TagSessionWarning } from './TagSessionWarning';
 
 const CLAIM_MAPPING_ITEMS = Object.entries(CLAIM_MAPPING_LABELS).map(([value, label]) => ({
   value,
@@ -24,11 +25,19 @@ interface ClaimMappingFieldsProps {
   kind: ProviderKind;
   values: ClaimMappingValues;
   errors: readonly ClaimErrors[];
+  /** The roles that users of the provider can get, as far as they exist already. */
+  roleArns: readonly string[];
   onChange: (values: ClaimMappingValues) => void;
 }
 
 /** "Attributes for access control" of one identity provider, without the heading. */
-export function ClaimMappingFields({ kind, values, errors, onChange }: ClaimMappingFieldsProps) {
+export function ClaimMappingFields({
+  kind,
+  values,
+  errors,
+  roleArns,
+  onChange,
+}: ClaimMappingFieldsProps) {
   const isCustom = values.mode === 'custom';
   const claims = isCustom ? values.claims : DEFAULT_CLAIM_MAPPING;
   const remainingClaims = MAX_CLAIM_MAPPINGS - claims.length;
@@ -64,6 +73,7 @@ export function ClaimMappingFields({ kind, values, errors, onChange }: ClaimMapp
           }
         />
       </FormField>
+      {values.mode !== 'inactive' && <TagSessionWarning roleArns={roleArns} />}
       {values.mode !== 'inactive' && (
         <FormField label="Attribute map" stretch>
           <AttributeEditor

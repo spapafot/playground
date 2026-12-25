@@ -73,6 +73,15 @@ export interface ProviderErrors {
 export const EMPTY_RULE: RuleDraft = { claim: '', matchType: 'Equals', value: '', roleArn: '' };
 export const EMPTY_CLAIM: ClaimDraft = { tagKey: '', claim: '' };
 
+/** The roles that the settings name. Those of the "Token" selection stand in the user's token. */
+export function rolesOfUsers(
+  authenticatedRoleArn: string | null,
+  { selection, rules }: Pick<RoleSettingsValues, 'selection' | 'rules'>,
+): string[] {
+  const ruleRoles = selection === 'Rules' ? rules.map((rule) => rule.roleArn) : [];
+  return [authenticatedRoleArn ?? '', ...ruleRoles].filter(Boolean);
+}
+
 export function emptyProviderValues(): ProviderValues {
   return {
     userPoolId: '',

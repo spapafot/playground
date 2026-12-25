@@ -2,14 +2,17 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
+  createIdentityPoolDetail,
   IDENTITY_POOL_PATH,
   IDENTITY_POOL_URL,
   OTHER_ROLE_ARN,
   poolRoute,
   ROLES_ROUTE,
   TEST_ROLE_ARN,
+  trustPolicyRoute,
 } from '../identity-pools-test-data';
 
 const PROPERTIES_PATH = `${IDENTITY_POOL_PATH}?tab=identity-pool-properties`;
@@ -85,8 +88,114 @@ describe('IdentityPoolPage', () => {
 
     expect(await screen.findByText('Guest access activated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${IDENTITY_POOL_URL}/guest-access`)).toEqual([
-      { active: true },
+      { active: true, loadedRoleArn: OTHER_ROLE_ARN },
     ]);
+  });
+
+  it('should send only the role of guests when guest access is on already', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = `${IDENTITY_POOL_URL}/guest-access`;
+    const fetchMock = mockApi({
+      ...poolRoute({
+        allowUnauthenticatedIdentities: true,
+        unauthenticatedRoleArn: OTHER_ROLE_ARN,
+      }),
+      ...ROLES_ROUTE,
+      [`PUT ${url}`]: { status: 204 },
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/guest-access/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Create default role' }));
+    await user.type(screen.getByLabelText('Role name'), 'lc-cog-guest');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: "active" would open a pool that was closed to guests meanwhile
+    expect(await screen.findByText('Guest role updated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { role: { mode: 'new', roleName: 'lc-cog-guest' } },
+    ]);
+  });
+
+  it('should ask again before guests get a role that was replaced elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = `${IDENTITY_POOL_URL}/guest-access`;
+    const fetchMock = mockApi({
+      ...ROLES_ROUTE,
+      ...changedElsewhere({
+        read: `GET ${IDENTITY_POOL_URL}`,
+        save: `PUT ${url}`,
+        before: {
+          identityPool: createIdentityPoolDetail({ unauthenticatedRoleArn: OTHER_ROLE_ARN }),
+        },
+        after: {
+          identityPool: createIdentityPoolDetail({ unauthenticatedRoleArn: TEST_ROLE_ARN }),
+        },
+      }),
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/guest-access/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/It is lc-cog-signed-in now/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Guest access activated.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { active: true, loadedRoleArn: OTHER_ROLE_ARN },
+      {
+        active: true,
+        role: { mode: 'existing', roleArn: OTHER_ROLE_ARN },
+        loadedRoleArn: TEST_ROLE_ARN,
+      },
+    ]);
+  });
+
+  it('should show a role name that is taken at its field until the name changes', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      ...poolRoute(),
+      ...ROLES_ROUTE,
+      [`PUT ${IDENTITY_POOL_URL}/authenticated-access`]: {
+        status: 409,
+        body: errorBody('EntityAlreadyExists', 'Role with name lc-cog-new already exists.'),
+      },
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/authenticated-access/edit`);
+    await user.click(await screen.findByRole('radio', { name: 'Create default role' }));
+    expect(screen.getByText(/After you save your changes, add permissions/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Role name'), 'lc-cog-new');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    const message = 'A role with the name lc-cog-new exists already. Enter another name.';
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('Failed to save the role')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Role name'), '-2');
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
+  it('should warn before a role without sts:TagSession serves an active claim mapping', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...poolRoute({ authenticatedRoleArn: OTHER_ROLE_ARN }),
+      ...ROLES_ROUTE,
+      ...trustPolicyRoute(['sts:AssumeRoleWithWebIdentity']),
+    });
+    renderApp(`${IDENTITY_POOL_PATH}/authenticated-access/edit`);
+
+    await user.click(
+      await screen.findByRole('button', { name: /^Existing role: Authenticated role/ }),
+    );
+    await user.click(await screen.findByRole('option', { name: 'lc-cog-signed-in' }));
+
+    expect(await screen.findByText(/does not permit sts:TagSession/)).toBeInTheDocument();
   });
 
   it('should send a changed authenticated role, and nothing for the same role', async () => {

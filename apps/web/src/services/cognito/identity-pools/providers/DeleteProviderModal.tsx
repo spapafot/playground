@@ -14,6 +14,18 @@ interface DeleteProviderModalProps {
   onDeleted: () => void;
 }
 
+/** The other app clients of the same user pool, which still give its users credentials. */
+function otherAppClientsOf(pool: IdentityPoolDetail, provider: ConnectedProvider): string[] {
+  if (provider.kind !== 'cognito') return [];
+  return pool.providers.flatMap((other) =>
+    other.kind === 'cognito' &&
+    other.userPoolId === provider.userPoolId &&
+    other.clientId !== provider.clientId
+      ? [other.clientId]
+      : [],
+  );
+}
+
 /** Built without a capture. Mount it only while it is open. */
 export function DeleteProviderModal({
   pool,
@@ -23,7 +35,11 @@ export function DeleteProviderModal({
 }: DeleteProviderModalProps) {
   const { notify } = useNotifications();
   const deleteProvider = useDeleteProvider(pool.id);
-  const name = providerName(provider);
+  const name =
+    provider.kind === 'cognito'
+      ? `${provider.userPoolId}, app client ${provider.clientId}`
+      : providerName(provider);
+  const otherClientIds = otherAppClientsOf(pool, provider);
 
   function confirm(): void {
     deleteProvider.mutate(provider.key, {
@@ -44,10 +60,29 @@ export function DeleteProviderModal({
       onDismiss={onDismiss}
     >
       <Box variant="p">
-        Users of <b>{name}</b> ({sourceOf(provider.kind).label}) can no longer get credentials from{' '}
-        <b>{pool.name}</b>. Its role settings and its attributes for access control are deleted with
-        it.
+        {provider.kind === 'cognito' ? (
+          <>
+            Users who sign in to user pool <b>{provider.userPoolId}</b> with app client{' '}
+            <b>{provider.clientId}</b>
+          </>
+        ) : (
+          <>
+            Users of <b>{name}</b> ({sourceOf(provider.kind).label})
+          </>
+        )}{' '}
+        can no longer get credentials from <b>{pool.name}</b>.{' '}
+        {otherClientIds.length === 0
+          ? 'Its role settings and its attributes for access control are deleted with it.'
+          : 'Its role settings are deleted with it.'}
       </Box>
+      {otherClientIds.length > 0 && (
+        <Box variant="p">
+          The user pool stays connected through{' '}
+          {otherClientIds.length === 1 ? 'app client' : 'app clients'}{' '}
+          <b>{otherClientIds.join(', ')}</b>, with the attributes for access control that all its
+          app clients share.
+        </Box>
+      )}
     </FormModal>
   );
 }

@@ -1,21 +1,37 @@
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import type { UseMutationResult } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
-import { dialogFailure } from '../../../../components/dialog-failure';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { InfoLink } from '../../../../components/InfoLink';
 import { useNotifications } from '../../../../shell/notifications';
 import { SettingsForm } from '../../authentication/components/SettingsForm';
 import { GuestAccessWarning } from '../create/TrustStep';
 import { PolicyDocument } from '../fields/PolicyDocument';
 import { RoleChoiceFields } from '../fields/RoleChoiceFields';
+import { TagSessionWarning } from '../fields/TagSessionWarning';
 import type { GuestAccessInput, IdentityPoolDetail, RoleChoice } from '../identity-pool-types';
 import { identityPoolsPaths } from '../identity-pools-paths';
-import { useSetAuthenticatedRole, useSetGuestAccess } from '../identity-pools-queries';
-import { isRoleValid, NEW_DEFAULT_ROLE, toRoleChoice, validateRole } from '../role-form';
+import {
+  identityPoolKeys,
+  useSetAuthenticatedRole,
+  useSetGuestAccess,
+} from '../identity-pools-queries';
+import {
+  isRoleNameTaken,
+  isRoleValid,
+  NEW_DEFAULT_ROLE,
+  roleNameOf,
+  type RoleValueErrors,
+  type RoleValues,
+  takenRoleNameError,
+  toRoleChoice,
+  validateRole,
+} from '../role-form';
 import { OpenedIdentityPool } from './IdentityPoolContent';
 
 interface RoleFormProps<Input> {
@@ -27,8 +43,11 @@ interface RoleFormProps<Input> {
   hasGuestWarning?: boolean;
   successMessage: string;
   save: UseMutationResult<void, ApiError, Input>;
-  /** The request for the chosen role, undefined for the role that the pool has. */
-  toInput: (changedRole: RoleChoice | undefined) => Input | undefined;
+  /** The request for the chosen role, undefined when there is nothing to save. */
+  toInput: (role: RoleChoice, isCurrentRole: boolean) => Input | undefined;
+  onRefused?: (error: ApiError) => void;
+  /** What the user has to know about the chosen role before the save. */
+  renderNotice?: (role: RoleValues) => ReactNode;
 }
 
 /** The role of signed-in users or of guests: an existing one, or a new default role. */
@@ -42,6 +61,8 @@ function RoleForm<Input>({
   successMessage,
   save,
   toInput,
+  onRefused,
+  renderNotice,
 }: RoleFormProps<Input>) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -52,12 +73,17 @@ function RoleForm<Input>({
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const poolPath = identityPoolsPaths.pool(pool.id);
+  const fieldErrors = hasSubmitted ? validateRole(role) : {};
+  const errors: RoleValueErrors = {
+    ...fieldErrors,
+    roleName: fieldErrors.roleName ?? takenRoleNameError(save.error, role.roleName),
+  };
 
   function submit(): void {
     setHasSubmitted(true);
     if (!isRoleValid(role)) return;
     const isCurrentRole = role.mode === 'existing' && role.roleArn === currentRoleArn;
-    const input = toInput(isCurrentRole ? undefined : toRoleChoice(role));
+    const input = toInput(toRoleChoice(role), isCurrentRole);
     if (input === undefined) {
       navigate(poolPath);
       return;
@@ -67,6 +93,7 @@ function RoleForm<Input>({
         notify({ type: 'success', content: successMessage });
         navigate(poolPath);
       },
+      onError: (error) => onRefused?.(error),
     });
   }
 
@@ -75,7 +102,9 @@ function RoleForm<Input>({
       title={title}
       cancelPath={poolPath}
       isSubmitting={save.isPending}
-      failure={dialogFailure(save.error, 'Failed to save the role')}
+      failure={
+        isRoleNameTaken(save.error) ? undefined : saveFailure(save.error, 'Failed to save the role')
+      }
       onSubmit={submit}
     >
       {hasGuestWarning && <GuestAccessWarning />}
@@ -87,18 +116,17 @@ function RoleForm<Input>({
         }
         footer={role.mode === 'new' ? <PolicyDocument roleLabel={roleLabel} /> : undefined}
       >
-        <RoleChoiceFields
-          label={roleLabel}
-          values={role}
-          errors={hasSubmitted ? validateRole(role) : {}}
-          onChange={setRole}
-        />
+        <RoleChoiceFields label={roleLabel} values={role} errors={errors} onChange={setRole} />
       </Container>
+      {renderNotice?.(role)}
     </SettingsForm>
   );
 }
 
 function AuthenticatedAccessForm({ pool }: { pool: IdentityPoolDetail }) {
+  const hasClaimMapping = pool.providers.some(
+    ({ claimMapping }) => claimMapping.mode !== 'inactive',
+  );
   return (
     <RoleForm<RoleChoice>
       pool={pool}
@@ -108,12 +136,27 @@ function AuthenticatedAccessForm({ pool }: { pool: IdentityPoolDetail }) {
       currentRoleArn={pool.authenticatedRoleArn}
       successMessage="Authenticated access updated."
       save={useSetAuthenticatedRole(pool.id)}
-      toInput={(changedRole) => changedRole}
+      toInput={(role, isCurrentRole) => (isCurrentRole ? undefined : role)}
+      renderNotice={(role) =>
+        hasClaimMapping &&
+        role.mode === 'existing' && <TagSessionWarning roleArns={[role.roleArn]} />
+      }
     />
   );
 }
 
 function GuestAccessForm({ pool }: { pool: IdentityPoolDetail }) {
+  const loaded = useLoadedState(identityPoolKeys.pool(pool.id), pool);
+  const loadedRoleArn = loaded.state.unauthenticatedRoleArn;
+
+  function toInput(role: RoleChoice, isCurrentRole: boolean): GuestAccessInput | undefined {
+    // Guest access can be turned off elsewhere by now: a new role alone does not turn it on again
+    if (pool.allowUnauthenticatedIdentities) return isCurrentRole ? undefined : { role };
+    // The user activates the role that the form shows, so another one asks first
+    if (isCurrentRole && !loaded.hasChanged) return { active: true, loadedRoleArn };
+    return { active: true, role, loadedRoleArn };
+  }
+
   return (
     <RoleForm<GuestAccessInput>
       pool={pool}
@@ -123,13 +166,19 @@ function GuestAccessForm({ pool }: { pool: IdentityPoolDetail }) {
       currentRoleArn={pool.unauthenticatedRoleArn}
       hasGuestWarning
       successMessage={
-        pool.allowUnauthenticatedIdentities ? 'Guest access updated.' : 'Guest access activated.'
+        pool.allowUnauthenticatedIdentities ? 'Guest role updated.' : 'Guest access activated.'
       }
       save={useSetGuestAccess(pool.id)}
-      toInput={(changedRole) => {
-        if (!changedRole) return pool.allowUnauthenticatedIdentities ? undefined : { active: true };
-        return { active: true, role: changedRole };
-      }}
+      toInput={toInput}
+      onRefused={loaded.reloadAfter}
+      renderNotice={() =>
+        loaded.hasChanged && (
+          <ChangedElsewhereAlert setting="The guest role">
+            It is {loadedRoleArn ? roleNameOf(loadedRoleArn) : 'not set'} now. Save again to
+            activate guest access with the role on this page, or cancel to leave it off.
+          </ChangedElsewhereAlert>
+        )
+      }
     />
   );
 }

@@ -108,6 +108,7 @@ function AddProviderForm({ pool }: { pool: IdentityPoolDetail }) {
           kind={kind}
           values={values}
           errors={hasSubmitted ? errors : NO_ERRORS}
+          authenticatedRoleArn={pool.authenticatedRoleArn}
           onChange={setValues}
         />
       </Container>

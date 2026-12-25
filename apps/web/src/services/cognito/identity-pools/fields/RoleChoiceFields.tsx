@@ -94,11 +94,19 @@ interface RoleChoiceFieldsProps {
   label: string;
   values: RoleValues;
   errors: RoleValueErrors;
+  /** Whether the identity pool is still to be created. */
+  isNewPool?: boolean;
   onChange: (values: RoleValues) => void;
 }
 
 /** The body of a role's container. A default role also shows PolicyDocument in the footer. */
-export function RoleChoiceFields({ label, values, errors, onChange }: RoleChoiceFieldsProps) {
+export function RoleChoiceFields({
+  label,
+  values,
+  errors,
+  isNewPool = false,
+  onChange,
+}: RoleChoiceFieldsProps) {
   return (
     <SpaceBetween size="m">
       <FormField
@@ -141,8 +149,9 @@ export function RoleChoiceFields({ label, values, errors, onChange }: RoleChoice
           </FormField>
           <Alert type="info">
             You&apos;re creating an IAM role with initial minimum permissions and a trust
-            relationship with your identity pool. After you create your identity pool, add
-            permissions in the IAM console.
+            relationship with your identity pool. After you{' '}
+            {isNewPool ? 'create your identity pool' : 'save your changes'}, add permissions in the
+            IAM console.
           </Alert>
         </SpaceBetween>
       )}

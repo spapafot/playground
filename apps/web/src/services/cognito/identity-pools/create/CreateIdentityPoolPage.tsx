@@ -11,6 +11,7 @@ import { cognitoPaths } from '../../cognito-paths';
 import type { ProviderKind } from '../identity-pool-types';
 import { identityPoolsPaths } from '../identity-pools-paths';
 import { useCreateIdentityPool } from '../identity-pools-queries';
+import { isRoleNameTaken } from '../role-form';
 import {
   type CreateIdentityPoolValues,
   initialValues,
@@ -97,6 +98,10 @@ export function CreateIdentityPoolPage() {
         notify({ type: 'success', content: `Identity pool ${pool.name} created.` });
         navigate(identityPoolsPaths.pool(pool.id));
       },
+      // The field with the name shows the refusal
+      onError: (error) => {
+        if (isRoleNameTaken(error)) setActiveStep('permissions');
+      },
     });
   }
 
@@ -112,6 +117,7 @@ export function CreateIdentityPoolPage() {
       <PermissionsStep
         values={values}
         showErrors={checkedSteps.has('permissions')}
+        createError={createPool.error}
         onChange={change}
       />
     ),

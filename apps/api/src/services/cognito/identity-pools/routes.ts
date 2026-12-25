@@ -70,6 +70,16 @@ const roleSchema = z.discriminatedUnion('mode', [
   }),
 ]);
 
+const guestAccessSchema = z
+  .object({
+    active: z.boolean().optional(),
+    role: roleSchema.optional(),
+    loadedRoleArn: arnSchema.nullable().optional(),
+  })
+  .refine(({ active, role }) => active !== undefined || role !== undefined, {
+    message: 'Send active or a role',
+  });
+
 const roleMappingSchema = z
   .object({
     type: z.enum(['Rules', 'Token']),
@@ -198,15 +208,10 @@ export function createIdentityPoolRoutes(context: CognitoContext): Hono {
         return c.body(null, 204);
       },
     )
-    .put(
-      `${poolPath}/guest-access`,
-      pool,
-      validate('json', z.object({ active: z.boolean(), role: roleSchema.optional() })),
-      async (c) => {
-        await setGuestAccess(clients(), c.req.valid('param').identityPoolId, c.req.valid('json'));
-        return c.body(null, 204);
-      },
-    )
+    .put(`${poolPath}/guest-access`, pool, validate('json', guestAccessSchema), async (c) => {
+      await setGuestAccess(clients(), c.req.valid('param').identityPoolId, c.req.valid('json'));
+      return c.body(null, 204);
+    })
     .put(
       `${poolPath}/tags`,
       pool,
@@ -242,6 +247,7 @@ export function createIdentityPoolRoutes(context: CognitoContext): Hono {
         z.object({
           appId: appIdSchema.optional(),
           consumerSecret: z.string().min(1).optional(),
+          loadedAppId: z.string().optional(),
         }),
       ),
       async (c) => {

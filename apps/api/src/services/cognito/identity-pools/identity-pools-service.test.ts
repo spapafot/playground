@@ -97,6 +97,23 @@ describe('createIdentityPool', () => {
     tags: {},
   };
 
+  it('should let Cognito tag the sessions of a new authenticated role', async () => {
+    identityMock.on(CreateIdentityPoolCommand).resolves(POOL);
+
+    await createIdentityPool(clients, {
+      ...input,
+      unauthenticatedRole: undefined,
+      authenticatedRole: { mode: 'new' as const, roleName: 'signed-in' },
+    });
+
+    const policy = JSON.parse(
+      iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input.AssumeRolePolicyDocument ?? '',
+    ) as { Statement: unknown[] };
+    expect(policy.Statement).toMatchObject([
+      { Action: ['sts:AssumeRoleWithWebIdentity', 'sts:TagSession'] },
+    ]);
+  });
+
   it('should let only the guests of the new pool take a new guest role', async () => {
     identityMock.on(CreateIdentityPoolCommand).resolves(POOL);
 
@@ -170,6 +187,26 @@ describe('roles', () => {
     expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(1);
   });
 
+  it('should leave guest access off when only the guest role changes', async () => {
+    await setGuestAccess(clients, POOL_ID, { role: { mode: 'existing', roleArn: NEW_ROLE_ARN } });
+
+    expect(identityMock.commandCalls(SetIdentityPoolRolesCommand)[0]?.args[0].input).toMatchObject({
+      Roles: { authenticated: ROLE_ARN, unauthenticated: NEW_ROLE_ARN },
+    });
+    expect(identityMock.commandCalls(UpdateIdentityPoolCommand)).toHaveLength(0);
+  });
+
+  it('should not give guests a role that was replaced elsewhere', async () => {
+    identityMock
+      .on(GetIdentityPoolRolesCommand)
+      .resolves({ Roles: { unauthenticated: NEW_ROLE_ARN } });
+
+    const save = setGuestAccess(clients, POOL_ID, { active: true, loadedRoleArn: ROLE_ARN });
+
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(identityMock.commandCalls(UpdateIdentityPoolCommand)).toHaveLength(0);
+  });
+
   it('should refuse role settings built from an older state', async () => {
     await expect(
       setProviderRoleMapping(identity, POOL_ID, `${USER_POOL_NAME}:client1`, null, null),
@@ -187,6 +224,16 @@ describe('providers', () => {
       SupportedLoginProviders: { 'api.twitter.com': 'new;secret' },
       CognitoIdentityProviders: POOL.CognitoIdentityProviders,
     });
+  });
+
+  it('should not put a new Twitter secret beside an app ID that was changed elsewhere', async () => {
+    const save = updateProviderAppId(identity, POOL_ID, 'api.twitter.com', {
+      consumerSecret: 'new',
+      loadedAppId: 'old-key',
+    });
+
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(identityMock.commandCalls(UpdateIdentityPoolCommand)).toHaveLength(0);
   });
 
   it('should remove the role mapping before the provider', async () => {

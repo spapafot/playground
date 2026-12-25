@@ -149,13 +149,13 @@ describe('CreateIdentityPoolPage', () => {
     expect(screen.getByText('SAML provider is required')).toBeInTheDocument();
   });
 
-  it('should show why the pool was not created and keep the values', async () => {
+  it('should go back to the role whose name is taken and keep the values', async () => {
     const user = userEvent.setup();
     mockApi({
       ...ROUTES,
       [`POST ${IDENTITY_POOLS_URL}`]: {
         status: 409,
-        body: errorBody('EntityAlreadyExists', 'Role lc-cog-guest already exists.'),
+        body: errorBody('EntityAlreadyExists', 'Role with name lc-cog-guest already exists.'),
       },
     });
     renderApp(CREATE_PATH);
@@ -169,8 +169,34 @@ describe('CreateIdentityPoolPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Create identity pool' }));
 
-    expect(await screen.findByText('Role lc-cog-guest already exists.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Edit Step 2: Configure permissions' }));
-    expect(await screen.findByLabelText('Role name')).toHaveValue('lc-cog-guest');
+    expect(
+      await screen.findByText(
+        'A role with the name lc-cog-guest exists already. Enter another name.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Role name')).toHaveValue('lc-cog-guest');
+  });
+
+  it('should show why the pool was not created', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...ROUTES,
+      [`POST ${IDENTITY_POOLS_URL}`]: {
+        status: 400,
+        body: errorBody('InvalidParameterException', 'The pool cannot be created.'),
+      },
+    });
+    renderApp(CREATE_PATH);
+    await user.click(await screen.findByRole('checkbox', { name: 'Authenticated access' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Guest access' }));
+    await next(user, 'Configure permissions');
+    await typeInto(user, 'Role name', 'lc-cog-guest');
+    await next(user, 'Configure properties');
+    await typeInto(user, 'Name', 'lc-cog-identities');
+    await next(user, 'Review and create');
+
+    await user.click(screen.getByRole('button', { name: 'Create identity pool' }));
+
+    expect(await screen.findByText('The pool cannot be created.')).toBeInTheDocument();
   });
 });
