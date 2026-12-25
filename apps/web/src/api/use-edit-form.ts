@@ -1,7 +1,7 @@
 import type { QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { changedFields } from '../utils/changed-fields';
+import { reapplyFields } from '../utils/edited-form';
 import type { ApiError } from './client';
 import { useLoadedState } from './use-loaded-state';
 
@@ -24,12 +24,14 @@ interface EditForm<State, Values> {
 
 /**
  * The values of a form that edits a resource. `queryKey` is the query that `openedWith` came from,
- * read fresh when the form opened, and `toValues` fills the fields.
+ * read fresh when the form opened, and `toValues` fills the fields. `reapply` is for values with
+ * lists or groups of fields: it puts the user's changes into the new state.
  */
 export function useEditForm<State, Values extends object>(
   queryKey: QueryKey,
   openedWith: State,
   toValues: (state: State) => Values,
+  reapply: (opened: Values, current: Values, reopened: Values) => Values = reapplyFields,
 ): EditForm<State, Values> {
   const { state, hasChanged, reloadAfter } = useLoadedState(queryKey, openedWith);
   const [opened, setOpened] = useState(() => toValues(openedWith));
@@ -38,7 +40,7 @@ export function useEditForm<State, Values extends object>(
   function takeOver(newState: State): void {
     const reopened = toValues(newState);
     setOpened(reopened);
-    setValues((current) => ({ ...reopened, ...changedFields(opened, current) }));
+    setValues((current) => reapply(opened, current, reopened));
   }
 
   return {
