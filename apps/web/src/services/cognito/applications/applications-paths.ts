@@ -16,6 +16,7 @@ const CREATE_SEGMENT = 'create';
 const EDIT_INFORMATION_SEGMENT = 'edit/app-client-information';
 const EDIT_LOGIN_PAGES_SEGMENT = 'edit/login-pages';
 const EDIT_ATTRIBUTES_SEGMENT = 'edit/attribute-permissions';
+const QUICK_SETUP_SEGMENT = 'quick-setup-guide';
 const CREATE_DOMAIN_SEGMENT = 'cognito/create';
 const EDIT_DOMAIN_SEGMENT = 'cognito/edit/branding';
 const CREATE_CUSTOM_DOMAIN_SEGMENT = 'custom/create';
@@ -37,6 +38,9 @@ export const applicationsPaths = {
     `${cognitoPaths.section(poolId, 'appClients')}/${CREATE_SEGMENT}`,
   appClientPattern: APP_CLIENT_PATTERN,
   appClient: appClientPath,
+  quickSetupGuidePattern: `${APP_CLIENT_PATTERN}/${QUICK_SETUP_SEGMENT}`,
+  quickSetupGuide: (poolId: string, clientId: string) =>
+    `${appClientPath(poolId, clientId)}/${QUICK_SETUP_SEGMENT}`,
   editAppClientInformationPattern: `${APP_CLIENT_PATTERN}/${EDIT_INFORMATION_SEGMENT}`,
   editAppClientInformation: (poolId: string, clientId: string) =>
     `${appClientPath(poolId, clientId)}/${EDIT_INFORMATION_SEGMENT}`,

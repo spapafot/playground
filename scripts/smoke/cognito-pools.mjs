@@ -1,4 +1,5 @@
-// Browser smoke test for the Cognito pools area: the setup wizard, the overview (rename), the
+// Browser smoke test for the Cognito pools area: the setup wizard, the quick setup
+// guide, the overview (rename), the
 // feature plan, tags, user pool security (deletion protection), the list's delete (refused while
 // protected, then done) and the provisioned limits tab. Needs the API, the web dev server and the
 // emulator running. Everything it creates is deleted at the end.
@@ -20,7 +21,8 @@ const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
-const POOL_ID_IN_URL = /\/cognito\/user-pools\/([^/]+)\/overview/;
+const GUIDE_URL =
+  /\/cognito\/user-pools\/([^/]+)\/applications\/app-clients\/[^/]+\/quick-setup-guide/;
 const RETURN_URL = 'https://localhost:3000/callback';
 const DELETION_PROTECTION_REFUSAL = 'deletion protection is activated';
 
@@ -173,19 +175,42 @@ async function runWizard(page) {
   await screenshot(page, 'wizard');
   await page.getByRole('button', { name: 'Create user directory' }).click();
 
-  await page.waitForURL(POOL_ID_IN_URL);
-  poolId = decodeURIComponent(POOL_ID_IN_URL.exec(page.url())?.[1] ?? '');
-  await page.getByRole('heading', { level: 1, name: /^Overview: User pool - / }).waitFor();
+  await page.waitForURL(GUIDE_URL);
+  poolId = decodeURIComponent(GUIDE_URL.exec(page.url())?.[1] ?? '');
+  await page.getByRole('heading', { level: 1, name: /^Set up your application: / }).waitFor();
   await expectFlash(page, /User pool User pool - [a-z0-9]{6} created\./);
   const { userPool } = await apiJson(`/cognito/user-pools/${poolId}`);
   if (!userPool.domain) throw new Error('The wizard did not create a domain.');
   log(`Created ${poolId} with domain ${userPool.domain}`);
 }
 
+async function quickSetupGuide(page) {
+  log('Quick setup guide');
+  await page.getByText(`/${poolId}/.well-known/jwks.json`, { exact: false }).first().waitFor();
+  await page.getByRole('radio', { name: /^Angular/ }).check();
+  await page.getByLabel('Add the code to main.ts', { exact: true }).waitFor();
+  await screenshot(page, 'quick-setup-guide');
+
+  log('The sign-in page of the emulator');
+  const loginUrl = await page.getByText(/\/login\?client_id=/).innerText();
+  // Opened as from the address bar: the emulator refuses the link of another site
+  const context = await page.context().browser().newContext({ ignoreHTTPSErrors: true });
+  try {
+    const loginPage = await context.newPage();
+    await loginPage.goto(loginUrl.trim());
+    await loginPage.getByRole('heading', { name: 'Sign in' }).waitFor();
+  } finally {
+    await context.close();
+  }
+  await page.getByRole('button', { name: 'Go to overview' }).click();
+  await page.getByRole('heading', { level: 1, name: /^Overview: User pool - / }).waitFor();
+  await page.getByRole('link', { name: 'View quick setup guide' }).waitFor();
+}
+
 async function renamePool(page) {
   log('Overview and rename');
   await page.getByRole('button', { name: 'Copy User pool ID' }).waitFor();
-  await page.getByText('US East (N. Virginia) - Primary').waitFor();
+  await page.getByText('Current Region', { exact: true }).waitFor();
   await expectTitle(page, `Overview | ${poolId} | Cognito`);
   await screenshot(page, 'overview');
   await page.getByRole('button', { name: 'Rename', exact: true }).click();
@@ -317,6 +342,7 @@ async function run() {
   try {
     await warmUp(page);
     await runWizard(page);
+    await quickSetupGuide(page);
     await renamePool(page);
     await switchPlan(page);
     await editTags(page);

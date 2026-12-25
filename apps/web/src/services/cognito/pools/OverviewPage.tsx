@@ -1,3 +1,4 @@
+import Badge from '@cloudscape-design/components/badge';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
@@ -7,12 +8,16 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { CopyableValue } from '../../../components/CopyableValue';
 import { InfoLink } from '../../../components/InfoLink';
 import { RouterLink } from '../../../components/RouterLink';
+import { DEFAULT_REGION } from '../../../config';
+import { formatRegionName } from '../../../shell/regions';
+import { applicationsPaths } from '../applications/applications-paths';
+import { useAppClients } from '../applications/applications-queries';
 import { formatCognitoDateTime } from '../cognito-format';
 import { cognitoPaths, type PoolSection } from '../cognito-paths';
 import type { UserPoolDetail } from '../cognito-types';
@@ -23,40 +28,44 @@ import { RenameUserPoolModal } from './RenameUserPoolModal';
 
 const INFORMATION_COLUMNS = 3;
 const RECOMMENDATION_COLUMNS = 2;
-/** The emulator runs one Region and cannot replicate a pool. */
-const REGION_TEXT = 'US East (N. Virginia) - Primary';
 
 interface Recommendation {
   title: string;
   description: string;
-  links: { text: string; section: PoolSection }[];
+  link: { text: string; section: PoolSection };
 }
 
-/** The console's cards whose targets Playground builds; the others are left out. */
+/** The console's cards after the first one, which names an app client. */
 const RECOMMENDATIONS: Recommendation[] = [
   {
     title: 'Apply branding to your managed login pages',
     description:
       'Now that you have login pages, you can customize logo images and the look and feel of your authentication service.',
-    links: [{ text: 'Configure styles', section: 'managedLogin' }],
+    link: { text: 'Configure styles', section: 'managedLogin' },
+  },
+  {
+    title: 'Detect risks and protect users',
+    description:
+      'Activate threat protection and get runtime analysis of risk factors when users connect to your application.',
+    link: { text: 'Add threat protection', section: 'threatProtection' },
   },
   {
     title: 'Set up passwordless sign-in',
     description:
       'Support passwordless sign-in to your application with one-time codes from email and SMS messages. Support passkey sign-in with biometric devices and hardware security keys.',
-    links: [{ text: 'Configure', section: 'signIn' }],
+    link: { text: 'Configure', section: 'signIn' },
   },
   {
     title: 'Set up MFA',
     description:
       'Improve security for your application with SMS, email, and authenticator-app multi-factor authentication.',
-    links: [{ text: 'Edit MFA', section: 'signIn' }],
+    link: { text: 'Edit MFA', section: 'signIn' },
   },
   {
     title: 'Add sign-in with social providers',
     description:
       'Bring in users with credentials from social identity providers like Login with Amazon, Sign in with Apple, Google, Facebook, or from custom providers that federate with SAML and OIDC.',
-    links: [{ text: 'Manage providers', section: 'providers' }],
+    link: { text: 'Manage providers', section: 'providers' },
   },
 ];
 
@@ -67,6 +76,17 @@ function ExternalUrl({ label, url }: { label: string; url: string }) {
         {url}
       </Link>
     </CopyableValue>
+  );
+}
+
+function PoolRegions() {
+  return (
+    <SpaceBetween direction="horizontal" size="xs">
+      <span>
+        {formatRegionName(DEFAULT_REGION)} <i>- Primary</i>
+      </span>
+      <Badge>Current Region</Badge>
+    </SpaceBetween>
   );
 }
 
@@ -120,7 +140,7 @@ function PoolInformation({ pool }: { pool: UserPoolDetail }) {
             items: [
               { label: 'Created time', value: formatCognitoDateTime(pool.creationDate) },
               { label: 'Last updated time', value: formatCognitoDateTime(pool.lastModifiedDate) },
-              { label: 'Regions', value: REGION_TEXT },
+              { label: 'Regions', value: <PoolRegions /> },
             ],
           },
         ]}
@@ -129,25 +149,72 @@ function PoolInformation({ pool }: { pool: UserPoolDetail }) {
   );
 }
 
+function RecommendationCard({
+  title,
+  description,
+  link,
+}: {
+  title: ReactNode;
+  description: string;
+  link: { text: string; href: string };
+}) {
+  return (
+    <Container fitHeight>
+      <SpaceBetween size="xs">
+        <Box variant="h4">{title}</Box>
+        <Box variant="p" color="text-body-secondary">
+          {description}
+        </Box>
+        <RouterLink href={link.href}>{link.text}</RouterLink>
+      </SpaceBetween>
+    </Container>
+  );
+}
+
+/** The guide is about one app client; the console names one of the pool in the card. */
+function SetUpAppCard({ poolId }: { poolId: string }) {
+  const { data: appClients } = useAppClients(poolId);
+  const appClient = appClients?.[0];
+  return (
+    <RecommendationCard
+      title={
+        appClient ? (
+          <>
+            Set up your app:{' '}
+            <RouterLink href={applicationsPaths.appClient(poolId, appClient.clientId)}>
+              {appClient.clientName}
+            </RouterLink>
+          </>
+        ) : (
+          'Set up your app'
+        )
+      }
+      description="Want to set up your application for Amazon Cognito? Our quick setup guides will get you started."
+      link={
+        appClient
+          ? {
+              text: 'View quick setup guide',
+              href: applicationsPaths.quickSetupGuide(poolId, appClient.clientId),
+            }
+          : { text: 'Go to App clients', href: applicationsPaths.appClients(poolId) }
+      }
+    />
+  );
+}
+
 function Recommendations({ poolId }: { poolId: string }) {
   return (
     <SpaceBetween size="s">
       <Header variant="h3">Recommendations</Header>
       <ColumnLayout columns={RECOMMENDATION_COLUMNS}>
-        {RECOMMENDATIONS.map((recommendation) => (
-          <Container key={recommendation.title} fitHeight>
-            <SpaceBetween size="xs">
-              <Box variant="h4">{recommendation.title}</Box>
-              <Box variant="p">{recommendation.description}</Box>
-              <SpaceBetween direction="horizontal" size="m">
-                {recommendation.links.map((link) => (
-                  <RouterLink key={link.text} href={cognitoPaths.section(poolId, link.section)}>
-                    {link.text}
-                  </RouterLink>
-                ))}
-              </SpaceBetween>
-            </SpaceBetween>
-          </Container>
+        <SetUpAppCard poolId={poolId} />
+        {RECOMMENDATIONS.map(({ title, description, link }) => (
+          <RecommendationCard
+            key={title}
+            title={title}
+            description={description}
+            link={{ text: link.text, href: cognitoPaths.section(poolId, link.section) }}
+          />
         ))}
       </ColumnLayout>
     </SpaceBetween>

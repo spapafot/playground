@@ -9,6 +9,7 @@ import {
   mockApi,
   renderApp,
 } from '../../../test/test-utils';
+import { applicationsApiUrls } from '../applications/applications-test-data';
 import {
   cognitoApiUrls,
   createUserPoolDetail,
@@ -48,7 +49,7 @@ describe('OverviewPage', () => {
       `/cognito/user-pools/${TEST_POOL_ID}/settings/feature-plan`,
     );
     expect(screen.getByText('3')).toBeInTheDocument();
-    expect(screen.getByText('US East (N. Virginia) - Primary')).toBeInTheDocument();
+    expect(screen.getByText('Current Region')).toBeInTheDocument();
     expect(document.title).toBe(`Overview | ${TEST_POOL_ID} | Cognito | us-east-1`);
   });
 
@@ -74,7 +75,35 @@ describe('OverviewPage', () => {
       'href',
       `${base}/authentication/social-and-custom-providers`,
     );
-    expect(screen.queryByText('Detect risks and protect users')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add threat protection' })).toHaveAttribute(
+      'href',
+      `${base}/security/threat-protection`,
+    );
+    expect(screen.getByRole('link', { name: 'Go to App clients' })).toHaveAttribute(
+      'href',
+      `${base}/applications/app-clients`,
+    );
+  });
+
+  it('should link to the quick setup guide of an app client', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: pool } },
+      [applicationsApiUrls.appClients]: {
+        body: { appClients: [{ clientId: 'client-1', clientName: 'orders web' }] },
+      },
+    });
+
+    renderApp(OVERVIEW_PATH);
+
+    const clientPath = `/cognito/user-pools/${TEST_POOL_ID}/applications/app-clients/client-1`;
+    expect(await screen.findByRole('link', { name: 'orders web' })).toHaveAttribute(
+      'href',
+      clientPath,
+    );
+    expect(screen.getByRole('link', { name: 'View quick setup guide' })).toHaveAttribute(
+      'href',
+      `${clientPath}/quick-setup-guide`,
+    );
   });
 
   it('should rename the pool from the Rename dialog', async () => {

@@ -6,7 +6,7 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../../api/client';
 import { CopyableValue } from '../../../../components/CopyableValue';
@@ -16,10 +16,13 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatCognitoDateTime } from '../../cognito-format';
+import { useUserPool } from '../../cognito-queries';
 import { ClientThreatProtection } from '../../security/threat-protection/ClientThreatProtection';
 import { applicationsPaths } from '../applications-paths';
 import { useAppClient } from '../applications-queries';
 import type { AppClientDetail } from '../applications-types';
+import { loginPageUrl } from '../login-urls';
+import { LoginPageAddress } from '../LoginPageAddress';
 import {
   authFlowLabel,
   formatEnabled,
@@ -132,6 +135,8 @@ function LoginPagesContainer({
   poolId: string;
   appClient: AppClientDetail;
 }) {
+  const { data: pool } = useUserPool(poolId);
+  const loginUrl = pool ? loginPageUrl(pool, appClient) : null;
   return (
     <Container
       header={
@@ -169,6 +174,9 @@ function LoginPagesContainer({
             label: 'OpenID Connect scopes',
             value: <ValueList values={appClient.allowedOAuthScopes} />,
           },
+          ...(loginUrl
+            ? [{ label: 'Login page URL', value: <LoginPageAddress url={loginUrl} /> }]
+            : []),
         ]}
       />
     </Container>
@@ -177,6 +185,7 @@ function LoginPagesContainer({
 
 /** Built without a capture, from the console's app client sections. */
 export function AppClientDetailPage() {
+  const navigate = useNavigate();
   const { poolId = '', clientId = '' } = useParams();
   const { data: appClient, error, isPending, refetch } = useAppClient(poolId, clientId);
 
@@ -194,7 +203,18 @@ export function AppClientDetailPage() {
   return (
     <ContentLayout
       header={
-        <Header variant="h1" info={<InfoLink topic="App client" />}>
+        <Header
+          variant="h1"
+          info={<InfoLink topic="App client" />}
+          actions={
+            <Button
+              disabled={!appClient}
+              onClick={() => navigate(applicationsPaths.quickSetupGuide(poolId, clientId))}
+            >
+              View quick setup guide
+            </Button>
+          }
+        >
           App client: {appClient?.clientName ?? clientId}
         </Header>
       }

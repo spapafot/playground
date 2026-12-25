@@ -21,6 +21,7 @@ import { DialogError } from '../../../components/DialogError';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications } from '../../../shell/notifications';
+import { applicationsPaths } from '../applications/applications-paths';
 import { cognitoPaths } from '../cognito-paths';
 import { ATTRIBUTE_DESCRIPTIONS } from './attribute-descriptions';
 import { NAME_CONSTRAINT } from './pool-names';
@@ -281,9 +282,9 @@ export function SetUpApplicationPage() {
     setHasSubmitted(true);
     if (Object.keys(validateSetupForm(form)).length > 0) return;
     setUp.mutate(toSetupInput(form), {
-      onSuccess: ({ userPool }) => {
+      onSuccess: ({ userPool, appClient }) => {
         notify({ type: 'success', content: `User pool ${userPool.name} created.` });
-        navigate(cognitoPaths.section(userPool.id, 'overview'));
+        navigate(applicationsPaths.quickSetupGuide(userPool.id, appClient.clientId));
       },
     });
   }

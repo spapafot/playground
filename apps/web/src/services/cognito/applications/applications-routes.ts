@@ -14,6 +14,9 @@ const CreateAppClientPage = lazy(async () => ({
 const AppClientDetailPage = lazy(async () => ({
   default: (await import('./app-clients/AppClientDetailPage')).AppClientDetailPage,
 }));
+const QuickSetupGuidePage = lazy(async () => ({
+  default: (await import('./quick-setup/QuickSetupGuidePage')).QuickSetupGuidePage,
+}));
 const EditAppClientInformationPage = lazy(async () => ({
   default: (await import('./app-clients/EditAppClientInformationPage'))
     .EditAppClientInformationPage,
@@ -120,6 +123,21 @@ export const applicationsRoutes: ServiceRoute[] = [
     component: AppClientDetailPage,
     pageTitle: clientIdOf,
     crumbs: (params) => [clientCrumb(params)],
+    breadcrumbGroup: AppClientBreadcrumbs,
+  }),
+  poolSubRoute({
+    path: applicationsPaths.quickSetupGuidePattern,
+    section: 'appClients',
+    sectionText: APP_CLIENTS_TEXT,
+    component: QuickSetupGuidePage,
+    pageTitle: () => 'Quick setup guide',
+    crumbs: (params) => [
+      clientCrumb(params),
+      {
+        text: 'Quick setup guide',
+        href: applicationsPaths.quickSetupGuide(routePoolId(params), clientIdOf(params)),
+      },
+    ],
     breadcrumbGroup: AppClientBreadcrumbs,
   }),
   poolSubRoute({

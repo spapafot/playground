@@ -251,6 +251,26 @@ describe('AppClientDetailPage', () => {
     });
   }
 
+  it('should show the login page of the emulator and link to the quick setup guide', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockDetail({
+      [cognitoApiUrls.userPool()]: {
+        body: { userPool: createUserPoolDetail({ domain: 'orders' }) },
+      },
+    });
+    renderApp(DETAIL_PAGE);
+
+    // Act
+    expect(await screen.findByText(/\/orders\/login\?client_id=webclient123/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'View quick setup guide' }));
+
+    // Assert
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /^Set up your application: / }),
+    ).toBeVisible();
+  });
+
   it('should show the client name in the breadcrumbs once loaded', async () => {
     // Arrange
     mockDetail();
