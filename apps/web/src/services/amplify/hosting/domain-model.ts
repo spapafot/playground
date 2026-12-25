@@ -96,18 +96,28 @@ export function reapplySubDomains(
   }));
 }
 
-/** The stored subdomains that the next save changes or removes, such as "www (main)". */
-export function replacedSubDomains(
+function subDomainText({ prefix, branchName }: SubDomainInput): string {
+  return `${prefix || 'the root domain'} (${branchName})`;
+}
+
+/** What the next save does to the stored subdomains, such as "replaces www (main)". */
+export function describeSubDomainSave(
   rows: readonly SubDomainDraft[],
   stored: readonly SubDomainInput[],
-): string[] {
+): string {
   const wanted = subDomainInputs(rows);
-  return stored
-    .filter(
-      ({ prefix, branchName }) =>
-        !wanted.some((row) => row.prefix === prefix && row.branchName === branchName),
-    )
-    .map(({ prefix, branchName }) => `${prefix || 'the root domain'} (${branchName})`);
+  const isIn = (list: readonly SubDomainInput[], entry: SubDomainInput) =>
+    list.some((other) => subDomainText(other) === subDomainText(entry));
+  const replaced = stored.filter((entry) => !isIn(wanted, entry)).map(subDomainText);
+  const added = wanted
+    .filter((entry) => !stored.some(({ prefix }) => prefix === entry.prefix))
+    .map(subDomainText);
+  return [
+    replaced.length > 0 && `replaces ${replaced.join(', ')}`,
+    added.length > 0 && `adds ${added.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 export function subDomainInputs(rows: readonly SubDomainDraft[]): SubDomainInput[] {

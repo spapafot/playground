@@ -35,11 +35,11 @@ import {
 import { productionBranchOf } from '../overview/production-branch';
 import { AppPage, type AppPageContentProps } from './AppPage';
 import {
+  describeSubDomainSave,
   DOMAINS_DESCRIPTION,
   domainStatusLabel,
   domainStatusTone,
   reapplySubDomains,
-  replacedSubDomains,
   subDomainDrafts,
   subDomainInputs,
 } from './domain-model';
@@ -279,7 +279,7 @@ function ManageSubdomainsDialog({
   const [showErrors, setShowErrors] = useState(false);
   const branchList = branches.data ?? [];
   const defaultBranch = productionBranchOf(app, branchList)?.branchName ?? '';
-  const replaced = replacedSubDomains(rows, opened.rows);
+  const nextSave = describeSubDomainSave(rows, opened.rows);
 
   function save(): void {
     setShowErrors(true);
@@ -343,7 +343,7 @@ function ManageSubdomainsDialog({
         {hasChanged && (
           <ChangedElsewhereWarning setting="The subdomains">
             The ones that you left alone are the new ones.
-            {replaced.length > 0 && ` Saving again replaces ${replaced.join(', ')}.`}
+            {nextSave && ` Saving again ${nextSave}.`}
           </ChangedElsewhereWarning>
         )}
         {update.isError && !isChangedSinceOpened(update.error) && (

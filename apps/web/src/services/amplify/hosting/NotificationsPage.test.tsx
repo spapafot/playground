@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
@@ -124,6 +125,41 @@ describe('EditNotificationsPage', () => {
         },
       },
     ]);
+  });
+
+  it('should add an edited email again only after it said that somebody removed it', async () => {
+    // Arrange
+    const [team, lead] = NOTIFICATIONS;
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: NOTIFICATIONS_PATH,
+        save: `PUT ${NOTIFICATIONS_PATH}`,
+        before: { notifications: [team, lead] },
+        after: { notifications: [team] },
+        saved: { body: { notifications: NOTIFICATIONS } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/notifications/edit`);
+    const branches = await screen.findAllByRole('combobox', { name: 'Branch' });
+    await user.clear(branches[1] as HTMLElement);
+    await user.type(branches[1] as HTMLElement, 'dev');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/Saving again adds lead@example\.com \(dev\)\./);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('Successfully updated notifications.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)[1]).toEqual({
+      notifications: [
+        { branch: null, email: 'team@example.com' },
+        { branch: 'dev', email: 'lead@example.com' },
+      ],
+      loaded: { notifications: [{ branch: null, email: 'team@example.com' }] },
+    });
   });
 
   it('should go back without a request when nothing was changed', async () => {

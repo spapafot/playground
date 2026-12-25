@@ -251,6 +251,25 @@ describe('Amplify build notification routes', () => {
       expect(amplifyMock.commandCalls(UpdateBranchCommand)).toHaveLength(0);
     });
 
+    it('should refuse another branch for an email that was removed elsewhere', async () => {
+      // Arrange
+      givenBranches([
+        { branchName: 'main', enableNotification: true },
+        { branchName: 'dev', enableNotification: false },
+      ]);
+      givenTopics({ [MAIN_TOPIC]: [['other@example.com', `${MAIN_TOPIC}:sub-1`]] });
+
+      // Act
+      const { status } = await call('PUT', {
+        notifications: [{ branch: 'dev', email: 'gone@example.com' }],
+        loaded: { notifications: [{ branch: 'main', email: 'gone@example.com' }] },
+      });
+
+      // Assert
+      expect(status).toBe(409);
+      expect(snsInputs(SubscribeCommand)).toEqual([]);
+    });
+
     it('should keep a topic whose last email goes but which feeds a queue', async () => {
       // Arrange
       givenBranches([{ branchName: 'main', enableNotification: true }]);

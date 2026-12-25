@@ -9,6 +9,7 @@ import {
   UnsubscribeCommand,
   type SNSClient,
 } from '@aws-sdk/client-sns';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { type OnFailure, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { AmplifyContext } from '../amplify-context.js';
 import { listBranches } from '../amplify-service.js';
@@ -276,6 +277,16 @@ function scopeChanges(desired: NotificationInput[], loaded: NotificationInput[])
     .filter(({ added, removed }) => added.length + removed.length > 0);
 }
 
+/** A row that the user edited has to be stored still: an email removed elsewhere stays removed. */
+function assertEditedRowsStored(changes: ScopeChange[], current: NotificationInput[]): void {
+  const currentByScope = groupEmailsByScope(current);
+  const hasAdded = changes.some(({ added }) => added.length > 0);
+  const isOutdated = changes.some(
+    ({ scope, removed }) => emailsWithout(removed, currentByScope.get(scope) ?? []).length > 0,
+  );
+  if (hasAdded && isOutdated) throw changedSinceOpenedError('The notifications');
+}
+
 /** The scopes that have an email once the changes are saved. */
 function notifiedAfter(
   current: NotificationInput[],
@@ -305,6 +316,7 @@ export async function updateNotifications(
   const branchNames = new Set(branches.map((branch) => branch.branchName));
   const current = await getNotifications(context, appId);
   const changes = scopeChanges(notifications, loaded?.notifications ?? current);
+  assertEditedRowsStored(changes, current);
   const unknown = changes.find(
     ({ scope, added }) => added.length > 0 && scope !== null && !branchNames.has(scope),
   );

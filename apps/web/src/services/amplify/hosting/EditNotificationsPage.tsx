@@ -2,13 +2,24 @@ import { Alert, Autocomplete, Button, Divider, TextField } from '@aws-amplify/ui
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { reapplyEntries } from '../../../utils/edited-form';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
-import { ErrorState, ExternalLink, Icon, LoadingState, PageHeading, useAmplifyToast } from '../ui';
+import {
+  ChangedElsewhereWarning,
+  ErrorState,
+  ExternalLink,
+  Icon,
+  LoadingState,
+  PageHeading,
+  useAmplifyToast,
+} from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, useAppIdParam, type AppPageContentProps } from './AppPage';
-import { useBuildNotifications, useUpdateNotifications } from './hosting-queries';
+import { hostingQueryKeys, useBuildNotifications, useUpdateNotifications } from './hosting-queries';
 import {
   ALL_BRANCHES_LABEL,
   type BuildNotification,
@@ -106,15 +117,47 @@ interface NotificationsFormProps {
   branchNames: string[];
 }
 
-function initialRows(notifications: BuildNotification[]): DraftRow[] {
-  if (notifications.length === 0) {
-    return [{ key: 0, email: '', branch: ALL_BRANCHES_LABEL }];
-  }
+function toRows(notifications: readonly NotificationInput[]): DraftRow[] {
   return notifications.map((item, index) => ({
     key: index,
     email: item.email,
     branch: item.branch ?? ALL_BRANCHES_LABEL,
   }));
+}
+
+function initialRows(notifications: BuildNotification[]): DraftRow[] {
+  return notifications.length === 0
+    ? [{ key: 0, email: '', branch: ALL_BRANCHES_LABEL }]
+    : toRows(notifications);
+}
+
+/** The rows after a refused save: those that the user changed stay, the others are the new ones. */
+function reapplyRows(
+  opened: readonly DraftRow[],
+  current: readonly DraftRow[],
+  reopened: readonly DraftRow[],
+): DraftRow[] {
+  const inputs = (rows: readonly DraftRow[]) => rows.filter((row) => row.email !== '').map(toInput);
+  return toRows(reapplyEntries(inputs(opened), inputs(current), inputs(reopened), rowId));
+}
+
+function rowText({ email, branch }: NotificationInput): string {
+  return `${email} (${branch ?? ALL_BRANCHES_LABEL})`;
+}
+
+/** What the next save does to the stored emails, such as "adds a@example.com (main)". */
+function describeNextSave(rows: NotificationInput[], stored: NotificationInput[]): string {
+  const without = (some: NotificationInput[], others: NotificationInput[]) => {
+    const ids = new Set(others.map(rowId));
+    return some.filter((row) => !ids.has(rowId(row))).map(rowText);
+  };
+  const [removed, added] = [without(stored, rows), without(rows, stored)];
+  return [
+    removed.length > 0 && `removes ${removed.join(', ')}`,
+    added.length > 0 && `adds ${added.join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 function rowId({ branch, email }: NotificationInput): string {
@@ -129,11 +172,24 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
   const navigate = useNavigate();
   const toast = useAmplifyToast();
   const update = useUpdateNotifications(appId);
-  const [rows, setRows] = useState<DraftRow[]>(() => initialRows(openedWith));
-  const [loaded] = useState(() => openedWith.map(({ branch, email }) => ({ branch, email })));
-  const [nextKey, setNextKey] = useState(() => rows.length);
+  const {
+    state: stored,
+    values: { rows },
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(
+    hostingQueryKeys.notifications(appId),
+    openedWith,
+    (notifications) => ({ rows: initialRows(notifications) }),
+    (opened, current, reopened) => ({
+      rows: reapplyRows(opened.rows, current.rows, reopened.rows),
+    }),
+  );
   const [showErrors, setShowErrors] = useState(false);
 
+  const loaded = stored.map(({ branch, email }) => ({ branch, email }));
+  const nextSave = describeNextSave(rows.map(toInput), loaded);
   const knownBranches = new Set(branchNames);
   const loadedIds = new Set(loaded.map(rowId));
   // A stored row that the user left alone is not checked
@@ -142,13 +198,13 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
   );
   const options = [ALL_BRANCHES_LABEL, ...branchNames].map((label) => ({ id: label, label }));
 
-  function changeRow(key: number, change: Partial<DraftRow>): void {
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
+  function changeRow(key: number, rowChange: Partial<DraftRow>): void {
+    change({ rows: rows.map((row) => (row.key === key ? { ...row, ...rowChange } : row)) });
   }
 
   function addRow(): void {
-    setRows((current) => [...current, { key: nextKey, email: '', branch: ALL_BRANCHES_LABEL }]);
-    setNextKey(nextKey + 1);
+    const key = Math.max(-1, ...rows.map((row) => row.key)) + 1;
+    change({ rows: [...rows, { key, email: '', branch: ALL_BRANCHES_LABEL }] });
   }
 
   function save(event: FormEvent<HTMLFormElement>): void {
@@ -170,6 +226,7 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
           toast.show({ type: 'success', message: 'Successfully updated notifications.' });
           void navigate(amplifyPaths.notifications(appId));
         },
+        onError: (error) => reloadAfter(error),
       },
     );
   }
@@ -204,7 +261,9 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
               <Button
                 className="pg-amh-icon-button"
                 aria-label="Remove"
-                onClick={() => setRows(rows.filter((candidate) => candidate.key !== row.key))}
+                onClick={() =>
+                  change({ rows: rows.filter((candidate) => candidate.key !== row.key) })
+                }
               >
                 <Icon name="trash-2" size={16} />
               </Button>
@@ -216,7 +275,13 @@ function NotificationsForm({ appId, openedWith, branchNames }: NotificationsForm
           Add new
         </Button>
       </fieldset>
-      {update.isError && (
+      {hasChanged && (
+        <ChangedElsewhereWarning setting="The notifications">
+          The emails that you left alone are the new ones.
+          {nextSave && ` Saving again ${nextSave}.`}
+        </ChangedElsewhereWarning>
+      )}
+      {update.isError && !isChangedSinceOpened(update.error) && (
         <Alert variation="error" heading="Failed to update notifications">
           {update.error.message}
         </Alert>

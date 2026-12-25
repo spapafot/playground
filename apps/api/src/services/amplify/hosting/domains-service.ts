@@ -211,7 +211,11 @@ export interface UpdateDomainInput {
   loaded?: { subDomains: SubDomainInput[] };
 }
 
-/** The user's change of the sub-domains on top of the current ones, which are replaced as a list. */
+/**
+ * The user's change of the sub-domains on top of the current ones, which are replaced as a list.
+ * A sub-domain that the user changed has to be stored as the form showed it: one that was removed
+ * elsewhere must not come back.
+ */
 function editSubDomains(
   domainName: string,
   current: SubDomainInput[],
@@ -220,9 +224,17 @@ function editSubDomains(
   const [now, opened, desired] = [current, loaded.subDomains, subDomains].map((list) =>
     list.map(({ prefix, branchName }) => JSON.stringify({ prefix, branchName })),
   ) as [string[], string[], string[]];
-  const edited = applyListEdit(now, opened, desired).map(
-    (entry) => JSON.parse(entry) as SubDomainInput,
+  const parse = (entry: string) => JSON.parse(entry) as SubDomainInput;
+  const hasAdded = desired.some((entry) => !opened.includes(entry));
+  const prefixes = new Set(current.map(({ prefix }) => prefix));
+  const isOutdated = opened.some(
+    (entry) =>
+      !desired.includes(entry) &&
+      !now.includes(entry) &&
+      (hasAdded || prefixes.has(parse(entry).prefix)),
   );
+  if (isOutdated) throw changedSinceOpenedError(`A subdomain of ${domainName}`);
+  const edited = applyListEdit(now, opened, desired).map(parse);
   // Two branches for one prefix: it was changed here and elsewhere
   if (new Set(edited.map(({ prefix }) => prefix)).size < edited.length) {
     throw changedSinceOpenedError(`A subdomain of ${domainName}`);

@@ -228,6 +228,52 @@ describe('Amplify custom domain routes', () => {
     });
   });
 
+  it.each([
+    {
+      name: 'another branch for a sub-domain that was removed elsewhere',
+      stored: [{ prefix: 'blog', branchName: 'main' }],
+      subDomains: [
+        { prefix: 'www', branchName: 'dev' },
+        { prefix: 'blog', branchName: 'main' },
+      ],
+    },
+    {
+      name: 'the removal of a sub-domain that got another branch elsewhere',
+      stored: [
+        { prefix: 'www', branchName: 'dev' },
+        { prefix: 'blog', branchName: 'main' },
+      ],
+      subDomains: [{ prefix: 'blog', branchName: 'main' }],
+    },
+  ])('should refuse $name', async ({ stored, subDomains }) => {
+    // Arrange
+    givenRules([]);
+    amplifyMock.on(ListBranchesCommand).resolves({
+      branches: [{ branchName: 'main' }, { branchName: 'dev' }] as never,
+    });
+    amplifyMock.on(GetDomainAssociationCommand).resolves({
+      domainAssociation: {
+        ...failedDomain,
+        subDomains: stored.map((subDomainSetting) => ({ subDomainSetting })),
+      } as never,
+    });
+
+    // Act
+    const { status } = await call(`/domains/${DOMAIN}`, 'PUT', {
+      subDomains,
+      loaded: {
+        subDomains: [
+          { prefix: 'www', branchName: 'main' },
+          { prefix: 'blog', branchName: 'main' },
+        ],
+      },
+    });
+
+    // Assert
+    expect(status).toBe(409);
+    expect(amplifyMock.commandCalls(UpdateDomainAssociationCommand)).toHaveLength(0);
+  });
+
   it('should refuse a sub-domain that got another branch here and elsewhere', async () => {
     // Arrange
     givenRules([]);

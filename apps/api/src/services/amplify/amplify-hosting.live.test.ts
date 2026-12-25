@@ -339,6 +339,10 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
       { notifications: [row('new@example.com')], loaded },
     );
     const emails = saved.body.notifications.map((notification) => notification.email).sort();
+    const outdated = await send(`/apps/${appId}/notifications`, 'PUT', {
+      notifications: [row('edited@example.com')],
+      loaded,
+    });
     await sns().send(
       new SubscribeCommand({
         TopicArn: topicArn,
@@ -351,6 +355,7 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
 
     // Assert
     expect(emails).toEqual(['else@example.com', 'new@example.com']);
+    expect(outdated.status).toBe(409);
     expect(refused.status).toBe(400);
   });
 

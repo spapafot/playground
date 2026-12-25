@@ -189,6 +189,34 @@ describe('DomainsPage', () => {
     ]);
   });
 
+  it('should say that a subdomain comes back when it was removed elsewhere', async () => {
+    // Arrange
+    mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${DOMAINS_PATH}`,
+        save: `PUT ${DOMAINS_PATH}/example.com`,
+        before: { domains: [makeDomain()] },
+        after: { domains: [makeDomain({ subDomains: [] })] },
+        saved: { body: { domain: makeDomain() } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/domains`);
+    const customCard = await screen.findByRole('region', { name: 'example.com' });
+    await user.click(within(customCard).getByRole('button', { name: 'Actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Manage subdomains' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Manage subdomains' });
+    await within(dialog).findByRole('option', { name: 'dev' });
+    await user.selectOptions(within(dialog).getByLabelText('Branch'), 'dev');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await within(dialog).findByText(/Saving again adds www \(dev\)\./)).toBeInTheDocument();
+  });
+
   it('should show the error state when domains fail to load', async () => {
     // Arrange
     mockApi({ ...appRoutes(), [DOMAINS_PATH]: { status: 500, body: {} } });
