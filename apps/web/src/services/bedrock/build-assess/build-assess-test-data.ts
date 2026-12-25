@@ -180,10 +180,31 @@ export const API = {
   blueprints: '/api/bedrock/data-automation/blueprints',
   blueprint: (arn: string) => `/api/bedrock/data-automation/blueprints/${encode(arn)}`,
   jobs: '/api/bedrock/evaluation-jobs',
+  knowledgeBases: '/api/bedrock/knowledge-bases',
   modelJobs: '/api/bedrock/evaluation-jobs?applicationType=ModelEvaluation',
   ragJobs: '/api/bedrock/evaluation-jobs?applicationType=RagEvaluation',
   job: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}`,
   jobTags: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}/tags`,
+};
+
+export const KNOWLEDGE_BASE_ID = 'LCKB123456';
+
+export const KNOWLEDGE_BASES_BODY = {
+  knowledgeBases: [
+    {
+      id: KNOWLEDGE_BASE_ID,
+      name: 'lc-docs',
+      description: null,
+      status: 'ACTIVE',
+      type: 'MANAGED',
+      updatedAt: null,
+      createdAt: null,
+      arn: null,
+      dataSourceCount: 0,
+      lastSyncedAt: null,
+      lastSyncWarningCount: null,
+    },
+  ],
 };
 
 /** What every create form of an evaluation asks the API for. */

@@ -78,7 +78,13 @@ export function EvaluationJobDetailsPage() {
         <DeleteEvaluationJobsModal
           jobs={[job]}
           onDismiss={() => setModal(null)}
-          onDeleted={() => navigate(buildAssessPaths.evaluations)}
+          onDeleted={() =>
+            navigate(
+              buildAssessPaths.evaluationsTab(
+                job.applicationType === 'RagEvaluation' ? 'rag' : 'models',
+              ),
+            )
+          }
         />
       )}
     </ContentLayout>

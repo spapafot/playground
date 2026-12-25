@@ -6,13 +6,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Tiles from '@cloudscape-design/components/tiles';
 
 import { InfoLink } from '../../../../../components/InfoLink';
+import { DEFAULT_REGION } from '../../../../../config';
 import { hasTextOutput } from '../../../catalog/catalog-format';
 import { ModelSelectField } from '../../../components/ModelSelectField';
 import { buildAssessPaths } from '../../build-assess-paths';
 import { JUDGE_METRIC_GROUPS } from '../evaluation-options';
 import { DetailsContainer, KmsKeyContainer, RoleContainer } from '../form/CommonFields';
 import { CustomMetricsContainer } from '../form/CustomMetricsContainer';
-import { DatasetsContainer } from '../form/DatasetsContainer';
+import { DatasetsContainer, type DatasetsTexts } from '../form/DatasetsContainer';
 import { EvaluationForm } from '../form/EvaluationForm';
 import { MetricsContainer } from '../form/MetricsContainer';
 import { useEvaluationForm } from '../form/use-evaluation-form';
@@ -26,6 +27,28 @@ import {
   toJudgeInput,
   validateJudgeForm,
 } from './judge-form';
+
+const DATASETS_TEXTS: DatasetsTexts = {
+  title: 'Datasets',
+  infoTopic: 'Datasets',
+  description: (
+    <>
+      Choose input and output S3 locations. Buckets must be in your current AWS region, which is{' '}
+      <b>{DEFAULT_REGION}</b>.
+    </>
+  ),
+  dataset: {
+    label: 'Choose a prompt dataset',
+    description: 'This is the location in S3 where your prompt dataset is stored.',
+    placeholder: 's3://input-dataset-bucket/optional-prefix/resource.jsonl',
+  },
+  results: {
+    label: 'Evaluation results',
+    description:
+      'This is the folder in the S3 bucket where the results of the model evaluation job are stored.',
+    placeholder: 's3://output-result-bucket/output-folder/',
+  },
+};
 
 interface InferenceSourceContainerProps {
   values: JudgeValues;
@@ -109,6 +132,7 @@ export function CreateJudgeEvaluationPage() {
   return (
     <EvaluationForm
       title="Create automatic evaluation"
+      infoTopic="Create automatic evaluation"
       description="Choose the models for your evaluation job. The Generator model is the model that performs inference on the prompt dataset you provide. The Evaluation model is the model that will assess the responses to the prompt based on the metrics you select."
       cancelHref={buildAssessPaths.evaluations}
       isSubmitting={isSubmitting}
@@ -135,6 +159,7 @@ export function CreateJudgeEvaluationPage() {
       </DetailsContainer>
       <InferenceSourceContainer {...commonProps} />
       <MetricsContainer
+        hasGroupCheckboxes
         groups={JUDGE_METRIC_GROUPS}
         description="Select metrics for evaluation. Different metrics have different cost implications."
         selected={values.metrics}
@@ -148,10 +173,7 @@ export function CreateJudgeEvaluationPage() {
         onChange={(customMetrics) => change({ customMetrics })}
       />
       <DatasetsContainer
-        title="Datasets"
-        resultsDescription="This is the folder in the S3 bucket where the results of the model evaluation job are stored."
-        datasetPlaceholder="s3://input-dataset-bucket/optional-prefix/resource.jsonl"
-        outputPlaceholder="s3://output-result-bucket/output-folder/"
+        texts={DATASETS_TEXTS}
         datasetS3Uri={values.datasetS3Uri}
         outputS3Uri={values.outputS3Uri}
         errors={errors}

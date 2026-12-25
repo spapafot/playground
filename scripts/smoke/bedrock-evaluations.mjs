@@ -1,6 +1,6 @@
 // Browser smoke test for the Bedrock evaluations: create a programmatic job with a new service role
-// and watch it complete, create a job with an evaluator model, stop a job and delete them all.
-// Needs the API, the web dev server and the emulator running. Everything it creates is deleted at
+// and watch it complete, create a job with an evaluator model and a RAG job, stop a job and delete
+// them all. Needs the API, the web dev server and the emulator running. Everything it creates is deleted at
 // the end (names start with lc-br-eval).
 // Usage: node scripts/smoke/bedrock-evaluations.mjs [screenshot directory]
 import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
@@ -21,6 +21,7 @@ const suffix = uniqueSuffix();
 const prefix = `lc-br-eval-${suffix}`;
 const programmaticName = `${prefix}-program`;
 const judgeName = `${prefix}-judge`;
+const ragName = `${prefix}-rag`;
 const stopName = `${prefix}-stop`;
 const roleName = `${prefix}-role`;
 const outputUri = `s3://${prefix}/results/`;
@@ -106,6 +107,12 @@ async function createProgrammatic(tools) {
   return job;
 }
 
+async function chooseRole(page, roleArn) {
+  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
+  await page.getByRole('button', { name: /^Service role/ }).click();
+  await page.getByRole('option', { name: roleArn.split('/').pop() }).click();
+}
+
 async function createJudge(tools, roleArn) {
   const { page, log, openPage, screenshot } = tools;
   log('Create an evaluation with an evaluator model and a custom metric');
@@ -130,9 +137,7 @@ async function createJudge(tools, roleArn) {
     .getByRole('textbox', { name: 'Choose a prompt dataset S3 URI' })
     .fill(`s3://${prefix}/${DATASET_KEY}`);
   await page.getByRole('textbox', { name: 'Evaluation results S3 URI' }).fill(outputUri);
-  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
-  await page.getByRole('button', { name: /^Service role/ }).click();
-  await page.getByRole('option', { name: roleArn.split('/').pop() }).click();
+  await chooseRole(page, roleArn);
   await screenshot('create-judge');
   const job = await createAndOpen(tools, judgeName);
   expectJob(job, {
@@ -140,6 +145,41 @@ async function createJudge(tools, roleArn) {
     customMetricsEvaluatorModelIdentifier: NOVA_PRO_ID,
   });
   await screenshot('judge-details');
+}
+
+/** Uses responses of its own: a knowledge base would have to be created and synced first. */
+async function createRag(tools, roleArn) {
+  const { page, log, openPage, screenshot, expectText, confirmDeletion } = tools;
+  log('Create a RAG evaluation from the RAG tab and delete it');
+  await openPage('/bedrock/evaluations');
+  await page.getByRole('tab', { name: 'RAG' }).click();
+  await expectText('No RAG evaluations to display');
+  await screenshot('rag-tab');
+  await page.getByRole('button', { name: 'Create', exact: true }).last().click();
+  await page.getByRole('textbox', { name: 'Evaluation name' }).fill(ragName);
+  await selectNovaPro(page, 'Select model: Evaluator model');
+  await selectNovaPro(page, 'Select model: Response generator model');
+  await page.getByRole('button', { name: 'configurations' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Configurations' });
+  await dialog.getByRole('spinbutton').fill('7');
+  await dialog.getByRole('textbox', { name: 'Key' }).fill('year');
+  await screenshot('rag-configurations');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await screenshot('create-rag');
+  await page.getByRole('radio', { name: 'Bring your own inference responses' }).check();
+  await page.getByRole('textbox', { name: 'Source name' }).fill('my-rag');
+  await page
+    .getByRole('textbox', { name: 'Dataset for evaluation S3 URI' })
+    .fill(`s3://${prefix}/${DATASET_KEY}`);
+  await page.getByRole('textbox', { name: 'Results for evaluation S3 URI' }).fill(outputUri);
+  await chooseRole(page, roleArn);
+  const job = await createAndOpen(tools, ragName);
+  expectJob(job, { applicationType: 'RagEvaluation', ownResponsesName: 'my-rag' });
+  await screenshot('rag-details');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDeletion();
+  await expectText(`Evaluation job ${ragName} deleted.`);
+  await page.getByRole('tab', { name: 'RAG', selected: true }).waitFor();
 }
 
 async function stopAndDelete(
@@ -177,9 +217,16 @@ async function stopAndDelete(
   await expectText('3 evaluation jobs deleted.');
 }
 
+async function listJobs(applicationType) {
+  const response = await api('GET', `${JOBS_PATH}?applicationType=${applicationType}`);
+  return (await response.json()).evaluationJobs;
+}
+
 async function deleteLeftJobs() {
-  const response = await api('GET', JOBS_PATH);
-  const { evaluationJobs } = await response.json();
+  const evaluationJobs = [
+    ...(await listJobs('ModelEvaluation')),
+    ...(await listJobs('RagEvaluation')),
+  ];
   // A job that is being deleted can be gone before the next call
   const left = evaluationJobs.filter(
     ({ name, status }) => name.startsWith(prefix) && status !== 'Deleting',
@@ -195,11 +242,13 @@ await runSmoke({
     '/bedrock/evaluations',
     '/bedrock/evaluations/create',
     '/bedrock/evaluations/create-judge',
+    '/bedrock/evaluations/create-rag',
   ],
   walk: async (tools) => {
     await prepareBucket();
     const { roleArn } = await createProgrammatic(tools);
     await createJudge(tools, roleArn);
+    await createRag(tools, roleArn);
     await stopAndDelete(tools, roleArn);
   },
   cleanUp: async () => {

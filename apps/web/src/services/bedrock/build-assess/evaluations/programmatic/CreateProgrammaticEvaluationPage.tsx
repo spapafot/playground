@@ -34,6 +34,7 @@ export function CreateProgrammaticEvaluationPage() {
   return (
     <EvaluationForm
       title="Create automatic evaluation"
+      infoTopic="Create automatic evaluation"
       description="Choose a model you want to evaluate, and select the task you want the model to perform. For each task, you can choose metrics to evaluate the model's performance."
       cancelHref={buildAssessPaths.evaluations}
       isSubmitting={isSubmitting}

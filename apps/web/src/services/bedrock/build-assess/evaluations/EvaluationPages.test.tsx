@@ -8,6 +8,8 @@ import {
   createJob,
   createJobSummary,
   JOB_ARN,
+  KNOWLEDGE_BASE_ID,
+  KNOWLEDGE_BASES_BODY,
   MODEL_OPTIONS,
   NOVA_PRO_ID,
   PAGES,
@@ -17,7 +19,7 @@ const RUNNING_ARN = 'arn:aws:bedrock:us-east-1:000000000000:evaluation-job/00000
 const RUNNING = createJobSummary({ arn: RUNNING_ARN, name: 'lc-running', status: 'InProgress' });
 
 describe('EvaluationsPage', () => {
-  it('should show the console empty state without Compare, Human or the RAG tab', async () => {
+  it('should show the console empty state without Compare and Human', async () => {
     // Arrange
     mockApi({
       [API.modelOptions]: { body: MODEL_OPTIONS },
@@ -31,7 +33,6 @@ describe('EvaluationsPage', () => {
     expect(await screen.findByText('No model evaluations to display')).toBeVisible();
     expect(screen.getByRole('heading', { level: 2, name: /^Model evaluation\b/ })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Compare' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'RAG' })).toBeNull();
     expect(screen.queryByText('Human')).toBeNull();
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
@@ -56,6 +57,33 @@ describe('EvaluationsPage', () => {
     expect(row.getByText('Completed')).toBeInTheDocument();
     expect(await row.findByText('Nova Pro')).toBeInTheDocument();
     expect(row.getByText('Automatic: Programmatic')).toBeInTheDocument();
+  });
+
+  it('should list the RAG jobs with the name of their knowledge base in the RAG tab', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const ragJob = createJobSummary({
+      name: 'lc-rag',
+      applicationType: 'RagEvaluation',
+      modelIdentifiers: [],
+      knowledgeBaseIds: [KNOWLEDGE_BASE_ID],
+      evaluatorModelIdentifiers: [NOVA_PRO_ID],
+    });
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.modelJobs]: { body: { evaluationJobs: [] } },
+      [API.ragJobs]: { body: { evaluationJobs: [ragJob] } },
+      [API.knowledgeBases]: { body: KNOWLEDGE_BASES_BODY },
+    });
+    renderApp(PAGES.evaluations);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'RAG' }));
+
+    // Assert
+    const row = within(await screen.findByRole('row', { name: /lc-rag/ }));
+    expect(await row.findByText('lc-docs')).toBeInTheDocument();
+    expect(row.getByText('Automatic: LLM as a judge')).toBeInTheDocument();
   });
 
   it('should not offer Stop for a selected job that a refresh shows as completed', async () => {

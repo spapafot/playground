@@ -12,9 +12,16 @@ interface MetricGroupFieldsProps {
   group: MetricGroup;
   selected: readonly string[];
   onChange: (selected: string[]) => void;
+  /** A checkbox that chooses the whole group, instead of a plain heading. */
+  hasGroupCheckboxes?: boolean;
 }
 
-function MetricGroupFields({ group, selected, onChange }: MetricGroupFieldsProps) {
+function MetricGroupFields({
+  group,
+  selected,
+  onChange,
+  hasGroupCheckboxes = false,
+}: MetricGroupFieldsProps) {
   const names = group.metrics.map(({ value }) => value);
   const chosenCount = names.filter((name) => selected.includes(name)).length;
 
@@ -23,6 +30,34 @@ function MetricGroupFields({ group, selected, onChange }: MetricGroupFieldsProps
     onChange(isChecked ? [...others, ...changedNames] : others);
   }
 
+  const metrics = (
+    <ColumnLayout columns={2}>
+      {group.metrics.map(({ value, label, description }) => (
+        <Checkbox
+          key={value}
+          checked={selected.includes(value)}
+          description={description}
+          onChange={({ detail }) => toggle([value], detail.checked)}
+        >
+          {label}
+        </Checkbox>
+      ))}
+    </ColumnLayout>
+  );
+  if (!hasGroupCheckboxes) {
+    return (
+      <SpaceBetween size="s">
+        <Header
+          variant="h3"
+          counter={`(${chosenCount}/${names.length})`}
+          description={group.description}
+        >
+          {group.title}
+        </Header>
+        {metrics}
+      </SpaceBetween>
+    );
+  }
   return (
     <SpaceBetween size="s">
       <Checkbox
@@ -38,20 +73,7 @@ function MetricGroupFields({ group, selected, onChange }: MetricGroupFieldsProps
           ({chosenCount}/{names.length})
         </Box>
       </Checkbox>
-      <Box padding={{ left: 'xl' }}>
-        <ColumnLayout columns={2}>
-          {group.metrics.map(({ value, label, description }) => (
-            <Checkbox
-              key={value}
-              checked={selected.includes(value)}
-              description={description}
-              onChange={({ detail }) => toggle([value], detail.checked)}
-            >
-              {label}
-            </Checkbox>
-          ))}
-        </ColumnLayout>
-      </Box>
+      <Box padding={{ left: 'xl' }}>{metrics}</Box>
     </SpaceBetween>
   );
 }
@@ -69,6 +91,7 @@ export function MetricsContainer({
   selected,
   errorText,
   onChange,
+  hasGroupCheckboxes,
 }: MetricsContainerProps) {
   const metricCount = groups.reduce((sum, { metrics }) => sum + metrics.length, 0);
   return (
@@ -91,6 +114,7 @@ export function MetricsContainer({
             group={group}
             selected={selected}
             onChange={onChange}
+            hasGroupCheckboxes={hasGroupCheckboxes}
           />
         ))}
       </SpaceBetween>

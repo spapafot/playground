@@ -9,6 +9,7 @@ import { InfoLink } from '../../../../../components/InfoLink';
 
 interface EvaluationFormProps {
   title: string;
+  infoTopic?: string;
   description: string;
   cancelHref: string;
   isSubmitting: boolean;
@@ -20,6 +21,7 @@ interface EvaluationFormProps {
 /** The frame of the three create forms: the title, the containers and "Cancel" and "Create". */
 export function EvaluationForm({
   title,
+  infoTopic,
   description,
   cancelHref,
   isSubmitting,
@@ -38,7 +40,11 @@ export function EvaluationForm({
     >
       <Form
         header={
-          <Header variant="h1" info={<InfoLink topic={title} />} description={description}>
+          <Header
+            variant="h1"
+            info={infoTopic && <InfoLink topic={infoTopic} />}
+            description={description}
+          >
             {title}
           </Header>
         }

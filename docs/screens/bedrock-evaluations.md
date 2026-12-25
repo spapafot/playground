@@ -10,12 +10,13 @@ Not captured: a list with jobs, a job's details page, its report and Compare.
 
 ## Playground routes
 
-| Route                               | Page                                             | Document title                                   |
-| ----------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
-| `/bedrock/evaluations`              | Evaluations                                      | Evaluation Jobs List                             |
-| `/bedrock/evaluations/create`       | Create automatic evaluation                      | Create automatic evaluation                      |
-| `/bedrock/evaluations/create-judge` | Create automatic evaluation with LLM as a judge  | Create automatic evaluation using LLM as a judge |
-| `/bedrock/evaluations/:jobArn`      | Evaluation job details (built without a capture) | `<job id>`                                       |
+| Route                                         | Page                                             | Document title                                   |
+| --------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
+| `/bedrock/evaluations` (`?tab=models`, `rag`) | Evaluations                                      | Evaluation Jobs List                             |
+| `/bedrock/evaluations/create`                 | Create automatic evaluation                      | Create automatic evaluation                      |
+| `/bedrock/evaluations/create-judge`           | Create automatic evaluation with LLM as a judge  | Create automatic evaluation using LLM as a judge |
+| `/bedrock/evaluations/create-rag`             | Create automatic evaluation: RAG                 | Create automatic RAG evaluation                  |
+| `/bedrock/evaluations/:jobArn`                | Evaluation job details (built without a capture) | `<job id>`                                       |
 
 ## API
 
@@ -36,7 +37,10 @@ Under `/api/bedrock`.
 
 - Document title "Evaluation Jobs List | AmazonBedrock | <region>" (sic); Playground writes "Amazon Bedrock".
 - h1 "Evaluations" with "Info".
-- Tabs "Models" and "RAG". Playground shows the Models content without the tab bar.
+- Tabs "Models" and "RAG".
+
+### Models tab
+
 - h2 "Model evaluation" with "Info", description "Create and review model evaluation jobs".
 - Expandable container "How it works" (expanded), two cards:
   - h3 "Automatic": "The automatic approach offers 2 options for evaluation:" with the bullets "**Programmatic**: Evaluate performances using just the model and metrics you select." and "**LLM as a judge**: A pre-trained model evaluates your model's responses using metrics you've selected." Button dropdown "Create" with "Automatic: Programmatic" and "Automatic: LLM as a judge".
@@ -45,6 +49,14 @@ Under `/api/bedrock`.
 - Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown: "Automatic: Programmatic", "Automatic: LLM as a judge", "Human: AWS Managed work team", "Human: Bring your own work team"). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name", "Creation time (GMT)", "Status", "Inference source", "Evaluation type". Empty state "No model evaluations" / "No model evaluations to display" (no button).
 - Playground: refresh first, "Compare" left out, "Create" without the human evaluations. "Stop" is enabled when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
 - "Evaluation type" (convention): "Automatic: Programmatic", "Automatic: LLM as a judge" (a job with evaluator models) or "Human"; "Inference source" is the model name (the model id when the catalog lacks it).
+
+### RAG tab
+
+- Blue banner "Introducing RAG evaluation" (left out).
+- h2 "RAG evaluation" with "Info", description "Dive into the details of retrieval-augmented generation (RAG) system performance using metrics such as context relevance, correctness, completeness, and more. Define metric criteria and use LLMs to evaluate your RAG system, whether it's your own custom system or built on Amazon Bedrock Knowledge Bases."
+- "How it works", one card "Automatic": "**LLM as a judge**: Use LLMs to evaluate your RAG systems using metrics such as context relevance, correctness, completeness, and more. Optionally, you can compare up to 2 evaluations." and the button "Create". Playground leaves the last sentence out with "Compare".
+- Table "RAG evaluations", description "Assess the performance or effectiveness of your Knowledge Base.", placeholder "Find evaluations", the actions and columns of the Models tab, "Create" as a plain button. Empty state "No RAG evaluations" / "No RAG evaluations to display".
+- "Inference source" (convention) is the name of the knowledge base, or the name of your own responses.
 
 ## Create automatic evaluation
 
@@ -104,6 +116,34 @@ Document title "Create Automated Evaluation: LLM as a judge | Model Evaluation" 
 
 The job gets one dataset of the task type `Generation`. The dataset names the custom metrics next to the built-in ones, as in the guide's examples.
 
+## Create automatic RAG evaluation
+
+Document title "Create Automated Evaluation | Knowledge Base Evaluation" (Playground uses the breadcrumb's name). Breadcrumbs "Amazon Bedrock" > "Evaluations" > "Create automatic RAG evaluation". h1 "Create automatic evaluation: RAG" (no "Info"), description "Choose a RAG system, select metrics, and relevant datasets to assess its performance."
+
+1. Container "Evaluation details": as in the judge form, with the prefilled name `rag-evaluation-job-quick-start-<YYYYMMDDHHMMSS in UTC>`, "The description can have up to 150 characters." and "Evaluator model", "Choose a model to compute evaluation metrics."
+2. Container "Inference source":
+   - "Select source", "Choose Bedrock Knowledge Bases or provide custom pre-generated RAG inference with dataset.", tiles "Bedrock Knowledge Base" ("Select Knowledge Base created within Bedrock services.") and "Bring your own inference responses" ("Provide both prompts and responses you already retrieved in your input dataset.").
+   - Knowledge base: "Choose a Knowledge Base", "Select a previously created Knowledge Base or create a new one by navigating to Knowledge Base page" (link).
+   - Own responses: "Source name", constraint "The name can have up to 256 characters and no spaces. Valid characters: a-z, A-Z, 0-9, -(hyphen), \_(underscore) and .(period)." Playground adds "The name must match the knowledgeBaseIdentifier in your prompt dataset.", from AWS's user guide.
+   - "Evaluation type", "Evaluate only the retrieval of text chunks or both retrieval and response generation (different metrics apply).", tiles "Retrieval and response generation" ("Evaluate both information retrieval from data sources and response generation using LLM model.") and "Retrieval only" ("Provide both prompts and responses you already retrieved in your input dataset.", sic).
+   - Knowledge base with response generation: "Response generator model", "Choose a model for response generation for this evaluation job."
+   - Knowledge base: "You can also adjust other run time **configurations** to see how they impact the Knowledge Base."
+3. Container "Metrics", description "Select metrics to evaluate and assess performance. Different metrics have different cost implications. Learn more" (link left out). The groups have plain headings here. Another evaluation type replaces the metrics.
+   - Response generation (2/10): "Quality (1/7)" Helpfulness (checked), Correctness, Logical coherence, Faithfulness, Completeness, Citation precision, Citation coverage; "Responsible AI (1/3)" Harmfulness (checked), Refusal, Stereotyping.
+   - Retrieval only (2/2): "Quality (2/2)" Context relevance, "Context coverage - _requires ground truth_", both checked.
+4. "Custom Metrics - _optional_" as in the judge form. The instructions must contain `{{prediction}}`, or `{{context}}` for retrieval only.
+5. Container "Dataset and evaluation results S3 location": "Dataset for evaluation", "Choose a file in S3 that adheres to the requirements. Please check that all conversations meet the requirements. The first conversation is used to check for any errors." (placeholder `s3://input-dataset-bucket/optional-prefix/input.jsonl`); "Results for evaluation", "Specify a S3 location to store the results of the evaluation." (placeholder `s3://output-dataset-bucket/optional-prefix/`).
+6. Containers "KMS key - _Optional_" and "Amazon Bedrock IAM role - Permissions", in this order.
+
+### Configurations
+
+Dialog "Configurations" with expandable containers and "Close". Changes count at once.
+
+- "Search Type", "Select search type to customize query strategy.": toggle "Override default search" ("Default search chooses the best option between hybrid search and semantic search for your vector store for better accuracy."); "Choose your preferred option for searching your vector store:" with "Hybrid search (semantic & text)" ("Combines relevancy scores from semantic and text search to provide greater accuracy.") and "Semantic search only" ("Uses vector embeddings to deliver relevant results."), disabled while the toggle is off.
+- "Source chunks", "Specify the max no. of source chunks to return.": "Maximum number of source chunks" (placeholder "5"), "Enter a number between 1 and 100".
+- "Filters", "Apply metadata-based filters to query the Knowledge Base.": "Key" ("Enter a key"), "Operator" ("Select operator"), "Value" ("Enter a value"). Operators equals, notEquals, greaterThan, greaterThanOrEquals, lessThan, lessThanOrEquals, in, notIn, startsWith, listContains, stringContains; andAll and orAll, which group filters, are left out. Playground adds how the value gets its type.
+- "Reranking", "Enables you to use a secondary reranking model to improve results relevance.", "Select model" (left out).
+
 ## Evaluation job details (built without a capture)
 
 - h1 the job name; actions "Stop" while in progress, "Delete" once finished.
@@ -121,6 +161,7 @@ The job gets one dataset of the task type `Generation`. The dataset names the cu
 | --------------------------------------------- | ------------------------------------------------------------------------------ |
 | Human evaluation (both kinds)                 | Needs a SageMaker flow definition and a work team the emulator does not model. |
 | Custom metrics from a JSON file or a template | Neither has a capture; every metric can be entered by hand.                    |
+| Filter groups and reranking of a RAG job      | The emulator runs no retrieval for a RAG job, so they change nothing.          |
 | Evaluation inference parameters               | The emulator answers every prompt with a fixed text, so they change nothing.   |
 
 ## Emulator behaviour
@@ -132,6 +173,7 @@ The job gets one dataset of the task type `Generation`. The dataset names the cu
 - **Names:** a second job with a name in use is 400 `ConflictException`.
 - **Built-in datasets** served: `Builtin.BoolQ`, `Builtin.NaturalQuestions`, `Builtin.TriviaQA`, `Builtin.Gigaword`, `Builtin.Bold`, `Builtin.RealToxicityPrompts`, `Builtin.TREX`, `Builtin.WikiText2`, `Builtin.WomensEcommerceClothingReviews`. Any other name (`Builtin.T-REx`) is accepted on create and fails the job: "The dataset <name> is neither one of the built-in prompt datasets this emulator serves nor a dataset with a datasetLocation. ..."
 - **Models:** a foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").
+- **RAG jobs** complete without a result file. A knowledge base or a dataset that does not exist is not noticed. A job with responses that come with the dataset writes no file either.
 - **Task types:** `General`, which the examples of AWS's guide use, is refused (400).
 - **Scores:** Accuracy and Toxicity are computed from the emulator's fixed answer. Robustness, every metric of an evaluator model and every custom metric come back as not scored, with a message.
 - **Results:** `<output prefix>/<job name>/<job id>/models/<model id>/taskTypes/<task type>/datasets/<dataset>/output.jsonl`, one record per prompt with the prompt, the model response and `automatedEvaluationResult.scores` per metric.

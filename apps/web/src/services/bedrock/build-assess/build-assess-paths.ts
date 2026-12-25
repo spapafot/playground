@@ -1,7 +1,10 @@
-import { bedrockPaths, pathSegment } from '../bedrock-paths';
+import { bedrockPaths, pathSegment, withTab } from '../bedrock-paths';
 
 const DATA_AUTOMATION = bedrockPaths.dataAutomation;
 const EVALUATIONS = bedrockPaths.evaluations;
+
+export const EVALUATIONS_TAB_IDS = ['models', 'rag'] as const;
+export type EvaluationsTabId = (typeof EVALUATIONS_TAB_IDS)[number];
 
 /** The query parameter Create project reads its preselected blueprints from. */
 export const BLUEPRINTS_SEARCH_PARAM = 'blueprints';
@@ -27,8 +30,10 @@ export const buildAssessPaths = {
   editBlueprintPattern: `${DATA_AUTOMATION}/blueprints/:blueprintArn/edit`,
   editBlueprint: (arn: string) => `${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}/edit`,
   evaluations: EVALUATIONS,
+  evaluationsTab: (tab: EvaluationsTabId) => withTab(EVALUATIONS, tab),
   createEvaluation: `${EVALUATIONS}/create`,
   createJudgeEvaluation: `${EVALUATIONS}/create-judge`,
+  createRagEvaluation: `${EVALUATIONS}/create-rag`,
   evaluationPattern: `${EVALUATIONS}/:jobArn`,
   evaluation: (arn: string) => `${EVALUATIONS}/${pathSegment(arn)}`,
 };

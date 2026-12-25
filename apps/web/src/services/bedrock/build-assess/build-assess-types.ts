@@ -1,3 +1,5 @@
+import type { RetrievalSettings } from '../bedrock-types';
+
 /** Shapes the build-assess routes return (apps/api/src/services/bedrock/build-assess). */
 
 export type DocumentGranularity = 'DOCUMENT' | 'PAGE' | 'ELEMENT' | 'WORD' | 'LINE';
@@ -188,14 +190,6 @@ export interface EvaluationJob {
   customMetricsEvaluatorModelIdentifier: string | null;
   outputS3Uri: string | null;
   kmsKeyArn: string | null;
-}
-
-export type SearchType = 'HYBRID' | 'SEMANTIC';
-
-export interface RetrievalSettings {
-  numberOfResults?: number;
-  searchType?: SearchType;
-  filter?: { key: string; operator: string; value: string | number | boolean | string[] };
 }
 
 export type EvaluationSource =

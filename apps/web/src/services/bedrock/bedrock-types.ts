@@ -36,3 +36,12 @@ export interface SaveTagsInput {
   /** The tags the dialog was opened with: only what the user changed in them is saved. */
   loaded: Tags;
 }
+
+export type SearchType = 'HYBRID' | 'SEMANTIC';
+
+/** How a knowledge base is searched; what is left out takes the default of Bedrock. */
+export interface RetrievalSettings {
+  numberOfResults?: number;
+  searchType?: SearchType;
+  filter?: { key: string; operator: string; value: string | number | boolean | string[] };
+}
