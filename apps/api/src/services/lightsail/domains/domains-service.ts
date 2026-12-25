@@ -11,6 +11,7 @@ import {
   GetLoadBalancersCommand,
   UpdateDomainEntryCommand,
 } from '@aws-sdk/client-lightsail';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailTag,
@@ -165,19 +166,29 @@ async function findEntry(
   return entry;
 }
 
+/** The edited record, and the one that the form was opened with. */
+interface DomainEntryEdit {
+  entry: DomainEntryInput;
+  loaded?: DomainEntrySummary;
+}
+
 /**
  * UpdateDomainEntry replaces the record with this id; it needs the whole record. An id the zone
- * does not hold answers NotFoundException.
+ * does not hold answers NotFoundException, and a record that is no longer as `loaded` a 409.
  */
 export async function updateDomainEntry(
   context: LightsailContext,
   domainName: string,
   entryId: string,
-  input: DomainEntryInput,
+  { entry, loaded }: DomainEntryEdit,
 ): Promise<void> {
+  if (loaded) {
+    const current = await findEntry(context, domainName, entryId);
+    assertLoadedState(`The DNS record ${current.name}`, loaded, current);
+  }
   await context
     .lightsail()
-    .send(new UpdateDomainEntryCommand({ domainName, domainEntry: { id: entryId, ...input } }));
+    .send(new UpdateDomainEntryCommand({ domainName, domainEntry: { id: entryId, ...entry } }));
 }
 
 /**

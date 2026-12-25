@@ -1,15 +1,20 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import ColumnLayout from '@cloudscape-design/components/column-layout';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useEditForm } from '../../../api/use-edit-form';
+import { saveFailure } from '../../../api/use-loaded-state';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
+import { changedFields, isSameValue } from '../../../utils/changed-fields';
+import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { lightsailQueryKeys } from '../lightsail-queries';
 import {
   draftFromEntry,
   emptyRecordDraft,
@@ -22,18 +27,30 @@ import {
   toEntryInput,
 } from './dns-record-form';
 import { useAliasTargets, useCreateDomainEntry, useUpdateDomainEntry } from './domains-queries';
-import { DOMAIN_ENTRY_TYPES, type AliasTarget, type DomainEntrySummary } from './domains-types';
+import {
+  type AliasTarget,
+  DOMAIN_ENTRY_TYPES,
+  type DomainEntrySummary,
+  type DomainSummary,
+} from './domains-types';
 
 const RESOURCE_TYPE_LABELS: Record<AliasTarget['resourceType'], string> = {
   LoadBalancer: 'Load balancer',
   Distribution: 'Distribution',
 };
 
+/** What an A record resolves to: the switch and the field of each choice. */
+const TARGET_FIELDS = ['isAlias', 'value', 'aliasTarget'] as const;
+
 interface DnsRecordModalProps {
-  zoneName: string;
+  domain: DomainSummary;
   /** The record to edit; omit to add one. */
-  entry?: DomainEntrySummary;
+  entryId?: string;
   onDismiss: () => void;
+}
+
+function findEntry(domain: DomainSummary, entryId?: string): DomainEntrySummary | undefined {
+  return domain.entries.find((entry) => entry.id === entryId);
 }
 
 function aliasOptions(targets: readonly AliasTarget[]): SelectProps.Option[] {
@@ -49,45 +66,75 @@ function aliasOptions(targets: readonly AliasTarget[]): SelectProps.Option[] {
  * record name under the zone and the type's own value fields. An A record can instead be an
  * alias of a load balancer or distribution, when the account has one.
  */
-export function DnsRecordModal({ zoneName, entry, onDismiss }: DnsRecordModalProps) {
-  const isEditing = entry !== undefined;
-  const [draft, setDraft] = useState<RecordDraft>(() =>
-    entry ? draftFromEntry(entry, zoneName) : emptyRecordDraft(),
+export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalProps) {
+  const zoneName = domain.name;
+  const isEditing = entryId !== undefined;
+  const form = useEditForm(
+    lightsailQueryKeys.domain(zoneName),
+    domain,
+    (state): RecordDraft => {
+      const entry = findEntry(state, entryId);
+      return entry ? draftFromEntry(entry, zoneName) : emptyRecordDraft();
+    },
+    (opened, current, reopened) => reapplyFields(opened, current, reopened, [TARGET_FIELDS]),
   );
+  const { values: draft, change } = form;
   const [isSubmitted, setSubmitted] = useState(false);
   const aliasTargets = useAliasTargets();
   const createEntry = useCreateDomainEntry(zoneName);
   const updateEntry = useUpdateDomainEntry(zoneName);
   const { notify } = useNotifications();
-  const reportError = useReportError();
-  const errors: RecordErrors = isSubmitted ? recordDraftErrors(draft) : {};
+  const draftErrors = isEditing
+    ? errorsOfChanges(recordDraftErrors(draft), draft, form.opened, {
+        value: TARGET_FIELDS,
+        aliasTarget: TARGET_FIELDS,
+      })
+    : recordDraftErrors(draft);
+  const errors: RecordErrors = isSubmitted ? draftErrors : {};
   const typeInfo = RECORD_TYPES[draft.type];
   const targets = aliasTargets.data ?? [];
   const canAlias = draft.type === 'A' && (targets.length > 0 || draft.isAlias);
   const isSaving = createEntry.isPending || updateEntry.isPending;
 
-  function change(changes: Partial<RecordDraft>): void {
-    setDraft((current) => ({ ...current, ...changes }));
-  }
-
   function save(): void {
     setSubmitted(true);
-    if (Object.keys(recordDraftErrors(draft)).length > 0) return;
+    if (Object.keys(draftErrors).length > 0) return;
     const input = toEntryInput(draft, zoneName);
     const label = `${formatRecordType(input.type)} ${input.name}`;
-    const callbacks = {
-      onSuccess: () => {
-        notify({ type: 'success', content: `${isEditing ? 'Saved' : 'Added'} the ${label}.` });
-        onDismiss();
-      },
-      onError: (error: Parameters<typeof reportError>[0]) =>
-        reportError(error, `Failed to ${isEditing ? 'save' : 'add'} the ${label}`),
-    };
-    if (entry) {
-      updateEntry.mutate({ entryId: entry.id, entry: input }, callbacks);
-    } else {
-      createEntry.mutate(input, callbacks);
+    const loaded = findEntry(form.state, entryId);
+    if (!loaded) {
+      createEntry.mutate(input, {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Added the ${label}.` });
+          onDismiss();
+        },
+      });
+      return;
     }
+    if (isSameValue(form.opened, draft)) {
+      onDismiss();
+      return;
+    }
+    // A stored name or target that the form shows in another way stays as it is
+    const entry = {
+      name: loaded.name,
+      target: loaded.target,
+      isAlias: loaded.isAlias,
+      ...changedFields(toEntryInput(form.opened, zoneName), input),
+      type: input.type,
+    };
+    updateEntry.mutate(
+      { entry, loaded },
+      {
+        onSuccess: () => {
+          notify({ type: 'success', content: `Saved the ${label}.` });
+          onDismiss();
+        },
+        onError: (error) => {
+          form.reloadAfter(error);
+        },
+      },
+    );
   }
 
   function renderNumberField(
@@ -176,22 +223,17 @@ export function DnsRecordModal({ zoneName, entry, onDismiss }: DnsRecordModalPro
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={isEditing ? 'Edit record' : 'Add record'}
-      onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={isSaving} onClick={save}>
-              {isEditing ? 'Save' : 'Add record'}
-            </Button>
-          </SpaceBetween>
-        </Box>
+      saveLabel={isEditing ? 'Save' : 'Add record'}
+      saving={isSaving}
+      error={
+        isEditing
+          ? saveFailure(updateEntry.error, 'Failed to save the record')
+          : saveFailure(createEntry.error, 'Failed to add the record')
       }
+      onSave={save}
+      onDismiss={onDismiss}
     >
       <SpaceBetween size="l">
         <FormField
@@ -209,11 +251,7 @@ export function DnsRecordModal({ zoneName, entry, onDismiss }: DnsRecordModalPro
             }))}
             onChange={({ detail }) => {
               const type = DOMAIN_ENTRY_TYPES.find((id) => id === detail.selectedOption.value);
-              if (type)
-                setDraft((current) => ({
-                  ...emptyRecordDraft(type),
-                  subdomain: current.subdomain,
-                }));
+              if (type) change({ ...emptyRecordDraft(type), subdomain: draft.subdomain });
             }}
           />
         </FormField>
@@ -232,7 +270,8 @@ export function DnsRecordModal({ zoneName, entry, onDismiss }: DnsRecordModalPro
           />
         </FormField>
         {renderValueFields()}
+        {form.hasChanged && <ChangedFieldsAlert setting="The record" />}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

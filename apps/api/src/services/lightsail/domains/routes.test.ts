@@ -255,6 +255,54 @@ describe('Lightsail domains routes', () => {
       });
     });
 
+    it('should refuse a save when the record changed since the form was opened', async () => {
+      // Act
+      const response = await callRoute(routes(), `/domains/${ZONE}/entries/${A_RECORD.id}`, 'PUT', {
+        name: A_RECORD.name,
+        type: 'A',
+        target: '192.0.2.30',
+        loaded: { ...A_RECORD, name: `old.${ZONE}` },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(lightsailMock.commandCalls(UpdateDomainEntryCommand)).toHaveLength(0);
+    });
+
+    it('should rename a record whose stored target the checks would refuse', async () => {
+      // Arrange
+      const stored = { ...A_RECORD, target: 'not-an-ip' };
+      lightsailMock
+        .on(GetDomainCommand)
+        .resolves({ domain: { ...DOMAIN, domainEntries: [stored] } });
+      lightsailMock.on(UpdateDomainEntryCommand).resolves({});
+      const path = `/domains/${ZONE}/entries/${A_RECORD.id}`;
+      const renamed = { name: `www2.${ZONE}`, type: 'A', target: 'not-an-ip' };
+
+      // Act
+      const response = await callRoute(routes(), path, 'PUT', { ...renamed, loaded: stored });
+      const withoutLoaded = await callRoute(routes(), path, 'PUT', renamed);
+
+      // Assert
+      expect([response.status, withoutLoaded.status]).toEqual([204, 400]);
+      expect(lightsailMock.commandCalls(UpdateDomainEntryCommand)).toHaveLength(1);
+    });
+
+    it('should say that the record is gone when it was deleted meanwhile', async () => {
+      // Act
+      const response = await callRoute(routes(), `/domains/${ZONE}/entries/gone`, 'PUT', {
+        name: A_RECORD.name,
+        type: 'A',
+        target: '192.0.2.30',
+        loaded: { ...A_RECORD, id: 'gone' },
+      });
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(lightsailMock.commandCalls(UpdateDomainEntryCommand)).toHaveLength(0);
+    });
+
     it('should delete a record with its stored name, type and target', async () => {
       // Arrange
       lightsailMock.on(DeleteDomainEntryCommand).resolves({});
