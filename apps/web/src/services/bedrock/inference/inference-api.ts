@@ -1,5 +1,6 @@
 import { ApiError, request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput } from '../bedrock-types';
 import type {
   BatchActionResult,
   BatchInferenceJob,
@@ -81,9 +82,8 @@ export async function getInferenceProfileTags(id: string): Promise<Record<string
   return body.tags;
 }
 
-/** Replaces the whole tag set; an empty object removes every tag. */
-export function setInferenceProfileTags(id: string, tags: Record<string, string>): Promise<void> {
-  return request<void>(`${profileApiPath(id)}/tags`, { method: 'PUT', body: { tags } });
+export function setInferenceProfileTags(id: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${profileApiPath(id)}/tags`, { method: 'PUT', body: input });
 }
 
 export async function listPromptRouters(type: PromptRouterType): Promise<PromptRouter[]> {

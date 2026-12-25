@@ -64,7 +64,7 @@ describe('EditKnowledgeBasePage', () => {
     // Assert
     expect(await screen.findByText('Knowledge Base hr-docs updated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PATCH', KB_DETAIL_API)).toEqual([
-      { name: 'hr-docs', description: '', roleArn: ROLE_ARN },
+      { name: 'hr-docs', description: '' },
     ]);
     expect(
       await screen.findByRole('heading', { level: 2, name: /Knowledge Base overview/ }),

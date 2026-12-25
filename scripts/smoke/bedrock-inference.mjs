@@ -240,7 +240,7 @@ async function inferenceProfiles(page) {
   await tagsDialog.getByPlaceholder('Enter key').nth(1).fill('env');
   await tagsDialog.getByPlaceholder('Enter value').nth(1).fill('smoke');
   await tagsDialog.getByRole('button', { name: 'Save changes' }).click();
-  await expectFlash(page, `Tags for inference profile ${profileName} saved.`);
+  await expectFlash(page, 'Tags of the inference profile updated.');
   await page.getByRole('rowheader', { name: 'env' }).waitFor();
   const { tags } = await api(`/bedrock/inference-profiles/${profileId}/tags`);
   if (tags.team !== 'lc' || tags.env !== 'smoke') {

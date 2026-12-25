@@ -34,22 +34,22 @@ Ids that hold `:` or `/` (system profile ids, router ARNs) are one URL-encoded p
 
 API routes (under `/api/bedrock`):
 
-| Method and path                               | Operation                                                                        |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `GET /inference-profiles?type=SYSTEM_DEFINED` | ListInferenceProfiles (every page); `type=APPLICATION` for application profiles  |
-| `GET /inference-profiles/:id`                 | GetInferenceProfile (id or ARN)                                                  |
-| `POST /inference-profiles`                    | CreateInferenceProfile (`modelSource.copyFrom`), then Get; 201                   |
-| `DELETE /inference-profiles/:id`              | DeleteInferenceProfile; 204                                                      |
-| `GET /inference-profiles/:id/tags`            | ListTagsForResource (application profiles only)                                  |
-| `PUT /inference-profiles/:id/tags`            | Replaces the tag set: UntagResource of the removed keys, TagResource of the rest |
-| `GET /prompt-routers?type=default`            | ListPromptRouters (every page); `type=custom` for configured routers             |
-| `GET /prompt-routers/:arn`                    | GetPromptRouter                                                                  |
-| `POST /prompt-routers`                        | CreatePromptRouter, then Get; 201                                                |
-| `DELETE /prompt-routers/:arn`                 | DeletePromptRouter; 204                                                          |
-| `GET /batch-inference-jobs`                   | ListModelInvocationJobs (every page, newest first)                               |
-| `GET /batch-inference-jobs/:id`               | GetModelInvocationJob (job id or ARN)                                            |
-| `POST /batch-inference-jobs`                  | CreateModelInvocationJob, then Get; 201                                          |
-| `POST /batch-inference-jobs/:id/stop`         | StopModelInvocationJob; 204                                                      |
+| Method and path                               | Operation                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `GET /inference-profiles?type=SYSTEM_DEFINED` | ListInferenceProfiles (every page); `type=APPLICATION` for application profiles |
+| `GET /inference-profiles/:id`                 | GetInferenceProfile (id or ARN)                                                 |
+| `POST /inference-profiles`                    | CreateInferenceProfile (`modelSource.copyFrom`), then Get; 201                  |
+| `DELETE /inference-profiles/:id`              | DeleteInferenceProfile; 204                                                     |
+| `GET /inference-profiles/:id/tags`            | ListTagsForResource (application profiles only)                                 |
+| `PUT /inference-profiles/:id/tags`            | UntagResource of the removed keys, TagResource of the new and changed ones      |
+| `GET /prompt-routers?type=default`            | ListPromptRouters (every page); `type=custom` for configured routers            |
+| `GET /prompt-routers/:arn`                    | GetPromptRouter                                                                 |
+| `POST /prompt-routers`                        | CreatePromptRouter, then Get; 201                                               |
+| `DELETE /prompt-routers/:arn`                 | DeletePromptRouter; 204                                                         |
+| `GET /batch-inference-jobs`                   | ListModelInvocationJobs (every page, newest first)                              |
+| `GET /batch-inference-jobs/:id`               | GetModelInvocationJob (job id or ARN)                                           |
+| `POST /batch-inference-jobs`                  | CreateModelInvocationJob, then Get; 201                                         |
+| `POST /batch-inference-jobs/:id/stop`         | StopModelInvocationJob; 204                                                     |
 
 ## Shared chrome
 
@@ -99,7 +99,7 @@ API routes (under `/api/bedrock`):
 - Title: the profile name. Actions: "Delete" (application profiles only).
 - Container "Inference profile details" (convention): "Name", "Inference profile ID", "Inference profile ARN" (copy), "Status", "Type" ("System-defined" or "Application"), "Description", "Creation time", "Last updated".
 - Table "Models (n)": "Model", "Model ARN", "AWS Region".
-- Application profiles only: "Tags (n)" table with "Manage tags" (a modal with the tags editor and "Save changes"; success "Tags for inference profile <name> saved.").
+- Application profiles only: "Tags (n)" table with "Manage tags" (a modal with the tags editor and "Save changes"; success "Tags of the inference profile updated.").
 - Delete: a modal "Delete <name>?" with the typed confirmation "delete" ('To confirm deletion, type "delete" in the field.'); the list's "Delete" uses the same modal for one or several profiles ("Delete 2 inference profiles?"). Success: "Inference profile <name> deleted." / "2 inference profiles deleted.".
 
 ## Prompt Routers

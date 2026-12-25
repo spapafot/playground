@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput } from '../bedrock-types';
 import {
   createBatchInferenceJob,
   createInferenceProfile,
@@ -87,7 +88,7 @@ export function useDeleteInferenceProfiles() {
 
 export function useSetInferenceProfileTags(id: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setInferenceProfileTags(id, tags),
+    (input: SaveTagsInput) => setInferenceProfileTags(id, input),
     () => [inferenceKeys.profileTags(id)],
   );
 }

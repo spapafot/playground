@@ -27,3 +27,12 @@ export interface ModelOptions {
   models: FoundationModel[];
   inferenceProfiles: SystemInferenceProfile[];
 }
+
+export type Tags = Record<string, string>;
+
+/** The body of every PUT .../tags. */
+export interface SaveTagsInput {
+  tags: Tags;
+  /** The tags the dialog was opened with: only what the user changed in them is saved. */
+  loaded: Tags;
+}

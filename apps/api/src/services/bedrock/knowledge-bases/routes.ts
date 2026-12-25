@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
 import {
   createDataSource,
   createKnowledgeBase,
@@ -27,9 +28,6 @@ const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_ROLE_ARN_LENGTH = 2048;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
-const MAX_TAG_COUNT = 50;
-const MAX_TAG_KEY_LENGTH = 128;
-const MAX_TAG_VALUE_LENGTH = 256;
 
 const resourceName = z
   .string()
@@ -43,22 +41,15 @@ const roleArn = z
   .max(MAX_ROLE_ARN_LENGTH)
   .regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
 
-const tags = z
-  .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
-  .refine((value) => Object.keys(value).length <= MAX_TAG_COUNT, {
-    message: `At most ${MAX_TAG_COUNT} tags`,
-  });
-
 const createKnowledgeBaseSchema = z.object({
   name: resourceName,
   description,
   roleArn,
-  tags: tags.optional(),
+  tags: tagsSchema.optional(),
 });
 
-const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn });
-
-const tagsSchema = z.object({ tags });
+/** A field that is left out stays as it is; an empty description removes it. */
+const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
 
 const createDataSourceSchema = z.object({
   name: resourceName,
@@ -102,8 +93,8 @@ export const createKnowledgeBasesRoutes: BedrockAreaRoutes = (context) => {
     c.json({ tags: await getKnowledgeBaseTags(context, c.req.param('id')) }),
   );
 
-  routes.put('/knowledge-bases/:id/tags', validate('json', tagsSchema), async (c) => {
-    await setKnowledgeBaseTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put('/knowledge-bases/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setKnowledgeBaseTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, 204);
   });
 

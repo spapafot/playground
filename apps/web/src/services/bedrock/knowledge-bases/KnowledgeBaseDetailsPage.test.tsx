@@ -139,7 +139,7 @@ describe('KnowledgeBaseDetailsPage', () => {
     // Assert
     expect(await screen.findByText('Tags of the Knowledge Base updated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', `${KB_DETAIL_API}/tags`)).toEqual([
-      { tags: { team: 'hr', env: '' } },
+      { tags: { team: 'hr', env: '' }, loaded: { team: 'hr' } },
     ]);
   });
 

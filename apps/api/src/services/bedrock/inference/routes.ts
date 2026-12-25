@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
 import {
   createBatchInferenceJob,
   getBatchInferenceJob,
@@ -16,7 +17,7 @@ import {
   INFERENCE_PROFILE_TYPES,
   listInferenceProfiles,
   listInferenceProfileTags,
-  replaceInferenceProfileTags,
+  setInferenceProfileTags,
 } from './inference-profiles-service.js';
 import {
   createPromptRouter,
@@ -30,9 +31,6 @@ const HTTP_CREATED = 201;
 const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_ARN_LENGTH = 2048;
-const MAX_TAG_COUNT = 50;
-const MAX_TAG_KEY_LENGTH = 128;
-const MAX_TAG_VALUE_LENGTH = 256;
 const MAX_JOB_NAME_LENGTH = 63;
 const MIN_TIMEOUT_HOURS = 24;
 const MAX_TIMEOUT_HOURS = 168;
@@ -63,12 +61,6 @@ const descriptionSchema = z
 
 const arnSchema = z.string().min(1).max(MAX_ARN_LENGTH).startsWith('arn:', 'Expected an ARN');
 
-const tagsSchema = z
-  .record(z.string().min(1).max(MAX_TAG_KEY_LENGTH), z.string().max(MAX_TAG_VALUE_LENGTH))
-  .refine((tags) => Object.keys(tags).length <= MAX_TAG_COUNT, {
-    message: `At most ${MAX_TAG_COUNT} tags`,
-  });
-
 const profileTypeQuerySchema = z.object({
   type: z.enum(INFERENCE_PROFILE_TYPES).default('SYSTEM_DEFINED'),
 });
@@ -79,8 +71,6 @@ const createProfileSchema = z.object({
   copyFrom: arnSchema,
   tags: tagsSchema.default({}),
 });
-
-const replaceTagsSchema = z.object({ tags: tagsSchema });
 
 const routerTypeQuerySchema = z.object({
   type: z.enum(PROMPT_ROUTER_TYPES).default('default'),
@@ -149,8 +139,8 @@ export const createInferenceRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/inference-profiles/:id/tags', async (c) =>
     c.json({ tags: await listInferenceProfileTags(context, c.req.param('id')) }),
   );
-  routes.put('/inference-profiles/:id/tags', validate('json', replaceTagsSchema), async (c) => {
-    await replaceInferenceProfileTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put('/inference-profiles/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setInferenceProfileTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, 204);
   });
 

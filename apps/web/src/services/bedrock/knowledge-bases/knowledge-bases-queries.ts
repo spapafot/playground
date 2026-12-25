@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput } from '../bedrock-types';
 import {
   createDataSource,
   createKnowledgeBase,
@@ -162,7 +163,7 @@ export function useDeleteKnowledgeBases() {
 
 export function useSetKnowledgeBaseTags(knowledgeBaseId: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setKnowledgeBaseTags(knowledgeBaseId, tags),
+    (input: SaveTagsInput) => setKnowledgeBaseTags(knowledgeBaseId, input),
     () => [knowledgeBasesKeys.tags(knowledgeBaseId)],
   );
 }

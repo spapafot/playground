@@ -112,8 +112,17 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
       );
       const patch = await sendJson(`/api/bedrock/knowledge-bases/${created.id}`, 'PATCH', {
         name: `${name}-2`,
-        description: '',
         roleArn: otherRoleArn,
+      });
+      const { knowledgeBase: renamed } = (await patch.json()) as {
+        knowledgeBase: KnowledgeBaseDto;
+      };
+      await poll(
+        () => readKnowledgeBase(created.id),
+        (knowledgeBase) => knowledgeBase.status === 'ACTIVE',
+      );
+      const cleared = await sendJson(`/api/bedrock/knowledge-bases/${created.id}`, 'PATCH', {
+        description: '',
       });
       const updated = await poll(
         () => readKnowledgeBase(created.id),
@@ -140,6 +149,8 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
       expect(created).toMatchObject({ name, status: 'CREATING', type: 'MANAGED', roleArn });
       expect(active).toMatchObject({ status: 'ACTIVE', embeddingModelType: 'MANAGED' });
       expect(patch.status).toBe(200);
+      expect(renamed.description).toBe('Playground live test');
+      expect(cleared.status).toBe(200);
       expect(updated).toMatchObject({
         name: `${name}-2`,
         description: null,

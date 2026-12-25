@@ -16,14 +16,17 @@ import {
   ListDataSourcesCommand,
   ListIngestionJobsCommand,
   ListKnowledgeBasesCommand,
-  ListTagsForResourceCommand,
   StartIngestionJobCommand,
   StopIngestionJobCommand,
-  TagResourceCommand,
-  UntagResourceCommand,
   UpdateKnowledgeBaseCommand,
 } from '@aws-sdk/client-bedrock-agent';
 import type { BedrockContext } from '../bedrock-context.js';
+import {
+  getAgentResourceTags,
+  saveAgentResourceTags,
+  type SaveTagsInput,
+  type TagMap,
+} from '../shared/bedrock-tags.js';
 
 /**
  * Managed knowledge bases take only connector data sources. The emulator ingests from
@@ -119,10 +122,10 @@ export interface CreateKnowledgeBaseInput {
 }
 
 export interface UpdateKnowledgeBaseInput {
-  name: string;
-  /** Empty or missing clears the description, as UpdateKnowledgeBase does. */
+  name?: string;
+  /** An empty one removes the description. */
   description?: string;
-  roleArn: string;
+  roleArn?: string;
 }
 
 export interface CreateDataSourceInput {
@@ -407,8 +410,9 @@ export async function createKnowledgeBase(
 }
 
 /**
- * UpdateKnowledgeBase needs the configuration back unchanged (the type cannot change), so it is
- * read first.
+ * Changes the fields that the input names. UpdateKnowledgeBase takes the name, the role and the
+ * configuration only as a whole (the type cannot change) and drops a description that is left out,
+ * so the rest goes in as it is stored.
  */
 export async function updateKnowledgeBase(
   context: BedrockContext,
@@ -419,9 +423,9 @@ export async function updateKnowledgeBase(
   const response = await context.agent().send(
     new UpdateKnowledgeBaseCommand({
       knowledgeBaseId,
-      name: input.name,
-      description: input.description || undefined,
-      roleArn: input.roleArn,
+      name: input.name ?? current.name,
+      description: (input.description ?? current.description) || undefined,
+      roleArn: input.roleArn ?? current.roleArn,
       knowledgeBaseConfiguration: current.knowledgeBaseConfiguration,
       storageConfiguration: current.storageConfiguration,
     }),
@@ -440,33 +444,18 @@ export async function deleteKnowledgeBase(
 export async function getKnowledgeBaseTags(
   context: BedrockContext,
   knowledgeBaseId: string,
-): Promise<Record<string, string>> {
-  const { knowledgeBaseArn } = await getKnowledgeBaseRecord(context, knowledgeBaseId);
-  const response = await context
-    .agent()
-    .send(new ListTagsForResourceCommand({ resourceArn: knowledgeBaseArn }));
-  return response.tags ?? {};
+): Promise<TagMap> {
+  const { knowledgeBaseArn = '' } = await getKnowledgeBaseRecord(context, knowledgeBaseId);
+  return getAgentResourceTags(context.agent(), knowledgeBaseArn);
 }
 
-/** Replaces the whole tag set: removed keys are untagged, new and changed ones tagged. */
 export async function setKnowledgeBaseTags(
   context: BedrockContext,
   knowledgeBaseId: string,
-  tags: Record<string, string>,
+  input: SaveTagsInput,
 ): Promise<void> {
-  const { knowledgeBaseArn: resourceArn } = await getKnowledgeBaseRecord(context, knowledgeBaseId);
-  const current =
-    (await context.agent().send(new ListTagsForResourceCommand({ resourceArn }))).tags ?? {};
-  const removedKeys = Object.keys(current).filter((key) => !(key in tags));
-  const changed = Object.fromEntries(
-    Object.entries(tags).filter(([key, value]) => current[key] !== value),
-  );
-  if (removedKeys.length > 0) {
-    await context.agent().send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
-  }
-  if (Object.keys(changed).length > 0) {
-    await context.agent().send(new TagResourceCommand({ resourceArn, tags: changed }));
-  }
+  const { knowledgeBaseArn = '' } = await getKnowledgeBaseRecord(context, knowledgeBaseId);
+  await saveAgentResourceTags(context.agent(), knowledgeBaseArn, input);
 }
 
 async function getDataSourceRecord(

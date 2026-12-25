@@ -402,6 +402,24 @@ describe('Bedrock knowledge bases routes', () => {
         storageConfiguration: undefined,
       });
     });
+
+    it('should keep the fields that the input leaves out', async () => {
+      // Arrange
+      agentMock
+        .on(GetKnowledgeBaseCommand)
+        .resolves({ knowledgeBase: knowledgeBase({ description: 'Changed elsewhere' }) });
+      agentMock.on(UpdateKnowledgeBaseCommand).resolves({ knowledgeBase: knowledgeBase() });
+
+      // Act
+      await callRoute(routes, `/knowledge-bases/${KB_ID}`, 'PATCH', { name: 'lc-kb-2' });
+
+      // Assert
+      expect(agentMock.commandCalls(UpdateKnowledgeBaseCommand)[0]?.args[0].input).toMatchObject({
+        name: 'lc-kb-2',
+        description: 'Changed elsewhere',
+        roleArn: ROLE_ARN,
+      });
+    });
   });
 
   describe('DELETE /knowledge-bases/:id', () => {

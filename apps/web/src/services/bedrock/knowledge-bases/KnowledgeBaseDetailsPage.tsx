@@ -15,12 +15,16 @@ import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
+import { ResourceTags } from '../components/ResourceTags';
 import { DataSourcesTable } from './DataSourcesTable';
 import { DeleteKnowledgeBasesModal } from './DeleteKnowledgeBasesModal';
-import { KnowledgeBaseTags } from './KnowledgeBaseTags';
 import { formatKnowledgeBaseType, knowledgeBaseStatus } from './knowledge-bases-format';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
-import { useKnowledgeBase } from './knowledge-bases-queries';
+import {
+  useKnowledgeBase,
+  useKnowledgeBaseTags,
+  useSetKnowledgeBaseTags,
+} from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
 import { isMissingResource } from '../bedrock-errors';
 
@@ -59,6 +63,16 @@ function KnowledgeBaseOverview({ knowledgeBase }: { knowledgeBase: KnowledgeBase
         ]}
       />
     </Container>
+  );
+}
+
+function KnowledgeBaseTags({ knowledgeBaseId }: { knowledgeBaseId: string }) {
+  return (
+    <ResourceTags
+      query={useKnowledgeBaseTags(knowledgeBaseId)}
+      mutation={useSetKnowledgeBaseTags(knowledgeBaseId)}
+      resourceLabel="Knowledge Base"
+    />
   );
 }
 

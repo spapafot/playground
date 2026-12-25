@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput } from '../bedrock-types';
 import type {
   CreateDataSourceInput,
   CreateKnowledgeBaseInput,
@@ -62,14 +63,10 @@ export async function getKnowledgeBaseTags(
   ).tags;
 }
 
-/** Replaces the whole tag set; an empty object removes every tag. */
-export function setKnowledgeBaseTags(
-  knowledgeBaseId: string,
-  tags: Record<string, string>,
-): Promise<void> {
+export function setKnowledgeBaseTags(knowledgeBaseId: string, input: SaveTagsInput): Promise<void> {
   return request<void>(`${knowledgeBasePath(knowledgeBaseId)}/tags`, {
     method: 'PUT',
-    body: { tags },
+    body: input,
   });
 }
 

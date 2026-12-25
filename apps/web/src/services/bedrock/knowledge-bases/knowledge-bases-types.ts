@@ -80,12 +80,8 @@ export interface CreateKnowledgeBaseInput {
   tags?: Record<string, string>;
 }
 
-export interface UpdateKnowledgeBaseInput {
-  name: string;
-  /** Empty clears the description. */
-  description?: string;
-  roleArn: string;
-}
+/** Only what the user changed. An empty description removes it. */
+export type UpdateKnowledgeBaseInput = Partial<Record<'name' | 'description' | 'roleArn', string>>;
 
 export interface CreateDataSourceInput {
   name: string;

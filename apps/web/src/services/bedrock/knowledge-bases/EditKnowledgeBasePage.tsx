@@ -8,11 +8,14 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { useNotifications } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
+import { isMissingResource } from '../bedrock-errors';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
   resolveServiceRoleArn,
@@ -30,36 +33,49 @@ import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBase, useUpdateKnowledgeBase } from './knowledge-bases-queries';
 import type { KnowledgeBase } from './knowledge-bases-types';
 import { asApiError } from './submit-error';
-import { isMissingResource } from '../bedrock-errors';
 
 function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const updateKnowledgeBase = useUpdateKnowledgeBase();
-  const [name, setName] = useState(knowledgeBase.name);
-  const [description, setDescription] = useState(knowledgeBase.description ?? '');
+  // Kept from the start: a background refetch must not make a change from elsewhere look like the
+  // user's own
+  const [opened] = useState({
+    name: knowledgeBase.name,
+    description: knowledgeBase.description ?? '',
+    roleArn: knowledgeBase.roleArn ?? '',
+  });
+  const [name, setName] = useState(opened.name);
+  const [description, setDescription] = useState(opened.description);
   const [role, setRole] = useState<ServiceRoleChoice>({
     mode: 'existing',
-    roleArn: knowledgeBase.roleArn,
+    roleArn: opened.roleArn,
   });
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const isSameRole = role.mode === 'existing' && role.roleArn === opened.roleArn;
+  // A stored value that the form would refuse must not block the other changes
   const errors = {
-    name: validateResourceName(name),
-    description: validateDescription(description),
-    role: serviceRoleError(role),
+    name: name === opened.name ? null : validateResourceName(name),
+    description: description === opened.description ? null : validateDescription(description),
+    role: isSameRole ? null : serviceRoleError(role),
   };
   const shown = hasSubmitted ? errors : null;
   const detailsPath = knowledgeBasesPaths.knowledgeBase(knowledgeBase.id);
 
   async function save(): Promise<void> {
-    const roleArn = await resolveServiceRoleArn(role);
+    const roleArn = isSameRole ? opened.roleArn : await resolveServiceRoleArn(role);
     if (role.mode === 'new') setRole({ mode: 'existing', roleArn });
+    const input = changedFields(opened, { name, description, roleArn });
+    if (Object.keys(input).length === 0) {
+      navigate(detailsPath);
+      return;
+    }
     const updated = await updateKnowledgeBase.mutateAsync({
       knowledgeBaseId: knowledgeBase.id,
-      input: { name, description, roleArn },
+      input,
     });
     notify({ type: 'success', content: `Knowledge Base ${updated.name} updated.` });
     navigate(detailsPath);
@@ -69,9 +85,10 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some((message) => message !== null)) return;
+    setSaveError(undefined);
     setIsSubmitting(true);
     save()
-      .catch((error: unknown) => reportError(asApiError(error), 'Failed to update Knowledge Base'))
+      .catch((error: unknown) => setSaveError(asApiError(error).message))
       .finally(() => setIsSubmitting(false));
   }
 
@@ -79,6 +96,7 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
     <form onSubmit={submit} noValidate>
       <Form
         header={<Header variant="h1">Edit Knowledge Base</Header>}
+        errorText={saveError}
         actions={
           <FormActions
             submitLabel="Save changes"
@@ -138,7 +156,9 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
 /** Edit Knowledge Base, built without a capture: UpdateKnowledgeBase's name, description, role. */
 export function EditKnowledgeBasePage() {
   const { knowledgeBaseId = '' } = useParams();
-  const { data: knowledgeBase, error, isPending, refetch } = useKnowledgeBase(knowledgeBaseId);
+  const query = useKnowledgeBase(knowledgeBaseId);
+  const { error, refetch } = query;
+  const knowledgeBase = freshData(query);
 
   if (isMissingResource(error)) {
     return (
@@ -150,6 +170,7 @@ export function EditKnowledgeBasePage() {
       />
     );
   }
+  if (knowledgeBase) return <EditKnowledgeBaseForm knowledgeBase={knowledgeBase} />;
   if (error) {
     return (
       <ResourceErrorAlert
@@ -159,6 +180,5 @@ export function EditKnowledgeBasePage() {
       />
     );
   }
-  if (isPending || !knowledgeBase) return <LoadingState text="Loading Knowledge Base" />;
-  return <EditKnowledgeBaseForm knowledgeBase={knowledgeBase} />;
+  return <LoadingState text="Loading Knowledge Base" />;
 }
