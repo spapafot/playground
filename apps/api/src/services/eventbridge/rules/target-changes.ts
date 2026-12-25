@@ -6,12 +6,14 @@ import { mergeTarget } from '../targets/merge-target.js';
 import {
   type RuleTargetInput,
   type RuleTargetWithId,
+  type TargetHttp,
   toRuleTarget,
   toSdkTarget,
   toTargetSettings,
 } from './rule-target.js';
 
 const TARGET_ID_PREFIX = 'Target';
+const NO_HTTP_PARAMETERS: TargetHttp = { pathParameters: [], headers: {}, queryStrings: {} };
 
 export interface TargetChanges {
   toPut: Target[];
@@ -38,9 +40,23 @@ export function assignTargetIds(
   });
 }
 
+/** Refused when the same part of the parameters changed on both sides, as each is saved whole. */
+function mergeHttp(
+  { arn, http: current = NO_HTTP_PARAMETERS }: RuleTargetInput,
+  { http: edited = NO_HTTP_PARAMETERS }: RuleTargetInput,
+  { http: loaded = NO_HTTP_PARAMETERS }: RuleTargetInput,
+): TargetHttp {
+  assertNotChangedByBoth(`The HTTP parameters of the target ${arn}`, { current, edited, loaded }, [
+    'pathParameters',
+    'headers',
+    'queryStrings',
+  ]);
+  return mergeEdit(current, edited, loaded);
+}
+
 /**
  * The targets to end up with: what the user changed since `loaded`, on top of the current ones.
- * Refused when the input of a target changed on both sides.
+ * Refused when the input or the HTTP parameters of a target changed on both sides.
  * A target is the opened one when both its ID and its ARN are the same: an ID is given out again
  * once its target is gone, so another target can have it by now.
  */
@@ -68,7 +84,8 @@ function applyTargetEdits(
     );
     return [
       {
-        ...mergeEdit(target, change, opened, { nested: ['http'] }),
+        ...mergeEdit(target, change, opened),
+        http: mergeHttp(target, change, opened),
         ecsTask: mergeEcsTask(target.ecsTask, change.ecsTask, opened.ecsTask),
       },
     ];

@@ -105,6 +105,40 @@ describe('diffTargets', () => {
       expect(() => diffTargets(current, edited, loaded)).toThrow('The input of the target');
     });
 
+    describe('with HTTP parameters', () => {
+      const apiArn = `arn:aws:execute-api:${REGION}:${ACCOUNT_ID}:abc/prod/GET/*`;
+      const http = { pathParameters: ['1'], headers: { team: 'orders' }, queryStrings: {} };
+      const loaded = [{ id: 'Target1', arn: apiArn, http }];
+      const stored: Target[] = [
+        {
+          Id: 'Target1',
+          Arn: apiArn,
+          HttpParameters: {
+            PathParameterValues: ['1'],
+            HeaderParameters: { team: 'orders', added: 'elsewhere' },
+          },
+        },
+      ];
+
+      it('should keep a header that was added elsewhere', () => {
+        const edited = [{ ...loaded[0]!, http: { ...http, queryStrings: { page: '2' } } }];
+
+        const { toPut } = diffTargets(stored, edited, loaded);
+
+        expect(toPut[0]?.HttpParameters).toEqual({
+          PathParameterValues: ['1'],
+          HeaderParameters: { team: 'orders', added: 'elsewhere' },
+          QueryStringParameters: { page: '2' },
+        });
+      });
+
+      it('should refuse other headers when one was added elsewhere', () => {
+        const edited = [{ ...loaded[0]!, http: { ...http, headers: { team: 'mine' } } }];
+
+        expect(() => diffTargets(stored, edited, loaded)).toThrow('The HTTP parameters');
+      });
+    });
+
     it('should not bring back an untouched target that was removed elsewhere', () => {
       const current: Target[] = [{ Id: 'Target2', Arn: `${QUEUE_ARN}-two` }];
 
