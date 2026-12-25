@@ -6,8 +6,11 @@ import type {
   AppClientSummary,
   ClientSecretSummary,
   CreateAppClientInput,
+  CreateCustomDomainInput,
   CreatedClientSecret,
   CreateTermsInput,
+  CustomDomain,
+  CustomDomainChanges,
   IdentityProviderOption,
   IssuerType,
   ManagedLoginStyle,
@@ -34,6 +37,10 @@ function resourceServersPath(poolId: string): string {
 /** Identifiers are often URLs, so they are encoded as one path segment. */
 function resourceServerPath(poolId: string, identifier: string): string {
   return `${resourceServersPath(poolId)}/${encodeURIComponent(identifier)}`;
+}
+
+function customDomainPath(poolId: string): string {
+  return `${userPoolApiPath(poolId)}/custom-domain`;
 }
 
 function managedLoginPath(poolId: string, part: string): string {
@@ -155,6 +162,31 @@ export const applicationsApi = {
 
   deleteDomain: (poolId: string): Promise<void> =>
     request<void>(`${userPoolApiPath(poolId)}/domain`, { method: 'DELETE' }),
+
+  getCustomDomain: async (poolId: string): Promise<CustomDomain | null> =>
+    (await request<{ customDomain: CustomDomain | null }>(customDomainPath(poolId))).customDomain,
+
+  createCustomDomain: async (
+    poolId: string,
+    input: CreateCustomDomainInput,
+  ): Promise<CustomDomain> =>
+    (
+      await request<{ customDomain: CustomDomain }>(customDomainPath(poolId), {
+        method: 'POST',
+        body: input,
+      })
+    ).customDomain,
+
+  updateCustomDomain: async (poolId: string, changes: CustomDomainChanges): Promise<CustomDomain> =>
+    (
+      await request<{ customDomain: CustomDomain }>(customDomainPath(poolId), {
+        method: 'PATCH',
+        body: changes,
+      })
+    ).customDomain,
+
+  deleteCustomDomain: (poolId: string): Promise<void> =>
+    request<void>(customDomainPath(poolId), { method: 'DELETE' }),
 
   updateIssuer: (poolId: string, issuerType: IssuerType): Promise<void> =>
     request<void>(`${userPoolApiPath(poolId)}/issuer`, {

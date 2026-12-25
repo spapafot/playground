@@ -8,6 +8,7 @@ import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognit
 import {
   applicationsApiUrls,
   createAppClientSummary,
+  createCustomDomain,
   createPoolDomain,
   createStyle,
   createTermsDocument,
@@ -20,6 +21,7 @@ const PAGE = `/cognito/user-pools/${TEST_POOL_ID}/branding/managed-login`;
 const CSS = '.banner-customizable { background-color: #262420; }';
 const uiCustomization = {
   css: CSS,
+  hasLogo: false,
   lastModifiedDate: '2026-11-20T10:00:00.000Z',
   requiresDomain: false,
 };
@@ -33,6 +35,7 @@ function mockPool(routes: Routes = {}) {
       body: { userPool: createUserPoolDetail({ domain: 'lc-cog-apps-domain' }) },
     },
     [applicationsApiUrls.domain]: { body: { domain: createPoolDomain() } },
+    [applicationsApiUrls.customDomain]: { body: { customDomain: null } },
     [applicationsApiUrls.styles]: { body: { styles: [createStyle()] } },
     [applicationsApiUrls.terms]: { body: { termsDocuments: [createTermsDocument()] } },
     [applicationsApiUrls.appClients]: {
@@ -64,6 +67,27 @@ describe('ManagedLoginPage', () => {
       screen.getByText('https://lc-cog-apps-domain.auth.us-east-1.amazoncognito.com'),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Update version' })).toBeInTheDocument();
+  });
+
+  it('should list a custom domain beside a Cognito domain of the classic hosted UI', async () => {
+    // Arrange
+    mockPool({
+      [applicationsApiUrls.domain]: {
+        body: { domain: createPoolDomain({ managedLoginVersion: 1 }) },
+      },
+      [applicationsApiUrls.customDomain]: { body: { customDomain: createCustomDomain() } },
+    });
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByText('https://auth.example.com')).toBeInTheDocument();
+    expect(screen.queryByText(/amazoncognito\.com/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Update version' })).toHaveAttribute(
+      'href',
+      `/cognito/user-pools/${TEST_POOL_ID}/branding/domain`,
+    );
   });
 
   it('should show the empty states without styles or terms documents', async () => {

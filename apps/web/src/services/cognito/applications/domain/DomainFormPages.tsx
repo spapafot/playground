@@ -27,8 +27,8 @@ import {
   useUpdateIssuer,
 } from '../applications-queries';
 import type { IssuerType, ManagedLoginVersion, PoolDomain } from '../applications-types';
+import { BrandingVersionField } from './BrandingVersionField';
 import {
-  BRANDING_VERSION_OPTIONS,
   DOMAIN_PREFIX_CONSTRAINT,
   ISSUER_TYPE_OPTIONS,
   MANAGED_LOGIN_VERSION,
@@ -37,32 +37,6 @@ import {
 
 const HTTP_BAD_REQUEST = 400;
 const DOMAIN_SUFFIX = `.auth.${DEFAULT_REGION}.amazoncognito.com`;
-
-function BrandingVersionField({
-  value,
-  onChange,
-}: {
-  value: ManagedLoginVersion;
-  onChange: (version: ManagedLoginVersion) => void;
-}) {
-  return (
-    <FormField
-      label="Branding version"
-      description="Choose the sign-up and sign-in pages that this domain serves."
-    >
-      <RadioGroup
-        ariaLabel="Branding version"
-        value={String(value)}
-        items={BRANDING_VERSION_OPTIONS.map((option) => ({
-          value: String(option.value),
-          label: option.label,
-          description: option.description,
-        }))}
-        onChange={({ detail }) => onChange(Number(detail.value) as ManagedLoginVersion)}
-      />
-    </FormField>
-  );
-}
 
 /** Built without a capture. The emulator applies Cognito's prefix rules and reserved words. */
 export function CreateDomainPage() {

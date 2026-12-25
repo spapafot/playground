@@ -12,18 +12,18 @@ import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
 import { authenticationApi } from '../authentication-api';
-import { prefixDomainHost } from '../authentication-format';
 import type { MfaConfigDetail, PasskeySettings, UserVerification } from '../authentication-types';
 import { OpenedPoolAndMfaSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
 import {
   DEFAULT_USER_VERIFICATION,
+  ownDomainHosts,
   relyingPartyDomain,
   USER_VERIFICATION_LABELS,
 } from './methods-format';
 
-type DomainChoice = 'prefix' | 'third-party';
+type DomainChoice = 'prefix' | 'custom' | 'third-party';
 
 const MAX_RELYING_PARTY_ID_LENGTH = 127;
 
@@ -40,13 +40,11 @@ function validateRelyingPartyId(value: string): string | undefined {
 function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: MfaConfigDetail }) {
   const returnPath = cognitoPaths.section(pool.id, 'authenticationMethods');
   const current = relyingPartyDomain(pool, mfaConfig);
-  const prefixHost = pool.domain ? prefixDomainHost(pool.domain) : null;
+  const hosts = ownDomainHosts(pool);
   const [userVerification, setUserVerification] = useState<UserVerification>(
     mfaConfig.webAuthn?.userVerification ?? DEFAULT_USER_VERIFICATION,
   );
-  const [domainChoice, setDomainChoice] = useState<DomainChoice>(
-    current?.kind ?? (prefixHost ? 'prefix' : 'third-party'),
-  );
+  const [domainChoice, setDomainChoice] = useState<DomainChoice>(current?.kind ?? 'third-party');
   const [relyingPartyId, setRelyingPartyId] = useState(
     current?.kind === 'third-party' ? current.relyingPartyId : '',
   );
@@ -63,16 +61,17 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
   function onSubmit(): void {
     setHasSubmitted(true);
     if (relyingPartyError) return;
-    const id = domainChoice === 'prefix' && prefixHost ? prefixHost : relyingPartyId.trim();
+    const ownHost = domainChoice === 'third-party' ? null : hosts[domainChoice];
+    const id = ownHost ?? relyingPartyId.trim();
     const settings: PasskeySettings = { userVerification, relyingPartyId: id };
     if (!mfaConfig.webAuthn) {
       submit(settings);
       return;
     }
-    // Without a relying party ID of its own, the pool uses its prefix domain already
+    // Without a relying party ID of its own, the pool uses its own domain already
     const loaded: PasskeySettings = {
       userVerification: mfaConfig.webAuthn.userVerification,
-      relyingPartyId: mfaConfig.webAuthn.relyingPartyId ?? prefixHost ?? '',
+      relyingPartyId: mfaConfig.webAuthn.relyingPartyId ?? hosts.prefix ?? hosts.custom ?? '',
     };
     submit(changesSince(loaded, settings));
   }
@@ -113,9 +112,9 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
             label="Domain for relying party ID"
             description="Passkeys are bound to this domain. Users sign in with a passkey only on this domain and its subdomains."
             constraintText={
-              prefixHost ? undefined : (
+              hosts.prefix || hosts.custom ? undefined : (
                 <>
-                  This user pool has no Cognito prefix domain. Create one on the{' '}
+                  This user pool has no domain of its own. Create one on the{' '}
                   <RouterLink href={cognitoPaths.section(pool.id, 'domain')}>Domain</RouterLink>{' '}
                   page.
                 </>
@@ -130,8 +129,14 @@ function PasskeyForm({ pool, mfaConfig }: { pool: UserPoolDetail; mfaConfig: Mfa
                 {
                   value: 'prefix',
                   label: 'Cognito prefix domain',
-                  description: prefixHost ?? undefined,
-                  disabled: !prefixHost,
+                  description: hosts.prefix ?? undefined,
+                  disabled: !hosts.prefix,
+                },
+                {
+                  value: 'custom',
+                  label: 'Custom domain',
+                  description: hosts.custom ?? undefined,
+                  disabled: !hosts.custom,
                 },
                 {
                   value: 'third-party',

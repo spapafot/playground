@@ -2,6 +2,7 @@ import { cognitoApiUrls, TEST_POOL_ID } from '../cognito-test-data';
 import type {
   AppClientDetail,
   AppClientSummary,
+  CustomDomain,
   ManagedLoginStyle,
   PoolDomain,
   ResourceServer,
@@ -29,6 +30,7 @@ export const applicationsApiUrls = {
   resourceServer: (identifier: string = TEST_IDENTIFIER) =>
     `${poolUrl}/resource-servers/${encodeURIComponent(identifier)}`,
   domain: `${poolUrl}/domain`,
+  customDomain: `${poolUrl}/custom-domain`,
   issuer: `${poolUrl}/issuer`,
   styles: `${poolUrl}/managed-login/styles`,
   style: (styleId: string = TEST_STYLE_ID) => `${poolUrl}/managed-login/styles/${styleId}`,
@@ -79,6 +81,19 @@ export function createResourceServer(overrides: Partial<ResourceServer> = {}): R
       { scopeName: 'read', scopeDescription: 'Read' },
       { scopeName: 'write', scopeDescription: 'Write' },
     ],
+    ...overrides,
+  };
+}
+
+export const TEST_CERTIFICATE_ARN = 'arn:aws:acm:us-east-1:000000000000:certificate/one';
+
+export function createCustomDomain(overrides: Partial<CustomDomain> = {}): CustomDomain {
+  return {
+    domain: 'auth.example.com',
+    certificateArn: TEST_CERTIFICATE_ARN,
+    managedLoginVersion: 2,
+    status: 'ACTIVE',
+    aliasTarget: 'd111111abcdef8.cloudfront.net',
     ...overrides,
   };
 }

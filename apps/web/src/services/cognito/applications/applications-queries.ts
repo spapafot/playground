@@ -9,7 +9,10 @@ import type {
   AppClientSummary,
   ClientSecretSummary,
   CreateAppClientInput,
+  CreateCustomDomainInput,
   CreateTermsInput,
+  CustomDomain,
+  CustomDomainChanges,
   IdentityProviderOption,
   IssuerType,
   ManagedLoginStyle,
@@ -20,6 +23,10 @@ import type {
   TermsDocument,
   UiCustomization,
 } from './applications-types';
+
+/** Cognito sets up a new or changed custom domain in the background. */
+const CHANGING_DOMAIN_STATUSES = ['CREATING', 'UPDATING', 'DELETING'];
+const DOMAIN_STATUS_POLL_INTERVAL_MS = 3000;
 
 export const applicationsKeys = {
   appClients: (poolId: string) => cognitoKeys.poolPart(poolId, 'app-clients'),
@@ -34,6 +41,7 @@ export const applicationsKeys = {
   resourceServer: (poolId: string, identifier: string) =>
     cognitoKeys.poolPart(poolId, 'resource-servers', identifier),
   domain: (poolId: string) => cognitoKeys.poolPart(poolId, 'domain'),
+  customDomain: (poolId: string) => cognitoKeys.poolPart(poolId, 'custom-domain'),
   styles: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'styles'),
   terms: (poolId: string) => cognitoKeys.poolPart(poolId, 'managed-login', 'terms'),
   uiCustomization: (poolId: string) =>
@@ -97,6 +105,17 @@ export function useDomain(poolId: string): UseQueryResult<PoolDomain | null, Api
   return useQuery<PoolDomain | null, ApiError>({
     queryKey: applicationsKeys.domain(poolId),
     queryFn: () => applicationsApi.getDomain(poolId),
+  });
+}
+
+export function useCustomDomain(poolId: string): UseQueryResult<CustomDomain | null, ApiError> {
+  return useQuery<CustomDomain | null, ApiError>({
+    queryKey: applicationsKeys.customDomain(poolId),
+    queryFn: () => applicationsApi.getCustomDomain(poolId),
+    refetchInterval: ({ state }) =>
+      CHANGING_DOMAIN_STATUSES.includes(state.data?.status ?? '')
+        ? DOMAIN_STATUS_POLL_INTERVAL_MS
+        : false,
   });
 }
 
@@ -190,7 +209,7 @@ export function useDeleteResourceServer(poolId: string) {
   );
 }
 
-/** The pool detail carries the domain prefix, so domain changes refresh the whole pool. */
+/** The pool detail carries the names of both domains, so domain changes refresh the whole pool. */
 export function useCreateDomain(poolId: string) {
   return useCognitoMutation(
     (input: { prefix: string; managedLoginVersion: ManagedLoginVersion }) =>
@@ -210,6 +229,27 @@ export function useUpdateDomain(poolId: string) {
 export function useDeleteDomain(poolId: string) {
   return useCognitoMutation(
     () => applicationsApi.deleteDomain(poolId),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useCreateCustomDomain(poolId: string) {
+  return useCognitoMutation(
+    (input: CreateCustomDomainInput) => applicationsApi.createCustomDomain(poolId, input),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useUpdateCustomDomain(poolId: string) {
+  return useCognitoMutation(
+    (changes: CustomDomainChanges) => applicationsApi.updateCustomDomain(poolId, changes),
+    () => [cognitoKeys.userPool(poolId)],
+  );
+}
+
+export function useDeleteCustomDomain(poolId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.deleteCustomDomain(poolId),
     () => [cognitoKeys.userPool(poolId)],
   );
 }

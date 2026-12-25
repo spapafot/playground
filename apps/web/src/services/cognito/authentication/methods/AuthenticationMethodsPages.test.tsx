@@ -521,6 +521,23 @@ describe('EditPasskeyPage', () => {
     ]);
   });
 
+  it('should offer the custom domain of the pool', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({ domain: 'lc-cog-auth', customDomain: 'auth.example.com' }),
+      ...saveMock('passkey'),
+    });
+    renderApp(editPagePath('passkey'));
+    await user.click(await screen.findByRole('radio', { name: /Custom domain/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('passkey'))).toEqual([
+      { userVerification: 'preferred', relyingPartyId: 'auth.example.com' },
+    ]);
+  });
+
   it('should not take the prefix domain that the pool uses already for a change', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({

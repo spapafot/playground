@@ -50,6 +50,11 @@ export function issuerTypeLabel(issuerType: IssuerType): string {
 
 /** The emulator's (and Cognito's) rule for a prefix domain. */
 const DOMAIN_PREFIX_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** Cognito's rule for the length of a custom domain. */
+const MAX_DOMAIN_NAME_LENGTH = 63;
+/** At least two labels of letters, numbers and hyphens. */
+const DOMAIN_NAME_PATTERN =
+  /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const RESERVED_WORDS: readonly string[] = ['aws', 'amazon', 'cognito'];
 
 export const DOMAIN_PREFIX_CONSTRAINT =
@@ -65,4 +70,31 @@ export function validateDomainPrefix(prefix: string): string | undefined {
   const reserved = RESERVED_WORDS.find((word) => trimmed.includes(word));
   if (reserved) return `The prefix cannot contain the reserved word ${reserved}.`;
   return undefined;
+}
+
+export const DOMAIN_NAME_CONSTRAINT =
+  'A domain name of up to 63 lowercase letters, numbers, hyphens and dots, such as auth.example.com.';
+
+export function validateDomainName(name: string): string | undefined {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Enter a domain name.';
+  if (trimmed.length > MAX_DOMAIN_NAME_LENGTH) {
+    return `Up to ${MAX_DOMAIN_NAME_LENGTH} characters.`;
+  }
+  if (!DOMAIN_NAME_PATTERN.test(trimmed)) {
+    return 'Enter a lowercase domain name with at least one dot, such as auth.example.com.';
+  }
+  return undefined;
+}
+
+const DOMAIN_STATUS_LABELS: Readonly<Record<string, string>> = {
+  ACTIVE: 'Active',
+  CREATING: 'Creating',
+  UPDATING: 'Updating',
+  DELETING: 'Deleting',
+  FAILED: 'Failed',
+};
+
+export function domainStatusLabel(status: string): string {
+  return DOMAIN_STATUS_LABELS[status] ?? status;
 }

@@ -43,6 +43,12 @@ const CreateDomainPage = lazy(async () => ({
 const EditDomainPage = lazy(async () => ({
   default: (await import('./domain/DomainFormPages')).EditDomainPage,
 }));
+const CreateCustomDomainPage = lazy(async () => ({
+  default: (await import('./domain/CustomDomainFormPages')).CreateCustomDomainPage,
+}));
+const EditCustomDomainPage = lazy(async () => ({
+  default: (await import('./domain/CustomDomainFormPages')).EditCustomDomainPage,
+}));
 const EditIssuerPage = lazy(async () => ({
   default: (await import('./domain/DomainFormPages')).EditIssuerPage,
 }));
@@ -200,6 +206,22 @@ export const applicationsRoutes: ServiceRoute[] = [
     component: EditDomainPage,
     title: 'Edit Cognito domain',
     href: applicationsPaths.editDomain,
+  }),
+  formRoute({
+    path: applicationsPaths.createCustomDomainPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: CreateCustomDomainPage,
+    title: 'Create custom domain',
+    href: applicationsPaths.createCustomDomain,
+  }),
+  formRoute({
+    path: applicationsPaths.editCustomDomainPattern,
+    section: 'domain',
+    sectionText: DOMAIN_TEXT,
+    component: EditCustomDomainPage,
+    title: 'Edit custom domain',
+    href: applicationsPaths.editCustomDomain,
   }),
   formRoute({
     path: applicationsPaths.editIssuerPattern,

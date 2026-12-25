@@ -78,7 +78,15 @@ export function formatPasswordReuse(policy: PasswordPolicy): string {
 }
 
 export type RelyingPartyDomain =
-  { kind: 'prefix'; host: string } | { kind: 'third-party'; relyingPartyId: string };
+  { kind: 'prefix' | 'custom'; host: string } | { kind: 'third-party'; relyingPartyId: string };
+
+/** The domains of the pool itself that passkeys can be bound to, as host names. */
+export function ownDomainHosts(pool: UserPoolDetail): {
+  prefix: string | null;
+  custom: string | null;
+} {
+  return { prefix: pool.domain ? prefixDomainHost(pool.domain) : null, custom: pool.customDomain };
+}
 
 /**
  * Without a relying party ID of its own, a pool's passkeys use its prefix domain. Null when
@@ -88,10 +96,10 @@ export function relyingPartyDomain(
   pool: UserPoolDetail,
   mfaConfig: MfaConfigDetail,
 ): RelyingPartyDomain | null {
-  const relyingPartyId = mfaConfig.webAuthn?.relyingPartyId ?? null;
-  const prefixHost = pool.domain ? prefixDomainHost(pool.domain) : null;
-  if (relyingPartyId && relyingPartyId !== prefixHost) {
-    return { kind: 'third-party', relyingPartyId };
-  }
-  return prefixHost ? { kind: 'prefix', host: prefixHost } : null;
+  const hosts = ownDomainHosts(pool);
+  const relyingPartyId = mfaConfig.webAuthn?.relyingPartyId ?? hosts.prefix ?? hosts.custom ?? null;
+  if (!relyingPartyId) return null;
+  if (relyingPartyId === hosts.prefix) return { kind: 'prefix', host: relyingPartyId };
+  if (relyingPartyId === hosts.custom) return { kind: 'custom', host: relyingPartyId };
+  return { kind: 'third-party', relyingPartyId };
 }

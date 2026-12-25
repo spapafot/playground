@@ -136,6 +136,24 @@ export interface PoolDomain {
   status: string | null;
 }
 
+export interface CustomDomain {
+  /** The full name, such as auth.example.com. */
+  domain: string;
+  certificateArn: string | null;
+  managedLoginVersion: ManagedLoginVersion;
+  status: string | null;
+  /** The CloudFront name that the DNS alias record of the domain points to. */
+  aliasTarget: string | null;
+}
+
+export interface CreateCustomDomainInput {
+  domain: string;
+  certificateArn: string;
+  managedLoginVersion: ManagedLoginVersion;
+}
+
+export type CustomDomainChanges = Partial<Omit<CreateCustomDomainInput, 'domain'>>;
+
 export interface ManagedLoginStyle {
   managedLoginBrandingId: string;
   clientId: string;
@@ -166,6 +184,7 @@ export interface CreateTermsInput {
 
 export interface UiCustomization {
   css: string;
+  hasLogo: boolean;
   lastModifiedDate: string | null;
   /** True when the pool has no domain: the CSS can be neither read nor saved until it does. */
   requiresDomain: boolean;

@@ -120,7 +120,7 @@ function RelyingPartyValue({ domain }: { domain: RelyingPartyDomain | null }) {
   if (domain.kind === 'third-party') return <>{domain.relyingPartyId}</>;
   return (
     <>
-      <Box>Cognito prefix domain</Box>
+      <Box>{domain.kind === 'custom' ? 'Custom domain' : 'Cognito prefix domain'}</Box>
       <Box color="text-body-secondary">{domain.host}</Box>
     </>
   );

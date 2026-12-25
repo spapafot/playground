@@ -21,6 +21,7 @@ import { applicationsPaths, cognitoDomainUrl } from '../applications-paths';
 import { useDeleteDomain, useDomain } from '../applications-queries';
 import type { PoolDomain } from '../applications-types';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
+import { CustomDomainContainer } from './CustomDomainContainer';
 import { brandingVersionLabel, issuerTypeLabel } from './domain-options';
 
 const DOMAIN_DESCRIPTION =
@@ -191,7 +192,7 @@ function IssuerContainer({ poolId }: { poolId: string }) {
   );
 }
 
-/** Capture admin/cognito/15-domain. "Custom domain" is left out: the emulator refuses dotted domains. */
+/** Capture admin/cognito/15-domain. */
 export function DomainPage() {
   const { poolId = '' } = useParams();
   const { error } = useUserPool(poolId);
@@ -202,6 +203,7 @@ export function DomainPage() {
     <ContentLayout header={<Header variant="h1">Domain</Header>}>
       <SpaceBetween size="l">
         <CognitoDomainContainer poolId={poolId} />
+        <CustomDomainContainer poolId={poolId} />
         <IssuerContainer poolId={poolId} />
       </SpaceBetween>
     </ContentLayout>

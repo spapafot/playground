@@ -18,6 +18,8 @@ const EDIT_LOGIN_PAGES_SEGMENT = 'edit/login-pages';
 const EDIT_ATTRIBUTES_SEGMENT = 'edit/attribute-permissions';
 const CREATE_DOMAIN_SEGMENT = 'cognito/create';
 const EDIT_DOMAIN_SEGMENT = 'cognito/edit/branding';
+const CREATE_CUSTOM_DOMAIN_SEGMENT = 'custom/create';
+const EDIT_CUSTOM_DOMAIN_SEGMENT = 'custom/edit';
 const EDIT_ISSUER_SEGMENT = 'issuer/edit';
 const CREATE_STYLE_SEGMENT = 'styles/create';
 const CREATE_TERMS_SEGMENT = 'terms/create';
@@ -61,6 +63,12 @@ export const applicationsPaths = {
   editDomainPattern: `${DOMAIN_PATTERN}/${EDIT_DOMAIN_SEGMENT}`,
   editDomain: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'domain')}/${EDIT_DOMAIN_SEGMENT}`,
+  createCustomDomainPattern: `${DOMAIN_PATTERN}/${CREATE_CUSTOM_DOMAIN_SEGMENT}`,
+  createCustomDomain: (poolId: string) =>
+    `${cognitoPaths.section(poolId, 'domain')}/${CREATE_CUSTOM_DOMAIN_SEGMENT}`,
+  editCustomDomainPattern: `${DOMAIN_PATTERN}/${EDIT_CUSTOM_DOMAIN_SEGMENT}`,
+  editCustomDomain: (poolId: string) =>
+    `${cognitoPaths.section(poolId, 'domain')}/${EDIT_CUSTOM_DOMAIN_SEGMENT}`,
   editIssuerPattern: `${DOMAIN_PATTERN}/${EDIT_ISSUER_SEGMENT}`,
   editIssuer: (poolId: string) =>
     `${cognitoPaths.section(poolId, 'domain')}/${EDIT_ISSUER_SEGMENT}`,
