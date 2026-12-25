@@ -190,7 +190,7 @@ describe('DomainPage', () => {
     ]);
   });
 
-  it('should keep the typed value and a name changed elsewhere after a refused save', async () => {
+  it('should save the record as the form shows it after somebody else renamed it', async () => {
     // Arrange
     const user = userEvent.setup();
     const renamed = testEntry({ name: `web.${ZONE}` });
@@ -219,15 +219,20 @@ describe('DomainPage', () => {
       await within(dialog).findByText('The record changed since you opened this page'),
     ).toBeVisible();
     expect(value).toHaveValue('192.0.2.30');
-    expect(within(dialog).getByRole('textbox', { name: 'Record name' })).toHaveValue('web');
+    expect(within(dialog).getByRole('textbox', { name: 'Record name' })).toHaveValue('www');
+    expect(
+      within(dialog).getByText(
+        `Nothing was saved. What you entered is still here. Saving again replaces the stored record: web.${ZONE} resolves to ${renamed.target}.`,
+      ),
+    ).toBeVisible();
 
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     // Assert
-    expect(await screen.findByText(`Saved the A record web.${ZONE}.`)).toBeInTheDocument();
+    expect(await screen.findByText(`Saved the A record www.${ZONE}.`)).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', A_ENTRY_API)[1]).toEqual({
-      name: `web.${ZONE}`,
+      name: `www.${ZONE}`,
       type: 'A',
       target: '192.0.2.30',
       isAlias: false,

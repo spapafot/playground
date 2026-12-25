@@ -9,11 +9,11 @@ import { useState } from 'react';
 
 import { useEditForm } from '../../../api/use-edit-form';
 import { saveFailure } from '../../../api/use-loaded-state';
-import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { changedFields, isSameValue } from '../../../utils/changed-fields';
-import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { lightsailQueryKeys } from '../lightsail-queries';
 import {
   draftFromEntry,
@@ -76,7 +76,8 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
       const entry = findEntry(state, entryId);
       return entry ? draftFromEntry(entry, zoneName) : emptyRecordDraft();
     },
-    (opened, current, reopened) => reapplyFields(opened, current, reopened, [TARGET_FIELDS]),
+    // A name and what it resolves to are one statement, so the record stays as the user sees it
+    (_opened, current) => current,
   );
   const { values: draft, change } = form;
   const [isSubmitted, setSubmitted] = useState(false);
@@ -91,6 +92,7 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
       })
     : recordDraftErrors(draft);
   const errors: RecordErrors = isSubmitted ? draftErrors : {};
+  const storedEntry = findEntry(form.state, entryId);
   const typeInfo = RECORD_TYPES[draft.type];
   const targets = aliasTargets.data ?? [];
   const canAlias = draft.type === 'A' && (targets.length > 0 || draft.isAlias);
@@ -101,8 +103,7 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
     if (Object.keys(draftErrors).length > 0) return;
     const input = toEntryInput(draft, zoneName);
     const label = `${formatRecordType(input.type)} ${input.name}`;
-    const loaded = findEntry(form.state, entryId);
-    if (!loaded) {
+    if (!storedEntry) {
       createEntry.mutate(input, {
         onSuccess: () => {
           notify({ type: 'success', content: `Added the ${label}.` });
@@ -117,14 +118,14 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
     }
     // A stored name or target that the form shows in another way stays as it is
     const entry = {
-      name: loaded.name,
-      target: loaded.target,
-      isAlias: loaded.isAlias,
+      name: storedEntry.name,
+      target: storedEntry.target,
+      isAlias: storedEntry.isAlias,
       ...changedFields(toEntryInput(form.opened, zoneName), input),
       type: input.type,
     };
     updateEntry.mutate(
-      { entry, loaded },
+      { entry, loaded: storedEntry },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Saved the ${label}.` });
@@ -270,7 +271,11 @@ export function DnsRecordModal({ domain, entryId, onDismiss }: DnsRecordModalPro
           />
         </FormField>
         {renderValueFields()}
-        {form.hasChanged && <ChangedFieldsAlert setting="The record" />}
+        {form.hasChanged && storedEntry && (
+          <ChangedElsewhereAlert setting="The record">
+            {`Saving again replaces the stored record: ${storedEntry.name} resolves to ${storedEntry.target}${storedEntry.isAlias ? ' (alias)' : ''}.`}
+          </ChangedElsewhereAlert>
+        )}
       </SpaceBetween>
     </FormModal>
   );
