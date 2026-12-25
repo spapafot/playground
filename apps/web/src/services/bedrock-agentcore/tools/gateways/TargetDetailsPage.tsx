@@ -25,6 +25,7 @@ import {
   canSynchronize,
   formatApiKeyLocation,
   formatJson,
+  formatJsonText,
   formatOutboundAuth,
   formatTargetType,
   isSettling,
@@ -32,15 +33,6 @@ import {
 import { toolsPaths } from '../tools-paths';
 import { useDeleteTarget, useSynchronizeTarget, useTarget } from '../tools-queries';
 import type { OutboundAuth, Target } from '../tools-types';
-
-/** The OpenAPI document pretty-printed when it is JSON, as stored otherwise. */
-function formatSchema(schema: string): string {
-  try {
-    return formatJson(JSON.parse(schema));
-  } catch {
-    return schema;
-  }
-}
 
 function configurationItems(target: Target): KeyValuePairsProps.Item[] {
   const configuration = target.configuration;
@@ -72,7 +64,7 @@ function TargetConfiguration({ target }: { target: Target }) {
         {configuration.openApiSchema !== null && (
           <JsonBlock
             label="OpenAPI schema"
-            text={formatSchema(configuration.openApiSchema)}
+            text={formatJsonText(configuration.openApiSchema)}
             showCopyButton
           />
         )}
@@ -85,6 +77,7 @@ function outboundAuthItems(auth: OutboundAuth): KeyValuePairsProps.Item[] {
   const items: KeyValuePairsProps.Item[] = [
     { label: 'Type', value: formatOutboundAuth(auth.type) },
   ];
+  if (auth.iamService) items.push({ label: 'Service', value: auth.iamService });
   if (auth.providerArn) items.push({ label: 'Credential provider ARN', value: auth.providerArn });
   if (auth.type === 'OAUTH') items.push({ label: 'Scopes', value: formatList(auth.scopes) });
   if (auth.type === 'API_KEY') {
@@ -180,6 +173,12 @@ export function TargetDetailsPage() {
           variant="h1"
           actions={
             <SpaceBetween direction="horizontal" size="xs">
+              <Button
+                disabled={busy}
+                onClick={() => navigate(toolsPaths.editTarget(gatewayId, targetId))}
+              >
+                Edit
+              </Button>
               <Button disabled={busy} onClick={() => setIsDeleting(true)}>
                 Delete
               </Button>

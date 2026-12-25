@@ -409,7 +409,7 @@ describe('Gateway pages', () => {
       });
       renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
       await user.click(await screen.findByRole('radio', { name: `Select ${MCP_TARGET.name}` }));
-      await user.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1) as HTMLElement);
+      await user.click(screen.getByRole('button', { name: 'Delete target' }));
       const dialog = await screen.findByRole('dialog', { name: `Delete ${MCP_TARGET.name}?` });
 
       // Act
@@ -431,7 +431,7 @@ describe('Gateway pages', () => {
       });
       renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
       await user.click(await screen.findByRole('radio', { name: `Select ${MCP_TARGET.name}` }));
-      const deleteButton = screen.getAllByRole('button', { name: 'Delete' }).at(-1);
+      const deleteButton = screen.getByRole('button', { name: 'Delete target' });
       expect(deleteButton).toBeDisabled();
 
       // Act
@@ -454,10 +454,8 @@ describe('Gateway pages', () => {
 
       // Assert
       expect(await screen.findByText('Creating')).toBeVisible();
-      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
-      // The gateway's Delete and the targets table's Delete
-      for (const button of screen.getAllByRole('button', { name: 'Delete' })) {
-        expect(button).toBeDisabled();
+      for (const name of ['Edit', 'Delete', 'Edit target', 'Delete target']) {
+        expect(screen.getByRole('button', { name })).toBeDisabled();
       }
     });
   });

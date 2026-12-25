@@ -1,11 +1,16 @@
-import { splitList } from '../../components/value-lists';
-import { formatJson } from '../tools-format';
+import { changedFields } from '../../../../utils/changed-fields';
+import { rebaseValues } from '../../components/rebase-values';
+import { formatList, splitList } from '../../components/value-lists';
+import { formatJson, formatJsonText } from '../tools-format';
 import type {
   ApiKeyLocation,
   CreateTargetInput,
   OutboundAuthInput,
+  Target,
+  TargetConfigurationChanges,
   TargetConfigurationInput,
   TargetType,
+  UpdateTargetInput,
 } from '../tools-types';
 
 export const TARGET_NAME_CONSTRAINT =
@@ -200,5 +205,161 @@ export function toCreateTargetInput(values: TargetFormValues): CreateTargetInput
     description: values.description || undefined,
     configuration: toConfiguration(values),
     outboundAuth: toOutboundAuth(values),
+  };
+}
+
+/** False when the schema of a Lambda or OpenAPI target is an object in S3. */
+export function hasInlineSchema({ configuration }: Target): boolean {
+  if (configuration.type === 'LAMBDA') return configuration.toolSchema !== null;
+  return configuration.type !== 'OPEN_API_SCHEMA' || configuration.openApiSchema !== null;
+}
+
+/** Whether the form has fields for the outbound auth of a stored target. */
+export function hasEditableAuth({ configuration, outboundAuth }: Target): boolean {
+  const [auth, ...others] = outboundAuth;
+  if (others.length > 0) return false;
+  switch (configuration.type) {
+    case 'LAMBDA':
+      return auth?.type === 'GATEWAY_IAM_ROLE';
+    case 'OPEN_API_SCHEMA':
+      return auth?.type === 'OAUTH' || auth?.type === 'API_KEY';
+    case 'MCP_SERVER':
+      // Without a service to sign for, the role is only what a target without authorization stores
+      return (
+        !auth || auth.type === 'OAUTH' || (auth.type === 'GATEWAY_IAM_ROLE' && !auth.iamService)
+      );
+    default:
+      return false;
+  }
+}
+
+export function targetFormValues(target: Target): TargetFormValues {
+  const { configuration, outboundAuth } = target;
+  const [auth] = outboundAuth;
+  return {
+    name: target.name,
+    description: target.description ?? '',
+    targetType: configuration.type as TargetType,
+    lambdaArn: configuration.lambdaArn ?? '',
+    toolSchema: configuration.toolSchema ? formatJson(configuration.toolSchema) : '',
+    openApiSchema: formatJsonText(configuration.openApiSchema ?? ''),
+    endpoint: configuration.endpoint ?? '',
+    openApiAuth: auth?.type === 'API_KEY' ? 'API_KEY' : 'OAUTH',
+    mcpAuth: auth?.type === 'OAUTH' ? 'OAUTH' : 'NONE',
+    providerArn: auth?.providerArn ?? '',
+    scopes: auth && auth.scopes.length > 0 ? formatList(auth.scopes) : '',
+    apiKeyLocation: auth?.location === 'QUERY_PARAMETER' ? 'QUERY_PARAMETER' : 'HEADER',
+    parameterName: auth?.parameterName ?? '',
+    prefix: auth?.prefix ?? '',
+  };
+}
+
+function changedConfiguration(
+  opened: TargetFormValues,
+  values: TargetFormValues,
+): TargetConfigurationChanges | undefined {
+  const { lambdaArn, openApiSchema, endpoint } = changedFields(opened, values);
+  // By content: another layout of the same definitions is no change
+  const { toolSchema } = changedFields(
+    { toolSchema: parseJson(opened.toolSchema) },
+    { toolSchema: parseJson(values.toolSchema) },
+  );
+  switch (values.targetType) {
+    case 'LAMBDA':
+      if (lambdaArn === undefined && toolSchema === undefined) return undefined;
+      return {
+        type: 'LAMBDA',
+        ...(lambdaArn === undefined ? {} : { lambdaArn }),
+        ...(toolSchema === undefined ? {} : { toolSchema: toolSchema as unknown[] }),
+      };
+    case 'OPEN_API_SCHEMA':
+      return openApiSchema === undefined
+        ? undefined
+        : { type: 'OPEN_API_SCHEMA', schema: openApiSchema };
+    case 'MCP_SERVER':
+      return endpoint === undefined ? undefined : { type: 'MCP_SERVER', endpoint };
+    default:
+      return undefined;
+  }
+}
+
+function changedAuth(opened: Target, values: TargetFormValues): OutboundAuthInput | undefined {
+  if (!hasEditableAuth(opened)) return undefined;
+  const auth = toOutboundAuth(values);
+  const { changed } = changedFields(
+    { changed: toOutboundAuth(targetFormValues(opened)) },
+    { changed: auth },
+  );
+  return changed;
+}
+
+/** What the user changed since the form was opened with `opened`; empty without a change. */
+export function targetChanges(opened: Target, values: TargetFormValues): UpdateTargetInput {
+  const openedValues = targetFormValues(opened);
+  const { name, description } = changedFields(openedValues, values);
+  const configuration = changedConfiguration(openedValues, values);
+  const outboundAuth = changedAuth(opened, values);
+  const loaded = {
+    ...(configuration?.type === 'LAMBDA' && configuration.toolSchema
+      ? { toolSchema: opened.configuration.toolSchema }
+      : {}),
+    ...(configuration?.type === 'OPEN_API_SCHEMA'
+      ? { openApiSchema: opened.configuration.openApiSchema }
+      : {}),
+    ...(outboundAuth ? { outboundAuth: opened.outboundAuth } : {}),
+  };
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(description === undefined ? {} : { description }),
+    ...(configuration ? { configuration } : {}),
+    ...(outboundAuth ? { outboundAuth } : {}),
+    ...(Object.keys(loaded).length > 0 ? { loaded } : {}),
+  };
+}
+
+/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+export function validateTargetChanges(opened: Target, values: TargetFormValues): TargetFormErrors {
+  const errors = validateTargetForm(values);
+  const changed = changedFields(targetFormValues(opened), values);
+  const storedSchema = opened.configuration.openApiSchema ?? '';
+  // A schema in YAML was not made by the form, which can still change it
+  const isOtherFormat = storedSchema !== '' && parseJson(storedSchema) === undefined;
+  return {
+    name: 'name' in changed ? errors.name : null,
+    description: 'description' in changed ? errors.description : null,
+    lambdaArn: 'lambdaArn' in changed ? errors.lambdaArn : null,
+    toolSchema: 'toolSchema' in changed ? errors.toolSchema : null,
+    openApiSchema:
+      'openApiSchema' in changed && !(isOtherFormat && values.openApiSchema.trim())
+        ? errors.openApiSchema
+        : null,
+    endpoint: 'endpoint' in changed ? errors.endpoint : null,
+    providerArn: changedAuth(opened, values) ? errors.providerArn : null,
+  };
+}
+
+/** The user's changes on top of a target that was changed elsewhere while the form was open. */
+export function rebaseTargetValues(
+  opened: Target,
+  values: TargetFormValues,
+  stored: Target,
+): TargetFormValues {
+  const storedValues = targetFormValues(stored);
+  const rebased = {
+    ...rebaseValues(targetFormValues(opened), values, storedValues),
+    targetType: storedValues.targetType,
+  };
+  // The fields of the outbound auth belong together
+  const { openApiAuth, mcpAuth, providerArn, scopes, apiKeyLocation, parameterName, prefix } =
+    changedAuth(opened, values) ? values : storedValues;
+  return {
+    ...rebased,
+    openApiAuth,
+    mcpAuth,
+    providerArn,
+    scopes,
+    apiKeyLocation,
+    parameterName,
+    prefix,
   };
 }

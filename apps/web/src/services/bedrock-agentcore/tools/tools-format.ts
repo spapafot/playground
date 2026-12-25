@@ -144,3 +144,12 @@ export function hasErrors(errors: object): boolean {
 export function formatJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
+
+/** A stored document pretty-printed when it is JSON, and as it is otherwise. */
+export function formatJsonText(text: string): string {
+  try {
+    return formatJson(JSON.parse(text));
+  } catch {
+    return text;
+  }
+}

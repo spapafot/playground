@@ -121,6 +121,8 @@ export interface TargetConfiguration {
 
 export interface OutboundAuth {
   type: string;
+  /** The AWS service that requests are signed for, when the gateway's role signs them. */
+  iamService: string | null;
   providerArn: string | null;
   scopes: string[];
   grantType: string | null;
@@ -138,6 +140,11 @@ export interface Target extends TargetSummary {
 
 export type TargetConfigurationInput =
   | { type: 'LAMBDA'; lambdaArn: string; toolSchema: unknown[] }
+  | { type: 'OPEN_API_SCHEMA'; schema: string }
+  | { type: 'MCP_SERVER'; endpoint: string };
+
+export type TargetConfigurationChanges =
+  | { type: 'LAMBDA'; lambdaArn?: string; toolSchema?: unknown[] }
   | { type: 'OPEN_API_SCHEMA'; schema: string }
   | { type: 'MCP_SERVER'; endpoint: string };
 
@@ -162,6 +169,21 @@ export interface CreateTargetInput {
   description?: string;
   configuration: TargetConfigurationInput;
   outboundAuth: OutboundAuthInput;
+}
+
+/** Only what the user changed. */
+export interface UpdateTargetInput {
+  name?: string;
+  /** Empty removes the description. */
+  description?: string;
+  configuration?: TargetConfigurationChanges;
+  outboundAuth?: OutboundAuthInput;
+  /** What the page was opened with, for the settings that are saved as a whole. */
+  loaded?: {
+    toolSchema?: unknown[] | null;
+    openApiSchema?: string | null;
+    outboundAuth?: OutboundAuth[];
+  };
 }
 
 export interface BundleComponent {

@@ -163,6 +163,7 @@ export function lambdaTarget(overrides: Partial<Target> = {}): Target {
     outboundAuth: [
       {
         type: 'GATEWAY_IAM_ROLE',
+        iamService: null,
         providerArn: null,
         scopes: [],
         grantType: null,

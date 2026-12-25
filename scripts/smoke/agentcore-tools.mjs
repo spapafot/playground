@@ -47,6 +47,8 @@ const bundleName = `${underscorePrefix}_${suffix}`;
 const sessionName = `${hyphenPrefix}-${suffix}`;
 const gatewayName = `${hyphenPrefix}-${suffix}`;
 const lambdaTargetName = 'lc-agentcore-tools-lambda';
+/** The name before the target is edited. */
+const addedTargetName = 'lc-agentcore-tools-added';
 const mcpTargetName = 'lc-agentcore-tools-mcp';
 const functionName = `${hyphenPrefix}-${suffix}`;
 const gatewayRoleName = `${hyphenPrefix}-gw-${suffix}`;
@@ -339,14 +341,28 @@ async function gatewayPages(page) {
   log('Add a Lambda target');
   await page.getByRole('button', { name: 'Add target' }).first().click();
   await page.getByRole('heading', { level: 1, name: 'Add target' }).waitFor();
-  await page.getByPlaceholder('Enter target name').fill(lambdaTargetName);
+  await page.getByPlaceholder('Enter target name').fill(addedTargetName);
   await page
     .getByPlaceholder('arn:aws:lambda:us-east-1:<account>:function:<name>')
     .fill(functionArn);
   await screenshot(page, 'target-add-lambda');
   await page.getByRole('button', { name: 'Add target', exact: true }).click();
-  await expectFlash(page, `Target ${lambdaTargetName} added.`);
-  await page.getByRole('link', { name: lambdaTargetName, exact: true }).waitFor();
+  await expectFlash(page, `Target ${addedTargetName} added.`);
+  await page.getByRole('link', { name: addedTargetName, exact: true }).waitFor();
+
+  log('Edit the Lambda target: another name and description');
+  await page.getByRole('radio', { name: `Select ${addedTargetName}` }).check();
+  await page.getByRole('button', { name: 'Edit target' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit target' }).waitFor();
+  await page.getByPlaceholder('Enter target name').fill(lambdaTargetName);
+  await page.getByPlaceholder('Enter description').fill('Playground smoke test');
+  await screenshot(page, 'target-edit');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Target ${lambdaTargetName} updated.`);
+  await page.getByRole('heading', { level: 1, name: lambdaTargetName }).waitFor();
+  await page.getByText('Playground smoke test').waitFor();
+  await page.getByText(functionArn).waitFor();
+  await page.getByRole('link', { name: gatewayName, exact: true }).click();
 
   log('Add an MCP server target (the emulator cannot reach it, so it ends Failed)');
   await page.getByRole('button', { name: 'Add target' }).first().click();
@@ -370,7 +386,7 @@ async function gatewayPages(page) {
   await page.getByRole('link', { name: gatewayName, exact: true }).click();
   await page.getByRole('heading', { level: 1, name: gatewayName }).waitFor();
   await page.getByText('Failed', { exact: true }).first().waitFor();
-  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const guard = page.getByRole('dialog', { name: `Delete ${gatewayName}?` });
   await guard.getByText(/Delete the targets of this gateway first/).waitFor();
   await guard.getByRole('button', { name: 'Cancel' }).click();
@@ -383,12 +399,11 @@ async function gatewayPages(page) {
   await expectFlash(page, `Target ${lambdaTargetName} deleted.`);
   await page.getByRole('heading', { level: 1, name: gatewayName }).waitFor();
   await page.getByRole('radio', { name: `Select ${mcpTargetName}` }).check();
-  // The second Delete is the targets table's; the first is the gateway's
-  await page.getByRole('button', { name: 'Delete', exact: true }).nth(1).click();
+  await page.getByRole('button', { name: 'Delete target' }).click();
   await confirmTypedDelete(page, `Delete ${mcpTargetName}?`);
   await expectFlash(page, `Target ${mcpTargetName} deleted.`);
   await page.getByText('No targets', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmTypedDelete(page, `Delete ${gatewayName}?`);
   await expectFlash(page, `Gateway ${gatewayName} deleted.`);
   await page.waitForURL((url) => url.pathname === '/bedrock-agentcore/gateways');

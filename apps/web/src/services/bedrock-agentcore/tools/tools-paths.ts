@@ -41,6 +41,9 @@ export const toolsPaths = {
   targetPattern: `${agentCorePaths.gateways}/:gatewayId/targets/:targetId`,
   target: (gatewayId: string, targetId: string) =>
     `${agentCorePaths.gateways}/${pathSegment(gatewayId)}/targets/${pathSegment(targetId)}`,
+  editTargetPattern: `${agentCorePaths.gateways}/:gatewayId/targets/:targetId/edit`,
+  editTarget: (gatewayId: string, targetId: string) =>
+    `${agentCorePaths.gateways}/${pathSegment(gatewayId)}/targets/${pathSegment(targetId)}/edit`,
   createBundle: `${BUNDLES_PATH}/create`,
   bundlePattern: `${BUNDLES_PATH}/:bundleId`,
   bundle: (id: string) => `${BUNDLES_PATH}/${pathSegment(id)}`,

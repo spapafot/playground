@@ -19,6 +19,7 @@ import type {
   Target,
   TargetSummary,
   UpdateGatewayInput,
+  UpdateTargetInput,
 } from './tools-types';
 
 /** The API paths of the tools area, also used by the page tests. */
@@ -124,6 +125,16 @@ export async function createTarget(gatewayId: string, input: CreateTargetInput):
       body: input,
     })
   ).target;
+}
+
+export async function updateTarget(
+  gatewayId: string,
+  targetId: string,
+  input: UpdateTargetInput,
+): Promise<Target> {
+  const options = { method: 'PATCH', body: input } as const;
+  return (await request<{ target: Target }>(toolsApiPaths.target(gatewayId, targetId), options))
+    .target;
 }
 
 export async function deleteTarget(gatewayId: string, targetId: string): Promise<void> {

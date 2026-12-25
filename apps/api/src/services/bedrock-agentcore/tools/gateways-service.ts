@@ -121,6 +121,8 @@ export interface TargetConfigurationDto {
 
 export interface OutboundAuthDto {
   type: string;
+  /** The AWS service that requests are signed for, when the gateway's role signs them. */
+  iamService: string | null;
   providerArn: string | null;
   scopes: string[];
   grantType: string | null;
@@ -245,6 +247,7 @@ export function toOutboundAuthDto(configuration: CredentialProviderConfiguration
   const apiKey = configuration.credentialProvider?.apiKeyCredentialProvider;
   return {
     type: configuration.credentialProviderType ?? '',
+    iamService: configuration.credentialProvider?.iamCredentialProvider?.service ?? null,
     providerArn: oauth?.providerArn ?? apiKey?.providerArn ?? null,
     scopes: oauth?.scopes ?? [],
     grantType: oauth?.grantType ?? null,
@@ -290,7 +293,7 @@ function toTargetConfiguration(configuration: TargetConfigurationInput): TargetC
   }
 }
 
-function toCredentialProviderConfigurations(
+export function toCredentialProviderConfigurations(
   auth: OutboundAuthInput,
 ): CredentialProviderConfiguration[] | undefined {
   switch (auth.type) {

@@ -26,6 +26,7 @@ import {
   listTargets,
   synchronizeTarget,
   updateGateway,
+  updateTarget,
 } from './tools-api';
 import { isSettling } from './tools-format';
 import type {
@@ -42,6 +43,7 @@ import type {
   Target,
   TargetSummary,
   UpdateGatewayInput,
+  UpdateTargetInput,
 } from './tools-types';
 
 /** Gateways and targets settle within a second or two in the emulator. */
@@ -189,6 +191,13 @@ export function useTarget(gatewayId: string, targetId: string): UseQueryResult<T
 export function useCreateTarget(gatewayId: string) {
   return useAgentCoreMutation(
     (input: CreateTargetInput) => createTarget(gatewayId, input),
+    () => [toolsKeys.targets(gatewayId)],
+  );
+}
+
+export function useUpdateTarget(gatewayId: string, targetId: string) {
+  return useAgentCoreMutation(
+    (input: UpdateTargetInput) => updateTarget(gatewayId, targetId, input),
     () => [toolsKeys.targets(gatewayId)],
   );
 }

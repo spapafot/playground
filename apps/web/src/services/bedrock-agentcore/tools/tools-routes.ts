@@ -49,6 +49,9 @@ const GatewayDetailsPage = lazy(async () => ({
 const AddTargetPage = lazy(async () => ({
   default: (await import('./gateways/AddTargetPage')).AddTargetPage,
 }));
+const EditTargetPage = lazy(async () => ({
+  default: (await import('./gateways/EditTargetPage')).EditTargetPage,
+}));
 const TargetDetailsPage = lazy(async () => ({
   default: (await import('./gateways/TargetDetailsPage')).TargetDetailsPage,
 }));
@@ -228,5 +231,22 @@ export const toolsRoutes: ServiceRoute[] = [
       },
     ],
     breadcrumbGroup: TargetBreadcrumbs,
+  },
+  {
+    path: toolsPaths.editTargetPattern,
+    component: EditTargetPage,
+    pageTitle: () => 'Edit target',
+    breadcrumbs: (params) => {
+      const gatewayId = param(params, 'gatewayId');
+      const targetId = param(params, 'targetId');
+      return [
+        GATEWAYS_CRUMB,
+        gatewayCrumb(params),
+        { text: targetId, href: toolsPaths.target(gatewayId, targetId) },
+        { text: 'Edit', href: toolsPaths.editTarget(gatewayId, targetId) },
+      ];
+    },
+    breadcrumbGroup: TargetBreadcrumbs,
+    closesNavigation: true,
   },
 ];

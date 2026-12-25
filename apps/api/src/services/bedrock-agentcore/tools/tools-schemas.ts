@@ -102,17 +102,29 @@ const toolDefinitionSchema = z.object({
   outputSchema: schemaDefinitionSchema.optional(),
 });
 
+const lambdaArnSchema = z.string().regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda function ARN');
+const toolSchemaSchema = z.array(toolDefinitionSchema).min(1);
+const mcpEndpointSchema = z.string().regex(MCP_ENDPOINT_PATTERN, 'Enter an https:// URL');
+
 const targetConfigurationSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('LAMBDA'),
-    lambdaArn: z.string().regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda function ARN'),
-    toolSchema: z.array(toolDefinitionSchema).min(1),
+    lambdaArn: lambdaArnSchema,
+    toolSchema: toolSchemaSchema,
   }),
   z.object({ type: z.literal('OPEN_API_SCHEMA'), schema: z.string().min(1) }),
+  z.object({ type: z.literal('MCP_SERVER'), endpoint: mcpEndpointSchema }),
+]);
+
+/** One type per target: a save cannot turn a Lambda target into an MCP server. */
+const targetConfigurationChangesSchema = z.discriminatedUnion('type', [
   z.object({
-    type: z.literal('MCP_SERVER'),
-    endpoint: z.string().regex(MCP_ENDPOINT_PATTERN, 'Enter an https:// URL'),
+    type: z.literal('LAMBDA'),
+    lambdaArn: lambdaArnSchema.optional(),
+    toolSchema: toolSchemaSchema.optional(),
   }),
+  z.object({ type: z.literal('OPEN_API_SCHEMA'), schema: z.string().min(1) }),
+  z.object({ type: z.literal('MCP_SERVER'), endpoint: mcpEndpointSchema }),
 ]);
 
 const outboundAuthSchema = z.discriminatedUnion('type', [
@@ -139,11 +151,13 @@ const OUTBOUND_AUTH_BY_TARGET_TYPE: Record<string, readonly string[]> = {
   MCP_SERVER: ['NONE', 'OAUTH'],
 };
 
+const targetNameSchema = z
+  .string()
+  .regex(TARGET_NAME_PATTERN, 'Use up to 100 letters, numbers and single hyphens');
+
 export const createGatewayTargetSchema = z
   .object({
-    name: z
-      .string()
-      .regex(TARGET_NAME_PATTERN, 'Use up to 100 letters, numbers and single hyphens'),
+    name: targetNameSchema,
     description: gatewayDescriptionSchema,
     configuration: targetConfigurationSchema,
     outboundAuth: outboundAuthSchema,
@@ -153,6 +167,22 @@ export const createGatewayTargetSchema = z
       OUTBOUND_AUTH_BY_TARGET_TYPE[input.configuration.type]?.includes(input.outboundAuth.type),
     { message: 'This outbound auth does not fit the target type', path: ['outboundAuth'] },
   );
+
+/** Only what the user changed; `loaded` holds the parts of the opened target that it replaces. */
+export const updateGatewayTargetSchema = z.object({
+  name: targetNameSchema.optional(),
+  /** Empty removes the description. */
+  description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
+  configuration: targetConfigurationChangesSchema.optional(),
+  outboundAuth: outboundAuthSchema.optional(),
+  loaded: z
+    .object({
+      toolSchema: z.array(z.unknown()).nullable().optional(),
+      openApiSchema: z.string().nullable().optional(),
+      outboundAuth: z.array(z.record(z.string(), z.unknown())).optional(),
+    })
+    .optional(),
+});
 
 export const synchronizeSchema = z.object({ targetId: z.string().min(1) });
 

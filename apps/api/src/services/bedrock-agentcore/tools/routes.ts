@@ -30,6 +30,7 @@ import {
   synchronizeGatewayTarget,
   updateGateway,
 } from './gateways-service.js';
+import { updateGatewayTarget } from './gateway-target-update.js';
 import {
   createBrowserProfileSchema,
   createBrowserSchema,
@@ -38,6 +39,7 @@ import {
   createGatewayTargetSchema,
   synchronizeSchema,
   updateGatewaySchema,
+  updateGatewayTargetSchema,
 } from './tools-schemas.js';
 
 const HTTP_CREATED = 201;
@@ -105,6 +107,15 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
     c.json({
       target: await getGatewayTarget(context, c.req.param('id'), c.req.param('targetId')),
     }),
+  );
+  routes.patch(
+    '/gateways/:id/targets/:targetId',
+    validate('json', updateGatewayTargetSchema),
+    async (c) => {
+      const { id, targetId } = c.req.param();
+      const target = await updateGatewayTarget(context, id, targetId, c.req.valid('json'));
+      return c.json({ target });
+    },
   );
   routes.delete('/gateways/:id/targets/:targetId', async (c) => {
     await deleteGatewayTarget(context, c.req.param('id'), c.req.param('targetId'));
