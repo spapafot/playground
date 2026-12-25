@@ -131,6 +131,26 @@ describe('asynchronous invocation settings', () => {
     ).toEqual([QUEUE_ARN, TOPIC_ARN]);
   });
 
+  it('should say that the new dead-letter queue stays when it cannot be put back', async () => {
+    // Arrange
+    lambdaMock
+      .on(UpdateFunctionConfigurationCommand)
+      .resolvesOnce({})
+      .rejects(new Error('Too many requests'));
+    lambdaMock.on(PutFunctionEventInvokeConfigCommand).rejects(new Error('Refused'));
+
+    // Act
+    const response = await callRoute(routes, SETTINGS_PATH, 'PUT', {
+      maximumRetryAttempts: 0,
+      deadLetterArn: QUEUE_ARN,
+    });
+
+    // Assert
+    expect(response.body).toMatchObject({
+      error: { message: 'Refused. The new dead-letter queue stays.' },
+    });
+  });
+
   it('should remove the dead-letter queue with an empty ARN', async () => {
     // Arrange
     lambdaMock
