@@ -2,6 +2,7 @@ import {
   APIGatewayClient,
   CreateRequestValidatorCommand,
   DeleteIntegrationResponseCommand,
+  DeleteMethodResponseCommand,
   GetMethodCommand,
   GetRequestValidatorCommand,
   GetRequestValidatorsCommand,
@@ -303,6 +304,45 @@ describe('updateIntegrationRequest', () => {
       .commandCalls(PutIntegrationResponseCommand)
       .map((c) => c.args[0].input.statusCode);
     expect(responses).toEqual(['200', '200', '404']);
+  });
+
+  it('should say what to check when the former integration cannot be put back either', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+    apiGatewayMock
+      .on(PutIntegrationCommand)
+      .resolvesOnce({})
+      .rejects(new Error('Service unavailable'));
+    apiGatewayMock.on(PutIntegrationResponseCommand).rejects(new Error('Too many requests'));
+
+    // Act
+    const saving = service.updateIntegrationRequest(KEY, { integration: { type: 'mock' } });
+
+    // Assert
+    await expect(saving).rejects.toThrow(
+      'Too many requests. Check the integration request and the responses of GET.',
+    );
+  });
+
+  it('should remove the added 200 method response when its integration response fails', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: { type: 'HTTP_PROXY' } });
+    apiGatewayMock.on(PutIntegrationResponseCommand).rejects(new Error('Too many requests'));
+
+    // Act
+    const saving = service.updateIntegrationRequest(KEY, { integration: { type: 'mock' } });
+
+    // Assert
+    await expect(saving).rejects.toThrow(/^Too many requests$/);
+    expect(
+      apiGatewayMock.commandCalls(DeleteMethodResponseCommand).map((c) => c.args[0].input),
+    ).toEqual([{ ...KEY, statusCode: '200' }]);
+    const puts = apiGatewayMock.commandCalls(PutIntegrationCommand).map((c) => c.args[0].input);
+    expect(puts.map((input) => input.type)).toEqual(['MOCK', 'HTTP_PROXY']);
   });
 
   it('should replace the integration and put its integration responses back', async () => {

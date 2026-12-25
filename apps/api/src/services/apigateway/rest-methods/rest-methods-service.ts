@@ -136,9 +136,14 @@ export function createRestMethodsService(context: ApigatewayContext) {
 
   /**
    * PutIntegration drops the method's integration responses, so a non-proxy integration gets
-   * them back afterwards; one that had none gets the 200 response a new method gets.
+   * them back afterwards; one that had none gets the 200 response a new method gets. `onFailure`
+   * takes the step that removes an added method response again.
    */
-  async function restoreResponses(key: MethodKey, before: Method): Promise<void> {
+  async function restoreResponses(
+    key: MethodKey,
+    before: Method,
+    onFailure: (undo: () => Promise<unknown>) => void,
+  ): Promise<void> {
     const previous = Object.values(before.methodIntegration?.integrationResponses ?? {});
     for (const response of previous) {
       await putIntegrationResponse(key, response.statusCode ?? SUCCESS_STATUS_CODE, response);
@@ -151,6 +156,11 @@ export function createRestMethodsService(context: ApigatewayContext) {
           statusCode: SUCCESS_STATUS_CODE,
           responseModels: { [JSON_CONTENT_TYPE]: EMPTY_MODEL },
         }),
+      );
+      onFailure(() =>
+        getClient().send(
+          new DeleteMethodResponseCommand({ ...key, statusCode: SUCCESS_STATUS_CODE }),
+        ),
       );
     }
     await putIntegrationResponse(key, SUCCESS_STATUS_CODE, {});
@@ -179,7 +189,7 @@ export function createRestMethodsService(context: ApigatewayContext) {
     input: IntegrationRequestInput,
   ): Promise<void> {
     await withReportedRollback(
-      `Check the integration request and the integration responses of ${key.httpMethod}.`,
+      `Check the integration request and the responses of ${key.httpMethod}.`,
       async (onFailure) => {
         await getClient().send(
           new PutIntegrationCommand({
@@ -194,7 +204,7 @@ export function createRestMethodsService(context: ApigatewayContext) {
           }),
         );
         onFailure(() => putBackIntegration(key, before));
-        if (!isProxyIntegration(integration)) await restoreResponses(key, before);
+        if (!isProxyIntegration(integration)) await restoreResponses(key, before, onFailure);
       },
     );
   }
