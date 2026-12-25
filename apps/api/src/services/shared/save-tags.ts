@@ -34,3 +34,10 @@ export async function saveTags(
     if (Object.keys(changedTags).length > 0) await set(changedTags);
   });
 }
+
+/** The whole set of tags after the change, for calls that replace every tag. */
+export function applyTagsChange(current: TagMap, { tags, loaded }: TagsChange): TagMap {
+  const { removedKeys, changedTags } = diffTags(current, tags, loaded);
+  const kept = Object.entries(current).filter(([key]) => !removedKeys.includes(key));
+  return { ...Object.fromEntries(kept), ...changedTags };
+}
