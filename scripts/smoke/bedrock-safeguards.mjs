@@ -2,9 +2,9 @@
 // wizard (content filters, a denied topic, a custom word, a PII type), the guardrail page's test
 // panel, a version, tags, the edit wizard and the delete; then the Automated Reasoning list, Create
 // policy from typed text with its build, a policy version, the refused delete while a guardrail
-// uses the version, and the delete from the list; then the import fields of Create policy and the
-// sample policy. Needs the API, the web dev server and the emulator running. Everything it creates
-// is deleted at the end.
+// uses the version, and the delete from the list; then the import fields of Create policy, the
+// sample policy and the results of its build. Needs the API, the web dev server and the emulator
+// running. Everything it creates is deleted at the end.
 // Usage: node scripts/smoke/bedrock-safeguards.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -460,6 +460,28 @@ async function samplePolicy(page) {
   await screenshot(page, 'sample-policy');
 }
 
+async function buildResults(page) {
+  log('Build results');
+  await page.getByRole('table', { name: 'Build workflows' }).getByRole('link').click();
+  await page.getByRole('heading', { level: 1, name: /^Build / }).waitFor();
+  await page.getByRole('heading', { level: 2, name: 'Quality report' }).waitFor();
+  await page.getByRole('rowheader', { name: 'REMOTEWORK03' }).waitFor();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download remote-work-policy.txt' }).click(),
+  ]);
+  if (download.suggestedFilename() !== 'remote-work-policy.txt') {
+    throw new Error(`The source document was saved as ${download.suggestedFilename()}.`);
+  }
+  await screenshot(page, 'build-results');
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete build' });
+  await dialog.getByRole('textbox').fill('delete');
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText(/^Build .* was deleted\.$/).waitFor();
+  await page.getByText('No build workflows').waitFor();
+}
+
 async function cleanUp() {
   if (samplePolicyId) {
     await api(`/bedrock/automated-reasoning-policies/${samplePolicyId}?force=true`, {
@@ -505,6 +527,7 @@ async function run() {
     await policyVersionAndDelete(page);
     await importFields(page);
     await samplePolicy(page);
+    await buildResults(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

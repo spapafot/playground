@@ -245,6 +245,42 @@ export interface BuildWorkflow {
   updatedAt: string | null;
 }
 
+export interface QualityReport {
+  typeCount: number;
+  variableCount: number;
+  ruleCount: number;
+  unusedTypes: string[];
+  unusedTypeValues: Array<{ typeName: string; valueName: string }>;
+  unusedVariables: string[];
+  /** Rule ids. */
+  conflictingRules: string[];
+  disjointRuleSets: Array<{ variables: string[]; rules: string[] }>;
+}
+
+export interface PolicyScenario {
+  /** The formal logic (SMT-LIB). */
+  expression: string;
+  /** The same in natural language. */
+  alternateExpression: string;
+  expectedResult: string;
+  ruleIds: string[];
+}
+
+/** Null for what this build didn't make. */
+export interface BuildResults {
+  definition: PolicyDefinition | null;
+  qualityReport: QualityReport | null;
+  scenarios: PolicyScenario[] | null;
+  sourceDocuments: Array<{ assetId: string; name: string }>;
+}
+
+export interface SourceDocument {
+  name: string;
+  /** "txt" or "pdf". */
+  contentType: string;
+  contentBase64: string;
+}
+
 export type PolicyDocumentType = 'txt' | 'pdf';
 
 export interface PolicyDocument {

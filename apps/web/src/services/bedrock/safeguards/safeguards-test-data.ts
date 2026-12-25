@@ -1,4 +1,5 @@
 import type {
+  BuildResults,
   BuildWorkflow,
   Guardrail,
   GuardrailSummary,
@@ -105,6 +106,28 @@ export function definition(overrides: Partial<PolicyDefinition> = {}): PolicyDef
         alternateExpression: null,
       },
     ],
+    ...overrides,
+  };
+}
+
+export function buildResults(overrides: Partial<BuildResults> = {}): BuildResults {
+  return {
+    definition: definition(),
+    qualityReport: {
+      typeCount: 1,
+      variableCount: 2,
+      ruleCount: 3,
+      unusedTypes: [],
+      unusedTypeValues: [{ typeName: 'EmploymentType', valueName: 'FULL_TIME' }],
+      unusedVariables: ['bonusDays'],
+      conflictingRules: [],
+      disjointRuleSets: [
+        { variables: ['monthlyAccrual'], rules: ['A00000000001', 'A00000000002'] },
+        { variables: ['carryOver'], rules: ['A00000000003'] },
+      ],
+    },
+    scenarios: null,
+    sourceDocuments: [],
     ...overrides,
   };
 }

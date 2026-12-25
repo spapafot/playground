@@ -331,6 +331,8 @@ export const startBuildWorkflowSchema = z.discriminatedUnion('type', [
   z.object({ type: z.enum(['IMPORT_POLICY', 'GENERATE_POLICY_SCENARIOS']) }),
 ]);
 
+export const deleteBuildWorkflowQuerySchema = z.object({ updatedAt: z.iso.datetime() });
+
 export const createPolicyVersionSchema = z.object({
   definitionHash: z.string().regex(DEFINITION_HASH_PATTERN, 'Expected the policy definition hash'),
 });

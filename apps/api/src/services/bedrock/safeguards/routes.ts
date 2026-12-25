@@ -7,6 +7,7 @@ import {
   createPolicy,
   createPolicyVersion,
   deletePolicy,
+  getBuildWorkflow,
   getPolicy,
   getPolicyDefinition,
   getPolicyTags,
@@ -17,6 +18,11 @@ import {
   startBuildWorkflow,
   updatePolicy,
 } from './automated-reasoning-service.js';
+import {
+  deleteBuildWorkflow,
+  getBuildResults,
+  getSourceDocument,
+} from './automated-reasoning-results-service.js';
 import {
   applyGuardrail,
   createGuardrail,
@@ -36,6 +42,7 @@ import {
   createGuardrailVersionSchema,
   createPolicySchema,
   createPolicyVersionSchema,
+  deleteBuildWorkflowQuerySchema,
   deletePolicyQuerySchema,
   guardrailVersionParamSchema,
   guardrailVersionQuerySchema,
@@ -54,6 +61,7 @@ const HTTP_NO_CONTENT = 204;
 export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
   const routes = new Hono();
   const policyPath = '/automated-reasoning-policies/:id';
+  const buildPath = `${policyPath}/build-workflows/:workflowId` as const;
 
   routes.get('/guardrails', async (c) => c.json({ guardrails: await listGuardrails(context) }));
 
@@ -160,7 +168,41 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     },
   );
 
-  routes.post(`${policyPath}/build-workflows/:workflowId/cancel`, async (c) => {
+  routes.get(buildPath, async (c) =>
+    c.json({
+      buildWorkflow: await getBuildWorkflow(context, c.req.param('id'), c.req.param('workflowId')),
+    }),
+  );
+
+  routes.delete(buildPath, validate('query', deleteBuildWorkflowQuerySchema), async (c) => {
+    await deleteBuildWorkflow(
+      context,
+      { policyId: c.req.param('id'), buildWorkflowId: c.req.param('workflowId') },
+      c.req.valid('query').updatedAt,
+    );
+    return c.body(null, HTTP_NO_CONTENT);
+  });
+
+  routes.get(`${buildPath}/results`, async (c) =>
+    c.json({
+      results: await getBuildResults(context, {
+        policyId: c.req.param('id'),
+        buildWorkflowId: c.req.param('workflowId'),
+      }),
+    }),
+  );
+
+  routes.get(`${buildPath}/source-documents/:assetId`, async (c) =>
+    c.json({
+      document: await getSourceDocument(
+        context,
+        { policyId: c.req.param('id'), buildWorkflowId: c.req.param('workflowId') },
+        c.req.param('assetId'),
+      ),
+    }),
+  );
+
+  routes.post(`${buildPath}/cancel`, async (c) => {
     await cancelBuildWorkflow(context, c.req.param('id'), c.req.param('workflowId'));
     return c.body(null, HTTP_NO_CONTENT);
   });

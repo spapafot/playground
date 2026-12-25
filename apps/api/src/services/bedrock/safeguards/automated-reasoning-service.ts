@@ -292,7 +292,7 @@ export async function deletePolicy(
   await context.bedrock().send(new DeleteAutomatedReasoningPolicyCommand({ policyArn, force }));
 }
 
-async function getBuildWorkflow(
+async function getBuildWorkflowOf(
   context: BedrockContext,
   policyArn: string,
   buildWorkflowId: string,
@@ -301,6 +301,15 @@ async function getBuildWorkflow(
     .bedrock()
     .send(new GetAutomatedReasoningPolicyBuildWorkflowCommand({ policyArn, buildWorkflowId }));
   return toBuildWorkflowDto(response);
+}
+
+export async function getBuildWorkflow(
+  context: BedrockContext,
+  identifier: string,
+  buildWorkflowId: string,
+): Promise<BuildWorkflowDto> {
+  const policyArn = await resolvePolicyArn(context, identifier);
+  return getBuildWorkflowOf(context, policyArn, buildWorkflowId);
 }
 
 /**
@@ -325,7 +334,7 @@ export async function listBuildWorkflows(
     );
     nextToken = response.nextToken;
   } while (nextToken);
-  const workflows = await Promise.all(ids.map((id) => getBuildWorkflow(context, policyArn, id)));
+  const workflows = await Promise.all(ids.map((id) => getBuildWorkflowOf(context, policyArn, id)));
   return workflows.sort((first, second) =>
     (second.createdAt ?? '').localeCompare(first.createdAt ?? ''),
   );
@@ -369,7 +378,7 @@ export async function startBuildWorkflow(
     }),
   );
   return readBack('The build was started', () =>
-    getBuildWorkflow(context, policyArn, response.buildWorkflowId ?? ''),
+    getBuildWorkflowOf(context, policyArn, response.buildWorkflowId ?? ''),
   );
 }
 

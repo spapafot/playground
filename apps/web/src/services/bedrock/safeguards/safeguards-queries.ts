@@ -10,14 +10,18 @@ import {
   createGuardrailVersion,
   createPolicy,
   createPolicyVersion,
+  deleteBuildWorkflow,
   deleteGuardrail,
   deleteGuardrailVersion,
   deletePolicy,
+  getBuildResults,
+  getBuildWorkflow,
   getGuardrail,
   getGuardrailTags,
   getPolicy,
   getPolicyDefinition,
   getPolicyTags,
+  getSourceDocument,
   listBuildWorkflows,
   listGuardrails,
   listGuardrailVersions,
@@ -32,6 +36,7 @@ import {
 import { BUILD_REFRESH_MS, isBuildRunning } from './safeguards-format';
 import type {
   ApplyGuardrailInput,
+  BuildResults,
   BuildWorkflow,
   CreatePolicyInput,
   Guardrail,
@@ -70,6 +75,15 @@ export const policyKeys = {
     [...bedrockKeys.resource(POLICIES_AREA, policyId), 'definition'] as const,
   buildWorkflows: (policyId: string) =>
     [...bedrockKeys.resource(POLICIES_AREA, policyId), 'build-workflows'] as const,
+  build: (policyId: string, workflowId: string) =>
+    [...bedrockKeys.resource(POLICIES_AREA, policyId), 'build-workflows', workflowId] as const,
+  buildResults: (policyId: string, workflowId: string) =>
+    [
+      ...bedrockKeys.resource(POLICIES_AREA, policyId),
+      'build-workflows',
+      workflowId,
+      'results',
+    ] as const,
   versions: (policyId: string) =>
     [...bedrockKeys.resource(POLICIES_AREA, policyId), 'versions'] as const,
   tags: (policyId: string) => [...bedrockKeys.resource(POLICIES_AREA, policyId), 'tags'] as const,
@@ -204,6 +218,46 @@ export function useBuildWorkflows(policyId: string): UseQueryResult<BuildWorkflo
         ? BUILD_REFRESH_MS
         : false,
   });
+}
+
+/** Refreshes every 2 seconds while the build runs. */
+export function useBuildWorkflow(
+  policyId: string,
+  workflowId: string,
+): UseQueryResult<BuildWorkflow, ApiError> {
+  return useQuery<BuildWorkflow, ApiError>({
+    queryKey: policyKeys.build(policyId, workflowId),
+    queryFn: () => getBuildWorkflow(policyId, workflowId),
+    refetchInterval: ({ state }) =>
+      state.data && isBuildRunning(state.data.status) ? BUILD_REFRESH_MS : false,
+  });
+}
+
+/** Only a completed build has results. */
+export function useBuildResults(
+  policyId: string,
+  workflowId: string,
+): UseQueryResult<BuildResults, ApiError> {
+  return useQuery<BuildResults, ApiError>({
+    queryKey: policyKeys.buildResults(policyId, workflowId),
+    queryFn: () => getBuildResults(policyId, workflowId),
+  });
+}
+
+/** Reads a document in order to save it, so it refreshes no query. */
+export function useReadSourceDocument(policyId: string, workflowId: string) {
+  return useBedrockMutation(
+    (assetId: string) => getSourceDocument(policyId, workflowId, assetId),
+    () => [],
+  );
+}
+
+export function useDeleteBuildWorkflow(policyId: string) {
+  return useBedrockMutation(
+    (build: Pick<BuildWorkflow, 'id' | 'updatedAt'>) => deleteBuildWorkflow(policyId, build),
+    () => [policyKeys.buildWorkflows(policyId)],
+    (build) => [policyKeys.build(policyId, build.id)],
+  );
 }
 
 /** Disabled until a policy is chosen (the guardrail wizard's version picker). */

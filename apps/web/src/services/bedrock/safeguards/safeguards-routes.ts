@@ -27,6 +27,9 @@ const CreatePolicyPage = lazy(async () => ({
 const PolicyDetailsPage = lazy(async () => ({
   default: (await import('./automated-reasoning/PolicyDetailsPage')).PolicyDetailsPage,
 }));
+const BuildResultsPage = lazy(async () => ({
+  default: (await import('./automated-reasoning/BuildResultsPage')).BuildResultsPage,
+}));
 const EditPolicyPage = lazy(async () => ({
   default: (await import('./automated-reasoning/EditPolicyPage')).EditPolicyPage,
 }));
@@ -53,6 +56,10 @@ function policyIdOf(params: RouteParams): string {
 function guardrailCrumbs(params: RouteParams): Breadcrumb[] {
   const guardrailId = guardrailIdOf(params);
   return [GUARDRAILS_CRUMB, { text: guardrailId, href: safeguardsPaths.guardrail(guardrailId) }];
+}
+
+function buildIdOf(params: RouteParams): string {
+  return params.buildWorkflowId ?? '';
 }
 
 /** "Automated Reasoning" > the policy (its id until PolicyBreadcrumbs swaps in the name). */
@@ -116,6 +123,19 @@ export const safeguardsRoutes: ServiceRoute[] = [
     component: PolicyDetailsPage,
     pageTitle: (params) => `${policyIdOf(params)} | ${POLICIES_TITLE}`,
     breadcrumbs: policyCrumbs,
+    breadcrumbGroup: PolicyBreadcrumbs,
+  },
+  {
+    path: safeguardsPaths.policyBuildPattern,
+    component: BuildResultsPage,
+    pageTitle: (params) => `Build ${buildIdOf(params)} | ${POLICIES_TITLE}`,
+    breadcrumbs: (params) => [
+      ...policyCrumbs(params),
+      {
+        text: `Build ${buildIdOf(params)}`,
+        href: safeguardsPaths.policyBuild(policyIdOf(params), buildIdOf(params)),
+      },
+    ],
     breadcrumbGroup: PolicyBreadcrumbs,
   },
   {

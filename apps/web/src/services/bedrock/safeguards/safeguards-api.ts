@@ -4,6 +4,7 @@ import type { SaveTagsInput } from '../bedrock-types';
 import type {
   ApplyGuardrailInput,
   ApplyGuardrailResult,
+  BuildResults,
   BuildWorkflow,
   CreatePolicyInput,
   Guardrail,
@@ -13,6 +14,7 @@ import type {
   Policy,
   PolicyDefinition,
   PolicySummary,
+  SourceDocument,
   StartBuildInput,
   UpdatePolicyInput,
 } from './safeguards-types';
@@ -26,6 +28,10 @@ function guardrailPath(guardrailId: string): string {
 
 function policyPath(policyId: string): string {
   return `${POLICIES_API_PATH}/${encodeURIComponent(policyId)}`;
+}
+
+function buildPath(policyId: string, workflowId: string): string {
+  return `${policyPath(policyId)}/build-workflows/${encodeURIComponent(workflowId)}`;
 }
 
 export async function listGuardrails(): Promise<GuardrailSummary[]> {
@@ -156,11 +162,43 @@ export async function startBuildWorkflow(
   return response.buildWorkflow;
 }
 
-export function cancelBuildWorkflow(policyId: string, workflowId: string): Promise<void> {
-  return request<void>(
-    `${policyPath(policyId)}/build-workflows/${encodeURIComponent(workflowId)}/cancel`,
-    { method: 'POST' },
+export async function getBuildWorkflow(
+  policyId: string,
+  workflowId: string,
+): Promise<BuildWorkflow> {
+  const response = await request<{ buildWorkflow: BuildWorkflow }>(buildPath(policyId, workflowId));
+  return response.buildWorkflow;
+}
+
+export async function getBuildResults(policyId: string, workflowId: string): Promise<BuildResults> {
+  const response = await request<{ results: BuildResults }>(
+    `${buildPath(policyId, workflowId)}/results`,
   );
+  return response.results;
+}
+
+export async function getSourceDocument(
+  policyId: string,
+  workflowId: string,
+  assetId: string,
+): Promise<SourceDocument> {
+  const response = await request<{ document: SourceDocument }>(
+    `${buildPath(policyId, workflowId)}/source-documents/${encodeURIComponent(assetId)}`,
+  );
+  return response.document;
+}
+
+/** Bedrock refuses the delete of a build that changed after `updatedAt`. */
+export function deleteBuildWorkflow(
+  policyId: string,
+  build: Pick<BuildWorkflow, 'id' | 'updatedAt'>,
+): Promise<void> {
+  const query = new URLSearchParams({ updatedAt: build.updatedAt ?? '' });
+  return request<void>(`${buildPath(policyId, build.id)}?${query}`, { method: 'DELETE' });
+}
+
+export function cancelBuildWorkflow(policyId: string, workflowId: string): Promise<void> {
+  return request<void>(`${buildPath(policyId, workflowId)}/cancel`, { method: 'POST' });
 }
 
 export async function listPolicyVersions(policyId: string): Promise<Policy[]> {

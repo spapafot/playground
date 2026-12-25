@@ -48,7 +48,10 @@ describe('PolicyDetailsPage', () => {
     // Assert
     expect(await screen.findByRole('heading', { level: 1, name: 'lc-policy' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Policy overview' })).toBeInTheDocument();
-    expect(await screen.findByRole('rowheader', { name: WORKFLOW_ID })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: WORKFLOW_ID })).toHaveAttribute(
+      'href',
+      `${DETAILS_PATH}/builds/${WORKFLOW_ID}`,
+    );
     expect(screen.getByRole('cell', { name: 'leave-policy.txt' })).toBeInTheDocument();
     expect(screen.getByText('Completed')).toBeInTheDocument();
     expect(await screen.findByRole('rowheader', { name: 'EmploymentType' })).toBeInTheDocument();

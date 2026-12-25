@@ -16,6 +16,7 @@ import type {
   PolicyDto,
   PolicySummaryDto,
 } from './automated-reasoning-service.js';
+import type { BuildResultsDto, SourceDocumentDto } from './automated-reasoning-results-service.js';
 import type {
   ApplyGuardrailResultDto,
   GuardrailDto,
@@ -438,6 +439,19 @@ describeLive('Bedrock guardrails against the emulator', () => {
   });
 });
 
+async function runBuild(policyId: string, input: object): Promise<BuildWorkflowDto> {
+  const buildsApi = `${POLICIES_API}/${policyId}/build-workflows`;
+  const response = await sendJson(buildsApi, 'POST', input);
+  expect(response.status).toBe(201);
+  const { buildWorkflow } = (await response.json()) as { buildWorkflow: BuildWorkflowDto };
+  const finished = await poll(
+    () => readJson<{ buildWorkflow: BuildWorkflowDto }>(`${buildsApi}/${buildWorkflow.id}`),
+    (body) => FINISHED_BUILD_STATUSES.has(body.buildWorkflow.status),
+  );
+  expect(finished.buildWorkflow.status).toBe('COMPLETED');
+  return finished.buildWorkflow;
+}
+
 describeLive('Bedrock Automated Reasoning policies against the emulator', () => {
   it(
     'should create a policy from a document, build it, rename it and delete it',
@@ -577,6 +591,56 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       });
       expect(inUse.status).toBe(409);
       expect(deleted.status).toBe(204);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should read what a build made, and delete the build in the state it was read in',
+    async () => {
+      // Arrange
+      const policy = await createPolicy({
+        name: uniqueName(NAME_PREFIX),
+        policyDefinition: POLICY_DEFINITION,
+      });
+      const buildsApi = `${POLICIES_API}/${policy.id}/build-workflows`;
+      const contentBase64 = Buffer.from([0, 255, 16, 10]).toString('base64');
+      const readResults = async (build: BuildWorkflowDto) =>
+        (await readJson<{ results: BuildResultsDto }>(`${buildsApi}/${build.id}/results`)).results;
+      const deleteBuild = (build: BuildWorkflowDto, updatedAt: string) =>
+        app.request(`${buildsApi}/${build.id}?updatedAt=${updatedAt}`, { method: 'DELETE' });
+
+      // Act
+      const ingest = await runBuild(policy.id, {
+        type: 'INGEST_CONTENT',
+        document: { name: 'leave.pdf', contentType: 'pdf', contentBase64 },
+      });
+      const ingestResults = await readResults(ingest);
+      const { document } = await readJson<{ document: SourceDocumentDto }>(
+        `${buildsApi}/${ingest.id}/source-documents/${ingestResults.sourceDocuments[0]?.assetId}`,
+      );
+      const scenarios = await runBuild(policy.id, { type: 'GENERATE_POLICY_SCENARIOS' });
+      const scenarioResults = await readResults(scenarios);
+      const staleDelete = await deleteBuild(ingest, ingest.createdAt ?? '');
+      const freshDelete = await deleteBuild(ingest, ingest.updatedAt ?? '');
+      const gone = await app.request(`${buildsApi}/${ingest.id}`);
+
+      // Assert
+      expect(ingestResults.definition?.rules.map((rule) => rule.id)).toEqual(['A00000000001']);
+      expect(ingestResults.qualityReport).toMatchObject({
+        typeCount: POLICY_DEFINITION.types.length,
+        variableCount: POLICY_DEFINITION.variables.length,
+        ruleCount: 1,
+        conflictingRules: [],
+      });
+      expect(ingestResults.scenarios).toBeNull();
+      expect(document).toEqual({ name: 'leave.pdf', contentType: 'pdf', contentBase64 });
+      expect(scenarioResults.scenarios).toEqual([
+        expect.objectContaining({ expectedResult: 'VALID', ruleIds: ['A00000000001'] }),
+      ]);
+      expect(staleDelete.status).toBe(409);
+      expect(freshDelete.status).toBe(204);
+      expect(gone.status).toBe(404);
     },
     TEST_TIMEOUT_MS,
   );
