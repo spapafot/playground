@@ -9,6 +9,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { CreateRoleCommand, type IAMClient, PutRolePolicyCommand } from '@aws-sdk/client-iam';
 import type { NodeHttpHandler } from '@smithy/node-http-handler';
+import { isHttpSuccess, sendToEmulator } from '../emulator-http.js';
 
 export const PASSWORD_HASHING_ALGORITHMS = [
   'ARGON2ID',
@@ -20,9 +21,6 @@ export type PasswordHashingAlgorithm = (typeof PASSWORD_HASHING_ALGORITHMS)[numb
 
 /** ListUserImportJobs takes at most 60 per page. */
 const PAGE_SIZE = 60;
-const UPLOAD_TIMEOUT_MS = 30_000;
-const HTTP_SUCCESS_MIN = 200;
-const HTTP_SUCCESS_MAX = 299;
 const MAX_ERROR_BODY_LENGTH = 300;
 
 const COGNITO_SERVICE_PRINCIPAL = 'cognito-idp.amazonaws.com';
@@ -108,8 +106,6 @@ export interface ImportRole {
   arn: string;
 }
 
-type EmulatorHttpRequest = Parameters<NodeHttpHandler['handle']>[0];
-
 function isoDate(date: Date | undefined): string | null {
   return date ? date.toISOString() : null;
 }
@@ -164,15 +160,6 @@ export async function getCsvHeader(
   return CSVHeader ?? [];
 }
 
-async function readText(body: unknown): Promise<string> {
-  if (!body || typeof body !== 'object' || !(Symbol.asyncIterator in body)) return '';
-  const chunks: Buffer[] = [];
-  for await (const chunk of body as AsyncIterable<Uint8Array | string>) {
-    chunks.push(Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
 /**
  * PUTs the CSV to the job's pre-signed URL. The emulator hands out a URL on its own host, which
  * only its CA-trusting handler can reach; any other host is refused rather than contacted.
@@ -183,35 +170,19 @@ export async function uploadImportCsv(
   preSignedUrl: string,
   csv: string,
 ): Promise<void> {
-  const target = new URL(preSignedUrl);
-  if (target.host !== new URL(emulatorEndpoint).host) {
-    throw new Error(`The import job's upload URL is not on the emulator host: ${target.host}.`);
-  }
-  const body = Buffer.from(csv, 'utf8');
-  // NodeHttpHandler reads these fields only; the class's deprecated clone() is never called
-  const request: Omit<EmulatorHttpRequest, 'clone'> = {
+  const { statusCode, body } = await sendToEmulator(http, emulatorEndpoint, {
     method: 'PUT',
-    protocol: target.protocol,
-    hostname: target.hostname,
-    port: target.port ? Number(target.port) : undefined,
-    path: target.pathname,
-    query: Object.fromEntries(target.searchParams),
+    url: preSignedUrl,
     headers: {
-      host: target.host,
       'content-type': 'text/csv',
-      'content-length': String(body.length),
       // AWS requires this header on the PUT to the pre-signed URL
       'x-amz-server-side-encryption': 'aws:kms',
     },
-    body,
-  };
-  const { response } = await http.handle(request as EmulatorHttpRequest, {
-    requestTimeout: UPLOAD_TIMEOUT_MS,
+    body: Buffer.from(csv, 'utf8'),
   });
-  const text = await readText(response.body);
-  if (response.statusCode < HTTP_SUCCESS_MIN || response.statusCode > HTTP_SUCCESS_MAX) {
-    const detail = text ? `: ${text.slice(0, MAX_ERROR_BODY_LENGTH)}` : '.';
-    throw new Error(`The CSV upload answered HTTP ${response.statusCode}${detail}`);
+  if (!isHttpSuccess(statusCode)) {
+    const text = body.toString('utf8', 0, MAX_ERROR_BODY_LENGTH);
+    throw new Error(`The CSV upload answered HTTP ${statusCode}${text ? `: ${text}` : '.'}`);
   }
 }
 

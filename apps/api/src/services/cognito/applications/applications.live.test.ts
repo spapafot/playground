@@ -393,7 +393,7 @@ describeLive('Cognito applications (live)', () => {
     await send('DELETE', '/domain');
 
     expect(before.body).toEqual({
-      uiCustomization: { css: '', lastModifiedDate: null, requiresDomain: true },
+      uiCustomization: { css: '', hasLogo: false, lastModifiedDate: null, requiresDomain: true },
     });
     expect(saved.status).toBe(200);
     expect(read.body).toMatchObject({ uiCustomization: { css } });

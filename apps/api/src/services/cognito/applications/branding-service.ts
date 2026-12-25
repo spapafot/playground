@@ -71,6 +71,8 @@ export interface CreateTermsInput {
 export interface UiCustomization {
   /** The classic hosted UI CSS for every app client (ClientId ALL); empty without one. */
   css: string;
+  /** The logo itself has a route of its own. */
+  hasLogo: boolean;
   lastModifiedDate: string | null;
   /** True when the pool has no domain: the CSS can be neither read nor saved until it does. */
   requiresDomain: boolean;
@@ -362,6 +364,7 @@ function toUiCustomization(
 ): Omit<UiCustomization, 'requiresDomain'> {
   return {
     css: customization?.CSS ?? '',
+    hasLogo: Boolean(customization?.ImageUrl),
     lastModifiedDate: isoDate(customization?.LastModifiedDate),
   };
 }

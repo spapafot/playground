@@ -247,7 +247,12 @@ describe('getUiCustomization', () => {
 
     const customization = await getUiCustomization(client, POOL_ID);
 
-    expect(customization).toEqual({ css: '', lastModifiedDate: null, requiresDomain: true });
+    expect(customization).toEqual({
+      css: '',
+      hasLogo: false,
+      lastModifiedDate: null,
+      requiresDomain: true,
+    });
   });
 
   it('should answer an empty CSS for a pool without customization', async () => {
@@ -255,6 +260,7 @@ describe('getUiCustomization', () => {
 
     expect(await getUiCustomization(client, POOL_ID)).toEqual({
       css: '',
+      hasLogo: false,
       lastModifiedDate: null,
       requiresDomain: false,
     });
