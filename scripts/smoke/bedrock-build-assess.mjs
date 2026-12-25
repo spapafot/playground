@@ -1,7 +1,6 @@
 // Browser smoke test for the Bedrock build-assess area: Data Automation (overview, blueprints:
-// create, version, edit the schema, add to a project, delete; projects: create, edit, delete) and
-// Evaluations (create an automatic evaluation with a new service role, watch it complete, stop
-// another job, delete both). Needs the API, the web dev server and the emulator running.
+// create, version, edit the schema, add to a project, delete; projects: create, edit, delete). The
+// evaluations are in bedrock-evaluations.mjs. Needs the API, the web dev server and the emulator.
 // Everything it creates is deleted at the end (names start with lc-bedrock-build-smoke).
 // Usage: node scripts/smoke/bedrock-build-assess.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -18,8 +17,7 @@ import { watchConsole } from './lib/watch-console.mjs';
 const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
-const JOB_TIMEOUT_MS = 60_000;
-const POLL_INTERVAL_MS = 1000;
+const PROJECT_TIMEOUT_MS = 60_000;
 const SETTLE_MS = 1500;
 /** The code editor reports a change after a short delay. */
 const EDITOR_CHANGE_DELAY_MS = 800;
@@ -27,9 +25,6 @@ const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const PROJECT_ARN_IN_URL = /\/bedrock\/data-automation\/projects\/([^/?]+)$/;
 const BLUEPRINT_ARN_IN_URL = /\/bedrock\/data-automation\/blueprints\/([^/?]+)$/;
-const JOB_ARN_IN_URL = /\/bedrock\/evaluations\/([^/?]+)$/;
-const FINISHED_JOB_STATUSES = new Set(['Completed', 'Failed', 'Stopped']);
-const NOVA_PRO_ID = 'amazon.nova-pro-v1:0';
 const EDITED_SCHEMA = JSON.stringify({
   $schema: 'http://json-schema.org/draft-07/schema#',
   description: 'Smoke test receipts',
@@ -50,17 +45,12 @@ const prefix = 'lc-bedrock-build-smoke';
 const blueprintName = `${prefix}-doc-${suffix}`;
 const photoBlueprintName = `${prefix}-photo-${suffix}`;
 const projectName = `${prefix}-${suffix}`;
-const jobName = `${prefix}-${suffix}`;
-const stopJobName = `${prefix}-stop-${suffix}`;
-const bucketName = `${prefix}-${suffix}`;
-const roleName = `${prefix}-role-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
 let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
-let bucketCreated = false;
 
 function log(message) {
   console.log(`[bedrock-build-assess smoke] ${message}`);
@@ -85,10 +75,6 @@ async function api(apiPath, init) {
 
 function jsonInit(method, body) {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function screenshot(page, label) {
@@ -135,8 +121,6 @@ async function warmUp(page) {
       '/bedrock/data-automation/projects/create',
       '/bedrock/data-automation/blueprints',
       '/bedrock/data-automation/blueprints/create',
-      '/bedrock/evaluations',
-      '/bedrock/evaluations/create',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -177,21 +161,6 @@ async function setEditorText(page, text) {
   await editor.waitFor();
   await editor.evaluate((element, value) => element.env.editor.setValue(value, -1), text);
   await page.waitForTimeout(EDITOR_CHANGE_DELAY_MS);
-}
-
-async function waitForJob(arn, done) {
-  const deadline = Date.now() + JOB_TIMEOUT_MS;
-  for (;;) {
-    const { evaluationJob } = await api(`/bedrock/evaluation-jobs/${encodeURIComponent(arn)}`);
-    if (done(evaluationJob.status) || Date.now() > deadline) return evaluationJob;
-    await sleep(POLL_INTERVAL_MS);
-  }
-}
-
-async function prepareData() {
-  log(`Creating bucket ${bucketName}`);
-  await api('/s3/buckets', jsonInit('POST', { name: bucketName }));
-  bucketCreated = true;
 }
 
 async function blueprints(page) {
@@ -271,7 +240,7 @@ async function projects(page, { blueprintArn, photoArn }) {
   await expectFlash(page, `Project ${projectName} created.`);
   await page.getByRole('heading', { level: 1, name: projectName }).waitFor();
   log('Waiting for the project to complete (the page refreshes by itself)');
-  await page.getByText('Completed', { exact: true }).waitFor({ timeout: JOB_TIMEOUT_MS });
+  await page.getByText('Completed', { exact: true }).waitFor({ timeout: PROJECT_TIMEOUT_MS });
   await page.getByRole('link', { name: blueprintName, exact: true }).waitFor();
   const projectPath = `/bedrock/data-automation/projects/${encodeURIComponent(projectArn)}`;
   const { project } = await api(projectPath);
@@ -342,98 +311,6 @@ async function projects(page, { blueprintArn, photoArn }) {
   await page.getByRole('link', { name: blueprintName, exact: true }).waitFor({ state: 'detached' });
 }
 
-async function evaluations(page) {
-  log('Evaluations: create an automatic evaluation with a new service role');
-  await openPage(
-    page,
-    `${BASE_URL}/bedrock/evaluations`,
-    page.getByRole('heading', { name: /Model evaluations/ }),
-  );
-  await expectTitle(page, 'Evaluation Jobs List | Amazon Bedrock');
-  await screenshot(page, 'evaluations');
-  await page.getByRole('button', { name: 'Create', exact: true }).last().click();
-  await page.getByRole('heading', { level: 1, name: 'Create automatic evaluation' }).waitFor();
-  await page.getByRole('textbox', { name: 'Evaluation name' }).fill(jobName);
-  await page.getByRole('button', { name: 'Select model' }).click();
-  const modal = page.getByRole('dialog', { name: 'Select model' });
-  await modal.getByRole('option', { name: 'Amazon', exact: true }).click();
-  await modal
-    .getByRole('listbox', { name: '2. Models' })
-    .getByRole('option', { name: 'Nova Pro', exact: true })
-    .click();
-  await modal.getByRole('button', { name: 'Apply' }).click();
-  await page.getByRole('radio', { name: 'Question and answer' }).check();
-  // Accuracy of BoolQ only: every other metric and dataset makes the job longer
-  await page.getByRole('button', { name: 'Remove Toxicity' }).click();
-  await page.getByRole('button', { name: 'Remove Robustness' }).click();
-  await page.getByRole('checkbox', { name: 'Natural Questions' }).uncheck();
-  await page.getByRole('checkbox', { name: 'Trivia QA' }).uncheck();
-  await page.getByRole('button', { name: 'Browse S3' }).click();
-  const browser = page.getByRole('dialog', { name: 'Choose an S3 bucket' });
-  await browser.getByRole('radio', { name: bucketName, exact: true }).check();
-  await browser.getByRole('button', { name: 'Choose' }).click();
-  await page.getByRole('textbox', { name: 'Service role name' }).fill(roleName);
-  await screenshot(page, 'evaluation-create');
-  await page.getByRole('button', { name: 'Create', exact: true }).click();
-  const jobArn = await waitForResourcePage(page, JOB_ARN_IN_URL);
-  await expectFlash(page, `Evaluation job ${jobName} created.`);
-  await page.getByRole('heading', { level: 1, name: jobName }).waitFor();
-  log('Waiting for the job to complete (the page refreshes by itself)');
-  await page.getByText('Completed', { exact: true }).waitFor({ timeout: JOB_TIMEOUT_MS });
-  await page.getByRole('button', { name: 'Delete', exact: true }).waitFor();
-  const { evaluationJob } = await api(`/bedrock/evaluation-jobs/${encodeURIComponent(jobArn)}`);
-  if (
-    evaluationJob.models[0]?.modelIdentifier !== NOVA_PRO_ID ||
-    evaluationJob.datasetMetricConfigs[0]?.datasetName !== 'Builtin.BoolQ' ||
-    evaluationJob.outputS3Uri !== `s3://${bucketName}/`
-  ) {
-    throw new Error(`Unexpected evaluation job: ${JSON.stringify(evaluationJob)}`);
-  }
-  await screenshot(page, 'evaluation-detail');
-
-  log('Stop a running job from the list');
-  const { evaluationJob: stopJob } = await api(
-    '/bedrock/evaluation-jobs',
-    jsonInit('POST', {
-      jobName: stopJobName,
-      source: { type: 'model', modelIdentifier: NOVA_PRO_ID },
-      datasets: [
-        {
-          taskType: 'Summarization',
-          name: 'Builtin.Gigaword',
-          metricNames: ['Builtin.Accuracy'],
-        },
-      ],
-      outputS3Uri: `s3://${bucketName}/stopped/`,
-      roleArn: evaluationJob.roleArn,
-    }),
-  );
-  await openPage(
-    page,
-    `${BASE_URL}/bedrock/evaluations`,
-    page.getByRole('link', { name: stopJobName, exact: true }),
-  );
-  await page.getByRole('checkbox', { name: `Select ${stopJobName}` }).check();
-  await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  const stopDialog = page.getByRole('dialog', { name: `Stop evaluation job ${stopJobName}?` });
-  await stopDialog.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expectFlash(page, `Stopping evaluation job ${stopJobName}.`);
-  const stopped = await waitForJob(stopJob.arn, (status) => FINISHED_JOB_STATUSES.has(status));
-  if (stopped.status !== 'Stopped') throw new Error(`The job did not stop: ${stopped.status}`);
-
-  log('Delete both jobs from the list');
-  await page.reload();
-  await page.getByRole('link', { name: stopJobName, exact: true }).waitFor();
-  await page.getByText('Stopped', { exact: true }).first().waitFor();
-  await page.getByRole('checkbox', { name: `Select ${jobName}` }).check();
-  await page.getByRole('checkbox', { name: `Select ${stopJobName}` }).check();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-  await confirmTypedDelete(page, 'Delete 2 evaluation jobs?');
-  await expectFlash(page, '2 evaluation jobs deleted.');
-  await page.getByRole('link', { name: jobName, exact: true }).waitFor({ state: 'detached' });
-  await screenshot(page, 'evaluations-after-delete');
-}
-
 async function cleanUp() {
   const { projects: leftProjects } = await api('/bedrock/data-automation/projects');
   for (const project of leftProjects.filter((item) => item.name.startsWith(prefix))) {
@@ -450,35 +327,11 @@ async function cleanUp() {
     );
     log(`Cleaned up blueprint ${blueprint.name}`);
   }
-  const { evaluationJobs } = await api('/bedrock/evaluation-jobs');
-  const leftJobs = evaluationJobs.filter((job) => job.name.startsWith(prefix));
-  for (const job of leftJobs) {
-    await fetch(`${API_URL}/bedrock/evaluation-jobs/${encodeURIComponent(job.arn)}/stop`, {
-      method: 'POST',
-    });
-    await waitForJob(job.arn, (status) => FINISHED_JOB_STATUSES.has(status));
-  }
-  if (leftJobs.length > 0) {
-    await fetch(
-      `${API_URL}/bedrock/evaluation-jobs/batch-delete`,
-      jsonInit('POST', { jobArns: leftJobs.map((job) => job.arn) }),
-    );
-    log(`Cleaned up ${leftJobs.length} evaluation job(s)`);
-  }
-  if (bucketCreated) {
-    await fetch(`${API_URL}/s3/buckets/${bucketName}/empty`, { method: 'POST' });
-    await fetch(`${API_URL}/s3/buckets/${bucketName}`, { method: 'DELETE' });
-    log(`Cleaned up bucket ${bucketName}`);
-  }
-  // The form may have created the role even when a later step failed
-  const role = await fetch(`${API_URL}/iam/roles/${roleName}`, { method: 'DELETE' });
-  if (role.ok) log(`Cleaned up role ${roleName}`);
 }
 
 async function run() {
   const health = await fetch(`${API_URL}/health`).catch(() => null);
   if (!health?.ok) throw new Error(`The API at ${API_URL} is not answering.`);
-  await prepareData();
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ ...PAGE_OPTIONS });
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
@@ -487,7 +340,6 @@ async function run() {
     await warmUp(page);
     const created = await blueprints(page);
     await projects(page, created);
-    await evaluations(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

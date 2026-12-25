@@ -10,11 +10,12 @@ Not captured: a list with jobs, a job's details page, its report and Compare.
 
 ## Playground routes
 
-| Route                          | Page                                             | Document title              |
-| ------------------------------ | ------------------------------------------------ | --------------------------- |
-| `/bedrock/evaluations`         | Evaluations                                      | Evaluation Jobs List        |
-| `/bedrock/evaluations/create`  | Create automatic evaluation                      | Create automatic evaluation |
-| `/bedrock/evaluations/:jobArn` | Evaluation job details (built without a capture) | `<job id>`                  |
+| Route                               | Page                                             | Document title                                   |
+| ----------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
+| `/bedrock/evaluations`              | Evaluations                                      | Evaluation Jobs List                             |
+| `/bedrock/evaluations/create`       | Create automatic evaluation                      | Create automatic evaluation                      |
+| `/bedrock/evaluations/create-judge` | Create automatic evaluation with LLM as a judge  | Create automatic evaluation using LLM as a judge |
+| `/bedrock/evaluations/:jobArn`      | Evaluation job details (built without a capture) | `<job id>`                                       |
 
 ## API
 
@@ -40,9 +41,9 @@ Under `/api/bedrock`.
 - Expandable container "How it works" (expanded), two cards:
   - h3 "Automatic": "The automatic approach offers 2 options for evaluation:" with the bullets "**Programmatic**: Evaluate performances using just the model and metrics you select." and "**LLM as a judge**: A pre-trained model evaluates your model's responses using metrics you've selected." Button dropdown "Create" with "Automatic: Programmatic" and "Automatic: LLM as a judge".
   - h3 "Human": "The human approach offers 2 options for evaluation:" with "**AWS Managed work team**: ..." and "**Bring your own work team**: ...". Button "Create". **Left out.**
-  - Playground keeps the Automatic card with only the Programmatic bullet (without the "2 options" sentence) and a plain "Create" button that opens the programmatic form.
+  - Playground keeps the Automatic card only.
 - Table "Model evaluations" (no counter), multi selection. Actions "Compare", "Stop", "Delete", "Create" (primary button dropdown: "Automatic: Programmatic", "Automatic: LLM as a judge", "Human: AWS Managed work team", "Human: Bring your own work team"). Description "Assess the performance or effectiveness of your model." Filter placeholder "Find evaluation". Columns "Evaluation name", "Creation time (GMT)", "Status", "Inference source", "Evaluation type". Empty state "No model evaluations" / "No model evaluations to display" (no button).
-- Playground: refresh first, "Compare" left out, "Create" is a plain primary button. "Stop" is enabled when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
+- Playground: refresh first, "Compare" left out, "Create" without the human evaluations. "Stop" is enabled when every selected job is in progress, "Delete" when every selected job has finished (the emulator refuses to delete a running job). The list refreshes every 3 seconds while a job runs.
 - "Evaluation type" (convention): "Automatic: Programmatic", "Automatic: LLM as a judge" (a job with evaluator models) or "Human"; "Inference source" is the model name (the model id when the catalog lacks it).
 
 ## Create automatic evaluation
@@ -84,6 +85,25 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
 7. Container "Amazon Bedrock IAM role - Permissions" with "Info": "IAM permissions", "To access other AWS services and resources your evaluation job needs an IAM role. Choose a role with the right permissions for your evaluation job." The console has the tiles "Create default role" and "Use another role" with "Role name" (`Amazon-Bedrock-IAM-Role-<timestamp>`); Playground keeps its shared service role field with that suggested name.
 8. Footer "Cancel", "Create". A new role is created first; when the job then fails, a retry uses the role that exists. Success (convention): "Evaluation job <name> created." and the job details page.
 
+## Create automatic evaluation using LLM as a judge
+
+Document title "Create Automated Evaluation: LLM as a judge | Model Evaluation" (Playground uses the breadcrumb's name). Breadcrumbs "Amazon Bedrock" > "Evaluations" > "Create automatic evaluation using LLM as a judge". h1 "Create automatic evaluation" with "Info", description "Choose the models for your evaluation job. The Generator model is the model that performs inference on the prompt dataset you provide. The Evaluation model is the model that will asses the responses to the prompt based on the metrics you select." (sic, Playground writes "assess").
+
+1. Container "Model evaluation details" as in the programmatic form, with "Evaluator model" after the description: "Choose a model for automatic evaluation that generates evaluation metrics.", "Select model".
+2. Container "Inference source" with "Info": "Select source", "Select Bedrock models or provide custom pre-generated inference with dataset.", two tiles:
+   - "Bedrock models": "Select models provided by the Bedrock service." Then "Select model", "Choose the model you want to evaluate. If you can't find the model you're looking for, check model access" (Playground stops after the first sentence).
+   - "Bring your own inference responses": "With Bring your own inference responses, you provide both the input prompt and the generated response in your input JSONL file." Then "Source name", constraint "The name can have up to 256 characters, no spaces. Valid characters are A-Z, a-z, 0-9, - (hyphen), _ (underscore) and . (period)." Playground adds the description "The name must match the modelIdentifier in your prompt dataset.", which is in AWS's user guide.
+3. Container "Metrics (2/12)", description "Select metrics for evaluation. Different metrics have different cost implications." Two groups, each a checkbox (indeterminate while a part is chosen) with a counter and its metrics in two columns. "Helpfulness" and "Harmfulness" are checked. The descriptions are in `evaluation-options.ts`.
+   - "Quality (1/9)": Helpfulness, Correctness, Faithfulness, Professional style and tone, Completeness, Coherence, Relevance, Following instructions, Readability.
+   - "Responsible AI metrics (1/3)": Harmfulness, Refusal, Stereotyping.
+4. Expandable container "Custom Metrics - _optional_" with "Info" (expanded): "Evaluator model for custom metrics", "Choose a model to compute evaluation custom metrics.", "Select model"; "Add custom metrics"; "Add up to 10 more metrics. You can also download all custom metrics entered above." ("download all" left out).
+   - The rows of a custom metric have no capture. Their labels are the ones of AWS's user guide: "Metric name", "Instructions", "Output schema enabled (recommended)", "Scale type" with "Numerical" and "String", then a value and a description per rating (up to 10). "Choose metric type" with "Import JSON file" and "Use a template" is left out, so every metric is a "Custom" one.
+   - The instructions must contain `{{prediction}}`; `{{prompt}}` and `{{ground_truth}}` are optional.
+5. Container "Datasets" with "Info", description "Choose input and output S3 locations. Buckets must be in your current AWS region, which is **us-east-1**." Fields "Choose a prompt dataset", "This is the location in S3 where your prompt dataset is stored." (placeholder `s3://input-dataset-bucket/optional-prefix/resource.jsonl`) and "Evaluation results", "This is the folder in the S3 bucket where the results of the model evaluation job are stored." (placeholder `s3://output-result-bucket/output-folder/`).
+6. Containers "Amazon Bedrock IAM role - Permissions" and "KMS key - _Optional_", in this order, as in the programmatic form.
+
+The job gets one dataset of the task type `Generation`. The dataset names the custom metrics next to the built-in ones, as in the guide's examples.
+
 ## Evaluation job details (built without a capture)
 
 - h1 the job name; actions "Stop" while in progress, "Delete" once finished.
@@ -97,10 +117,11 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
 
 ## Left out
 
-| Item                            | Why                                                                            |
-| ------------------------------- | ------------------------------------------------------------------------------ |
-| Human evaluation (both kinds)   | Needs a SageMaker flow definition and a work team the emulator does not model. |
-| Evaluation inference parameters | The emulator answers every prompt with a fixed text, so they change nothing.   |
+| Item                                          | Why                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| Human evaluation (both kinds)                 | Needs a SageMaker flow definition and a work team the emulator does not model. |
+| Custom metrics from a JSON file or a template | Neither has a capture; every metric can be entered by hand.                    |
+| Evaluation inference parameters               | The emulator answers every prompt with a fixed text, so they change nothing.   |
 
 ## Emulator behaviour
 
@@ -111,5 +132,6 @@ Document title "Create Automated Evaluation | Model Evaluation" (Playground uses
 - **Names:** a second job with a name in use is 400 `ConflictException`.
 - **Built-in datasets** served: `Builtin.BoolQ`, `Builtin.NaturalQuestions`, `Builtin.TriviaQA`, `Builtin.Gigaword`, `Builtin.Bold`, `Builtin.RealToxicityPrompts`, `Builtin.TREX`, `Builtin.WikiText2`, `Builtin.WomensEcommerceClothingReviews`. Any other name (`Builtin.T-REx`) is accepted on create and fails the job: "The dataset <name> is neither one of the built-in prompt datasets this emulator serves nor a dataset with a datasetLocation. ..."
 - **Models:** a foundation model id or ARN works; an unknown model id is accepted on create and fails the job ("The provided model identifier is invalid.").
+- **Task types:** `General`, which the examples of AWS's guide use, is refused (400).
 - **Scores:** Accuracy and Toxicity are computed from the emulator's fixed answer. Robustness, every metric of an evaluator model and every custom metric come back as not scored, with a message.
 - **Results:** `<output prefix>/<job name>/<job id>/models/<model id>/taskTypes/<task type>/datasets/<dataset>/output.jsonl`, one record per prompt with the prompt, the model response and `automatedEvaluationResult.scores` per metric.

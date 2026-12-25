@@ -28,6 +28,7 @@ export const buildAssessPaths = {
   editBlueprint: (arn: string) => `${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}/edit`,
   evaluations: EVALUATIONS,
   createEvaluation: `${EVALUATIONS}/create`,
+  createJudgeEvaluation: `${EVALUATIONS}/create-judge`,
   evaluationPattern: `${EVALUATIONS}/:jobArn`,
   evaluation: (arn: string) => `${EVALUATIONS}/${pathSegment(arn)}`,
 };

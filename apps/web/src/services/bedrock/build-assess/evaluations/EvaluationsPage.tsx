@@ -9,7 +9,6 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { EmptyState } from '../../../../components/EmptyState';
 import { InfoLink } from '../../../../components/InfoLink';
@@ -29,6 +28,7 @@ import { useEvaluationJobs } from '../build-assess-queries';
 import type { EvaluationJobSummary } from '../build-assess-types';
 import { StatusCell } from '../../components/StatusCell';
 import { useModelName } from '../../components/use-model-name';
+import { CreateEvaluationMenu } from './CreateEvaluationMenu';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 import { matchCountText } from '../../../../utils/match-count';
@@ -90,9 +90,8 @@ function matchesJob(job: EvaluationJobSummary, filteringText: string): boolean {
 }
 
 /**
- * The console's Models tab with what Playground builds: the RAG tab, Compare, Human and LLM as
- * a judge are left out (see docs/screens/bedrock-evaluations.md), so Create opens the
- * programmatic form directly.
+ * The console's Models tab: the RAG tab, Compare and the human evaluations are left out (see
+ * docs/screens/bedrock-evaluations.md).
  */
 export function EvaluationsPage() {
   const {
@@ -103,7 +102,6 @@ export function EvaluationsPage() {
     refetch,
   } = useEvaluationJobs('ModelEvaluation');
   const modelName = useModelName();
-  const navigate = useNavigate();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // Kept apart from the selection, which the refreshed list can drop before the dialogs are done
   const [stoppingJobs, setStoppingJobs] = useState<readonly EvaluationJobSummary[]>([]);
@@ -134,7 +132,6 @@ export function EvaluationsPage() {
     selected.length > 0 && selected.every((job) => isEvaluationJobStoppable(job.status));
   const canDelete =
     selected.length > 0 && selected.every((job) => isEvaluationJobDeletable(job.status));
-  const openCreate = () => navigate(buildAssessPaths.createEvaluation);
 
   return (
     <ContentLayout
@@ -155,14 +152,19 @@ export function EvaluationsPage() {
         <ExpandableSection variant="container" headerText="How it works" defaultExpanded>
           <SpaceBetween size="xs">
             <Box variant="h3">Automatic</Box>
+            <Box>The automatic approach offers 2 options for evaluation:</Box>
             <ul>
               <li>
                 <b>Programmatic</b>: Evaluate performances using just the model and metrics you
                 select.
               </li>
+              <li>
+                <b>LLM as a judge</b>: A pre-trained model evaluates your model&apos;s responses
+                using metrics you&apos;ve selected.
+              </li>
             </ul>
             <Box>
-              <Button onClick={openCreate}>Create</Button>
+              <CreateEvaluationMenu variant="normal" />
             </Box>
           </SpaceBetween>
         </ExpandableSection>
@@ -206,9 +208,7 @@ export function EvaluationsPage() {
                   <Button disabled={!canDelete} onClick={() => setDeletingJobs(selected)}>
                     Delete
                   </Button>
-                  <Button variant="primary" onClick={openCreate}>
-                    Create
-                  </Button>
+                  <CreateEvaluationMenu variant="primary" />
                 </SpaceBetween>
               }
             >

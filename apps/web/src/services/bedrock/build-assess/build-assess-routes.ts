@@ -45,6 +45,10 @@ const CreateProgrammaticEvaluationPage = lazy(async () => ({
   default: (await import('./evaluations/programmatic/CreateProgrammaticEvaluationPage'))
     .CreateProgrammaticEvaluationPage,
 }));
+const CreateJudgeEvaluationPage = lazy(async () => ({
+  default: (await import('./evaluations/judge/CreateJudgeEvaluationPage'))
+    .CreateJudgeEvaluationPage,
+}));
 const EvaluationJobDetailsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationJobDetailsPage')).EvaluationJobDetailsPage,
 }));
@@ -191,6 +195,19 @@ export const buildAssessRoutes: ServiceRoute[] = [
     breadcrumbs: () => [
       EVALUATIONS_CRUMB,
       { text: 'Create automatic evaluation', href: buildAssessPaths.createEvaluation },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.createJudgeEvaluation,
+    component: CreateJudgeEvaluationPage,
+    pageTitle: () => 'Create automatic evaluation using LLM as a judge',
+    breadcrumbs: () => [
+      EVALUATIONS_CRUMB,
+      {
+        text: 'Create automatic evaluation using LLM as a judge',
+        href: buildAssessPaths.createJudgeEvaluation,
+      },
     ],
     closesNavigation: true,
   },
