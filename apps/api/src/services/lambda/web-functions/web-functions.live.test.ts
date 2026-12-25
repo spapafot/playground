@@ -84,6 +84,7 @@ describeLive('Lambda Web Functions (live)', () => {
     async () => {
       const functionName = live.uniqueName();
       const path = `/lambda/web-functions/${functionName}`;
+      live.onCleanUp(() => live.deleteRolesOf(functionName));
       const { webFunction: created } = await live.expectOk<{ webFunction: WebFunctionSummary }>(
         '/lambda/web-functions',
         'POST',

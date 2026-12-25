@@ -99,6 +99,7 @@ describeLive('Lambda MicroVMs (live)', () => {
 
       const imageName = live.uniqueName();
       const imagePath = `/lambda/microvm-images/${imageName}`;
+      live.onCleanUp(() => live.deleteRolesOf(imageName));
       await live.expectOk('/lambda/microvm-images', 'POST', {
         name: imageName,
         description: 'Greeting server',
