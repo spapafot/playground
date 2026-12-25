@@ -5,11 +5,11 @@ import {
   suggestRoleName,
 } from '../../components/service-role';
 import {
-  DEFAULT_MODEL_KEY,
-  type ModelKeyDraft,
+  DEFAULT_KMS_KEY,
+  type KmsKeyDraft,
   toKmsKeyArn,
-  validateModelKey,
-} from '../components/model-key';
+  validateKmsKeyDraft,
+} from '../../components/kms-key-draft';
 import type { CommonJobInput } from '../customization-types';
 
 const MAX_NAME_LENGTH = 63;
@@ -39,7 +39,7 @@ export interface JobVpcDraft {
 export interface CommonJobValues {
   jobName: string;
   customModelName: string;
-  modelKey: ModelKeyDraft;
+  modelKey: KmsKeyDraft;
   outputDataS3Uri: string;
   vpc: JobVpcDraft;
   serviceRole: ServiceRoleChoice;
@@ -70,7 +70,7 @@ export function initialCommonJobValues(
   return {
     jobName: suggestName(jobNamePrefix),
     customModelName: suggestName(modelNamePrefix),
-    modelKey: DEFAULT_MODEL_KEY,
+    modelKey: DEFAULT_KMS_KEY,
     outputDataS3Uri: '',
     vpc: { vpcId: '', subnetIds: [], securityGroupIds: [] },
     serviceRole: { mode: 'new', roleName: suggestedRoleName },
@@ -109,7 +109,7 @@ export function validateCommonJobValues(values: CommonJobValues): CommonJobError
   return {
     jobName: validateJobName(values.jobName),
     customModelName: validateCustomModelName(values.customModelName),
-    kmsKeyArn: validateModelKey(values.modelKey),
+    kmsKeyArn: validateKmsKeyDraft(values.modelKey),
     outputDataS3Uri: validateRequiredUri(
       values.outputDataS3Uri,
       'Enter the S3 location for the output data.',

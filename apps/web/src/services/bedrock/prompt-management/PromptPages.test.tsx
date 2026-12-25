@@ -1,5 +1,5 @@
 import { screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -33,6 +33,11 @@ function mockDetails(routes: Parameters<typeof mockApi>[0] = {}) {
   });
 }
 
+async function openCreateDialog(user: UserEvent) {
+  await user.click((await screen.findAllByRole('button', { name: 'Create prompt' }))[0]!);
+  return within(await screen.findByRole('dialog', { name: 'Create prompt' }));
+}
+
 describe('Prompt Management pages', () => {
   it('should list the prompts and delete the selected one after a confirmation', async () => {
     // Arrange
@@ -58,21 +63,40 @@ describe('Prompt Management pages', () => {
     );
   });
 
+  it('should open the prompt builder of the selected prompt with Edit', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi({
+      [`GET ${PROMPTS_API}`]: { body: { prompts: [promptSummary()] } },
+      [`GET ${PROMPT_API}`]: { body: { prompt: prompt() } },
+    });
+    renderApp(LIST_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Select lc-prompt' }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { name: 'Test window' })).toBeInTheDocument();
+  });
+
   it('should create a prompt with a KMS key and open the prompt builder', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockApi({
+      [`GET ${PROMPTS_API}`]: { body: { prompts: [] } },
       [`POST ${PROMPTS_API}`]: { status: 201, body: { prompt: emptyPrompt() } },
       [`GET ${PROMPT_API}`]: { body: { prompt: emptyPrompt() } },
     });
-    renderApp(`${LIST_PATH}/create`);
+    renderApp(LIST_PATH);
 
     // Act
-    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'lc-prompt');
-    await user.click(screen.getByRole('checkbox', { name: /Customize encryption settings/ }));
-    await user.click(screen.getByRole('combobox', { name: 'AWS KMS key' }));
+    const dialog = await openCreateDialog(user);
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), 'lc-prompt');
+    await user.click(dialog.getByRole('checkbox', { name: /Customize encryption settings/ }));
+    await user.click(dialog.getByRole('combobox', { name: 'Choose an AWS KMS key' }));
     await user.paste(KMS_KEY_ARN);
-    await user.click(screen.getByRole('button', { name: 'Create prompt' }));
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(await screen.findByRole('heading', { name: 'Test window' })).toBeInTheDocument();
@@ -81,29 +105,34 @@ describe('Prompt Management pages', () => {
     ]);
   });
 
-  it('should refuse a name with spaces and show why a create failed above the buttons', async () => {
+  it('should refuse a name with spaces and show in the dialog why a create failed', async () => {
     // Arrange
     const user = userEvent.setup();
     mockApi({
+      [`GET ${PROMPTS_API}`]: { body: { prompts: [] } },
       [`POST ${PROMPTS_API}`]: {
         status: 400,
         body: errorBody('ServiceQuotaExceededException', 'Too many prompts.'),
       },
     });
-    renderApp(`${LIST_PATH}/create`);
-    const name = await screen.findByRole('textbox', { name: 'Name' });
+    renderApp(LIST_PATH);
+    const dialog = await openCreateDialog(user);
+    const name = dialog.getByRole('textbox', { name: 'Name' });
 
     // Act
     await user.type(name, 'two words');
-    await user.click(screen.getByRole('button', { name: 'Create prompt' }));
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
     const isRefused = name.getAttribute('aria-invalid');
     await user.clear(name);
     await user.type(name, 'lc-prompt');
-    await user.click(screen.getByRole('button', { name: 'Create prompt' }));
+    await user.click(dialog.getByRole('button', { name: 'Create' }));
 
     // Assert
     expect(isRefused).toBe('true');
-    expect(await screen.findByText('Too many prompts.')).toBeInTheDocument();
+    await expectErrorInDialog('Create prompt', {
+      header: 'Failed to create prompt',
+      message: 'Too many prompts.',
+    });
   });
 
   it('should show the draft, the versions and the tags of a prompt', async () => {

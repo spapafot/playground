@@ -4,32 +4,36 @@ The prompt area of the Bedrock console (see `bedrock.md` for the shared chrome, 
 
 ## Captures
 
-None. Every screen is **built without a capture**. Page, section, button and field names in bold come from the console steps in the AWS documentation ("Create a prompt using Prompt management" and the pages after it); everything else is a convention of the console's other pages.
+`31-prompt-management.html` (the empty list) and `32-create-prompt.html` (the "Create prompt" dialog), see `bedrock.md`. Every other screen is **built without a capture**: page, section, button and field names in bold come from the console steps in the AWS documentation ("Create a prompt using Prompt management" and the pages after it); everything else is a convention of the console's other pages.
 
 ## Routes
 
 | Route                                                    | Page            |
 | -------------------------------------------------------- | --------------- |
 | `/bedrock/prompt-management`                             | Prompts         |
-| `/bedrock/prompt-management/create`                      | Create prompt   |
 | `/bedrock/prompt-management/:promptId`                   | Prompt details  |
 | `/bedrock/prompt-management/:promptId/builder`           | Prompt builder  |
 | `/bedrock/prompt-management/:promptId/versions/:version` | Version details |
 
 API (`/api/bedrock`): `GET`/`POST /prompts`, `GET`/`PATCH`/`DELETE /prompts/:id`, `GET`/`POST /prompts/:id/versions`, `GET`/`DELETE /prompts/:id/versions/:version`, `GET`/`PUT /prompts/:id/tags`. The test window uses the playground's `POST /runtime/converse`.
 
-## Prompts
+## Prompt Management
 
-- **Table** "Prompts": Name, ID, Description, Creation time, Last updated; the newest change first. Two prompts can share a name, so the ID has its own column.
-- **Actions:** "**Delete**", "**Create prompt**" (primary). Delete asks to type "**confirm**".
+- H1 "Prompt Management" (Info).
+- Expandable container "How it works": "Create a prompt" / "Prompts are a specific set of inputs that guide FMs on Amazon Bedrock to generate an appropriate response or output for a given task or instruction. You can optimize the prompt for specific use cases and models.", "Test the prompt" / "Test the prompt by inputting sample values for your variables and running it in the test window.", "Use the prompt" / "When you're satisfied with your prompt and its configurations, create a snapshot of it by publishing a version of it. You can deploy your prompt to production by including it in a flow and setting up your application to invoke the flow."
+- **Table** "Prompts (0)": Name, Description, Last updated; "Find prompts"; empty state "No prompts" with "Create prompt". Two prompts can share a name; the details page shows the ID.
+- **Actions:** "Delete", "Edit" (both for the selected prompt), "Create prompt" (primary). "Edit" opens the prompt builder (convention). Delete asks to type "**confirm**".
 
 ## Create prompt
 
-1. "Prompt details": Name, Description - optional.
-2. "**KMS key selection**": the check box "**Customize encryption settings (advanced)**" shows the KMS key field. A prompt takes a key ARN, no alias.
-3. "Tags - optional".
+A dialog:
 
-"**Create prompt**" opens the prompt builder of the new prompt.
+1. "Name" (placeholder "Enter name"): "Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name can have up to 50 characters."
+2. "Description - optional" (placeholder "Enter description"): "The description can have up to 200 characters."
+3. Container "KMS key selection": "Your data is encrypted by default with a key that AWS owns and manages for you. To choose a different key, customize your encryption settings." The check box "Customize encryption settings (advanced)" / "To use the default key, clear this option." shows the KMS key field "Choose an AWS KMS key". A prompt takes a key ARN, no alias.
+4. "Cancel", "Create" (primary).
+
+"Create" opens the prompt builder of the new prompt. Tags are added on the details page.
 
 ## Prompt details
 

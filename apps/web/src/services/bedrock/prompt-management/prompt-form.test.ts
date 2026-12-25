@@ -4,13 +4,12 @@ import {
   changedPromptFields,
   hasPromptErrors,
   toTestRequest,
-  validateKmsKeyArn,
   validatePromptForm,
   validatePromptName,
   valuesFromPrompt,
   variablesIn,
 } from './prompt-form';
-import { emptyPrompt, KMS_KEY_ARN, MODEL_ID, prompt } from './prompt-test-data';
+import { emptyPrompt, MODEL_ID, prompt } from './prompt-test-data';
 
 describe('prompt form', () => {
   it('should find each variable once, also in the system prompt', () => {
@@ -28,9 +27,9 @@ describe('prompt form', () => {
     expect(validatePromptName(name)).toBeDefined();
   });
 
-  it('should take the ARN of a KMS key and no alias', () => {
-    expect(validateKmsKeyArn(KMS_KEY_ARN)).toBeUndefined();
-    expect(validateKmsKeyArn('alias/lc-key')).toBeDefined();
+  it('should take a name of up to 50 characters', () => {
+    expect(validatePromptName('a'.repeat(50))).toBeUndefined();
+    expect(validatePromptName('a'.repeat(51))).toBeDefined();
   });
 
   describe('changedPromptFields', () => {

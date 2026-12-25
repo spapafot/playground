@@ -4,7 +4,6 @@ const LIST = bedrockPaths.promptManagement;
 
 export const promptPaths = {
   list: LIST,
-  create: `${LIST}/create`,
   promptPattern: `${LIST}/:promptId`,
   prompt: (promptId: string) => `${LIST}/${pathSegment(promptId)}`,
   builderPattern: `${LIST}/:promptId/builder`,

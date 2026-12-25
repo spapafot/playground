@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { dialogFailure } from '../../../../components/dialog-failure';
 import { FormModal } from '../../../../components/FormModal';
 import { useNotifications } from '../../../../shell/notifications';
-import { DEFAULT_MODEL_KEY, toKmsKeyArn, validateModelKey } from '../components/model-key';
+import { DEFAULT_KMS_KEY, toKmsKeyArn, validateKmsKeyDraft } from '../../components/kms-key-draft';
 import { ModelKeyField } from '../components/ModelKeyField';
 import { useCopyCustomModel } from '../customization-queries';
 import { MODEL_NAME_CONSTRAINT, validateCustomModelName } from '../form/common-job-form';
@@ -22,10 +22,10 @@ export function CopyCustomModelModal({ model, onDismiss, onCopied }: CopyCustomM
   const { notify } = useNotifications();
   const copyModel = useCopyCustomModel(model.arn);
   const [targetModelName, setTargetModelName] = useState('');
-  const [modelKey, setModelKey] = useState(DEFAULT_MODEL_KEY);
+  const [modelKey, setModelKey] = useState(DEFAULT_KMS_KEY);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const nameError = validateCustomModelName(targetModelName);
-  const keyError = validateModelKey(modelKey);
+  const keyError = validateKmsKeyDraft(modelKey);
 
   function save(): void {
     setHasSubmitted(true);

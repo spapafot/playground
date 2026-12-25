@@ -1,12 +1,14 @@
-import { isKmsKeyArn } from '../components/kms-key-arn';
 import { isSameJson } from '../../../utils/json';
 import type { ConverseRequest } from '../catalog/catalog-types';
 import type { JsonObject, Prompt, PromptChanges, PromptMessage, PromptParts } from './prompt-types';
 
-export const MAX_DESCRIPTION_LENGTH = 200;
+const MAX_DESCRIPTION_LENGTH = 200;
+const MAX_NAME_LENGTH = 50;
 export const MAX_STOP_SEQUENCES = 4;
 export const NAME_CONSTRAINT =
-  'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name can have up to 100 characters.';
+  'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen). The name can have up to 50 characters.';
+export const DESCRIPTION_CONSTRAINT = 'The description can have up to 200 characters.';
+// Bedrock's pattern for the names of prompts and variables
 const NAME_PATTERN = /^([0-9a-zA-Z][_-]?){1,100}$/;
 const VARIABLE_PATTERN = /\{\{\s*([^{}]+?)\s*\}\}/g;
 const MAX_VARIABLES = 20;
@@ -68,19 +70,12 @@ export function variablesIn(values: Pick<PromptFormValues, 'system' | 'messages'
 
 export function validatePromptName(name: string): string | undefined {
   if (!name) return 'Enter a name.';
-  return NAME_PATTERN.test(name) ? undefined : NAME_CONSTRAINT;
+  const isValid = NAME_PATTERN.test(name) && name.length <= MAX_NAME_LENGTH;
+  return isValid ? undefined : NAME_CONSTRAINT;
 }
 
 export function validatePromptDescription(description: string): string | undefined {
-  return description.length > MAX_DESCRIPTION_LENGTH
-    ? 'The description can have up to 200 characters.'
-    : undefined;
-}
-
-export function validateKmsKeyArn(kmsKeyArn: string): string | undefined {
-  return isKmsKeyArn(kmsKeyArn)
-    ? undefined
-    : 'Choose a key or enter its ARN. Prompts take no alias.';
+  return description.length > MAX_DESCRIPTION_LENGTH ? DESCRIPTION_CONSTRAINT : undefined;
 }
 
 function probabilityError(text: string): string | undefined {

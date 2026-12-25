@@ -8,9 +8,6 @@ import { PromptBreadcrumbs } from './PromptBreadcrumbs';
 const PromptListPage = lazy(async () => ({
   default: (await import('./PromptListPage')).PromptListPage,
 }));
-const CreatePromptPage = lazy(async () => ({
-  default: (await import('./CreatePromptPage')).CreatePromptPage,
-}));
 const PromptDetailsPage = lazy(async () => ({
   default: (await import('./PromptDetailsPage')).PromptDetailsPage,
 }));
@@ -34,16 +31,8 @@ function promptCrumbs(params: RouteParams): Breadcrumb[] {
   return [LIST_CRUMB, { text: promptId, href: promptPaths.prompt(promptId) }];
 }
 
-/** Static segments come before the :promptId param. */
 export const promptRoutes: ServiceRoute[] = [
   bedrockPageRoute({ path: promptPaths.list, component: PromptListPage, title: LIST_TITLE }),
-  {
-    path: promptPaths.create,
-    component: CreatePromptPage,
-    pageTitle: () => 'Create prompt',
-    breadcrumbs: () => [LIST_CRUMB, { text: 'Create prompt', href: promptPaths.create }],
-    closesNavigation: true,
-  },
   {
     path: promptPaths.promptPattern,
     component: PromptDetailsPage,

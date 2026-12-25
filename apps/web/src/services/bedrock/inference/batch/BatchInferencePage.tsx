@@ -16,7 +16,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { HowItWorks } from '../components/HowItWorks';
+import { HowItWorks } from '../../components/HowItWorks';
 import { StatusCell } from '../../components/StatusCell';
 import { useModelNames } from '../components/use-model-names';
 import { formatUtcOffset, isJobStoppable, jobStatus, type ModelNames } from '../inference-format';

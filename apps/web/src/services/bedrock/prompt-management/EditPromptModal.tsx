@@ -8,7 +8,12 @@ import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { changedFields } from '../../../utils/changed-fields';
-import { NAME_CONSTRAINT, validatePromptDescription, validatePromptName } from './prompt-form';
+import {
+  DESCRIPTION_CONSTRAINT,
+  NAME_CONSTRAINT,
+  validatePromptDescription,
+  validatePromptName,
+} from './prompt-form';
 import { useUpdatePrompt } from './prompt-queries';
 import type { Prompt } from './prompt-types';
 
@@ -63,7 +68,7 @@ export function EditPromptModal({ prompt, onDismiss }: EditPromptModalProps) {
               Description - <i>optional</i>
             </>
           }
-          constraintText="The description can have up to 200 characters."
+          constraintText={DESCRIPTION_CONSTRAINT}
           errorText={descriptionError}
         >
           <Textarea value={description} onChange={({ detail }) => setDescription(detail.value)} />

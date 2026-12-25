@@ -95,10 +95,8 @@ async function warmUp(page) {
   log('Warming up the dev server');
   isWarmingUp = true;
   try {
-    for (const warmUpPath of ['/bedrock/prompt-management', '/bedrock/prompt-management/create']) {
-      await page.goto(`${BASE_URL}${warmUpPath}`);
-      await page.waitForLoadState('networkidle').catch(() => {});
-    }
+    await page.goto(`${BASE_URL}/bedrock/prompt-management`);
+    await page.waitForLoadState('networkidle').catch(() => {});
   } finally {
     await page.waitForTimeout(SETTLE_MS);
     isWarmingUp = false;
@@ -136,15 +134,18 @@ async function createPrompt(page) {
   await openPage(
     page,
     `${BASE_URL}/bedrock/prompt-management`,
-    page.getByRole('heading', { level: 1, name: /^Prompts/ }),
+    page.getByRole('heading', { level: 1, name: 'Prompt Management' }),
   );
   await expectTitle(page, 'Prompt Management | Amazon Bedrock');
   await screenshot(page, 'prompts');
   await page.getByRole('button', { name: 'Create prompt' }).first().click();
-  await page.getByRole('textbox', { name: 'Name' }).fill(promptName);
-  await page.getByRole('textbox', { name: /^Description/ }).fill('Smoke test prompt');
+  const dialog = page.getByRole('dialog', { name: 'Create prompt' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill(promptName);
+  await dialog.getByRole('textbox', { name: /^Description/ }).fill('Smoke test prompt');
+  await dialog.getByRole('checkbox', { name: /Customize encryption settings/ }).check();
   await screenshot(page, 'create-prompt');
-  await page.getByRole('button', { name: 'Create prompt' }).click();
+  await dialog.getByRole('checkbox', { name: /Customize encryption settings/ }).uncheck();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await page.waitForURL(BUILDER_URL);
   promptId = BUILDER_URL.exec(new URL(page.url()).pathname)?.[1] ?? '';
 }

@@ -137,8 +137,8 @@ const SECTIONS: OverviewSection[] = [
           },
           {
             title: 'Prompt Management',
-            // Built without a capture: the console's text for this card was not saved
-            description: 'Create, test and version prompts, and use them in your applications.',
+            description:
+              'Create, test, and manage prompts and configure models and inference parameters used to run them.',
             link: { text: 'View Prompt Management', href: bedrockPaths.promptManagement },
           },
           {

@@ -3,11 +3,11 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import { KmsKeyField } from '../../../../components/KmsKeyField';
-import type { ModelKeyDraft } from './model-key';
+import type { KmsKeyDraft } from '../../components/kms-key-draft';
 
 interface ModelKeyFieldProps {
-  value: ModelKeyDraft;
-  onChange: (value: ModelKeyDraft) => void;
+  value: KmsKeyDraft;
+  onChange: (value: KmsKeyDraft) => void;
   errorText?: string;
 }
 
