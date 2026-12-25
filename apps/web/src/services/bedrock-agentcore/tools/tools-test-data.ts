@@ -39,6 +39,7 @@ export const API = {
   synchronize: (gatewayId: string) => API_BASE_PATH + toolsApiPaths.synchronize(gatewayId),
   bundles: API_BASE_PATH + toolsApiPaths.bundles,
   bundle: (id: string) => API_BASE_PATH + toolsApiPaths.bundle(id),
+  bundleVersions: (id: string) => API_BASE_PATH + toolsApiPaths.bundleVersions(id),
   bundleVersion: (id: string, versionId: string) =>
     API_BASE_PATH + toolsApiPaths.bundleVersion(id, versionId),
   serviceRoles: `${API_BASE_PATH}/bedrock-agentcore/service-roles`,

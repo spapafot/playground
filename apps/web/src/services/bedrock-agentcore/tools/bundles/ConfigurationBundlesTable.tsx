@@ -50,7 +50,6 @@ function bundleColumns(): TableProps.ColumnDefinition<ConfigurationBundleSummary
   ];
 }
 
-/** There is no Edit: UpdateConfigurationBundle is a stub. */
 export function ConfigurationBundlesTable() {
   const { data: bundles, error, isPending, refetch } = useConfigurationBundles();
   const deleteBundle = useDeleteConfigurationBundle();
@@ -109,6 +108,12 @@ export function ConfigurationBundlesTable() {
             info={<InfoLink topic="Configuration bundles" />}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
+                <Button
+                  disabled={!selected}
+                  onClick={() => selected && navigate(toolsPaths.editBundle(selected.id))}
+                >
+                  Edit
+                </Button>
                 <Button disabled={!selected} onClick={() => setDeletingBundle(selected ?? null)}>
                   Delete
                 </Button>

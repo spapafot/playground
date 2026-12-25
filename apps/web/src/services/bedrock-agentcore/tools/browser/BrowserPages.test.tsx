@@ -78,6 +78,32 @@ describe('Browser pages', () => {
       );
     });
 
+    it('should offer no delete for a selected profile that was deleted elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let isDeleted = false;
+      mockApi({
+        [API.profiles]: () => ({ body: { browserProfiles: isDeleted ? [] : [PROFILE] } }),
+        [`DELETE ${API.profile(PROFILE.id)}`]: () => {
+          isDeleted = true;
+          return { status: 404, body: errorBody('ResourceNotFoundException', 'No such profile') };
+        },
+      });
+      renderApp('/bedrock-agentcore/browser?tab=profiles');
+      await user.click(await screen.findByRole('radio', { name: `Select ${PROFILE.name}` }));
+      await user.click(screen.getByRole('button', { name: 'Delete' }));
+      const dialog = within(await screen.findByRole('dialog'));
+
+      // Act: the failed delete refreshes the list
+      await user.type(dialog.getByRole('textbox'), 'delete');
+      await user.click(dialog.getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('No such profile')).toBeVisible();
+      expect(await screen.findByText('No profiles')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    });
+
     it('should delete the selected profile after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();

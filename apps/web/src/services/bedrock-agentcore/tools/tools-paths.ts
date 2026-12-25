@@ -47,4 +47,9 @@ export const toolsPaths = {
   createBundle: `${BUNDLES_PATH}/create`,
   bundlePattern: `${BUNDLES_PATH}/:bundleId`,
   bundle: (id: string) => `${BUNDLES_PATH}/${pathSegment(id)}`,
+  editBundlePattern: `${BUNDLES_PATH}/:bundleId/edit`,
+  editBundle: (id: string) => `${BUNDLES_PATH}/${pathSegment(id)}/edit`,
+  bundleVersionPattern: `${BUNDLES_PATH}/:bundleId/versions/:versionId`,
+  bundleVersion: (id: string, versionId: string) =>
+    `${BUNDLES_PATH}/${pathSegment(id)}/versions/${pathSegment(versionId)}`,
 };

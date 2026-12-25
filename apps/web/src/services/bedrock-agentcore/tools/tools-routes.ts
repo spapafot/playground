@@ -62,6 +62,12 @@ const ConfigurationBundleDetailsPage = lazy(async () => ({
   default: (await import('./bundles/ConfigurationBundleDetailsPage'))
     .ConfigurationBundleDetailsPage,
 }));
+const EditConfigurationBundlePage = lazy(async () => ({
+  default: (await import('./bundles/EditConfigurationBundlePage')).EditConfigurationBundlePage,
+}));
+const BundleVersionPage = lazy(async () => ({
+  default: (await import('./bundles/BundleVersionPage')).BundleVersionPage,
+}));
 
 const BROWSER_CRUMB: Breadcrumb = { text: 'Browser', href: agentCorePaths.browser };
 const PROFILES_CRUMB: Breadcrumb = { text: 'Browser', href: toolsPaths.browser('profiles') };
@@ -93,6 +99,11 @@ function formRoute(options: {
     breadcrumbs: () => [options.listCrumb, { text: options.title, href: options.path }],
     closesNavigation: true,
   };
+}
+
+function bundleCrumb(params: RouteParams): Breadcrumb {
+  const bundleId = param(params, 'bundleId');
+  return { text: bundleId, href: toolsPaths.bundle(bundleId) };
 }
 
 function gatewayCrumb(params: RouteParams): Breadcrumb {
@@ -181,10 +192,30 @@ export const toolsRoutes: ServiceRoute[] = [
     path: toolsPaths.bundlePattern,
     component: ConfigurationBundleDetailsPage,
     pageTitle: (params) => param(params, 'bundleId'),
+    breadcrumbs: (params) => [BUNDLES_CRUMB, bundleCrumb(params)],
+    breadcrumbGroup: BundleBreadcrumbs,
+  },
+  {
+    path: toolsPaths.editBundlePattern,
+    component: EditConfigurationBundlePage,
+    pageTitle: () => 'Edit configuration bundle',
     breadcrumbs: (params) => [
       BUNDLES_CRUMB,
-      { text: param(params, 'bundleId'), href: toolsPaths.bundle(param(params, 'bundleId')) },
+      bundleCrumb(params),
+      { text: 'Edit', href: toolsPaths.editBundle(param(params, 'bundleId')) },
     ],
+    breadcrumbGroup: BundleBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: toolsPaths.bundleVersionPattern,
+    component: BundleVersionPage,
+    pageTitle: (params) => param(params, 'versionId'),
+    breadcrumbs: (params) => {
+      const versionId = param(params, 'versionId');
+      const href = toolsPaths.bundleVersion(param(params, 'bundleId'), versionId);
+      return [BUNDLES_CRUMB, bundleCrumb(params), { text: versionId, href }];
+    },
     breadcrumbGroup: BundleBreadcrumbs,
   },
   {

@@ -16,10 +16,12 @@ import {
   GetGatewayTargetCommand,
   ListBrowsersCommand,
   ListConfigurationBundlesCommand,
+  ListConfigurationBundleVersionsCommand,
   ListGatewayTargetsCommand,
   ResourceNotFoundException,
   SynchronizeGatewayTargetsCommand,
   type ToolDefinition,
+  UpdateConfigurationBundleCommand,
   UpdateGatewayCommand,
   ValidationException,
 } from '@aws-sdk/client-bedrock-agentcore-control';
@@ -731,6 +733,112 @@ describe('AgentCore tools routes', () => {
       // Assert
       expect(empty.status).toBe(400);
       expect(twice.status).toBe(400);
+    });
+
+    describe('when an edited bundle is saved', () => {
+      const OTHER_ID = `${ACCOUNT_ARN}:gateway/lc-other`;
+      const BIG_NUMBER = 12345678901234567890n;
+      const path = `/configuration-bundles/${BUNDLE_ID}`;
+
+      beforeEach(() => {
+        controlMock.on(GetConfigurationBundleCommand).resolves({
+          bundleId: BUNDLE_ID,
+          bundleArn: `${ACCOUNT_ARN}:configuration-bundle/${BUNDLE_ID}`,
+          bundleName: 'lc_agentcore_tools_bundle',
+          versionId: VERSION_ID,
+          components: {
+            [COMPONENT_ID]: { configuration: { model: 'fast' } },
+            // The type of a document has no BigInt, but this is how the SDK reads such a number
+            [OTHER_ID]: { configuration: { id: BIG_NUMBER as unknown as number } },
+          },
+          createdAt: CREATED_AT,
+          updatedAt: CREATED_AT,
+          lineageMetadata: { branchName: 'mainline' },
+        });
+        controlMock.on(UpdateConfigurationBundleCommand).resolves({});
+      });
+
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateConfigurationBundleCommand)[0]?.args[0].input;
+      }
+
+      it('should change one component and send the others as they were read', async () => {
+        const { status, body } = await callRoute(routes, path, 'PATCH', {
+          commitMessage: 'Slower',
+          components: { set: [{ id: COMPONENT_ID, configuration: { model: 'slow' } }], remove: [] },
+          loaded: { versionId: VERSION_ID },
+        });
+        expect(status).toBe(200);
+        expect(sentUpdate()).toEqual({
+          bundleId: BUNDLE_ID,
+          commitMessage: 'Slower',
+          components: {
+            [COMPONENT_ID]: { configuration: { model: 'slow' } },
+            [OTHER_ID]: { configuration: { id: BIG_NUMBER } },
+          },
+          parentVersionIds: [VERSION_ID],
+          branchName: 'mainline',
+        });
+        // The answer still holds the number, rounded to what JSON in a browser can hold
+        expect(body).toMatchObject({
+          configurationBundle: {
+            components: [
+              { id: COMPONENT_ID },
+              { id: OTHER_ID, configuration: { id: Number(BIG_NUMBER) } },
+            ],
+          },
+        });
+      });
+
+      it('should remove a component and keep the rest', async () => {
+        await callRoute(routes, path, 'PATCH', {
+          commitMessage: 'Remove',
+          components: { set: [], remove: [OTHER_ID] },
+        });
+        expect(sentUpdate()?.components).toEqual({
+          [COMPONENT_ID]: { configuration: { model: 'fast' } },
+        });
+      });
+
+      it('should answer 409 when there is a newer version than the opened one', async () => {
+        const { status, body } = await callRoute(routes, path, 'PATCH', {
+          commitMessage: 'Rename',
+          name: 'lc_other_name',
+          loaded: { versionId: '066e75c3-6e1e-494a-afc0-e4529baeecc2' },
+        });
+        expect(status).toBe(409);
+        expect(body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should list the versions with their commit messages', async () => {
+        controlMock.on(ListConfigurationBundleVersionsCommand).resolves({
+          versions: [
+            {
+              bundleArn: `${ACCOUNT_ARN}:configuration-bundle/${BUNDLE_ID}`,
+              bundleId: BUNDLE_ID,
+              versionId: VERSION_ID,
+              versionCreatedAt: CREATED_AT,
+              lineageMetadata: { branchName: 'mainline', commitMessage: 'First' },
+            },
+          ],
+        });
+        expect((await callRoute(routes, `${path}/versions`)).body).toEqual({
+          versions: [
+            {
+              versionId: VERSION_ID,
+              versionCreatedAt: CREATED_AT.toISOString(),
+              lineage: {
+                branchName: 'mainline',
+                commitMessage: 'First',
+                parentVersionIds: [],
+                createdByName: null,
+                createdByArn: null,
+              },
+            },
+          ],
+        });
+      });
     });
 
     it('should list bundles and read a version', async () => {

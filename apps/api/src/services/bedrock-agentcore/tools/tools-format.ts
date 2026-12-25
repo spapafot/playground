@@ -90,3 +90,22 @@ export function withQuotedBundleTimestamps<Command extends object>(command: Comm
   );
   return command;
 }
+
+/** The SDK's class for a decimal that a double cannot hold exactly. */
+function isExactDecimal(value: unknown): value is { string: string } {
+  return typeof value === 'object' && value !== null && 'type' in value && 'string' in value
+    ? value.type === 'bigDecimal' && Object.getPrototypeOf(value) !== Object.prototype
+    : false;
+}
+
+/**
+ * A document from the SDK as plain JSON. The SDK reads numbers that a double cannot hold as BigInt
+ * or as its own class, and neither can go into an answer. They lose their last digits here.
+ */
+export function withPlainNumbers(document: unknown): unknown {
+  const text = JSON.stringify(document, (_key, value: unknown) => {
+    if (typeof value === 'bigint') return Number(value);
+    return isExactDecimal(value) ? Number(value.string) : value;
+  });
+  return JSON.parse(text) as unknown;
+}

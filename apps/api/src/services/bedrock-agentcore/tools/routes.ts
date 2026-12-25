@@ -17,6 +17,8 @@ import {
   getConfigurationBundle,
   getConfigurationBundleVersion,
   listConfigurationBundles,
+  listConfigurationBundleVersions,
+  updateConfigurationBundle,
 } from './configuration-bundles-service.js';
 import {
   createGateway,
@@ -38,6 +40,7 @@ import {
   createGatewaySchema,
   createGatewayTargetSchema,
   synchronizeSchema,
+  updateConfigurationBundleSchema,
   updateGatewaySchema,
   updateGatewayTargetSchema,
 } from './tools-schemas.js';
@@ -144,6 +147,22 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
   );
   routes.get('/configuration-bundles/:id', async (c) =>
     c.json({ configurationBundle: await getConfigurationBundle(context, c.req.param('id')) }),
+  );
+  routes.patch(
+    '/configuration-bundles/:id',
+    validate('json', updateConfigurationBundleSchema),
+    async (c) => {
+      const input = c.req.valid('json');
+      const configurationBundle = await updateConfigurationBundle(
+        context,
+        c.req.param('id'),
+        input,
+      );
+      return c.json({ configurationBundle });
+    },
+  );
+  routes.get('/configuration-bundles/:id/versions', async (c) =>
+    c.json({ versions: await listConfigurationBundleVersions(context, c.req.param('id')) }),
   );
   routes.get('/configuration-bundles/:id/versions/:versionId', async (c) =>
     c.json({

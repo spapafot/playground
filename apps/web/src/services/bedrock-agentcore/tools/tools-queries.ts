@@ -22,9 +22,11 @@ import {
   listBrowserProfiles,
   listBrowsers,
   listConfigurationBundles,
+  listConfigurationBundleVersions,
   listGateways,
   listTargets,
   synchronizeTarget,
+  updateConfigurationBundle,
   updateGateway,
   updateTarget,
 } from './tools-api';
@@ -33,6 +35,7 @@ import type {
   Browser,
   BrowserProfile,
   BrowserSummary,
+  BundleVersionSummary,
   CodeInterpreter,
   ConfigurationBundle,
   ConfigurationBundleSummary,
@@ -42,6 +45,7 @@ import type {
   GatewaySummary,
   Target,
   TargetSummary,
+  UpdateConfigurationBundleInput,
   UpdateGatewayInput,
   UpdateTargetInput,
 } from './tools-types';
@@ -71,6 +75,8 @@ export const toolsKeys = {
   bundles: BUNDLES_KEY,
   bundleList: [...BUNDLES_KEY, 'list'] as const,
   bundle: (id: string) => agentCoreKeys.resource('configuration-bundles', id),
+  bundleVersions: (id: string) =>
+    [...agentCoreKeys.resource('configuration-bundles', id), 'versions'] as const,
   bundleVersion: (id: string, versionId: string) =>
     [...agentCoreKeys.resource('configuration-bundles', id), 'versions', versionId] as const,
 };
@@ -233,13 +239,28 @@ export function useConfigurationBundle(id: string): UseQueryResult<Configuration
 
 export function useConfigurationBundleVersion(
   id: string,
-  versionId: string | null,
+  versionId: string,
 ): UseQueryResult<ConfigurationBundleVersion, ApiError> {
   return useQuery<ConfigurationBundleVersion, ApiError>({
-    queryKey: toolsKeys.bundleVersion(id, versionId ?? ''),
-    queryFn: () => getConfigurationBundleVersion(id, versionId ?? ''),
-    enabled: versionId !== null,
+    queryKey: toolsKeys.bundleVersion(id, versionId),
+    queryFn: () => getConfigurationBundleVersion(id, versionId),
   });
+}
+
+export function useConfigurationBundleVersions(
+  id: string,
+): UseQueryResult<BundleVersionSummary[], ApiError> {
+  return useQuery<BundleVersionSummary[], ApiError>({
+    queryKey: toolsKeys.bundleVersions(id),
+    queryFn: () => listConfigurationBundleVersions(id),
+  });
+}
+
+export function useUpdateConfigurationBundle(id: string) {
+  return useAgentCoreMutation(
+    (input: UpdateConfigurationBundleInput) => updateConfigurationBundle(id, input),
+    () => [BUNDLES_KEY],
+  );
 }
 
 export function useCreateConfigurationBundle() {

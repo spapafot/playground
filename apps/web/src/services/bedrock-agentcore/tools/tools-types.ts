@@ -214,12 +214,31 @@ export interface ConfigurationBundle extends ConfigurationBundleSummary {
   lineage: BundleLineage;
 }
 
-export interface ConfigurationBundleVersion {
-  bundleId: string;
+export interface BundleVersionSummary {
   versionId: string;
-  components: BundleComponent[];
   versionCreatedAt: string | null;
   lineage: BundleLineage;
+}
+
+export interface ConfigurationBundleVersion extends BundleVersionSummary {
+  bundleId: string;
+  components: BundleComponent[];
+}
+
+export interface BundleComponentChanges {
+  /** New components, and components with another configuration. */
+  set: { id: string; configuration: Record<string, unknown> }[];
+  remove: string[];
+}
+
+/** Only what the user changed. */
+export interface UpdateConfigurationBundleInput {
+  name?: string;
+  description?: string;
+  commitMessage: string;
+  components?: BundleComponentChanges;
+  /** The version that the page was opened with. Every change makes a new one. */
+  loaded: { versionId: string | null };
 }
 
 export interface CreateConfigurationBundleInput {

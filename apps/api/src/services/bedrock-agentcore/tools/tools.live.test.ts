@@ -395,6 +395,35 @@ describeLive('AgentCore tools (live)', () => {
       versionId: configurationBundle.versionId,
       lineage: { commitMessage: 'First version' },
     });
+
+    // Act and assert: a change makes a version, and the page with the old one cannot save
+    const bundlePath = `/bedrock-agentcore/configuration-bundles/${configurationBundle.id}`;
+    const addedId = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/lc-added';
+    const change = {
+      commitMessage: 'Second version',
+      components: { set: [{ id: addedId, configuration: { limit: 1e21 } }], remove: [] },
+      loaded: { versionId: configurationBundle.versionId },
+    };
+    const updated = await send(bundlePath, 'PATCH', change);
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+    expect(updated.body).toMatchObject({
+      configurationBundle: {
+        description: 'Playground live test',
+        components: expect.arrayContaining([
+          { id: componentId, configuration: { model: 'fast', retries: 2 } },
+          { id: addedId, configuration: { limit: 1e21 } },
+        ]),
+        lineage: { parentVersionIds: [configurationBundle.versionId] },
+      },
+    });
+    expect((await send(bundlePath, 'PATCH', change)).status).toBe(409);
+    expect((await send(`${bundlePath}/versions`)).body).toMatchObject({
+      versions: [
+        { versionId: configurationBundle.versionId, lineage: { commitMessage: 'First version' } },
+        { lineage: { branchName: 'mainline', commitMessage: 'Second version' } },
+      ],
+    });
+
     const list = await send('/bedrock-agentcore/configuration-bundles');
     expect(
       (

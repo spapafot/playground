@@ -19,6 +19,7 @@ const BASE_URL = process.env.PLAYGROUND_WEB_URL ?? 'http://localhost:5173';
 const API_URL = process.env.PLAYGROUND_API_URL ?? 'http://127.0.0.1:8787/api';
 const STEP_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1500;
+const EDITOR_SETTLE_MS = 500;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const BROWSER_ID_IN_URL = /\/bedrock-agentcore\/browser\/([^/?]+)$/;
@@ -247,6 +248,8 @@ async function fillCode(page, code) {
   await page.keyboard.press('Control+A');
   // Pasted text is not auto-closed or indented by the editor, typed text is
   await page.keyboard.insertText(code);
+  // The code editor reports changes after a short delay
+  await page.waitForTimeout(EDITOR_SETTLE_MS);
 }
 
 async function startSession(page) {
@@ -429,6 +432,24 @@ async function bundlePages(page) {
   await page.getByText('First version', { exact: true }).waitFor();
   await page.getByText(componentId, { exact: true }).first().waitFor();
   await screenshot(page, 'bundle-detail');
+
+  log('Edit the bundle: another configuration makes a second version');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit configuration bundle' }).waitFor();
+  await fillCode(page, '{"model": "fast"}');
+  await page.getByPlaceholder('Enter commit message').fill('Second version');
+  await screenshot(page, 'bundle-edit');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, `Configuration bundle ${bundleName} updated.`);
+  await page.getByRole('heading', { name: 'Versions (2)' }).waitFor();
+  await screenshot(page, 'bundle-versions');
+  const firstVersion = page.getByRole('row').filter({ hasText: 'First version' });
+  await firstVersion.getByRole('link').click();
+  await page.getByRole('heading', { name: 'Version details' }).waitFor();
+  await page.getByText('First version', { exact: true }).waitFor();
+  await screenshot(page, 'bundle-version');
+  await page.getByRole('link', { name: bundleName, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: bundleName }).waitFor();
 
   log(`Delete bundle ${bundleId}`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();

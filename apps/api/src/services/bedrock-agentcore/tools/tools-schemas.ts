@@ -24,7 +24,8 @@ export const recordingS3UriSchema = z
 
 const MAX_BROWSER_DESCRIPTION_LENGTH = 4096;
 const MAX_GATEWAY_DESCRIPTION_LENGTH = 200;
-const MAX_BUNDLE_DESCRIPTION_LENGTH = 1000;
+/** Of the description and of a commit message. */
+const MAX_BUNDLE_TEXT_LENGTH = 500;
 const MAX_ARN_LENGTH = 2048;
 const MAX_VALUE_LENGTH = 256;
 const MAX_LIST_LENGTH = 50;
@@ -186,24 +187,39 @@ export const updateGatewayTargetSchema = z.object({
 
 export const synchronizeSchema = z.object({ targetId: z.string().min(1) });
 
+const bundleNameSchema = z
+  .string()
+  .regex(
+    BUNDLE_NAME_PATTERN,
+    'Start with a letter; use up to 100 letters, numbers and underscores',
+  );
+
+const commitMessageSchema = z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH);
+
+const bundleComponentSchema = z.object({
+  id: z.string().min(1).max(MAX_ARN_LENGTH),
+  configuration: z.record(z.string(), z.json()),
+});
+
 export const createConfigurationBundleSchema = z.object({
-  name: z
-    .string()
-    .regex(
-      BUNDLE_NAME_PATTERN,
-      'Start with a letter; use up to 100 letters, numbers and underscores',
-    ),
-  description: z.string().min(1).max(MAX_BUNDLE_DESCRIPTION_LENGTH).optional(),
-  commitMessage: z.string().min(1).max(MAX_BUNDLE_DESCRIPTION_LENGTH).optional(),
+  name: bundleNameSchema,
+  description: z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH).optional(),
+  commitMessage: commitMessageSchema.optional(),
   components: z
-    .array(
-      z.object({
-        id: z.string().min(1).max(MAX_ARN_LENGTH),
-        configuration: z.record(z.string(), z.json()),
-      }),
-    )
+    .array(bundleComponentSchema)
     .min(1)
     .refine((components) => new Set(components.map(({ id }) => id)).size === components.length, {
       message: 'Each component identifier can be used once',
     }),
+});
+
+/** Only what the user changed. The service has no way to remove a description. */
+export const updateConfigurationBundleSchema = z.object({
+  name: bundleNameSchema.optional(),
+  description: z.string().min(1).max(MAX_BUNDLE_TEXT_LENGTH).optional(),
+  commitMessage: commitMessageSchema,
+  components: z
+    .object({ set: z.array(bundleComponentSchema), remove: z.array(z.string().min(1)) })
+    .optional(),
+  loaded: z.object({ versionId: z.string().nullable() }).optional(),
 });

@@ -5,6 +5,7 @@ import type {
   Browser,
   BrowserProfile,
   BrowserSummary,
+  BundleVersionSummary,
   CodeInterpreter,
   ConfigurationBundle,
   ConfigurationBundleSummary,
@@ -18,6 +19,7 @@ import type {
   GatewaySummary,
   Target,
   TargetSummary,
+  UpdateConfigurationBundleInput,
   UpdateGatewayInput,
   UpdateTargetInput,
 } from './tools-types';
@@ -39,6 +41,8 @@ export const toolsApiPaths = {
     `${AGENTCORE_API_PATH}/gateways/${pathSegment(gatewayId)}/synchronize`,
   bundles: `${AGENTCORE_API_PATH}/configuration-bundles`,
   bundle: (id: string) => `${AGENTCORE_API_PATH}/configuration-bundles/${pathSegment(id)}`,
+  bundleVersions: (id: string) =>
+    `${AGENTCORE_API_PATH}/configuration-bundles/${pathSegment(id)}/versions`,
   bundleVersion: (id: string, versionId: string) =>
     `${AGENTCORE_API_PATH}/configuration-bundles/${pathSegment(id)}/versions/${pathSegment(versionId)}`,
 };
@@ -185,4 +189,19 @@ export async function createConfigurationBundle(
 
 export async function deleteConfigurationBundle(id: string): Promise<void> {
   await request(toolsApiPaths.bundle(id), { method: 'DELETE' });
+}
+
+export async function updateConfigurationBundle(
+  id: string,
+  input: UpdateConfigurationBundleInput,
+): Promise<ConfigurationBundle> {
+  const options = { method: 'PATCH', body: input } as const;
+  return (
+    await request<{ configurationBundle: ConfigurationBundle }>(toolsApiPaths.bundle(id), options)
+  ).configurationBundle;
+}
+
+export async function listConfigurationBundleVersions(id: string): Promise<BundleVersionSummary[]> {
+  return (await request<{ versions: BundleVersionSummary[] }>(toolsApiPaths.bundleVersions(id)))
+    .versions;
 }
