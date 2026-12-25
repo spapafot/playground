@@ -217,7 +217,7 @@ describe('Zero-ETL integrations', () => {
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
-      const alert = await screen.findByText(/that is stored now: include: other\.\*\.\*/);
+      const alert = await screen.findByText('Data filtering options: include: other.*.*');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
       // Assert

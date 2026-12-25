@@ -245,6 +245,48 @@ describe('EditAccessControlPage', () => {
     ]);
   });
 
+  it('should name only the branches that changed elsewhere before one password replaces all', async () => {
+    // Arrange: dev got a password of its own, main had one before
+    const elsewhere: AccessControl = {
+      ...PUBLIC_ACCESS,
+      branches: PUBLIC_ACCESS.branches.map((branch) =>
+        branch.branchName === 'dev'
+          ? { ...branch, restricted: true, hasCredentials: true }
+          : branch,
+      ),
+    };
+    mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${ACCESS_PATH}`,
+        save: `PUT ${ACCESS_PATH}`,
+        before: { accessControl: PUBLIC_ACCESS },
+        after: { accessControl: elsewhere },
+        saved: { body: { accessControl: elsewhere } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/access/edit`);
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Manage access for all branches' }),
+    );
+    const appRow = within(screen.getByRole('group', { name: 'All branches' }));
+    await user.selectOptions(
+      appRow.getByLabelText('Access settings'),
+      'Restricted - password required',
+    );
+    await user.type(appRow.getByLabelText('Username'), 'admin');
+    await user.type(appRow.getByLabelText('Password'), 'secret123');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    const warning = await screen.findByText(/Saving again replaces these/);
+    expect(warning).toHaveTextContent('dev: Restricted - password required');
+    expect(warning).not.toHaveTextContent('main:');
+  });
+
   it('should name an edited branch that was deleted elsewhere', async () => {
     // Arrange
     const withoutDev: AccessControl = {

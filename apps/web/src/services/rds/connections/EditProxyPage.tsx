@@ -7,7 +7,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
@@ -18,11 +18,11 @@ import { rdsPaths } from '../rds-paths';
 import { identifierError } from './connections-format';
 import { connectionsKeys, useModifyProxy, useProxyToModify } from './connections-queries';
 import {
+  describeProxy,
   type OpenedProxy,
   openedValues,
   proxyChanges,
   reapplyProxy,
-  replacedSettings,
 } from './proxies/proxy-changes';
 import { idleTimeoutError, poolErrors, PROXY_NAME_MAX } from './proxies/proxy-form';
 import {
@@ -52,15 +52,14 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const modifyProxy = useModifyProxy();
-  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
     connectionsKeys.proxyToModify(openedWith.proxy.name),
     openedWith,
     openedValues,
-    { reapply: reapplyProxy },
+    { reapply: reapplyProxy, describe: describeProxy },
   );
   const { proxy } = state;
   const changes = proxyChanges(state, opened, values);
-  const replaced = replacedSettings(state, changes);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   // A proxy made elsewhere can lack a secret or a role: only a changed setting is checked
   const errors = {
@@ -135,12 +134,7 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
             vpcId={proxy.vpcId}
           />
           <AdvancedSection values={values} change={change} />
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The connection pool">
-              The settings that you left alone now show the new values.
-              {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
-            </ChangedElsewhereAlert>
-          )}
+          {hasChanged && <ChangedFieldsAlert setting="The proxy" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

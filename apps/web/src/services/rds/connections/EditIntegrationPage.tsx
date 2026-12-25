@@ -8,12 +8,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { errorsOfChanges } from '../../../utils/edited-form';
 import { rdsPaths } from '../rds-paths';
@@ -31,6 +30,14 @@ function toValues({ name, description, dataFilter }: Integration) {
   return { name, description: description ?? '', dataFilter: dataFilter ?? '' };
 }
 
+function describeIntegration(values: ReturnType<typeof toValues>) {
+  return {
+    'Integration name': values.name,
+    Description: values.description,
+    'Data filtering options': values.dataFilter,
+  };
+}
+
 function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -42,8 +49,11 @@ function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
     values,
     change,
     hasChanged,
+    replaced,
     reloadAfter,
-  } = useEditForm(connectionsKeys.integration(openedWith.name), openedWith, toValues);
+  } = useEditForm(connectionsKeys.integration(openedWith.name), openedWith, toValues, {
+    describe: describeIntegration,
+  });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   // A stored name or description that the form would refuse must not block another change
   const errors = {
@@ -111,12 +121,7 @@ function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
               onChange={(dataFilter) => change({ dataFilter })}
             />
           </Container>
-          {hasChanged && (
-            <ChangedElsewhereAlert setting="The data filter">
-              Saving again replaces the filter that is stored now:{' '}
-              {integration.dataFilter ?? EMPTY_VALUE}
-            </ChangedElsewhereAlert>
-          )}
+          {hasChanged && <ChangedFieldsAlert setting="The integration" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

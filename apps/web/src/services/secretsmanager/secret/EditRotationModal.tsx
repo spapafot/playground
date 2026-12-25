@@ -1,14 +1,14 @@
 import { useState } from 'react';
 
 import { useEditForm } from '../../../api/use-edit-form';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { useNotifications } from '../../../shell/notifications';
 import { RotationFields } from '../components/RotationFields';
 import {
+  describeRotation,
   draftFromRotation,
   hasRotationErrors,
   reapplyRotation,
-  replacedRotation,
   toRotationChanges,
   validateRotationEdit,
 } from '../rotation-form';
@@ -29,7 +29,7 @@ export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps)
     secretsManagerKeys.secret(secret.name),
     secret,
     ({ rotation }) => draftFromRotation(rotation),
-    { reapply: reapplyRotation },
+    { reapply: reapplyRotation, describe: describeRotation },
   );
   const { opened, values: draft } = form;
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -44,7 +44,6 @@ export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps)
 
   const { rotation } = form.state;
   const changes = draft.enabled ? toRotationChanges(rotation, opened, draft) : null;
-  const replaced = changes ? replacedRotation(rotation, changes) : [];
 
   function save(): void {
     setHasSubmitted(true);
@@ -79,12 +78,7 @@ export function EditRotationModal({ secret, onDismiss }: EditRotationModalProps)
       onDismiss={onDismiss}
     >
       <RotationFields draft={draft} onChange={form.change} errors={errors} />
-      {form.hasChanged && (
-        <ChangedElsewhereAlert setting="The rotation">
-          The fields that you left alone now show the new values.
-          {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
-        </ChangedElsewhereAlert>
-      )}
+      {form.hasChanged && <ChangedFieldsAlert setting="The rotation" replaced={form.replaced} />}
     </SecretModal>
   );
 }

@@ -1,8 +1,7 @@
-import { EMPTY_VALUE } from '../../../../config';
-import { reapplyFields } from '../../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import { formatYesNo } from '../../databases/databases-format';
 import { reapplyIds } from '../../reapply-ids';
-import { formatClientAuthType, formatIamAuth } from '../connections-format';
+import { CLIENT_AUTH_LABELS, IAM_AUTH_LABELS } from '../connections-format';
 import type {
   ModifyProxyInput,
   Proxy,
@@ -86,49 +85,22 @@ export function reapplyProxy(
 }
 
 /**
- * The stored settings that the next save replaces, such as "Maximum idle connections: 10%". The
- * secrets and security groups are left out: a save only adds and removes the ones that the user did.
+ * What the form says, by its labels. The secrets and security groups are left out: a save only adds
+ * and removes the ones that the user did.
  */
-export function replacedSettings(
-  { proxy, targetGroup }: OpenedProxy,
-  changes: ModifyProxyInput | null,
-): string[] {
-  if (!changes) return [];
-  const { auth = {}, connectionPool: pool = {} } = changes;
-  const [entry] = proxy.auth;
-  const stored: [change: unknown, label: string, value: string][] = [
-    [
-      changes.idleClientTimeout,
-      'Idle client connection timeout',
-      `${proxy.idleClientTimeout ?? EMPTY_VALUE} seconds`,
-    ],
-    [
-      pool.maxConnectionsPercent,
-      'Connection pool maximum connections',
-      `${targetGroup?.maxConnectionsPercent ?? EMPTY_VALUE}%`,
-    ],
-    [
-      pool.maxIdleConnectionsPercent,
-      'Maximum idle connections',
-      `${targetGroup?.maxIdleConnectionsPercent ?? EMPTY_VALUE}%`,
-    ],
-    [
-      pool.connectionBorrowTimeout,
-      'Connection borrow timeout',
-      `${targetGroup?.connectionBorrowTimeout ?? EMPTY_VALUE} seconds`,
-    ],
-    [pool.initQuery, 'Initialization query', targetGroup?.initQuery || EMPTY_VALUE],
-    [changes.roleArn, 'IAM role', proxy.roleArn ?? EMPTY_VALUE],
-    [
-      auth.clientPasswordAuthType,
-      'Client authentication type',
-      formatClientAuthType(entry?.clientPasswordAuthType ?? null),
-    ],
-    [auth.iamAuth, 'IAM authentication', formatIamAuth(entry?.iamAuth ?? null)],
-    [changes.requireTls, 'Require Transport Layer Security', formatYesNo(proxy.requireTls)],
-    [changes.debugLogging, 'Enhanced logging', formatYesNo(proxy.debugLogging)],
-  ];
-  return stored
-    .filter(([change]) => change !== undefined)
-    .map(([, label, value]) => `${label}: ${value}`);
+export function describeProxy(values: ProxyFormValues): FieldTexts {
+  const { role } = values;
+  return {
+    'Proxy identifier': values.name,
+    'Idle client connection timeout': `${values.idleHours} hours, ${values.idleMinutes} minutes`,
+    'Connection pool maximum connections': `${values.maxConnectionsPercent}%`,
+    'Maximum idle connections': `${values.maxIdleConnectionsPercent}%`,
+    'Connection borrow timeout': `${values.connectionBorrowTimeout} seconds`,
+    'Initialization query': values.initQuery,
+    'IAM role': role.mode === 'existing' ? (role.roleArn ?? '') : role.roleName,
+    'Client authentication type': CLIENT_AUTH_LABELS[values.clientPasswordAuthType],
+    'IAM authentication': IAM_AUTH_LABELS[values.iamAuth],
+    'Require Transport Layer Security': formatYesNo(values.requireTls),
+    'Enhanced logging': formatYesNo(values.debugLogging),
+  };
 }

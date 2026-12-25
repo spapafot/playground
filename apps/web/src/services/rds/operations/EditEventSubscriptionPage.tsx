@@ -3,18 +3,19 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
 import { useEditForm } from '../../../api/use-edit-form';
-import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { rdsPaths } from '../rds-paths';
 import {
+  describeSubscription,
   editErrors,
   formFromSubscription,
   reapplySubscription,
-  replacedSettings,
   subscriptionChanges,
+  subscriptionNotes,
 } from './event-subscription-form';
 import { EventSubscriptionFormPage } from './EventSubscriptionFormPage';
 import {
@@ -36,11 +37,12 @@ function EditForm({ openedWith }: { openedWith: EventSubscription }) {
     values,
     change,
     hasChanged,
+    replaced,
     reloadAfter,
   } = useEditForm(operationsKeys.subscription(name), openedWith, formFromSubscription, {
     reapply: reapplySubscription,
+    describe: describeSubscription,
   });
-  const replaced = replacedSettings(values, stored);
 
   function submit(): void {
     const input = subscriptionChanges(values, stored);
@@ -70,12 +72,11 @@ function EditForm({ openedWith }: { openedWith: EventSubscription }) {
       errors={editErrors(values, opened)}
       alert={
         hasChanged && (
-          <ChangedElsewhereAlert setting="The event subscription">
-            {values.hasLostChoice &&
-              'Only the sources and event categories that you chose are gone, because the source type is another one now. '}
-            The settings that you left alone now show the new values.
-            {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
-          </ChangedElsewhereAlert>
+          <ChangedFieldsAlert
+            setting="The event subscription"
+            replaced={replaced}
+            notes={subscriptionNotes(values)}
+          />
         )
       }
       submitLabel="Edit"

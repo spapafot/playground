@@ -256,9 +256,8 @@ describe('Proxies', () => {
 
       // Act
       await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
-      const alert = await screen.findByText(
-        /replaces these: Connection pool maximum connections: 60%; Maximum idle connections: 10%\./,
-      );
+      await screen.findByText('Connection pool maximum connections: 60%');
+      const alert = screen.getByText('Maximum idle connections: 10%');
       await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
 
       // Assert

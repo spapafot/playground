@@ -137,7 +137,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - "Target group configuration": the pool fields of Create (ModifyDBProxyTargetGroup).
 - "Authentication": "IAM role" (an existing role), "Secrets Manager secrets", "Client authentication type", "IAM authentication". The role must allow every chosen secret, or the targets turn `AUTH_FAILURE`: Playground does not change role policies on modify.
 - It sends only the changed settings. RDS replaces the secrets and the security groups as whole lists, so the API adds and removes only what the user added and removed; a secret that stays keeps its description and its own authentication settings. The pool is saved first, under the current name, and is put back when the proxy cannot be modified.
-- The maximum connections and the maximum idle connections are one unit, as the idle ones are a part of all. When either changed since the form was opened, a save of one of them is refused (409). The form then shows "The connection pool changed since you opened this page" with the stored settings that saving again replaces.
+- The maximum connections and the maximum idle connections are one unit, as the idle ones are a part of all. When either changed since the form was opened, a save of one of them is refused (409). The form then shows "The proxy changed since you opened this page" with the stored settings that saving again replaces.
 - A secret, role or group that is not in the lists stays visible. A proxy without a role or a secret can still be modified.
 - "Connectivity": "Require Transport Layer Security", "VPC security group".
 - "Advanced configuration": "Activate enhanced logging".

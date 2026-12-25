@@ -243,11 +243,8 @@ describe('Event subscriptions', () => {
       await user.click(screen.getByRole('button', { name: 'Edit' }));
 
       // Assert
-      expect(
-        await screen.findByText(
-          /Saving again replaces these: Event categories: backup, failover\./,
-        ),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Event categories: backup, failover')).toBeInTheDocument();
+      expect(screen.queryByText(/^SNS topic: /)).not.toBeInTheDocument();
       expect(screen.getByRole('radio', { name: 'All event categories' })).toBeChecked();
       expect(screen.getByRole('button', { name: new RegExp(newTopic) })).toBeInTheDocument();
 

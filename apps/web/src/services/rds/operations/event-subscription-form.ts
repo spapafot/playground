@@ -1,5 +1,5 @@
 import { changedFields } from '../../../utils/changed-fields';
-import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { isSubscriptionSourceType, sourceTypeNames } from './operations-format';
 import type {
   EventSubscription,
@@ -189,19 +189,22 @@ export function reapplySubscription(
   ]);
 }
 
-/** The stored settings that the next save replaces, such as "Sources: orders-db". */
-export function replacedSettings(
-  state: EventSubscriptionFormState,
-  stored: EventSubscription,
-): string[] {
-  const changes = subscriptionChanges(state, stored);
-  if (!changes) return [];
-  const listText = (list: string[]) => (list.length > 0 ? list.join(', ') : 'all');
-  return [
-    ...(changes.snsTopicArn ? [`SNS topic: ${stored.snsTopicArn}`] : []),
-    ...(changes.enabled === undefined ? [] : [`Enabled: ${stored.enabled ? 'Yes' : 'No'}`]),
-    ...(changes.sourceType ? [`Source type: ${stored.sourceType ?? 'all'}`] : []),
-    ...(changes.sourceIds ? [`Sources: ${listText(stored.sourceIds)}`] : []),
-    ...(changes.eventCategories ? [`Event categories: ${listText(stored.eventCategories)}`] : []),
-  ];
+const LOST_CHOICE_NOTE =
+  'Only the sources and event categories that you chose are gone, because the source type is another one now.';
+
+/** What the alert says about a refused save besides the replaced values. */
+export function subscriptionNotes({ hasLostChoice }: EventSubscriptionFormState): string[] {
+  return hasLostChoice ? [LOST_CHOICE_NOTE] : [];
+}
+
+/** What the form says, for the alert that names the stored values which a save replaces. */
+export function describeSubscription(state: EventSubscriptionFormState): FieldTexts {
+  const { snsTopicArn, sourceType, sourceIds, eventCategories, enabled } = toSettings(state);
+  return {
+    'SNS topic': snsTopicArn,
+    'Source type': sourceType ? sourceTypeNames(sourceType).label : '',
+    Sources: sourceIds.join(', ') || 'all',
+    'Event categories': eventCategories.join(', ') || 'all',
+    Enabled: enabled ? 'Yes' : 'No',
+  };
 }

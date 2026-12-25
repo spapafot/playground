@@ -180,13 +180,26 @@ export function reapplyAccess(
   };
 }
 
-/** The stored settings that the next save replaces, such as "main: Publicly viewable". */
-export function replacedAccess(draft: AccessDraft, stored: AccessControl): string[] {
+/**
+ * The settings that were changed elsewhere since the form was `firstOpened` and that the next save
+ * replaces, such as "main: Publicly viewable".
+ */
+export function replacedAccess(
+  draft: AccessDraft,
+  stored: AccessControl,
+  firstOpened: AccessDraft,
+): string[] {
   const describe = (name: string, restricted: boolean) =>
     `${name}: ${restricted ? RESTRICTED_SETTING : PUBLIC_SETTING}`;
-  const replacedNames = new Set(changedAccessRows(draft, stored).map((row) => row.branchName));
+  const openedByName = new Map(firstOpened.branches.map((row) => [row.branchName, row]));
+  const editedNames = new Set(changedAccessRows(draft, stored).map((row) => row.branchName));
   const branches = stored.branches
-    .filter((branch) => draft.allBranches || replacedNames.has(branch.branchName))
+    .filter(({ branchName }) => draft.allBranches || editedNames.has(branchName))
+    .filter(({ branchName, restricted, hasCredentials }) => {
+      const row = openedByName.get(branchName);
+      return row?.restricted !== restricted || row.hasCredentials !== hasCredentials;
+    })
     .map((branch) => describe(branch.branchName, branch.restricted));
-  return stored.allBranches ? [describe(ALL_BRANCHES_LABEL, true), ...branches] : branches;
+  const isTurnedOnForAll = stored.allBranches && !firstOpened.allBranches;
+  return isTurnedOnForAll ? [describe(ALL_BRANCHES_LABEL, true), ...branches] : branches;
 }

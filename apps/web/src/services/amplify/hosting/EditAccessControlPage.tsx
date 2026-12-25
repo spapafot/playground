@@ -93,6 +93,7 @@ function AccessForm({ appId, openedWith }: AccessFormProps) {
   const update = useUpdateAccessControl(appId);
   const {
     state: stored,
+    firstOpened,
     values: draft,
     change,
     hasChanged,
@@ -105,7 +106,7 @@ function AccessForm({ appId, openedWith }: AccessFormProps) {
   const rows = draft.allBranches ? [draft.app] : draft.branches;
   const changedRows = new Set(changedAccessRows(draft, stored));
   const rowErrors = rows.map((row) => (changedRows.has(row) ? accessRowErrors(row) : {}));
-  const replaced = replacedAccess(draft, stored);
+  const replaced = replacedAccess(draft, stored, firstOpened);
 
   function changeRow(index: number, rowChange: Partial<AccessDraftRow>): void {
     if (draft.allBranches) {

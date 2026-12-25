@@ -124,10 +124,9 @@ describe('Secret page Rotation tab', () => {
     expect(every).toHaveValue(20);
     expect(within(dialog).getByRole('checkbox', { name: 'Automatic rotation' })).toBeChecked();
     // The window of the other schedule does not get mixed into the one of the user
+    expect(within(dialog).getByText('Automatic rotation: off')).toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        /Automatic rotation: off; Rotation schedule: rate\(8 hours\), window 5 hours/,
-      ),
+      within(dialog).getByText('Rotation schedule: rate(8 hours), window 5 hours'),
     ).toBeInTheDocument();
     // The function is the same one, so the save does not replace it
     expect(within(dialog).queryByText(/Lambda rotation function: /)).not.toBeInTheDocument();
