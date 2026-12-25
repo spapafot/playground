@@ -11,7 +11,8 @@ interface ModelSelectFieldProps {
   value: ModelSelection | null;
   onChange: (selection: ModelSelection) => void;
   filterModel?: (model: FoundationModel) => boolean;
-  includeInferenceProfiles?: boolean;
+  /** False for a model that is trained, not called: see ModelSelectorModal. */
+  choosesInference?: boolean;
   disabled?: boolean;
   /** What the model is for. Set it on a page with more than one of these fields. */
   purpose?: string;
@@ -22,7 +23,7 @@ export function ModelSelectField({
   value,
   onChange,
   filterModel,
-  includeInferenceProfiles,
+  choosesInference,
   disabled,
   purpose,
 }: ModelSelectFieldProps) {
@@ -49,7 +50,7 @@ export function ModelSelectField({
             setOpen(false);
           }}
           filterModel={filterModel}
-          includeInferenceProfiles={includeInferenceProfiles}
+          choosesInference={choosesInference}
         />
       )}
     </SpaceBetween>

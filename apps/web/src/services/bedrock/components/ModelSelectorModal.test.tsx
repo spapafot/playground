@@ -142,4 +142,26 @@ describe('ModelSelectorModal', () => {
     expect(within(models).getAllByRole('option')).toHaveLength(1);
     expect(within(models).getByRole('option', { name: 'Claude 3 Haiku' })).toBeInTheDocument();
   });
+
+  it('should offer a model without inference when only the model is chosen', async () => {
+    const titan = model({
+      modelId: 'amazon.titan-embed-image-v1:0',
+      modelName: 'Titan Embed Image',
+      inferenceTypesSupported: ['PROVISIONED'],
+    });
+    mockApi({ '/api/bedrock/model-options': { body: { models: [titan], inferenceProfiles: [] } } });
+    const onApply = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ModelSelectorModal visible choosesInference={false} onDismiss={vi.fn()} onApply={onApply} />,
+    );
+
+    await user.click(await screen.findByRole('option', { name: /Titan Embed Image/ }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(screen.queryByRole('heading', { name: '3. Inference' })).toBeNull();
+    expect(onApply).toHaveBeenCalledWith(
+      expect.objectContaining({ model: titan, inferenceProfile: null }),
+    );
+  });
 });

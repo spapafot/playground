@@ -12,7 +12,7 @@ import { buildAssessPaths } from '../../build-assess-paths';
 import type { EvaluationTaskType } from '../../build-assess-types';
 import { TASK_METRICS, TASK_TYPE_OPTIONS } from '../evaluation-options';
 import { DetailsContainer, KmsKeyContainer, RoleContainer, S3Field } from '../form/CommonFields';
-import { EvaluationForm } from '../form/EvaluationForm';
+import { JobForm } from '../../../components/JobForm';
 import { useEvaluationForm } from '../form/use-evaluation-form';
 import { MetricRows } from './MetricRows';
 import {
@@ -32,7 +32,8 @@ export function CreateProgrammaticEvaluationPage() {
   });
   const commonProps = { values, errors, onChange: change };
   return (
-    <EvaluationForm
+    <JobForm
+      submitLabel="Create"
       title="Create automatic evaluation"
       infoTopic="Create automatic evaluation"
       description="Choose a model you want to evaluate, and select the task you want the model to perform. For each task, you can choose metrics to evaluate the model's performance."
@@ -128,6 +129,6 @@ export function CreateProgrammaticEvaluationPage() {
       </Container>
       <KmsKeyContainer {...commonProps} />
       <RoleContainer {...commonProps} />
-    </EvaluationForm>
+    </JobForm>
   );
 }

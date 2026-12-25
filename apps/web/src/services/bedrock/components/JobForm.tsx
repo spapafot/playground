@@ -4,13 +4,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { FormActions } from '../../../../../components/FormActions';
-import { InfoLink } from '../../../../../components/InfoLink';
+import { FormActions } from '../../../components/FormActions';
+import { InfoLink } from '../../../components/InfoLink';
 
-interface EvaluationFormProps {
+interface JobFormProps {
   title: string;
   infoTopic?: string;
   description: string;
+  submitLabel: string;
   cancelHref: string;
   isSubmitting: boolean;
   errorText?: string;
@@ -18,17 +19,18 @@ interface EvaluationFormProps {
   children: ReactNode;
 }
 
-/** The frame of the three create forms: the title, the containers and "Cancel" and "Create". */
-export function EvaluationForm({
+/** The frame of a form that creates a job: the title, the containers and the footer buttons. */
+export function JobForm({
   title,
   infoTopic,
   description,
+  submitLabel,
   cancelHref,
   isSubmitting,
   errorText,
   onSubmit,
   children,
-}: EvaluationFormProps) {
+}: JobFormProps) {
   const navigate = useNavigate();
   return (
     <form
@@ -51,7 +53,7 @@ export function EvaluationForm({
         errorText={errorText}
         actions={
           <FormActions
-            submitLabel="Create"
+            submitLabel={submitLabel}
             isSubmitting={isSubmitting}
             onCancel={() => navigate(cancelHref)}
           />

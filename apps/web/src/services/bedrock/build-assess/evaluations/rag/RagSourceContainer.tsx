@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { hasTextOutput } from '../../../catalog/catalog-format';
 import { ModelSelectField } from '../../../components/ModelSelectField';
 import { RetrievalConfigurationsModal } from '../../../components/RetrievalConfigurationsModal';
-import { hasErrors } from '../form/common-form';
+import { hasErrors } from '../../../components/form-errors';
 import { KnowledgeBaseField } from './KnowledgeBaseField';
 import { defaultRagMetrics, type RagErrors, type RagSourceType, type RagValues } from './rag-form';
 

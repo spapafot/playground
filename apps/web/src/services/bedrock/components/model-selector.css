@@ -20,6 +20,10 @@
   gap: 16px;
 }
 
+.bedrock-model-selector__columns--two {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+}
+
 /* Each column fills the same height, so the three lists end on one line */
 .bedrock-model-selector__column {
   display: flex;

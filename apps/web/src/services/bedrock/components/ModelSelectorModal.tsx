@@ -32,8 +32,11 @@ interface ModelSelectorModalProps {
   onApply: (selection: ModelSelection) => void;
   /** Limits the models offered, for example to models with text output. */
   filterModel?: (model: FoundationModel) => boolean;
-  /** Offers the system inference profiles under "3. Inference" (the default). */
-  includeInferenceProfiles?: boolean;
+  /**
+   * Shows "3. Inference" (the default). Without it a model that has no on-demand inference and no
+   * profile can be chosen too, which a model that is trained does not need.
+   */
+  choosesInference?: boolean;
 }
 
 const SEARCH_TEXT = 'Find available models and inference';
@@ -147,7 +150,7 @@ export function ModelSelectorModal({
   onDismiss,
   onApply,
   filterModel,
-  includeInferenceProfiles = true,
+  choosesInference = true,
 }: ModelSelectorModalProps) {
   const headingId = useId();
   const { data, error, isPending, refetch } = useModelOptions();
@@ -159,8 +162,8 @@ export function ModelSelectorModal({
   const [inference, setInference] = useState<string | null>(null);
 
   const allProfiles = useMemo(
-    () => (includeInferenceProfiles ? (data?.inferenceProfiles ?? []) : []),
-    [data, includeInferenceProfiles],
+    () => (choosesInference ? (data?.inferenceProfiles ?? []) : []),
+    [data, choosesInference],
   );
   const models = useMemo(() => {
     const wantedInput = selectedValues(inputFilter);
@@ -210,8 +213,10 @@ export function ModelSelectorModal({
     setInference(supportsOnDemand(nextModel) ? ON_DEMAND_OPTION : (firstProfile?.id ?? null));
   }
 
+  const isComplete = model !== undefined && (!choosesInference || selectedInference !== null);
+
   function apply(): void {
-    if (!model || !selectedInference) return;
+    if (!model || !isComplete) return;
     onApply(toModelSelection(model, chosenProfile));
   }
 
@@ -231,7 +236,7 @@ export function ModelSelectorModal({
             <Button variant="link" onClick={onDismiss}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={!model || !selectedInference} onClick={apply}>
+            <Button variant="primary" disabled={!isComplete} onClick={apply}>
               Apply
             </Button>
           </SpaceBetween>
@@ -276,7 +281,13 @@ export function ModelSelectorModal({
         {isPending ? (
           <StatusIndicator type="loading">Loading models</StatusIndicator>
         ) : (
-          <div className="bedrock-model-selector__columns">
+          <div
+            className={
+              choosesInference
+                ? 'bedrock-model-selector__columns'
+                : 'bedrock-model-selector__columns bedrock-model-selector__columns--two'
+            }
+          >
             <div>
               <h3 id={categoriesHeadingId} className="bedrock-model-selector__heading">
                 1. Categories
@@ -311,32 +322,34 @@ export function ModelSelectorModal({
                 />
               </div>
             </div>
-            <div>
-              <h3 id={inferenceHeadingId} className="bedrock-model-selector__heading">
-                3. Inference
-              </h3>
-              <div className="bedrock-model-selector__column">
-                <Select
-                  selectedOption={selectedInference}
-                  options={options}
-                  disabled={!model}
-                  ariaLabelledby={inferenceHeadingId}
-                  empty={NO_INFERENCE_TEXT}
-                  onChange={({ detail }) => setInference(detail.selectedOption.value ?? null)}
-                />
-                <div className="bedrock-inference-details">
-                  {model && selectedInference ? (
-                    <InferenceDetails model={model} profile={chosenProfile} />
-                  ) : (
-                    <Box color="text-body-secondary" fontSize="body-s">
-                      <i>
-                        {model ? NO_INFERENCE_TEXT : 'Select a model to show inference options.'}
-                      </i>
-                    </Box>
-                  )}
+            {choosesInference && (
+              <div>
+                <h3 id={inferenceHeadingId} className="bedrock-model-selector__heading">
+                  3. Inference
+                </h3>
+                <div className="bedrock-model-selector__column">
+                  <Select
+                    selectedOption={selectedInference}
+                    options={options}
+                    disabled={!model}
+                    ariaLabelledby={inferenceHeadingId}
+                    empty={NO_INFERENCE_TEXT}
+                    onChange={({ detail }) => setInference(detail.selectedOption.value ?? null)}
+                  />
+                  <div className="bedrock-inference-details">
+                    {model && selectedInference ? (
+                      <InferenceDetails model={model} profile={chosenProfile} />
+                    ) : (
+                      <Box color="text-body-secondary" fontSize="body-s">
+                        <i>
+                          {model ? NO_INFERENCE_TEXT : 'Select a model to show inference options.'}
+                        </i>
+                      </Box>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </SpaceBetween>

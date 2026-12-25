@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { hasErrors } from '../../../components/form-errors';
 import {
   datasetNameOf,
   datasetUriError,
-  hasErrors,
   initialCommonValues,
   sourceNameError,
   toCommonInput,

@@ -7,7 +7,7 @@ import { RAG_RESPONSE_METRIC_GROUPS, RAG_RETRIEVAL_METRIC_GROUPS } from '../eval
 import { DetailsContainer, KmsKeyContainer, RoleContainer } from '../form/CommonFields';
 import { CustomMetricsContainer } from '../form/CustomMetricsContainer';
 import { DatasetsContainer, type DatasetsTexts } from '../form/DatasetsContainer';
-import { EvaluationForm } from '../form/EvaluationForm';
+import { JobForm } from '../../../components/JobForm';
 import { MetricsContainer } from '../form/MetricsContainer';
 import { useEvaluationForm } from '../form/use-evaluation-form';
 import {
@@ -43,7 +43,8 @@ export function CreateRagEvaluationPage() {
   });
   const commonProps = { values, errors, onChange: change };
   return (
-    <EvaluationForm
+    <JobForm
+      submitLabel="Create"
       title="Create automatic evaluation: RAG"
       description="Choose a RAG system, select metrics, and relevant datasets to assess its performance."
       cancelHref={buildAssessPaths.evaluationsTab('rag')}
@@ -92,6 +93,6 @@ export function CreateRagEvaluationPage() {
       />
       <KmsKeyContainer {...commonProps} />
       <RoleContainer {...commonProps} />
-    </EvaluationForm>
+    </JobForm>
   );
 }

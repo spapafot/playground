@@ -14,7 +14,7 @@ import { JUDGE_METRIC_GROUPS } from '../evaluation-options';
 import { DetailsContainer, KmsKeyContainer, RoleContainer } from '../form/CommonFields';
 import { CustomMetricsContainer } from '../form/CustomMetricsContainer';
 import { DatasetsContainer, type DatasetsTexts } from '../form/DatasetsContainer';
-import { EvaluationForm } from '../form/EvaluationForm';
+import { JobForm } from '../../../components/JobForm';
 import { MetricsContainer } from '../form/MetricsContainer';
 import { useEvaluationForm } from '../form/use-evaluation-form';
 import {
@@ -130,7 +130,8 @@ export function CreateJudgeEvaluationPage() {
   });
   const commonProps = { values, errors, onChange: change };
   return (
-    <EvaluationForm
+    <JobForm
+      submitLabel="Create"
       title="Create automatic evaluation"
       infoTopic="Create automatic evaluation"
       description="Choose the models for your evaluation job. The Generator model is the model that performs inference on the prompt dataset you provide. The Evaluation model is the model that will assess the responses to the prompt based on the metrics you select."
@@ -181,6 +182,6 @@ export function CreateJudgeEvaluationPage() {
       />
       <RoleContainer {...commonProps} />
       <KmsKeyContainer {...commonProps} />
-    </EvaluationForm>
+    </JobForm>
   );
 }

@@ -133,7 +133,7 @@ export function CreateFineTuningJobPage() {
                   value={values.model}
                   onChange={(model) => change({ model })}
                   filterModel={supportsFineTuning}
-                  includeInferenceProfiles={false}
+                  choosesInference={false}
                 />
               </FormField>
               <FormField
