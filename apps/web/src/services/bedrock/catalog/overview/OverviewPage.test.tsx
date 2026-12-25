@@ -31,6 +31,7 @@ describe('OverviewPage', () => {
         '/bedrock/tokenizer',
         '/bedrock/inference-profiles',
         '/bedrock/batch-inference',
+        '/bedrock/provisioned-throughput',
         '/bedrock/custom-models',
         '/bedrock/prompt-routers',
         '/bedrock/knowledge-bases',
@@ -53,7 +54,7 @@ describe('OverviewPage', () => {
     await screen.findByRole('heading', { level: 2, name: 'Test' });
 
     // Assert
-    for (const text of ['View Quickstart', 'View API keys', 'View Provisioned Throughput']) {
+    for (const text of ['View Quickstart', 'View API keys', 'View imported models']) {
       expect(screen.queryByText(text)).not.toBeInTheDocument();
     }
   });

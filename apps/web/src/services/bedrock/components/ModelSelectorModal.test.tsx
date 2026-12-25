@@ -101,6 +101,39 @@ describe('ModelSelectorModal', () => {
     );
   });
 
+  it('should show the ID of two models that have the same name', async () => {
+    // Arrange
+    const [firstModel] = OPTIONS.models;
+    const twins = ['cohere.embed-english-v3:0', 'cohere.embed-english-v3:0:512'].map((modelId) => ({
+      ...firstModel,
+      modelId,
+      modelName: 'Embed English',
+      providerName: 'Cohere',
+      inferenceTypesSupported: ['PROVISIONED'],
+    }));
+    mockApi({
+      '/api/bedrock/model-options': { body: { ...OPTIONS, models: [...OPTIONS.models, ...twins] } },
+    });
+    const onApply = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(
+      <ModelSelectorModal visible onDismiss={vi.fn()} onApply={onApply} choosesInference={false} />,
+    );
+
+    // Act
+    await user.click(await screen.findByRole('option', { name: 'Cohere' }));
+    await user.click(
+      screen.getByRole('option', { name: 'Embed English (cohere.embed-english-v3:0:512)' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    // Assert
+    expect(screen.getByText('cohere.embed-english-v3:0')).toBeInTheDocument();
+    expect(onApply).toHaveBeenCalledWith(
+      expect.objectContaining({ invocationId: 'cohere.embed-english-v3:0:512' }),
+    );
+  });
+
   it('should open on Amazon and keep Apply disabled until a model is chosen', async () => {
     // Arrange
     mockApi({ '/api/bedrock/model-options': { body: OPTIONS } });

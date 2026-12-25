@@ -43,8 +43,7 @@ const MODEL_CATALOG_DESCRIPTION =
 /**
  * The console's sections with only the features Playground builds. Left out (see
  * docs/screens/bedrock-catalog.md): Quickstart, the Model spotlight carousel, API keys, Labs,
- * Provisioned Throughput, Imported models, Marketplace model deployments, AgentCore and
- * Flows.
+ * Imported models, Marketplace model deployments and AgentCore.
  */
 const SECTIONS: OverviewSection[] = [
   {
@@ -84,6 +83,15 @@ const SECTIONS: OverviewSection[] = [
             description:
               'Run model inference on multiple prompts asynchronously to accelerate the processing of large datasets.',
             link: { text: 'View batch inference', href: bedrockPaths.batchInference },
+          },
+          {
+            title: 'Provisioned Throughput',
+            description:
+              'Use Provisioned Throughput to manage RPM, tokens, and other deployment-based requirements by maintaining predictable performance and a stable environment. By default, you pay as you go for model usage.',
+            link: {
+              text: 'View Provisioned Throughput',
+              href: bedrockPaths.provisionedThroughput,
+            },
           },
         ],
       },

@@ -11,6 +11,7 @@ export const bedrockPaths = {
   tokenizer: `${BEDROCK_BASE_PATH}/tokenizer`,
   inferenceProfiles: `${BEDROCK_BASE_PATH}/inference-profiles`,
   batchInference: `${BEDROCK_BASE_PATH}/batch-inference`,
+  provisionedThroughput: `${BEDROCK_BASE_PATH}/provisioned-throughput`,
   customModels: `${BEDROCK_BASE_PATH}/custom-models`,
   promptRouters: `${BEDROCK_BASE_PATH}/prompt-routers`,
   knowledgeBases: `${BEDROCK_BASE_PATH}/knowledge-bases`,

@@ -1,5 +1,10 @@
 import type { Breadcrumb, RouteChromeProps } from '../../../types';
-import { useBatchInferenceJob, useInferenceProfile, usePromptRouter } from '../inference-queries';
+import {
+  useBatchInferenceJob,
+  useInferenceProfile,
+  usePromptRouter,
+  useProvisionedThroughput,
+} from '../inference-queries';
 
 /** The last crumb names the resource once it has loaded; the id shows until then. */
 function withLastCrumbText(items: readonly Breadcrumb[], text: string | undefined): Breadcrumb[] {
@@ -19,5 +24,14 @@ export function RouterBreadcrumbs({ params, defaultItems, render }: RouteChromeP
 
 export function JobBreadcrumbs({ params, defaultItems, render }: RouteChromeProps<Breadcrumb>) {
   const { data } = useBatchInferenceJob(params.jobId ?? '');
+  return render(withLastCrumbText(defaultItems, data?.name));
+}
+
+export function ThroughputBreadcrumbs({
+  params,
+  defaultItems,
+  render,
+}: RouteChromeProps<Breadcrumb>) {
+  const { data } = useProvisionedThroughput(params.throughputArn ?? '');
   return render(withLastCrumbText(defaultItems, data?.name));
 }

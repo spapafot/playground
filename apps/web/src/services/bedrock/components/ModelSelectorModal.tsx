@@ -78,10 +78,14 @@ function providerItem(providerName: string): SelectionListItem {
   };
 }
 
-function modelItem(model: FoundationModel): SelectionListItem {
+/** With the ID when another model of the list has the same name. */
+function modelItem(model: FoundationModel, listed: readonly FoundationModel[]): SelectionListItem {
+  const isNameShared = listed.some(
+    (other) => other.modelId !== model.modelId && other.modelName === model.modelName,
+  );
   return {
     id: model.modelId,
-    label: model.modelName,
+    label: isNameShared ? `${model.modelName} (${model.modelId})` : model.modelName,
     content: (
       <div className="bedrock-model-option">
         <div className="bedrock-model-option__name">{model.modelName}</div>
@@ -91,6 +95,11 @@ function modelItem(model: FoundationModel): SelectionListItem {
         <div className="bedrock-model-option__line">
           <strong>Output:</strong> {modalityList(model.outputModalities)}
         </div>
+        {isNameShared && (
+          <div className="bedrock-model-option__line">
+            <strong>Model ID:</strong> {model.modelId}
+          </div>
+        )}
       </div>
     ),
   };
@@ -314,7 +323,7 @@ export function ModelSelectorModal({
               </h3>
               <div className="bedrock-model-selector__column">
                 <SelectionList
-                  items={providerModels.map(modelItem)}
+                  items={providerModels.map((candidate) => modelItem(candidate, providerModels))}
                   selectedId={model?.modelId ?? null}
                   onSelect={chooseModel}
                   ariaLabelledby={modelsHeadingId}

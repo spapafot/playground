@@ -9,14 +9,20 @@ import {
   createPromptRouter,
   deleteInferenceProfiles,
   deletePromptRouters,
+  deleteProvisionedThroughput,
   getBatchInferenceJob,
   getInferenceProfile,
   getInferenceProfileTags,
   getPromptRouter,
+  getProvisionedThroughput,
+  getProvisionedThroughputTags,
   listBatchInferenceJobs,
   listInferenceProfiles,
   listPromptRouters,
+  listProvisionedThroughputs,
+  purchaseProvisionedThroughput,
   setInferenceProfileTags,
+  setProvisionedThroughputTags,
   stopBatchInferenceJobs,
 } from './inference-api';
 import { isJobRunning } from './inference-format';
@@ -26,12 +32,15 @@ import type {
   InferenceProfileType,
   PromptRouter,
   PromptRouterType,
+  ProvisionedThroughput,
 } from './inference-types';
+import { isThroughputSettling } from './provisioned/throughput-format';
 
 const PROFILES_KEY = bedrockKeys.area('inference-profiles');
 const ROUTERS_KEY = bedrockKeys.area('prompt-routers');
 const JOBS_KEY = bedrockKeys.area('batch-inference');
-/** Jobs settle within seconds in the emulator. */
+const THROUGHPUTS_KEY = bedrockKeys.area('provisioned-throughput');
+/** Jobs and Provisioned Throughput settle within seconds in the emulator. */
 const RUNNING_JOB_REFRESH_MS = 3000;
 
 export const inferenceKeys = {
@@ -45,6 +54,10 @@ export const inferenceKeys = {
   jobs: JOBS_KEY,
   jobList: [...JOBS_KEY, 'list'] as const,
   job: (id: string) => bedrockKeys.resource('batch-inference', id),
+  throughputList: [...THROUGHPUTS_KEY, 'list'] as const,
+  throughput: (arn: string) => bedrockKeys.resource('provisioned-throughput', arn),
+  throughputTags: (arn: string) =>
+    [...bedrockKeys.resource('provisioned-throughput', arn), 'tags'] as const,
 };
 
 export function useInferenceProfiles(
@@ -146,4 +159,54 @@ export function useCreateBatchInferenceJob() {
 
 export function useStopBatchInferenceJobs() {
   return useBedrockMutation(stopBatchInferenceJobs, () => [JOBS_KEY]);
+}
+
+export function useProvisionedThroughputs(): UseQueryResult<ProvisionedThroughput[], ApiError> {
+  return useQuery<ProvisionedThroughput[], ApiError>({
+    queryKey: inferenceKeys.throughputList,
+    queryFn: listProvisionedThroughputs,
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some(({ status }) => isThroughputSettling(status))
+        ? RUNNING_JOB_REFRESH_MS
+        : false,
+  });
+}
+
+export function useProvisionedThroughput(
+  arn: string,
+): UseQueryResult<ProvisionedThroughput, ApiError> {
+  return useQuery<ProvisionedThroughput, ApiError>({
+    queryKey: inferenceKeys.throughput(arn),
+    queryFn: () => getProvisionedThroughput(arn),
+    refetchInterval: (query) =>
+      isThroughputSettling(query.state.data?.status ?? null) ? RUNNING_JOB_REFRESH_MS : false,
+  });
+}
+
+export function useProvisionedThroughputTags(
+  arn: string,
+): UseQueryResult<Record<string, string>, ApiError> {
+  return useQuery<Record<string, string>, ApiError>({
+    queryKey: inferenceKeys.throughputTags(arn),
+    queryFn: () => getProvisionedThroughputTags(arn),
+  });
+}
+
+export function usePurchaseProvisionedThroughput() {
+  return useBedrockMutation(purchaseProvisionedThroughput, () => [THROUGHPUTS_KEY]);
+}
+
+export function useDeleteProvisionedThroughput() {
+  return useBedrockMutation(
+    deleteProvisionedThroughput,
+    () => [THROUGHPUTS_KEY],
+    (arn) => [inferenceKeys.throughput(arn)],
+  );
+}
+
+export function useSetProvisionedThroughputTags(arn: string) {
+  return useBedrockMutation(
+    (input: SaveTagsInput) => setProvisionedThroughputTags(arn, input),
+    () => [inferenceKeys.throughputTags(arn)],
+  );
 }

@@ -93,7 +93,7 @@ Captured verbatim (the same on every Bedrock page):
 - **Configure and learn:** Settings (New), Model access.
 - Then "User guide" and "Bedrock Service Terms" (external).
 
-Playground keeps the same section groups with only what works against the emulator: **Discover** Overview, Model catalog; **Test** Playground (the Bedrock playground), Tokenizer; **Infer** Inference profiles, Batch inference; **Tune** Custom models, Prompt router models; **Build** AgentCore (a link to Playground's AgentCore, added with AgentCore), Knowledge Bases (KB), Flows, Automated Reasoning, Guardrails, Prompt Management, Data Automation; **Assess** Evaluations; **Configure and learn** Settings. The "New" badges, the endpoint link and the external links are left out.
+Playground keeps the same section groups with only what works against the emulator: **Discover** Overview, Model catalog; **Test** Playground (the Bedrock playground), Tokenizer; **Infer** Inference profiles, Batch inference, Provisioned Throughput; **Tune** Custom models, Prompt router models; **Build** AgentCore (a link to Playground's AgentCore, added with AgentCore), Knowledge Bases (KB), Flows, Automated Reasoning, Guardrails, Prompt Management, Data Automation; **Assess** Evaluations; **Configure and learn** Settings. The "New" badges, the endpoint link and the external links are left out.
 
 ## Scope
 
@@ -105,7 +105,6 @@ Left out, with the reason (see "Emulator behaviour" for the probes):
 | API keys                                                     | Generates IAM credentials; excluded by decision.                                                                                                                                                                                                                                                                                                                                 |
 | Quotas                                                       | Service Quotas lists 0 Bedrock quotas in the emulator.                                                                                                                                                                                                                                                                                                                           |
 | Compare models                                               | Console marketing data (benchmarks), not in the emulator.                                                                                                                                                                                                                                                                                                                        |
-| Provisioned Throughput                                       | Only "Purchase Provisioned Throughput" can fill the list; excluded by decision.                                                                                                                                                                                                                                                                                                  |
 | Imported models                                              | `ListImportedModels` and `ListModelImportJobs` are stubs (501).                                                                                                                                                                                                                                                                                                                  |
 | Marketplace model deployments, Model catalog Marketplace tab | Need a SageMaker / Marketplace subscription the emulator does not model.                                                                                                                                                                                                                                                                                                         |
 | Advanced Prompt Optimization                                 | Not built yet.                                                                                                                                                                                                                                                                                                                                                                   |
@@ -120,33 +119,34 @@ Left out, with the reason (see "Emulator behaviour" for the probes):
 
 Top-level pages (`apps/web/src/services/bedrock/bedrock-paths.ts`); each area spec lists its own create, detail and edit routes. Ids that can hold `:` or `/` (model ids, ARNs) are one URL-encoded path segment.
 
-| Route                          | Page                                                | Area              |
-| ------------------------------ | --------------------------------------------------- | ----------------- |
-| `/bedrock/overview`            | Overview                                            | catalog           |
-| `/bedrock/model-catalog`       | Model catalog                                       | catalog           |
-| `/bedrock/playground`          | Chat / Text playground                              | catalog           |
-| `/bedrock/tokenizer`           | Tokenizer                                           | catalog           |
-| `/bedrock/inference-profiles`  | Inference profiles (`?tab=system` or `application`) | inference         |
-| `/bedrock/batch-inference`     | Batch inference                                     | inference         |
-| `/bedrock/prompt-routers`      | Prompt Routers (`?tab=configured` or `default`)     | inference         |
-| `/bedrock/custom-models`       | Custom models                                       | customization     |
-| `/bedrock/settings`            | Settings                                            | customization     |
-| `/bedrock/knowledge-bases`     | Knowledge Bases (KB)                                | knowledge-bases   |
-| `/bedrock/flows`               | Flows                                               | flows             |
-| `/bedrock/guardrails`          | Guardrails                                          | safeguards        |
-| `/bedrock/automated-reasoning` | Automated Reasoning                                 | safeguards        |
-| `/bedrock/prompt-management`   | Prompt Management                                   | prompt-management |
-| `/bedrock/data-automation`     | Data Automation                                     | build-assess      |
-| `/bedrock/evaluations`         | Evaluations                                         | build-assess      |
+| Route                             | Page                                                | Area              |
+| --------------------------------- | --------------------------------------------------- | ----------------- |
+| `/bedrock/overview`               | Overview                                            | catalog           |
+| `/bedrock/model-catalog`          | Model catalog                                       | catalog           |
+| `/bedrock/playground`             | Chat / Text playground                              | catalog           |
+| `/bedrock/tokenizer`              | Tokenizer                                           | catalog           |
+| `/bedrock/inference-profiles`     | Inference profiles (`?tab=system` or `application`) | inference         |
+| `/bedrock/batch-inference`        | Batch inference                                     | inference         |
+| `/bedrock/provisioned-throughput` | Provisioned Throughput                              | inference         |
+| `/bedrock/prompt-routers`         | Prompt Routers (`?tab=configured` or `default`)     | inference         |
+| `/bedrock/custom-models`          | Custom models                                       | customization     |
+| `/bedrock/settings`               | Settings                                            | customization     |
+| `/bedrock/knowledge-bases`        | Knowledge Bases (KB)                                | knowledge-bases   |
+| `/bedrock/flows`                  | Flows                                               | flows             |
+| `/bedrock/guardrails`             | Guardrails                                          | safeguards        |
+| `/bedrock/automated-reasoning`    | Automated Reasoning                                 | safeguards        |
+| `/bedrock/prompt-management`      | Prompt Management                                   | prompt-management |
+| `/bedrock/data-automation`        | Data Automation                                     | build-assess      |
+| `/bedrock/evaluations`            | Evaluations                                         | build-assess      |
 
-API routes are under `/api/bedrock`, one prefix set per area (`apps/api/src/services/bedrock/routes.ts`): shared `/model-options`, `/service-roles`, `/s3-buckets`; catalog `/foundation-models`, `/runtime`; inference `/inference-profiles`, `/prompt-routers`, `/batch-inference-jobs`; customization `/custom-models`, `/customization-jobs`, `/invocation-logging`; knowledge-bases `/knowledge-bases`; flows `/flows`; safeguards `/guardrails`, `/automated-reasoning-policies`; prompt-management `/prompts`; build-assess `/data-automation`, `/evaluation-jobs`.
+API routes are under `/api/bedrock`, one prefix set per area (`apps/api/src/services/bedrock/routes.ts`): shared `/model-options`, `/service-roles`, `/s3-buckets`; catalog `/foundation-models`, `/runtime`; inference `/inference-profiles`, `/prompt-routers`, `/batch-inference-jobs`, `/provisioned-throughputs`; customization `/custom-models`, `/customization-jobs`, `/invocation-logging`; knowledge-bases `/knowledge-bases`; flows `/flows`; safeguards `/guardrails`, `/automated-reasoning-policies`; prompt-management `/prompts`; build-assess `/data-automation`, `/evaluation-jobs`.
 
 ## Shared form pieces
 
 - **Select model** (`components/ModelSelectorModal.tsx`, `SelectionList.tsx`, `ModelSelectField.tsx`), captured in `10-playground-select-model.html` and `2026-11-21/bedrock/02-playground-select-model.html`. A large modal, header "Select model":
   - **Top row:** a search field "Find available models and inference" (placeholder and label), then the multiselects "Input" and "Output" (labels inside the border, placeholder "Choose options"), each about 160px wide. Playground's search matches the model name, ID and provider and the name or ID of a system profile that routes to the model (convention).
   - **"1. Categories":** a select showing "Serverless model providers", then a bordered list box (`role="listbox"` named by the heading) with one option per provider: the provider's logo and name. The modal opens on Amazon, selected (blue border). Playground's select offers only "Serverless model providers", and a grey tile with the provider's initials stands in for each logo (the logos are the providers' trademarks).
-  - **"2. Models":** a list box of the provider's models (group "Models with access"): the name (a popover trigger) and version, then "Input:", "Output:" and "Max input:" in bold. Playground shows the name, "Input:" and "Output:"; the emulator's catalog has no version or input limit, and the name popover is not captured.
+  - **"2. Models":** a list box of the provider's models (group "Models with access"): the name (a popover trigger) and version, then "Input:", "Output:" and "Max input:" in bold. Playground shows the name, "Input:" and "Output:"; the emulator's catalog has no version or input limit, and the name popover is not captured. Two models of one name show their "Model ID:" too.
   - **"3. Inference":** a select, disabled until a model is chosen, over a bordered box with "Select a model to show inference options." in italics. After a model is chosen (built without a capture), Playground's select offers "On-demand" (when the model supports it) and the system inference profiles that route to the model, picks on-demand or the first profile, and the box shows "Inference" and "Model ID", or "Inference profile" and "Inference profile ID".
   - **Footer:** "Cancel" (link) and "Apply" (primary, disabled until a model and an inference option are chosen).
 - **Service role** (`components/ServiceRoleField.tsx`, convention from the console's forms): "Create and use a new service role" (creates a role that trusts `bedrock.amazonaws.com`, through `POST /api/bedrock/service-roles`) or "Use an existing service role". Bedrock refuses a role that does not exist, so a new role is made just before the save. When the save is refused, the new role is deleted again (`DELETE /api/bedrock/service-roles/<name>`, which refuses a role that Playground did not make); when that fails, the error names the role that stayed.

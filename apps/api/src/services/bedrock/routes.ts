@@ -15,7 +15,8 @@ import { createSharedRoutes } from './shared/routes.js';
  * mounted at the module root. The prefixes do not overlap:
  * - shared: /model-options, /service-roles, /s3-buckets
  * - catalog: /foundation-models, /runtime
- * - inference: /inference-profiles, /prompt-routers, /batch-inference-jobs
+ * - inference: /inference-profiles, /prompt-routers, /batch-inference-jobs,
+ *   /provisioned-throughputs
  * - customization: /custom-models, /customization-jobs, /invocation-logging
  * - knowledge-bases: /knowledge-bases
  * - prompt-management: /prompts

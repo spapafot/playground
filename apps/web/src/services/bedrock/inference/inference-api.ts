@@ -11,11 +11,14 @@ import type {
   InferenceProfileType,
   PromptRouter,
   PromptRouterType,
+  ProvisionedThroughput,
+  PurchaseProvisionedThroughputInput,
 } from './inference-types';
 
 const PROFILES_PATH = `${BEDROCK_API_PATH}/inference-profiles`;
 const ROUTERS_PATH = `${BEDROCK_API_PATH}/prompt-routers`;
 const JOBS_PATH = `${BEDROCK_API_PATH}/batch-inference-jobs`;
+const THROUGHPUTS_PATH = `${BEDROCK_API_PATH}/provisioned-throughputs`;
 
 export function profileApiPath(id: string): string {
   return `${PROFILES_PATH}/${encodeURIComponent(id)}`;
@@ -27,6 +30,10 @@ export function routerApiPath(arn: string): string {
 
 export function jobApiPath(id: string): string {
   return `${JOBS_PATH}/${encodeURIComponent(id)}`;
+}
+
+export function throughputApiPath(arn: string): string {
+  return `${THROUGHPUTS_PATH}/${encodeURIComponent(arn)}`;
 }
 
 function toApiError(error: unknown): ApiError {
@@ -128,4 +135,38 @@ export async function createBatchInferenceJob(
 
 export function stopBatchInferenceJobs(ids: readonly string[]): Promise<BatchActionResult> {
   return forEachId(ids, (id) => request<void>(`${jobApiPath(id)}/stop`, { method: 'POST' }));
+}
+
+export async function listProvisionedThroughputs(): Promise<ProvisionedThroughput[]> {
+  const body = await request<{ provisionedThroughputs: ProvisionedThroughput[] }>(THROUGHPUTS_PATH);
+  return body.provisionedThroughputs;
+}
+
+export async function getProvisionedThroughput(arn: string): Promise<ProvisionedThroughput> {
+  const body = await request<{ provisionedThroughput: ProvisionedThroughput }>(
+    throughputApiPath(arn),
+  );
+  return body.provisionedThroughput;
+}
+
+export async function purchaseProvisionedThroughput(
+  input: PurchaseProvisionedThroughputInput,
+): Promise<ProvisionedThroughput> {
+  const body = await request<{ provisionedThroughput: ProvisionedThroughput }>(THROUGHPUTS_PATH, {
+    method: 'POST',
+    body: input,
+  });
+  return body.provisionedThroughput;
+}
+
+export function deleteProvisionedThroughput(arn: string): Promise<void> {
+  return request<void>(throughputApiPath(arn), { method: 'DELETE' });
+}
+
+export async function getProvisionedThroughputTags(arn: string): Promise<Record<string, string>> {
+  return (await request<{ tags: Record<string, string> }>(`${throughputApiPath(arn)}/tags`)).tags;
+}
+
+export function setProvisionedThroughputTags(arn: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${throughputApiPath(arn)}/tags`, { method: 'PUT', body: input });
 }

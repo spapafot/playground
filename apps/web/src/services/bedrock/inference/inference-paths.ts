@@ -7,8 +7,8 @@ export const ROUTER_TAB_IDS = ['configured', 'default'] as const;
 export type RouterTabId = (typeof ROUTER_TAB_IDS)[number];
 
 /**
- * The inference area's pages. "create" is registered before the parameter routes. Profile ids
- * (us.anthropic...:0) and router ARNs hold ":" or "/", so each is one URL-encoded segment.
+ * The inference area's pages. "create" and "purchase" are registered before the parameter routes. Profile ids
+ * (us.anthropic...:0) and ARNs hold ":" or "/", so each is one URL-encoded segment.
  */
 export const inferencePaths = {
   profiles: (tab?: ProfileTabId) => withTab(bedrockPaths.inferenceProfiles, tab),
@@ -23,4 +23,8 @@ export const inferencePaths = {
   createBatchJob: `${bedrockPaths.batchInference}/create`,
   batchJobPattern: `${bedrockPaths.batchInference}/:jobId`,
   batchJob: (id: string) => `${bedrockPaths.batchInference}/${pathSegment(id)}`,
+  throughputs: bedrockPaths.provisionedThroughput,
+  purchaseThroughput: `${bedrockPaths.provisionedThroughput}/purchase`,
+  throughputPattern: `${bedrockPaths.provisionedThroughput}/:throughputArn`,
+  throughput: (arn: string) => `${bedrockPaths.provisionedThroughput}/${pathSegment(arn)}`,
 };

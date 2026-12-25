@@ -20,6 +20,7 @@ export type BedrockQueryArea =
   | 'inference-profiles'
   | 'prompt-routers'
   | 'batch-inference'
+  | 'provisioned-throughput'
   | 'custom-models'
   | 'customization-jobs'
   | 'settings'
