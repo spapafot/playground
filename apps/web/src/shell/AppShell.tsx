@@ -19,6 +19,7 @@ import { HelpPanelContext, useHelpPanelController } from './help-panel';
 import { HomeNavigation } from './HomeNavigation';
 import { NotificationList } from './NotificationList';
 import { useDismissStaleNotifications, useNotificationItems } from './notifications';
+import { GLOBAL_REGION_LABEL, isGlobalService } from './regions';
 import { RoutePage } from './RoutePage';
 import { ServiceBreadcrumbs, ServiceSideNavigation } from './ServiceChrome';
 import { ServiceHelpPanel } from './ServiceHelpPanel';
@@ -42,7 +43,8 @@ function buildDocumentTitle(
   }
   const { service, route, params } = activeRoute;
   const pageTitle = route.pageTitle(params, searchParams);
-  return `${pageTitle} | ${service.documentTitleName} | ${region}`;
+  const titleRegion = isGlobalService(service.id) ? GLOBAL_REGION_LABEL : region;
+  return `${pageTitle} | ${service.documentTitleName} | ${titleRegion}`;
 }
 
 function buildDisconnectedNotification(
@@ -163,7 +165,7 @@ export function AppShell() {
     return (
       <HelpPanelContext.Provider value={helpPanel.contextValue}>
         <ServicesMenuContext.Provider value={servicesMenu}>
-          <TopNav />
+          <TopNav activeService={activeService} />
           <div className="playground-standalone-page">
             {connection.state === 'disconnected' && (
               <Flashbar items={[buildDisconnectedNotification(connection)]} />
@@ -181,7 +183,7 @@ export function AppShell() {
   return (
     <HelpPanelContext.Provider value={helpPanel.contextValue}>
       <ServicesMenuContext.Provider value={servicesMenu}>
-        <TopNav />
+        <TopNav activeService={activeService} />
         <AppLayoutToolbar
           {...splitPanel.layoutProps}
           headerSelector={`#${TOP_NAV_ELEMENT_ID}`}

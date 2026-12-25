@@ -13,12 +13,15 @@ import { WIDGET_CATALOG } from './widget-catalog';
 import { WidgetFrame, type WidgetProps } from './WidgetFrame';
 
 const LIST_COLUMNS = 2;
+/** Two columns of four rows fit in the widget. */
+const MAX_LISTED_SERVICES = 8;
 const TITLE = WIDGET_CATALOG.recentlyVisited.title;
 
 function readRecentlyVisitedServices(): ServiceDefinition[] {
   return readRecentlyVisitedServiceIds()
     .map(findServiceById)
-    .filter((service) => service !== undefined);
+    .filter((service) => service !== undefined)
+    .slice(0, MAX_LISTED_SERVICES);
 }
 
 function RecentlyVisitedList({ services }: { services: ServiceDefinition[] }) {
@@ -51,7 +54,7 @@ export function RecentlyVisitedWidget({ onRemove }: WidgetProps) {
     <WidgetFrame
       title={TITLE}
       helpContent={<RecentlyVisitedHelp />}
-      actions={<Button onClick={openServicesMenu}>All services</Button>}
+      actions={<Button onClick={() => openServicesMenu('allServices')}>All services</Button>}
       onRemove={onRemove}
     >
       {services.length === 0 ? (

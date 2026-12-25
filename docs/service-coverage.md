@@ -6,7 +6,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 
 | Service                                                   | Built | Partial | Missing | Not supported | Out of scope |
 | --------------------------------------------------------- | ----- | ------- | ------- | ------------- | ------------ |
-| [Shell and Console Home](service-coverage/shell.md)       | 19    | 3       | 2       | 0             | 9            |
+| [Shell and Console Home](service-coverage/shell.md)       | 22    | 2       | 0       | 0             | 9            |
 | [S3](service-coverage/s3.md)                              | 56    | 4       | 0       | 1             | 2            |
 | [SQS](service-coverage/sqs.md)                            | 28    | 0       | 0       | 0             | 0            |
 | [DynamoDB](service-coverage/dynamodb.md)                  | 43    | 2       | 0       | 0             | 6            |

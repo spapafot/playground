@@ -143,15 +143,16 @@ Source of truth in code: `apps/web/src/theme/console-theme.ts` (Cloudscape token
 - **Top bar, left to right:** Playground wordmark (links home) and a divider, Services grid button (50px), search (max 540px, 30px tall), then on the right, separated by short 1px dividers (`#e3e1de`, 32px tall):
   - Emulator connection status ("Connected", "Connecting", "Disconnected").
   - "Help & support" icon button (50px): opens the page's help panel and links to the AWS Emulator and AWS documentation.
-  - Region menu: the region name ("United States (N. Virginia)"), 12px weight 500, `#4c4942`, 12px caret. Its list is read-only: the emulator runs in one Region.
+  - Region menu: the region name ("United States (N. Virginia)"), 12px weight 500, `#4c4942`, 12px caret. Its list is read-only: the emulator runs in one Region. On the pages of a global service (IAM) it reads "Global".
   - Account menu with the console's two-line label: the account ID in bold on top, the emulator endpoint (`127.0.0.1:9297`) below where the console names the signed-in role. The menu shows the account ID (`0000-0000-0000`), Region and endpoint with copy buttons.
   - Dropdowns hang from the bar's bottom border, white with a 1px border and 8px bottom corners.
 - **Left out of the top bar:** the console's 4px account-colour strip (it shows the signed-in account's colour; Playground has no accounts to colour), and the assistant, CloudShell, notifications and settings buttons, because Playground has nothing behind them.
 - **Toolbar:** on every page, Console Home included: the side navigation toggle (`#5c7fff` background while open), breadcrumbs on service pages, and the info icon on the right that opens the help panel. The help panel shows the page's default help (Console Home, or the service's description and what Playground supports); an "Info" link can replace it with topic help until the user leaves the page.
 - **Side nav:** service name as title (links to the service's main page), then only the items Playground supports for that service. Active item is `#295eff`, weight 600. Form pages open with it closed, as in the console (`closesNavigation` on the route). Console Home opens with it closed too; there it lists the services by category. Inside one resource the console swaps in that resource's own sections (an API Gateway API, for example): a route sets `sideNavigation`, a component that can load data such as the resource name and renders its items through the shell, so the header, active link and link handling stay the same.
-- **Services menu:** "All services", then the console categories that have at least one Playground service (`category` on the registry entry).
+- **Services menu:** "Recently visited", "Favorites" and "All services", then the console categories that have at least one Playground service (`category` on the registry entry). It opens on "Recently visited" (up to 15 services); "All services" on Console Home opens it on that section. The star in front of a service adds it to the favorites; an empty star shows only on hover and focus. Both lists are kept in `localStorage` (`playground.recentlyVisitedServices`, `playground.favoriteServices`). The favorited star and the texts of the empty lists are built without a capture.
+- **Search:** results in the console's groups "Services" and "Features", each with its count. A feature is a link of a service's side navigation, with "<Service> feature" under its name; the list shows the first 20. Built without a capture.
 - **Breadcrumbs:** service name, then resource path. The last crumb is the current page. A crumb that needs loaded data ("`<name>` (`<id>`)") comes from the route's `breadcrumbGroup` component.
-- **Browser title:** `<Page> | <Service> | us-east-1`.
+- **Browser title:** `<Page> | <Service> | us-east-1`, or `<Page> | IAM | Global` for a global service (`GLOBAL_SERVICE_IDS` in `apps/web/src/shell/regions.ts`).
 
 ## 7. Page patterns
 

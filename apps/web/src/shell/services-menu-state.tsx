@@ -1,8 +1,18 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
+import type { ServiceCategory } from '../services/categories';
+
+/** An entry of the menu's left panel. */
+export type ServicesMenuSection = 'recentlyVisited' | 'favorites' | 'allServices' | ServiceCategory;
+
+/** The console opens the menu on the recently visited services. */
+const DEFAULT_SECTION: ServicesMenuSection = 'recentlyVisited';
+
 interface ServicesMenuState {
   isOpen: boolean;
-  open: () => void;
+  /** The section that the menu shows when it opens. */
+  initialSection: ServicesMenuSection;
+  open: (section?: ServicesMenuSection) => void;
   close: () => void;
   toggle: () => void;
 }
@@ -20,8 +30,18 @@ export function useServicesMenu(): ServicesMenuState {
 
 export function useServicesMenuState(): ServicesMenuState {
   const [isOpen, setIsOpen] = useState(false);
-  const open = useCallback(() => setIsOpen(true), []);
+  const [initialSection, setInitialSection] = useState<ServicesMenuSection>(DEFAULT_SECTION);
+  const open = useCallback((section: ServicesMenuSection = DEFAULT_SECTION) => {
+    setInitialSection(section);
+    setIsOpen(true);
+  }, []);
   const close = useCallback(() => setIsOpen(false), []);
-  const toggle = useCallback(() => setIsOpen((current) => !current), []);
-  return useMemo(() => ({ isOpen, open, close, toggle }), [isOpen, open, close, toggle]);
+  const toggle = useCallback(() => {
+    setInitialSection(DEFAULT_SECTION);
+    setIsOpen((current) => !current);
+  }, []);
+  return useMemo(
+    () => ({ isOpen, initialSection, open, close, toggle }),
+    [isOpen, initialSection, open, close, toggle],
+  );
 }
