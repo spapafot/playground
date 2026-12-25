@@ -86,7 +86,7 @@ function SourceDocuments({
 
 /** What a completed build made; built without a capture. */
 export function BuildResultsSections({ policyId, workflowId }: BuildProps) {
-  const { data: results, error, isPending, refetch } = useBuildResults(policyId, workflowId);
+  const { data: results, error, isPending, refetch } = useBuildResults(policyId, workflowId, true);
   if (isNotFound(error)) return <Box>This build has no results.</Box>;
   if (error) {
     return (

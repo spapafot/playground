@@ -134,6 +134,9 @@ export function PolicyDetailsPage() {
             policy && (
               <SpaceBetween direction="horizontal" size="xs">
                 <Button onClick={() => setIsDeleting(true)}>Delete</Button>
+                <Button onClick={() => navigate(safeguardsPaths.policyTests(policy.id))}>
+                  View tests
+                </Button>
                 <Button
                   variant="primary"
                   onClick={() => navigate(safeguardsPaths.editPolicy(policy.id))}

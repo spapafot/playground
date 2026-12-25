@@ -36,6 +36,7 @@ import {
   setGuardrailTags,
   updateGuardrail,
 } from './guardrails-service.js';
+import { createPolicyTestsRoutes } from './policy-tests-routes.js';
 import {
   applyGuardrailSchema,
   createGuardrailSchema,
@@ -228,6 +229,8 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     await setPolicyTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, HTTP_NO_CONTENT);
   });
+
+  routes.route('/', createPolicyTestsRoutes(context));
 
   return routes;
 };

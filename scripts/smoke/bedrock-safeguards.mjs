@@ -3,8 +3,8 @@
 // panel, a version, tags, the edit wizard and the delete; then the Automated Reasoning list, Create
 // policy from typed text with its build, a policy version, the refused delete while a guardrail
 // uses the version, and the delete from the list; then the import fields of Create policy, the
-// sample policy and the results of its build. Needs the API, the web dev server and the emulator
-// running. Everything it creates is deleted at the end.
+// sample policy, its tests with a generated scenario, and the results of its build. Needs the API,
+// the web dev server and the emulator running. Everything it creates is deleted at the end.
 // Usage: node scripts/smoke/bedrock-safeguards.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -48,6 +48,7 @@ let screenshotIndex = 0;
 let guardrailId = '';
 let policyId = '';
 let samplePolicyId = '';
+let samplePolicyName = '';
 let helperGuardrailId = '';
 
 function log(message) {
@@ -457,12 +458,62 @@ async function samplePolicy(page) {
     .getByRole('table', { name: 'Build workflows' })
     .getByText('Completed', { exact: true })
     .waitFor({ timeout: BUILD_TIMEOUT_MS });
+  samplePolicyName = await page.getByRole('heading', { level: 1 }).innerText();
   await screenshot(page, 'sample-policy');
+}
+
+async function policyTests(page) {
+  log('Policy tests');
+  await page.getByRole('button', { name: 'View tests', exact: true }).click();
+  await page.getByText('No tests', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add tests' });
+  await addDialog.getByRole('textbox', { name: /^Input/ }).fill('Can a contractor work remotely?');
+  await addDialog.getByRole('textbox', { name: 'Output', exact: true }).fill('No.');
+  await addDialog.getByRole('button', { name: /^Expected result/ }).click();
+  await page.getByRole('option', { name: 'Valid', exact: true }).click();
+  await screenshot(page, 'add-test');
+  await addDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await addDialog.waitFor({ state: 'detached' });
+
+  log('Generate scenarios');
+  await page.getByRole('button', { name: 'Generate', exact: true }).click();
+  const scenarioDialog = page.getByRole('dialog', { name: 'Generate scenarios' });
+  await scenarioDialog
+    .getByRole('button', { name: 'Regenerate scenario' })
+    .click({ timeout: BUILD_TIMEOUT_MS });
+  await scenarioDialog.getByText('Show SMT-LIB').click();
+  await screenshot(page, 'generate-scenarios');
+  await scenarioDialog.getByRole('button', { name: 'Save and close' }).click();
+  await scenarioDialog.waitFor({ state: 'detached' });
+
+  log('Run, edit and delete a test');
+  await page.getByRole('button', { name: 'Validate all tests' }).click();
+  const table = page.getByRole('table', { name: 'Tests' });
+  await table.getByText('Failed', { exact: true }).nth(1).waitFor();
+  await screenshot(page, 'policy-tests');
+  const [row] = await table.getByRole('button', { name: /^Actions for/ }).all();
+  await row.click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const editDialog = page.getByRole('dialog', { name: /^Edit test/ });
+  await editDialog.getByRole('button', { name: /^Expected result/ }).click();
+  await page.getByRole('option', { name: 'No translation' }).click();
+  await editDialog.getByRole('button', { name: 'Save changes' }).click();
+  await table.getByText('Passed', { exact: true }).waitFor();
+  await row.click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete test' });
+  await deleteDialog.getByRole('textbox').fill('delete');
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText(/^Test .* was deleted\.$/).waitFor();
+  await page.getByRole('link', { name: samplePolicyName, exact: true }).click();
 }
 
 async function buildResults(page) {
   log('Build results');
-  await page.getByRole('table', { name: 'Build workflows' }).getByRole('link').click();
+  // The newest build, the one of the scenarios, stands first
+  const builds = page.getByRole('table', { name: 'Build workflows' });
+  await builds.getByRole('link').nth(1).click();
   await page.getByRole('heading', { level: 1, name: /^Build / }).waitFor();
   await page.getByRole('heading', { level: 2, name: 'Quality report' }).waitFor();
   await page.getByRole('rowheader', { name: 'REMOTEWORK03' }).waitFor();
@@ -479,7 +530,7 @@ async function buildResults(page) {
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByText(/^Build .* was deleted\.$/).waitFor();
-  await page.getByText('No build workflows').waitFor();
+  await builds.getByRole('link').nth(1).waitFor({ state: 'detached' });
 }
 
 async function cleanUp() {
@@ -527,6 +578,7 @@ async function run() {
     await policyVersionAndDelete(page);
     await importFields(page);
     await samplePolicy(page);
+    await policyTests(page);
     await buildResults(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});

@@ -17,6 +17,7 @@ import type {
   PolicySummaryDto,
 } from './automated-reasoning-service.js';
 import type { BuildResultsDto, SourceDocumentDto } from './automated-reasoning-results-service.js';
+import type { PolicyTestDto, PolicyTestsDto } from './policy-tests-service.js';
 import type {
   ApplyGuardrailResultDto,
   GuardrailDto,
@@ -641,6 +642,84 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       expect(staleDelete.status).toBe(409);
       expect(freshDelete.status).toBe(204);
       expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should run the tests of a policy, change one and delete it',
+    async () => {
+      // Arrange
+      const policy = await createPolicy({
+        name: uniqueName(NAME_PREFIX),
+        policyDefinition: POLICY_DEFINITION,
+      });
+      const testsApi = `${POLICIES_API}/${policy.id}/tests`;
+      const createTest = async (settings: object) => {
+        const response = await sendJson(testsApi, 'POST', settings);
+        expect(response.status).toBe(201);
+        return ((await response.json()) as { test: PolicyTestDto }).test;
+      };
+      const full = {
+        input: 'Do part-time employees accrue days?',
+        output: 'No.',
+        expectedResult: 'VALID',
+        confidenceThreshold: 0.8,
+      };
+
+      // Act
+      const valid = await createTest(full);
+      const untranslated = await createTest({ output: 'Hello.', expectedResult: 'NO_TRANSLATION' });
+      const beforeBuild = await readJson<PolicyTestsDto>(testsApi);
+      const build = await runBuild(policy.id, { type: 'IMPORT_POLICY' });
+      const beforeRun = await readJson<PolicyTestsDto>(testsApi);
+      const run = await sendJson(`${POLICIES_API}/${policy.id}/test-runs`, 'POST', {
+        buildWorkflowId: build.id,
+      });
+      const afterRun = await poll(
+        () => readJson<PolicyTestsDto>(testsApi),
+        ({ tests }) => tests.every(({ result }) => result?.status === 'COMPLETED'),
+      );
+      const update = await sendJson(`${testsApi}/${valid.id}`, 'PUT', {
+        output: 'They accrue none.',
+        expectedResult: 'NO_TRANSLATION',
+        loaded: full,
+      });
+      const { test: updated } = await readJson<{ test: PolicyTestDto }>(`${testsApi}/${valid.id}`);
+      const conflict = await sendJson(`${testsApi}/${valid.id}`, 'PUT', {
+        ...full,
+        output: 'Yes.',
+        loaded: full,
+      });
+      const deleteTest = (updatedAt: string | null) =>
+        app.request(`${testsApi}/${valid.id}?updatedAt=${updatedAt}`, { method: 'DELETE' });
+      const staleDelete = await deleteTest(valid.updatedAt);
+      const freshDelete = await deleteTest(updated.updatedAt);
+      const left = await readJson<PolicyTestsDto>(testsApi);
+
+      // Assert
+      expect(valid).toMatchObject(full);
+      expect(untranslated).toMatchObject({ input: null, confidenceThreshold: null });
+      expect(beforeBuild.buildWorkflowId).toBeNull();
+      expect(beforeRun.buildWorkflowId).toBe(build.id);
+      expect(beforeRun.tests.map(({ result }) => result)).toEqual([null, null]);
+      expect(run.status).toBe(204);
+      expect(afterRun.tests.map(({ id, result }) => [id, result?.runResult])).toEqual([
+        [valid.id, 'FAILED'],
+        [untranslated.id, 'PASSED'],
+      ]);
+      expect(afterRun.tests[0]?.result?.actualResult).toBe('NO_TRANSLATION');
+      expect(update.status).toBe(204);
+      expect(updated).toMatchObject({
+        input: null,
+        output: 'They accrue none.',
+        expectedResult: 'NO_TRANSLATION',
+        confidenceThreshold: null,
+      });
+      expect(conflict.status).toBe(409);
+      expect(staleDelete.status).toBe(409);
+      expect(freshDelete.status).toBe(204);
+      expect(left.tests.map(({ id }) => id)).toEqual([untranslated.id]);
     },
     TEST_TIMEOUT_MS,
   );

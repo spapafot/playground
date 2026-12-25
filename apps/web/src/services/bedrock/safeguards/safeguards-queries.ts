@@ -237,10 +237,12 @@ export function useBuildWorkflow(
 export function useBuildResults(
   policyId: string,
   workflowId: string,
+  isCompleted: boolean,
 ): UseQueryResult<BuildResults, ApiError> {
   return useQuery<BuildResults, ApiError>({
     queryKey: policyKeys.buildResults(policyId, workflowId),
     queryFn: () => getBuildResults(policyId, workflowId),
+    enabled: isCompleted,
   });
 }
 

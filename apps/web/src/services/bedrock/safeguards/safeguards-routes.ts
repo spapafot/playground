@@ -30,6 +30,9 @@ const PolicyDetailsPage = lazy(async () => ({
 const BuildResultsPage = lazy(async () => ({
   default: (await import('./automated-reasoning/BuildResultsPage')).BuildResultsPage,
 }));
+const PolicyTestsPage = lazy(async () => ({
+  default: (await import('./automated-reasoning/tests/PolicyTestsPage')).PolicyTestsPage,
+}));
 const EditPolicyPage = lazy(async () => ({
   default: (await import('./automated-reasoning/EditPolicyPage')).EditPolicyPage,
 }));
@@ -40,6 +43,7 @@ const CREATE_GUARDRAIL_TITLE = 'Create Guardrails';
 const CREATE_GUARDRAIL_CRUMB = 'Create guardrail';
 const POLICIES_TITLE = 'Automated Reasoning';
 const CREATE_POLICY_TITLE = 'Create policy';
+const TESTS_TITLE = 'Tests';
 const EDIT_TITLE = 'Edit';
 const GUARDRAILS_CRUMB: Breadcrumb = { text: GUARDRAILS_TITLE, href: safeguardsPaths.guardrails };
 const POLICIES_CRUMB: Breadcrumb = { text: POLICIES_TITLE, href: safeguardsPaths.policies };
@@ -123,6 +127,16 @@ export const safeguardsRoutes: ServiceRoute[] = [
     component: PolicyDetailsPage,
     pageTitle: (params) => `${policyIdOf(params)} | ${POLICIES_TITLE}`,
     breadcrumbs: policyCrumbs,
+    breadcrumbGroup: PolicyBreadcrumbs,
+  },
+  {
+    path: safeguardsPaths.policyTestsPattern,
+    component: PolicyTestsPage,
+    pageTitle: (params) => `${TESTS_TITLE} | ${policyIdOf(params)} | ${POLICIES_TITLE}`,
+    breadcrumbs: (params) => [
+      ...policyCrumbs(params),
+      { text: TESTS_TITLE, href: safeguardsPaths.policyTests(policyIdOf(params)) },
+    ],
     breadcrumbGroup: PolicyBreadcrumbs,
   },
   {
