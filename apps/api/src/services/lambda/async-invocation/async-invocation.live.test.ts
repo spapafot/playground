@@ -11,7 +11,7 @@ afterAll(live.cleanUp, LIVE_TEST_TIMEOUT_MS);
 
 async function createQueue(): Promise<{ name: string; arn: string }> {
   const name = live.uniqueName();
-  await live.expectOk('/sqs/queues', 'POST', { name, type: 'standard' });
+  await live.expectOk('/sqs/queues', 'POST', { name });
   live.onCleanUp(() => live.send(`/sqs/queues/${name}`, 'DELETE'));
   const { options } = await live.expectOk<{ options: { arn: string; name: string }[] }>(
     '/lambda/resource-options/queues',

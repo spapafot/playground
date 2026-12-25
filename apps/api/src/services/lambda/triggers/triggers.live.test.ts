@@ -117,7 +117,7 @@ describeLive('Lambda event source mappings against the live emulator', () => {
       const kms = live.client('kms', (config) => new KMSClient(config));
       const queueName = live.uniqueName();
       const functionName = await live.createFunction();
-      await live.expectOk('/sqs/queues', 'POST', { name: queueName, type: 'standard' });
+      await live.expectOk('/sqs/queues', 'POST', { name: queueName });
       live.onCleanUp(() => live.send(`/sqs/queues/${queueName}`, 'DELETE'));
       const { KeyMetadata: key } = await kms.send(
         new CreateKeyCommand({
