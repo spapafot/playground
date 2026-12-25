@@ -128,6 +128,49 @@ describe('function URL', () => {
     ]);
   });
 
+  it('should store a chosen * alone, once the page showed the entry that it replaces', async () => {
+    // Arrange
+    const urlConfig = {
+      FunctionUrl: 'https://127.0.0.1:9297/_aws/lambda-url/abc/',
+      AuthType: 'AWS_IAM' as const,
+      Cors: {
+        AllowOrigins: ['https://a.example', 'https://elsewhere.example'],
+        AllowMethods: ['GET'],
+        AllowHeaders: ['authorization'],
+      },
+    };
+    lambdaMock.on(GetFunctionUrlConfigCommand).resolves(urlConfig);
+    lambdaMock.on(UpdateFunctionUrlConfigCommand).resolves(urlConfig);
+    const opened = {
+      allowOrigins: ['https://a.example'],
+      allowMethods: ['GET'],
+      allowHeaders: [],
+      exposeHeaders: [],
+    };
+    const cors = {
+      allowOrigins: ['*'],
+      allowMethods: ['GET' as const, '*' as const],
+      allowHeaders: ['*'],
+    };
+
+    // Act and assert
+    await expect(
+      updateFunctionUrlConfig(context, FUNCTION_NAME, { cors, loaded: { cors: opened } }),
+    ).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand)).toHaveLength(0);
+    await updateFunctionUrlConfig(context, FUNCTION_NAME, {
+      cors,
+      loaded: { cors: { ...opened, allowOrigins: urlConfig.Cors.AllowOrigins } },
+    });
+    const [update] = lambdaMock.commandCalls(UpdateFunctionUrlConfigCommand);
+    expect(update?.args[0].input.Cors).toMatchObject({
+      AllowOrigins: ['*'],
+      AllowMethods: ['*'],
+      // A * for the headers does not cover Authorization, so the added entry stays
+      AllowHeaders: ['authorization', '*'],
+    });
+  });
+
   it('should refuse CORS settings once CORS was turned off elsewhere', async () => {
     // Arrange
     const urlConfig = {

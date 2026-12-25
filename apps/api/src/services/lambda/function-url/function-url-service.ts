@@ -7,7 +7,11 @@ import {
   GetFunctionUrlConfigCommand,
   UpdateFunctionUrlConfigCommand,
 } from '@aws-sdk/client-lambda';
-import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
+import {
+  applyListEdit,
+  assertLoadedState,
+  changedSinceOpenedError,
+} from '../../shared/loaded-state.js';
 import { getConfiguration, isAwsError, normalizeLambdaDate } from '../lambda-common.js';
 import type { LambdaContext } from '../lambda-context.js';
 import type { z } from 'zod';
@@ -62,9 +66,25 @@ function isCorsEnabled(cors: Cors | undefined): cors is Cors {
   );
 }
 
+const CORS_WILDCARD = '*';
+
+/** Whether a chosen * would replace an entry that was added since the page showed the list. */
+function replacesUnseenEntry(
+  stored: string[] = [],
+  opened: string[] = [],
+  edited: string[] = [],
+): boolean {
+  return (
+    edited.includes(CORS_WILDCARD) &&
+    stored.some((entry) => entry !== CORS_WILDCARD && !opened.includes(entry))
+  );
+}
+
 /**
  * Lambda replaces the CORS settings as one, so fields that are left out come from `current`. With
- * the lists that the page showed, an entry that was added or removed since then stays that way.
+ * the lists that the page showed, an entry that was added or removed since then stays that way. A
+ * chosen * stands alone for the origins and the methods, as it covers every other entry. In the
+ * header lists it does not cover Authorization.
  */
 function toLambdaCors(
   cors: Partial<FunctionUrlCors> | null,
@@ -74,9 +94,11 @@ function toLambdaCors(
   if (cors === null) return {};
   const mergeList = (stored: string[] | undefined, opened?: string[], edited?: string[]) =>
     edited && opened ? applyListEdit(stored ?? [], opened, edited) : (edited ?? stored);
+  const mergeAllowList: typeof mergeList = (stored, opened, edited) =>
+    opened && edited?.includes(CORS_WILDCARD) ? [CORS_WILDCARD] : mergeList(stored, opened, edited);
   return {
-    AllowOrigins: mergeList(current.AllowOrigins, loaded?.allowOrigins, cors.allowOrigins),
-    AllowMethods: mergeList(current.AllowMethods, loaded?.allowMethods, cors.allowMethods),
+    AllowOrigins: mergeAllowList(current.AllowOrigins, loaded?.allowOrigins, cors.allowOrigins),
+    AllowMethods: mergeAllowList(current.AllowMethods, loaded?.allowMethods, cors.allowMethods),
     AllowHeaders: mergeList(current.AllowHeaders, loaded?.allowHeaders, cors.allowHeaders),
     ExposeHeaders: mergeList(current.ExposeHeaders, loaded?.exposeHeaders, cors.exposeHeaders),
     // Null is a cleared maximum age
@@ -172,7 +194,9 @@ export async function createFunctionUrlConfig(
 
 /**
  * Changes only the given settings, and refuses CORS settings when CORS was turned on or off since
- * the page opened. The public statements follow a change of the auth type. */
+ * the page opened, or when a chosen * would replace an entry that the page did not show. The
+ * public statements follow a change of the auth type.
+ */
 export async function updateFunctionUrlConfig(
   context: LambdaContext,
   functionName: string,
@@ -180,11 +204,19 @@ export async function updateFunctionUrlConfig(
 ): Promise<FunctionUrlConfig> {
   const current = await readFunctionUrlConfig(context, functionName);
   if (input.cors && input.loaded) {
-    assertLoadedState(
-      `The CORS settings of the function URL of ${functionName}`,
-      input.loaded.cors !== null,
-      isCorsEnabled(current.Cors),
-    );
+    const subject = `The CORS settings of the function URL of ${functionName}`;
+    const opened = input.loaded.cors;
+    assertLoadedState(subject, opened !== null, isCorsEnabled(current.Cors));
+    if (
+      replacesUnseenEntry(
+        current.Cors?.AllowOrigins,
+        opened?.allowOrigins,
+        input.cors.allowOrigins,
+      ) ||
+      replacesUnseenEntry(current.Cors?.AllowMethods, opened?.allowMethods, input.cors.allowMethods)
+    ) {
+      throw changedSinceOpenedError(subject);
+    }
   }
   await context.lambda().send(
     new UpdateFunctionUrlConfigCommand({

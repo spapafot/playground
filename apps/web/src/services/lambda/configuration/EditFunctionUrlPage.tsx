@@ -28,7 +28,12 @@ import type {
   FunctionUrlInput,
   FunctionUrlUpdate,
 } from '../lambda-types';
-import { hasCorsErrors, validateCors } from './function-url-cors';
+import {
+  describeCorsConflict,
+  hasCorsErrors,
+  loadedCorsFor,
+  validateCors,
+} from './function-url-cors';
 import { FunctionUrlFields } from './FunctionUrlFields';
 
 type FunctionUrlValues = Required<FunctionUrlInput>;
@@ -52,11 +57,14 @@ function toFunctionUrlUpdate(
 ): FunctionUrlUpdate {
   const changes: FunctionUrlUpdate = changedFields(initialValues(existing), value);
   if (!changes.cors) return changes;
-  const editedFrom = existing.cors && stored.cors ? existing.cors : stored.cors;
+  if (existing.cors && stored.cors) {
+    const cors = changedFields(existing.cors, changes.cors);
+    return { ...changes, cors, loaded: { cors: loadedCorsFor(cors, existing.cors, stored.cors) } };
+  }
   return {
     ...changes,
-    cors: editedFrom ? changedFields(editedFrom, changes.cors) : changes.cors,
-    loaded: { cors: editedFrom },
+    cors: stored.cors ? changedFields(stored.cors, changes.cors) : changes.cors,
+    loaded: { cors: stored.cors },
   };
 }
 
@@ -134,7 +142,7 @@ function FunctionUrlForm({
           </Container>
           {hasChanged && (
             <ChangedElsewhereAlert setting="The CORS settings of this function URL">
-              CORS is {stored?.cors ? 'on' : 'off'} now. Saving again uses the settings above.
+              {describeCorsConflict(existing?.cors ?? null, stored?.cors ?? null, value.cors)}
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>

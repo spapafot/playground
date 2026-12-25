@@ -384,6 +384,81 @@ describe('EditFunctionUrlPage', () => {
     ]);
   });
 
+  it('should name every CORS value that was set elsewhere before it is replaced', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = {
+      allowOrigins: ['https://out.example'],
+      allowMethods: ['GET', 'PUT'],
+      allowHeaders: ['x-out'],
+      exposeHeaders: ['x-shown'],
+      maxAge: 60,
+      allowCredentials: true,
+    };
+    mockApi({
+      ...functionPageRoutes(detail),
+      ...changedElsewhere({
+        read: URL_API,
+        save: `PATCH ${URL_API}`,
+        before: { functionUrl: { ...URL_CONFIG, cors: null } },
+        after: { functionUrl: { ...URL_CONFIG, cors: elsewhere } },
+      }),
+    });
+    renderApp(`${BASE_PATH}/edit/function-url`);
+    await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
+    await user.click(
+      screen.getByRole('checkbox', { name: /Configure cross-origin resource sharing/ }),
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    const text =
+      'CORS is on now (Allow origin: https://out.example; Expose headers: x-shown; Allow headers: x-out; Allow methods: GET, PUT; Max age: 60 seconds; Allow credentials: yes).';
+    expect(await screen.findByText((content) => content.includes(text))).toBeVisible();
+  });
+
+  it('should name an origin that was added elsewhere before a chosen * replaces it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const added = {
+      ...URL_CONFIG.cors,
+      allowOrigins: ['https://a.example', 'https://out.example'],
+    };
+    const fetchMock = mockApi({
+      ...functionPageRoutes(detail),
+      ...changedElsewhere({
+        read: URL_API,
+        save: `PATCH ${URL_API}`,
+        before: { functionUrl: URL_CONFIG },
+        after: { functionUrl: { ...URL_CONFIG, cors: added } },
+        saved: { body: { functionUrl: URL_CONFIG } },
+      }),
+    });
+    renderApp(`${BASE_PATH}/edit/function-url`);
+    await user.click(await screen.findByRole('button', { name: 'Additional settings' }));
+    const origins = screen.getByRole('textbox', { name: 'Allow origin' });
+    await user.clear(origins);
+    await user.type(origins, '*');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(
+      await screen.findByText(
+        /Allow origin also has https:\/\/out\.example now\. Saving again stores/,
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    await screen.findByText(`Function URL updated for function ${FUNCTION_NAME}.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', URL_API)).toEqual([
+      { cors: { allowOrigins: ['*'] }, loaded: { cors: URL_CONFIG.cors } },
+      { cors: { allowOrigins: ['*'] }, loaded: { cors: added } },
+    ]);
+  });
+
   it('should save the whole CORS settings again after CORS was turned off elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
