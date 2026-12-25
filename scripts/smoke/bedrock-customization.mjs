@@ -39,6 +39,8 @@ const jobName = `${NAME_PREFIX}-smoke-job-${suffix}`;
 const modelName = `${NAME_PREFIX}-smoke-model-${suffix}`;
 const listJobName = `${NAME_PREFIX}-smoke-job2-${suffix}`;
 const copyName = `${NAME_PREFIX}-smoke-copy-${suffix}`;
+const distillationJobName = `${NAME_PREFIX}-smoke-distill-${suffix}`;
+const distilledModelName = `${NAME_PREFIX}-smoke-distilled-${suffix}`;
 const listModelName = `${NAME_PREFIX}-smoke-model2-${suffix}`;
 const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const loggingRoleName = `${NAME_PREFIX}-smoke-logs-${suffix}`;
@@ -289,6 +291,51 @@ async function deleteModelFromItsPage(page) {
   await page.getByRole('row', { name: modelName }).getByText('Completed').waitFor();
 }
 
+async function createDistillationJob(page) {
+  log('Create distillation job');
+  await page.goto(`${BASE_URL}/bedrock/custom-models`);
+  await page.getByRole('button', { name: 'Create', exact: true }).first().click();
+  await page.getByRole('menuitem', { name: 'Distillation job' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Create Distillation job' }).waitFor();
+  await expectTitle(page, 'Create Distillation job | Amazon Bedrock');
+  await screenshot(page, 'distillation-form-empty');
+  await page.getByRole('textbox', { name: 'Job name' }).fill(distillationJobName);
+  await page.getByRole('textbox', { name: 'Distilled model name' }).fill(distilledModelName);
+  await page.getByRole('button', { name: 'Select Teacher Model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog.getByRole('option', { name: 'Amazon', exact: true }).click();
+  await dialog
+    .getByRole('listbox', { name: '2. Models' })
+    .getByRole('option', { name: 'Nova Pro', exact: true })
+    .click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await page.getByRole('button', { name: /Select a student model/ }).click();
+  await page.getByRole('option', { name: 'Nova Micro' }).click();
+  await page.getByRole('radio', { name: /Provide access to invocation logs/ }).check();
+  await page
+    .getByRole('textbox', { name: 'S3 location to access logs' })
+    .fill(`s3://${bucketName}/logs/`);
+  await page.getByRole('button', { name: 'Add filters for request metadata' }).click();
+  const filter = page.getByRole('group', { name: 'Filter 1' });
+  await filter.getByRole('textbox', { name: 'Key' }).fill('Department');
+  await filter.getByRole('textbox', { name: 'Value' }).fill('Human Resources');
+  await page
+    .getByRole('textbox', { name: 'Output data S3 location' })
+    .fill(`s3://${bucketName}/output/`);
+  await page.getByRole('radio', { name: 'Use an existing service role' }).check();
+  await page.getByRole('button', { name: /Choose a service role|Service role/ }).click();
+  await page.getByRole('option', { name: roleName }).click();
+  await screenshot(page, 'distillation-form');
+  await page.getByRole('button', { name: 'Create job', exact: true }).click();
+
+  await page.waitForURL(JOB_ARN_IN_URL);
+  await expectFlash(page, `Distillation job ${distillationJobName} created.`);
+  await page.getByText('Completed', { exact: true }).waitFor();
+  await page.getByText('Nova Pro', { exact: true }).waitFor();
+  await page.getByText('Department equals Human Resources').waitFor();
+  await screenshot(page, 'distillation-job');
+}
+
 async function waitForModel(name) {
   for (let attempt = 0; attempt < POLL_ATTEMPTS; attempt += 1) {
     const { customModels } = await api('/bedrock/custom-models');
@@ -305,6 +352,7 @@ async function deleteModelFromList(page) {
   await api(
     '/bedrock/customization-jobs',
     jsonInit('POST', {
+      customizationType: 'FINE_TUNING',
       jobName: listJobName,
       customModelName: listModelName,
       baseModelIdentifier: BASE_MODEL_ID,
@@ -388,7 +436,7 @@ async function invocationLogging(page) {
 async function cleanUp() {
   const { customModels } = await api('/bedrock/custom-models');
   for (const model of customModels) {
-    if ([modelName, copyName, listModelName].includes(model.name)) {
+    if ([modelName, copyName, distilledModelName, listModelName].includes(model.name)) {
       await fetch(`${API_URL}/bedrock/custom-models/${encodeURIComponent(model.arn)}`, {
         method: 'DELETE',
       });
@@ -426,6 +474,7 @@ async function run() {
     await createFineTuningJob(page);
     await copyModel(page);
     await deleteModelFromItsPage(page);
+    await createDistillationJob(page);
     await deleteModelFromList(page);
     await invocationLogging(page);
   } catch (error) {

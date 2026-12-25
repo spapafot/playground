@@ -9,7 +9,10 @@ export function CreateModelMenu({ variant }: { variant: 'primary' | 'normal' }) 
   return (
     <ButtonDropdown
       variant={variant}
-      items={[{ id: customizationPaths.createFineTuningJob, text: 'Supervised fine-tuning job' }]}
+      items={[
+        { id: customizationPaths.createFineTuningJob, text: 'Supervised fine-tuning job' },
+        { id: customizationPaths.createDistillationJob, text: 'Distillation job' },
+      ]}
       onItemClick={({ detail }) => navigate(detail.id)}
     >
       Create

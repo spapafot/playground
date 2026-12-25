@@ -2,7 +2,7 @@ import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
 import type {
   CopyModelInput,
-  CreateFineTuningJobInput,
+  CreateCustomizationJobInput,
   CustomizationJob,
   CustomizationJobSummary,
   CustomModel,
@@ -55,8 +55,8 @@ export async function getCustomizationJob(arn: string): Promise<CustomizationJob
   return (await request<{ job: CustomizationJob }>(customizationJobApiPath(arn))).job;
 }
 
-export async function createFineTuningJob(
-  input: CreateFineTuningJobInput,
+export async function createCustomizationJob(
+  input: CreateCustomizationJobInput,
 ): Promise<CustomizationJob> {
   const body = await request<{ job: CustomizationJob }>(JOBS_PATH, { method: 'POST', body: input });
   return body.job;

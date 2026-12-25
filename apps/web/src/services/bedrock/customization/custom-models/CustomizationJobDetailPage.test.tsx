@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { API, createJob, JOB_ARN, MODEL_ARN, MODEL_OPTIONS } from '../customization-test-data';
+import {
+  API,
+  createJob,
+  JOB_ARN,
+  MODEL_ARN,
+  MODEL_OPTIONS,
+  NOVA_PRO_ID,
+} from '../customization-test-data';
 
 const PAGE = `/bedrock/custom-models/jobs/${encodeURIComponent(JOB_ARN)}`;
 
@@ -87,5 +94,41 @@ describe('CustomizationJobDetailPage', () => {
     expect(await screen.findByText(kmsKeyArn)).toBeVisible();
     expect(screen.getByRole('heading', { name: 'VPC settings' })).toBeVisible();
     expect(screen.getByText('subnet-1, subnet-2')).toBeVisible();
+  });
+
+  it('should show the teacher and the logs of a distillation job, and no hyperparameters', async () => {
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.job(JOB_ARN)]: {
+        body: {
+          job: createJob({
+            customizationType: 'DISTILLATION',
+            distillation: {
+              teacherModelIdentifier: `arn:aws:bedrock:us-east-1::foundation-model/${NOVA_PRO_ID}`,
+              maxResponseLength: 2048,
+            },
+            trainingDataS3Uri: null,
+            invocationLogs: {
+              s3Uri: 's3://lc-bucket/logs/',
+              usesResponses: true,
+              metadataFilters: [
+                { key: 'department', condition: 'equals', value: 'HR' },
+                { key: 'team', condition: 'notEquals', value: 'lab' },
+              ],
+              matchesAnyFilter: false,
+            },
+          }),
+        },
+      },
+    });
+
+    renderApp(PAGE);
+
+    expect(await screen.findByText('Nova Pro')).toBeVisible();
+    expect(screen.getByText('Student model')).toBeInTheDocument();
+    expect(screen.getByText('Prompt-response pairs')).toBeInTheDocument();
+    expect(screen.getByText('department equals HR and team does not equal lab')).toBeVisible();
+    expect(screen.queryByText('Training data')).toBeNull();
+    expect(screen.queryByText('Hyperparameters')).toBeNull();
   });
 });

@@ -14,6 +14,8 @@ interface ModelSelectFieldProps {
   /** False for a model that is trained, not called: see ModelSelectorModal. */
   choosesInference?: boolean;
   disabled?: boolean;
+  /** On the button while no model is chosen. */
+  selectText?: string;
   /** What the model is for. Set it on a page with more than one of these fields. */
   purpose?: string;
 }
@@ -25,10 +27,11 @@ export function ModelSelectField({
   filterModel,
   choosesInference,
   disabled,
+  selectText = 'Select model',
   purpose,
 }: ModelSelectFieldProps) {
   const [open, setOpen] = useState(false);
-  const buttonText = value ? 'Change' : 'Select model';
+  const buttonText = value ? 'Change' : selectText;
   return (
     <SpaceBetween size="xs">
       {value && <Box>{formatModelSelection(value)}</Box>}

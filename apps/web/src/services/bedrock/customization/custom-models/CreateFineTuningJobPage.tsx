@@ -2,16 +2,12 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useNavigate } from 'react-router-dom';
 
 import { InfoLink } from '../../../../components/InfoLink';
-import { useNotifications } from '../../../../shell/notifications';
 import { JobForm } from '../../components/JobForm';
 import { ModelSelectField } from '../../components/ModelSelectField';
 import { S3LocationField } from '../../components/S3LocationField';
-import { useJobForm } from '../../components/use-job-form';
 import { customizationPaths } from '../customization-paths';
-import { useCreateFineTuningJob } from '../customization-queries';
 import {
   CustomModelFields,
   JobConfigurationContainer,
@@ -20,6 +16,7 @@ import {
 } from '../form/CommonJobFields';
 import { defaultHyperparameters } from '../form/hyperparameters';
 import { HyperparametersFields } from '../form/HyperparametersFields';
+import { useCustomizationJobForm } from '../form/use-customization-job-form';
 import { VpcSettings } from '../form/VpcSettings';
 import {
   initialFineTuningValues,
@@ -32,17 +29,11 @@ const TITLE = 'Create Fine-tuning job';
 const DATA_PLACEHOLDER = 's3://bucket/path-to-your-data/';
 
 export function CreateFineTuningJobPage() {
-  const navigate = useNavigate();
-  const { notify } = useNotifications();
-  const { values, errors, change, create, isSubmitting, errorText } = useJobForm({
+  const { values, errors, change, create, isSubmitting, errorText } = useCustomizationJobForm({
     initialValues: initialFineTuningValues,
     validate: validateFineTuningForm,
     toInput: toCreateFineTuningJobInput,
-    createJob: useCreateFineTuningJob(),
-    onCreated: (job) => {
-      notify({ type: 'success', content: `Fine-tuning job ${job.name} created.` });
-      navigate(customizationPaths.job(job.arn));
-    },
+    jobLabel: 'Fine-tuning job',
   });
   const common = { values, errors, onChange: change };
 

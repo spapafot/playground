@@ -1,6 +1,7 @@
 import { EMPTY_VALUE } from '../../../config';
 import type { ModelOptions } from '../bedrock-types';
 import type { StatusDisplay } from '../bedrock-format';
+import type { Distillation } from './customization-types';
 export { formatUtcOffset } from '../bedrock-format';
 
 export type { StatusDisplay };
@@ -102,4 +103,25 @@ export function buildBaseModelLookup(options: ModelOptions | undefined): BaseMod
   return {
     name: (modelId) => (modelId ? (models.get(modelId)?.modelName ?? modelId) : EMPTY_VALUE),
   };
+}
+
+/** The models that a job or its result names: a distillation job has a teacher and a student. */
+export function sourceModelItems(
+  baseModelLabel: string,
+  { baseModelId, distillation }: { baseModelId: string | null; distillation: Distillation | null },
+  baseModels: BaseModelLookup,
+): { label: string; value: string }[] {
+  if (!distillation) return [{ label: baseModelLabel, value: baseModels.name(baseModelId) }];
+  const { teacherModelIdentifier, maxResponseLength } = distillation;
+  return [
+    {
+      label: 'Teacher model',
+      value: baseModels.name(teacherModelIdentifier && arnLastSegment(teacherModelIdentifier)),
+    },
+    { label: 'Student model', value: baseModels.name(baseModelId) },
+    {
+      label: 'Max response length',
+      value: maxResponseLength === null ? EMPTY_VALUE : String(maxResponseLength),
+    },
+  ];
 }

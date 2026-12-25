@@ -18,7 +18,12 @@ import { formatDateTime } from '../../../../utils/format';
 import { DataContainer, HyperparametersContainer } from '../components/CustomizationDetails';
 import { StatusCell } from '../../components/StatusCell';
 import { useBaseModels } from '../components/use-base-models';
-import { arnLastSegment, formatCustomizationType, modelStatus } from '../customization-format';
+import {
+  arnLastSegment,
+  formatCustomizationType,
+  modelStatus,
+  sourceModelItems,
+} from '../customization-format';
 import { customizationPaths } from '../customization-paths';
 import { useCustomModel } from '../customization-queries';
 import type { CustomModel } from '../customization-types';
@@ -42,7 +47,7 @@ function ModelContent({ model }: { model: CustomModel }) {
             { label: 'Model name', value: model.name },
             { label: 'Model ARN', value: <CopyableValue label="Model ARN" value={model.arn} /> },
             { label: 'Status', value: <StatusCell status={modelStatus(model.status)} /> },
-            { label: 'Base model', value: baseModels.name(model.baseModelId) },
+            ...sourceModelItems('Base model', model, baseModels),
             {
               label: 'Customization type',
               value: model.copiedFromArn
@@ -77,11 +82,14 @@ function ModelContent({ model }: { model: CustomModel }) {
       {!model.copiedFromArn && (
         <DataContainer
           trainingDataS3Uri={model.trainingDataS3Uri}
+          invocationLogs={model.invocationLogs}
           validationDataS3Uris={model.validationDataS3Uris}
           outputDataS3Uri={model.outputDataS3Uri}
         />
       )}
-      {!model.copiedFromArn && <HyperparametersContainer hyperParameters={model.hyperParameters} />}
+      {!model.copiedFromArn && !model.distillation && (
+        <HyperparametersContainer hyperParameters={model.hyperParameters} />
+      )}
     </SpaceBetween>
   );
 }

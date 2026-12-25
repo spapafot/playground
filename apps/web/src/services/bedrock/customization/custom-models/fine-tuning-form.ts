@@ -66,6 +66,7 @@ export function toCreateFineTuningJobInput(
 ): CreateFineTuningJobInput {
   return {
     ...toCommonJobInput(values, roleArn),
+    customizationType: 'FINE_TUNING',
     baseModelIdentifier: values.model?.model.modelId ?? '',
     trainingDataS3Uri: values.trainingDataS3Uri,
     validationDataS3Uri: values.validationDataS3Uri || undefined,

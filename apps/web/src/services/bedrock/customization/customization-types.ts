@@ -13,12 +13,35 @@ export interface CustomModelSummary {
   creationTime: string | null;
 }
 
+export interface MetadataFilter {
+  key: string;
+  condition: 'equals' | 'notEquals';
+  value: string;
+}
+
+/** The invocation logs that a distillation job reads instead of a dataset. */
+export interface TrainingLogs {
+  s3Uri: string | null;
+  usesResponses: boolean;
+  metadataFilters: MetadataFilter[];
+  /** One matching filter is enough; only the API can make such a job. */
+  matchesAnyFilter: boolean;
+}
+
+export interface Distillation {
+  /** The id or ARN of a foundation model or an inference profile. */
+  teacherModelIdentifier: string | null;
+  maxResponseLength: number | null;
+}
+
 export interface CustomModel extends CustomModelSummary {
   /** Null for a copy. */
   jobArn: string | null;
   jobName: string | null;
   hyperParameters: Record<string, string>;
   trainingDataS3Uri: string | null;
+  invocationLogs: TrainingLogs | null;
+  distillation: Distillation | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
   kmsKeyArn: string | null;
@@ -67,6 +90,8 @@ export interface CustomizationJob extends CustomizationJobSummary {
   failureMessage: string | null;
   hyperParameters: Record<string, string>;
   trainingDataS3Uri: string | null;
+  invocationLogs: TrainingLogs | null;
+  distillation: Distillation | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
   kmsKeyArn: string | null;
@@ -84,11 +109,27 @@ export interface CommonJobInput {
 }
 
 export interface CreateFineTuningJobInput extends CommonJobInput {
+  customizationType: 'FINE_TUNING';
   baseModelIdentifier: string;
   trainingDataS3Uri: string;
   validationDataS3Uri?: string;
   hyperParameters: Record<string, string>;
 }
+
+export interface CreateDistillationJobInput extends CommonJobInput {
+  customizationType: 'DISTILLATION';
+  /** The student. */
+  baseModelIdentifier: string;
+  teacherModelIdentifier: string;
+  maxResponseLength: number;
+  trainingData:
+    | { s3Uri: string }
+    | {
+        invocationLogs: Pick<TrainingLogs, 'usesResponses' | 'metadataFilters'> & { s3Uri: string };
+      };
+}
+
+export type CreateCustomizationJobInput = CreateFineTuningJobInput | CreateDistillationJobInput;
 
 export interface InvocationLoggingDataTypes {
   text: boolean;

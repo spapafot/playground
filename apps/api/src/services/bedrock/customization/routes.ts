@@ -4,7 +4,7 @@ import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
 import {
-  createFineTuningJob,
+  createCustomizationJob,
   deleteCustomModel,
   getCustomizationJob,
   getCustomModel,
@@ -37,6 +37,10 @@ const SUBNET_ID_PATTERN = /^subnet-[0-9a-zA-Z]+$/;
 const SECURITY_GROUP_ID_PATTERN = /^sg-[0-9a-zA-Z]+$/;
 const MAX_SUBNETS = 16;
 const MAX_SECURITY_GROUPS = 5;
+// Bedrock's rules for the request metadata filters of a distillation job
+const METADATA_KEY_PATTERN = /^[a-zA-Z0-9\s._:/=+$@-]{1,256}$/;
+const METADATA_VALUE_PATTERN = /^[a-zA-Z0-9\s._:/=+$@-]{0,256}$/;
+const MAX_METADATA_FILTERS = 16;
 // CloudWatch Logs' pattern for log group names
 const LOG_GROUP_NAME_PATTERN = /^[.\-_/#A-Za-z0-9]+$/;
 
@@ -65,7 +69,7 @@ const jobVpcSchema = z.object({
     .max(MAX_SECURITY_GROUPS),
 });
 
-const createFineTuningJobSchema = z.object({
+const commonJobSchema = z.object({
   jobName: z
     .string()
     .max(MAX_NAME_LENGTH)
@@ -73,18 +77,51 @@ const createFineTuningJobSchema = z.object({
   customModelName: customModelNameSchema,
   baseModelIdentifier: z.string().min(1).max(MAX_IDENTIFIER_LENGTH),
   roleArn: roleArnSchema,
+  outputDataS3Uri: s3UriSchema,
+  kmsKeyArn: kmsKeyArnSchema.optional(),
+  vpc: jobVpcSchema.optional(),
+});
+
+const fineTuningJobSchema = commonJobSchema.extend({
+  customizationType: z.literal('FINE_TUNING'),
   trainingDataS3Uri: s3UriSchema,
   validationDataS3Uri: s3UriSchema.optional(),
-  outputDataS3Uri: s3UriSchema,
   hyperParameters: z
     .record(
       z.string().regex(HYPERPARAMETER_NAME_PATTERN).max(MAX_HYPERPARAMETER_LENGTH),
       z.string().min(1).max(MAX_HYPERPARAMETER_LENGTH),
     )
     .default({}),
-  kmsKeyArn: kmsKeyArnSchema.optional(),
-  vpc: jobVpcSchema.optional(),
 });
+
+const invocationLogsSchema = z.object({
+  s3Uri: s3UriSchema,
+  usesResponses: z.boolean(),
+  metadataFilters: z
+    .array(
+      z.object({
+        key: z.string().regex(METADATA_KEY_PATTERN),
+        condition: z.enum(['equals', 'notEquals']),
+        value: z.string().regex(METADATA_VALUE_PATTERN),
+      }),
+    )
+    .max(MAX_METADATA_FILTERS),
+});
+
+const distillationJobSchema = commonJobSchema.extend({
+  customizationType: z.literal('DISTILLATION'),
+  teacherModelIdentifier: z.string().min(1).max(MAX_IDENTIFIER_LENGTH),
+  maxResponseLength: z.number().int().min(1),
+  trainingData: z.union([
+    z.strictObject({ s3Uri: s3UriSchema }),
+    z.strictObject({ invocationLogs: invocationLogsSchema }),
+  ]),
+});
+
+const createJobSchema = z.discriminatedUnion('customizationType', [
+  fineTuningJobSchema,
+  distillationJobSchema,
+]);
 
 /** The settings as GET /invocation-logging answers them; null while logging is off. */
 const loadedInvocationLoggingSchema = z
@@ -163,8 +200,8 @@ export const createCustomizationRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/customization-jobs', async (c) =>
     c.json({ jobs: await listCustomizationJobs(context) }),
   );
-  routes.post('/customization-jobs', validate('json', createFineTuningJobSchema), async (c) => {
-    const job = await createFineTuningJob(context, c.req.valid('json'));
+  routes.post('/customization-jobs', validate('json', createJobSchema), async (c) => {
+    const job = await createCustomizationJob(context, c.req.valid('json'));
     return c.json({ job }, HTTP_CREATED);
   });
   routes.get('/customization-jobs/:jobArn', async (c) =>

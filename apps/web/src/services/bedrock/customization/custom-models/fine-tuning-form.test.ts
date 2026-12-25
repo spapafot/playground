@@ -29,7 +29,9 @@ function validValues(overrides: Partial<FineTuningFormValues> = {}): FineTuningF
 
 describe('fine-tuning-form', () => {
   it('should offer only models whose catalog entry lists fine-tuning', () => {
-    expect(MODEL_OPTIONS.models.filter(supportsFineTuning)).toEqual([NOVA_MICRO]);
+    const offered = MODEL_OPTIONS.models.filter(supportsFineTuning);
+
+    expect(offered.map(({ modelName }) => modelName)).toEqual(['Nova Micro', 'Nova Pro']);
   });
 
   it('should accept a complete form without validation data', () => {
@@ -61,6 +63,7 @@ describe('fine-tuning-form', () => {
     const input = toCreateFineTuningJobInput(validValues({ hyperParameters }), ROLE_ARN);
 
     expect(input).toEqual({
+      customizationType: 'FINE_TUNING',
       jobName: 'lc-job',
       customModelName: 'lc-model',
       baseModelIdentifier: NOVA_MICRO_ID,

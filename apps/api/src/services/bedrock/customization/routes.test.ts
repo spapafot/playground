@@ -150,6 +150,8 @@ describe('Bedrock customization routes', () => {
           jobName: 'lc-job',
           hyperParameters: { epochCount: '2' },
           trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+          invocationLogs: null,
+          distillation: null,
           validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
           outputDataS3Uri: 's3://lc-bucket/output/',
           kmsKeyArn: null,
@@ -282,6 +284,7 @@ describe('Bedrock customization routes', () => {
     const validJob = {
       jobName: 'lc-bedrock-customization-job',
       customModelName: 'lc-bedrock-customization-model',
+      customizationType: 'FINE_TUNING',
       baseModelIdentifier: BASE_MODEL_ID,
       roleArn: ROLE_ARN,
       trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
@@ -365,6 +368,8 @@ describe('Bedrock customization routes', () => {
           failureMessage: null,
           hyperParameters: { epochCount: '2', learningRate: '0.00001' },
           trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+          invocationLogs: null,
+          distillation: null,
           validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
           outputDataS3Uri: 's3://lc-bucket/output/',
           kmsKeyArn: null,
@@ -429,6 +434,84 @@ describe('Bedrock customization routes', () => {
       expect(
         bedrockMock.commandCalls(CreateModelCustomizationJobCommand)[0]?.args[0].input,
       ).toMatchObject({ customModelKmsKeyId: kmsKeyArn, vpcConfig: vpc });
+    });
+
+    it('should send the teacher and the invocation logs of a distillation job, and answer both', async () => {
+      const customizationConfig = {
+        distillationConfig: {
+          teacherModelConfig: {
+            teacherModelIdentifier: 'amazon.nova-pro-v1:0',
+            maxResponseLengthForInference: 2048,
+          },
+        },
+      };
+      const trainingDataConfig = {
+        invocationLogsConfig: {
+          usePromptResponse: true,
+          invocationLogSource: { s3Uri: 's3://lc-bucket/logs/' },
+          requestMetadataFilters: { equals: { department: 'HR' } },
+        },
+      };
+      const invocationLogs = {
+        s3Uri: 's3://lc-bucket/logs/',
+        usesResponses: true,
+        metadataFilters: [{ key: 'department', condition: 'equals', value: 'HR' }],
+      };
+      bedrockMock.on(CreateModelCustomizationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock.on(GetModelCustomizationJobCommand).resolves({
+        ...COMPLETED_JOB,
+        customizationType: 'DISTILLATION',
+        customizationConfig,
+        trainingDataConfig,
+      });
+
+      const response = await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        customizationType: 'DISTILLATION',
+        teacherModelIdentifier: 'amazon.nova-pro-v1:0',
+        maxResponseLength: 2048,
+        trainingData: { invocationLogs },
+      });
+
+      expect(response).toMatchObject({
+        status: 201,
+        body: {
+          job: {
+            trainingDataS3Uri: null,
+            invocationLogs: { ...invocationLogs, matchesAnyFilter: false },
+            distillation: {
+              teacherModelIdentifier: 'amazon.nova-pro-v1:0',
+              maxResponseLength: 2048,
+            },
+          },
+        },
+      });
+      const [call] = bedrockMock.commandCalls(CreateModelCustomizationJobCommand);
+      expect(call?.args[0].input).toMatchObject({
+        customizationType: 'DISTILLATION',
+        customizationConfig,
+        trainingDataConfig,
+      });
+      expect(call?.args[0].input).not.toHaveProperty('hyperParameters');
+    });
+
+    it('should refuse a distillation job with both a dataset and invocation logs', async () => {
+      const { status } = await callRoute(routes, '/customization-jobs', 'POST', {
+        ...validJob,
+        customizationType: 'DISTILLATION',
+        teacherModelIdentifier: 'amazon.nova-pro-v1:0',
+        maxResponseLength: 2048,
+        trainingData: {
+          s3Uri: 's3://lc-bucket/train/data.jsonl',
+          invocationLogs: {
+            s3Uri: 's3://lc-bucket/logs/',
+            usesResponses: false,
+            metadataFilters: [],
+          },
+        },
+      });
+
+      expect(status).toBe(400);
     });
 
     it('should refuse a network without security groups', async () => {

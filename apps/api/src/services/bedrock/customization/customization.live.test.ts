@@ -74,6 +74,7 @@ describeLive('Bedrock customization (live)', () => {
 
   async function createJob(overrides: Record<string, unknown> = {}) {
     return send('/bedrock/customization-jobs', 'POST', {
+      customizationType: 'FINE_TUNING',
       jobName: uniqueName('lc-bedrock-customization-job'),
       customModelName: uniqueName('lc-bedrock-customization-model'),
       baseModelIdentifier: BASE_MODEL_ID,
@@ -232,6 +233,68 @@ describeLive('Bedrock customization (live)', () => {
       } finally {
         await deleteLiveKmsKey(app, keyId);
       }
+    },
+    JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
+  );
+
+  it.each([
+    [
+      'a dataset',
+      { s3Uri: 's3://lc-br-logs/prompts.jsonl' },
+      { trainingDataS3Uri: 's3://lc-br-logs/prompts.jsonl', invocationLogs: null },
+    ],
+    [
+      'invocation logs',
+      {
+        invocationLogs: {
+          s3Uri: 's3://lc-br-logs/logs/',
+          usesResponses: true,
+          metadataFilters: [
+            { key: 'department', condition: 'equals', value: 'HR' },
+            { key: 'team', condition: 'notEquals', value: 'lab' },
+          ],
+        },
+      },
+      {
+        trainingDataS3Uri: null,
+        invocationLogs: {
+          s3Uri: 's3://lc-br-logs/logs/',
+          usesResponses: true,
+          matchesAnyFilter: false,
+          metadataFilters: [
+            { key: 'department', condition: 'equals', value: 'HR' },
+            { key: 'team', condition: 'notEquals', value: 'lab' },
+          ],
+        },
+      },
+    ],
+  ])(
+    'should distill a model from %s and keep its teacher',
+    async (_source, trainingData, expected) => {
+      const teacherModelIdentifier = 'amazon.nova-pro-v1:0';
+
+      const created = await createJob({
+        customizationType: 'DISTILLATION',
+        teacherModelIdentifier,
+        maxResponseLength: 2048,
+        trainingData,
+      });
+
+      expect(created.status, JSON.stringify(created.body)).toBe(HTTP_CREATED);
+      const finished = await waitForJob((created.body as { job: CustomizationJobDto }).job.arn);
+      createdModelArns.push(finished.customModelArn ?? '');
+      expect(finished).toMatchObject({
+        status: 'Completed',
+        customizationType: 'DISTILLATION',
+        distillation: { teacherModelIdentifier, maxResponseLength: 2048 },
+        ...expected,
+      });
+      const model = await send(modelPath(finished.customModelArn ?? ''));
+      expect((model.body as { customModel: CustomModelDto }).customModel).toMatchObject({
+        customizationType: 'DISTILLATION',
+        distillation: { teacherModelIdentifier },
+        ...expected,
+      });
     },
     JOB_TIMEOUT_MS + POLL_INTERVAL_MS * 10,
   );

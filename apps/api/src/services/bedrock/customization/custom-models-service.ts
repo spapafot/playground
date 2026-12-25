@@ -13,6 +13,14 @@ import {
   type ValidationDataConfig,
 } from '@aws-sdk/client-bedrock';
 import type { BedrockContext } from '../bedrock-context.js';
+import {
+  type DistillationDto,
+  type InvocationLogsDto,
+  type InvocationLogsInput,
+  toDistillationDto,
+  toInvocationLogsConfig,
+  toInvocationLogsDto,
+} from './distillation.js';
 
 const FOUNDATION_MODEL_MARKER = ':foundation-model/';
 const CUSTOM_MODEL_MARKER = ':custom-model/';
@@ -38,6 +46,10 @@ export interface CustomModelDto extends CustomModelSummaryDto {
   jobName: string | null;
   hyperParameters: Record<string, string>;
   trainingDataS3Uri: string | null;
+  /** Set for a distillation job that reads invocation logs. */
+  invocationLogs: InvocationLogsDto | null;
+  /** Set for a distillation job. */
+  distillation: DistillationDto | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
   kmsKeyArn: string | null;
@@ -69,26 +81,45 @@ export interface CustomizationJobDto extends CustomizationJobSummaryDto {
   failureMessage: string | null;
   hyperParameters: Record<string, string>;
   trainingDataS3Uri: string | null;
+  /** Set for a distillation job that reads invocation logs. */
+  invocationLogs: InvocationLogsDto | null;
+  /** Set for a distillation job. */
+  distillation: DistillationDto | null;
   validationDataS3Uris: string[];
   outputDataS3Uri: string | null;
   kmsKeyArn: string | null;
   vpc: JobVpcDto | null;
 }
 
-export interface CreateFineTuningJobInput {
+/** What the jobs of both customization types take. */
+interface CommonJobInput {
   jobName: string;
   customModelName: string;
-  /** A foundation model id or ARN. */
+  /** A foundation model id or ARN: the model that is trained. */
   baseModelIdentifier: string;
   roleArn: string;
-  trainingDataS3Uri: string;
-  validationDataS3Uri?: string;
   outputDataS3Uri: string;
-  hyperParameters: Record<string, string>;
   /** The key of the custom model; without one an AWS owned key encrypts it. */
   kmsKeyArn?: string;
   vpc?: JobVpcDto;
 }
+
+interface FineTuningJobInput extends CommonJobInput {
+  customizationType: 'FINE_TUNING';
+  trainingDataS3Uri: string;
+  validationDataS3Uri?: string;
+  hyperParameters: Record<string, string>;
+}
+
+interface DistillationJobInput extends CommonJobInput {
+  customizationType: 'DISTILLATION';
+  teacherModelIdentifier: string;
+  maxResponseLength: number;
+  /** A dataset in S3 or invocation logs. */
+  trainingData: { s3Uri: string } | { invocationLogs: InvocationLogsInput };
+}
+
+export type CreateCustomizationJobInput = FineTuningJobInput | DistillationJobInput;
 
 export function toIsoString(date: Date | undefined): string | null {
   return date ? date.toISOString() : null;
@@ -143,6 +174,8 @@ export function toCustomModelDto(model: GetCustomModelResponse): CustomModelDto 
     jobName: model.jobName ?? null,
     hyperParameters: model.hyperParameters ?? {},
     trainingDataS3Uri: model.trainingDataConfig?.s3Uri ?? null,
+    invocationLogs: toInvocationLogsDto(model.trainingDataConfig),
+    distillation: toDistillationDto(model.customizationConfig),
     validationDataS3Uris: validationUris(model.validationDataConfig),
     outputDataS3Uri: model.outputDataConfig?.s3Uri ?? null,
     kmsKeyArn: model.modelKmsKeyArn ?? null,
@@ -185,6 +218,8 @@ export function toCustomizationJobDto(job: GetModelCustomizationJobResponse): Cu
     failureMessage: job.failureMessage ?? null,
     hyperParameters: job.hyperParameters ?? {},
     trainingDataS3Uri: job.trainingDataConfig?.s3Uri ?? null,
+    invocationLogs: toInvocationLogsDto(job.trainingDataConfig),
+    distillation: toDistillationDto(job.customizationConfig),
     validationDataS3Uris: validationUris(job.validationDataConfig),
     outputDataS3Uri: job.outputDataConfig?.s3Uri ?? null,
     kmsKeyArn: job.outputModelKmsKeyArn ?? null,
@@ -264,13 +299,39 @@ export async function getCustomizationJob(
   return toCustomizationJobDto(response);
 }
 
+function toTypeSpecificInput(input: CreateCustomizationJobInput) {
+  if (input.customizationType === 'FINE_TUNING') {
+    return {
+      trainingDataConfig: { s3Uri: input.trainingDataS3Uri },
+      validationDataConfig: input.validationDataS3Uri
+        ? { validators: [{ s3Uri: input.validationDataS3Uri }] }
+        : undefined,
+      hyperParameters: input.hyperParameters,
+    };
+  }
+  return {
+    trainingDataConfig:
+      'invocationLogs' in input.trainingData
+        ? toInvocationLogsConfig(input.trainingData.invocationLogs)
+        : input.trainingData,
+    customizationConfig: {
+      distillationConfig: {
+        teacherModelConfig: {
+          teacherModelIdentifier: input.teacherModelIdentifier,
+          maxResponseLengthForInference: input.maxResponseLength,
+        },
+      },
+    },
+  };
+}
+
 /**
- * A fine-tuning job. The role must exist in IAM. Tags are not sent: the emulator accepts them
- * but answers 404 to ListTagsForResource for custom models and jobs, so they can never be read.
+ * The role must exist in IAM. Tags are not sent: the emulator accepts them but answers 404 to
+ * ListTagsForResource for custom models and jobs, so they can never be read.
  */
-export async function createFineTuningJob(
+export async function createCustomizationJob(
   context: BedrockContext,
-  input: CreateFineTuningJobInput,
+  input: CreateCustomizationJobInput,
 ): Promise<CustomizationJobDto> {
   const response = await context.bedrock().send(
     new CreateModelCustomizationJobCommand({
@@ -278,15 +339,11 @@ export async function createFineTuningJob(
       customModelName: input.customModelName,
       roleArn: input.roleArn,
       baseModelIdentifier: input.baseModelIdentifier,
-      customizationType: 'FINE_TUNING',
-      trainingDataConfig: { s3Uri: input.trainingDataS3Uri },
-      validationDataConfig: input.validationDataS3Uri
-        ? { validators: [{ s3Uri: input.validationDataS3Uri }] }
-        : undefined,
+      customizationType: input.customizationType,
       outputDataConfig: { s3Uri: input.outputDataS3Uri },
-      hyperParameters: input.hyperParameters,
       customModelKmsKeyId: input.kmsKeyArn,
       vpcConfig: input.vpc,
+      ...toTypeSpecificInput(input),
     }),
   );
   return getCustomizationJob(context, response.jobArn ?? input.jobName);

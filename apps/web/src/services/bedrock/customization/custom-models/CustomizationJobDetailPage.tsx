@@ -27,6 +27,7 @@ import {
   formatCustomizationType,
   isJobStoppable,
   jobStatus,
+  sourceModelItems,
 } from '../customization-format';
 import { customizationPaths } from '../customization-paths';
 import { useCustomizationJob } from '../customization-queries';
@@ -51,7 +52,7 @@ function JobContent({ job }: { job: CustomizationJob }) {
             { label: 'Job ARN', value: <CopyableValue label="Job ARN" value={job.arn} /> },
             { label: 'Status', value: <StatusCell status={jobStatus(job.status)} /> },
             { label: 'Job type', value: formatCustomizationType(job.customizationType) },
-            { label: 'Source model', value: baseModels.name(job.baseModelId) },
+            ...sourceModelItems('Source model', job, baseModels),
             { label: 'Custom model name', value: <OutputModelLink job={job} /> },
             { label: 'Service role', value: job.roleArn ?? EMPTY_VALUE },
             { label: 'KMS key', value: job.kmsKeyArn ?? 'AWS owned key' },
@@ -63,10 +64,12 @@ function JobContent({ job }: { job: CustomizationJob }) {
       </Container>
       <DataContainer
         trainingDataS3Uri={job.trainingDataS3Uri}
+        invocationLogs={job.invocationLogs}
         validationDataS3Uris={job.validationDataS3Uris}
         outputDataS3Uri={job.outputDataS3Uri}
       />
-      <HyperparametersContainer hyperParameters={job.hyperParameters} />
+      {/* A distillation job takes none */}
+      {!job.distillation && <HyperparametersContainer hyperParameters={job.hyperParameters} />}
       {job.vpc && <VpcContainer vpc={job.vpc} />}
     </SpaceBetween>
   );

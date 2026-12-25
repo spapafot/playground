@@ -4,7 +4,7 @@ import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
 import {
   copyCustomModel,
-  createFineTuningJob,
+  createCustomizationJob,
   deleteCustomModel,
   deleteInvocationLogging,
   getCustomizationJob,
@@ -80,8 +80,8 @@ export function useCustomizationJob(arn: string): UseQueryResult<CustomizationJo
 }
 
 /** A finished job adds a custom model; a new role shows up in every role picker. */
-export function useCreateFineTuningJob() {
-  return useBedrockMutation(createFineTuningJob, () => [
+export function useCreateCustomizationJob() {
+  return useBedrockMutation(createCustomizationJob, () => [
     JOBS_KEY,
     MODELS_KEY,
     bedrockKeys.serviceRoles,

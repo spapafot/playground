@@ -22,6 +22,12 @@ const TECHNIQUES = [
       'Adapts pre-trained models to specific tasks using labeled data to improve performance in specific domains.',
     steps: ['Step 1 - Choose model', 'Step 2 - Add input data'],
   },
+  {
+    title: 'Distillation',
+    description:
+      'Creates smaller, faster models by using a large teacher model to train a specialized student model with your invocation logs or generated training data.',
+    steps: ['Step 1 - Choose teacher/student model', 'Step 2 - Add input data'],
+  },
 ] as const;
 
 /** Without reinforcement fine-tuning, which the emulator refuses for every model. */

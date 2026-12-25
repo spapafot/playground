@@ -7,6 +7,7 @@ import { bedrockPaths, pathSegment } from '../bedrock-paths';
 export const customizationPaths = {
   customModels: bedrockPaths.customModels,
   createFineTuningJob: `${bedrockPaths.customModels}/create-fine-tuning-job`,
+  createDistillationJob: `${bedrockPaths.customModels}/create-distillation-job`,
   modelPattern: `${bedrockPaths.customModels}/models/:modelArn`,
   model: (arn: string) => `${bedrockPaths.customModels}/models/${pathSegment(arn)}`,
   jobPattern: `${bedrockPaths.customModels}/jobs/:jobArn`,

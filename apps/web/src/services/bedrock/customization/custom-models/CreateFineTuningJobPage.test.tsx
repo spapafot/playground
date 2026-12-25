@@ -86,6 +86,7 @@ describe('CreateFineTuningJobPage', () => {
     ]);
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toEqual([
       {
+        customizationType: 'FINE_TUNING',
         jobName: 'lc-job',
         customModelName: 'lc-model',
         baseModelIdentifier: NOVA_MICRO_ID,

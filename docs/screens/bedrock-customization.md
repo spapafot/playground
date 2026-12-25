@@ -18,13 +18,14 @@ See `bedrock.md` "Captures" for how to read them. Values seen in them (account, 
 
 Custom model and job ARNs hold `:` and `/`, so each is one URL-encoded path segment.
 
-| Route                                           | Page                                                | Document title segment |
-| ----------------------------------------------- | --------------------------------------------------- | ---------------------- |
-| `/bedrock/custom-models`                        | Custom models                                       | Custom models          |
-| `/bedrock/custom-models/create-fine-tuning-job` | Create Fine-tuning job                              | Create Fine-tuning job |
-| `/bedrock/custom-models/models/:modelArn`       | Custom model details (built without a capture)      | `<model id>`           |
-| `/bedrock/custom-models/jobs/:jobArn`           | Customization job details (built without a capture) | `<job id>`             |
-| `/bedrock/settings`                             | Settings                                            | Settings               |
+| Route                                            | Page                                                | Document title segment  |
+| ------------------------------------------------ | --------------------------------------------------- | ----------------------- |
+| `/bedrock/custom-models`                         | Custom models                                       | Custom models           |
+| `/bedrock/custom-models/create-fine-tuning-job`  | Create Fine-tuning job                              | Create Fine-tuning job  |
+| `/bedrock/custom-models/create-distillation-job` | Create Distillation job                             | Create Distillation job |
+| `/bedrock/custom-models/models/:modelArn`        | Custom model details (built without a capture)      | `<model id>`            |
+| `/bedrock/custom-models/jobs/:jobArn`            | Customization job details (built without a capture) | `<job id>`              |
+| `/bedrock/settings`                              | Settings                                            | Settings                |
 
 The detail pages' title and last crumb show the ARN's last segment (`<id>`) until the resource has loaded; the crumb then shows its name (convention).
 
@@ -39,7 +40,7 @@ API routes (under `/api/bedrock`):
 | `GET /model-copy-jobs`                  | ListModelCopyJobs (every page)                                                                |
 | `GET /customization-jobs`               | ListModelCustomizationJobs (every page, newest first)                                         |
 | `GET /customization-jobs/:jobArn`       | GetModelCustomizationJob (ARN or name)                                                        |
-| `POST /customization-jobs`              | CreateModelCustomizationJob `FINE_TUNING`, then Get; 201                                      |
+| `POST /customization-jobs`              | CreateModelCustomizationJob `FINE_TUNING` or `DISTILLATION`, then Get; 201                    |
 | `POST /customization-jobs/:jobArn/stop` | StopModelCustomizationJob; 204                                                                |
 | `GET /invocation-logging`               | GetModelInvocationLoggingConfiguration; `{ loggingConfig: null }` when logging is off         |
 | `PUT /invocation-logging`               | PutModelInvocationLoggingConfiguration; 204. S3 locations travel as `s3://bucket/prefix` URIs |
@@ -67,10 +68,11 @@ All Bedrock calls use the area's `context.bedrock()` client, which rewrites the 
 
 An expandable container, open at first, with one column per technique. Each has a title, a description, "How it works" and its steps.
 
-| Title                               | Description                                                                                                  | Steps                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| "Reinforcement fine-tuning - _new_" | Left out                                                                                                     | -                                                  |
-| "Supervised fine-tuning"            | "Adapts pre-trained models to specific tasks using labeled data to improve performance in specific domains." | "Step 1 - Choose model", "Step 2 - Add input data" |
+| Title                               | Description                                                                                                                                                | Steps                                                              |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| "Reinforcement fine-tuning - _new_" | Left out                                                                                                                                                   | -                                                                  |
+| "Supervised fine-tuning"            | "Adapts pre-trained models to specific tasks using labeled data to improve performance in specific domains."                                               | "Step 1 - Choose model", "Step 2 - Add input data"                 |
+| "Distillation"                      | "Creates smaller, faster models by using a large teacher model to train a specialized student model with your invocation logs or generated training data." | "Step 1 - Choose teacher/student model", "Step 2 - Add input data" |
 
 ### Models
 
@@ -87,7 +89,7 @@ Playground (conventions, the captured table is empty):
 
 - One row per customization job and per copy job, joined with the model it made, and one per model that no job names. A row without a model (the job still runs, has failed, or the model was deleted) shows the name as plain text and "-" as the model's status.
 - "Custom model name" links to the model, "Job name" to the customization job. A copy has no job name.
-- Job statuses: "In progress", "Completed", "Failed", "Stopping", "Stopped"; a running copy is "Copying". Types: "Supervised fine-tuning", "Copy".
+- Job statuses: "In progress", "Completed", "Failed", "Stopping", "Stopped"; a running copy is "Copying". Types: "Supervised fine-tuning", "Distillation", "Copy".
 - "Stop Job" is enabled for a customization job that is "In progress". "Actions" holds "Copy" (for an "Active" model) and "Delete" (for a row with a model).
 - The list refreshes by itself while a job or a copy runs. Jobs can't be deleted: Bedrock has no operation for it.
 
@@ -131,13 +133,32 @@ Nova Lite and Nova Pro use the same values (convention). The others come from th
 
 A model that is in neither table shows "Playground doesn't know the hyperparameters of this model. The job uses the model's defaults."
 
+## Create Distillation job
+
+From saved console pages of 2026-12-24: empty, with Nova Pro and Nova Micro chosen, and with each input source. h1 "Create Distillation job" with "Info", description "Create a smaller, faster and more cost-effective model for your use case. Model distillation uses synthetic data from a large foundation model (teacher) to fine tune a specialized model (student)." Containers in this order; what is not described is as on the fine-tuning form.
+
+- **Job configuration:** "Job name", "Enter a name to identify the training job necessary to distill and create a new model.", filled in with `distillation-job-<8 hex digits>`.
+- **Distilled model details:** "Distilled model name", "Enter a name to identify the newly created distilled model.", filled in with `distilled-model-<8 hex digits>`; "KMS key selection".
+- **Teacher model - Student model details** with "Info": "Select a teacher model, then choose a compatible student model from the available options."
+  - "Teacher model", "Select a teacher model for generating synthetic data to fine tune a student model." Button "Select Teacher Model" opens the "Select model" dialog, with "3. Inference". It offers only Nova Pro.
+  - "Student model", "Select a student model that will be fine tuned by your teacher model." Before a teacher is chosen, an info box "No teacher model selected" / "First choose a teacher model above, then you can select the student model from the same family as the teacher." Then "Select a student model" ("Select an option"): Nova Lite, Nova Micro.
+- **Synthetic data generation:** "Model Distillation allows you to generate synthetic responses from a large foundation model (teacher) and use that data to fine-tune a smaller model (student) for your specific use-case."
+  - "Max response length" with "Info", "Set inference parameters to influence the response generated by the teacher model." A slider and a number field, 4096, both disabled without a teacher. The console shows no limits; the slider's position at 4096 gives 5120 as the end, and Playground takes 1 to 5120.
+  - "Distillation input dataset" with "Info": "Choose a file in the S3 location that either contains prompts or prompt-response pairs or invocation logs to generate synthetic data for student model training. You can check the data format for any potential errors using simple python script." Playground shows the first sentence. Two tiles: "Directly upload dataset in JSONL to S3 location" ("Provide S3 location for prompts or prompt-response pairs to generate synthetic data for student model.") and "Provide access to invocation logs" ("Provide permissions to access logs. Allow access to read prompts or prompt/reponses from invocation logs.", with "responses" spelled right in Playground).
+  - Dataset: "S3 location", placeholder `s3://bucket/path-to-your-data/`, constraint "Browse S3 to select the S3 bucket prefix where prompts or prompts-pairs file exist."
+  - Invocation logs: "S3 location to access logs" with the same constraint; "Request Metadata Filters - optional", "Apply filters to request metadata attributes in your invocation log.", with rows of "Key" ("Enter key", "Example: Department"), "Condition" ("Equals To", "Not Equals To"), "Value" ("Enter value", "Example: Human Resources") and "Remove", and the button "Add filters for request metadata" (up to 16, Bedrock's limit); then "Read prompts" ("Allow access to read prompts from invocation logs.") or "Read prompt-response pairs" ("Allow access to read prompt-response pairs from invocation logs. Retrieves responses only if there is an exact match between the specified teacher model and the model in the invocation log.").
+- **Distillation output metrics** with "Info": "Choose S3 location path to store the training output metrics, input data report, and sample training dataset."
+- **VPC settings - optional**, **Service access**, "Cancel" and "Create job". On success: flash "Distillation job `<name>` created." and the job's page (convention).
+
+A single filter is sent on its own, several as `andAll`: all of them have to match.
+
 ## Custom model details
 
 Built without a capture. h1 the model name; actions "Copy" (for an "Active" model) and "Delete". Containers (convention):
 
-- **Model details:** "Model name", "Model ARN" (copy), "Status", "Base model" (catalog name), "Customization type", "Creation time", "KMS key" ("AWS owned key" without one), "Job" (link to the job). A copy shows "Copied from" (link to the source model) in the place of "Job", and neither of the next two containers: Bedrock returns no data and no hyperparameters for it.
-- **Data:** "Training data", "Validation data", "Output data" (S3 URIs with copy).
-- **Hyperparameters:** one value per hyperparameter, known ones first ("Epochs", "Batch size", "Learning rate", "Learning rate warmup steps", ...), other keys by name; "No hyperparameters." when there are none.
+- **Model details:** "Model name", "Model ARN" (copy), "Status", "Base model" (catalog name; a distilled model shows "Teacher model", "Student model" and "Max response length"), "Customization type", "Creation time", "KMS key" ("AWS owned key" without one), "Job" (link to the job). A copy shows "Copied from" (link to the source model) in the place of "Job", and neither of the next two containers: Bedrock returns no data and no hyperparameters for it.
+- **Data:** "Training data", "Validation data", "Output data" (S3 URIs with copy). A model distilled from invocation logs shows "Invocation logs", "Data read from the logs" ("Prompts" or "Prompt-response pairs") and "Request metadata filters" in the place of "Training data".
+- **Hyperparameters:** one value per hyperparameter, known ones first ("Epochs", "Batch size", "Learning rate", "Learning rate warmup steps", ...), other keys by name; "No hyperparameters." when there are none. Left out for a distilled model, which takes none.
 - There is no "Open in playground": Converse refuses custom models (404).
 - **Delete:** a typed confirmation, title "Delete custom model?", text "Deleting `<name>` permanently removes the custom model. Its customization job stays listed. You can't undo this action.", field 'To confirm deletion, type "delete" in the field.', button "Delete". On success: flash "Custom model `<name>` deleted." and the list.
 
@@ -145,7 +166,7 @@ Built without a capture. h1 the model name; actions "Copy" (for an "Active" mode
 
 Built without a capture. h1 the job name; action "Stop job" while the job is "In progress" (a plain confirmation "Stop job `<name>`?" / "The job stops training. You can't restart a stopped job." / "Stop job"; flash "Stopping customization job `<name>`."). The page refreshes by itself while the job runs. A failed job shows its failure message in a red alert "The job failed". Containers (convention):
 
-- **Job details:** "Job name", "Job ARN" (copy), "Status", "Job type", "Source model", "Custom model name" (link once completed), "Service role", "KMS key" ("AWS owned key" without one), "Creation time", "Last modified time", "End time".
+- **Job details:** "Job name", "Job ARN" (copy), "Status", "Job type", "Source model" (as "Base model" on the model page), "Custom model name" (link once completed), "Service role", "KMS key" ("AWS owned key" without one), "Creation time", "Last modified time", "End time".
 - **Data** and **Hyperparameters:** as on the model page.
 - **VPC settings** (only with a VPC): "Subnets", "Security groups".
 
@@ -185,7 +206,7 @@ The list with models, the fields of a chosen VPC, both detail pages, the copy, d
 | Console item                                                        | Why                                                                                                                                                                                       |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Setup inference" (Provisioned Throughput, custom model deployment) | Provisioned Throughput is excluded by decision; `UpdateCustomModelDeployment` and `DeleteCustomModelDeployment` are stubs, so a deployment could never be removed (`bedrock.md` "Scope"). |
-| Distillation jobs                                                   | Not in the captures; a distillation job needs a teacher model and invocation logs or prompts that the emulator does not validate.                                                         |
+| Reinforcement fine-tuning                                           | The emulator refuses it for every model.                                                                                                                                                  |
 | Continued pre-training jobs                                         | The console's own banner retires them; the emulator refuses `CONTINUED_PRE_TRAINING` on Nova.                                                                                             |
 | Import a model (`CreateCustomModel`), Imported models               | `CreateCustomModel` from S3 answers "S3 URI not supported"; `ListImportedModels` is a stub.                                                                                               |
 | Tags on custom models and jobs                                      | `jobTags` and `customModelTags` are accepted, but `ListTagsForResource` answers 404 for custom models and customization jobs, so tags could never be shown.                               |
@@ -201,6 +222,7 @@ From the write probe (`bedrock.md` "Write probe") and while building:
 - Fine-tuning works on the base models whose catalog entry lists `FINE_TUNING` (Nova Micro, Lite and Pro, Titan Multimodal Embeddings, Llama 3.1 8B Instruct). Others answer 400 "The provided model identifier is invalid".
 - A job is "InProgress" for about half a second, then "Completed", and its custom model appears "Active". `GetModelCustomizationJob` already returns `outputModelArn` while the job runs, before the model exists; Playground links to the model only once the job has completed.
 - The training data object is not read or checked; hyperparameters are not validated (any key and value is accepted). The KMS key and the VPC are kept: the job answers both, the model its key.
+- A distillation job completes with any teacher, also one that does not exist or is the student itself. The logs and the dataset are not read. Teacher, response length, log source and filters are kept, on the job and on the model.
 - Stopping a job that has finished answers 400 `ValidationException` "model customization job `<job arn>` is Completed and is no longer active".
 - Get and Delete take the ARN or the name; deleting a custom model leaves its job listed, still pointing at the deleted model.
 - A copy job takes about three seconds. It names its target model from the start, but the model is listed, and Get finds it, only once the job has completed. A name in use answers 400 "targetModelName `<name>` is already used by a custom model in this account".

@@ -9,6 +9,7 @@ import type {
 
 export const ACCOUNT = '000000000000';
 export const NOVA_MICRO_ID = 'amazon.nova-micro-v1:0';
+export const NOVA_PRO_ID = 'amazon.nova-pro-v1:0';
 export const HAIKU_ID = 'anthropic.claude-3-haiku-20240307-v1:0';
 export const BASE_MODEL_ARN = `arn:aws:bedrock:us-east-1::foundation-model/${NOVA_MICRO_ID}`;
 export const MODEL_ARN = `arn:aws:bedrock:us-east-1:${ACCOUNT}:custom-model/${NOVA_MICRO_ID}/000007aa1nj0`;
@@ -32,10 +33,15 @@ function foundationModel(overrides: Partial<FoundationModel>): FoundationModel {
   };
 }
 
-/** Nova Micro can be fine-tuned; Claude 3 Haiku cannot, as in the emulator's catalog. */
+/** Both Nova models can be fine-tuned; Claude 3 Haiku cannot, as in the emulator's catalog. */
 export const MODEL_OPTIONS: ModelOptions = {
   models: [
     foundationModel({}),
+    foundationModel({
+      modelId: NOVA_PRO_ID,
+      modelArn: `arn:aws:bedrock:us-east-1::foundation-model/${NOVA_PRO_ID}`,
+      modelName: 'Nova Pro',
+    }),
     foundationModel({
       modelId: HAIKU_ID,
       modelArn: `arn:aws:bedrock:us-east-1::foundation-model/${HAIKU_ID}`,
@@ -62,6 +68,8 @@ export function createCustomModel(overrides: Partial<CustomModel> = {}): CustomM
     jobName: 'lc-job',
     hyperParameters: { learningRate: '0.00001', epochCount: '2' },
     trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+    invocationLogs: null,
+    distillation: null,
     validationDataS3Uris: [],
     outputDataS3Uri: 's3://lc-bucket/output/',
     kmsKeyArn: null,
@@ -101,6 +109,8 @@ export function createJob(overrides: Partial<CustomizationJob> = {}): Customizat
     failureMessage: null,
     hyperParameters: { epochCount: '2' },
     trainingDataS3Uri: 's3://lc-bucket/train/data.jsonl',
+    invocationLogs: null,
+    distillation: null,
     validationDataS3Uris: ['s3://lc-bucket/validation/data.jsonl'],
     outputDataS3Uri: 's3://lc-bucket/output/',
     kmsKeyArn: null,

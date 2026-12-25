@@ -1,20 +1,46 @@
 import Box from '@cloudscape-design/components/box';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs, {
+  type KeyValuePairsProps,
+} from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 
 import { CopyableValue } from '../../../../components/CopyableValue';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatHyperparameterName, sortHyperparameters } from '../customization-format';
-import type { JobVpc } from '../customization-types';
+import type { JobVpc, MetadataFilter, TrainingLogs } from '../customization-types';
 
 function S3Value({ uri, label }: { uri: string | null; label: string }) {
   return uri ? <CopyableValue label={label} value={uri} /> : <>{EMPTY_VALUE}</>;
 }
 
+function formatFilter({ key, condition, value }: MetadataFilter): string {
+  return `${key} ${condition === 'equals' ? 'equals' : 'does not equal'} ${value}`;
+}
+
+/** What a distillation job reads from invocation logs, in the place of the training data. */
+function logItems(logs: TrainingLogs): KeyValuePairsProps.Item[] {
+  const connector = logs.matchesAnyFilter ? ' or ' : ' and ';
+  return [
+    {
+      label: 'Invocation logs',
+      value: <S3Value uri={logs.s3Uri} label="Invocation logs" />,
+    },
+    {
+      label: 'Data read from the logs',
+      value: logs.usesResponses ? 'Prompt-response pairs' : 'Prompts',
+    },
+    {
+      label: 'Request metadata filters',
+      value: logs.metadataFilters.map(formatFilter).join(connector) || EMPTY_VALUE,
+    },
+  ];
+}
+
 interface DataContainerProps {
   trainingDataS3Uri: string | null;
+  invocationLogs: TrainingLogs | null;
   validationDataS3Uris: readonly string[];
   outputDataS3Uri: string | null;
 }
@@ -22,6 +48,7 @@ interface DataContainerProps {
 /** Built without a capture: where the job read its data and wrote its output. */
 export function DataContainer({
   trainingDataS3Uri,
+  invocationLogs,
   validationDataS3Uris,
   outputDataS3Uri,
 }: DataContainerProps) {
@@ -30,10 +57,14 @@ export function DataContainer({
       <KeyValuePairs
         columns={3}
         items={[
-          {
-            label: 'Training data',
-            value: <S3Value uri={trainingDataS3Uri} label="Training data" />,
-          },
+          ...(invocationLogs
+            ? logItems(invocationLogs)
+            : [
+                {
+                  label: 'Training data',
+                  value: <S3Value uri={trainingDataS3Uri} label="Training data" />,
+                },
+              ]),
           {
             label: 'Validation data',
             value:
