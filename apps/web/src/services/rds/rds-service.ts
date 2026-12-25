@@ -7,6 +7,7 @@ import { databasesRoutes } from './databases/databases-routes';
 import { groupsRoutes } from './groups/groups-routes';
 import { operationsRoutes } from './operations/operations-routes';
 import { buildRdsNavItems } from './rds-navigation';
+import { withRecommendationBadge } from './RdsSideNavigation';
 import { RDS_BASE_PATH, rdsPaths } from './rds-paths';
 import { reservationsRoutes } from './reservations/reservations-routes';
 
@@ -25,7 +26,7 @@ export const rdsService: ServiceDefinition = {
   homePath: rdsPaths.dashboard,
   navItems: buildRdsNavItems(),
   // Each area keeps its own list; the paths of different areas never share a pattern
-  routes: [
+  routes: withRecommendationBadge([
     ...operationsRoutes,
     ...createRoutes,
     ...databasesRoutes,
@@ -33,5 +34,5 @@ export const rdsService: ServiceDefinition = {
     ...groupsRoutes,
     ...connectionsRoutes,
     ...reservationsRoutes,
-  ],
+  ]),
 };

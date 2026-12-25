@@ -91,6 +91,9 @@ export const rdsPaths = {
 
   parameterGroups: PARAMETER_GROUPS,
   createParameterGroup: `${PARAMETER_GROUPS}/create`,
+  compareParameterGroupsPattern: `${PARAMETER_GROUPS}/compare`,
+  compareParameterGroups: (kind: ParameterGroupKind, first: string, second: string) =>
+    `${PARAMETER_GROUPS}/compare?type=${kind}&first=${segment(first)}&second=${segment(second)}`,
   instanceParameterGroupPattern: `${PARAMETER_GROUPS}/instance/:name`,
   clusterParameterGroupPattern: `${PARAMETER_GROUPS}/cluster/:name`,
   editInstanceParameterGroupPattern: `${PARAMETER_GROUPS}/instance/:name/edit`,
@@ -133,6 +136,8 @@ export const rdsPaths = {
 
   zeroEtl: ZERO_ETL,
   createIntegration: `${ZERO_ETL}/create`,
+  /** Create zero-ETL integration with the source database already chosen. */
+  createIntegrationFrom: (sourceArn: string) => `${ZERO_ETL}/create?source=${segment(sourceArn)}`,
   integrationPattern: `${ZERO_ETL}/:id`,
   integration: (id: string) => `${ZERO_ETL}/${segment(id)}`,
   editIntegrationPattern: `${ZERO_ETL}/:id/edit`,

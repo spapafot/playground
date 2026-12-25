@@ -32,10 +32,11 @@ import { CopyParameterGroupModal } from './CopyParameterGroupModal';
 import { ResetParametersModal } from './ResetParametersModal';
 
 type TabId = 'custom' | 'default';
-type ActionId = 'edit' | 'copy' | 'reset' | 'delete';
-type OpenModal = Exclude<ActionId, 'edit'> | null;
+type ActionId = 'edit' | 'copy' | 'compare' | 'reset' | 'delete';
+type OpenModal = Exclude<ActionId, 'edit' | 'compare'> | null;
 
 const RESOURCE_LABEL = 'parameter groups';
+const GROUPS_PER_COMPARISON = 2;
 // Wide enough for 'default.aurora-postgresql16-limitless' and 'DB Cluster Parameter Group'; the
 // table scrolls sideways as the console's does
 const COLUMN_WIDTHS = { name: 320, family: 240, type: 240 };
@@ -84,15 +85,35 @@ function matchesGroup(group: ParameterGroup, filteringText: string): boolean {
   );
 }
 
+/** The two selected groups, when RDS can compare them: it needs two groups of one type. */
+function comparisonOf(
+  selected: readonly ParameterGroup[],
+): { first: ParameterGroup; second: ParameterGroup } | null {
+  const [first, second] = selected;
+  if (selected.length !== GROUPS_PER_COMPARISON || !first || !second) return null;
+  return first.kind === second.kind ? { first, second } : null;
+}
+
 interface GroupsTableProps {
   tab: TabId;
   groups: ParameterGroup[];
+  /** The selected groups of both tabs, because Compare also takes one of each. */
+  selectedOnAllTabs: ParameterGroup[];
+  onSelect: (selected: ParameterGroup[]) => void;
   isPending: boolean;
   isFetching: boolean;
   onRefresh: () => void;
 }
 
-function GroupsTable({ tab, groups, isPending, isFetching, onRefresh }: GroupsTableProps) {
+function GroupsTable({
+  tab,
+  groups,
+  selectedOnAllTabs,
+  onSelect,
+  isPending,
+  isFetching,
+  onRefresh,
+}: GroupsTableProps) {
   const navigate = useNavigate();
   const deleteParameterGroup = useDeleteParameterGroup();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -126,15 +147,28 @@ function GroupsTable({ tab, groups, isPending, isFetching, onRefresh }: GroupsTa
       },
       pagination: { pageSize },
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
-      selection: { trackBy: groupKey, keepSelection: true },
     });
-  const selectedKeys = new Set(collectionProps.selectedItems?.map(groupKey));
-  const selected = groups.filter((group) => selectedKeys.has(groupKey(group)));
+  const selected = selectedOnAllTabs.filter((group) => group.isDefault === !isCustom);
   const [single] = selected.length === 1 ? selected : [];
+  const comparison = comparisonOf(selectedOnAllTabs);
+  const compareItem = {
+    id: 'compare',
+    text: 'Compare',
+    disabled: comparison === null,
+    disabledReason:
+      'Select exactly two parameter groups of the same type. A group that you selected on the other tab counts too.',
+  };
 
   function runAction(actionId: ActionId): void {
     if (actionId === 'edit') {
       if (single) navigate(rdsPaths.editParameterGroup(single.kind, single.name));
+      return;
+    }
+    if (actionId === 'compare') {
+      if (comparison) {
+        const { first, second } = comparison;
+        navigate(rdsPaths.compareParameterGroups(first.kind, first.name, second.name));
+      }
       return;
     }
     setOpenModal(actionId);
@@ -145,6 +179,8 @@ function GroupsTable({ tab, groups, isPending, isFetching, onRefresh }: GroupsTa
       <Table
         {...collectionProps}
         items={items}
+        selectedItems={selected}
+        onSelectionChange={({ detail }) => onSelect(detail.selectedItems)}
         columnDefinitions={COLUMN_DEFINITIONS}
         variant="container"
         resizableColumns
@@ -169,20 +205,23 @@ function GroupsTable({ tab, groups, isPending, isFetching, onRefresh }: GroupsTa
                   loading={isFetching && !isPending}
                   onClick={onRefresh}
                 />
-                {isCustom && (
-                  <ButtonDropdown
-                    disabled={selected.length === 0}
-                    items={[
-                      { id: 'edit', text: 'Edit', disabled: !single },
-                      { id: 'copy', text: 'Copy', disabled: !single },
-                      { id: 'reset', text: 'Reset', disabled: !single },
-                      { id: 'delete', text: 'Delete', disabled: selected.length === 0 },
-                    ]}
-                    onItemClick={({ detail }) => runAction(detail.id as ActionId)}
-                  >
-                    Actions
-                  </ButtonDropdown>
-                )}
+                <ButtonDropdown
+                  disabled={selected.length === 0}
+                  items={
+                    isCustom
+                      ? [
+                          { id: 'edit', text: 'Edit', disabled: !single },
+                          { id: 'copy', text: 'Copy', disabled: !single },
+                          compareItem,
+                          { id: 'reset', text: 'Reset', disabled: !single },
+                          { id: 'delete', text: 'Delete', disabled: selected.length === 0 },
+                        ]
+                      : [compareItem]
+                  }
+                  onItemClick={({ detail }) => runAction(detail.id as ActionId)}
+                >
+                  Actions
+                </ButtonDropdown>
                 {isCustom && (
                   <Button variant="primary" onClick={() => navigate(rdsPaths.createParameterGroup)}>
                     Create parameter group
@@ -236,7 +275,7 @@ function GroupsTable({ tab, groups, isPending, isFetching, onRefresh }: GroupsTa
           }
           onDismiss={() => setOpenModal(null)}
           onDeleted={(deleted) =>
-            actions.setSelectedItems(
+            onSelect(
               selected.filter(
                 (group) => !deleted.some((gone) => groupKey(gone) === groupKey(group)),
               ),
@@ -258,7 +297,9 @@ export function ParameterGroupsPage() {
   const instanceGroups = useParameterGroups('instance');
   const clusterGroups = useParameterGroups('cluster');
   const error = instanceGroups.error ?? clusterGroups.error;
+  const [selectedKeys, setSelectedKeys] = useState<readonly string[]>([]);
   const allGroups = [...(instanceGroups.data ?? []), ...(clusterGroups.data ?? [])];
+  const selectedGroups = allGroups.filter((group) => selectedKeys.includes(groupKey(group)));
   const isPending = instanceGroups.isPending || clusterGroups.isPending;
   const isFetching = instanceGroups.isFetching || clusterGroups.isFetching;
 
@@ -272,6 +313,15 @@ export function ParameterGroupsPage() {
       <GroupsTable
         tab={tabId}
         groups={allGroups.filter((group) => group.isDefault === (tabId === 'default'))}
+        selectedOnAllTabs={selectedGroups}
+        onSelect={(selected) =>
+          setSelectedKeys(
+            [
+              ...selectedGroups.filter((group) => group.isDefault !== (tabId === 'default')),
+              ...selected,
+            ].map(groupKey),
+          )
+        }
         isPending={isPending}
         isFetching={isFetching}
         onRefresh={refresh}

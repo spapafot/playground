@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createIntegration } from '../connections/connections-test-data';
+import { createAccountRecommendation } from '../operations/operations-test-data';
 import { createAuroraCluster, createInstance } from './databases-test-data';
 
 const INSTANCE_ID = 'lc-pg';
@@ -236,6 +238,77 @@ describe('InstanceDetailsPage', () => {
     // Assert
     expect(await dialog.findByText('Too many tags.')).toBeInTheDocument();
     expect(dialog.getByDisplayValue('platform')).toBeInTheDocument();
+  });
+
+  it('should list only its own recommendations on the Recommendations tab', async () => {
+    // Arrange
+    mockInstance(createInstance(INSTANCE_ID), {
+      '/api/rds/recommendations': {
+        body: {
+          recommendations: [
+            createAccountRecommendation('own', {
+              typeDetection: 'Automated backups are turned off.',
+              resource: { kind: 'instance', id: INSTANCE_ID },
+            }),
+            createAccountRecommendation('of-a-cluster', {
+              typeDetection: 'Enhanced Monitoring is turned off.',
+              resource: { kind: 'cluster', id: INSTANCE_ID },
+            }),
+          ],
+        },
+      },
+    });
+
+    // Act
+    renderApp(`${DETAILS_PATH}?tab=recommendations`);
+
+    // Assert
+    const table = await screen.findByRole('table', { name: 'Recommendations' });
+    expect(await within(table).findByText('Automated backups are turned off.')).toBeInTheDocument();
+    expect(within(table).queryByText('Enhanced Monitoring is turned off.')).not.toBeInTheDocument();
+    expect(
+      within(table).queryByRole('columnheader', { name: /Resource identifier/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should list the integrations that it is the source of, and start a new one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const instance = createInstance(INSTANCE_ID, { engine: 'postgres' });
+    mockInstance(instance, {
+      '/api/rds/integrations': {
+        body: {
+          integrations: [
+            createIntegration('lc-own', { sourceArn: instance.arn }),
+            createIntegration('lc-other'),
+          ],
+        },
+      },
+    });
+    renderApp(DETAILS_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('tab', { name: 'Zero-ETL integrations' }));
+
+    // Assert
+    expect(await screen.findByRole('link', { name: 'lc-own' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'lc-other' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create zero-ETL integration' }));
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`Source database.*${INSTANCE_ID}`) }),
+    ).toBeInTheDocument();
+  });
+
+  it('should have no Zero-ETL tab for a database that cannot be a source', async () => {
+    mockInstance(createInstance(INSTANCE_ID, { engine: 'mariadb' }));
+
+    renderApp(`${DETAILS_PATH}?tab=zero-etl`);
+
+    expect(await screen.findByRole('tab', { name: 'Connectivity & security' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByRole('tab', { name: 'Zero-ETL integrations' })).not.toBeInTheDocument();
   });
 
   it('should delete with a final snapshot and return to the list', async () => {

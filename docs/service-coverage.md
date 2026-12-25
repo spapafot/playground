@@ -23,7 +23,7 @@ What Playground has built of each service's AWS console, and what is missing. Ch
 | [Cognito](service-coverage/cognito.md)                    | 59    | 8       | 14      | 3             | 3            |
 | [KMS](service-coverage/kms.md)                            | 32    | 0       | 0       | 0             | 7            |
 | [Secrets Manager](service-coverage/secretsmanager.md)     | 21    | 4       | 0       | 0             | 7            |
-| [Aurora and RDS](service-coverage/rds.md)                 | 64    | 2       | 5       | 0             | 17           |
+| [Aurora and RDS](service-coverage/rds.md)                 | 67    | 2       | 0       | 0             | 20           |
 | [Lightsail](service-coverage/lightsail.md)                | 52    | 6       | 6       | 0             | 9            |
 | [Amplify](service-coverage/amplify.md)                    | 23    | 3       | 0       | 0             | 2            |
 | [Amazon Bedrock](service-coverage/bedrock.md)             | 41    | 1       | 18      | 1             | 16           |

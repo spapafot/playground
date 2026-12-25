@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -48,6 +48,28 @@ describe('Recommendations', () => {
     expect(screen.queryByRole('button', { name: /Apply/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'View details' })).toBeDisabled();
+  });
+
+  it('should count the active recommendations in the side navigation', async () => {
+    mockApi({
+      [API.recommendations]: {
+        body: {
+          recommendations: [
+            createAccountRecommendation('a'),
+            createAccountRecommendation('b'),
+            createAccountRecommendation('c', { status: 'dismissed' }),
+          ],
+        },
+      },
+    });
+
+    renderApp('/rds/events');
+
+    const navigation = within(
+      await screen.findByRole('navigation', { name: 'Service navigation' }),
+    );
+    const item = navigation.getByRole('link', { name: 'Recommendations' }).closest('li');
+    await waitFor(() => expect(item).toHaveTextContent('Recommendations2'));
   });
 
   it('should open the selected recommendation in the split panel', async () => {

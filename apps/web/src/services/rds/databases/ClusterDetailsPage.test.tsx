@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { createIntegration } from '../connections/connections-test-data';
+import { createAccountRecommendation } from '../operations/operations-test-data';
 import { createAuroraCluster } from './databases-test-data';
 
 const CLUSTER_ID = 'lc-apg';
@@ -64,6 +66,31 @@ describe('ClusterDetailsPage', () => {
         'psql "host=127.0.0.1 port=9304 dbname=postgres user=postgres sslmode=require"',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('should have the integrations and the recommendations of the cluster on tabs', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockCluster({
+      '/api/rds/integrations': {
+        body: { integrations: [createIntegration('lc-own', { sourceArn: cluster.arn })] },
+      },
+      '/api/rds/recommendations': {
+        body: {
+          recommendations: [
+            createAccountRecommendation('own', { resource: { kind: 'cluster', id: CLUSTER_ID } }),
+          ],
+        },
+      },
+    });
+    renderApp(`${DETAILS_PATH}?tab=zero-etl`);
+    expect(await screen.findByRole('link', { name: 'lc-own' })).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: 'Recommendations' }));
+
+    // Assert
+    expect(await screen.findByText('Deletion protection is turned off.')).toBeInTheDocument();
   });
 
   it('should offer no Reboot and fail the cluster over', async () => {

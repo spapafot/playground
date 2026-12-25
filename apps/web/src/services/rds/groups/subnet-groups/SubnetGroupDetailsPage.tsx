@@ -15,6 +15,7 @@ import { EMPTY_VALUE } from '../../../../config';
 import { useSubnets } from '../../../ec2/shared/network-queries';
 import { rdsPaths } from '../../rds-paths';
 import { DeleteGroupsModal } from '../components/DeleteGroupsModal';
+import { GroupTabs } from '../components/GroupTabs';
 import { formatValue } from '../groups-format';
 import { useDeleteSubnetGroup, useSubnetGroup } from '../groups-queries';
 import type { SubnetGroup } from '../groups-types';
@@ -22,6 +23,8 @@ import { SubnetGroupNotFound } from './SubnetGroupNotFound';
 
 // The emulator answers "IPV4"; the console writes network types as "IPv4" and "Dual-stack"
 const NETWORK_TYPE_LABELS: Record<string, string> = { IPV4: 'IPv4', DUAL: 'Dual-stack' };
+
+const DEFAULT_SUBNET_GROUP_NAME = 'default';
 
 function SubnetsTable({ group }: { group: SubnetGroup }) {
   const ec2Subnets = useSubnets(group.vpcId ?? undefined);
@@ -116,7 +119,13 @@ export function SubnetGroupDetailsPage() {
           ]}
         />
       </Container>
-      <SubnetsTable group={details} />
+      <GroupTabs
+        group={details}
+        isDefault={details.name === DEFAULT_SUBNET_GROUP_NAME}
+        contentLabel="Subnets"
+        content={<SubnetsTable group={details} />}
+        noTagsText="This subnet group has no tags."
+      />
       {isDeleteOpen && (
         <DeleteGroupsModal
           resourceLabel="DB subnet group"

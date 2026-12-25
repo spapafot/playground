@@ -388,6 +388,41 @@ describeLive('RDS groups routes (live)', () => {
     expect(optionGroups.some((group) => group.engine === 'oracle-ee')).toBe(false);
   });
 
+  it('should keep tags on parameter and option groups, but not on a default group', async () => {
+    const names = {
+      'parameter-groups': await createParameterGroup('parameter-groups', MYSQL_FAMILY),
+      'cluster-parameter-groups': await createParameterGroup(
+        'cluster-parameter-groups',
+        'aurora-mysql8.0',
+      ),
+      'option-groups': await createOptionGroup(),
+    };
+    const tags = [{ key: 'team', value: 'data' }];
+
+    for (const [prefix, name] of Object.entries(names)) {
+      const body = await readJson<{
+        parameterGroup?: ParameterGroupDto;
+        optionGroup?: OptionGroupDto;
+      }>(path(prefix, name));
+      const resourceArn = (body.parameterGroup ?? body.optionGroup)?.arn ?? '';
+
+      const saved = await send('/api/rds/tags', 'PUT', { resourceArn, tags, loaded: [] });
+
+      expect(saved.status).toBe(204);
+      expect(
+        await readJson(`/api/rds/tags?resourceArn=${encodeURIComponent(resourceArn)}`),
+      ).toEqual({ tags });
+    }
+
+    const { parameterGroup } = await readJson<{ parameterGroup: ParameterGroupDto }>(
+      path('parameter-groups', `default.${MYSQL_FAMILY}`),
+    );
+    const refused = await app.request(
+      `/api/rds/tags?resourceArn=${encodeURIComponent(parameterGroup.arn)}`,
+    );
+    expect(refused.status).toBe(404);
+  });
+
   it('should answer 409 when a database still uses the groups', async () => {
     // Arrange
     const subnetGroupName = await createSubnetGroup(await defaultSubnetIds());

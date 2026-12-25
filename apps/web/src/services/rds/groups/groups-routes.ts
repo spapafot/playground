@@ -22,6 +22,10 @@ const ParameterGroupsPage = lazy(async () => ({
 const CreateParameterGroupPage = lazy(async () => ({
   default: (await import('./parameter-groups/CreateParameterGroupPage')).CreateParameterGroupPage,
 }));
+const CompareParameterGroupsPage = lazy(async () => ({
+  default: (await import('./parameter-groups/CompareParameterGroupsPage'))
+    .CompareParameterGroupsPage,
+}));
 const InstanceParameterGroupDetailsPage = lazy(async () => ({
   default: (await import('./parameter-groups/ParameterGroupDetailsPage'))
     .InstanceParameterGroupDetailsPage,
@@ -100,6 +104,15 @@ export const groupsRoutes: ServiceRoute[] = [
       crumb('Create parameter group', rdsPaths.createParameterGroup),
     ],
     closesNavigation: true,
+  },
+  {
+    path: rdsPaths.compareParameterGroupsPattern,
+    component: CompareParameterGroupsPage,
+    pageTitle: () => 'Compare Parameter Groups',
+    breadcrumbs: () => [
+      PARAMETER_GROUPS,
+      crumb('Compare parameter groups', rdsPaths.compareParameterGroupsPattern),
+    ],
   },
   {
     path: rdsPaths.instanceParameterGroupPattern,

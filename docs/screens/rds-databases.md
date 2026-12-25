@@ -13,11 +13,11 @@ Built without a capture (from the current console's conventions):
 
 ## Playground routes and API
 
-| Route                          | Page                                                                                               |
-| ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `/rds/databases`               | Databases list                                                                                     |
-| `/rds/databases/instances/:id` | DB instance details; `?tab=connectivity` (default), `logs`, `configuration`, `maintenance`, `tags` |
-| `/rds/databases/clusters/:id`  | DB cluster details; the same tabs                                                                  |
+| Route                          | Page                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/rds/databases`               | Databases list                                                                                                                    |
+| `/rds/databases/instances/:id` | DB instance details; `?tab=connectivity` (default), `logs`, `configuration`, `maintenance`, `zero-etl`, `tags`, `recommendations` |
+| `/rds/databases/clusters/:id`  | DB cluster details; the same tabs                                                                                                 |
 
 Document titles: "Databases", and `<id> | Databases` on a detail page, each followed by `| Aurora and RDS | us-east-1`. Breadcrumbs: "Aurora and RDS" > "Databases" > `<id>`.
 
@@ -86,7 +86,9 @@ Left out:
 
 - **Header:** the DB identifier, then "Modify" and "Actions" (the list's instance or member items).
 - **"Summary" container:** "DB identifier", "Status", "Role", "Engine", "Recommendations", "Class", "Region & AZ" in four columns. The console's "CPU" and "Current activity" are left out (no metrics).
-- **Tabs, in the console's order:** "Connectivity & security", "Logs & events", "Configuration", "Maintenance & backups", "Tags". Left out: "Monitoring" (no AWS/RDS metrics), "Zero-ETL integrations" and "Data migrations" (not in this wave), "Recommendations" (the Recommendations page has them).
+- **Tabs, in the console's order:** "Connectivity & security", "Logs & events", "Configuration", "Maintenance & backups", "Zero-ETL integrations", "Tags", "Recommendations". Left out: "Monitoring" (no AWS/RDS metrics) and "Data migrations" (it needs AWS DMS, which the emulator does not have).
+  - **Zero-ETL integrations** (convention): the table and the actions of the Zero-ETL integrations page with only the integrations that have this database as the source. "Create zero-ETL integration" opens the form with the database as the source. The tab is missing on a database that cannot be a source: MariaDB, and an instance of an Aurora cluster (the cluster has the tab).
+  - **Recommendations** (convention): the table of the Recommendations page with only this database, without "Resource identifier".
 - A missing instance shows "DB instance not found" / "The DB instance `<id>` does not exist." with "View databases" (convention).
 
 ### Connectivity & security
@@ -132,7 +134,7 @@ Container "Instance" in four columns (convention):
 
 - **Header:** the cluster identifier, "Modify" and "Actions" (the list's cluster items).
 - **"Summary":** "DB identifier", "Status", "Role" ("Regional cluster"), "Engine", "Recommendations", "Size" (`<n>` instances), "Region & AZ" (`us-east-1`).
-- **Tabs:** the instance page's five, with these contents:
+- **Tabs:** the instance page's tabs, with these contents:
   - **Connectivity & security:** a "Connectivity & security" container with "Networking" ("VPC" from the first member, "Subnet group", "Availability Zones") and "Security" ("VPC security groups", "IAM DB authentication", "Data API") and the "Connect from this machine" box for the writer endpoint; then "Endpoints (`<n>`)" ("Endpoint name" with a copy button, "Status", "Type" ("Writer", "Reader", "Custom"), "Port"); then "DB instances (`<n>`)", writer first ("DB identifier" link, "Role", "Status", "Size", "Region & AZ", "Endpoint").
   - **Logs & events:** "Recent events" only: log files belong to each instance.
   - **Configuration** (container "Configuration" with the groups "Configuration", "Capacity" and "Security and storage"): "DB cluster ID", "Engine version", "DB name", "Amazon Resource Name (ARN)", "Resource ID", "Created time", "DB cluster parameter group", "Deletion protection", "Capacity type" ("Provisioned" / "Serverless v2"), "Capacity range" (`<min>` - `<max>` ACUs), "Master username", "Master password", "IAM DB authentication", "Encryption", "Storage type".

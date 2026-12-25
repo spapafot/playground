@@ -88,7 +88,7 @@ Aurora and RDS
   Certificate update
 ```
 
-Playground shows every item except Custom engine versions (see Scope), in the same order and without dividers (the capture has none).
+Playground shows every item except Custom engine versions (see Scope), in the same order and without dividers (the capture has none). A grey badge at Recommendations counts the active recommendations of the account and is read again on every page change. The "New" badge at Capacity reservations is left out.
 
 ## Scope
 

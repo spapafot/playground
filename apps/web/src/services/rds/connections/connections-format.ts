@@ -137,3 +137,19 @@ export function identifierError(value: string, maxLength: number, label: string)
   }
   return null;
 }
+
+/** The engines a zero-ETL integration can replicate from; MariaDB is not one. */
+const INTEGRATION_SOURCE_ENGINES = new Set([
+  'aurora-mysql',
+  'aurora-postgresql',
+  'mysql',
+  'postgres',
+]);
+
+/** Whether a DB cluster or instance can be a source; an Aurora member replicates with its cluster. */
+export function isIntegrationSource(database: {
+  engine: string;
+  clusterId?: string | null;
+}): boolean {
+  return !database.clusterId && INTEGRATION_SOURCE_ENGINES.has(database.engine);
+}

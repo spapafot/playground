@@ -18,6 +18,7 @@ Git-ignored (account ids, ARNs, names). Extracted with small Node scripts kept o
 Built without a capture (from console conventions):
 
 - Subnet group details and Edit DB subnet group, and the Delete subnet group dialog.
+- The Tags tab of a group, and the comparison of two parameter groups.
 - The list items and dialogs of the parameter groups "Actions" menu (Edit, Copy, Reset, Delete), the parameter group details page with its Parameters table, the Edit parameters page and the Copy and Reset dialogs.
 - Create option group, option group details, the Copy option group, Delete option group and Delete option dialogs.
 - Every list with rows, and the empty state of the Default parameter groups tab with rows filtered out.
@@ -33,6 +34,7 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 | `/rds/subnet-groups/:name`                                            | Subnet group details              |
 | `/rds/subnet-groups/:name/edit`                                       | Edit DB subnet group              |
 | `/rds/parameter-groups`                                               | Parameter groups (`?tab=default`) |
+| `/rds/parameter-groups/compare`                                       | Compare parameter groups          |
 | `/rds/parameter-groups/create`                                        | Create parameter group            |
 | `/rds/parameter-groups/instance/:name`, `.../cluster/:name`           | Parameter group details           |
 | `/rds/parameter-groups/instance/:name/edit`, `.../cluster/:name/edit` | Edit parameters                   |
@@ -98,8 +100,8 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 - h1 "Parameter groups" with "Info", then tabs "Custom" and "Default" (aria label "Parameter groups table tabs"). Playground keeps the tab in `?tab=` (`custom` default, `default`).
 - One list for DB parameter groups and DB cluster parameter groups; the "Type" column tells them apart.
 - **Custom tab:** table header "Custom parameter groups (0)"; actions refresh, "Actions" (dropdown, disabled until a row is selected, as captured), "Create parameter group" (primary). Filter placeholder "Filter by custom parameter groups". Selection label "0 Custom parameter groups selected".
-  - "Actions" items were not in the DOM. Playground lists (convention): "Edit" (one group), "Copy" (one group), "Reset" (one group: every parameter back to its default), "Delete" (one or more).
-- **Default tab:** table header "Default parameter groups (0)", only the refresh button; the rows keep their checkboxes as captured. Filter placeholder "Filter by default parameter groups".
+  - "Actions" items were not in the DOM. Playground lists (convention): "Edit" (one group), "Copy" (one group), "Compare" (exactly two groups of one type), "Reset" (one group: every parameter back to its default), "Delete" (one or more).
+- **Default tab:** table header "Default parameter groups (0)", only the refresh button. Playground adds "Actions" with "Compare", because the RDS user guide compares a default group with a custom one by choosing one on each tab; the selection of one tab stays while the other is open. Filter placeholder "Filter by default parameter groups".
 - Columns (both tabs): "Name" (link to the details page), "Family", "Type" ("DB Parameter Group" / "DB Cluster Parameter Group", the create form's words), "Description", "ARN".
 - Empty state (both tabs): "No parameter group found". Playground adds "Create parameter group" on the Custom tab (convention).
 - A group is a default group when its name starts with `default.`. The Default tab lists the default groups of the served engines' families (`aurora-mysql*`, `aurora-postgresql*`, `mysql*`, `postgres*`, `mariadb*`); the emulator also seeds docdb, neptune, Oracle, SQL Server and Db2 families, which Playground does not offer (`rds.md` Scope).
@@ -120,6 +122,17 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 - Container "Parameter group details": "Parameter group name", "Description", "Family", "Type", "ARN" (copy).
 - Table "Parameters (`<n>`)": "Name", "Values", "Allowed values", "Modifiable", "Source", "Apply type", "Data type", "Description". Text filter "Filter parameters", pagination, preferences (page size and "Wrap lines", off by default). Name, value and type columns have fixed widths; the table scrolls sideways. Multi selection on custom groups, with "Reset" in the table header: a modal "Reset parameters" lists the selected parameters, "Cancel" / "Reset".
   - A parameter without a value shows "-". "Modifiable" reads "true" / "false" as the console's parameter tables do.
+
+### Compare parameter groups (built without a capture)
+
+- Path `/rds/parameter-groups/compare?type=<instance|cluster>&first=<name>&second=<name>`, title "Compare parameter groups".
+- Container "Parameter groups": both names (links) with their family and type.
+- Table "Parameters (`<n>`)": "Name", one column for each group with its name as the header, "Description". Toggle "Show only differences", on at first. A parameter that only one group has reads "Not in this group" in the other column.
+- RDS compares two DB parameter groups or two DB cluster parameter groups, not one of each; the families may differ. A default group holds the engine's defaults, so comparing with it shows what a custom group changes.
+
+### Tags (all three kinds of group, built without a capture)
+
+- A custom group shows its table ("Parameters", "Options", "Subnets") and "Tags" as tabs, with "Manage tags" as on a database. A default group has no tabs: RDS keeps no tags for it (the tag operations answer 404).
 
 ### Edit parameters (built without a capture)
 
@@ -178,11 +191,9 @@ Group names can hold `.` and `:` (`default.postgres16`, `default:mysql-8-0`) and
 | Item                                                      | Why                                                                                                                                             |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Add option", "Modify option" (option groups)             | They need the option catalog (DescribeOptionGroupOptions), a stub (501): there is no list of options, ports, versions or settings to offer.     |
-| "Compare" (parameter groups)                              | Not captured, and it reads DescribeEngineDefaultParameters, whose file carries the stub marker.                                                 |
 | Copy, edit, reset and delete of a default parameter group | The emulator refuses copy ("you can't copy a default DB parameter group" / "DB cluster parameter group"), modify and reset; AWS refuses delete. |
 | Default groups of docdb, neptune, Oracle, SQL Server, Db2 | Not RDS engines Playground offers (`rds.md` Scope).                                                                                             |
 | Option groups for Aurora engines                          | The emulator refuses `aurora-mysql` and `aurora-postgresql` as option group engines.                                                            |
-| Tags on groups                                            | Not in the captured forms; the groups' tags work (ListTagsForResource) but no page shows them yet.                                              |
 
 ## Emulator behaviour
 
@@ -198,4 +209,5 @@ Probed on release 1.0.553 (2026-11-21, `lc-rds-groups-probe-*`, deleted afterwar
 - **ModifyDBParameterGroup** takes at most 20 parameters per call (`ValidationException` "Parameters carries 21 entries: a maximum of 20 parameters can be modified in a single request"); Playground sends changes in batches of 20. A non-modifiable parameter: "The parameter `<name>` cannot be modified."; unknown: "Could not find parameter with name: `<name>`"; out of range: "Value: -5 is outside of range: 1-65535 for parameter: `<name>`"; an empty value for a boolean: "Invalid boolean value: ". A static parameter with `pending-reboot` works.
 - **ResetDBParameterGroup** with named parameters works with or without `ApplyMethod`; afterwards the parameters no longer list under `Source` `user`.
 - **Option groups:** valid engines are db2-ae, db2-ce, db2-se, mariadb, mysql, oracle-ee, oracle-ee-cdb, oracle-se2, oracle-se2-cdb, postgres and the SQL Server editions; an unknown major version answers `InvalidParameterCombination` "Cannot find major version 9.9 for mysql". 38 default option groups, all without options. CopyOptionGroup of a default group works and records `SourceOptionGroup`, `SourceAccountId` and `CopyTimestamp`. ModifyOptionGroup `OptionsToRemove` with an option the group lacks succeeds silently. Deleting a group an instance uses answers `InvalidOptionGroupStateFault` "The option group '`<name>`' cannot be deleted because it is in use." (400, Playground 409).
-- **Tags:** ListTagsForResource answers the tags given on create for subnet groups, and an empty list for parameter and option groups.
+- **Tags:** ListTagsForResource answers the tags given on create for subnet groups, and an empty list for parameter and option groups. AddTagsToResource and RemoveTagsFromResource work for every custom group; for a default group all three answer 404.
+- **Engine defaults:** DescribeEngineDefaultParameters and DescribeEngineDefaultClusterParameters answer the same parameters as the default group of the family, so the comparison reads the default group.
