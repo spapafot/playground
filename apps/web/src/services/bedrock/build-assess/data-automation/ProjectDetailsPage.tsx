@@ -65,7 +65,8 @@ function CustomOutputTable({ blueprints }: { blueprints: readonly ProjectBluepri
     <Table
       variant="container"
       items={[...blueprints]}
-      trackBy="arn"
+      // A blueprint can be there twice, in two versions
+      trackBy={({ arn, version }) => `${arn}:${version ?? ''}`}
       loading={isPending && blueprints.length > 0}
       loadingText="Loading blueprints"
       header={<Header counter={`(${blueprints.length})`}>Custom output blueprints</Header>}
@@ -90,6 +91,7 @@ function CustomOutputTable({ blueprints }: { blueprints: readonly ProjectBluepri
           cell: (item) => byArn.get(item.arn)?.type ?? EMPTY_VALUE,
         },
         { id: 'id', header: 'Blueprint Id', cell: (item) => item.id },
+        { id: 'version', header: 'Version', cell: (item) => item.version ?? EMPTY_VALUE },
       ]}
     />
   );

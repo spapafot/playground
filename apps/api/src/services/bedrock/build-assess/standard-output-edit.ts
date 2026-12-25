@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { StandardOutputConfiguration } from '@aws-sdk/client-bedrock-data-automation';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import {
   fromStandardOutputConfiguration,
   type StandardOutputSettings,
@@ -9,6 +9,8 @@ import {
 
 type Members = Record<string, unknown>;
 
+/** A document needs at least one entry of each. */
+const REQUIRED_DOCUMENT_LISTS = ['granularity', 'textFormats'] as const;
 const MODALITIES = ['document', 'image', 'video', 'audio'] as const;
 
 function isMembers(value: unknown): value is Members {
@@ -31,13 +33,25 @@ function applyEdit(current: unknown, loaded: unknown, desired: unknown): unknown
   return desired === loaded ? current : desired;
 }
 
-/** What the user changed in the settings the form was opened with, applied to the current ones. */
+/**
+ * What the user changed in the settings the form was opened with, applied to the current ones. The
+ * save is refused when a change here and one elsewhere would together empty a list that needs an
+ * entry.
+ */
 export function applyStandardOutputEdit(
   current: StandardOutputSettings,
   loaded: StandardOutputSettings,
   desired: StandardOutputSettings,
 ): StandardOutputSettings {
-  return applyEdit(current, loaded, desired) as StandardOutputSettings;
+  const settings = applyEdit(current, loaded, desired) as StandardOutputSettings;
+  const isEmptied = REQUIRED_DOCUMENT_LISTS.some(
+    (name) =>
+      settings.document[name].length === 0 &&
+      desired.document[name].length > 0 &&
+      current.document[name].length > 0,
+  );
+  if (isEmptied) throw changedSinceOpenedError('The document output');
+  return settings;
 }
 
 /** The stored members, except for those that differ between the two states of the form. */

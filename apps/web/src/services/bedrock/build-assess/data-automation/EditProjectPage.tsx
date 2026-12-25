@@ -1,18 +1,38 @@
+import Box from '@cloudscape-design/components/box';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { freshData } from '../../../../api/fresh-data';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { changedFields } from '../../../../utils/changed-fields';
 import { isMissingResource } from '../../bedrock-errors';
+import { describeDocumentLists } from '../build-assess-format';
 import { buildAssessPaths } from '../build-assess-paths';
-import { useProject, useUpdateProject } from '../build-assess-queries';
-import type { Project, ProjectInput } from '../build-assess-types';
+import { buildAssessKeys, useProject, useUpdateProject } from '../build-assess-queries';
+import type {
+  DocumentOutputSettings,
+  Project,
+  ProjectInput,
+  StandardOutputSettings,
+} from '../build-assess-types';
 import type { ProjectFormValues } from './project-form';
 import { ProjectForm } from './ProjectForm';
+
+/**
+ * The two lists that a document needs. The API refuses a save that would leave one of them empty,
+ * and the next save is then built from their new state. Every other setting is merged.
+ */
+function withDocumentLists(
+  output: StandardOutputSettings,
+  { granularity, textFormats }: DocumentOutputSettings,
+): StandardOutputSettings {
+  return { ...output, document: { ...output.document, granularity, textFormats } };
+}
 
 function EditProjectForm({ project }: { project: Project }) {
   const navigate = useNavigate();
@@ -25,8 +45,11 @@ function EditProjectForm({ project }: { project: Project }) {
     name: project.name,
     description: project.description ?? '',
     standardOutput: project.standardOutput,
-    blueprintArns: project.blueprints.map((blueprint) => blueprint.arn),
+    // A project can hold one blueprint in two versions
+    blueprintArns: [...new Set(project.blueprints.map((blueprint) => blueprint.arn))],
   }));
+  const loadedProject = useLoadedState(buildAssessKeys.project(project.arn), project);
+  const storedDocument = loadedProject.state.standardOutput.document;
 
   function submit(values: ProjectFormValues): void {
     const { standardOutput, blueprintArns } = initialValues;
@@ -46,12 +69,22 @@ function EditProjectForm({ project }: { project: Project }) {
       return;
     }
     updateProject.mutate(
-      { arn: project.arn, input: { ...changes, loaded: { standardOutput, blueprintArns } } },
+      {
+        arn: project.arn,
+        input: {
+          ...changes,
+          loaded: {
+            standardOutput: withDocumentLists(standardOutput, storedDocument),
+            blueprintArns,
+          },
+        },
+      },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Project ${project.name} updated.` });
           navigate(detailsPath);
         },
+        onError: (error) => loadedProject.reloadAfter(error),
       },
     );
   }
@@ -63,7 +96,16 @@ function EditProjectForm({ project }: { project: Project }) {
       nameReadOnly
       submitLabel="Save changes"
       isSubmitting={updateProject.isPending}
-      saveError={updateProject.error?.message}
+      saveError={saveFailure(updateProject.error, 'Failed to update project')?.content}
+      changedAlert={
+        loadedProject.hasChanged && (
+          <ChangedElsewhereAlert setting="The document output">
+            Saving again replaces the stored granularity and output format with those of this form.
+            Stored now:
+            <Box color="inherit">{describeDocumentLists(storedDocument).join(', ') || 'None'}</Box>
+          </ChangedElsewhereAlert>
+        )
+      }
       onSubmit={submit}
       onCancel={() => navigate(detailsPath)}
     />

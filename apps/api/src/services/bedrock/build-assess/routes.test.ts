@@ -6,6 +6,7 @@ import {
   CreateDataAutomationProjectCommand,
   DeleteBlueprintCommand,
   DeleteDataAutomationProjectCommand,
+  type DocumentExtractionGranularityType,
   GetBlueprintCommand,
   GetDataAutomationProjectCommand,
   ListBlueprintsCommand,
@@ -363,10 +364,73 @@ describe('Bedrock build-assess routes', () => {
           'PATCH',
           body,
         );
-        expect(response.status).toBe(200);
-        return dataAutomationMock.commandCalls(UpdateDataAutomationProjectCommand)[0]?.args[0]
-          .input;
+        const [update] = dataAutomationMock.commandCalls(UpdateDataAutomationProjectCommand);
+        return { response, input: update?.args[0].input };
       }
+
+      function documentOutput(types: DocumentExtractionGranularityType[]) {
+        return {
+          standardOutputConfiguration: {
+            document: {
+              extraction: {
+                granularity: { types },
+                boundingBox: { state: 'ENABLED' as const },
+              },
+              outputFormat: {
+                textFormat: { types: ['MARKDOWN' as const] },
+                additionalFileFormat: { state: 'DISABLED' as const },
+              },
+            },
+          },
+        };
+      }
+
+      it('should refuse a save that would leave a document without granularity', async () => {
+        // Arrange
+        const loaded = {
+          ...LOADED_OUTPUT,
+          document: { ...LOADED_OUTPUT.document, granularity: ['DOCUMENT', 'PAGE'] },
+        };
+
+        // Act: here Document goes, elsewhere Page went
+        const { response, input } = await patchProject(project(documentOutput(['DOCUMENT'])), {
+          standardOutput: {
+            ...loaded,
+            document: { ...loaded.document, granularity: ['PAGE'] },
+          },
+          loaded: { standardOutput: loaded },
+        });
+
+        // Assert
+        expect(response).toMatchObject({
+          status: 409,
+          body: { error: { code: 'ChangedSinceOpened' } },
+        });
+        expect(input).toBeUndefined();
+      });
+
+      it('should keep both entries of a blueprint that is there in two versions', async () => {
+        // Arrange
+        const twice = [
+          { blueprintArn: BLUEPRINT_ARN, blueprintVersion: '1' },
+          { blueprintArn: BLUEPRINT_ARN },
+        ];
+
+        // Act
+        const { input } = await patchProject(
+          project({ customOutputConfiguration: { blueprints: twice } }),
+          {
+            blueprintArns: [BLUEPRINT_ARN, OTHER_BLUEPRINT_ARN],
+            loaded: { blueprintArns: [BLUEPRINT_ARN] },
+          },
+        );
+
+        // Assert
+        expect(input?.customOutputConfiguration?.blueprints).toEqual([
+          ...twice,
+          { blueprintArn: OTHER_BLUEPRINT_ARN },
+        ]);
+      });
 
       it('should keep the stored settings and the KMS key when only the description changes', async () => {
         // Arrange
@@ -377,7 +441,7 @@ describe('Bedrock build-assess routes', () => {
         });
 
         // Act
-        const input = await patchProject(current, { description: 'Receipts' });
+        const { input } = await patchProject(current, { description: 'Receipts' });
 
         // Assert
         expect(input).toEqual({
@@ -420,7 +484,7 @@ describe('Bedrock build-assess routes', () => {
         });
 
         // Act
-        const input = await patchProject(current, {
+        const { input } = await patchProject(current, {
           standardOutput: {
             ...LOADED_OUTPUT,
             document: { ...LOADED_OUTPUT.document, generativeSummary: true },

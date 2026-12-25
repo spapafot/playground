@@ -140,16 +140,18 @@ export async function getProject(context: BedrockContext, arn: string): Promise<
   return toProjectDto(await readProject(context, arn));
 }
 
-/** Blueprints already in the project keep their stage and version. */
+/**
+ * Blueprints already in the project keep their stage and version. One can be there twice, in two
+ * versions, and then both entries stay.
+ */
 function blueprintItems(
   blueprintArns: readonly string[],
   current: readonly BlueprintItem[],
 ): BlueprintItem[] {
-  const unique = [...new Set(blueprintArns)];
-  return unique.map(
-    (blueprintArn) =>
-      current.find((item) => item.blueprintArn === blueprintArn) ?? { blueprintArn },
-  );
+  const added = new Set(blueprintArns);
+  const kept = current.filter(({ blueprintArn = '' }) => added.has(blueprintArn));
+  for (const { blueprintArn = '' } of kept) added.delete(blueprintArn);
+  return [...kept, ...[...added].map((blueprintArn) => ({ blueprintArn }))];
 }
 
 /** Created without a stage, so the project is LIVE, as Bedrock's default. */

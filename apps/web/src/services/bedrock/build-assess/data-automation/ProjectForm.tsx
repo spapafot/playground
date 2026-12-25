@@ -6,7 +6,7 @@ import Input from '@cloudscape-design/components/input';
 import Multiselect, { type MultiselectProps } from '@cloudscape-design/components/multiselect';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { FormActions } from '../../../../components/FormActions';
 import { arnLastSegment } from '../build-assess-format';
@@ -29,6 +29,8 @@ interface ProjectFormProps {
   isSubmitting: boolean;
   /** Why the last save failed, above the buttons. */
   saveError?: string;
+  /** Shown after a save that was refused because of a change elsewhere. */
+  changedAlert?: ReactNode;
   onSubmit: (values: ProjectFormValues) => void;
   onCancel: () => void;
 }
@@ -57,6 +59,7 @@ export function ProjectForm({
   submitLabel,
   isSubmitting,
   saveError,
+  changedAlert,
   onSubmit,
   onCancel,
 }: ProjectFormProps) {
@@ -181,6 +184,7 @@ export function ProjectForm({
               />
             </FormField>
           </Container>
+          {changedAlert}
         </SpaceBetween>
       </Form>
     </form>

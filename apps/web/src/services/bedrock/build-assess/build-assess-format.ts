@@ -4,6 +4,7 @@ import type {
   AudioGenerativeField,
   BlueprintType,
   DocumentGranularity,
+  DocumentOutputSettings,
   DocumentTextFormat,
   EvaluationJobSummary,
   ImageExtractionCategory,
@@ -152,18 +153,25 @@ function labelsOf<Value extends string>(
   return options.filter((option) => values.includes(option.value)).map((option) => option.label);
 }
 
+/** The granularity and the output format of documents, one line per entry. */
+export function describeDocumentLists(document: DocumentOutputSettings): string[] {
+  return [
+    ...labelsOf(document.granularity, DOCUMENT_GRANULARITY_OPTIONS).map(
+      (label) => `Granularity: ${label}`,
+    ),
+    ...labelsOf(document.textFormats, DOCUMENT_TEXT_FORMAT_OPTIONS).map(
+      (label) => `Output format: ${label}`,
+    ),
+  ];
+}
+
 /** What one file type has turned on, as short lines for the project details page. */
 export function describeStandardOutput(settings: StandardOutputSettings) {
   const { document, image, video, audio } = settings;
   const yes = (on: boolean, label: string) => (on ? [label] : []);
   return {
     document: [
-      ...labelsOf(document.granularity, DOCUMENT_GRANULARITY_OPTIONS).map(
-        (label) => `Granularity: ${label}`,
-      ),
-      ...labelsOf(document.textFormats, DOCUMENT_TEXT_FORMAT_OPTIONS).map(
-        (label) => `Output format: ${label}`,
-      ),
+      ...describeDocumentLists(document),
       ...yes(document.boundingBox, 'Bounding boxes'),
       ...yes(document.generativeSummary, 'Generative field: summary'),
       ...yes(document.additionalFileFormat, 'Additional file format (JSON+files)'),
