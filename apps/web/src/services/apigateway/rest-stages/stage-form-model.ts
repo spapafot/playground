@@ -272,11 +272,22 @@ export function describeSwitchedGroups(opened: RestStageDetail, stored: RestStag
   if ((accessLog === null) !== (opened.accessLog === null)) {
     sentences.push(
       accessLog
-        ? `Access logs go to ${accessLog.destinationArn} now.`
+        ? `Access logs go to ${accessLog.destinationArn} now, with the format ${accessLog.format}.`
         : 'Custom access logging is off now.',
     );
   }
   return sentences.join(' ');
+}
+
+/** For a save that was refused: the canary that the stage has now. */
+export function describeCanary({ percentTraffic, stageVariableOverrides }: CanarySettings): string {
+  const overrides = Object.entries(stageVariableOverrides).map(
+    ([name, value]) => `${name} = ${value}`,
+  );
+  const share = `The stage has a canary now, with ${percentTraffic}% of the requests`;
+  return overrides.length > 0
+    ? `${share} and the stage variable overrides ${overrides.join(', ')}.`
+    : `${share} and no stage variable overrides.`;
 }
 
 export interface CanaryFormValues {

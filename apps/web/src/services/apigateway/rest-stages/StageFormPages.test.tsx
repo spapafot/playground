@@ -189,6 +189,36 @@ describe('EditStagePage', () => {
     ]);
   });
 
+  it('should name the log group and the format of access logs that were turned on elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const destinationArn = 'arn:aws:logs:us-east-1:000000000000:log-group:elsewhere';
+    const withoutLogs: RestStageDetail = { ...prodDetail, accessLog: null };
+    mockStageApi(prodDetail, null, {
+      ...changedElsewhere({
+        read: STAGE_API_PATH,
+        save: `PUT ${STAGE_API_PATH}/settings`,
+        before: { stage: withoutLogs },
+        after: {
+          stage: { ...prodDetail, accessLog: { destinationArn, format: '$context.status' } },
+        },
+      }),
+    });
+    renderApp(`${STAGES_PATH}/prod/edit`);
+    await user.click(await screen.findByRole('checkbox', { name: /Custom access logging/ }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Access log destination ARN' }),
+      'arn:aws:logs:us-east-1:000000000000:log-group:mine',
+    );
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    const text = `Access logs go to ${destinationArn} now, with the format $context.status.`;
+    expect(await screen.findByText((content) => content.includes(text))).toBeInTheDocument();
+  });
+
   it('should send nothing when nothing changed', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -409,7 +439,9 @@ describe('CanaryFormPage', () => {
     // Act
     await user.click(await screen.findByRole('button', { name: 'Create canary' }));
     expect(
-      await screen.findByText(/The stage has a canary now, with 5% of the requests\./),
+      await screen.findByText(
+        /now, with 5% of the requests and the stage variable overrides color = red\./,
+      ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 

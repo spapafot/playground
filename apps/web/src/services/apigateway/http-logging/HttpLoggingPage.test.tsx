@@ -90,7 +90,11 @@ describe('HttpLoggingPage', () => {
     // Act
     await user.click(dialog.getByRole('button', { name: 'Use the CSV format' }));
     await user.click(dialog.getByRole('button', { name: 'Save' }));
-    expect(await dialog.findByText(/It now writes to .*:elsewhere/)).toBeInTheDocument();
+    expect(
+      await dialog.findByText(
+        /It now writes to .*:elsewhere.*, with the format \$context\.requestId\./,
+      ),
+    ).toBeInTheDocument();
     expect(dialog.getByRole('textbox', { name: 'Log format' })).toHaveValue(ACCESS_LOG_FORMATS.CSV);
     await user.click(dialog.getByRole('button', { name: 'Save' }));
 

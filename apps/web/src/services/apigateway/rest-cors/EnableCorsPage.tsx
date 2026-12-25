@@ -15,6 +15,7 @@ import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestResources } from '../apigateway-queries';
@@ -26,6 +27,7 @@ import {
   type CorsFormErrors,
   type CorsFormValues,
   createCorsValues,
+  describeCorsChanges,
   hasCorsErrors,
   listedMethods,
   validateCors,
@@ -62,7 +64,7 @@ function successMessage(path: string, result: EnableCorsResult): string {
 interface EnableCorsFormProps {
   apiId: string;
   resource: RestResource;
-  /** Null for a resource without CORS. */
+  /** Null for a resource without CORS. It stays the same while the form is open. */
   openedWith: CorsSettings | null;
 }
 
@@ -235,8 +237,8 @@ function EnableCorsForm({ apiId, resource, openedWith }: EnableCorsFormProps) {
           </Container>
           {hasChanged && (
             <ChangedElsewhereAlert setting={`The methods or CORS settings of ${resource.path}`}>
-              The methods above are the ones that the resource has now. Save again to replace the
-              new settings.
+              {describeCorsChanges(openedWith, loaded)} The methods above are the ones that the
+              resource has now. Save again to replace the new settings.
             </ChangedElsewhereAlert>
           )}
         </SpaceBetween>
@@ -255,7 +257,11 @@ export function EnableCorsPage() {
   const resource = resources?.find((candidate) => candidate.id === resourceId);
   // A later read that fails leaves the form and what the user typed
   if (resource && openedWith !== undefined) {
-    return <EnableCorsForm apiId={apiId} resource={resource} openedWith={openedWith} />;
+    return (
+      <OpenedForm openedWith={openedWith}>
+        {(opened) => <EnableCorsForm apiId={apiId} resource={resource} openedWith={opened} />}
+      </OpenedForm>
+    );
   }
   const failedQuery = [resourcesQuery, corsQuery].find((query) => query.error);
   if (failedQuery?.error) {

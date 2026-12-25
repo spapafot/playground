@@ -99,7 +99,7 @@ export function EditAccessLogModal({
         {hasChanged && (
           <ChangedElsewhereAlert setting="The access logging of this stage">
             {stored
-              ? `It now writes to ${stored.destinationArn}. Saving again replaces the log group and the format with yours.`
+              ? `It now writes to ${stored.destinationArn}, with the format ${stored.format}. Saving again replaces both with yours.`
               : 'It is off now. Saving again turns it on with your settings.'}
           </ChangedElsewhereAlert>
         )}

@@ -158,7 +158,12 @@ describe('Enable CORS page', () => {
   it('should keep the typed values after a change elsewhere and save them the second time', async () => {
     // Arrange
     const user = userEvent.setup();
-    const newer = { ...STORED_CORS, allowOrigin: 'https://new.example.com' };
+    const newer = {
+      ...STORED_CORS,
+      allowOrigin: 'https://new.example.com',
+      allowHeaders: 'X-New,X-Other',
+      maxAge: null,
+    };
     const fetchMock = mockCorsApi([], {
       ...changedElsewhere({
         read: CORS_API_PATH,
@@ -179,6 +184,11 @@ describe('Enable CORS page', () => {
         'The methods or CORS settings of /pets changed since you opened this page',
       ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /It now has Access-Control-Allow-Origin https:\/\/new\.example\.com; Access-Control-Allow-Headers X-New,X-Other; no Access-Control-Max-Age\./,
+      ),
+    ).toBeVisible();
     expect(headers).toHaveValue('Content-Type,X-Trace');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -209,6 +219,7 @@ describe('Enable CORS page', () => {
     // Act
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText(/changed since you opened this page/);
+    expect(screen.queryByText(/It now has/)).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /^GET / })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save' }));
 

@@ -1,3 +1,4 @@
+import { changedFields } from '../../../utils/changed-fields';
 import { REST_METHODS } from '../apigateway-format';
 import type { CorsGatewayResponse, CorsSettings, EnableCorsInput } from './rest-cors-api';
 
@@ -95,6 +96,36 @@ export function validateCors(values: CorsFormValues): CorsFormErrors {
     errors.allowCredentials = 'Browsers refuse credentials when the origin is *. Enter an origin.';
   }
   return errors;
+}
+
+const NO_CORS: CorsSettings = {
+  methods: [],
+  allowHeaders: '',
+  allowOrigin: '',
+  exposeHeaders: '',
+  maxAge: null,
+  allowCredentials: false,
+};
+
+/** For a save that was refused: the headers that are stored now, unlike when the form opened. */
+export function describeCorsChanges(
+  opened: CorsSettings | null,
+  stored: CorsSettings | null,
+): string {
+  if (!stored) return opened ? 'The resource has no CORS settings now.' : '';
+  const changes = changedFields(opened ?? NO_CORS, stored);
+  const headers: [keyof CorsSettings, string, string][] = [
+    ['allowOrigin', 'Access-Control-Allow-Origin', stored.allowOrigin],
+    ['methods', 'Access-Control-Allow-Methods', stored.methods.join(', ')],
+    ['allowHeaders', 'Access-Control-Allow-Headers', stored.allowHeaders],
+    ['exposeHeaders', 'Access-Control-Expose-Headers', stored.exposeHeaders],
+    ['maxAge', 'Access-Control-Max-Age', String(stored.maxAge ?? '')],
+    ['allowCredentials', 'Access-Control-Allow-Credentials', stored.allowCredentials ? 'true' : ''],
+  ];
+  const texts = headers
+    .filter(([field]) => field in changes)
+    .map(([, header, value]) => (value ? `${header} ${value}` : `no ${header}`));
+  return texts.length > 0 ? `It now has ${texts.join('; ')}.` : '';
 }
 
 export function hasCorsErrors(errors: CorsFormErrors): boolean {

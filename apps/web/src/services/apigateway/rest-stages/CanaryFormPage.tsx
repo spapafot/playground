@@ -18,6 +18,7 @@ import {
   buildCanaryInput,
   canaryChanges,
   type CanaryFormValues,
+  describeCanary,
   hasRowErrors,
   percentError,
   toVariableRows,
@@ -141,7 +142,7 @@ function CanaryForm({ apiId, stage }: LoadedStage) {
           {hasChanged && (
             <ChangedElsewhereAlert setting={`The canary of stage ${stage.name}`}>
               {existing
-                ? `The stage has a canary now, with ${existing.percentTraffic}% of the requests. Saving again changes it to the settings above.`
+                ? `${describeCanary(existing)} Saving again changes it to the settings above.`
                 : 'The stage has no canary now. Saving again creates one with the settings above.'}
             </ChangedElsewhereAlert>
           )}
