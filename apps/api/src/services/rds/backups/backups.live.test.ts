@@ -255,6 +255,20 @@ describeLive('RDS backups routes (live)', () => {
     expect(snapshot).toMatchObject({ kind: 'cluster', port: null, allocatedStorage: null });
   });
 
+  it('should delete a new export role again with its policy', async () => {
+    const path = '/export/service-roles';
+    const roleName = `${names.role}-unused`;
+    const body = { roleName, bucketName: names.bucket };
+    expect((await json(path, { method: 'POST', body })).status).toBe(201);
+
+    const deleted = await json(`${path}/${roleName}`, { method: 'DELETE' });
+
+    expect(deleted.status).toBe(204);
+    const { body: left } = await json<{ roles: ServiceRoleDto[] }>(path);
+    expect(left?.roles.map((role) => role.name)).not.toContain(roleName);
+    expect((await json(`${path}/${roleName}`, { method: 'DELETE' })).status).toBe(404);
+  });
+
   it('should export a snapshot with a role created for the bucket and write the files', async () => {
     const role = await json<{ role: ServiceRoleDto }>('/export/service-roles', {
       method: 'POST',

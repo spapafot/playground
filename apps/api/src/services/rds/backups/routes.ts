@@ -10,6 +10,7 @@ import {
 import {
   cancelExportTask,
   createExportRole,
+  deleteExportRole,
   createKmsKey,
   listExportTasks,
   listKmsKeys,
@@ -179,6 +180,15 @@ export const createBackupsRoutes: RdsAreaRoutes = (context) => {
 
   routes.post('/export/service-roles', validate('json', createExportRoleSchema), async (c) =>
     c.json({ role: await createExportRole(context, c.req.valid('json')) }, 201),
+  );
+
+  routes.delete(
+    '/export/service-roles/:roleName',
+    validate('param', createExportRoleSchema.pick({ roleName: true })),
+    async (c) => {
+      await deleteExportRole(context, c.req.valid('param').roleName);
+      return c.body(null, 204);
+    },
   );
 
   routes.get('/export/kms-keys', async (c) => c.json({ keys: await listKmsKeys(context) }));

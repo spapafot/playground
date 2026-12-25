@@ -1,6 +1,10 @@
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  GetRoleCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   ListRolesCommand,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
@@ -32,6 +36,7 @@ import { ListBucketsCommand, S3Client } from '@aws-sdk/client-s3';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestRdsContext, rdsFault, withApiErrors } from '../rds-test-context.js';
+import { EXPORT_ROLE_DESCRIPTION } from './exports-service.js';
 import { createBackupsRoutes } from './routes.js';
 
 const rdsMock = mockClient(RDSClient);
@@ -556,6 +561,35 @@ describe('RDS backups routes', () => {
         Action: expect.arrayContaining(['s3:GetBucketLocation', 's3:PutObject*']),
         Resource: ['arn:aws:s3:::lc-rds-backups-bucket', 'arn:aws:s3:::lc-rds-backups-bucket/*'],
       });
+    });
+
+    it('should delete a role that it made for an export, and no other one', async () => {
+      // Arrange
+      const role = { RoleName: 'lc-role', Arn: ROLE_ARN, Path: '/', RoleId: 'AROA1' };
+      iamMock.on(GetRoleCommand, { RoleName: 'lc-role' }).resolves({
+        Role: { ...role, CreateDate: CREATED, Description: EXPORT_ROLE_DESCRIPTION },
+      });
+      iamMock.on(GetRoleCommand, { RoleName: 'lc-other' }).resolves({
+        Role: { ...role, RoleName: 'lc-other', CreateDate: CREATED, Description: 'My role' },
+      });
+      iamMock
+        .on(ListRolePoliciesCommand)
+        .resolves({ PolicyNames: ['ExportPolicy'] })
+        .on(DeleteRolePolicyCommand)
+        .resolves({})
+        .on(DeleteRoleCommand)
+        .resolves({});
+
+      // Act
+      const other = await callRoute(routes(), '/export/service-roles/lc-other', 'DELETE');
+      const own = await callRoute(routes(), '/export/service-roles/lc-role', 'DELETE');
+
+      // Assert
+      expect(other.status).toBe(400);
+      expect(own.status).toBe(204);
+      expect(iamMock.commandCalls(DeleteRoleCommand).map((call) => call.args[0].input)).toEqual([
+        { RoleName: 'lc-role' },
+      ]);
     });
 
     it('should list only the enabled symmetric keys, with their aliases', async () => {

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   API,
   createExportTask,
@@ -25,7 +25,7 @@ const NEW_KEY = {
 
 type User = ReturnType<typeof userEvent.setup>;
 
-function mockExport() {
+function mockExport(routes: Parameters<typeof mockApi>[0] = {}) {
   const snapshot = createSnapshot('instance', 'lc-snap');
   let keys = KMS_KEYS;
   return {
@@ -66,6 +66,7 @@ function mockExport() {
         body: { exportTask: createExportTask('lc-export', { status: 'STARTING' }) },
       },
       [API.exportTasks]: { body: { exportTasks: [] } },
+      ...routes,
     }),
   };
 }
@@ -113,6 +114,37 @@ describe('ExportSnapshotPage', () => {
         exportOnly: ['postgres', 'postgres.public.orders'],
       },
     ]);
+  });
+
+  it('should delete the new role again when the export is refused, and try with it once more', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const { fetchMock } = mockExport({
+      [`POST ${API.exportTasks}`]: { status: 400, body: errorBody('Refused', 'The key is off.') },
+      [`DELETE ${API.serviceRoles}/lc-new-role`]: { status: 204 },
+    });
+    renderApp(PAGE);
+    await fillIdentifierAndBucket(user);
+    await user.click(
+      (await openSelect(user, /^AWS KMS key/)).getByRole('option', { name: /lc-rds-backups/ }),
+    );
+    const save = screen.getByRole('button', { name: 'Export to Amazon S3' });
+
+    // Act
+    await user.click(save);
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'DELETE', `${API.serviceRoles}/lc-new-role`)).toHaveLength(
+        1,
+      ),
+    );
+    await screen.findByText(/The key is off\./);
+    await user.click(save);
+
+    // Assert
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(2),
+    );
+    expect(screen.getByRole('radio', { name: 'Create and use a new service role' })).toBeChecked();
   });
 
   it('should offer only customer managed keys and create one in place', async () => {

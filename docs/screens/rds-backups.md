@@ -54,6 +54,7 @@ API (`/api/rds`, `apps/api/src/services/rds/backups/routes.ts`):
 | `GET /export/s3-buckets`                                | S3 ListBuckets, for the export's S3 picker                                                                        | `{ buckets }`          |
 | `GET /export/service-roles`                             | IAM ListRoles with each trust policy's service principals                                                         | `{ roles }`            |
 | `POST /export/service-roles`                            | CreateRole trusting `export.rds.amazonaws.com`, then PutRolePolicy on the bucket; body `{ roleName, bucketName }` | 201 `{ role }`         |
+| `DELETE /export/service-roles/:name`                    | DeleteRole with its inline policies, only for a role that the route above made (400 for another one)              | 204                    |
 | `GET /export/kms-keys`                                  | KMS ListKeys, DescribeKey and ListAliases: the enabled symmetric encryption keys                                  | `{ keys }`             |
 | `POST /export/kms-keys`                                 | KMS CreateKey, then CreateAlias when an alias is given; body `{ alias?, description? }`                           | 201 `{ key }`          |
 
@@ -130,7 +131,7 @@ Labels from the AWS documentation's console steps where it has them:
 - **"IAM role"** container: Playground's shared service role field ("Create and use a new service role" with "Service role name", or "Use an existing service role"), description "The role needs write access to the S3 bucket. A new role trusts export.rds.amazonaws.com and gets a policy for the chosen bucket." The console has an "IAM role" select with "Create a new role" and "IAM role name"; Playground keeps its shared field (convention).
 - **"Encryption"** container: "AWS KMS key" select, description "The customer managed symmetric key that encrypts the exported data.", the customer managed keys only (AWS managed keys are left out as in AWS); "Create an AWS KMS key" opens a modal with "Alias - optional" and creates the key in the emulator, then selects it (Playground has no KMS console).
 - Footer "Cancel" and "Export to Amazon S3". Success goes to Exports in Amazon S3 with "Successfully started export task `<id>`." (convention).
-- A new role is created only when the export is submitted, with the inline policy "ExportPolicy" allowing `s3:PutObject*`, `s3:ListBucket`, `s3:GetObject*`, `s3:DeleteObject*` and `s3:GetBucketLocation` on the bucket and its objects, as the console creates it.
+- A new role is created only when the export is submitted, with the inline policy "ExportPolicy" allowing `s3:PutObject*`, `s3:ListBucket`, `s3:GetObject*`, `s3:DeleteObject*` and `s3:GetBucketLocation` on the bucket and its objects, as the console creates it. When the export is refused, the new role is deleted again, so that a second try can use the same name.
 
 ## Exports in Amazon S3
 

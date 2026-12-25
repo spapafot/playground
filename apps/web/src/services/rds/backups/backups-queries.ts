@@ -1,13 +1,8 @@
-import {
-  type QueryKey,
-  useQuery,
-  type UseMutationResult,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { ServiceRoleOption } from '../../../components/service-role';
-import { serviceRolesQueryKey } from '../../../components/service-role';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
+import { type ServiceRoleChoice, serviceRolesQueryKey } from '../../../components/service-role';
 import type { DatabaseKind } from '../rds-paths';
 import {
   isTransitionalStatus,
@@ -122,12 +117,22 @@ export function useExportTasks(): UseQueryResult<ExportTask[], ApiError> {
   });
 }
 
-export function useStartExportTask(): UseMutationResult<
-  ExportTask,
-  ApiError,
-  StartExportTaskInput
-> {
-  return useRdsMutation(backupsApi.startExportTask, () => [backupsKeys.exportTasks]);
+export interface StartExportRequest extends Omit<StartExportTaskInput, 'iamRoleArn'> {
+  role: ServiceRoleChoice;
+}
+
+/** A new role gets write access to the export's bucket. */
+export function useStartExportTask(): UseMutationResult<ExportTask, ApiError, StartExportRequest> {
+  return useRdsMutation(
+    ({ role, ...input }) =>
+      saveWithServiceRole(
+        role,
+        EXPORT_PICKERS_SERVICE_ID,
+        (iamRoleArn) => backupsApi.startExportTask({ ...input, iamRoleArn }),
+        { details: { bucketName: input.s3Bucket } },
+      ),
+    () => [backupsKeys.exportTasks, backupsKeys.exportRoles],
+  );
 }
 
 /** Cancels each export in turn; the first failure stops the rest. */
@@ -160,15 +165,4 @@ export function useKmsKeys(): UseQueryResult<KmsKey[], ApiError> {
 
 export function useCreateKmsKey(): UseMutationResult<KmsKey, ApiError, CreateKmsKeyInput> {
   return useRdsMutation(backupsApi.createKmsKey, () => [backupsKeys.kmsKeys]);
-}
-
-export function useCreateExportRole(): UseMutationResult<
-  ServiceRoleOption,
-  ApiError,
-  { roleName: string; bucketName: string }
-> {
-  return useRdsMutation(
-    ({ roleName, bucketName }) => backupsApi.createExportRole(roleName, bucketName),
-    () => [backupsKeys.exportRoles as QueryKey],
-  );
 }

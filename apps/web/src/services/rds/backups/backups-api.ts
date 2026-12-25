@@ -1,5 +1,4 @@
 import { request } from '../../../api/client';
-import type { ServiceRoleOption } from '../../../components/service-role';
 import { encode, RDS_API_PATH } from '../rds-api';
 import type { DatabaseKind } from '../rds-paths';
 import type {
@@ -84,15 +83,6 @@ export const backupsApi = {
     request<void>(`${RDS_API_PATH}/automated-backups/${kind}s/${encode(resourceId)}`, {
       method: 'DELETE',
     }),
-
-  /** Creates a role export.rds.amazonaws.com can assume, with write access to the bucket. */
-  createExportRole: async (roleName: string, bucketName: string): Promise<ServiceRoleOption> =>
-    (
-      await request<{ role: ServiceRoleOption }>(`${EXPORT_PICKERS_PATH}/service-roles`, {
-        method: 'POST',
-        body: { roleName, bucketName },
-      })
-    ).role,
 
   listKmsKeys: async (): Promise<KmsKey[]> =>
     (await request<{ keys: KmsKey[] }>(`${EXPORT_PICKERS_PATH}/kms-keys`)).keys,
