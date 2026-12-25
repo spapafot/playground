@@ -7,7 +7,7 @@ import type { ServiceDefinition } from '../services/types';
 import { readFavoriteServiceIds, setFavoriteService } from './favorite-services';
 import { findServicesInCategory, REGISTERED_CATEGORIES } from './service-categories';
 import { useServicesMenu, type ServicesMenuSection } from './services-menu-state';
-import { useDismissablePopup } from './use-dismissable-popup';
+import { focusPopupTrigger, useDismissablePopup } from './use-dismissable-popup';
 
 const GRID_ICON_SIZE = 16;
 const GRID_DOT_SIZE = 4;
@@ -163,9 +163,14 @@ function listServices(
   }
 }
 
+interface ServicesMenuPanelProps {
+  panelId: string;
+  onClose: () => void;
+}
+
 /** The open menu: sections on the left, the services of the chosen one on the right. */
-function ServicesMenuPanel({ panelId }: { panelId: string }) {
-  const { initialSection, close } = useServicesMenu();
+function ServicesMenuPanel({ panelId, onClose }: ServicesMenuPanelProps) {
+  const { initialSection } = useServicesMenu();
   const [section, setSection] = useState(initialSection);
   // Read when the menu opens: opening a service closes it, so the order never changes in view
   const [recentServiceIds] = useState(readRecentlyVisitedServiceIds);
@@ -211,7 +216,7 @@ function ServicesMenuPanel({ panelId }: { panelId: string }) {
             type="button"
             className="playground-top-nav-button"
             aria-label="Close services menu"
-            onClick={close}
+            onClick={onClose}
           >
             <CloseIcon />
           </button>
@@ -226,7 +231,7 @@ function ServicesMenuPanel({ panelId }: { panelId: string }) {
                 service={service}
                 isFavorite={favoriteServiceIds.includes(service.id)}
                 onToggleFavorite={() => toggleFavorite(service.id)}
-                onFollow={close}
+                onFollow={onClose}
               />
             ))}
           </ul>
@@ -242,6 +247,12 @@ export function ServicesMenu() {
   const containerRef = useDismissablePopup<HTMLDivElement>(isOpen, close);
   const panelId = useId();
 
+  // The close button and a followed link go away with the menu, and the focus would go with them
+  function closeFromInside(): void {
+    focusPopupTrigger(containerRef.current);
+    close();
+  }
+
   return (
     <div className="playground-services-menu" ref={containerRef}>
       <button
@@ -254,7 +265,7 @@ export function ServicesMenu() {
       >
         <GridIcon />
       </button>
-      {isOpen && <ServicesMenuPanel panelId={panelId} />}
+      {isOpen && <ServicesMenuPanel panelId={panelId} onClose={closeFromInside} />}
     </div>
   );
 }

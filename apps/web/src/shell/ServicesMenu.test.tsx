@@ -127,6 +127,52 @@ describe('ServicesMenu', () => {
     expect(reopenedMenu.getByText(/No recently visited services/)).toBeInTheDocument();
   });
 
+  describe('focus', () => {
+    it.each([
+      ['Escape', async (user: UserEvent) => user.keyboard('{Escape}')],
+      [
+        'the close button',
+        async (user: UserEvent) =>
+          user.click(screen.getByRole('button', { name: 'Close services menu' })),
+      ],
+      [
+        'a followed link',
+        async (user: UserEvent) =>
+          user.click(
+            within(screen.getByRole('list', { name: 'All services' })).getByRole('link', {
+              name: /Simple Queue Service/,
+            }),
+          ),
+      ],
+    ])('should go back to the Services button after %s', async (_name, closeMenu) => {
+      // Arrange
+      const user = userEvent.setup();
+      mockApi(queueApi);
+      renderApp('/');
+      await openMenu(user, 'All services');
+
+      // Act
+      await closeMenu(user);
+
+      // Assert
+      expect(screen.queryByRole('navigation', { name: 'Services' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Services' })).toHaveFocus();
+    });
+
+    it('should stay where the user went when Escape is pressed outside the menu', async () => {
+      const user = userEvent.setup();
+      mockApi({});
+      renderApp('/');
+      await openMenu(user);
+      const search = screen.getByRole('combobox', { name: 'Search services and features' });
+      search.focus();
+
+      await user.keyboard('{Escape}');
+
+      expect(search).toHaveFocus();
+    });
+  });
+
   describe('favorites', () => {
     it('should say how to add a favorite while there is none', async () => {
       const user = userEvent.setup();
@@ -189,6 +235,20 @@ describe('ServicesMenu', () => {
 
       // Assert
       expect(readFavoriteServiceIds()).toEqual(['lambda', 's3']);
+    });
+
+    it('should show a service once when the stored list names it twice', async () => {
+      const user = userEvent.setup();
+      window.localStorage.setItem('playground.favoriteServices', '["s3","s3","lambda"]');
+      mockApi({});
+      renderApp('/');
+
+      const menu = await openMenu(user, 'Favorites');
+
+      expect(getServiceNames(menu.getByRole('list', { name: 'Favorites' }))).toEqual([
+        'S3',
+        'Lambda',
+      ]);
     });
 
     it('should skip a stored service that no longer exists', async () => {
