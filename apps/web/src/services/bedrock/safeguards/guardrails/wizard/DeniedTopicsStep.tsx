@@ -6,11 +6,10 @@ import Table, { type TableProps } from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { EMPTY_VALUE } from '../../../../../config';
-import type { DeniedTopic } from '../../safeguards-types';
-import { MAX_TOPICS } from '../guardrail-form';
+import { MAX_TOPICS, type DeniedTopicRow } from '../guardrail-form';
 import { DeniedTopicModal } from './DeniedTopicModal';
 
-const COLUMNS: TableProps.ColumnDefinition<DeniedTopic>[] = [
+const COLUMNS: TableProps.ColumnDefinition<DeniedTopicRow>[] = [
   { id: 'name', header: 'Name', cell: (topic) => topic.name, isRowHeader: true },
   { id: 'definition', header: 'Definition', cell: (topic) => topic.definition },
   {
@@ -21,15 +20,15 @@ const COLUMNS: TableProps.ColumnDefinition<DeniedTopic>[] = [
 ];
 
 interface DeniedTopicsStepProps {
-  topics: DeniedTopic[];
-  onChange: (topics: DeniedTopic[]) => void;
+  topics: DeniedTopicRow[];
+  onChange: (topics: DeniedTopicRow[]) => void;
 }
 
 type ModalState = { mode: 'add' } | { mode: 'edit'; index: number } | null;
 
 /** Step 3, built without a capture from the CreateGuardrail topic policy. */
 export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
-  const [selected, setSelected] = useState<DeniedTopic[]>([]);
+  const [selected, setSelected] = useState<DeniedTopicRow[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
   const [first] = selected;
   const selectedIndex = first ? topics.indexOf(first) : -1;
@@ -38,7 +37,7 @@ export function DeniedTopicsStep({ topics, onChange }: DeniedTopicsStepProps) {
     .filter((_topic, index) => modal?.mode !== 'edit' || index !== modal.index)
     .map((topic) => topic.name);
 
-  function save(topic: DeniedTopic): void {
+  function save(topic: DeniedTopicRow): void {
     if (modal?.mode === 'edit') {
       onChange(topics.map((current, index) => (index === modal.index ? topic : current)));
     } else {

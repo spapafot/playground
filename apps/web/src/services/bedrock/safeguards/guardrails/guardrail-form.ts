@@ -1,3 +1,4 @@
+import { changedFields } from '../../../../utils/changed-fields';
 import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
 import { HARMFUL_CATEGORIES, parsePolicyArn } from '../safeguards-format';
 import type {
@@ -5,7 +6,9 @@ import type {
   DeniedTopic,
   FilterStrength,
   Guardrail,
+  GuardrailChanges,
   GuardrailInput,
+  GuardrailLists,
   GuardrailPolicies,
   HarmfulCategory,
   SensitiveAction,
@@ -72,12 +75,19 @@ export interface PiiRow {
   action: SensitiveAction;
 }
 
-export interface RegexRow {
+/** The name an entry of the draft is stored under. A renamed one is still the same entry. */
+interface StoredEntry {
+  storedName?: string;
+}
+
+export interface RegexRow extends StoredEntry {
   name: string;
   pattern: string;
   action: SensitiveAction;
   description: string;
 }
+
+export interface DeniedTopicRow extends DeniedTopic, StoredEntry {}
 
 export interface ReasoningPolicyRow {
   /** Empty until a policy is chosen. */
@@ -97,7 +107,9 @@ export interface GuardrailFormValues {
   harmfulCategories: Record<HarmfulCategory, CategoryStrengths>;
   promptAttackEnabled: boolean;
   promptAttackStrength: FilterStrength;
-  deniedTopics: DeniedTopic[];
+  /** The filters that the draft holds. One of these stays when its strengths are None. */
+  storedFilterTypes: readonly string[];
+  deniedTopics: DeniedTopicRow[];
   profanityFilter: boolean;
   words: string[];
   piiEntities: PiiRow[];
@@ -159,6 +171,7 @@ export function defaultGuardrailValues(): GuardrailFormValues {
     harmfulCategories: allCategories(DEFAULT_STRENGTH),
     promptAttackEnabled: false,
     promptAttackStrength: DEFAULT_STRENGTH,
+    storedFilterTypes: [],
     deniedTopics: [],
     profanityFilter: false,
     words: [],
@@ -213,7 +226,8 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
     harmfulCategories,
     promptAttackEnabled: promptAttack !== undefined,
     promptAttackStrength: promptAttack ? asStrength(promptAttack.inputStrength) : DEFAULT_STRENGTH,
-    deniedTopics: guardrail.deniedTopics.map((topic) => ({ ...topic })),
+    storedFilterTypes: guardrail.contentFilters.map((filter) => filter.type),
+    deniedTopics: guardrail.deniedTopics.map((topic) => ({ ...topic, storedName: topic.name })),
     profanityFilter: guardrail.profanityFilter,
     words: [...guardrail.words],
     piiEntities: guardrail.piiEntities.map((entity) => ({
@@ -221,6 +235,7 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
       action: asSensitiveAction(entity.action),
     })),
     regexes: guardrail.regexes.map((regex) => ({
+      storedName: regex.name,
       name: regex.name,
       pattern: regex.pattern,
       action: asSensitiveAction(regex.action),
@@ -244,15 +259,19 @@ export function valuesFromGuardrail(guardrail: Guardrail): GuardrailFormValues {
 
 function contentFiltersOf(values: GuardrailFormValues): GuardrailInput['contentFilters'] {
   const filters: NonNullable<GuardrailInput['contentFilters']> = [];
+  const isStored = (type: ContentFilterType) => values.storedFilterTypes.includes(type);
   if (values.harmfulCategoriesEnabled) {
     for (const category of HARMFUL_CATEGORIES) {
       const { input, output } = values.harmfulCategories[category];
-      if (input !== 'NONE' || output !== 'NONE') {
+      if (input !== 'NONE' || output !== 'NONE' || isStored(category)) {
         filters.push({ type: category, inputStrength: input, outputStrength: output });
       }
     }
   }
-  if (values.promptAttackEnabled && values.promptAttackStrength !== 'NONE') {
+  if (
+    values.promptAttackEnabled &&
+    (values.promptAttackStrength !== 'NONE' || isStored('PROMPT_ATTACK'))
+  ) {
     filters.push({
       type: 'PROMPT_ATTACK' satisfies ContentFilterType,
       inputStrength: values.promptAttackStrength,
@@ -278,10 +297,7 @@ function reasoningOf(values: GuardrailFormValues): GuardrailInput['automatedReas
   return { policyArns, confidenceThreshold: threshold ? Number(threshold) : undefined };
 }
 
-/**
- * The CreateGuardrail / UpdateGuardrail body. Every policy is sent, empty or not: the update
- * replaces the whole working draft.
- */
+/** The body of a new guardrail. Every policy is sent, empty or not. */
 export function toGuardrailInput(
   values: GuardrailFormValues,
   includeTags: boolean,
@@ -315,6 +331,84 @@ export function toGuardrailInput(
     automatedReasoning: reasoningOf(values),
     tags: includeTags && Object.keys(tags).length > 0 ? tags : undefined,
   };
+}
+
+/** The name to send. A stored one goes back as it is, even with a space at its end. */
+function renamedFrom(row: StoredEntry & { name: string }): StoredEntry & { name: string } {
+  if (row.name === row.storedName) return { name: row.name };
+  return {
+    name: row.name.trim(),
+    ...(row.storedName === undefined ? {} : { storedName: row.storedName }),
+  };
+}
+
+/** Everything the edit form holds, in the shape of the update. */
+function toUpdate(values: GuardrailFormValues): Omit<GuardrailChanges, 'loaded'> {
+  const input = toGuardrailInput(values, false);
+  return {
+    name: input.name,
+    description: input.description ?? '',
+    blockedInputMessaging: input.blockedInputMessaging,
+    blockedOutputsMessaging: input.blockedOutputsMessaging,
+    contentFilters: input.contentFilters,
+    deniedTopics: values.deniedTopics.map((topic) => ({
+      definition: topic.definition,
+      examples: topic.examples,
+      ...renamedFrom(topic),
+    })),
+    words: input.words,
+    profanityFilter: input.profanityFilter,
+    piiEntities: input.piiEntities,
+    regexes: values.regexes.map((regex) => ({
+      pattern: regex.pattern,
+      action: regex.action,
+      description: regex.description.trim() || undefined,
+      ...renamedFrom(regex),
+    })),
+    contextualGrounding: input.contextualGrounding ?? null,
+    automatedReasoning: input.automatedReasoning ?? null,
+  };
+}
+
+/** What the user changed since the form was opened with `initialValues`. */
+export function changedGuardrailFields(
+  initialValues: GuardrailFormValues,
+  values: GuardrailFormValues,
+): Omit<GuardrailChanges, 'loaded'> {
+  return changedFields(toUpdate(initialValues), toUpdate(values));
+}
+
+const LIST_NAMES: ReadonlyArray<keyof GuardrailLists> = [
+  'contentFilters',
+  'deniedTopics',
+  'words',
+  'piiEntities',
+  'regexes',
+  'contextualGrounding',
+  'automatedReasoning',
+];
+
+/** The stored state of the lists that a save replaces, for the API to compare. */
+export function loadedLists(
+  guardrail: Guardrail,
+  changes: GuardrailChanges,
+): Partial<GuardrailLists> {
+  return Object.fromEntries(
+    LIST_NAMES.filter((name) => changes[name] !== undefined).map((name) => [name, guardrail[name]]),
+  );
+}
+
+/** The lists that a save replaces and that somebody else changed since the form was opened. */
+export function listsChangedElsewhere(
+  opened: Guardrail,
+  stored: Guardrail,
+  changes: GuardrailChanges,
+): Array<keyof GuardrailLists> {
+  const changedElsewhere = changedFields(
+    loadedLists(opened, changes),
+    loadedLists(stored, changes),
+  );
+  return LIST_NAMES.filter((name) => name in changedElsewhere);
 }
 
 /** What the guardrail's policies will be, for the review step. */
@@ -378,7 +472,15 @@ export function validateDetails(values: GuardrailFormValues): DetailsErrors {
   };
 }
 
-export function validateTopic(topic: DeniedTopic, otherNames: readonly string[]): TopicErrors {
+/**
+ * `storedDefinition` is the definition the topic had: a guardrail in the Standard tier takes longer
+ * ones than the form does, and such a definition can stay.
+ */
+export function validateTopic(
+  topic: DeniedTopic,
+  otherNames: readonly string[],
+  storedDefinition?: string,
+): TopicErrors {
   const name = topic.name.trim();
   let nameError: string | undefined;
   if (!name) nameError = 'Enter a name.';
@@ -390,7 +492,10 @@ export function validateTopic(topic: DeniedTopic, otherNames: readonly string[])
   } else if (otherNames.includes(name)) nameError = 'Another denied topic has this name.';
   let definitionError: string | undefined;
   if (!topic.definition.trim()) definitionError = 'Enter a definition.';
-  else if (topic.definition.length > MAX_TOPIC_DEFINITION_LENGTH) {
+  else if (
+    topic.definition.length > MAX_TOPIC_DEFINITION_LENGTH &&
+    topic.definition !== storedDefinition
+  ) {
     definitionError = 'The definition can have up to 200 characters.';
   }
   const examplesError =
@@ -500,6 +605,44 @@ function hasError(errors: object): boolean {
     }
     return Boolean(value);
   });
+}
+
+/** The values that each step with a check edits. */
+const STEP_VALUES: Partial<Record<number, ReadonlyArray<keyof GuardrailFormValues>>> = {
+  [GUARDRAIL_STEP.details]: [
+    'name',
+    'description',
+    'blockedInputMessaging',
+    'sameMessageForResponses',
+    'blockedOutputsMessaging',
+    'tags',
+  ],
+  [GUARDRAIL_STEP.wordFilters]: ['words'],
+  [GUARDRAIL_STEP.sensitiveInformation]: ['piiEntities', 'regexes'],
+  [GUARDRAIL_STEP.contextualGrounding]: [
+    'groundingEnabled',
+    'groundingThreshold',
+    'relevanceEnabled',
+    'relevanceThreshold',
+  ],
+  [GUARDRAIL_STEP.automatedReasoning]: [
+    'automatedReasoningEnabled',
+    'reasoningPolicies',
+    'confidenceThreshold',
+  ],
+};
+
+/**
+ * Whether the user changed a step. The edit form does not check the other ones: a value that was
+ * stored elsewhere and that the form would refuse must not block a change in another step.
+ */
+export function isStepChanged(
+  step: number,
+  initialValues: GuardrailFormValues,
+  values: GuardrailFormValues,
+): boolean {
+  const changes = changedFields(initialValues, values);
+  return (STEP_VALUES[step] ?? []).some((field) => field in changes);
 }
 
 /** Whether the step's fields can be left as they are. */

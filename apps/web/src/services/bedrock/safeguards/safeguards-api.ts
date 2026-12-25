@@ -1,11 +1,13 @@
 import { request } from '../../../api/client';
 import { BEDROCK_API_PATH } from '../bedrock-api';
+import type { SaveTagsInput } from '../bedrock-types';
 import type {
   ApplyGuardrailInput,
   ApplyGuardrailResult,
   BuildWorkflow,
   CreatePolicyInput,
   Guardrail,
+  GuardrailChanges,
   GuardrailInput,
   GuardrailSummary,
   Policy,
@@ -45,13 +47,13 @@ export async function createGuardrail(input: GuardrailInput): Promise<Guardrail>
   return response.guardrail;
 }
 
-/** Replaces the working draft. */
+/** Changes the fields of the working draft that the input names. */
 export async function updateGuardrail(
   guardrailId: string,
-  input: GuardrailInput,
+  input: GuardrailChanges,
 ): Promise<Guardrail> {
   const response = await request<{ guardrail: Guardrail }>(guardrailPath(guardrailId), {
-    method: 'PUT',
+    method: 'PATCH',
     body: input,
   });
   return response.guardrail;
@@ -88,9 +90,8 @@ export async function getGuardrailTags(guardrailId: string): Promise<Record<stri
     .tags;
 }
 
-/** Replaces the whole tag set; an empty object removes every tag. */
-export function setGuardrailTags(guardrailId: string, tags: Record<string, string>): Promise<void> {
-  return request<void>(`${guardrailPath(guardrailId)}/tags`, { method: 'PUT', body: { tags } });
+export function setGuardrailTags(guardrailId: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${guardrailPath(guardrailId)}/tags`, { method: 'PUT', body: input });
 }
 
 export async function applyGuardrail(
@@ -181,6 +182,6 @@ export async function getPolicyTags(policyId: string): Promise<Record<string, st
   return (await request<{ tags: Record<string, string> }>(`${policyPath(policyId)}/tags`)).tags;
 }
 
-export function setPolicyTags(policyId: string, tags: Record<string, string>): Promise<void> {
-  return request<void>(`${policyPath(policyId)}/tags`, { method: 'PUT', body: { tags } });
+export function setPolicyTags(policyId: string, input: SaveTagsInput): Promise<void> {
+  return request<void>(`${policyPath(policyId)}/tags`, { method: 'PUT', body: input });
 }

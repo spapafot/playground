@@ -26,7 +26,7 @@ The console's hash routes are `#/guardrails`, `#/guardrails/create`, `#/automate
 
 API (`/api/bedrock`):
 
-- Guardrails: `GET`/`POST /guardrails`, `GET` (`?version=`)/`PUT`/`DELETE /guardrails/:id`, `GET`/`POST /guardrails/:id/versions`, `DELETE /guardrails/:id/versions/:version`, `GET`/`PUT /guardrails/:id/tags`, `POST /guardrails/:id/apply` (ApplyGuardrail through the runtime client).
+- Guardrails: `GET`/`POST /guardrails`, `GET` (`?version=`)/`PATCH`/`DELETE /guardrails/:id`, `GET`/`POST /guardrails/:id/versions`, `DELETE /guardrails/:id/versions/:version`, `GET`/`PUT /guardrails/:id/tags`, `POST /guardrails/:id/apply` (ApplyGuardrail through the runtime client).
 - Automated Reasoning: `GET`/`POST /automated-reasoning-policies`, `GET`/`PATCH`/`DELETE` (`?force=true`) `/automated-reasoning-policies/:id`, `GET .../:id/definition` (the DRAFT definition), `GET`/`POST .../:id/build-workflows`, `POST .../:id/build-workflows/:workflowId/cancel`, `GET`/`POST .../:id/versions`, `GET`/`PUT .../:id/tags`. `:id` is the 12-character policy id; the API looks up its ARN (every Automated Reasoning operation needs the ARN).
 
 ## Guardrails list
@@ -116,7 +116,7 @@ API (`/api/bedrock`):
 - **Step 6, "Add contextual grounding check":** "Grounding" container with checkbox "Enable grounding check" and "Grounding score threshold" (0 to 0.99, default 0.7); "Relevance" container with checkbox "Enable relevance check" and "Relevance score threshold" (0 to 0.99, default 0.7). A guardrail with this check needs a grounding source and a query on every test.
 - **Step 7, "Add Automated Reasoning check":** checkbox "Enable Automated Reasoning policy", then "Policies" (attribute editor, up to 2 rows: "Policy" and "Policy version", the policy's numbered versions; "Add policy") and "Confidence threshold - optional" (0 to 1). A policy without versions shows "This policy has no versions. Create a version on the policy's page."
 - **Step 8, "Review and create":** one container per step with its values and an "Edit" button that returns to the step; button "Create guardrail".
-- **Edit guardrail:** the same wizard with the working draft's values, the last step "Review and save", a "Skip to Review and save" button and the button "Save changes"; it calls UpdateGuardrail, which replaces every policy. The name stays editable. Tags are managed on the details page instead of step 1. A details page section's "Edit" opens the wizard on its step (`?step=<n>`).
+- **Edit guardrail:** the same wizard with the working draft's values, the last step "Review and save", a "Skip to Review and save" button and the button "Save changes"; the browser sends only what changed (nothing when nothing did). UpdateGuardrail replaces every policy, so the API reads the draft first and sends the rest back as it is stored, with the settings the wizard does not show: tiers, the KMS key, the guardrail profile, modalities, and the actions and on/off flags of each entry. A step that the user did not change is not checked, and a stored definition longer than the form takes stays. When a list that the user edited was changed elsewhere meanwhile, the save is refused and the review step names what is stored now; saving again replaces it. Any other failure shows above the buttons of the review step. The name stays editable. Tags are managed on the details page instead of step 1. A details page section's "Edit" opens the wizard on its step (`?step=<n>`).
 - **Guardrail details** (`/bedrock/guardrails/:guardrailId`):
   - Header: the name; actions "Delete", "Edit" (primary).
   - "Guardrail overview": Name, Status, ID, ARN (copy), Description, Messaging for blocked prompts, Messaging for blocked responses, Creation time, Last updated, and the status reasons when there are any.
@@ -139,7 +139,7 @@ API (`/api/bedrock`):
   - "Versions (<n>)": Version, Creation time, Definition hash; action "Create version" (CreateAutomatedReasoningPolicyVersion with the definition hash the page shows; a stale hash answers 409).
   - "Tags" with "Manage tags".
   - Delete: "Delete policy?" with "Deleting <name> also deletes its versions and build workflows. A policy that a guardrail uses cannot be deleted." It deletes with `force`; the emulator's "referenced by guardrail" error is shown in the flash bar.
-- **Edit policy:** "Name" and "Description - optional", button "Save changes"; UpdateAutomatedReasoningPolicy needs the definition, so the API sends the DRAFT definition back unchanged. The description's constraint adds "An empty description keeps the current one." (the emulator cannot clear it).
+- **Edit policy:** "Name" and "Description - optional", button "Save changes"; UpdateAutomatedReasoningPolicy needs the definition, so the API sends the DRAFT definition back unchanged. Only a changed field is sent. The API refuses an empty description, so clearing it shows "Enter a description. A policy keeps one once it has one." at the field. A failure shows above the buttons.
 
 ## Left out
 

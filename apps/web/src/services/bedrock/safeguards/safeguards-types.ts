@@ -75,7 +75,7 @@ export interface Guardrail extends GuardrailSummary, GuardrailPolicies {
   failureRecommendations: string[];
 }
 
-/** The body of POST /guardrails (with tags) and PUT /guardrails/:id. */
+/** The body of POST /guardrails. */
 export interface GuardrailInput {
   name: string;
   description?: string;
@@ -94,6 +94,32 @@ export interface GuardrailInput {
   contextualGrounding?: { groundingThreshold?: number; relevanceThreshold?: number };
   automatedReasoning?: { policyArns: string[]; confidenceThreshold?: number };
   tags?: Record<string, string>;
+}
+
+/** The parts of a guardrail that go in as a whole. */
+export type GuardrailLists = Omit<GuardrailPolicies, 'profanityFilter'>;
+
+/**
+ * The body of PATCH /guardrails/:id: only what the user changed. An empty text or list and null
+ * remove what is stored.
+ */
+export interface GuardrailChanges extends Partial<
+  Omit<
+    GuardrailInput,
+    'deniedTopics' | 'regexes' | 'contextualGrounding' | 'automatedReasoning' | 'tags'
+  >
+> {
+  /** `storedName` is the name that a renamed entry had. */
+  deniedTopics?: Array<NonNullable<GuardrailInput['deniedTopics']>[number] & StoredName>;
+  regexes?: Array<NonNullable<GuardrailInput['regexes']>[number] & StoredName>;
+  contextualGrounding?: GuardrailInput['contextualGrounding'] | null;
+  automatedReasoning?: GuardrailInput['automatedReasoning'] | null;
+  /** The state that the changed lists were built from; a save from an older one is refused. */
+  loaded?: Partial<GuardrailLists>;
+}
+
+interface StoredName {
+  storedName?: string;
 }
 
 export interface ApplyGuardrailInput {
@@ -197,7 +223,5 @@ export interface CreatePolicyInput {
   tags?: Record<string, string>;
 }
 
-export interface UpdatePolicyInput {
-  name: string;
-  description?: string;
-}
+/** Only what the user changed; a field that is left out stays as it is. */
+export type UpdatePolicyInput = Partial<Record<'name' | 'description', string>>;

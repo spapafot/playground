@@ -272,8 +272,9 @@ describe('CreateGuardrailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create guardrail' }));
 
     // Assert
-    expect(await screen.findByText('Failed to create guardrail')).toBeInTheDocument();
-    expect(screen.getByText('a guardrail named lc-guardrail already exists')).toBeInTheDocument();
+    expect(
+      await screen.findByText('a guardrail named lc-guardrail already exists'),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Review and create' }),
     ).toBeInTheDocument();

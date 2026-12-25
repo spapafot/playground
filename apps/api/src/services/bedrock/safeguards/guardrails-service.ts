@@ -11,9 +11,6 @@ import {
   type GuardrailSensitiveInformationAction,
   type GuardrailSummary,
   ListGuardrailsCommand,
-  ListTagsForResourceCommand,
-  TagResourceCommand,
-  UntagResourceCommand,
   UpdateGuardrailCommand,
 } from '@aws-sdk/client-bedrock';
 import {
@@ -24,12 +21,18 @@ import {
 } from '@aws-sdk/client-bedrock-runtime';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
-  diffTags,
-  fromBedrockTags,
-  textOrNull,
+  getResourceTags,
+  type SaveTagsInput,
+  saveResourceTags,
+  type TagMap,
   toBedrockTags,
-  toIsoString,
-} from './safeguards-format.js';
+} from '../shared/bedrock-tags.js';
+import {
+  assertLoadedLists,
+  type GuardrailUpdateInput,
+  toUpdateGuardrailInput,
+} from './guardrail-update.js';
+import { textOrNull, toIsoString } from './safeguards-format.js';
 
 export const DRAFT_VERSION = 'DRAFT';
 
@@ -262,10 +265,7 @@ function nonEmpty<Item>(items: Item[] | undefined): Item[] | undefined {
   return items && items.length > 0 ? items : undefined;
 }
 
-/**
- * The policy members of CreateGuardrail and UpdateGuardrail. UpdateGuardrail replaces the whole
- * guardrail, so a policy left out here is removed.
- */
+/** The policy members of CreateGuardrail. */
 export function toGuardrailPolicyConfig(input: GuardrailConfigInput): GuardrailPolicyConfig {
   const contentFilters = nonEmpty(input.contentFilters);
   const topics = nonEmpty(input.deniedTopics);
@@ -359,22 +359,17 @@ export async function createGuardrail(
   return getGuardrail(context, response.guardrailId ?? '');
 }
 
-/** Replaces the working draft; versions stay as they are. */
+/** Changes what the input names in the working draft; versions stay as they are. */
 export async function updateGuardrail(
   context: BedrockContext,
   identifier: string,
-  input: GuardrailConfigInput,
+  input: GuardrailUpdateInput,
 ): Promise<GuardrailDto> {
-  await context.bedrock().send(
-    new UpdateGuardrailCommand({
-      guardrailIdentifier: identifier,
-      name: input.name,
-      description: input.description || undefined,
-      blockedInputMessaging: input.blockedInputMessaging,
-      blockedOutputsMessaging: input.blockedOutputsMessaging,
-      ...toGuardrailPolicyConfig(input),
-    }),
-  );
+  const current = await context
+    .bedrock()
+    .send(new GetGuardrailCommand({ guardrailIdentifier: identifier }));
+  assertLoadedLists(toGuardrailDto(current), input);
+  await context.bedrock().send(new UpdateGuardrailCommand(toUpdateGuardrailInput(current, input)));
   return getGuardrail(context, identifier);
 }
 
@@ -448,27 +443,16 @@ async function guardrailArn(context: BedrockContext, identifier: string): Promis
 export async function getGuardrailTags(
   context: BedrockContext,
   identifier: string,
-): Promise<Record<string, string>> {
-  const resourceARN = await guardrailArn(context, identifier);
-  const response = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  return fromBedrockTags(response.tags);
+): Promise<TagMap> {
+  return getResourceTags(context.bedrock(), await guardrailArn(context, identifier));
 }
 
-/** Replaces the whole tag set: removed keys are untagged, new and changed ones tagged. */
 export async function setGuardrailTags(
   context: BedrockContext,
   identifier: string,
-  tags: Record<string, string>,
+  input: SaveTagsInput,
 ): Promise<void> {
-  const resourceARN = await guardrailArn(context, identifier);
-  const current = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  const { removedKeys, changedTags } = diffTags(fromBedrockTags(current.tags), tags);
-  if (removedKeys.length > 0) {
-    await context.bedrock().send(new UntagResourceCommand({ resourceARN, tagKeys: removedKeys }));
-  }
-  if (changedTags.length > 0) {
-    await context.bedrock().send(new TagResourceCommand({ resourceARN, tags: changedTags }));
-  }
+  await saveResourceTags(context.bedrock(), await guardrailArn(context, identifier), input);
 }
 
 /**

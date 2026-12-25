@@ -15,7 +15,7 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { ResourceTags } from '../components/ResourceTags';
+import { ResourceTags } from '../../components/ResourceTags';
 import { guardrailStatus } from '../safeguards-format';
 import { safeguardsPaths } from '../safeguards-paths';
 import { useGuardrail, useGuardrailTags, useSetGuardrailTags } from '../safeguards-queries';

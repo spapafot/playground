@@ -12,6 +12,7 @@ import {
   GetAutomatedReasoningPolicyBuildWorkflowCommand,
   GetAutomatedReasoningPolicyCommand,
   GetGuardrailCommand,
+  type GetGuardrailResponse,
   ListAutomatedReasoningPoliciesCommand,
   ListAutomatedReasoningPolicyBuildWorkflowsCommand,
   ListGuardrailsCommand,
@@ -328,34 +329,207 @@ describe('Bedrock safeguards routes', () => {
     });
   });
 
-  describe('PUT /guardrails/:id', () => {
-    it('should replace the draft and leave out the policies the input removes', async () => {
-      // Arrange
-      bedrockMock.on(UpdateGuardrailCommand).resolves({ guardrailId: GUARDRAIL_ID });
-      bedrockMock.on(GetGuardrailCommand).resolves(guardrail());
+  describe('PATCH /guardrails/:id', () => {
+    const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/lc-key';
+    const PROFILE_ARN =
+      'arn:aws:bedrock:us-east-1:000000000000:guardrail-profile/us.guardrail.v1:0';
+    /** A draft with every setting that no form shows. */
+    const FULL_DRAFT = {
+      description: 'Live',
+      contentPolicy: {
+        filters: [
+          {
+            type: 'VIOLENCE',
+            inputStrength: 'HIGH',
+            outputStrength: 'HIGH',
+            inputModalities: ['TEXT', 'IMAGE'],
+            outputModalities: ['TEXT'],
+            inputAction: 'NONE',
+            outputAction: 'BLOCK',
+            inputEnabled: true,
+            outputEnabled: false,
+          },
+        ],
+        tier: { tierName: 'STANDARD' },
+      },
+      topicPolicy: {
+        topics: [
+          {
+            name: 'Investing',
+            definition: 'Advice about money.',
+            examples: ['Buy gold?'],
+            type: 'DENY',
+            inputAction: 'NONE',
+            outputAction: 'BLOCK',
+            inputEnabled: true,
+            outputEnabled: true,
+          },
+        ],
+        tier: { tierName: 'STANDARD' },
+      },
+      wordPolicy: {
+        words: [{ text: 'zanzibar', inputAction: 'NONE', inputEnabled: true }],
+        managedWordLists: [{ type: 'PROFANITY', outputAction: 'NONE', outputEnabled: true }],
+      },
+      sensitiveInformationPolicy: {
+        piiEntities: [
+          { type: 'EMAIL', action: 'ANONYMIZE', inputAction: 'BLOCK', outputAction: 'ANONYMIZE' },
+        ],
+        regexes: [
+          {
+            name: 'order',
+            pattern: 'ORD',
+            action: 'BLOCK',
+            inputAction: 'NONE',
+            inputEnabled: true,
+          },
+        ],
+      },
+      contextualGroundingPolicy: {
+        filters: [
+          { type: 'GROUNDING', threshold: 0.7, action: 'NONE', enabled: false },
+          { type: 'RELEVANCE', threshold: 0.5, action: 'BLOCK', enabled: true },
+        ],
+      },
+      crossRegionDetails: {
+        guardrailProfileId: 'us.guardrail.v1:0',
+        guardrailProfileArn: PROFILE_ARN,
+      },
+      kmsKeyArn: KMS_KEY_ARN,
+    } satisfies Partial<GetGuardrailResponse>;
+    const STORED_CONFIG = {
+      guardrailIdentifier: GUARDRAIL_ID,
+      name: 'lc-guardrail',
+      description: 'Live',
+      blockedInputMessaging: 'Blocked prompt.',
+      blockedOutputsMessaging: 'Blocked response.',
+      contentPolicyConfig: {
+        filtersConfig: FULL_DRAFT.contentPolicy.filters,
+        tierConfig: { tierName: 'STANDARD' },
+      },
+      topicPolicyConfig: {
+        topicsConfig: FULL_DRAFT.topicPolicy.topics,
+        tierConfig: { tierName: 'STANDARD' },
+      },
+      wordPolicyConfig: {
+        wordsConfig: FULL_DRAFT.wordPolicy.words,
+        managedWordListsConfig: FULL_DRAFT.wordPolicy.managedWordLists,
+      },
+      sensitiveInformationPolicyConfig: {
+        piiEntitiesConfig: FULL_DRAFT.sensitiveInformationPolicy.piiEntities,
+        regexesConfig: FULL_DRAFT.sensitiveInformationPolicy.regexes,
+      },
+      contextualGroundingPolicyConfig: {
+        filtersConfig: FULL_DRAFT.contextualGroundingPolicy.filters,
+      },
+      automatedReasoningPolicyConfig: undefined,
+      crossRegionConfig: { guardrailProfileIdentifier: PROFILE_ARN },
+      kmsKeyId: KMS_KEY_ARN,
+    };
 
+    async function patchGuardrail(body: Record<string, unknown>) {
+      bedrockMock.on(UpdateGuardrailCommand).resolves({ guardrailId: GUARDRAIL_ID });
+      bedrockMock.on(GetGuardrailCommand).resolves(guardrail(FULL_DRAFT));
+      const response = await callRoute(routes, `/guardrails/${GUARDRAIL_ID}`, 'PATCH', body);
+      return {
+        response,
+        input: bedrockMock.commandCalls(UpdateGuardrailCommand)[0]?.args[0].input,
+      };
+    }
+
+    it('should send everything else as it is stored, with the settings no form shows', async () => {
       // Act
-      const response = await callRoute(routes, `/guardrails/${GUARDRAIL_ID}`, 'PUT', {
-        ...VALID_GUARDRAIL_BODY,
-        words: [],
-        profanityFilter: false,
-      });
+      const { response, input } = await patchGuardrail({ name: 'renamed' });
 
       // Assert
       expect(response.status).toBe(200);
-      expect(bedrockMock.commandCalls(UpdateGuardrailCommand)[0]?.args[0].input).toEqual({
-        guardrailIdentifier: GUARDRAIL_ID,
-        name: 'lc-guardrail',
+      expect(input).toEqual({ ...STORED_CONFIG, name: 'renamed' });
+    });
+
+    it('should keep the tier, the modalities and the actions of a filter with a new strength', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        contentFilters: [{ type: 'VIOLENCE', inputStrength: 'LOW', outputStrength: 'HIGH' }],
+        loaded: {
+          contentFilters: [{ type: 'VIOLENCE', inputStrength: 'HIGH', outputStrength: 'HIGH' }],
+        },
+      });
+
+      // Assert
+      expect(input).toEqual({
+        ...STORED_CONFIG,
+        contentPolicyConfig: {
+          filtersConfig: [{ ...FULL_DRAFT.contentPolicy.filters[0], inputStrength: 'LOW' }],
+          tierConfig: { tierName: 'STANDARD' },
+        },
+      });
+    });
+
+    it('should keep the settings of a renamed topic', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        deniedTopics: [
+          { name: 'Money', storedName: 'Investing', definition: 'About money.', examples: [] },
+        ],
+      });
+
+      // Assert
+      expect(input?.topicPolicyConfig?.topicsConfig).toEqual([
+        {
+          ...FULL_DRAFT.topicPolicy.topics[0],
+          name: 'Money',
+          definition: 'About money.',
+          examples: undefined,
+        },
+      ]);
+    });
+
+    it('should change the action for responses that followed the old one and keep the other', async () => {
+      // Act
+      const { input } = await patchGuardrail({ piiEntities: [{ type: 'EMAIL', action: 'NONE' }] });
+
+      // Assert
+      expect(input?.sensitiveInformationPolicyConfig?.piiEntitiesConfig).toEqual([
+        { type: 'EMAIL', action: 'NONE', inputAction: 'BLOCK', outputAction: 'NONE' },
+      ]);
+    });
+
+    it('should remove what the input empties', async () => {
+      // Act
+      const { input } = await patchGuardrail({
+        description: '',
+        contentFilters: [],
+        deniedTopics: [],
+        words: [],
+        profanityFilter: false,
+        piiEntities: [],
+        regexes: [],
+        contextualGrounding: null,
+      });
+
+      // Assert
+      expect(input).toEqual({
+        ...STORED_CONFIG,
         description: undefined,
-        blockedInputMessaging: 'Blocked prompt.',
-        blockedOutputsMessaging: 'Blocked response.',
         contentPolicyConfig: undefined,
         topicPolicyConfig: undefined,
         wordPolicyConfig: undefined,
         sensitiveInformationPolicyConfig: undefined,
         contextualGroundingPolicyConfig: undefined,
-        automatedReasoningPolicyConfig: undefined,
       });
+    });
+
+    it('should refuse a list that changed since the form was opened', async () => {
+      // Act
+      const { response, input } = await patchGuardrail({
+        words: ['zanzibar', 'new'],
+        loaded: { words: ['zanzibar', 'removed elsewhere'] },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      expect(input).toBeUndefined();
     });
   });
 
@@ -724,10 +898,7 @@ describe('Bedrock safeguards routes', () => {
         routes,
         `/automated-reasoning-policies/${POLICY_ID}`,
         'PATCH',
-        {
-          name: 'renamed',
-          description: '',
-        },
+        { name: 'renamed' },
       );
 
       // Assert

@@ -7,15 +7,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
-import type { DeniedTopic } from '../../safeguards-types';
-import { parseExamples, validateTopic } from '../guardrail-form';
+import { parseExamples, validateTopic, type DeniedTopicRow } from '../guardrail-form';
 
 interface DeniedTopicModalProps {
   /** The topic to edit; null adds a new one. */
-  topic: DeniedTopic | null;
+  topic: DeniedTopicRow | null;
   /** The other topics' names, which this one may not take. */
   otherNames: readonly string[];
-  onSave: (topic: DeniedTopic) => void;
+  onSave: (topic: DeniedTopicRow) => void;
   onDismiss: () => void;
 }
 
@@ -25,17 +24,18 @@ export function DeniedTopicModal({ topic, otherNames, onSave, onDismiss }: Denie
   const [definition, setDefinition] = useState(topic?.definition ?? '');
   const [examplesText, setExamplesText] = useState(topic?.examples.join('\n') ?? '');
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const draft: DeniedTopic = {
-    name: name.trim(),
+  const draft: DeniedTopicRow = {
+    ...topic,
+    name: name === topic?.name ? name : name.trim(),
     definition,
     examples: parseExamples(examplesText),
   };
-  const errors = hasSubmitted ? validateTopic(draft, otherNames) : {};
+  const validation = validateTopic(draft, otherNames, topic?.definition);
+  const errors = hasSubmitted ? validation : {};
   const title = topic ? 'Edit denied topic' : 'Add denied topic';
 
   function save(): void {
     setHasSubmitted(true);
-    const validation = validateTopic(draft, otherNames);
     if (validation.name || validation.definition || validation.examples) return;
     onSave(draft);
   }

@@ -2,6 +2,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
+import type { SaveTagsInput } from '../bedrock-types';
 import {
   applyGuardrail,
   cancelBuildWorkflow,
@@ -34,6 +35,7 @@ import type {
   BuildWorkflow,
   CreatePolicyInput,
   Guardrail,
+  GuardrailChanges,
   GuardrailInput,
   GuardrailSummary,
   Policy,
@@ -128,7 +130,7 @@ export function useCreateGuardrail() {
 
 export function useUpdateGuardrail(guardrailId: string) {
   return useBedrockMutation(
-    (input: GuardrailInput) => updateGuardrail(guardrailId, input),
+    (input: GuardrailChanges) => updateGuardrail(guardrailId, input),
     () => [guardrailKeys.all],
   );
 }
@@ -158,7 +160,7 @@ export function useDeleteGuardrailVersion(guardrailId: string) {
 
 export function useSetGuardrailTags(guardrailId: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setGuardrailTags(guardrailId, tags),
+    (input: SaveTagsInput) => setGuardrailTags(guardrailId, input),
     () => [guardrailKeys.tags(guardrailId)],
   );
 }
@@ -269,7 +271,7 @@ export function useCreatePolicyVersion(policyId: string) {
 
 export function useSetPolicyTags(policyId: string) {
   return useBedrockMutation(
-    (tags: Record<string, string>) => setPolicyTags(policyId, tags),
+    (input: SaveTagsInput) => setPolicyTags(policyId, input),
     () => [policyKeys.tags(policyId)],
   );
 }

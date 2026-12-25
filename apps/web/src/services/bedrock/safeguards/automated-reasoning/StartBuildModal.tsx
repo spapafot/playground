@@ -1,10 +1,8 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { dialogFailure } from '../../../../components/dialog-failure';
+import { FormModal } from '../../../../components/FormModal';
+import { useNotifications } from '../../../../shell/notifications';
 import { useStartBuildWorkflow } from '../safeguards-queries';
 import { DocumentSourceFields } from './DocumentSourceFields';
 import {
@@ -23,7 +21,6 @@ interface StartBuildModalProps {
 /** Built without a capture: another INGEST_CONTENT build with a new document. */
 export function StartBuildModal({ policyId, onDismiss }: StartBuildModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const startBuild = useStartBuildWorkflow();
   const [values, setValues] = useState<DocumentSourceValues>(emptyDocumentSource);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -44,7 +41,6 @@ export function StartBuildModal({ policyId, onDismiss }: StartBuildModalProps) {
             notify({ type: 'success', content: `The build of ${document.name} has started.` });
             onDismiss();
           },
-          onError: (error) => reportError(error, 'Failed to start the policy build'),
         },
       );
     } catch {
@@ -55,28 +51,14 @@ export function StartBuildModal({ policyId, onDismiss }: StartBuildModalProps) {
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Start build"
-      closeAriaLabel="Close dialog"
+      saveLabel="Start build"
+      saving={isReading || startBuild.isPending}
+      error={dialogFailure(startBuild.error, 'Failed to start the policy build')}
+      onSave={() => void start()}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              loading={isReading || startBuild.isPending}
-              onClick={() => void start()}
-            >
-              Start build
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <DocumentSourceFields
         values={values}
@@ -86,6 +68,6 @@ export function StartBuildModal({ policyId, onDismiss }: StartBuildModalProps) {
           setValues((current) => ({ ...current, ...change }));
         }}
       />
-    </Modal>
+    </FormModal>
   );
 }

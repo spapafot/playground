@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
+import { saveTagsSchema } from '../shared/bedrock-tags.js';
 import {
   cancelBuildWorkflow,
   createPolicy,
@@ -38,7 +39,6 @@ import {
   deletePolicyQuerySchema,
   guardrailVersionParamSchema,
   guardrailVersionQuerySchema,
-  replaceTagsSchema,
   startBuildWorkflowSchema,
   updateGuardrailSchema,
   updatePolicySchema,
@@ -68,7 +68,7 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     }),
   );
 
-  routes.put('/guardrails/:id', validate('json', updateGuardrailSchema), async (c) =>
+  routes.patch('/guardrails/:id', validate('json', updateGuardrailSchema), async (c) =>
     c.json({ guardrail: await updateGuardrail(context, c.req.param('id'), c.req.valid('json')) }),
   );
 
@@ -108,8 +108,8 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     c.json({ tags: await getGuardrailTags(context, c.req.param('id')) }),
   );
 
-  routes.put('/guardrails/:id/tags', validate('json', replaceTagsSchema), async (c) => {
-    await setGuardrailTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put('/guardrails/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setGuardrailTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, HTTP_NO_CONTENT);
   });
 
@@ -182,8 +182,8 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
     c.json({ tags: await getPolicyTags(context, c.req.param('id')) }),
   );
 
-  routes.put(`${policyPath}/tags`, validate('json', replaceTagsSchema), async (c) => {
-    await setPolicyTags(context, c.req.param('id'), c.req.valid('json').tags);
+  routes.put(`${policyPath}/tags`, validate('json', saveTagsSchema), async (c) => {
+    await setPolicyTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, HTTP_NO_CONTENT);
   });
 

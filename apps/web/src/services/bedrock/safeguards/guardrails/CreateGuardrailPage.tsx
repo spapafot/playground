@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { safeguardsPaths } from '../safeguards-paths';
 import { useCreateGuardrail } from '../safeguards-queries';
 import {
@@ -14,7 +14,6 @@ import { GuardrailWizard } from './wizard/GuardrailWizard';
 export function CreateGuardrailPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createGuardrail = useCreateGuardrail();
 
   function submit(values: GuardrailFormValues): void {
@@ -23,7 +22,6 @@ export function CreateGuardrailPage() {
         notify({ type: 'success', content: `Guardrail ${guardrail.name} created.` });
         navigate(safeguardsPaths.guardrail(guardrail.id));
       },
-      onError: (error) => reportError(error, 'Failed to create guardrail'),
     });
   }
 
@@ -32,6 +30,7 @@ export function CreateGuardrailPage() {
       mode="create"
       initialValues={defaultGuardrailValues()}
       isSubmitting={createGuardrail.isPending}
+      errorText={createGuardrail.error?.message}
       onSubmit={submit}
       onCancel={() => navigate(safeguardsPaths.guardrails)}
     />

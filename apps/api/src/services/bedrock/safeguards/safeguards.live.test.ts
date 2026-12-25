@@ -1,5 +1,15 @@
+import {
+  CreateGuardrailCommand,
+  type CreateGuardrailCommandInput,
+  GetGuardrailCommand,
+} from '@aws-sdk/client-bedrock';
 import { afterAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import {
+  createLiveBedrockContext,
+  createLiveKmsKey,
+  deleteLiveKmsKey,
+} from '../bedrock-live-context.js';
 import type {
   BuildWorkflowDto,
   PolicyDefinitionDto,
@@ -23,6 +33,7 @@ const POLICIES_API = '/api/bedrock/automated-reasoning-policies';
 const app = liveApp();
 const createdGuardrails: string[] = [];
 const createdPolicies: string[] = [];
+const createdKeys: string[] = [];
 
 function sendJson(path: string, method: string, body: unknown) {
   return app.request(path, {
@@ -111,6 +122,48 @@ const POLICY_DEFINITION = {
   ],
 };
 
+/** A guardrail with every setting that Playground's form does not show. */
+function hiddenSettingsGuardrail(name: string, kmsKeyId: string): CreateGuardrailCommandInput {
+  return {
+    name,
+    blockedInputMessaging: 'Blocked.',
+    blockedOutputsMessaging: 'Blocked.',
+    kmsKeyId,
+    crossRegionConfig: { guardrailProfileIdentifier: 'us.guardrail.v1:0' },
+    contentPolicyConfig: {
+      tierConfig: { tierName: 'STANDARD' },
+      filtersConfig: [
+        {
+          type: 'VIOLENCE',
+          inputStrength: 'HIGH',
+          outputStrength: 'LOW',
+          inputModalities: ['TEXT', 'IMAGE'],
+          outputModalities: ['TEXT'],
+          inputAction: 'NONE',
+          outputEnabled: false,
+        },
+      ],
+    },
+    topicPolicyConfig: {
+      tierConfig: { tierName: 'STANDARD' },
+      topicsConfig: [
+        { name: 'Investing', definition: 'Advice.', type: 'DENY', inputAction: 'NONE' },
+      ],
+    },
+    wordPolicyConfig: {
+      wordsConfig: [{ text: 'zanzibar', inputAction: 'NONE' }],
+      managedWordListsConfig: [{ type: 'PROFANITY', outputEnabled: false }],
+    },
+    sensitiveInformationPolicyConfig: {
+      piiEntitiesConfig: [{ type: 'EMAIL', action: 'ANONYMIZE', inputAction: 'BLOCK' }],
+      regexesConfig: [{ name: 'order', pattern: 'ORD', action: 'BLOCK', outputEnabled: false }],
+    },
+    contextualGroundingPolicyConfig: {
+      filtersConfig: [{ type: 'GROUNDING', threshold: 0.7, action: 'NONE', enabled: false }],
+    },
+  };
+}
+
 afterAll(async () => {
   for (const id of createdGuardrails) {
     await app.request(`${GUARDRAILS_API}/${id}`, { method: 'DELETE' });
@@ -118,6 +171,7 @@ afterAll(async () => {
   for (const id of createdPolicies) {
     await app.request(`${POLICIES_API}/${id}?force=true`, { method: 'DELETE' });
   }
+  for (const keyId of createdKeys) await deleteLiveKmsKey(app, keyId);
 }, TEST_TIMEOUT_MS);
 
 describeLive('Bedrock guardrails against the emulator', () => {
@@ -160,8 +214,14 @@ describeLive('Bedrock guardrails against the emulator', () => {
       const { tags } = await readJson<{ tags: Record<string, string> }>(
         `${GUARDRAILS_API}/${created.id}/tags`,
       );
-      const updateResponse = await sendJson(`${GUARDRAILS_API}/${created.id}`, 'PUT', {
+      const updateResponse = await sendJson(`${GUARDRAILS_API}/${created.id}`, 'PATCH', {
         name: `${name}-2`,
+        description: '',
+        contentFilters: [],
+        deniedTopics: [],
+        profanityFilter: false,
+        piiEntities: [],
+        regexes: [],
         blockedInputMessaging: 'Blocked.',
         blockedOutputsMessaging: 'Blocked.',
         words: ['zanzibar'],
@@ -248,6 +308,48 @@ describeLive('Bedrock guardrails against the emulator', () => {
       expect(versions).toEqual([]);
       expect(deleted.status).toBe(204);
       expect(gone.status).toBe(404);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the settings that no form shows when one word changes',
+    async () => {
+      // Arrange
+      const client = createLiveBedrockContext().bedrock();
+      const keyId = await createLiveKmsKey(app, uniqueName(NAME_PREFIX));
+      createdKeys.push(keyId);
+      const { guardrailId = '' } = await client.send(
+        new CreateGuardrailCommand(hiddenSettingsGuardrail(uniqueName(NAME_PREFIX), keyId)),
+      );
+      createdGuardrails.push(guardrailId);
+      const read = () => client.send(new GetGuardrailCommand({ guardrailIdentifier: guardrailId }));
+      const before = await read();
+
+      // Act
+      const response = await sendJson(`${GUARDRAILS_API}/${guardrailId}`, 'PATCH', {
+        words: ['zanzibar', 'gobbledygook'],
+        loaded: { words: ['zanzibar'] },
+      });
+      const stale = await sendJson(`${GUARDRAILS_API}/${guardrailId}`, 'PATCH', {
+        words: [],
+        loaded: { words: ['zanzibar'] },
+      });
+      const after = await read();
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(stale.status).toBe(409);
+      const [storedWord] = before.wordPolicy?.words ?? [];
+      expect(after).toEqual({
+        ...before,
+        wordPolicy: {
+          ...before.wordPolicy,
+          words: [storedWord, expect.objectContaining({ text: 'gobbledygook' })],
+        },
+        updatedAt: after.updatedAt,
+        $metadata: after.$metadata,
+      });
     },
     TEST_TIMEOUT_MS,
   );

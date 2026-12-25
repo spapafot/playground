@@ -2,7 +2,13 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  errorBody,
+  expectErrorInDialog,
+  getRequestBodies,
+  mockApi,
+  renderApp,
+} from '../../../../test/test-utils';
 import {
   DEFINITION_HASH,
   POLICIES_API,
@@ -95,6 +101,32 @@ describe('PolicyDetailsPage', () => {
     ]);
   });
 
+  it('should show a refused build in its dialog', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const message = 'Two builds of this policy run already.';
+    mockDetailsApi({
+      [`POST ${BUILDS_API}`]: {
+        status: 400,
+        body: errorBody('ServiceQuotaExceededException', message),
+      },
+    });
+    renderApp(DETAILS_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Start build' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Start build' });
+    await user.click(within(dialog).getByRole('radio', { name: /^Text/ }));
+    await user.type(within(dialog).getByRole('textbox', { name: 'Source content' }), 'Leave rules');
+
+    // Act
+    await user.click(within(dialog).getByRole('button', { name: 'Start build' }));
+
+    // Assert
+    await expectErrorInDialog('Start build', {
+      header: 'Failed to start the policy build',
+      message,
+    });
+  });
+
   it('should cancel a running build', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -147,8 +179,37 @@ describe('EditPolicyPage', () => {
 
     // Assert
     expect(await screen.findByText('Policy renamed updated.')).toBeInTheDocument();
-    expect(getRequestBodies(fetchMock, 'PATCH', POLICY_API)).toEqual([
-      { name: 'renamed', description: 'HR leave rules' },
-    ]);
+    expect(getRequestBodies(fetchMock, 'PATCH', POLICY_API)).toEqual([{ name: 'renamed' }]);
+  });
+
+  it('should say that a description cannot be removed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailsApi();
+    renderApp(`${DETAILS_PATH}/edit`);
+    await user.clear(await screen.findByRole('textbox', { name: /Description/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      screen.getByText('Enter a description. A policy keeps one once it has one.'),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', POLICY_API)).toEqual([]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailsApi();
+    renderApp(`${DETAILS_PATH}/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: 'lc-policy' })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', POLICY_API)).toEqual([]);
   });
 });

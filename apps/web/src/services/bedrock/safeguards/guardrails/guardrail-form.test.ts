@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { guardrail } from '../safeguards-test-data';
 import {
+  changedGuardrailFields,
   defaultGuardrailValues,
   GUARDRAIL_STEP,
+  isStepChanged,
   isStepValid,
   parseExamples,
   toGuardrailInput,
@@ -119,6 +121,73 @@ describe('guardrail form', () => {
         automatedReasoning: { policyArns: [VERSION_ARN], confidenceThreshold: 0.8 },
         tags: undefined,
       });
+    });
+  });
+
+  describe('changedGuardrailFields', () => {
+    const draft = guardrail({
+      contentFilters: [
+        { type: 'HATE', inputStrength: 'NONE', outputStrength: 'NONE' },
+        { type: 'VIOLENCE', inputStrength: 'HIGH', outputStrength: 'HIGH' },
+      ],
+      regexes: [{ name: 'order ', pattern: 'ORD', action: 'BLOCK', description: null }],
+      contextualGrounding: { groundingThreshold: 0.7, relevanceThreshold: null },
+    });
+    const opened = valuesFromGuardrail(draft);
+
+    it('should be empty for an unchanged draft', () => {
+      expect(changedGuardrailFields(opened, valuesFromGuardrail(draft))).toEqual({});
+    });
+
+    it('should keep a stored filter without a strength next to a changed one', () => {
+      // Act
+      const { contentFilters } = changedGuardrailFields(opened, {
+        ...opened,
+        harmfulCategories: {
+          ...opened.harmfulCategories,
+          VIOLENCE: { input: 'LOW', output: 'HIGH' },
+        },
+      });
+
+      // Assert
+      expect(contentFilters).toEqual([
+        { type: 'HATE', inputStrength: 'NONE', outputStrength: 'NONE' },
+        { type: 'VIOLENCE', inputStrength: 'LOW', outputStrength: 'HIGH' },
+      ]);
+    });
+
+    it('should clear the description and turn the grounding check off', () => {
+      expect(
+        changedGuardrailFields(opened, { ...opened, description: '', groundingEnabled: false }),
+      ).toEqual({ description: '', contextualGrounding: null });
+    });
+
+    it('should name the stored entry of a renamed regex', () => {
+      // Act
+      const { regexes } = changedGuardrailFields(opened, {
+        ...opened,
+        regexes: opened.regexes.map((regex) => ({ ...regex, name: 'order-id' })),
+      });
+
+      // Assert
+      expect(regexes).toEqual([
+        {
+          name: 'order-id',
+          storedName: 'order ',
+          pattern: 'ORD',
+          action: 'BLOCK',
+          description: undefined,
+        },
+      ]);
+    });
+
+    it('should tell which step the user changed', () => {
+      // Arrange
+      const values = { ...opened, words: ['new'] };
+
+      // Assert
+      expect(isStepChanged(GUARDRAIL_STEP.wordFilters, opened, values)).toBe(true);
+      expect(isStepChanged(GUARDRAIL_STEP.sensitiveInformation, opened, values)).toBe(false);
     });
   });
 

@@ -13,21 +13,19 @@ import {
   type GetAutomatedReasoningPolicyResponse,
   ListAutomatedReasoningPoliciesCommand,
   ListAutomatedReasoningPolicyBuildWorkflowsCommand,
-  ListTagsForResourceCommand,
   ResourceNotFoundException,
   StartAutomatedReasoningPolicyBuildWorkflowCommand,
-  TagResourceCommand,
-  UntagResourceCommand,
   UpdateAutomatedReasoningPolicyCommand,
 } from '@aws-sdk/client-bedrock';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
-  diffTags,
-  fromBedrockTags,
-  textOrNull,
+  getResourceTags,
+  type SaveTagsInput,
+  saveResourceTags,
+  type TagMap,
   toBedrockTags,
-  toIsoString,
-} from './safeguards-format.js';
+} from '../shared/bedrock-tags.js';
+import { textOrNull, toIsoString } from './safeguards-format.js';
 
 const DRAFT_VERSION = 'DRAFT';
 const HTTP_NOT_FOUND = 404;
@@ -81,8 +79,7 @@ export interface CreatePolicyInput {
 }
 
 export interface UpdatePolicyInput {
-  name: string;
-  /** Empty or missing keeps the current description: the emulator refuses an empty one. */
+  name?: string;
   description?: string;
 }
 
@@ -245,7 +242,11 @@ export async function getPolicyDefinition(
   );
 }
 
-/** UpdateAutomatedReasoningPolicy requires the definition, so the DRAFT's is sent back as is. */
+/**
+ * Changes the name or the description that the input names. UpdateAutomatedReasoningPolicy requires
+ * the definition, so the DRAFT's is sent back as is, and it keeps a name or a description that is
+ * left out.
+ */
 export async function updatePolicy(
   context: BedrockContext,
   identifier: string,
@@ -258,7 +259,7 @@ export async function updatePolicy(
       policyArn,
       policyDefinition,
       name: input.name,
-      description: input.description || undefined,
+      description: input.description,
     }),
   );
   return getPolicyByArn(context, policyArn);
@@ -380,28 +381,14 @@ export async function createPolicyVersion(
   return getPolicyByArn(context, response.policyArn ?? '');
 }
 
-export async function getPolicyTags(
-  context: BedrockContext,
-  identifier: string,
-): Promise<Record<string, string>> {
-  const resourceARN = await resolvePolicyArn(context, identifier);
-  const response = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  return fromBedrockTags(response.tags);
+export async function getPolicyTags(context: BedrockContext, identifier: string): Promise<TagMap> {
+  return getResourceTags(context.bedrock(), await resolvePolicyArn(context, identifier));
 }
 
-/** Replaces the whole tag set: removed keys are untagged, new and changed ones tagged. */
 export async function setPolicyTags(
   context: BedrockContext,
   identifier: string,
-  tags: Record<string, string>,
+  input: SaveTagsInput,
 ): Promise<void> {
-  const resourceARN = await resolvePolicyArn(context, identifier);
-  const current = await context.bedrock().send(new ListTagsForResourceCommand({ resourceARN }));
-  const { removedKeys, changedTags } = diffTags(fromBedrockTags(current.tags), tags);
-  if (removedKeys.length > 0) {
-    await context.bedrock().send(new UntagResourceCommand({ resourceARN, tagKeys: removedKeys }));
-  }
-  if (changedTags.length > 0) {
-    await context.bedrock().send(new TagResourceCommand({ resourceARN, tags: changedTags }));
-  }
+  await saveResourceTags(context.bedrock(), await resolvePolicyArn(context, identifier), input);
 }
