@@ -12,16 +12,17 @@ import {
   GetAgentRuntimeEndpointCommand,
   type GetAgentRuntimeEndpointResponse,
   type GetAgentRuntimeResponse,
+  type LifecycleConfiguration,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
   ListAgentRuntimeVersionsCommand,
-  type LifecycleConfiguration,
   type NetworkConfiguration,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
   type UpdateAgentRuntimeRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readBack } from '../../shared/read-back.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import {
   type AuthorizerInput,
@@ -29,6 +30,7 @@ import {
   toAuthorizerConfiguration,
   toJwtAuthorizerDto,
 } from '../shared/jwt-authorizer.js';
+import { assertCapacityProviderExists } from '../shared/referenced-resources.js';
 import { tagsOrNone } from '../shared/tags-service.js';
 import { withoutKeys } from '../shared/without-keys.js';
 
@@ -458,6 +460,9 @@ export async function createAgentRuntime(
   context: AgentCoreContext,
   input: CreateAgentRuntimeInput,
 ): Promise<AgentRuntimeDto> {
+  if (input.capacityProviderArn) {
+    await assertCapacityProviderExists(context, input.capacityProviderArn);
+  }
   const response = await context.control().send(
     new CreateAgentRuntimeCommand({
       agentRuntimeName: input.name,
@@ -468,7 +473,9 @@ export async function createAgentRuntime(
         : undefined,
     }),
   );
-  return getAgentRuntime(context, response.agentRuntimeId ?? '');
+  return readBack('The agent was created', () =>
+    getAgentRuntime(context, response.agentRuntimeId ?? ''),
+  );
 }
 
 /** Refuses to replace a setting that was changed since the page loaded it. */
@@ -534,8 +541,12 @@ export async function updateAgentRuntime(
   const current = await context.control().send(new GetAgentRuntimeCommand({ agentRuntimeId: id }));
   assertLoadedSettings(current, input);
   assertSessionTimes(current, input);
+  const storedProvider = current.capacityProviderConfiguration?.capacityProviderArn;
+  if (input.capacityProviderArn && input.capacityProviderArn !== storedProvider) {
+    await assertCapacityProviderExists(context, input.capacityProviderArn);
+  }
   await context.control().send(new UpdateAgentRuntimeCommand(toUpdateRequest(id, current, input)));
-  return getAgentRuntime(context, id);
+  return readBack('The agent was updated', () => getAgentRuntime(context, id));
 }
 
 /** Every version; answers 409 while endpoints other than DEFAULT exist. */

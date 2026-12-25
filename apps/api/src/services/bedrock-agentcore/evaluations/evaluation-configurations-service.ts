@@ -14,6 +14,7 @@ import {
   UpdateOnlineEvaluationConfigCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readBack } from '../../shared/read-back.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { listOf, nonEmpty, toIsoString } from '../identity-memory/identity-memory-format.js';
 
@@ -226,7 +227,9 @@ export async function createEvaluationConfiguration(
       enableOnCreate: input.isEnabled ?? true,
     }),
   );
-  return getEvaluationConfiguration(context, onlineEvaluationConfigId);
+  return readBack('The evaluation configuration was created', () =>
+    getEvaluationConfiguration(context, onlineEvaluationConfigId),
+  );
 }
 
 export async function updateEvaluationConfiguration(
@@ -246,7 +249,9 @@ export async function updateEvaluationConfiguration(
       executionStatus: isEnabled === undefined ? undefined : executionStatus,
     }),
   );
-  return getEvaluationConfiguration(context, id);
+  return readBack('The evaluation configuration was updated', () =>
+    getEvaluationConfiguration(context, id),
+  );
 }
 
 export async function deleteEvaluationConfiguration(

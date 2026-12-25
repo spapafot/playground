@@ -8,6 +8,7 @@ import {
   GetAgentRuntimeCommand,
   type GetAgentRuntimeCommandOutput,
   GetAgentRuntimeEndpointCommand,
+  GetCapacityProviderCommand,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
   ListAgentRuntimeVersionsCommand,
@@ -113,6 +114,8 @@ const CODE_SOURCE = {
 };
 const CAPACITY_PROVIDER_ARN =
   'arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/lc_gpu-abcdefghij';
+const CAPACITY_PROVIDER_GONE =
+  'Capacity provider lc_gpu-abcdefghij does not exist any more. Nothing was saved.';
 const UNLIMITED_AUTHORIZER = { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL };
 
 const CONFIGURATION = {
@@ -134,6 +137,7 @@ function conflict(message: string): ConflictException {
 
 beforeEach(() => {
   controlMock.reset();
+  controlMock.on(GetCapacityProviderCommand).resolves({ status: 'READY' });
 });
 
 describe('AgentCore runtime routes', () => {
@@ -358,6 +362,18 @@ describe('AgentCore runtime routes', () => {
 
       // Assert
       expect(response.status).toBe(201);
+    });
+
+    it('should create no agent on a capacity provider that is gone', async () => {
+      controlMock.on(GetCapacityProviderCommand).rejects(notFound('No capacity provider found'));
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        ...CONFIGURATION,
+        name: RUNTIME_NAME,
+        capacityProviderArn: CAPACITY_PROVIDER_ARN,
+      });
+      expect(response.status).toBe(400);
+      expect(response.body?.error).toMatchObject({ message: CAPACITY_PROVIDER_GONE });
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)).toHaveLength(0);
     });
 
     it('should answer 409 for a name that is taken', async () => {
@@ -661,6 +677,38 @@ describe('AgentCore runtime routes', () => {
           ...OTHER_SETTINGS,
           capacityProviderConfiguration: { capacityProviderArn, operatingSystemConfiguration },
         });
+      });
+
+      it('should refuse a new capacity provider that is gone or being deleted', async () => {
+        // Arrange
+        mockCurrent();
+        const input = { capacityProviderArn: CAPACITY_PROVIDER_ARN };
+
+        // Act
+        controlMock.on(GetCapacityProviderCommand).rejects(notFound('No capacity provider found'));
+        const gone = await callRoute(routes, updatePath, 'PATCH', input);
+        controlMock.on(GetCapacityProviderCommand).resolves({ status: 'DELETING' });
+        const leaving = await callRoute(routes, updatePath, 'PATCH', input);
+
+        // Assert
+        const refusal = { status: 400, body: { error: { message: CAPACITY_PROVIDER_GONE } } };
+        expect(gone).toMatchObject(refusal);
+        expect(leaving).toMatchObject(refusal);
+        expect(sentUpdate()).toBeUndefined();
+      });
+
+      it('should save other changes of an agent whose capacity provider is gone', async () => {
+        // Arrange
+        const capacityProviderConfiguration = { capacityProviderArn: CAPACITY_PROVIDER_ARN };
+        mockCurrent({ capacityProviderConfiguration });
+        controlMock.on(GetCapacityProviderCommand).rejects(notFound('No capacity provider found'));
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', { description: 'New' });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toMatchObject({ description: 'New', capacityProviderConfiguration });
       });
 
       it('should take the agent off its capacity provider', async () => {

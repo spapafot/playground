@@ -14,6 +14,7 @@ import {
   ListBrowserProfilesCommand,
   ListBrowsersCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { readBack } from '../../shared/read-back.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { type TagMap, tagsOrNone } from '../shared/tags-service.js';
 import { parseS3Uri, toIsoString } from './tools-format.js';
@@ -186,7 +187,7 @@ export async function createBrowser(
       tags: tagsOrNone(input.tags),
     }),
   );
-  return getBrowser(context, response.browserId ?? '');
+  return readBack('The browser was created', () => getBrowser(context, response.browserId ?? ''));
 }
 
 /** The built-in browser cannot be deleted (the emulator answers 404). */

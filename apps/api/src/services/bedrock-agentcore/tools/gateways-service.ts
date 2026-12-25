@@ -21,6 +21,7 @@ import {
   type UpdateGatewayRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readBack } from '../../shared/read-back.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import {
   type AuthorizerInput,
@@ -28,6 +29,7 @@ import {
   toAuthorizerConfiguration,
   toJwtAuthorizerDto,
 } from '../shared/jwt-authorizer.js';
+import { assertPolicyEngineExists } from '../shared/referenced-resources.js';
 import { tagsOrNone } from '../shared/tags-service.js';
 import { withoutKeys } from '../shared/without-keys.js';
 import { toIsoString } from './tools-format.js';
@@ -380,7 +382,7 @@ export async function createGateway(
       tags: tagsOrNone(input.tags),
     }),
   );
-  return getGateway(context, response.gatewayId ?? '');
+  return readBack('The gateway was created', () => getGateway(context, response.gatewayId ?? ''));
 }
 
 export async function updateGateway(
@@ -406,10 +408,13 @@ export async function updateGateway(
       policyEngine,
     );
   }
+  if (input.policyEngine && input.policyEngine.arn !== policyEngine?.arn) {
+    await assertPolicyEngineExists(context, input.policyEngine.arn);
+  }
   await context
     .control()
     .send(new UpdateGatewayCommand(toUpdateGatewayRequest(id, current, input)));
-  return getGateway(context, id);
+  return readBack('The gateway was updated', () => getGateway(context, id));
 }
 
 /** The emulator answers 400 while the gateway still has targets. */

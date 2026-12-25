@@ -14,6 +14,7 @@ import {
   GetConfigurationBundleVersionCommand,
   GetGatewayCommand,
   GetGatewayTargetCommand,
+  GetPolicyEngineCommand,
   ListBrowsersCommand,
   ListConfigurationBundlesCommand,
   ListConfigurationBundleVersionsCommand,
@@ -507,6 +508,32 @@ describe('AgentCore tools routes', () => {
             advertisedScopeMapping: { read: 'orders/read' },
           },
         });
+      });
+
+      it('should refuse a policy engine that is gone, but not a change next to a stored one', async () => {
+        // Arrange
+        controlMock.on(GetPolicyEngineCommand).rejects(notFound('Policy engine not found'));
+        const { arn, mode } = OTHER_SETTINGS.policyEngineConfiguration;
+        const loaded = { policyEngine: { arn, mode } };
+
+        // Act
+        const refused = await callRoute(routes, gatewayPath, 'PATCH', {
+          policyEngine: { arn: `${arn}_gone-abcdefghij`, mode },
+          loaded,
+        });
+        const updatesAfterRefusal = controlMock.commandCalls(UpdateGatewayCommand).length;
+        const renamed = await callRoute(routes, gatewayPath, 'PATCH', { description: 'Updated' });
+        const removed = await callRoute(routes, gatewayPath, 'PATCH', {
+          policyEngine: null,
+          loaded,
+        });
+
+        // Assert
+        const message =
+          'Policy engine lc_gone-abcdefghij does not exist any more. Nothing was saved.';
+        expect(refused).toMatchObject({ status: 400, body: { error: { message } } });
+        expect(updatesAfterRefusal).toBe(0);
+        expect([renamed.status, removed.status]).toEqual([200, 200]);
       });
 
       it('should drop the JWT configuration when the gateway goes back to IAM', async () => {
