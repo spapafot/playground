@@ -32,6 +32,7 @@ import {
   startBuildWorkflow,
   updateGuardrail,
   updatePolicy,
+  updatePolicyDefinition,
 } from './safeguards-api';
 import { BUILD_REFRESH_MS, isBuildRunning } from './safeguards-format';
 import type {
@@ -45,6 +46,7 @@ import type {
   GuardrailSummary,
   Policy,
   PolicyDefinition,
+  PolicyDefinitionInput,
   PolicySummary,
   StartBuildInput,
   UpdatePolicyInput,
@@ -292,6 +294,14 @@ export function useUpdatePolicy(policyId: string) {
   return useBedrockMutation(
     (input: UpdatePolicyInput) => updatePolicy(policyId, input),
     () => [policyKeys.all],
+  );
+}
+
+export function useUpdatePolicyDefinition(policyId: string) {
+  return useBedrockMutation(
+    (edit: { definition: PolicyDefinitionInput; loaded: PolicyDefinition }) =>
+      updatePolicyDefinition(policyId, edit),
+    () => [policyKeys.policy(policyId), policyKeys.list],
   );
 }
 

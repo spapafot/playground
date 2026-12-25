@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
@@ -29,7 +30,7 @@ function mockDetailsApi(routes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${POLICY_API}`]: { body: { policy: policySummary() } },
     [`GET ${BUILDS_API}`]: { body: { buildWorkflows: [buildWorkflow()] } },
-    [`${POLICY_API}/definition`]: { body: { definition: definition() } },
+    [`GET ${POLICY_API}/definition`]: { body: { definition: definition() } },
     [`GET ${VERSIONS_API}`]: { body: { versions: [policyVersion('1')] } },
     [`${POLICY_API}/tags`]: { body: { tags: {} } },
     [POLICIES_API]: { body: { policies: [policySummary()] } },
@@ -103,6 +104,128 @@ describe('PolicyDetailsPage', () => {
         document: { name: 'source-content.txt', contentType: 'txt', contentBase64: btoa('Rules.') },
       },
     ]);
+  });
+
+  describe('Edit definition', () => {
+    const DEFINITION_API = `${POLICY_API}/definition`;
+    const EDITED = {
+      version: '1',
+      types: [],
+      variables: [{ name: 'days', type: 'INT', description: '' }],
+      rules: [{ id: 'A00000000009', expression: '(> days 0)' }],
+    };
+
+    async function openEditor(user: UserEvent): Promise<HTMLElement> {
+      await user.click(await screen.findByRole('button', { name: 'Edit definition' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit definition' });
+      return within(dialog).findByRole('textbox', { name: 'Policy definition' });
+    }
+
+    it('should save the definition with the opened one, then build it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const opened = definition();
+      const fetchMock = mockDetailsApi({
+        [`PUT ${DEFINITION_API}`]: { status: 204 },
+        [`POST ${BUILDS_API}`]: { status: 201, body: { buildWorkflow: buildWorkflow() } },
+      });
+      renderApp(DETAILS_PATH);
+      const editor = await openEditor(user);
+      const shownText = (editor as HTMLTextAreaElement).value;
+      fireEvent.change(editor, { target: { value: JSON.stringify(EDITED) } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(
+        await screen.findByText('The definition of lc-policy was saved. Its build has started.'),
+      ).toBeInTheDocument();
+      expect(shownText).not.toContain('null');
+      expect(getRequestBodies(fetchMock, 'PUT', DEFINITION_API)).toEqual([
+        { definition: EDITED, loaded: opened },
+      ]);
+      expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toEqual([{ type: 'IMPORT_POLICY' }]);
+    });
+
+    it('should say that the definition is saved when its build cannot start', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockDetailsApi({
+        [`PUT ${DEFINITION_API}`]: { status: 204 },
+        [`POST ${BUILDS_API}`]: {
+          status: 409,
+          body: errorBody('ResourceInUseException', 'Another build is running.'),
+        },
+      });
+      renderApp(DETAILS_PATH);
+      const editor = await openEditor(user);
+      fireEvent.change(editor, { target: { value: JSON.stringify(EDITED) } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('The definition of lc-policy was saved.')).toBeInTheDocument();
+      expect(screen.getByText('Failed to start the policy build')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('should refuse a text without a definition, and send nothing without a change', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockDetailsApi();
+      renderApp(DETAILS_PATH);
+      const editor = await openEditor(user);
+      const stored = (editor as HTMLTextAreaElement).value;
+      fireEvent.change(editor, { target: { value: '{"name":"x"}' } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const refusal = await screen.findByText(
+        'The text holds no policy definition with types, variables or rules.',
+      );
+      fireEvent.change(editor, { target: { value: stored } });
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(refusal).not.toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', DEFINITION_API)).toHaveLength(0);
+      expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toHaveLength(0);
+    });
+
+    it('should show the stored definition after a change made elsewhere, then replace it', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const changed = definition({ rules: [], version: '2' });
+      const fetchMock = mockDetailsApi({
+        ...changedElsewhere({
+          read: `GET ${DEFINITION_API}`,
+          save: `PUT ${DEFINITION_API}`,
+          before: { definition: definition() },
+          after: { definition: changed },
+        }),
+        [`POST ${BUILDS_API}`]: { status: 201, body: { buildWorkflow: buildWorkflow() } },
+      });
+      renderApp(DETAILS_PATH);
+      const editor = await openEditor(user);
+      fireEvent.change(editor, { target: { value: JSON.stringify(EDITED) } });
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await screen.findByText(/^The definition changed since you opened this page/);
+      const typedText = (editor as HTMLTextAreaElement).value;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await screen.findByText('The definition of lc-policy was saved. Its build has started.');
+      expect(typedText).toBe(JSON.stringify(EDITED));
+      expect(getRequestBodies(fetchMock, 'PUT', DEFINITION_API)[1]).toEqual({
+        definition: EDITED,
+        loaded: changed,
+      });
+    });
   });
 
   it('should show a refused build in its dialog', async () => {

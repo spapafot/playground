@@ -546,11 +546,24 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
         `${POLICIES_API}/${policy.id}/definition`,
       );
+      const saveDefinition = (loaded: object) =>
+        sendJson(`${POLICIES_API}/${policy.id}/definition`, 'PUT', {
+          definition: { ...POLICY_DEFINITION, rules: [] },
+          loaded,
+        });
+      const definitionSave = await saveDefinition(definition);
+      const staleDefinitionSave = await saveDefinition(definition);
+      const { definition: saved } = await readJson<{ definition: PolicyDefinitionDto }>(
+        `${POLICIES_API}/${policy.id}/definition`,
+      );
+      const { policy: edited } = await readJson<{ policy: PolicyDto }>(
+        `${POLICIES_API}/${policy.id}`,
+      );
       const staleHash = await sendJson(`${POLICIES_API}/${policy.id}/versions`, 'POST', {
         definitionHash: 'a'.repeat(128),
       });
       const versionResponse = await sendJson(`${POLICIES_API}/${policy.id}/versions`, 'POST', {
-        definitionHash: policy.definitionHash,
+        definitionHash: edited.definitionHash,
       });
       const { version } = (await versionResponse.json()) as { version: PolicyDto };
       const { versions } = await readJson<{ versions: PolicyDto[] }>(
@@ -582,6 +595,11 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         'FULL_TIME',
         'PART_TIME',
       ]);
+      expect(definitionSave.status).toBe(204);
+      expect(staleDefinitionSave.status).toBe(409);
+      expect(saved).toEqual({ ...definition, rules: [] });
+      expect(edited).toMatchObject({ name, kmsKeyArn });
+      expect(edited.definitionHash).not.toBe(policy.definitionHash);
       expect(policy.kmsKeyArn).toBe(kmsKeyArn);
       expect(staleHash.status).toBe(409);
       expect(versionResponse.status).toBe(201);

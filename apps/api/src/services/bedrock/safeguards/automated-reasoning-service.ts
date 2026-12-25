@@ -18,6 +18,7 @@ import {
   StartAutomatedReasoningPolicyBuildWorkflowCommand,
   UpdateAutomatedReasoningPolicyCommand,
 } from '@aws-sdk/client-bedrock';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
@@ -264,6 +265,21 @@ export async function getPolicyDefinition(
  * the definition, so the DRAFT's is sent back as is, and it keeps a name or a description that is
  * left out.
  */
+/** Replaces the whole definition of the DRAFT; `loaded` is the one that the page was opened with. */
+export async function updatePolicyDefinition(
+  context: BedrockContext,
+  identifier: string,
+  definition: AutomatedReasoningPolicyDefinition,
+  loaded: unknown,
+): Promise<void> {
+  const policyArn = await resolvePolicyArn(context, identifier);
+  const current = toPolicyDefinitionDto(await exportDefinition(context, policyArn));
+  assertLoadedState('The definition of the policy', loaded, current);
+  await context
+    .bedrock()
+    .send(new UpdateAutomatedReasoningPolicyCommand({ policyArn, policyDefinition: definition }));
+}
+
 export async function updatePolicy(
   context: BedrockContext,
   identifier: string,

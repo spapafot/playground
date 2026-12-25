@@ -447,6 +447,11 @@ async function importFields(page) {
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 }
 
+/** As a definition is sent: null marks what it has not. */
+function withoutNulls(definition) {
+  return JSON.stringify(definition, (_key, value) => value ?? undefined);
+}
+
 async function samplePolicy(page) {
   log('Create sample policy');
   await page.getByRole('button', { name: 'More ways to create a policy' }).click();
@@ -461,6 +466,28 @@ async function samplePolicy(page) {
     .waitFor({ timeout: BUILD_TIMEOUT_MS });
   samplePolicyName = await page.getByRole('heading', { level: 1 }).innerText();
   await screenshot(page, 'sample-policy');
+
+  log('Edit definition');
+  await page.getByRole('button', { name: 'Edit definition' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit definition' });
+  await dialog.getByText('"WorkerType"', { exact: true }).first().waitFor();
+  const { definition } = await api(
+    `/bedrock/automated-reasoning-policies/${samplePolicyId}/definition`,
+  );
+  definition.variables.push({ name: 'isIntern', type: 'BOOL', description: 'An intern.' });
+  definition.rules.push({ id: 'REMOTEWORK04', expression: '(=> isIntern (not mayWorkRemotely))' });
+  await dialog.locator('.ace_content').click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(withoutNulls(definition));
+  await screenshot(page, 'edit-definition');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByRole('rowheader', { name: 'REMOTEWORK04' }).waitFor();
+  await page
+    .getByRole('table', { name: 'Build workflows' })
+    .getByText('Completed', { exact: true })
+    .nth(1)
+    .waitFor({ timeout: BUILD_TIMEOUT_MS });
 }
 
 async function policyTests(page) {
@@ -512,9 +539,9 @@ async function policyTests(page) {
 
 async function buildResults(page) {
   log('Build results');
-  // The newest build, the one of the scenarios, stands first
+  // The first build, the one of the document, stands last
   const builds = page.getByRole('table', { name: 'Build workflows' });
-  await builds.getByRole('link').nth(1).click();
+  await builds.getByRole('link').last().click();
   await page.getByRole('heading', { level: 1, name: /^Build / }).waitFor();
   await page.getByRole('heading', { level: 2, name: 'Quality report' }).waitFor();
   await page.getByRole('rowheader', { name: 'REMOTEWORK03' }).waitFor();
@@ -541,7 +568,7 @@ async function buildResults(page) {
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByText(/^Build .* was deleted\.$/).waitFor();
-  await builds.getByRole('link').nth(1).waitFor({ state: 'detached' });
+  await builds.getByRole('link').nth(2).waitFor({ state: 'detached' });
 }
 
 async function cleanUp() {

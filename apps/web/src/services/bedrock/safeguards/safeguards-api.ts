@@ -13,6 +13,7 @@ import type {
   GuardrailSummary,
   Policy,
   PolicyDefinition,
+  PolicyDefinitionInput,
   PolicySummary,
   SourceDocument,
   StartBuildInput,
@@ -143,6 +144,14 @@ export function deletePolicy(policyId: string): Promise<void> {
 export async function getPolicyDefinition(policyId: string): Promise<PolicyDefinition> {
   return (await request<{ definition: PolicyDefinition }>(`${policyPath(policyId)}/definition`))
     .definition;
+}
+
+/** Refused when the stored definition is no longer `loaded`. */
+export function updatePolicyDefinition(
+  policyId: string,
+  edit: { definition: PolicyDefinitionInput; loaded: PolicyDefinition },
+): Promise<void> {
+  return request<void>(`${policyPath(policyId)}/definition`, { method: 'PUT', body: edit });
 }
 
 export async function listBuildWorkflows(policyId: string): Promise<BuildWorkflow[]> {

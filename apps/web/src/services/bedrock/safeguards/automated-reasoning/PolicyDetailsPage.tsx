@@ -118,7 +118,7 @@ export function PolicyDetailsPage() {
       <SpaceBetween size="l">
         <PolicyOverview policy={policy} />
         <BuildWorkflowsTable policyId={policy.id} builds={builds} />
-        <PolicyDefinitionSection policyId={policy.id} />
+        <PolicyDefinitionSection policy={policy} />
         <PolicyVersionsTable policy={policy} />
         <PolicyTags policyId={policy.id} />
       </SpaceBetween>

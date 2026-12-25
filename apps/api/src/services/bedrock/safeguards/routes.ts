@@ -17,6 +17,7 @@ import {
   setPolicyTags,
   startBuildWorkflow,
   updatePolicy,
+  updatePolicyDefinition,
 } from './automated-reasoning-service.js';
 import {
   deleteBuildWorkflow,
@@ -50,6 +51,7 @@ import {
   guardrailVersionQuerySchema,
   startBuildWorkflowSchema,
   updateGuardrailSchema,
+  updatePolicyDefinitionSchema,
   updatePolicySchema,
 } from './safeguards-schemas.js';
 
@@ -151,6 +153,16 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
 
   routes.get(`${policyPath}/definition`, async (c) =>
     c.json({ definition: await getPolicyDefinition(context, c.req.param('id')) }),
+  );
+
+  routes.put(
+    `${policyPath}/definition`,
+    validate('json', updatePolicyDefinitionSchema),
+    async (c) => {
+      const { definition, loaded } = c.req.valid('json');
+      await updatePolicyDefinition(context, c.req.param('id'), definition, loaded);
+      return c.body(null, HTTP_NO_CONTENT);
+    },
   );
 
   routes.get(`${policyPath}/build-workflows`, async (c) =>

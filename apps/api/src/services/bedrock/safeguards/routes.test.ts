@@ -1079,6 +1079,56 @@ describe('Bedrock safeguards routes', () => {
     });
   });
 
+  describe('PUT /automated-reasoning-policies/:id/definition', () => {
+    const DEFINITION_PATH = `/automated-reasoning-policies/${POLICY_ID}/definition`;
+    const stored = { version: '1', rules: [{ id: 'A00000000001', expression: '(= x 1)' }] };
+    const loaded = {
+      version: '1',
+      types: [],
+      variables: [],
+      rules: [{ id: 'A00000000001', expression: '(= x 1)', alternateExpression: null }],
+    };
+    const definition = { version: '1', rules: [{ id: 'A00000000002', expression: '(= x 2)' }] };
+
+    beforeEach(() => {
+      bedrockMock
+        .on(ListAutomatedReasoningPoliciesCommand)
+        .resolves({ automatedReasoningPolicySummaries: [policySummary()] });
+      bedrockMock
+        .on(ExportAutomatedReasoningPolicyVersionCommand)
+        .resolves({ policyDefinition: stored });
+      bedrockMock.on(UpdateAutomatedReasoningPolicyCommand).resolves({});
+    });
+
+    it('should replace the definition that the page was opened with', async () => {
+      // Act
+      const response = await callRoute(routes, DEFINITION_PATH, 'PUT', { definition, loaded });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const [update] = bedrockMock.commandCalls(UpdateAutomatedReasoningPolicyCommand);
+      expect(update?.args[0].input).toEqual({
+        policyArn: POLICY_ARN,
+        policyDefinition: definition,
+      });
+    });
+
+    it('should save nothing when the definition was changed elsewhere', async () => {
+      // Act
+      const response = await callRoute(routes, DEFINITION_PATH, 'PUT', {
+        definition,
+        loaded: { ...loaded, rules: [] },
+      });
+
+      // Assert
+      expect(response).toMatchObject({
+        status: 409,
+        body: { error: { code: 'ChangedSinceOpened' } },
+      });
+      expect(bedrockMock.commandCalls(UpdateAutomatedReasoningPolicyCommand)).toHaveLength(0);
+    });
+  });
+
   describe('GET /automated-reasoning-policies/:id/definition', () => {
     it('should map the exported DRAFT definition', async () => {
       // Arrange

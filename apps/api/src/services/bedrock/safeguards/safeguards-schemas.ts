@@ -315,6 +315,11 @@ export const updatePolicySchema = z
   .object({ name: policyNameSchema, description: policyDescriptionSchema })
   .partial();
 
+export const updatePolicyDefinitionSchema = z.object({
+  definition: policyDefinitionSchema,
+  loaded: z.json().optional(),
+});
+
 export const deletePolicyQuerySchema = z.object({
   force: z.enum(['true', 'false']).optional(),
 });

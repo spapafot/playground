@@ -6,6 +6,7 @@ import {
   validateKmsKeyDraft,
 } from '../../components/kms-key-draft';
 import type {
+  PolicyDefinition,
   PolicyDefinitionInput,
   PolicyDocument,
   PolicyDocumentType,
@@ -201,15 +202,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const DEFINITION_LISTS = ['types', 'variables', 'rules'] as const;
 
 /**
- * The definition in an imported JSON file: its policyDefinition member (an export) or the
- * file itself. Throws when the file holds no definition; the API checks the details.
+ * The definition in a JSON text: its policyDefinition member (an exported file) or the text
+ * itself. Throws when it holds no definition; the API checks the details. `source` begins the
+ * messages.
  */
-export function parsePolicyDefinition(text: string): PolicyDefinitionInput {
+export function parsePolicyDefinition(text: string, source = 'The file'): PolicyDefinitionInput {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error('The file is not valid JSON.');
+    throw new Error(`${source} is not valid JSON.`);
   }
   const definition =
     isRecord(parsed) && isRecord(parsed.policyDefinition) ? parsed.policyDefinition : parsed;
@@ -218,7 +220,24 @@ export function parsePolicyDefinition(text: string): PolicyDefinitionInput {
     !DEFINITION_LISTS.some((key) => Array.isArray(definition[key])) ||
     DEFINITION_LISTS.some((key) => definition[key] !== undefined && !Array.isArray(definition[key]))
   ) {
-    throw new Error('The file holds no policy definition with types, variables or rules.');
+    throw new Error(`${source} holds no policy definition with types, variables or rules.`);
   }
   return definition as PolicyDefinitionInput;
+}
+
+/**
+ * A stored definition as JSON to edit, in the form of an exported file: null marks what the
+ * definition has not, which a request leaves out. Only a variable always needs a description.
+ */
+export function definitionText({ version, types, variables, rules }: PolicyDefinition): string {
+  const definition = {
+    version,
+    types,
+    variables: variables.map((variable) => ({
+      ...variable,
+      description: variable.description ?? '',
+    })),
+    rules,
+  };
+  return JSON.stringify(definition, (_key, value: unknown) => value ?? undefined, 2);
 }
