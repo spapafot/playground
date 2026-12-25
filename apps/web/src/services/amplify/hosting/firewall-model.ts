@@ -1,4 +1,11 @@
-import type { FirewallInput, FirewallListAction, FirewallSettings } from './hosting-types';
+import { changedFields } from '../../../utils/changed-fields';
+import { reapplyFields } from '../../../utils/edited-form';
+import type {
+  Firewall,
+  FirewallInput,
+  FirewallListAction,
+  FirewallSettings,
+} from './hosting-types';
 
 export const FIREWALL_DESCRIPTION =
   'Amplify uses the AWS Web Application Firewall (WAF) service to provide firewall protections ' +
@@ -93,10 +100,7 @@ export const NEW_FIREWALL_DRAFT: FirewallDraft = {
   countryCodes: [],
 };
 
-export function firewallDraft(
-  settings: FirewallSettings,
-  webAcl: { arn: string; managedByPlayground: boolean } | null,
-): FirewallDraft {
+export function firewallDraft({ settings, webAcl }: Firewall): FirewallDraft {
   if (!webAcl) {
     return NEW_FIREWALL_DRAFT;
   }
@@ -140,12 +144,8 @@ export function firewallErrors(draft: FirewallDraft): FirewallErrors {
   return errors;
 }
 
-export function firewallInput(draft: FirewallDraft): FirewallInput {
-  if (draft.source === 'EXISTING') {
-    return { source: 'EXISTING', webAclArn: draft.webAclArn };
-  }
+function draftSettings(draft: FirewallDraft): FirewallSettings {
   return {
-    source: 'NEW',
     amplifyRecommended: draft.amplifyRecommended,
     restrictDefaultDomain: draft.restrictDefaultDomain,
     ipProtection: draft.ipEnabled
@@ -155,4 +155,80 @@ export function firewallInput(draft: FirewallDraft): FirewallInput {
       ? { action: draft.countryAction, countryCodes: draft.countryCodes }
       : null,
   };
+}
+
+/** What a save sends, or null when nothing was changed. */
+export function firewallInput(draft: FirewallDraft, opened: Firewall): FirewallInput | null {
+  const { settings, webAcl } = opened;
+  const loaded = { webAclArn: webAcl?.arn ?? null, settings };
+  if (draft.source === 'EXISTING') {
+    return draft.webAclArn === loaded.webAclArn
+      ? null
+      : { source: 'EXISTING', webAclArn: draft.webAclArn, loaded };
+  }
+  if (!webAcl?.managedByPlayground) {
+    return { source: 'NEW', ...draftSettings(draft), loaded };
+  }
+  const changes = changedFields(settings, draftSettings(draft));
+  return Object.keys(changes).length > 0 ? { source: 'NEW', ...changes, loaded } : null;
+}
+
+/** The fields that a stored value of the same kind stands behind, for errorsOfChanges. */
+export const FIREWALL_ERROR_SOURCES = {
+  webAclArn: ['source', 'webAclArn'],
+  addresses: ['source', 'ipEnabled', 'ipAction', 'addresses'],
+  countryCodes: ['source', 'countryEnabled', 'countryAction', 'countryCodes'],
+} as const satisfies Record<keyof FirewallErrors, readonly (keyof FirewallDraft)[]>;
+
+/**
+ * The form after a refused save: the protections that the user changed stay as typed. So does the
+ * choice of the web ACL, because the typed fields are only shown with it.
+ */
+export function reapplyFirewall(
+  opened: FirewallDraft,
+  current: FirewallDraft,
+  reopened: FirewallDraft,
+): FirewallDraft {
+  const values = reapplyFields(opened, current, reopened, [
+    ['ipEnabled', 'ipAction', 'addresses'],
+    ['countryEnabled', 'countryAction', 'countryCodes'],
+  ]);
+  return { ...values, source: current.source, webAclArn: current.webAclArn };
+}
+
+export function describeProtection(
+  action: FirewallListAction | undefined,
+  entries: readonly string[],
+): string {
+  if (!action) return 'Not enabled';
+  return `Enabled - ${action === 'ALLOW' ? 'Allow' : 'Block'} ${entries.join(', ')}`;
+}
+
+export function describeIpProtection({ ipProtection }: FirewallSettings): string {
+  return describeProtection(ipProtection?.action, ipProtection?.addresses ?? []);
+}
+
+export function describeCountryProtection({ countryProtection }: FirewallSettings): string {
+  const countries = countryProtection?.countryCodes.map(countryName) ?? [];
+  return describeProtection(countryProtection?.action, countries);
+}
+
+/** The stored settings that the next save replaces, such as "Country protection: Not enabled". */
+export function replacedFirewall(draft: FirewallDraft, stored: Firewall): string[] {
+  const input = firewallInput(draft, stored);
+  if (!input) return [];
+  const { webAcl, settings } = stored;
+  if (input.source === 'EXISTING' || !webAcl?.managedByPlayground) {
+    return [`Web ACL: ${webAcl?.name ?? 'none'}`];
+  }
+  const onOff = (isOn: boolean) => (isOn ? 'Enabled' : 'Not enabled');
+  const texts: Record<keyof FirewallSettings, string> = {
+    amplifyRecommended: `Amplify-recommended protection: ${onOff(settings.amplifyRecommended)}`,
+    restrictDefaultDomain: `Restrict access to amplifyapp.com: ${onOff(settings.restrictDefaultDomain)}`,
+    ipProtection: `IP address protection: ${describeIpProtection(settings)}`,
+    countryProtection: `Country protection: ${describeCountryProtection(settings)}`,
+  };
+  return (Object.keys(texts) as (keyof FirewallSettings)[])
+    .filter((name) => name in input)
+    .map((name) => texts[name]);
 }

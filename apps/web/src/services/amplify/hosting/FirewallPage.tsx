@@ -18,9 +18,13 @@ import {
 } from '../ui';
 import { AMPLIFY_DOCS } from './amplify-docs';
 import { AppPage, type AppPageContentProps } from './AppPage';
-import { countryName, FIREWALL_DESCRIPTION } from './firewall-model';
+import {
+  describeCountryProtection,
+  describeIpProtection,
+  FIREWALL_DESCRIPTION,
+} from './firewall-model';
 import { useFirewall, useRemoveFirewall } from './hosting-queries';
-import type { Firewall, FirewallListAction } from './hosting-types';
+import type { Firewall } from './hosting-types';
 
 const ENABLED = 'Enabled';
 const NOT_ENABLED = 'Not enabled';
@@ -34,10 +38,6 @@ const WAF_STATUSES: Readonly<Record<string, { status: StatusLabelStatus; label: 
 
 function wafStatus(firewall: Firewall): { status: StatusLabelStatus; label: string } {
   return WAF_STATUSES[firewall.wafStatus ?? ''] ?? { status: 'success', label: ENABLED };
-}
-
-function actionLabel(action: FirewallListAction): string {
-  return action === 'ALLOW' ? 'Allow' : 'Block';
 }
 
 function onOff(enabled: boolean): string {
@@ -125,18 +125,8 @@ function FirewallCard({ appId, firewall }: { appId: string; firewall: Firewall }
             <CardField label="Restrict access to amplifyapp.com">
               {onOff(settings.restrictDefaultDomain)}
             </CardField>
-            <CardField label="IP address protection">
-              {settings.ipProtection
-                ? `${ENABLED} - ${actionLabel(settings.ipProtection.action)} ` +
-                  settings.ipProtection.addresses.join(', ')
-                : NOT_ENABLED}
-            </CardField>
-            <CardField label="Country protection">
-              {settings.countryProtection
-                ? `${ENABLED} - ${actionLabel(settings.countryProtection.action)} ` +
-                  settings.countryProtection.countryCodes.map(countryName).join(', ')
-                : NOT_ENABLED}
-            </CardField>
+            <CardField label="IP address protection">{describeIpProtection(settings)}</CardField>
+            <CardField label="Country protection">{describeCountryProtection(settings)}</CardField>
           </div>
         )}
       </div>
@@ -188,7 +178,7 @@ function RemoveFirewallDialog({ appId, open, onClose }: RemoveFirewallDialogProp
       <div className="pg-amh-stack pg-amh-stack--medium">
         <Text>
           The app stops using its web ACL. A web ACL that Playground created for the app is deleted
-          with its IP sets.
+          with its IP sets, unless rules were added to it in AWS WAF.
         </Text>
         {remove.isError && (
           <Alert variation="error" heading="Failed to remove the firewall">

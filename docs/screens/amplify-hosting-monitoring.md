@@ -36,6 +36,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - **All branches checked (convention):** the branch rows are replaced by one row whose "Branch" input reads "All branches"; it sets the app's basic auth instead of each branch's. Saving it turns each branch's own protection off; with "Restricted - password required" it also clears the branches' stored credentials, because the emulator checks a branch's stored credentials before the app's even when the branch's protection is off (`amplify.md`). Unchecking it later needs a new username and password for each branch made restricted again.
 - Validation (convention): with "Restricted - password required", "Username" and "Password" are required ("Required") unless the branch (or the app, for all branches) already has stored credentials. Saved credentials are never shown again: both fields stay empty, both empty keep the stored credentials, and a new username needs a new password (the emulator stores them together). A username cannot contain ":". Playground shows the placeholder "Unchanged" in both fields when credentials are stored.
 - Footer (divider): "Cancel" (link button), "Save" (primary). `UpdateApp` (`enableBasicAuth`, `basicAuthCredentials`) or `UpdateBranch` per branch; toast "Successfully updated access control." on Access control (convention).
+- **Save:** only the branches that were changed are sent, with the state the page was opened with. A save without a change closes the form and sends nothing. When one of those branches, or the setting for all branches, was changed elsewhere meanwhile, nothing is saved: the form stays open with the typed rows, the other rows show the new state, and a warning names what a second "Save" replaces.
 
 ## Build notifications (capture 17)
 
@@ -53,7 +54,8 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - **Rows**, each: "Email" (text input, placeholder "example@email.com"; error "Email is required" when empty, shown in the capture on the empty first row), "Branch" (search combobox with a search icon, no placeholder; options: "All branches" and the app's branches, convention), and a trash icon button (aria label "Remove").
 - "Add new" (full-width normal button, plus icon) adds a row.
 - Footer (divider): "Cancel" (link button), "Save" (primary). Invalid email (convention): "Enter a valid email address." Toast "Successfully updated notifications." on Build notifications (convention).
-- Save sends the full list. Removing a pending email replaces its scope's topic (delete, create, subscribe the kept emails again), since SNS cannot unsubscribe it; a confirmed one is unsubscribed. A scope left without emails has its topic deleted.
+- Save sends the rows with the ones the page was opened with, and only the difference is applied, so an email or another subscription that was added to a topic elsewhere stays. A save without a change sends nothing.
+- Removing a pending email replaces its scope's topic (delete, create, subscribe the kept emails again), since SNS cannot unsubscribe it; a confirmed one is unsubscribed. A topic that also has a confirmed subscription or one that is not an email is never replaced: the save is refused and says so. A topic is deleted only when its last subscription leaves.
 
 ## Custom domains (capture 19)
 
@@ -139,7 +141,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - **Enabled:** a card "Firewall protections" with "Enabled" (green status), label-value pairs "Web ACL" (name), "Amplify-recommended Firewall protection", "Restrict access to amplifyapp.com", "IP address protection", "Country protection" (each "Enabled" / "Not enabled"), and actions "Edit" (Add firewall prefilled, footer "Save") and "Remove firewall" (dialog "Remove firewall?" with "Cancel" and "Remove", destructive).
   - While `wafStatus` is `ASSOCIATING` (about 3 seconds in the emulator) the status reads "Associating" (info, spinner) and the page polls (convention).
   - The switches are read back from the web ACL's rules by what they do, so a web ACL made outside Playground shows the switches it matches. "Edit" is offered only for the web ACL Playground made (`amplify-<app id>`); for another one it reads "Use existing WAF configuration".
-- **What Playground creates (convention):** a web ACL `amplify-<app id>` with scope CLOUDFRONT and default action Allow; the recommended protection is three AWS managed rule groups (`AWSManagedRulesAmazonIpReputationList`, `AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet`); "Restrict access to amplifyapp.com" blocks requests whose `Host` ends with `amplifyapp.com`; IP and country protection are Block rules on IP sets (`amplify-<app id>-ipv4`, `-ipv6`) and a geo match, inside a NotStatement for "Allow". "Remove firewall" disassociates the web ACL and deletes the one Playground made with its IP sets, unless another app uses it.
+- **What Playground creates (convention):** a web ACL `amplify-<app id>` with scope CLOUDFRONT and default action Allow; the recommended protection is three AWS managed rule groups (`AWSManagedRulesAmazonIpReputationList`, `AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet`); "Restrict access to amplifyapp.com" blocks requests whose `Host` ends with `amplifyapp.com`; IP and country protection are Block rules on IP sets (`amplify-<app id>-ipv4`, `-ipv6`) and a geo match, inside a NotStatement for "Allow". "Remove firewall" disassociates the web ACL and deletes the one Playground made with its IP sets, unless another app uses it or somebody added rules to it.
 - The emulator associates web ACLs with apps (`amplify.md`) but does not apply their rules to the hosted site: a web ACL that blocks every address still lets the site answer.
 
 ## Add firewall (capture 26)
@@ -159,6 +161,8 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - Cost note, right-aligned and small: bold "Amplify Firewall incurs additional costs", "WAF will charge an estimated $8 per month (pro-rated hourly) + $1.40 for 1M requests per month", "In addition to WAF, Amplify will charge $15 per month (pro-rated hourly)", and the link "Amplify Firewall pricing" (external).
 - Footer (divider): "Add firewall" (primary) only, no Cancel. Toast "Successfully added firewall." on Firewall (convention).
 - **Edit (built without a capture):** the Firewall page's "Edit" opens this route with the saved settings, h1 "Edit firewall" and the footer "Cancel" and "Save"; toast "Successfully updated firewall.".
+  - **Save:** only the switches that were changed are sent. Everything else in the web ACL stays as it is: rules added in WAF, a rule set to Count, the default action, custom responses and token domains. A changed IP or country list gets a new statement in its own rule.
+  - When the web ACL of the app, or the IP or country protection that was edited, changed elsewhere meanwhile, nothing is saved and a warning names what a second "Save" replaces.
 
 ## Access logs (captures 27 and 28)
 

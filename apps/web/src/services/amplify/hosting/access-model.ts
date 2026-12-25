@@ -1,4 +1,9 @@
-import type { AccessControl, AccessControlInput, AccessSettingInput } from './hosting-types';
+import {
+  ALL_BRANCHES_LABEL,
+  type AccessControl,
+  type AccessControlInput,
+  type AccessSettingInput,
+} from './hosting-types';
 
 export const PUBLIC_SETTING = 'Publicly viewable';
 export const RESTRICTED_SETTING = 'Restricted - password required';
@@ -57,7 +62,7 @@ export function accessDraft(accessControl: AccessControl): AccessDraft {
   return {
     allBranches: accessControl.allBranches,
     app: {
-      branchName: 'All branches',
+      branchName: ALL_BRANCHES_LABEL,
       restricted: accessControl.allBranches,
       username: '',
       password: '',
@@ -110,12 +115,70 @@ function settingInput(row: AccessDraftRow): AccessSettingInput {
   return setting;
 }
 
-export function accessInput(draft: AccessDraft): AccessControlInput {
+function isRowChanged(row: AccessDraftRow, wasRestricted: boolean | undefined): boolean {
+  const hasNewCredentials = row.username !== '' || row.password !== '';
+  return row.restricted !== wasRestricted || (row.restricted && hasNewCredentials);
+}
+
+/** The rows that a save changes. A stored setting that the user left alone is not checked. */
+export function changedAccessRows(draft: AccessDraft, loaded: AccessControl): AccessDraftRow[] {
   if (draft.allBranches) {
-    return { allBranches: true, setting: settingInput(draft.app) };
+    return isRowChanged(draft.app, loaded.allBranches ? true : undefined) ? [draft.app] : [];
+  }
+  const restrictedByName = new Map(
+    loaded.branches.map((branch) => [branch.branchName, branch.restricted]),
+  );
+  return draft.branches.filter((row) => isRowChanged(row, restrictedByName.get(row.branchName)));
+}
+
+/** What a save sends, or null when nothing was changed. */
+export function accessInput(draft: AccessDraft, loaded: AccessControl): AccessControlInput | null {
+  const rows = changedAccessRows(draft, loaded);
+  if (rows.length === 0 && draft.allBranches === loaded.allBranches) {
+    return null;
+  }
+  if (draft.allBranches) {
+    return { allBranches: true, setting: settingInput(draft.app), loaded };
   }
   return {
     allBranches: false,
-    branches: draft.branches.map((row) => ({ branchName: row.branchName, ...settingInput(row) })),
+    branches: rows.map((row) => ({ branchName: row.branchName, ...settingInput(row) })),
+    loaded,
   };
+}
+
+/**
+ * The form after a refused save: the rows that the user changed stay as typed, the other ones show
+ * the new state. The switch stays, because the typed rows are only shown with it.
+ */
+export function reapplyAccess(
+  opened: AccessDraft,
+  current: AccessDraft,
+  reopened: AccessDraft,
+): AccessDraft {
+  const reapplyRow = (before: AccessDraftRow | undefined, now: AccessDraftRow | undefined) =>
+    now && isRowChanged(now, before?.restricted)
+      ? { restricted: now.restricted, username: now.username, password: now.password }
+      : {};
+  const rowOf = (draft: AccessDraft, branchName: string) =>
+    draft.branches.find((row) => row.branchName === branchName);
+  return {
+    allBranches: current.allBranches,
+    app: { ...reopened.app, ...reapplyRow(opened.app, current.app) },
+    branches: reopened.branches.map((row) => ({
+      ...row,
+      ...reapplyRow(rowOf(opened, row.branchName), rowOf(current, row.branchName)),
+    })),
+  };
+}
+
+/** The stored settings that the next save replaces, such as "main: Publicly viewable". */
+export function replacedAccess(draft: AccessDraft, stored: AccessControl): string[] {
+  const describe = (name: string, restricted: boolean) =>
+    `${name}: ${restricted ? RESTRICTED_SETTING : PUBLIC_SETTING}`;
+  const replacedNames = new Set(changedAccessRows(draft, stored).map((row) => row.branchName));
+  const branches = stored.branches
+    .filter((branch) => draft.allBranches || replacedNames.has(branch.branchName))
+    .map((branch) => describe(branch.branchName, branch.restricted));
+  return stored.allBranches ? [describe(ALL_BRANCHES_LABEL, true), ...branches] : branches;
 }

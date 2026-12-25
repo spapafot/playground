@@ -88,7 +88,7 @@ describe('EditNotificationsPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toEqual([]);
   });
 
-  it('should send the full list with null for all branches, then show the toast', async () => {
+  it('should send the rows with the opened ones, then show the toast', async () => {
     // Arrange
     const fetchMock = mockApi({
       ...appRoutes(),
@@ -116,8 +116,35 @@ describe('EditNotificationsPage', () => {
           { branch: 'main', email: 'lead@example.com' },
           { branch: 'dev', email: 'dev@example.com' },
         ],
+        loaded: {
+          notifications: [
+            { branch: null, email: 'team@example.com' },
+            { branch: 'main', email: 'lead@example.com' },
+          ],
+        },
       },
     ]);
+  });
+
+  it('should go back without a request when nothing was changed', async () => {
+    // Arrange: AWS accepts this address, the check of the form does not
+    const stored: BuildNotification[] = [
+      { branch: 'main', email: 'ops@localhost', status: 'Confirmed' },
+    ];
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      [NOTIFICATIONS_PATH]: { body: { notifications: stored } },
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/notifications/edit`);
+    await screen.findByLabelText('Email');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByRole('table', { name: 'Build notifications' })).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', NOTIFICATIONS_PATH)).toEqual([]);
   });
 
   it('should reject a branch the app does not have', async () => {

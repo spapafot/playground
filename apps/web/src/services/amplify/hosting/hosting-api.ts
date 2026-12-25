@@ -11,7 +11,7 @@ import type {
   CustomRuleInput,
   Firewall,
   FirewallInput,
-  NotificationInput,
+  NotificationsChange,
   SubDomainInput,
   WebAclSummary,
 } from './hosting-types';
@@ -36,12 +36,12 @@ export const hostingApi = {
       .notifications,
   updateNotifications: async (
     appId: string,
-    notifications: NotificationInput[],
+    change: NotificationsChange,
   ): Promise<BuildNotification[]> =>
     (
       await request<{ notifications: BuildNotification[] }>(appApiPath(appId, '/notifications'), {
         method: 'PUT',
-        body: { notifications },
+        body: change,
       })
     ).notifications,
   listDomains: async (appId: string): Promise<CustomDomain[]> =>

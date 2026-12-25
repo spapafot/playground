@@ -15,12 +15,14 @@ import {
   UpdateWebACLCommand,
   WAFV2Client,
   type IPSetSummary,
+  type Rule,
+  type WebACL,
   type WebACLSummary,
 } from '@aws-sdk/client-wafv2';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { callRoute, createTestApp } from '../amplify-test-utils.js';
-import { buildFirewallRules } from './firewall-rules.js';
+import { editFirewallRules } from './firewall-rules.js';
 import type { FirewallDto, WebAclSummaryDto } from './firewall-service.js';
 import { createHostingRoutes } from './routes.js';
 
@@ -46,6 +48,19 @@ const IPV6_SET: IPSetSummary = {
   Name: `amplify-${APP_ID}-ipv6`,
   Id: 'set-6',
   ARN: `${WAF_ARN_PREFIX}/ipset/amplify-${APP_ID}-ipv6/set-6`,
+};
+const VISIBILITY = {
+  SampledRequestsEnabled: true,
+  CloudWatchMetricsEnabled: true,
+  MetricName: 'metric',
+};
+/** A rule that somebody added in WAF. */
+const RATE_RULE: Rule = {
+  Name: 'rate',
+  Priority: 7,
+  Action: { Block: {} },
+  Statement: { RateBasedStatement: { Limit: 500, AggregateKeyType: 'IP' } },
+  VisibilityConfig: VISIBILITY,
 };
 const amplifyMock = mockClient(AmplifyClient);
 const wafMock = mockClient(WAFV2Client);
@@ -83,6 +98,14 @@ function givenApp(webAclArn?: string) {
   });
 }
 
+/** What GetWebACL answers for the web ACL that Playground made. */
+function givenOwnWebAcl(rules: Rule[], settings: Partial<WebACL> = {}) {
+  const webAcl = { ...OWN_ACL, DefaultAction: { Allow: {} }, ...settings, Rules: rules };
+  wafMock
+    .on(GetWebACLCommand)
+    .resolves({ WebACL: webAcl as unknown as WebACL, LockToken: 'acl-lock' });
+}
+
 /** The WAF lists answer a marker on their last page, then an empty page. */
 function givenWebAcls(webAcls: WebACLSummary[]) {
   wafMock
@@ -109,7 +132,7 @@ function wafInputs(command: new (...args: never[]) => unknown) {
 beforeEach(() => {
   amplifyMock.reset();
   wafMock.reset();
-  wafMock.on(GetWebACLCommand).resolves({ WebACL: { Rules: [] } as never, LockToken: 'acl-lock' });
+  givenOwnWebAcl([]);
   wafMock
     .on(GetIPSetCommand)
     .resolves({ IPSet: { Addresses: [] } as never, LockToken: 'set-lock' });
@@ -144,7 +167,8 @@ describe('Amplify firewall routes', () => {
     it('should read the switches and the IP addresses back from the web ACL', async () => {
       // Arrange
       givenApp(OWN_ACL.ARN);
-      const rules = buildFirewallRules(
+      const rules = editFirewallRules(
+        [],
         {
           amplifyRecommended: false,
           restrictDefaultDomain: true,
@@ -302,7 +326,176 @@ describe('Amplify firewall routes', () => {
     });
   });
 
+  describe('PUT /apps/:appId/firewall after a change in WAF', () => {
+    const IP_RULE: Rule = {
+      Name: 'IpAddressProtection',
+      Priority: 3,
+      Action: { Count: {} },
+      Statement: { IPSetReferenceStatement: { ARN: IPV4_SET.ARN } },
+      VisibilityConfig: VISIBILITY,
+    };
+    const LOADED = {
+      webAclArn: OWN_ACL.ARN,
+      settings: {
+        amplifyRecommended: false,
+        restrictDefaultDomain: false,
+        ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24', '198.51.100.0/24'] },
+        countryProtection: null,
+      },
+    };
+
+    function givenStoredAddresses(addresses: string[]) {
+      wafMock
+        .on(GetIPSetCommand)
+        .resolves({ IPSet: { Addresses: addresses } as never, LockToken: 'set-lock' });
+    }
+
+    beforeEach(() => {
+      givenApp(OWN_ACL.ARN);
+      givenWebAcls([OWN_ACL]);
+      givenIpSets([IPV4_SET]);
+      givenStoredAddresses(['198.51.100.0/24', '192.0.2.0/24']);
+      wafMock.on(UpdateIPSetCommand).resolves({});
+      wafMock.on(UpdateWebACLCommand).resolves({ NextLockToken: 'next-lock' });
+      wafMock.on(DeleteIPSetCommand).resolves({});
+    });
+
+    it('should keep the rules and settings that the form does not know', async () => {
+      // Arrange
+      const settings = {
+        DefaultAction: { Block: {} },
+        TokenDomains: ['example.com'],
+        CustomResponseBodies: { no: { ContentType: 'TEXT_PLAIN' as const, Content: 'no' } },
+        Capacity: 702,
+      };
+      givenOwnWebAcl([IP_RULE, RATE_RULE], settings);
+
+      // Act
+      const { status } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        countryProtection: { action: 'BLOCK', countryCodes: ['KP'] },
+        loaded: LOADED,
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      const saved = wafInputs(UpdateWebACLCommand)[0] as WebACL;
+      expect(saved).toMatchObject({
+        DefaultAction: settings.DefaultAction,
+        TokenDomains: settings.TokenDomains,
+        CustomResponseBodies: settings.CustomResponseBodies,
+      });
+      expect(saved).not.toHaveProperty('Capacity');
+      expect(saved.Rules?.slice(0, 2)).toEqual([IP_RULE, RATE_RULE]);
+      expect(saved.Rules?.[2]).toMatchObject({ Name: 'CountryProtection', Priority: 8 });
+      expect(wafInputs(UpdateIPSetCommand)).toEqual([]);
+      expect(wafInputs(DeleteIPSetCommand)).toEqual([]);
+    });
+
+    it('should keep the Count action of an IP rule whose addresses change', async () => {
+      // Arrange
+      givenOwnWebAcl([IP_RULE]);
+
+      // Act
+      const { status } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        ipProtection: { action: 'ALLOW', addresses: ['203.0.113.0/24'] },
+        loaded: LOADED,
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect((wafInputs(UpdateWebACLCommand)[0] as WebACL).Rules).toEqual([
+        { ...IP_RULE, Statement: { NotStatement: { Statement: IP_RULE.Statement } } },
+      ]);
+    });
+
+    it('should refuse to undo a change of the same protection or of the web ACL', async () => {
+      // Arrange
+      givenOwnWebAcl([IP_RULE]);
+      givenStoredAddresses(['192.0.2.0/24']);
+      const input = { source: 'NEW', ipProtection: null };
+
+      // Act
+      const addressesChanged = await call('/firewall', 'PUT', { ...input, loaded: LOADED });
+      const aclChanged = await call('/firewall', 'PUT', {
+        ...input,
+        loaded: { ...LOADED, webAclArn: OTHER_ACL.ARN },
+      });
+
+      // Assert
+      for (const { status, body } of [addressesChanged, aclChanged]) {
+        expect(status).toBe(409);
+        expect(body?.error?.code).toBe('ChangedSinceOpened');
+      }
+      expect(wafMock.commandCalls(UpdateWebACLCommand)).toHaveLength(0);
+    });
+
+    it('should keep an IP set that another rule names', async () => {
+      // Arrange
+      const scopedRate: Rule = {
+        ...RATE_RULE,
+        Statement: {
+          RateBasedStatement: {
+            Limit: 500,
+            AggregateKeyType: 'IP',
+            ScopeDownStatement: IP_RULE.Statement,
+          },
+        },
+      };
+      givenOwnWebAcl([IP_RULE, scopedRate]);
+
+      // Act
+      const { status } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        ipProtection: null,
+        loaded: LOADED,
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect((wafInputs(UpdateWebACLCommand)[0] as WebACL).Rules).toEqual([scopedRate]);
+      expect(wafInputs(DeleteIPSetCommand)).toEqual([]);
+    });
+
+    it('should put the old addresses back when WAF refuses the rules', async () => {
+      // Arrange
+      givenOwnWebAcl([IP_RULE]);
+      wafMock.on(UpdateWebACLCommand).rejects(new Error('The rules need too much capacity'));
+
+      // Act
+      const { status } = await call('/firewall', 'PUT', {
+        source: 'NEW',
+        ipProtection: { action: 'BLOCK', addresses: ['203.0.113.0/24'] },
+        loaded: LOADED,
+      });
+
+      // Assert
+      expect(status).toBe(500);
+      const addresses = wafInputs(UpdateIPSetCommand).map(
+        (input) => (input as { Addresses: string[] }).Addresses,
+      );
+      expect(addresses).toEqual([['203.0.113.0/24'], ['198.51.100.0/24', '192.0.2.0/24']]);
+    });
+  });
+
   describe('DELETE /apps/:appId/firewall', () => {
+    it('should keep the web ACL Playground made when it has rules of somebody else', async () => {
+      // Arrange
+      givenApp(OWN_ACL.ARN);
+      givenWebAcls([OWN_ACL]);
+      givenOwnWebAcl([RATE_RULE]);
+      wafMock.on(DisassociateWebACLCommand).resolves({});
+
+      // Act
+      const { status } = await call('/firewall', 'DELETE');
+
+      // Assert
+      expect(status).toBe(204);
+      expect(wafMock.commandCalls(DisassociateWebACLCommand)).toHaveLength(1);
+      expect(wafMock.commandCalls(DeleteWebACLCommand)).toHaveLength(0);
+    });
+
     it('should disassociate the web ACL and delete the one Playground made', async () => {
       // Arrange
       givenApp(OWN_ACL.ARN);

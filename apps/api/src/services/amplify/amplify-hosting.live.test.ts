@@ -1,5 +1,19 @@
+import { AmplifyClient, UpdateBranchCommand } from '@aws-sdk/client-amplify';
 import { DeleteAlarmsCommand, CloudWatchClient } from '@aws-sdk/client-cloudwatch';
-import { DeleteTopicCommand, ListTopicsCommand, SNSClient } from '@aws-sdk/client-sns';
+import {
+  DeleteTopicCommand,
+  ListTopicsCommand,
+  SNSClient,
+  SubscribeCommand,
+} from '@aws-sdk/client-sns';
+import {
+  DeleteWebACLCommand,
+  GetWebACLCommand,
+  UpdateWebACLCommand,
+  WAFV2Client,
+  type Rule,
+  type WebACL,
+} from '@aws-sdk/client-wafv2';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { loadConfig } from '../../config.js';
 import { ClientFactory } from '../../emulator/client-factory.js';
@@ -24,6 +38,8 @@ const config = loadConfig();
 const factory = new ClientFactory(config, new EmulatorConnection(config));
 const sns = factory.provider('lc-amp-sns', (baseConfig) => new SNSClient(baseConfig));
 const cloudwatch = factory.provider('lc-amp-cw', (baseConfig) => new CloudWatchClient(baseConfig));
+const amplify = factory.provider('lc-amp', (baseConfig) => new AmplifyClient(baseConfig));
+const waf = factory.provider('lc-amp-waf', (baseConfig) => new WAFV2Client(baseConfig));
 const createdAppIds: string[] = [];
 const createdAlarmNames: string[] = [];
 let appId = '';
@@ -222,6 +238,81 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     expect(off.body.accessControl.allBranches).toBe(false);
   });
 
+  it('should refuse to undo an access setting that changed elsewhere', async () => {
+    // Arrange
+    const opened = await send<{ accessControl: AccessControlDto }>(`/apps/${appId}/access`);
+    const loaded = opened.body.accessControl;
+    await amplify().send(
+      new UpdateBranchCommand({
+        appId,
+        branchName: 'main',
+        enableBasicAuth: true,
+        basicAuthCredentials: Buffer.from('else:where').toString('base64'),
+      }),
+    );
+
+    // Act
+    const other = await send<{ accessControl: AccessControlDto }>(`/apps/${appId}/access`, 'PUT', {
+      allBranches: false,
+      branches: [
+        { branchName: FEATURE_BRANCH, restricted: true, username: 'lc', password: 'secret3' },
+      ],
+      loaded,
+    });
+    const outdated = await send(`/apps/${appId}/access`, 'PUT', {
+      allBranches: true,
+      setting: { restricted: false },
+      loaded,
+    });
+    const again = await send(`/apps/${appId}/access`, 'PUT', {
+      allBranches: true,
+      setting: { restricted: false },
+      loaded: other.body.accessControl,
+    });
+
+    // Assert
+    expect(other.body.accessControl.branches.map((branch) => branch.restricted)).toEqual([
+      true,
+      true,
+    ]);
+    expect(outdated.status).toBe(409);
+    expect(again.status).toBe(200);
+  });
+
+  it('should keep an email and a queue that were added to a topic elsewhere', async () => {
+    // Arrange
+    const row = (email: string) => ({ branch: null, email });
+    await send(`/apps/${appId}/notifications`, 'PUT', {
+      notifications: [row('opened@example.com')],
+    });
+    const [topicArn] = await topicArnsStartingWith(`amplify-${appId}`);
+    await sns().send(
+      new SubscribeCommand({ TopicArn: topicArn, Protocol: 'email', Endpoint: 'else@example.com' }),
+    );
+    const loaded = { notifications: [row('opened@example.com')] };
+
+    // Act
+    const saved = await send<{ notifications: NotificationDto[] }>(
+      `/apps/${appId}/notifications`,
+      'PUT',
+      { notifications: [row('new@example.com')], loaded },
+    );
+    const emails = saved.body.notifications.map((notification) => notification.email).sort();
+    await sns().send(
+      new SubscribeCommand({
+        TopicArn: topicArn,
+        Protocol: 'sqs',
+        Endpoint: 'arn:aws:sqs:us-east-1:000000000000:lc-amp-builds',
+      }),
+    );
+    const refused = await send(`/apps/${appId}/notifications`, 'PUT', { notifications: [] });
+    await sns().send(new DeleteTopicCommand({ TopicArn: topicArn }));
+
+    // Assert
+    expect(emails).toEqual(['else@example.com', 'new@example.com']);
+    expect(refused.status).toBe(400);
+  });
+
   it('should add and remove build notifications on per-scope topics', async () => {
     const added = await send<{ notifications: NotificationDto[] }>(
       `/apps/${appId}/notifications`,
@@ -397,6 +488,79 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     expect(webAclsAfterRemove.body.webAcls.map((webAcl) => webAcl.name)).not.toContain(
       `amplify-${appId}`,
     );
+  });
+
+  it('should keep a rule and settings added in WAF when the firewall is edited', async () => {
+    // Arrange
+    await send(`/apps/${appId}/firewall`, 'POST', {
+      source: 'NEW',
+      amplifyRecommended: false,
+      restrictDefaultDomain: true,
+      ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24'] },
+      countryProtection: null,
+    });
+    const opened = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`);
+    const webAcl = opened.body.firewall.webAcl;
+    const webAclKey = { Name: webAcl?.name, Id: webAcl?.id, Scope: 'CLOUDFRONT' as const };
+    const before = await waf().send(new GetWebACLCommand(webAclKey));
+    await waf().send(
+      new UpdateWebACLCommand({
+        ...webAclKey,
+        LockToken: before.LockToken,
+        DefaultAction: { Block: {} },
+        VisibilityConfig: before.WebACL?.VisibilityConfig,
+        TokenDomains: ['example.com'],
+        Rules: [
+          ...(before.WebACL?.Rules ?? []),
+          {
+            Name: 'lc-amp-rate',
+            Priority: 9,
+            Action: { Count: {} },
+            Statement: { RateBasedStatement: { Limit: 500, AggregateKeyType: 'IP' } },
+            VisibilityConfig: before.WebACL?.VisibilityConfig,
+          },
+        ],
+      }),
+    );
+    const changed = await waf().send(new GetWebACLCommand(webAclKey));
+    const loaded = { webAclArn: webAcl?.arn, settings: opened.body.firewall.settings };
+
+    // Act
+    const edited = await send<{ firewall: FirewallDto }>(`/apps/${appId}/firewall`, 'PUT', {
+      source: 'NEW',
+      ipProtection: { action: 'ALLOW', addresses: ['198.51.100.0/24'] },
+      loaded,
+    });
+    const outdated = await send(`/apps/${appId}/firewall`, 'PUT', {
+      source: 'NEW',
+      ipProtection: null,
+      loaded,
+    });
+    const after = await waf().send(new GetWebACLCommand(webAclKey));
+    const removed = await send(`/apps/${appId}/firewall`, 'DELETE');
+    const kept = await waf().send(new GetWebACLCommand(webAclKey));
+    await waf().send(new DeleteWebACLCommand({ ...webAclKey, LockToken: kept.LockToken }));
+
+    // Assert
+    expect(edited.status).toBe(200);
+    expect(outdated.status).toBe(409);
+    expect(edited.body.firewall.settings).toMatchObject({
+      restrictDefaultDomain: true,
+      ipProtection: { action: 'ALLOW', addresses: ['198.51.100.0/24'] },
+    });
+    const isIpRule = (rule: Rule) => rule.Name === 'IpAddressProtection';
+    const withoutIpRule = (acl: WebACL | undefined) => ({
+      ...acl,
+      Rules: acl?.Rules?.filter((rule) => !isIpRule(rule)),
+    });
+    expect(withoutIpRule(after.WebACL)).toEqual({
+      ...withoutIpRule(changed.WebACL),
+      Capacity: after.WebACL?.Capacity,
+    });
+    expect(after.WebACL?.Rules?.map((rule) => rule.Priority)).toEqual(
+      changed.WebACL?.Rules?.map((rule) => rule.Priority),
+    );
+    expect(removed.status).toBe(204);
   });
 
   it('should answer empty metric series for the app', async () => {

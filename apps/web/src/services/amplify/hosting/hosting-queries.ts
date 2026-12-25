@@ -20,7 +20,7 @@ import type {
   CustomRuleInput,
   Firewall,
   FirewallInput,
-  NotificationInput,
+  NotificationsChange,
   SubDomainInput,
   WebAclSummary,
 } from './hosting-types';
@@ -98,7 +98,10 @@ export function useWebAcls(
   });
 }
 
-/** A mutation of one app's Hosting data that refreshes the app and everything under it. */
+/**
+ * A mutation of one app's Hosting data that refreshes the app and everything under it. Also after a
+ * failure: a form whose save was refused then offers to save over the new state.
+ */
 function useAppMutation<Result, Input>(
   appId: string,
   mutationFn: (input: Input) => Promise<Result>,
@@ -106,7 +109,7 @@ function useAppMutation<Result, Input>(
   const queryClient = useQueryClient();
   return useMutation<Result, ApiError, Input>({
     mutationFn,
-    onSuccess: () => invalidateAmplifyApp(queryClient, appId),
+    onSettled: () => invalidateAmplifyApp(queryClient, appId),
   });
 }
 
@@ -117,7 +120,7 @@ export function useUpdateAccessControl(appId: string) {
 }
 
 export function useUpdateNotifications(appId: string) {
-  return useAppMutation<BuildNotification[], NotificationInput[]>(appId, (input) =>
+  return useAppMutation<BuildNotification[], NotificationsChange>(appId, (input) =>
     hostingApi.updateNotifications(appId, input),
   );
 }

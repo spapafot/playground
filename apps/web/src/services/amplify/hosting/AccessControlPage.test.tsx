@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
@@ -105,7 +106,7 @@ describe('EditAccessControlPage', () => {
     expect(within(devRow).getByText('The username cannot contain ":".')).toBeInTheDocument();
   });
 
-  it('should send new credentials and keep stored ones, then show the toast', async () => {
+  it('should send only the changed branch, then show the toast', async () => {
     // Arrange
     const fetchMock = mockApi({
       ...appRoutes(),
@@ -131,8 +132,8 @@ describe('EditAccessControlPage', () => {
         allBranches: false,
         branches: [
           { branchName: 'dev', restricted: true, username: 'admin', password: 'secret123' },
-          { branchName: 'main', restricted: true },
         ],
+        loaded: PUBLIC_ACCESS,
       },
     ]);
     expect(await screen.findByRole('table', { name: 'Access control' })).toBeInTheDocument();
@@ -164,6 +165,7 @@ describe('EditAccessControlPage', () => {
       {
         allBranches: true,
         setting: { restricted: true, username: 'team', password: 'password1' },
+        loaded: PUBLIC_ACCESS,
       },
     ]);
   });
@@ -177,7 +179,11 @@ describe('EditAccessControlPage', () => {
     });
     const user = userEvent.setup();
     renderApp(`/amplify/apps/${APP_ID}/access/edit`);
-    await screen.findByRole('group', { name: 'dev' });
+    const mainRow = await screen.findByRole('group', { name: 'main' });
+    await user.selectOptions(
+      within(mainRow).getByLabelText('Access settings'),
+      'Publicly viewable',
+    );
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -185,5 +191,57 @@ describe('EditAccessControlPage', () => {
     // Assert
     expect(await screen.findByText('Failed to update access control')).toBeInTheDocument();
     expect(screen.getByText('Bad password')).toBeInTheDocument();
+  });
+
+  it('should keep the typed row and name what it replaces after a change elsewhere', async () => {
+    // Arrange: the app-wide password was turned on, and dev got a password of its own
+    const elsewhere: AccessControl = {
+      allBranches: true,
+      appHasCredentials: true,
+      branches: [
+        { branchName: 'dev', restricted: true, hasCredentials: true },
+        { branchName: 'main', restricted: false, hasCredentials: false },
+      ],
+    };
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${ACCESS_PATH}`,
+        save: `PUT ${ACCESS_PATH}`,
+        before: { accessControl: PUBLIC_ACCESS },
+        after: { accessControl: elsewhere },
+        saved: { body: { accessControl: PUBLIC_ACCESS } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/amplify/apps/${APP_ID}/access/edit`);
+    const devRow = await screen.findByRole('group', { name: 'dev' });
+    await user.selectOptions(
+      within(devRow).getByLabelText('Access settings'),
+      'Restricted - password required',
+    );
+    await user.type(within(devRow).getByLabelText('Username'), 'admin');
+    await user.type(within(devRow).getByLabelText('Password'), 'secret123');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const warning = await screen.findByText(/Saving again replaces these/);
+    const typedPassword = screen.getAllByLabelText('Password')[0];
+    const mainSetting = within(screen.getByRole('group', { name: 'main' }));
+
+    // Assert
+    expect(warning).toHaveTextContent('All branches: Restricted - password required');
+    expect(warning).toHaveTextContent('dev: Restricted - password required');
+    expect(typedPassword).toHaveValue('secret123');
+    expect(mainSetting.getByLabelText('Access settings')).toHaveValue('Publicly viewable');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Successfully updated access control.')).toBeInTheDocument();
+    const branches = [
+      { branchName: 'dev', restricted: true, username: 'admin', password: 'secret123' },
+    ];
+    expect(getRequestBodies(fetchMock, 'PUT', ACCESS_PATH)).toEqual([
+      { allBranches: false, branches, loaded: PUBLIC_ACCESS },
+      { allBranches: false, branches, loaded: elsewhere },
+    ]);
   });
 });

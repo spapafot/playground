@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { dismissAmplifyToast, resetNavbarState } from '../ui';
 import { APP_ID, appPath, appRoutes } from './hosting-test-fixtures';
@@ -145,7 +146,56 @@ describe('AddFirewallPage', () => {
         restrictDefaultDomain: false,
         ipProtection: { action: 'BLOCK', addresses: ['192.0.2.0/24', '2001:db8::/32'] },
         countryProtection: null,
+        loaded: { webAclArn: null, settings: NO_SETTINGS },
       },
+    ]);
+  });
+
+  it('should send only the edited protection, and name what a second save replaces', async () => {
+    // Arrange: country protection was turned on, and the IP list was changed
+    const elsewhere: Firewall = {
+      ...ENABLED_FIREWALL,
+      settings: {
+        ...ENABLED_FIREWALL.settings,
+        ipProtection: { action: 'ALLOW', addresses: ['203.0.113.0/24'] },
+        countryProtection: { action: 'BLOCK', countryCodes: ['KP'] },
+      },
+    };
+    const fetchMock = mockApi({
+      ...appRoutes(),
+      ...changedElsewhere({
+        read: `GET ${FIREWALL_PATH}`,
+        save: `PUT ${FIREWALL_PATH}`,
+        before: { firewall: ENABLED_FIREWALL },
+        after: { firewall: elsewhere },
+        saved: { body: { firewall: elsewhere } },
+      }),
+    });
+    const user = userEvent.setup();
+    await openAddFirewall();
+    const addresses = screen.getByRole('textbox', { name: 'IP addresses' });
+    await user.type(addresses, '\n198.51.100.0/24');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const warning = await screen.findByText(/Saving again replaces these/);
+
+    // Assert
+    expect(warning).toHaveTextContent('IP address protection: Enabled - Allow 203.0.113.0/24');
+    expect(warning).not.toHaveTextContent('Country protection');
+    expect(addresses).toHaveValue('192.0.2.0/24\n198.51.100.0/24');
+    expect(screen.getByRole('switch', { name: 'Enable country protection' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Successfully updated firewall.')).toBeInTheDocument();
+    const ipProtection = { action: 'BLOCK', addresses: ['192.0.2.0/24', '198.51.100.0/24'] };
+    const webAclArn = ENABLED_FIREWALL.webAcl?.arn;
+    expect(getRequestBodies(fetchMock, 'PUT', FIREWALL_PATH)).toEqual([
+      {
+        source: 'NEW',
+        ipProtection,
+        loaded: { webAclArn, settings: ENABLED_FIREWALL.settings },
+      },
+      { source: 'NEW', ipProtection, loaded: { webAclArn, settings: elsewhere.settings } },
     ]);
   });
 
@@ -220,6 +270,7 @@ describe('AddFirewallPage', () => {
       {
         source: 'EXISTING',
         webAclArn: 'arn:aws:wafv2:us-east-1:000000000000:global/webacl/shared-acl/acl-2',
+        loaded: { webAclArn: null, settings: NO_SETTINGS },
       },
     ]);
   });

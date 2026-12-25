@@ -6,10 +6,13 @@ import {
   type App,
   type Branch,
 } from '@aws-sdk/client-amplify';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { afterFinalStep, withReportedRollback } from '../../shared/reported-rollback.js';
 import type { AmplifyContext } from '../amplify-context.js';
 import { validationError } from './request-errors.js';
 
 const BRANCHES_PAGE_SIZE = 50;
+const LEFTOVER_TEXT = 'Reload the page to see the access settings that are stored now.';
 
 /**
  * One row of the Access control table. The emulator keeps stored credentials only as a one-way
@@ -46,9 +49,17 @@ export interface BranchAccessInput extends AccessSettingInput {
   branchName: string;
 }
 
-export type AccessControlInput =
+export type AccessControlInput = (
   | { allBranches: true; setting: AccessSettingInput }
-  | { allBranches: false; branches: BranchAccessInput[] };
+  | {
+      allBranches: false;
+      /** The rows that the user changed. The branches that are left out keep their setting. */
+      branches: BranchAccessInput[];
+    }
+) & {
+  /** What the page was opened with. A save is refused when the part that it replaces changed. */
+  loaded?: AccessControlDto;
+};
 
 async function listBranchRecords(context: AmplifyContext, appId: string): Promise<Branch[]> {
   const branches: Branch[] = [];
@@ -98,7 +109,35 @@ export async function getAccessControl(
   return toAccessControlDto(app, await listBranchRecords(context, appId));
 }
 
-async function applyAppWideAccess(
+/** The settings of a save that replaces those of every branch, in the order of the branches. */
+function everySetting(accessControl: AccessControlDto) {
+  const branches = Object.fromEntries(
+    accessControl.branches.map((branch) => [branch.branchName, branch]),
+  );
+  return { ...accessControl, branches };
+}
+
+/** The switch, and only the rows that are saved: the other ones stay as they are now. */
+function savedRows({ allBranches, branches }: AccessControlDto, inputs: BranchAccessInput[]) {
+  const savedNames = new Set(inputs.map((input) => input.branchName));
+  return {
+    allBranches,
+    branches: Object.fromEntries(
+      branches
+        .filter((branch) => savedNames.has(branch.branchName))
+        .map((branch) => [branch.branchName, branch]),
+    ),
+  };
+}
+
+function assertLoadedAccess(input: AccessControlInput, current: AccessControlDto): void {
+  if (!input.loaded) return;
+  const partOf = (accessControl: AccessControlDto) =>
+    input.allBranches ? everySetting(accessControl) : savedRows(accessControl, input.branches);
+  assertLoadedState('The access control', partOf(input.loaded), partOf(current));
+}
+
+async function restrictAllBranches(
   context: AmplifyContext,
   app: Partial<App>,
   branches: Branch[],
@@ -106,31 +145,59 @@ async function applyAppWideAccess(
 ): Promise<void> {
   const appId = app.appId ?? '';
   const credentials = newCredentials(setting);
-  if (setting.restricted && !credentials && !app.basicAuthCredentials) {
+  if (!credentials && !app.basicAuthCredentials) {
     throw validationError('Enter a username and password for all branches.');
   }
   const client = context.amplify();
   await client.send(
     new UpdateAppCommand({
       appId,
-      enableBasicAuth: setting.restricted,
+      enableBasicAuth: true,
       ...(credentials ? { basicAuthCredentials: credentials } : {}),
     }),
   );
-  for (const branch of branches) {
-    // The emulator checks a branch's own stored credentials before the app's, even with the
-    // branch's protection off, so they are cleared for the app-wide password to apply
-    const clearCredentials = setting.restricted && Boolean(branch.basicAuthCredentials);
-    if (!branch.enableBasicAuth && !clearCredentials) continue;
-    await client.send(
-      new UpdateBranchCommand({
-        appId,
-        branchName: branch.branchName,
-        enableBasicAuth: false,
-        ...(clearCredentials ? { basicAuthCredentials: '' } : {}),
-      }),
-    );
-  }
+  // Not undone after a failure: a cleared password cannot come back, and without the app's one
+  // its branch would be public
+  await afterFinalStep(
+    'The access setting for all branches was saved, but some branches still ask for their own password.',
+    async () => {
+      for (const branch of branches) {
+        // The emulator checks a branch's own stored credentials before the app's, even with the
+        // branch's protection off, so they are cleared for the app-wide password to apply
+        const clearCredentials = Boolean(branch.basicAuthCredentials);
+        if (!branch.enableBasicAuth && !clearCredentials) continue;
+        await client.send(
+          new UpdateBranchCommand({
+            appId,
+            branchName: branch.branchName,
+            enableBasicAuth: false,
+            ...(clearCredentials ? { basicAuthCredentials: '' } : {}),
+          }),
+        );
+      }
+    },
+  );
+}
+
+async function openAllBranches(
+  context: AmplifyContext,
+  app: Partial<App>,
+  branches: Branch[],
+): Promise<void> {
+  const appId = app.appId ?? '';
+  const client = context.amplify();
+  await withReportedRollback(LEFTOVER_TEXT, async (onFailure) => {
+    for (const { branchName, enableBasicAuth } of branches) {
+      if (!enableBasicAuth) continue;
+      await client.send(new UpdateBranchCommand({ appId, branchName, enableBasicAuth: false }));
+      onFailure(
+        () => client.send(new UpdateBranchCommand({ appId, branchName, enableBasicAuth: true })),
+        `The branch ${branchName} is public now.`,
+      );
+    }
+    if (!app.enableBasicAuth) return;
+    await client.send(new UpdateAppCommand({ appId, enableBasicAuth: false }));
+  });
 }
 
 async function applyBranchAccess(
@@ -153,21 +220,27 @@ async function applyBranchAccess(
   });
 
   const client = context.amplify();
-  if (app.enableBasicAuth) {
-    await client.send(new UpdateAppCommand({ appId, enableBasicAuth: false }));
-  }
-  for (const { branch, input, credentials } of updates) {
-    const unchanged = (branch.enableBasicAuth ?? false) === input.restricted && !credentials;
-    if (unchanged) continue;
-    await client.send(
-      new UpdateBranchCommand({
-        appId,
-        branchName: input.branchName,
-        enableBasicAuth: input.restricted,
-        ...(credentials ? { basicAuthCredentials: credentials } : {}),
-      }),
-    );
-  }
+  await withReportedRollback(LEFTOVER_TEXT, async (onFailure) => {
+    for (const { branch, input, credentials } of updates) {
+      const wasRestricted = branch.enableBasicAuth ?? false;
+      if (wasRestricted === input.restricted && !credentials) continue;
+      const { branchName } = input;
+      const setRestricted = (enableBasicAuth: boolean, basicAuthCredentials?: string) =>
+        client.send(
+          new UpdateBranchCommand({ appId, branchName, enableBasicAuth, basicAuthCredentials }),
+        );
+      await setRestricted(input.restricted, credentials);
+      onFailure(async () => {
+        if (wasRestricted !== input.restricted) await setRestricted(wasRestricted);
+        // The old password was stored only as a hash, so it cannot come back
+        if (credentials && branch.basicAuthCredentials) throw new Error('The password is new.');
+      }, `The new access setting of ${branchName} was saved.`);
+    }
+    // Last, so that no branch is public between two calls
+    if (app.enableBasicAuth) {
+      await client.send(new UpdateAppCommand({ appId, enableBasicAuth: false }));
+    }
+  });
 }
 
 /**
@@ -182,10 +255,13 @@ export async function updateAccessControl(
 ): Promise<AccessControlDto> {
   const app = { ...(await getAppRecord(context, appId)), appId };
   const branches = await listBranchRecords(context, appId);
-  if (input.allBranches) {
-    await applyAppWideAccess(context, app, branches, input.setting);
-  } else {
+  assertLoadedAccess(input, toAccessControlDto(app, branches));
+  if (!input.allBranches) {
     await applyBranchAccess(context, app, branches, input.branches);
+  } else if (input.setting.restricted) {
+    await restrictAllBranches(context, app, branches, input.setting);
+  } else {
+    await openAllBranches(context, app, branches);
   }
   return getAccessControl(context, appId);
 }

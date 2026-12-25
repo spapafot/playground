@@ -3,6 +3,7 @@ import { CacheConfigType } from '@aws-sdk/client-amplify';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { editBody } from '../../shared/edit-body.js';
 import type { AmplifyAreaRoutes } from '../amplify-context.js';
 import { getAccessControl, updateAccessControl } from './access-control-service.js';
 import {
@@ -83,10 +84,25 @@ const branchAccessSchema = z
   .object({ branchName: branchNameSchema, ...credentialFields })
   .refine(hasBothOrNeither, { message: CREDENTIALS_MESSAGE, path: ['password'] });
 
+const loadedAccessSchema = z
+  .object({
+    allBranches: z.boolean(),
+    appHasCredentials: z.boolean(),
+    branches: z.array(
+      z.object({ branchName: z.string(), restricted: z.boolean(), hasCredentials: z.boolean() }),
+    ),
+  })
+  .optional();
+
 export const accessControlSchema = z.discriminatedUnion('allBranches', [
-  z.object({ allBranches: z.literal(true), setting: accessSettingSchema }),
+  z.object({
+    allBranches: z.literal(true),
+    setting: accessSettingSchema,
+    loaded: loadedAccessSchema,
+  }),
   z.object({
     allBranches: z.literal(false),
+    loaded: loadedAccessSchema,
     branches: z
       .array(branchAccessSchema)
       .max(MAX_BRANCHES)
@@ -94,17 +110,24 @@ export const accessControlSchema = z.discriminatedUnion('allBranches', [
   }),
 ]);
 
-export const notificationsSchema = z.object({
-  notifications: z
-    .array(
-      z.object({
-        /** Null for "All branches". */
-        branch: branchNameSchema.nullable(),
-        email: z.email('Enter a valid email address.').max(MAX_EMAIL_LENGTH),
-      }),
-    )
-    .max(MAX_NOTIFICATIONS),
-});
+/** Null for "All branches". */
+const notificationScope = branchNameSchema.nullable();
+
+export const notificationsSchema = editBody(
+  {
+    notifications: z
+      .array(
+        z.object({
+          branch: notificationScope,
+          email: z.email('Enter a valid email address.').max(MAX_EMAIL_LENGTH),
+        }),
+      )
+      .max(MAX_NOTIFICATIONS),
+  },
+  z.object({
+    notifications: z.array(z.object({ branch: notificationScope, email: z.string() })),
+  }),
+);
 
 const subDomainsSchema = z
   .array(
@@ -168,11 +191,29 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
+const loadedFirewallSchema = z
+  .object({
+    webAclArn: z.string().nullable(),
+    settings: z.object({
+      amplifyRecommended: z.boolean(),
+      restrictDefaultDomain: z.boolean(),
+      ipProtection: z
+        .object({ action: listActionSchema, addresses: z.array(z.string()) })
+        .nullable(),
+      countryProtection: z
+        .object({ action: listActionSchema, countryCodes: z.array(z.string()) })
+        .nullable(),
+    }),
+  })
+  .optional();
+
+/** A switch that is left out keeps its rules. */
 export const firewallSchema = z.discriminatedUnion('source', [
   z.object({
     source: z.literal('NEW'),
-    amplifyRecommended: z.boolean(),
-    restrictDefaultDomain: z.boolean(),
+    loaded: loadedFirewallSchema,
+    amplifyRecommended: z.boolean().optional(),
+    restrictDefaultDomain: z.boolean().optional(),
     ipProtection: z
       .object({
         action: listActionSchema,
@@ -184,7 +225,8 @@ export const firewallSchema = z.discriminatedUnion('source', [
           .max(MAX_IP_ADDRESSES)
           .transform(unique),
       })
-      .nullable(),
+      .nullable()
+      .optional(),
     countryProtection: z
       .object({
         action: listActionSchema,
@@ -194,10 +236,12 @@ export const firewallSchema = z.discriminatedUnion('source', [
           .max(MAX_COUNTRY_CODES)
           .transform(unique),
       })
-      .nullable(),
+      .nullable()
+      .optional(),
   }),
   z.object({
     source: z.literal('EXISTING'),
+    loaded: loadedFirewallSchema,
     webAclArn: z.string().regex(GLOBAL_WEB_ACL_ARN_PATTERN, 'Choose a global (CloudFront) web ACL'),
   }),
 ]);
@@ -236,7 +280,7 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
           notifications: await updateNotifications(
             context,
             c.req.valid('param').appId,
-            c.req.valid('json').notifications,
+            c.req.valid('json'),
           ),
         }),
     )

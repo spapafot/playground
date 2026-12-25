@@ -1,6 +1,6 @@
 import type { Rule } from '@aws-sdk/client-wafv2';
 import { describe, expect, it } from 'vitest';
-import { buildFirewallRules, parseFirewallRules, splitAddresses } from './firewall-rules.js';
+import { editFirewallRules, parseFirewallRules, splitAddresses } from './firewall-rules.js';
 
 const IPV4_SET = 'arn:aws:wafv2:us-east-1:000000000000:global/ipset/amplify-d1-ipv4/1';
 const IPV6_SET = 'arn:aws:wafv2:us-east-1:000000000000:global/ipset/amplify-d1-ipv6/2';
@@ -14,10 +14,11 @@ describe('splitAddresses', () => {
   });
 });
 
-describe('buildFirewallRules', () => {
+describe('editFirewallRules', () => {
   it('should build every switch as a rule with priorities in form order', () => {
     // Act
-    const rules = buildFirewallRules(
+    const rules = editFirewallRules(
+      [],
       {
         amplifyRecommended: true,
         restrictDefaultDomain: true,
@@ -54,7 +55,8 @@ describe('buildFirewallRules', () => {
   });
 
   it('should reference a single IP set directly and wrap an allowed country list', () => {
-    const rules = buildFirewallRules(
+    const rules = editFirewallRules(
+      [],
       {
         amplifyRecommended: false,
         restrictDefaultDomain: false,
@@ -71,7 +73,8 @@ describe('buildFirewallRules', () => {
   });
 
   it('should build no rule when every switch is off', () => {
-    const rules = buildFirewallRules(
+    const rules = editFirewallRules(
+      [],
       {
         amplifyRecommended: false,
         restrictDefaultDomain: false,
@@ -88,7 +91,8 @@ describe('buildFirewallRules', () => {
 describe('parseFirewallRules', () => {
   it('should read back the switches of rules it built', () => {
     // Arrange
-    const rules = buildFirewallRules(
+    const rules = editFirewallRules(
+      [],
       {
         amplifyRecommended: true,
         restrictDefaultDomain: true,

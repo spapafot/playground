@@ -16,8 +16,13 @@ import {
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { isChangedSinceOpened } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { amplifyPaths } from '../amplify-paths';
 import {
+  ChangedElsewhereWarning,
   ErrorState,
   ExternalLink,
   HEADING_FONT_SIZE,
@@ -34,12 +39,15 @@ import {
   allCountries,
   countryName,
   FIREWALL_DESCRIPTION,
+  FIREWALL_ERROR_SOURCES,
   firewallDraft,
   firewallErrors,
   firewallInput,
+  reapplyFirewall,
+  replacedFirewall,
   type FirewallDraft,
 } from './firewall-model';
-import { useFirewall, useSaveFirewall, useWebAcls } from './hosting-queries';
+import { hostingQueryKeys, useFirewall, useSaveFirewall, useWebAcls } from './hosting-queries';
 import type { Firewall, FirewallListAction } from './hosting-types';
 
 const RECOMMENDED_PROTECTIONS = [
@@ -70,6 +78,7 @@ export function AddFirewallPage() {
 function AddFirewall({ app }: AppPageContentProps) {
   const appId = app.appId;
   const firewall = useFirewall(appId);
+  const openedWith = freshData(firewall);
   return (
     <div className="pg-amh-stack">
       <PageHeading
@@ -80,7 +89,7 @@ function AddFirewall({ app }: AppPageContentProps) {
           </>
         }
       />
-      {firewall.isPending && <LoadingState text="Loading firewall" />}
+      {!openedWith && !firewall.isError && <LoadingState text="Loading firewall" />}
       {firewall.isError && (
         <ErrorState
           heading="Failed to load the firewall"
@@ -88,34 +97,48 @@ function AddFirewall({ app }: AppPageContentProps) {
           onRetry={() => void firewall.refetch()}
         />
       )}
-      {firewall.data && <FirewallForm appId={appId} firewall={firewall.data} />}
+      {openedWith && <FirewallForm appId={appId} openedWith={openedWith} />}
     </div>
   );
 }
 
-function FirewallForm({ appId, firewall }: { appId: string; firewall: Firewall }) {
+function FirewallForm({ appId, openedWith }: { appId: string; openedWith: Firewall }) {
   const navigate = useNavigate();
   const toast = useAmplifyToast();
   const save = useSaveFirewall(appId);
-  const isNew = firewall.webAcl === null;
-  const [draft, setDraft] = useState<FirewallDraft>(() =>
-    firewallDraft(firewall.settings, firewall.webAcl),
-  );
+  const {
+    state: stored,
+    opened,
+    values: draft,
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(hostingQueryKeys.firewall(appId), openedWith, firewallDraft, reapplyFirewall);
+  const isNew = stored.webAcl === null;
   const [showErrors, setShowErrors] = useState(false);
   const webAcls = useWebAcls(appId, draft.source === 'EXISTING');
-  const errors = showErrors ? firewallErrors(draft) : {};
-
-  function change(next: Partial<FirewallDraft>): void {
-    setDraft((current) => ({ ...current, ...next }));
-  }
+  // A stored value that the user left alone is not checked
+  const draftErrors = errorsOfChanges(
+    firewallErrors(draft),
+    draft,
+    isNew ? undefined : opened,
+    FIREWALL_ERROR_SOURCES,
+  );
+  const errors = showErrors ? draftErrors : {};
+  const replaced = replacedFirewall(draft, stored);
 
   function submit(): void {
     setShowErrors(true);
-    if (Object.keys(firewallErrors(draft)).length > 0) {
+    if (Object.keys(draftErrors).length > 0) {
+      return;
+    }
+    const input = firewallInput(draft, stored);
+    if (!input) {
+      void navigate(amplifyPaths.firewall(appId));
       return;
     }
     save.mutate(
-      { input: firewallInput(draft), isNew },
+      { input, isNew },
       {
         onSuccess: () => {
           toast.show({
@@ -124,6 +147,7 @@ function FirewallForm({ appId, firewall }: { appId: string; firewall: Firewall }
           });
           void navigate(amplifyPaths.firewall(appId));
         },
+        onError: (error) => reloadAfter(error),
       },
     );
   }
@@ -184,7 +208,13 @@ function FirewallForm({ appId, firewall }: { appId: string; firewall: Firewall }
           </Link>
         </span>
       </div>
-      {save.isError && (
+      {hasChanged && (
+        <ChangedElsewhereWarning setting="The firewall">
+          The settings that you left alone now show the new values.
+          {replaced.length > 0 && ` Saving again replaces these: ${replaced.join('; ')}.`}
+        </ChangedElsewhereWarning>
+      )}
+      {save.isError && !isChangedSinceOpened(save.error) && (
         <Alert variation="error" heading="Failed to save the firewall">
           {save.error.message}
         </Alert>

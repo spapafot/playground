@@ -44,7 +44,9 @@ function givenBranches(branches: Partial<Branch>[]) {
   amplifyMock.on(ListBranchesCommand).resolves({ branches: branches as never });
 }
 
-function givenTopics(subscriptionsByTopic: Record<string, [string, string][]>) {
+type Subscription = [endpoint: string, subscriptionArn: string, protocol?: string];
+
+function givenTopics(subscriptionsByTopic: Record<string, Subscription[]>) {
   snsMock.on(ListTopicsCommand).resolves({
     Topics: [
       { TopicArn: `${TOPIC_ARN_PREFIX}unrelated` },
@@ -53,9 +55,9 @@ function givenTopics(subscriptionsByTopic: Record<string, [string, string][]>) {
   });
   for (const [topicArn, subscriptions] of Object.entries(subscriptionsByTopic)) {
     snsMock.on(ListSubscriptionsByTopicCommand, { TopicArn: topicArn }).resolves({
-      Subscriptions: subscriptions.map(([email, subscriptionArn]) => ({
-        Protocol: 'email',
-        Endpoint: email,
+      Subscriptions: subscriptions.map(([endpoint, subscriptionArn, protocol = 'email']) => ({
+        Protocol: protocol,
+        Endpoint: endpoint,
         SubscriptionArn: subscriptionArn,
       })),
     });
@@ -66,6 +68,10 @@ function snsInputs<Input>(command: new (input: Input) => unknown) {
   return snsMock
     .commandCalls(command as never)
     .map((call) => (call.args[0] as { input: Input }).input);
+}
+
+function subscribeInput(topicArn: string, email: string) {
+  return { TopicArn: topicArn, Protocol: 'email', Endpoint: email, ReturnSubscriptionArn: true };
 }
 
 beforeEach(() => {
@@ -142,8 +148,8 @@ describe('Amplify build notification routes', () => {
       expect(status).toBe(200);
       expect(snsInputs(CreateTopicCommand)).toEqual([{ Name: `amplify-${APP_ID}_main` }]);
       expect(snsInputs(SubscribeCommand)).toEqual([
-        { TopicArn: MAIN_TOPIC, Protocol: 'email', Endpoint: 'a@example.com' },
-        { TopicArn: MAIN_TOPIC, Protocol: 'email', Endpoint: 'b@example.com' },
+        subscribeInput(MAIN_TOPIC, 'a@example.com'),
+        subscribeInput(MAIN_TOPIC, 'b@example.com'),
       ]);
       expect(amplifyMock.commandCalls(UpdateBranchCommand).map((c) => c.args[0].input)).toEqual([
         { appId: APP_ID, branchName: 'main', enableNotification: true },
@@ -166,9 +172,7 @@ describe('Amplify build notification routes', () => {
       // Assert
       expect(snsInputs(DeleteTopicCommand)).toEqual([{ TopicArn: ALL_TOPIC }]);
       expect(snsInputs(CreateTopicCommand)).toEqual([{ Name: `amplify-${APP_ID}` }]);
-      expect(snsInputs(SubscribeCommand)).toEqual([
-        { TopicArn: ALL_TOPIC, Protocol: 'email', Endpoint: 'keep@example.com' },
-      ]);
+      expect(snsInputs(SubscribeCommand)).toEqual([subscribeInput(ALL_TOPIC, 'keep@example.com')]);
       expect(snsInputs(UnsubscribeCommand)).toEqual([]);
     });
 
@@ -193,9 +197,7 @@ describe('Amplify build notification routes', () => {
       // Assert
       expect(snsInputs(UnsubscribeCommand)).toEqual([{ SubscriptionArn: `${MAIN_TOPIC}:sub-1` }]);
       expect(snsInputs(DeleteTopicCommand)).toEqual([]);
-      expect(snsInputs(SubscribeCommand)).toEqual([
-        { TopicArn: MAIN_TOPIC, Protocol: 'email', Endpoint: 'new@example.com' },
-      ]);
+      expect(snsInputs(SubscribeCommand)).toEqual([subscribeInput(MAIN_TOPIC, 'new@example.com')]);
     });
 
     it('should delete the topics left without emails and turn notifications off', async () => {
@@ -219,8 +221,125 @@ describe('Amplify build notification routes', () => {
       ]);
     });
 
+    it('should leave emails and scopes alone that the user did not change', async () => {
+      // Arrange: since the page was opened, two emails and the dev topic were added
+      givenBranches([
+        { branchName: 'main', enableNotification: true },
+        { branchName: 'dev', enableNotification: false },
+      ]);
+      const devTopic = `${TOPIC_ARN_PREFIX}amplify-${APP_ID}_dev`;
+      givenTopics({
+        [MAIN_TOPIC]: [
+          ['drop@example.com', `${MAIN_TOPIC}:sub-1`],
+          ['elsewhere@example.com', `${MAIN_TOPIC}:sub-2`],
+        ],
+        [devTopic]: [['dev@example.com', `${devTopic}:sub-3`]],
+      });
+      const loaded = { notifications: [{ branch: 'main', email: 'drop@example.com' }] };
+
+      // Act
+      const { status } = await call('PUT', {
+        notifications: [{ branch: 'main', email: 'new@example.com' }],
+        loaded,
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect(snsInputs(UnsubscribeCommand)).toEqual([{ SubscriptionArn: `${MAIN_TOPIC}:sub-1` }]);
+      expect(snsInputs(SubscribeCommand)).toEqual([subscribeInput(MAIN_TOPIC, 'new@example.com')]);
+      expect(snsInputs(DeleteTopicCommand)).toEqual([]);
+      expect(amplifyMock.commandCalls(UpdateBranchCommand)).toHaveLength(0);
+    });
+
+    it('should keep a topic whose last email goes but which feeds a queue', async () => {
+      // Arrange
+      givenBranches([{ branchName: 'main', enableNotification: true }]);
+      givenTopics({
+        [MAIN_TOPIC]: [
+          ['main@example.com', `${MAIN_TOPIC}:sub-1`],
+          ['arn:aws:sqs:us-east-1:000000000000:builds', `${MAIN_TOPIC}:sub-2`, 'sqs'],
+        ],
+      });
+
+      // Act
+      const { status } = await call('PUT', { notifications: [] });
+
+      // Assert
+      expect(status).toBe(200);
+      expect(snsInputs(UnsubscribeCommand)).toEqual([{ SubscriptionArn: `${MAIN_TOPIC}:sub-1` }]);
+      expect(snsInputs(DeleteTopicCommand)).toEqual([]);
+    });
+
+    it('should refuse to replace a topic that feeds a queue for a pending email', async () => {
+      // Arrange
+      givenBranches([{ branchName: 'main', enableNotification: true }]);
+      givenTopics({
+        [MAIN_TOPIC]: [
+          ['main@example.com', 'PendingConfirmation'],
+          ['arn:aws:sqs:us-east-1:000000000000:builds', `${MAIN_TOPIC}:sub-2`, 'sqs'],
+        ],
+      });
+
+      // Act
+      const { status, body } = await call('PUT', {
+        notifications: [{ branch: null, email: 'all@example.com' }],
+      });
+
+      // Assert
+      expect(status).toBe(400);
+      expect(body?.error?.message).toContain('main@example.com while it is pending confirmation');
+      expect(snsInputs(DeleteTopicCommand)).toEqual([]);
+      expect(snsInputs(CreateTopicCommand)).toEqual([]);
+    });
+
+    it('should bring the old emails back when the new topic cannot be made', async () => {
+      // Arrange
+      givenBranches([{ branchName: 'main', enableNotification: true }]);
+      givenTopics({
+        [MAIN_TOPIC]: [
+          ['keep@example.com', 'PendingConfirmation'],
+          ['drop@example.com', 'PendingConfirmation'],
+        ],
+      });
+      snsMock
+        .on(CreateTopicCommand)
+        .rejectsOnce(new Error('Too many requests'))
+        .resolves({ TopicArn: MAIN_TOPIC });
+
+      // Act
+      const { status } = await call('PUT', {
+        notifications: [{ branch: 'main', email: 'keep@example.com' }],
+      });
+
+      // Assert
+      expect(status).toBe(500);
+      expect(snsInputs(SubscribeCommand)).toEqual([
+        subscribeInput(MAIN_TOPIC, 'keep@example.com'),
+        subscribeInput(MAIN_TOPIC, 'drop@example.com'),
+      ]);
+      expect(amplifyMock.commandCalls(UpdateBranchCommand)).toHaveLength(0);
+    });
+
+    it('should pass a stored row that the form would refuse', async () => {
+      // Arrange
+      givenBranches([{ branchName: 'main', enableNotification: true }]);
+      givenTopics({ [MAIN_TOPIC]: [['ops@localhost', 'PendingConfirmation']] });
+      const stored = { branch: 'main', email: 'ops@localhost' };
+
+      // Act
+      const { status } = await call('PUT', {
+        notifications: [stored, { branch: 'main', email: 'new@example.com' }],
+        loaded: { notifications: [stored] },
+      });
+
+      // Assert
+      expect(status).toBe(200);
+      expect(snsInputs(SubscribeCommand)).toEqual([subscribeInput(MAIN_TOPIC, 'new@example.com')]);
+    });
+
     it('should refuse a branch that does not exist', async () => {
       givenBranches([{ branchName: 'main' }]);
+      givenTopics({});
 
       const { status, body } = await call('PUT', {
         notifications: [{ branch: 'nope', email: 'a@example.com' }],

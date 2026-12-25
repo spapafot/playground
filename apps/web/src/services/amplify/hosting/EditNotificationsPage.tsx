@@ -2,6 +2,7 @@ import { Alert, Autocomplete, Button, Divider, TextField } from '@aws-amplify/ui
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { amplifyPaths } from '../amplify-paths';
 import { useAmplifyBranches } from '../amplify-queries';
 import { ErrorState, ExternalLink, Icon, LoadingState, PageHeading, useAmplifyToast } from '../ui';
@@ -64,6 +65,7 @@ function EditNotifications({ app }: AppPageContentProps) {
   const appId = app.appId;
   const notifications = useBuildNotifications(appId);
   const branches = useAmplifyBranches(appId);
+  const openedWith = freshData(notifications);
   const error = notifications.error ?? branches.error;
   return (
     <div className="pg-amh-stack">
@@ -86,13 +88,11 @@ function EditNotifications({ app }: AppPageContentProps) {
           }}
         />
       )}
-      {!error && (!notifications.data || !branches.data) && (
-        <LoadingState text="Loading notifications" />
-      )}
-      {notifications.data && branches.data && (
+      {!error && (!openedWith || !branches.data) && <LoadingState text="Loading notifications" />}
+      {openedWith && branches.data && (
         <NotificationsForm
           appId={appId}
-          notifications={notifications.data}
+          openedWith={openedWith}
           branchNames={branches.data.map((branch) => branch.branchName)}
         />
       )}
@@ -102,7 +102,7 @@ function EditNotifications({ app }: AppPageContentProps) {
 
 interface NotificationsFormProps {
   appId: string;
-  notifications: BuildNotification[];
+  openedWith: BuildNotification[];
   branchNames: string[];
 }
 
@@ -117,16 +117,29 @@ function initialRows(notifications: BuildNotification[]): DraftRow[] {
   }));
 }
 
-function NotificationsForm({ appId, notifications, branchNames }: NotificationsFormProps) {
+function rowId({ branch, email }: NotificationInput): string {
+  return `${branch ?? ''}\n${email}`;
+}
+
+function isSameSet(values: string[], others: ReadonlySet<string>): boolean {
+  return new Set(values).size === others.size && values.every((value) => others.has(value));
+}
+
+function NotificationsForm({ appId, openedWith, branchNames }: NotificationsFormProps) {
   const navigate = useNavigate();
   const toast = useAmplifyToast();
   const update = useUpdateNotifications(appId);
-  const [rows, setRows] = useState<DraftRow[]>(() => initialRows(notifications));
+  const [rows, setRows] = useState<DraftRow[]>(() => initialRows(openedWith));
+  const [loaded] = useState(() => openedWith.map(({ branch, email }) => ({ branch, email })));
   const [nextKey, setNextKey] = useState(() => rows.length);
   const [showErrors, setShowErrors] = useState(false);
 
   const knownBranches = new Set(branchNames);
-  const errors = rows.map((row) => rowErrors(row, knownBranches));
+  const loadedIds = new Set(loaded.map(rowId));
+  // A stored row that the user left alone is not checked
+  const errors = rows.map((row) =>
+    loadedIds.has(rowId(toInput(row))) ? {} : rowErrors(row, knownBranches),
+  );
   const options = [ALL_BRANCHES_LABEL, ...branchNames].map((label) => ({ id: label, label }));
 
   function changeRow(key: number, change: Partial<DraftRow>): void {
@@ -144,12 +157,21 @@ function NotificationsForm({ appId, notifications, branchNames }: NotificationsF
     if (errors.some((error) => error.email !== undefined || error.branch !== undefined)) {
       return;
     }
-    update.mutate(rows.map(toInput), {
-      onSuccess: () => {
-        toast.show({ type: 'success', message: 'Successfully updated notifications.' });
-        void navigate(amplifyPaths.notifications(appId));
+    const notifications = rows.map(toInput);
+    if (isSameSet(notifications.map(rowId), loadedIds)) {
+      void navigate(amplifyPaths.notifications(appId));
+      return;
+    }
+    // The API saves the difference, so an email that was added elsewhere meanwhile stays
+    update.mutate(
+      { notifications, loaded: { notifications: loaded } },
+      {
+        onSuccess: () => {
+          toast.show({ type: 'success', message: 'Successfully updated notifications.' });
+          void navigate(amplifyPaths.notifications(appId));
+        },
       },
-    });
+    );
   }
 
   return (

@@ -25,9 +25,17 @@ export interface BranchAccessInput extends AccessSettingInput {
   branchName: string;
 }
 
-export type AccessControlInput =
+export type AccessControlInput = (
   | { allBranches: true; setting: AccessSettingInput }
-  | { allBranches: false; branches: BranchAccessInput[] };
+  | {
+      allBranches: false;
+      /** Only the rows that the user changed. */
+      branches: BranchAccessInput[];
+    }
+) & {
+  /** What the form was opened with. The API refuses to replace a newer state. */
+  loaded: AccessControl;
+};
 
 /** The notification scope and branch option for every branch of the app. */
 export const ALL_BRANCHES_LABEL = 'All branches';
@@ -44,6 +52,12 @@ export interface BuildNotification {
 export interface NotificationInput {
   branch: string | null;
   email: string;
+}
+
+export interface NotificationsChange {
+  notifications: NotificationInput[];
+  /** The rows that the form was opened with: the API saves only the difference. */
+  loaded: { notifications: NotificationInput[] };
 }
 
 export interface SubDomain {
@@ -112,8 +126,16 @@ export interface WebAclSummary {
   description: string | null;
 }
 
-export type FirewallInput =
-  ({ source: 'NEW' } & FirewallSettings) | { source: 'EXISTING'; webAclArn: string };
+export type FirewallInput = (
+  | ({
+      source: 'NEW';
+      /** Only the switches that the user changed, once the app has its own web ACL. */
+    } & Partial<FirewallSettings>)
+  | { source: 'EXISTING'; webAclArn: string }
+) & {
+  /** What the form was opened with. The API refuses to replace a newer state. */
+  loaded: { webAclArn: string | null; settings: FirewallSettings };
+};
 
 export interface CustomRuleInput {
   source: string;
