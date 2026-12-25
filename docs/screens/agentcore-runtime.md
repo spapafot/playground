@@ -78,6 +78,7 @@ Route `/bedrock-agentcore/agents/create`, side navigation closed. Breadcrumbs "A
   - "Server protocol": "HTTP" ("Requests to /invocations on port 8080."), "MCP" ("A Model Context Protocol server at /mcp on port 8000."), "A2A" ("Agent-to-agent requests at / on port 9000."), "AG-UI" ("Agent-user interaction events at /invocations on port 8080."). Default "HTTP". The paths and ports are the SDK's documented defaults.
 - Container "Inbound Auth": "Use IAM permissions" (default) or "Use JSON Web Tokens (JWT)" with the fields of a gateway: "Discovery URL", "Allowed audiences", "Allowed clients", "Allowed scopes".
 - Container "Session lifecycle", description "How long a session of the agent is kept.": "Idle session timeout" (900) and "Maximum lifetime" (28800), "In seconds, 60 or more." The values are the service's defaults.
+- Container "Capacity provider - optional", description "The EC2 infrastructure that the agent runs on, instead of the one of AgentCore.": "Capacity provider" (select, "No capacity provider" first), see `agentcore-capacity-providers.md`.
 - Container "Environment variables - optional", description "Key-value pairs the agent reads at startup.": attribute editor "Key" / "Value", placeholders "Enter key" / "Enter value", "Add environment variable", "Remove", empty "No environment variables.", "You can add up to <n> more environment variables." (50 at most).
 - Container "Tags - optional": the shared tag editor ("Add new tag").
 - Footer: "Cancel", "Deploy agent".
@@ -91,7 +92,7 @@ Route `/bedrock-agentcore/agents/<agent runtime id>` (`?version=<n>` for an olde
 - Title (h1) the agent name; actions "Delete", "Update agent", "Test agent" (primary).
 - An older version shows an info alert "You are viewing version <n>. Version <latest> is the latest version." with the button "View latest version".
 - Container "Agent details", with a "Version" select in its header (the versions that the service lists, the latest first and marked "(latest)", each with its date), key-value pairs in 3 columns: "Name", "Agent runtime ID", "Agent runtime ARN" (copy), "Status", "Version", "Description", "Service role" (copy), "Workload identity ARN" (copy), "Created", "Last updated".
-- Container "Runtime configuration": "Container image URI" (copy), or "Code" (copy), "Object version", "Runtime" and "Entry point"; "Network mode" and, for a VPC, "Subnets" and "Security groups"; "Server protocol", "Idle session timeout", "Maximum lifetime"; "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)" with its URL, audiences, clients, scopes and required claims).
+- Container "Runtime configuration": "Container image URI" (copy), or "Code" (copy), "Object version", "Runtime" and "Entry point"; "Network mode" and, for a VPC, "Subnets" and "Security groups"; "Server protocol", "Idle session timeout", "Maximum lifetime"; "Capacity provider" (link); "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)" with its URL, audiences, clients, scopes and required claims).
 - Table "Environment variables" (count): "Key", "Value"; empty "No environment variables" / "This version has no environment variables.".
 - Table "Endpoints" (count), description "The DEFAULT endpoint always serves the latest version.":
   - Actions: refresh (icon), "Delete", "Edit", "Add endpoint" (primary). Single selection; the DEFAULT row cannot be selected.
@@ -107,9 +108,9 @@ Route `/bedrock-agentcore/agents/<agent runtime id>` (`?version=<n>` for an olde
 Route `/bedrock-agentcore/agents/<agent runtime id>/update`, side navigation closed. Breadcrumbs "Agents" > "<name>" > "Update agent". Document title `Update agent | Amazon Bedrock AgentCore | us-east-1`.
 
 - Title (h1) "Update <name>", description "Saving creates version <latest + 1>. The DEFAULT endpoint moves to the new version."
-- The create form's containers without the agent name, filled from the latest version: "Agent details" (description), "Agent source", "Permissions" ("Use an existing service role" with the current role), "Network and protocol", "Inbound Auth", "Session lifecycle", "Environment variables - optional". The VPC is the one of the stored subnets. Required claims of a token are shown under the JWT fields and kept.
+- The create form's containers without the agent name, filled from the latest version: "Agent details" (description), "Agent source", "Permissions" ("Use an existing service role" with the current role), "Network and protocol", "Inbound Auth", "Session lifecycle", "Capacity provider - optional", "Environment variables - optional". The VPC is the one of the stored subnets. Required claims of a token are shown under the JWT fields and kept.
 - Footer: "Cancel", "Update agent". Flash "Agent <name> updated to version <n>." and the details page.
-- Only what the user changed is sent, environment variables one by one, so a setting that the form does not have and a change made elsewhere stay. Settings that make sense only together are saved as one unit: the source (image, or code location with runtime and entry point), the network with its VPC, the inbound authorization, and the two session times. If a unit that the user changed was also changed elsewhere, or a variable that the user changed was removed elsewhere, the save is refused, "The agent changed since you opened this page" stands above the buttons and names every stored value that the next save replaces, and the form holds the user's changes on top of the new version. The next save goes through. Without a change nothing is sent and the details page opens. If the agent was deleted meanwhile: "Nothing was saved. It was deleted since you opened this page."
+- Only what the user changed is sent, environment variables one by one, so a setting that the form does not have and a change made elsewhere stay. Settings that make sense only together are saved as one unit: the source (image, or code location with runtime and entry point), the network with its VPC, the inbound authorization, the two session times, and the capacity provider. If a unit that the user changed was also changed elsewhere, or a variable that the user changed was removed elsewhere, the save is refused, "The agent changed since you opened this page" stands above the buttons and names every stored value that the next save replaces, and the form holds the user's changes on top of the new version. The next save goes through. Without a change nothing is sent and the details page opens. If the agent was deleted meanwhile: "Nothing was saved. It was deleted since you opened this page."
 
 ## Test agent (built without a capture)
 
@@ -124,12 +125,12 @@ Route `/bedrock-agentcore/agents/<agent runtime id>/test`. Document title `Test 
 
 ## Left out
 
-| Item                                                                       | Reason                                                                                                               |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Overview "Observe your agents" / "View agent activity"                     | Observability is not built (feature state, no emulator operations).                                                  |
-| Overview "Explore all capabilities" / "Read the docs"                      | An external documentation link, not a Playground page.                                                               |
-| Delete one version                                                         | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built. |
-| Request headers, file systems, hooks, ports, capacity provider of an agent | No fields; an update keeps what is stored.                                                                           |
+| Item                                                       | Reason                                                                                                               |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Overview "Observe your agents" / "View agent activity"     | Observability is not built (feature state, no emulator operations).                                                  |
+| Overview "Explore all capabilities" / "Read the docs"      | An external documentation link, not a Playground page.                                                               |
+| Delete one version                                         | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built. |
+| Request headers, file systems, hooks and ports of an agent | No fields; an update keeps what is stored.                                                                           |
 
 ## Emulator behaviour
 

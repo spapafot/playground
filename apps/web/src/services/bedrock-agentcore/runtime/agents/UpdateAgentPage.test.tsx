@@ -160,6 +160,43 @@ describe('UpdateAgentPage', () => {
     ]);
   });
 
+  it('should take the agent off a capacity provider, also after it got another one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const arnOf = (name: string) =>
+      `arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/${name}-abcdefghij`;
+    const before = createRuntime({ capacityProviderArn: arnOf('lc_gpu') });
+    const after = createRuntime({ version: '3', capacityProviderArn: arnOf('lc_arm') });
+    const fetchMock = mockUpdateApi(before, {
+      ...changedElsewhere({
+        read: API.runtime(RUNTIME_ID),
+        save: UPDATE,
+        before: { agentRuntime: before },
+        after: { agentRuntime: after },
+        saved: { status: 200, body: { agentRuntime: createRuntime({ version: '4' }) } },
+      }),
+      [API.capacityProviders]: { body: { capacityProviders: [] } },
+    });
+    renderApp(PAGE);
+    const select = await screen.findByRole('button', { name: /lc_gpu-abcdefghij/ });
+
+    // Act
+    await user.click(select);
+    await user.click(await screen.findByRole('option', { name: 'No capacity provider' }));
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+    expect(
+      await screen.findByText(/It now has: Capacity provider lc_arm-abcdefghij\./),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} updated to version 4.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
+      { capacityProviderArn: null, loaded: { capacityProviderArn: before.capacityProviderArn } },
+      { capacityProviderArn: null, loaded: { capacityProviderArn: after.capacityProviderArn } },
+    ]);
+  });
+
   it('should say in plain words that the agent was deleted meanwhile', async () => {
     // Arrange
     const user = userEvent.setup();

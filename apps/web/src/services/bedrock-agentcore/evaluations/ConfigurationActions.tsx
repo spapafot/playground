@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { useNotifications } from '../../../shell/notifications';
 import { updateFailure } from '../components/update-failure';
+import { NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
 import { isChanging } from './evaluations-format';
 import { evaluationPaths } from './evaluations-paths';
 import {
@@ -35,7 +36,7 @@ export function ConfigurationActions({
   const [deleting, setDeleting] = useState<EvaluationConfigurationSummary | null>(null);
   const isBusy = configuration !== undefined && isChanging(configuration);
   const disabled = !configuration || isBusy;
-  const disabledReason = isBusy ? 'The service is still working on the last change.' : undefined;
+  const disabledReason = isBusy ? NO_CHANGE_WHILE_SETTLING : undefined;
   const toggleLabel = configuration?.isEnabled ? 'Disable' : 'Enable';
 
   function toggle({ id, name, isEnabled }: EvaluationConfigurationSummary): void {

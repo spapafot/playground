@@ -5,8 +5,6 @@ import type { EnforcementMode, PolicyEngineMode } from './policy-types';
 export const POLICY_LIMITATION =
   'The emulator keeps policy engines and policies but enforces none of them: a gateway lets every call through, whatever its policies say.';
 
-export const NO_CHANGE_WHILE_SETTLING = 'The service is still working on the last change.';
-
 export const POLICY_ENGINE_MODE_LABELS: Record<PolicyEngineMode, string> = {
   ENFORCE: 'Enforce',
   LOG_ONLY: 'Log only',

@@ -20,6 +20,7 @@ export type AgentCoreQueryArea =
   | 'tool-sessions'
   | 'gateways'
   | 'policy-engines'
+  | 'capacity-providers'
   | 'configuration-bundles'
   | 'outbound-auth'
   | 'workload-identities'
@@ -42,6 +43,7 @@ export const agentCoreKeys = {
   s3Buckets: ['bedrock-agentcore', 'shared', 's3-buckets'] as const,
   containerImages: ['bedrock-agentcore', 'shared', 'container-images'] as const,
   network: ['bedrock-agentcore', 'shared', 'network'] as const,
+  instanceTypes: ['bedrock-agentcore', 'shared', 'instance-types'] as const,
   models: ['bedrock-agentcore', 'shared', 'models'] as const,
   tags: (arn: string) => ['bedrock-agentcore', 'shared', 'tags', arn] as const,
 };

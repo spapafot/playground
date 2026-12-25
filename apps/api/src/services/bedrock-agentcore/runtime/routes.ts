@@ -44,6 +44,8 @@ const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 // A bucket name as S3 allows it, and the name of a runtime such as PYTHON_3_13
 const BUCKET_PATTERN = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const CODE_RUNTIME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
+const CAPACITY_PROVIDER_ARN_PATTERN =
+  /^arn:aws(-[^:]+)?:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:capacity-provider\/[a-zA-Z][a-zA-Z0-9_]{0,47}-[a-zA-Z0-9]{10}$/;
 const VERSION_PATTERN = /^[1-9][0-9]{0,8}$/;
 
 const nameSchema = z
@@ -90,6 +92,10 @@ const networkSchema = z.discriminatedUnion('mode', [
   }),
 ]);
 
+const capacityProviderArnSchema = z
+  .string()
+  .regex(CAPACITY_PROVIDER_ARN_PATTERN, 'Expected a capacity provider ARN');
+
 const lifecycleSecondsSchema = z.number().int().min(MIN_LIFECYCLE_SECONDS).optional();
 
 const configurationSchema = z.object({
@@ -106,6 +112,7 @@ const configurationSchema = z.object({
 
 const createRuntimeSchema = configurationSchema.extend({
   name: nameSchema,
+  capacityProviderArn: capacityProviderArnSchema.optional(),
   tags: tagsSchema.optional(),
 });
 
@@ -127,6 +134,7 @@ const updateRuntimeSchema = z.object({
       remove: z.array(z.string()).default([]),
     })
     .optional(),
+  capacityProviderArn: capacityProviderArnSchema.nullish(),
   /** The settings that the page was opened with, as the agent's route answers them. */
   loaded: z
     .object({
@@ -134,6 +142,7 @@ const updateRuntimeSchema = z.object({
       network: loadedSettingSchema.optional(),
       jwt: loadedSettingSchema.nullish(),
       sessionTimes: loadedSettingSchema.optional(),
+      capacityProviderArn: z.string().nullish(),
       variableNames: z.array(z.string()).optional(),
     })
     .optional(),

@@ -1,4 +1,5 @@
 import { changedFields } from '../../../../utils/changed-fields';
+import { capacityProviderId } from '../../capacity-providers/capacity-format';
 import {
   type AuthorizerInput,
   authorizerText,
@@ -13,8 +14,8 @@ import {
 } from '../../components/jwt-authorizer';
 import { another, named, type Rebased, rebaseForm } from '../../components/rebase-form';
 import {
-  serviceRoleError,
   type ServiceRoleChoice,
+  serviceRoleError,
   storedRoleText,
 } from '../../components/service-role';
 import {
@@ -24,16 +25,17 @@ import {
   type VpcValues,
   vpcValues,
 } from '../../components/vpc-values';
+import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
 import type {
   AgentNetworkInput,
   AgentRuntime,
   AgentRuntimeConfigurationInput,
+  CreateAgentRuntimeInput,
   EnvironmentVariableChanges,
   NetworkMode,
   ServerProtocol,
   UpdateAgentRuntimeInput,
 } from '../runtime-types';
-import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
 import {
   type AgentSourceErrors,
   type AgentSourceValues,
@@ -87,6 +89,8 @@ export interface AgentFormValues {
   /** In seconds. */
   idleSessionTimeout: string;
   maxLifetime: string;
+  /** Empty when the agent has none. */
+  capacityProviderArn: string;
 }
 
 export interface AgentFormErrors {
@@ -115,6 +119,7 @@ export function initialAgentValues(defaultRoleName: string): AgentFormValues {
     environmentVariables: [],
     idleSessionTimeout: String(DEFAULT_IDLE_TIMEOUT_SECONDS),
     maxLifetime: String(DEFAULT_MAX_LIFETIME_SECONDS),
+    capacityProviderArn: '',
   };
 }
 
@@ -139,6 +144,7 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
     environmentVariables: toVariableDrafts(runtime.environmentVariables),
     idleSessionTimeout: String(runtime.idleSessionTimeoutSeconds ?? ''),
     maxLifetime: String(runtime.maxLifetimeSeconds ?? ''),
+    capacityProviderArn: runtime.capacityProviderArn ?? '',
   };
 }
 
@@ -239,9 +245,11 @@ function toSettings(
 export function toConfigurationInput(
   values: AgentFormValues,
   roleArn: string,
-): AgentRuntimeConfigurationInput {
+): Omit<CreateAgentRuntimeInput, 'name' | 'tags'> {
+  const { capacityProviderArn } = values;
   return {
     ...toSettings(values),
+    ...(capacityProviderArn ? { capacityProviderArn } : {}),
     roleArn,
     environmentVariables: toVariables(values.environmentVariables),
   };
@@ -266,6 +274,7 @@ export interface AgentChanges extends Omit<UpdateAgentRuntimeInput, 'roleArn' | 
 export function agentChanges(opened: AgentRuntime, values: AgentFormValues): AgentChanges {
   const openedValues = agentValuesFrom(opened);
   const { role } = changedFields({ role: openedValues.role }, { role: values.role });
+  const hasOtherProvider = values.capacityProviderArn !== openedValues.capacityProviderArn;
   const environmentVariables = variableChanges(
     opened.environmentVariables,
     toVariables(values.environmentVariables),
@@ -273,6 +282,7 @@ export function agentChanges(opened: AgentRuntime, values: AgentFormValues): Age
   return {
     ...changedFields(toSettings(openedValues, opened), toSettings(values, opened)),
     ...(role ? { role } : {}),
+    ...(hasOtherProvider ? { capacityProviderArn: values.capacityProviderArn || null } : {}),
     ...(environmentVariables ? { environmentVariables } : {}),
   };
 }
@@ -310,7 +320,7 @@ export function toUpdateInput(
   { role, ...settings }: AgentChanges,
   roleArn: string | undefined,
 ): UpdateAgentRuntimeInput {
-  const { containerUri, code, networkMode, vpc, jwt } = opened;
+  const { containerUri, code, networkMode, vpc, jwt, capacityProviderArn } = opened;
   const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = opened;
   const hasNewTimes =
     settings.idleSessionTimeoutSeconds !== undefined || settings.maxLifetimeSeconds !== undefined;
@@ -323,6 +333,7 @@ export function toUpdateInput(
     ...(settings.network ? { network: { networkMode, vpc } } : {}),
     ...(settings.authorizer ? { jwt } : {}),
     ...(hasNewTimes ? { sessionTimes: { idleSessionTimeoutSeconds, maxLifetimeSeconds } } : {}),
+    ...(settings.capacityProviderArn === undefined ? {} : { capacityProviderArn }),
     ...(variableNames.length > 0 ? { variableNames } : {}),
   };
   return {
@@ -377,6 +388,8 @@ export function rebaseAgentValues(
     serverProtocol: (protocol) => `Server protocol ${formatServerProtocol(protocol)}`,
     idleSessionTimeout: named('Idle session timeout'),
     maxLifetime: named('Maximum lifetime'),
+    capacityProviderArn: (arn) =>
+      arn ? `Capacity provider ${capacityProviderId(arn)}` : 'no capacity provider',
   });
   const source = rebaseAgentSource(openedValues.source, values.source, storedValues.source);
   const authorizer = rebaseForm(

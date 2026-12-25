@@ -7,6 +7,7 @@ import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { CapacityProviderField } from '../../capacity-providers/CapacityProviderField';
 import { AUTHORIZER_OPTIONS, type AuthorizerInput } from '../../components/jwt-authorizer';
 import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
@@ -289,6 +290,21 @@ export function AgentRuntimeFormFields({
             onChange={(maxLifetime) => onChange({ maxLifetime })}
           />
         </SpaceBetween>
+      </Container>
+      <Container
+        header={
+          <Header
+            variant="h2"
+            description="The EC2 infrastructure that the agent runs on, instead of the one of AgentCore."
+          >
+            {optionalLabel('Capacity provider')}
+          </Header>
+        }
+      >
+        <CapacityProviderField
+          value={values.capacityProviderArn}
+          onChange={(capacityProviderArn) => onChange({ capacityProviderArn })}
+        />
       </Container>
       <Container
         header={

@@ -2,6 +2,7 @@ import { SERVICE_ICONS } from '../../components/service-icons';
 import type { ServiceDefinition } from '../types';
 import { buildAgentCoreNavItems } from './agentcore-navigation';
 import { AGENTCORE_BASE_PATH, agentCorePaths } from './agentcore-paths';
+import { capacityProviderRoutes } from './capacity-providers/capacity-routes';
 import { evaluationsRoutes } from './evaluations/evaluations-routes';
 import { identityRoutes } from './identity/identity-routes';
 import { identityMemoryRoutes } from './identity-memory/identity-memory-routes';
@@ -31,6 +32,7 @@ export const agentCoreService: ServiceDefinition = {
     ...toolsRoutes,
     ...evaluationsRoutes,
     ...policyRoutes,
+    ...capacityProviderRoutes,
     ...identityRoutes,
     ...identityMemoryRoutes,
   ],

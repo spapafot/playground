@@ -75,6 +75,7 @@ const RUNTIME_DTO = {
   workloadIdentityArn: WORKLOAD_ARN,
   idleSessionTimeoutSeconds: 900,
   maxLifetimeSeconds: 28800,
+  capacityProviderArn: null,
 };
 
 const ENDPOINT_RESPONSE = {
@@ -110,6 +111,8 @@ const CODE_SOURCE = {
   runtime: 'PYTHON_3_13',
   entryPoint: ['main.py'],
 };
+const CAPACITY_PROVIDER_ARN =
+  'arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/lc_gpu-abcdefghij';
 const UNLIMITED_AUTHORIZER = { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL };
 
 const CONFIGURATION = {
@@ -434,6 +437,7 @@ describe('AgentCore runtime routes', () => {
         workloadIdentityArn: null,
         idleSessionTimeoutSeconds: null,
         maxLifetimeSeconds: null,
+        capacityProviderArn: null,
       });
     });
 
@@ -603,6 +607,51 @@ describe('AgentCore runtime routes', () => {
             },
           },
         });
+      });
+
+      it('should change the capacity provider and keep its privilege mode', async () => {
+        // Arrange
+        const operatingSystemConfiguration = { linux: { privilegeMode: 'PRIVILEGED' as const } };
+        mockCurrent({
+          capacityProviderConfiguration: {
+            capacityProviderArn: CAPACITY_PROVIDER_ARN,
+            operatingSystemConfiguration,
+          },
+        });
+        const capacityProviderArn = CAPACITY_PROVIDER_ARN.replace('lc_gpu', 'lc_arm');
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          capacityProviderArn,
+          loaded: { capacityProviderArn: CAPACITY_PROVIDER_ARN },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toMatchObject({
+          ...OTHER_SETTINGS,
+          capacityProviderConfiguration: { capacityProviderArn, operatingSystemConfiguration },
+        });
+      });
+
+      it('should take the agent off its capacity provider', async () => {
+        mockCurrent({
+          capacityProviderConfiguration: { capacityProviderArn: CAPACITY_PROVIDER_ARN },
+        });
+        await callRoute(routes, updatePath, 'PATCH', { capacityProviderArn: null });
+        expect(sentUpdate()).toMatchObject(OTHER_SETTINGS);
+        expect(sentUpdate()?.capacityProviderConfiguration).toBeUndefined();
+      });
+
+      it('should refuse a capacity provider for an agent that was taken off its own', async () => {
+        mockCurrent();
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          capacityProviderArn: CAPACITY_PROVIDER_ARN.replace('lc_gpu', 'lc_arm'),
+          loaded: { capacityProviderArn: CAPACITY_PROVIDER_ARN },
+        });
+        expect(response.status).toBe(409);
+        expect(response.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });
+        expect(sentUpdate()).toBeUndefined();
       });
 
       it('should drop the authorizer when callers sign with AWS credentials', async () => {

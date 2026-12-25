@@ -25,6 +25,7 @@ export const API = {
   containerImages: `${API_ROOT}/container-images`,
   serviceRoles: `${API_ROOT}/service-roles`,
   harnesses: `${API_ROOT}/harnesses`,
+  capacityProviders: `${API_ROOT}/capacity-providers`,
 };
 
 export const SUBNET_ID = 'subnet-0a';
@@ -121,6 +122,7 @@ export function createRuntime(overrides: Partial<AgentRuntime> = {}): AgentRunti
       'arn:aws:bedrock-agentcore:us-east-1:000000000000:workload-identity-directory/default/workload-identity/x',
     idleSessionTimeoutSeconds: 900,
     maxLifetimeSeconds: 28800,
+    capacityProviderArn: null,
     ...overrides,
   };
 }

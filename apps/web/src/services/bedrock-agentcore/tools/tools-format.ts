@@ -43,6 +43,9 @@ export function toolStatus(status: string | null): StatusDisplay | null {
   return { type: STATUS_TYPES[status] ?? 'info', label: sentenceCase(status) };
 }
 
+/** Why a button is disabled meanwhile. */
+export const NO_CHANGE_WHILE_SETTLING = 'The service is still working on the last change.';
+
 export function isSettling(status: string | null): boolean {
   return status !== null && SETTLING_STATUSES.has(status);
 }

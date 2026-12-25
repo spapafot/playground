@@ -45,6 +45,7 @@ export interface AgentRuntime extends AgentRuntimeSummary {
   workloadIdentityArn: string | null;
   idleSessionTimeoutSeconds: number | null;
   maxLifetimeSeconds: number | null;
+  capacityProviderArn: string | null;
 }
 
 export interface AgentRuntimeEndpoint {
@@ -89,6 +90,7 @@ export interface AgentRuntimeConfigurationInput {
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
   name: string;
+  capacityProviderArn?: string;
   tags: Record<string, string>;
 }
 
@@ -103,12 +105,15 @@ export interface UpdateAgentRuntimeInput extends Partial<
   Omit<AgentRuntimeConfigurationInput, 'environmentVariables'>
 > {
   environmentVariables?: EnvironmentVariableChanges;
+  /** Null takes the agent off its capacity provider. */
+  capacityProviderArn?: string | null;
   /** The settings that are saved as a whole, as the form was opened with them. */
   loaded?: {
     source?: Pick<AgentRuntime, 'containerUri' | 'code'>;
     network?: Pick<AgentRuntime, 'networkMode' | 'vpc'>;
     jwt?: JwtAuthorizer | null;
     sessionTimes?: Pick<AgentRuntime, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>;
+    capacityProviderArn?: string | null;
     /** Names of variables whose value the user changed. */
     variableNames?: string[];
   };

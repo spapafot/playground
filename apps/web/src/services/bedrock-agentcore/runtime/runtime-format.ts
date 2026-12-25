@@ -1,6 +1,7 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
 import { EMPTY_VALUE } from '../../../config';
+import { formatDurationWithUnit } from '../../../utils/duration';
 import type { NetworkMode, ServerProtocol } from './runtime-types';
 
 /** The endpoint every agent runtime comes with; it always serves the latest version. */
@@ -84,4 +85,9 @@ export function formatNetworkMode(mode: string | null): string {
 
 export function versionLabel(version: string, latestVersion: string): string {
   return version === latestVersion ? `Version ${version} (latest)` : `Version ${version}`;
+}
+
+/** "15 minutes" for 900. */
+export function formatSeconds(seconds: number | null): string {
+  return seconds === null ? EMPTY_VALUE : formatDurationWithUnit(seconds).toLowerCase();
 }

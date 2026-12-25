@@ -6,11 +6,11 @@ import { useState } from 'react';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { RouterLink } from '../../../components/RouterLink';
 import { StatusCell } from '../tools/components/StatusCell';
-import { isSettling } from '../tools/tools-format';
+import { isSettling, NO_CHANGE_WHILE_SETTLING } from '../tools/tools-format';
 import { toolsPaths } from '../tools/tools-paths';
 import { AssociateGatewayModal } from './AssociateGatewayModal';
 import { DisassociateGatewayModal } from './DisassociateGatewayModal';
-import { formatPolicyEngineMode, NO_CHANGE_WHILE_SETTLING } from './policy-format';
+import { formatPolicyEngineMode } from './policy-format';
 import { useAssociatedGateways } from './policy-queries';
 import type { AssociatedGateway, PolicyEngine } from './policy-types';
 

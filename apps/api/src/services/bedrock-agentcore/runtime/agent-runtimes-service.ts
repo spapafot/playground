@@ -84,6 +84,7 @@ export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   workloadIdentityArn: string | null;
   idleSessionTimeoutSeconds: number | null;
   maxLifetimeSeconds: number | null;
+  capacityProviderArn: string | null;
 }
 
 export interface AgentRuntimeEndpointDto {
@@ -132,6 +133,7 @@ export interface AgentRuntimeConfigurationInput {
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
   name: string;
+  capacityProviderArn?: string;
   tags?: Record<string, string>;
 }
 
@@ -151,6 +153,7 @@ export interface LoadedAgentSettings {
   jwt?: unknown;
   /** The idle timeout has to fit into the lifetime. */
   sessionTimes?: unknown;
+  capacityProviderArn?: string | null;
   /** Names of the variables that the user changed and the agent had. Never their values. */
   variableNames?: string[];
 }
@@ -160,6 +163,8 @@ export interface UpdateAgentRuntimeInput extends Partial<
   Omit<AgentRuntimeConfigurationInput, 'environmentVariables'>
 > {
   environmentVariables?: EnvironmentVariableChanges;
+  /** Null takes the agent off its capacity provider. */
+  capacityProviderArn?: string | null;
   loaded?: LoadedAgentSettings;
 }
 
@@ -238,6 +243,7 @@ export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntim
     workloadIdentityArn: runtime.workloadIdentityDetails?.workloadIdentityArn ?? null,
     idleSessionTimeoutSeconds: runtime.lifecycleConfiguration?.idleRuntimeSessionTimeout ?? null,
     maxLifetimeSeconds: runtime.lifecycleConfiguration?.maxLifetime ?? null,
+    capacityProviderArn: runtime.capacityProviderConfiguration?.capacityProviderArn ?? null,
   };
 }
 
@@ -336,7 +342,7 @@ function toLifecycleConfiguration(
 /**
  * The request for the next version: the current version with the user's changes on top.
  * UpdateAgentRuntime clears what it is not sent, so everything that Playground does not know
- * (allowed headers, file systems, a capacity provider) goes along unchanged.
+ * (allowed headers, file systems, the privilege mode) goes along unchanged.
  */
 export function toUpdateRequest(
   id: string,
@@ -371,6 +377,11 @@ export function toUpdateRequest(
       ...current.protocolConfiguration,
       serverProtocol: input.serverProtocol,
     };
+  }
+  if (input.capacityProviderArn !== undefined) {
+    request.capacityProviderConfiguration = input.capacityProviderArn
+      ? { ...current.capacityProviderConfiguration, capacityProviderArn: input.capacityProviderArn }
+      : undefined;
   }
   if (input.environmentVariables !== undefined) {
     request.environmentVariables = applyVariableChanges(
@@ -447,6 +458,9 @@ export async function createAgentRuntime(
       agentRuntimeName: input.name,
       tags: tagsOrNone(input.tags),
       ...toConfigurationMembers(input),
+      capacityProviderConfiguration: input.capacityProviderArn
+        ? { capacityProviderArn: input.capacityProviderArn }
+        : undefined,
     }),
   );
   return getAgentRuntime(context, response.agentRuntimeId ?? '');
@@ -475,6 +489,11 @@ function assertLoadedSettings(
       idleSessionTimeoutSeconds,
       maxLifetimeSeconds,
     });
+  }
+  if (input.capacityProviderArn !== undefined) {
+    const { capacityProviderArn } = dto;
+    const subject = `The capacity provider of agent ${name}`;
+    assertLoadedState(subject, loaded.capacityProviderArn, capacityProviderArn);
   }
   // A variable that was removed elsewhere does not come back because its value was edited here
   if (loaded.variableNames?.some((key) => !Object.hasOwn(dto.environmentVariables, key))) {

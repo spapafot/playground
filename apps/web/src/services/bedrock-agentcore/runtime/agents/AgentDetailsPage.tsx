@@ -16,16 +16,23 @@ import { CopyableValue } from '../../../../components/CopyableValue';
 import { EmptyState } from '../../../../components/EmptyState';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
-import { formatDurationWithUnit } from '../../../../utils/duration';
 import { formatDateTime } from '../../../../utils/format';
+import { capacityProviderId } from '../../capacity-providers/capacity-format';
+import { capacityPaths } from '../../capacity-providers/capacity-paths';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
 import { ResourceTags } from '../../components/ResourceTags';
 import { formatList } from '../../components/value-lists';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { RuntimeStatus } from '../components/RuntimeStatus';
 import { VersionSelect } from '../components/VersionSelect';
-import { formatCodeRuntime, formatNetworkMode, formatServerProtocol } from '../runtime-format';
+import {
+  formatCodeRuntime,
+  formatNetworkMode,
+  formatSeconds,
+  formatServerProtocol,
+} from '../runtime-format';
 import { runtimePaths, VERSION_SEARCH_PARAM } from '../runtime-paths';
 import { useAgentRuntime } from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
@@ -35,10 +42,6 @@ import { EndpointsTable } from './EndpointsTable';
 
 function copyable(label: string, value: string | null) {
   return value ? <CopyableValue label={label} value={value} /> : EMPTY_VALUE;
-}
-
-function formatSeconds(seconds: number | null): string {
-  return seconds === null ? EMPTY_VALUE : formatDurationWithUnit(seconds).toLowerCase();
 }
 
 function AgentDetails({
@@ -118,6 +121,14 @@ function networkItems({ networkMode, vpc }: AgentRuntime): KeyValuePairsProps.It
   ];
 }
 
+function capacityProviderItem(arn: string): KeyValuePairsProps.Item {
+  const id = capacityProviderId(arn);
+  return {
+    label: 'Capacity provider',
+    value: <RouterLink href={capacityPaths.provider(id)}>{id}</RouterLink>,
+  };
+}
+
 function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
   return (
     <Container header={<Header variant="h2">Runtime configuration</Header>}>
@@ -132,6 +143,9 @@ function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
             value: formatSeconds(runtime.idleSessionTimeoutSeconds),
           },
           { label: 'Maximum lifetime', value: formatSeconds(runtime.maxLifetimeSeconds) },
+          ...(runtime.capacityProviderArn
+            ? [capacityProviderItem(runtime.capacityProviderArn)]
+            : []),
           {
             label: 'Inbound Auth',
             value: formatAuthorizer(runtime.jwt ? 'CUSTOM_JWT' : 'AWS_IAM'),

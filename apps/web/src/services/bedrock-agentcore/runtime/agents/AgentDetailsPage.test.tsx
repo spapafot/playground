@@ -79,6 +79,8 @@ describe('AgentDetailsPage', () => {
             networkMode: 'VPC',
             vpc: { subnetIds: [SUBNET_ID], securityGroupIds: [SECURITY_GROUP_ID] },
             jwt: JWT,
+            capacityProviderArn:
+              'arn:aws:bedrock-agentcore:us-east-1:000000000000:capacity-provider/lc_gpu-abcdefghij',
           }),
         },
       },
@@ -95,6 +97,10 @@ describe('AgentDetailsPage', () => {
     expect(screen.getByText('JSON Web Tokens (JWT)')).toBeVisible();
     expect(screen.getByText('team equals support')).toBeVisible();
     expect(screen.queryByText('Container image URI')).toBeNull();
+    expect(screen.getByRole('link', { name: 'lc_gpu-abcdefghij' })).toHaveAttribute(
+      'href',
+      '/bedrock-agentcore/capacity-providers/lc_gpu-abcdefghij',
+    );
   });
 
   it('should show an older version picked in the version select', async () => {
