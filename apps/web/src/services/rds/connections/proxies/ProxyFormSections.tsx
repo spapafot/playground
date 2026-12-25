@@ -9,6 +9,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import type { ApiError } from '../../../../api/client';
 import {
@@ -309,6 +310,7 @@ export function AuthenticationSection({
             placeholder="Choose secrets"
             filteringType="auto"
             empty="No secrets"
+            deselectAriaLabel={(option) => `Remove ${option.label ?? option.value ?? ''}`}
             options={secretOptions}
             // A secret that is gone stays visible: hidden, it would get lost with the next choice
             selectedOptions={values.secretArns.map(
@@ -368,6 +370,7 @@ interface ConnectivityProps extends SectionProps {
 }
 
 export function ConnectivitySection({ values, change, errors, vpcId, subnets }: ConnectivityProps) {
+  const [isExpanded, setExpanded] = useState(false);
   return (
     <Container header={<Header variant="h2">Connectivity</Header>}>
       <SpaceBetween size="l">
@@ -389,10 +392,16 @@ export function ConnectivitySection({ values, change, errors, vpcId, subnets }: 
             <SubnetMultiselect subnets={subnets} onChange={(subnetIds) => change({ subnetIds })} />
           </FormField>
         )}
-        <ExpandableSection headerText="Additional connectivity configuration">
+        <ExpandableSection
+          headerText="Additional connectivity configuration"
+          // An error must not stay hidden in a closed section
+          expanded={isExpanded || Boolean(errors?.securityGroups)}
+          onChange={({ detail }) => setExpanded(detail.expanded)}
+        >
           <FormField
             label="VPC security group"
             description="Choose the security groups that allow connections to the proxy."
+            errorText={errors?.securityGroups}
           >
             <SecurityGroupMultiselect
               ariaLabel="VPC security group"

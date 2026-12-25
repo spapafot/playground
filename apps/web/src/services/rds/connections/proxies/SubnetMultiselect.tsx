@@ -25,6 +25,7 @@ export function SubnetMultiselect({ subnets, onChange }: SubnetMultiselectProps)
     <Multiselect
       placeholder="Choose subnets"
       empty="No subnets"
+      deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
       statusType={subnets.isLoading ? 'loading' : 'finished'}
       loadingText="Loading subnets"
       options={options}

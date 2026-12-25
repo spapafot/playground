@@ -105,6 +105,8 @@ describe('Proxy endpoints', () => {
       await user.click(screen.getByRole('radio', { name: /^Read only/ }));
       await screen.findByText(SUBNET_A);
 
+      expect(screen.getByRole('button', { name: `Remove ${SUBNET_A}` })).toBeInTheDocument();
+
       // Act
       await user.click(screen.getByRole('button', { name: 'Create proxy endpoint' }));
 
@@ -205,6 +207,24 @@ describe('Proxy endpoints', () => {
 
       // Assert
       expect(await within(dialog).findByText('The name is taken.')).toBeInTheDocument();
+    });
+
+    it('should not take away the last security group', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(proxyRoutes());
+      renderApp('/rds/proxies/lc-proxy/endpoints/lc-reader');
+      await user.click(await screen.findByRole('button', { name: 'Actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit proxy endpoint' });
+
+      // Act
+      await user.click(await within(dialog).findByRole('button', { name: 'Remove sg-a-name' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(within(dialog).getByText('Choose at least one security group.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PATCH', `${ENDPOINTS_API}/lc-reader`)).toHaveLength(0);
     });
 
     it('should send nothing when nothing was changed', async () => {

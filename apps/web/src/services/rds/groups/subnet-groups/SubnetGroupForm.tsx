@@ -220,6 +220,7 @@ export function SubnetGroupForm({
                 <Multiselect
                   controlId="subnet-group-zones"
                   placeholder="Choose an availability zone"
+                  deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
                   disabled={values.vpcId === null}
                   options={zoneNames.map((zone) => ({ value: zone, label: zone }))}
                   selectedOptions={values.zones.map((zone) => ({ value: zone, label: zone }))}
@@ -239,6 +240,7 @@ export function SubnetGroupForm({
                 <Multiselect
                   controlId="subnet-group-subnets"
                   placeholder="Select subnets"
+                  deselectAriaLabel={(option) => `Remove ${option.label ?? ''}`}
                   disabled={values.zones.length === 0}
                   invalid={Boolean(shownErrors?.subnets)}
                   filteringType="auto"

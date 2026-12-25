@@ -127,7 +127,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - **Create proxy endpoint**: "Proxy endpoint name" (1 to 63 characters, the rule of the proxy identifier), "Target role" ("Read/write", "Read only"), "Virtual Private Cloud (VPC)", "Subnets" and "VPC security group", which start with the network of the proxy. Another VPC preselects all its subnets and no group. "Read only" is off while every target is a DB instance: it has no reader. Footer "Cancel", "Create proxy endpoint".
 - The console's "Endpoint network type" is left out: the listener has an IPv4 address of the local machine only. Tags are left out too: the emulator takes them at creation and cannot list or change them.
 - **Details**: "Proxy endpoint configuration" with the name, status, proxy, endpoint, port, target role, default endpoint, VPC, subnets, security groups, ARN and creation time; "Actions" with "Edit" and "Delete".
-- **Edit proxy endpoint** (dialog): the name and the security groups, the two settings that ModifyDBProxyEndpoint takes. Only what changed is sent. RDS replaces the groups as a whole list, so the API adds and removes only what the user added and removed.
+- **Edit proxy endpoint** (dialog): the name and the security groups, the two settings that ModifyDBProxyEndpoint takes. Only what changed is sent. RDS replaces the groups as a whole list, so the API adds and removes only what the user added and removed. The last group can be replaced but not taken away: "Choose at least one security group." RDS names the default group of the VPC only for a new endpoint.
 - **Delete** asks for "delete me", as for a proxy.
 
 ### Modify proxy (built without a capture)
@@ -139,7 +139,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 - It sends only the changed settings. RDS replaces the secrets and the security groups as whole lists, so the API adds and removes only what the user added and removed; a secret that stays keeps its description and its own authentication settings. The pool is saved first, under the current name, and is put back when the proxy cannot be modified.
 - The maximum connections and the maximum idle connections are one unit, as the idle ones are a part of all. When either changed since the form was opened, a save of one of them is refused (409). The form then shows "The proxy changed since you opened this page" with the stored settings that saving again replaces.
 - A secret, role or group that is not in the lists stays visible. A proxy without a role or a secret can still be modified.
-- "Connectivity": "Require Transport Layer Security", "VPC security group".
+- "Connectivity": "Require Transport Layer Security", "VPC security group". The last group cannot be taken away, as on an endpoint; the closed section opens to show the error.
 - "Advanced configuration": "Activate enhanced logging".
 - Only changed values are sent.
 

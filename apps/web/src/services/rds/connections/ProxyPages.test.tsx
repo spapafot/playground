@@ -269,6 +269,34 @@ describe('Proxies', () => {
       });
     });
 
+    it('should not take away the last security group, and show why in the closed section', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const proxy = createProxy('lc-proxy', { securityGroupIds: ['sg-a'] });
+      const fetchMock = mockApi({
+        [PROXY_API]: { body: { proxy } },
+        [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
+        [`${PROXY_API}/targets`]: { body: { targets: [] } },
+        [API.proxySecrets]: { body: { secrets: [SECRET] } },
+        [API.proxyRoles]: { body: { roles: [] } },
+      });
+      renderApp('/rds/proxies/lc-proxy/edit');
+      const section = await screen.findByRole('button', {
+        name: 'Additional connectivity configuration',
+      });
+      await user.click(section);
+      await user.click(await screen.findByRole('button', { name: 'Remove sg-a' }));
+      await user.click(section);
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Modify proxy' }));
+
+      // Assert
+      expect(screen.getByText('Choose at least one security group.')).toBeInTheDocument();
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+      expect(getRequestBodies(fetchMock, 'PATCH', PROXY_API)).toHaveLength(0);
+    });
+
     it('should modify a proxy that has no role and no secret', async () => {
       // Arrange
       const user = userEvent.setup();

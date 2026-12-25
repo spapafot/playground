@@ -117,6 +117,8 @@ const idleTimeoutField = z
 
 const subnetIdField = z.string().startsWith('subnet-');
 const securityGroupIdsField = z.array(z.string().startsWith('sg-'));
+// Only a new proxy or endpoint gets the default group of its VPC when none is chosen
+const changedGroupIdsField = securityGroupIdsField.min(1, 'Choose at least one security group.');
 
 const createProxySchema = z.object({
   name: identifier(PROXY_NAME_MAX),
@@ -142,7 +144,7 @@ const modifyProxySchema = z.object({
   requireTls: z.boolean().optional(),
   debugLogging: z.boolean().optional(),
   roleArn: arnField.optional(),
-  securityGroupIds: securityGroupIdsField.optional(),
+  securityGroupIds: changedGroupIdsField.optional(),
   auth: z.object(authFields).partial().optional(),
   connectionPool: connectionPoolSchema.optional(),
   loaded: z
@@ -168,7 +170,7 @@ const createProxyEndpointSchema = z.object({
 
 const modifyProxyEndpointSchema = z.object({
   newName: identifier(PROXY_ENDPOINT_NAME_MAX).optional(),
-  securityGroupIds: securityGroupIdsField.optional(),
+  securityGroupIds: changedGroupIdsField.optional(),
   loaded: z.object({ securityGroupIds: z.array(z.string()) }).optional(),
 });
 

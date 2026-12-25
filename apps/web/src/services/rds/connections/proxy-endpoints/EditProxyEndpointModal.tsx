@@ -14,6 +14,7 @@ import { useModifyProxyEndpoint, useProxyEndpoint } from '../connections-queries
 import type { ModifyProxyEndpointInput, ProxyEndpoint } from '../connections-types';
 import {
   endpointChanges,
+  endpointGroupsError,
   openedEndpointValues,
   PROXY_ENDPOINT_NAME_MAX,
 } from './proxy-endpoint-form';
@@ -69,10 +70,11 @@ function EditEndpointForm({
     values.name === opened.name
       ? null
       : identifierError(values.name, PROXY_ENDPOINT_NAME_MAX, 'proxy endpoint name');
+  const groupsError = endpointGroupsError(opened, values.securityGroupIds);
 
   function save(): void {
     setHasSubmitted(true);
-    if (nameError) return;
+    if (nameError || groupsError) return;
     const changes = endpointChanges(opened, values);
     if (changes) submit(changes);
     else onDismiss();
@@ -112,6 +114,7 @@ function EditEndpointForm({
         <FormField
           label="VPC security group"
           description="Choose the security groups that allow connections to the endpoint."
+          errorText={hasSubmitted ? groupsError : undefined}
         >
           <SecurityGroupMultiselect
             ariaLabel="VPC security group"

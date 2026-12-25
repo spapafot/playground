@@ -692,6 +692,21 @@ describe('RDS connections routes', () => {
       ]);
     });
 
+    it('should refuse to leave an endpoint or a proxy without a security group', async () => {
+      const change = { securityGroupIds: [], loaded: { securityGroupIds: ['sg-a'] } };
+
+      const endpoint = await callRoute(
+        routes(),
+        '/proxies/lc-rds-proxy/endpoints/lc-rds-ro',
+        'PATCH',
+        change,
+      );
+      const proxy = await callRoute(routes(), '/proxies/lc-rds-proxy', 'PATCH', change);
+
+      expect([endpoint.status, proxy.status]).toEqual([400, 400]);
+      expect(rdsMock.calls()).toHaveLength(0);
+    });
+
     it('should delete an endpoint and refuse a name that RDS does not take', async () => {
       // Arrange
       rdsMock.on(DeleteDBProxyEndpointCommand).resolves({});

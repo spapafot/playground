@@ -1,5 +1,6 @@
 import type { ModifyProxyEndpointInput, ProxyEndpoint, ProxyTarget } from '../connections-types';
 import { sameList } from '../proxies/proxy-changes';
+import { NO_SECURITY_GROUP_TEXT } from '../proxies/proxy-form';
 
 export const PROXY_ENDPOINT_NAME_MAX = 63;
 
@@ -25,6 +26,19 @@ export interface EditEndpointValues {
 
 export function openedEndpointValues(endpoint: ProxyEndpoint): EditEndpointValues {
   return { name: endpoint.name, securityGroupIds: endpoint.securityGroupIds };
+}
+
+/**
+ * RDS names the default group of the VPC only for a new endpoint, and says nothing about a change
+ * to no group. The emulator then keeps none, so the last group has to be replaced, not removed.
+ */
+export function endpointGroupsError(
+  opened: ProxyEndpoint,
+  securityGroupIds: readonly string[],
+): string | null {
+  return securityGroupIds.length === 0 && opened.securityGroupIds.length > 0
+    ? NO_SECURITY_GROUP_TEXT
+    : null;
 }
 
 /** What a save sends, or null when nothing was changed. */

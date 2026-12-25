@@ -216,6 +216,8 @@ export function idleTimeoutError(values: Pick<ProxyFormValues, 'idleHours' | 'id
     : null;
 }
 
+export const NO_SECURITY_GROUP_TEXT = 'Choose at least one security group.';
+
 export function createErrors(values: ProxyFormValues, subnetIds: readonly string[]) {
   return {
     name: identifierError(values.name, PROXY_NAME_MAX, 'proxy identifier'),

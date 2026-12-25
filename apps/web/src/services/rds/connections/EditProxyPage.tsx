@@ -24,7 +24,12 @@ import {
   proxyChanges,
   reapplyProxy,
 } from './proxies/proxy-changes';
-import { idleTimeoutError, poolErrors, PROXY_NAME_MAX } from './proxies/proxy-form';
+import {
+  idleTimeoutError,
+  NO_SECURITY_GROUP_TEXT,
+  poolErrors,
+  PROXY_NAME_MAX,
+} from './proxies/proxy-form';
 import {
   AdvancedSection,
   AuthenticationSection,
@@ -41,6 +46,7 @@ const NO_PROXY_ERRORS = {
   connectionBorrowTimeout: null,
   role: null,
   secrets: null,
+  securityGroups: null,
 };
 
 interface ModifyProxyFormProps {
@@ -71,6 +77,7 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
         ...poolErrors(values),
         role: values.role.mode === 'existing' && values.role.roleArn ? null : 'Choose an IAM role.',
         secrets: values.secretArns.length > 0 ? null : 'Choose at least one secret.',
+        securityGroups: values.securityGroupIds.length > 0 ? null : NO_SECURITY_GROUP_TEXT,
       },
       values,
       opened,
@@ -78,6 +85,7 @@ function ModifyProxyForm({ openedWith }: ModifyProxyFormProps) {
         idleTimeout: ['idleHours', 'idleMinutes'],
         maxIdleConnectionsPercent: ['maxIdleConnectionsPercent', 'maxConnectionsPercent'],
         secrets: ['secretArns'],
+        securityGroups: ['securityGroupIds'],
       },
     ),
   };
