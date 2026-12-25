@@ -53,8 +53,11 @@ export const authenticationApi = {
   setAccountRecovery: (poolId: string, settings: AccountRecoverySettings) =>
     put(poolId, 'account-recovery', settings),
   setAcr: (poolId: string, levels: AcrLevelChanges) => put(poolId, 'acr-configuration', { levels }),
-  setAttributeVerification: (poolId: string, changes: Partial<AttributeVerificationSettings>) =>
-    put(poolId, 'attribute-verification', changes),
+  /** loaded: the lists that the form was opened with. */
+  setAttributeVerification: (
+    poolId: string,
+    changes: Partial<AttributeVerificationSettings> & { loaded: AttributeVerificationSettings },
+  ) => put(poolId, 'attribute-verification', changes),
   addCustomAttributes: (poolId: string, attributes: CustomAttributeInput[]) =>
     request<void>(`${userPoolApiPath(poolId)}/custom-attributes`, {
       method: 'POST',

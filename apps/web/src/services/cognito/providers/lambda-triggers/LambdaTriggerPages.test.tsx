@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail } from '../../cognito-test-data';
 import type { LambdaTrigger, UserPoolDetail } from '../../cognito-types';
@@ -177,7 +178,7 @@ describe('AddLambdaTriggerPage', () => {
     expect(await screen.findByText('Custom message Lambda trigger added.')).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', providersApiUrls.lambdaTrigger('CustomMessage')),
-    ).toEqual([{ lambdaArn: TEST_FUNCTION_ARN }]);
+    ).toEqual([{ lambdaArn: TEST_FUNCTION_ARN, loaded: [] }]);
   });
 
   it('should send the event version of a pre token generation trigger', async () => {
@@ -204,7 +205,7 @@ describe('AddLambdaTriggerPage', () => {
     await screen.findByText('Pre token generation Lambda trigger added.');
     expect(
       getRequestBodies(fetchMock, 'PUT', providersApiUrls.lambdaTrigger('PreTokenGeneration')),
-    ).toEqual([{ lambdaArn: OTHER_FUNCTION_ARN, lambdaVersion: 'V3_0' }]);
+    ).toEqual([{ lambdaArn: OTHER_FUNCTION_ARN, lambdaVersion: 'V3_0', loaded: [] }]);
   });
 
   it('should offer only basic features for pre token generation on Lite', async () => {
@@ -303,7 +304,7 @@ describe('EditLambdaTriggerPage', () => {
     expect(await screen.findByText('Pre token generation Lambda trigger updated.')).toBeVisible();
     expect(
       getRequestBodies(fetchMock, 'PUT', providersApiUrls.lambdaTrigger('PreTokenGeneration')),
-    ).toEqual([{ lambdaArn: TEST_FUNCTION_ARN, lambdaVersion: 'V1_0' }]);
+    ).toEqual([{ lambdaArn: TEST_FUNCTION_ARN, lambdaVersion: 'V1_0', loaded: [TOKEN_TRIGGER] }]);
   });
 
   it('should send nothing when the user changed nothing', async () => {
@@ -320,6 +321,44 @@ describe('EditLambdaTriggerPage', () => {
     expect(
       getRequestBodies(fetchMock, 'PUT', providersApiUrls.lambdaTrigger('PreTokenGeneration')),
     ).toEqual([]);
+  });
+
+  it('should save over a trigger that was removed elsewhere only on a second try', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.lambdaTrigger('PreTokenGeneration');
+    const poolWith = (lambdaTriggers: LambdaTrigger[]) => ({
+      userPool: createUserPoolDetail({ lambdaTriggers }),
+    });
+    const fetchMock = mockPool(
+      {},
+      changedElsewhere({
+        read: cognitoApiUrls.userPool(),
+        save: `PUT ${url}`,
+        before: poolWith([TOKEN_TRIGGER]),
+        after: poolWith([]),
+      }),
+    );
+    renderApp(providersPages.editTrigger('PreTokenGeneration'));
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /^Basic features$/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(
+        'The Pre token generation Lambda trigger changed since you opened this page',
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('radio', { name: /^Basic features$/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Pre token generation Lambda trigger updated.')).toBeVisible();
+    const attachment = { lambdaArn: OTHER_FUNCTION_ARN, lambdaVersion: 'V1_0' };
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { ...attachment, loaded: [TOKEN_TRIGGER] },
+      { ...attachment, loaded: [] },
+    ]);
   });
 
   it('should show a function that is not listed by the name in its ARN', async () => {

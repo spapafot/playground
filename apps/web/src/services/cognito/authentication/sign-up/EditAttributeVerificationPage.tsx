@@ -23,7 +23,6 @@ import type { AttributeVerificationSettings, VerifiableAttribute } from '../auth
 import { OpenedPoolSettings } from '../components/PoolSettingsContent';
 import { SettingsForm } from '../components/SettingsForm';
 import { useSettingsSave } from '../components/use-settings-save';
-import { isVerifiableAttribute } from './sign-up-format';
 
 const VERIFY_OPTIONS: readonly AttributesToVerifyOption[] = [
   'email',
@@ -40,8 +39,15 @@ function AttributeVerificationForm({ pool }: { pool: UserPoolDetail }) {
   const [verifyOption, setVerifyOption] = useState<AttributesToVerifyOption>(
     currentOption ?? DEFAULT_VERIFY_OPTION,
   );
+  const loadedVerified = currentOption ? ATTRIBUTES_BY_VERIFY_OPTION[currentOption] : [];
+  const loaded: AttributeVerificationSettings = {
+    attributesToVerify: loadedVerified,
+    attributesRequireVerificationBeforeUpdate: loadedVerified.filter((attribute) =>
+      pool.attributesRequireVerificationBeforeUpdate.includes(attribute),
+    ),
+  };
   const [keptAttributes, setKeptAttributes] = useState<VerifiableAttribute[]>(
-    pool.attributesRequireVerificationBeforeUpdate.filter(isVerifiableAttribute),
+    loaded.attributesRequireVerificationBeforeUpdate,
   );
   const [keepOriginal, setKeepOriginal] = useState(keptAttributes.length > 0);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -63,21 +69,11 @@ function AttributeVerificationForm({ pool }: { pool: UserPoolDetail }) {
   function onSubmit(): void {
     setHasSubmitted(true);
     if (keptError) return;
-    const loadedVerified = currentOption ? ATTRIBUTES_BY_VERIFY_OPTION[currentOption] : [];
-    submit(
-      changesSince<AttributeVerificationSettings>(
-        {
-          attributesToVerify: loadedVerified,
-          attributesRequireVerificationBeforeUpdate: loadedVerified.filter((attribute) =>
-            pool.attributesRequireVerificationBeforeUpdate.includes(attribute),
-          ),
-        },
-        {
-          attributesToVerify: verified,
-          attributesRequireVerificationBeforeUpdate: autoVerify && keepOriginal ? kept : [],
-        },
-      ),
-    );
+    const changes = changesSince<AttributeVerificationSettings>(loaded, {
+      attributesToVerify: verified,
+      attributesRequireVerificationBeforeUpdate: autoVerify && keepOriginal ? kept : [],
+    });
+    submit(changes && { ...changes, loaded });
   }
 
   function toggleKept(attribute: VerifiableAttribute, checked: boolean): void {

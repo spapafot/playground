@@ -2,6 +2,8 @@ import type {
   CognitoIdentityProviderClient,
   LambdaConfigType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { assertLoadedState } from '../../shared/loaded-state.js';
+import { type LambdaTrigger, toLambdaTriggers } from '../user-pool-mappers.js';
 import { updateUserPool } from '../user-pool-update.js';
 import { ProvidersRequestError } from './providers-errors.js';
 
@@ -105,17 +107,23 @@ function checkVersion(trigger: EditableTrigger, attachment: LambdaTriggerAttachm
 /**
  * Adds or replaces one trigger. UpdateUserPool replaces LambdaConfig as a whole, so the new map
  * is the current one with this trigger changed, saved through updateUserPool to keep the rest.
+ * `loaded` is what the form was opened with, as the pool detail lists it: the function and its
+ * event version belong together.
  */
 export async function setLambdaTrigger(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   trigger: EditableTrigger,
   attachment: LambdaTriggerAttachment,
+  loaded?: LambdaTrigger[],
 ): Promise<void> {
   checkVersion(trigger, attachment);
-  await updateUserPool(client, userPoolId, ({ LambdaConfig = {} }) => ({
-    LambdaConfig: withLambdaTrigger(LambdaConfig, trigger, attachment),
-  }));
+  await updateUserPool(client, userPoolId, ({ LambdaConfig = {} }) => {
+    const members = membersOf(trigger);
+    const current = toLambdaTriggers(LambdaConfig).filter((row) => members.includes(row.trigger));
+    assertLoadedState(`The ${trigger} trigger`, loaded, current);
+    return { LambdaConfig: withLambdaTrigger(LambdaConfig, trigger, attachment) };
+  });
 }
 
 export async function removeLambdaTrigger(

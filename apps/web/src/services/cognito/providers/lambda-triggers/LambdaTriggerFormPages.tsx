@@ -11,14 +11,16 @@ import Tiles from '@cloudscape-design/components/tiles';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { dialogFailure } from '../../../../components/dialog-failure';
+import { isChangedSinceOpened } from '../../../../api/client';
+import { saveFailure, useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { InfoLink } from '../../../../components/InfoLink';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications } from '../../../../shell/notifications';
-import { useUserPool } from '../../cognito-queries';
+import { cognitoKeys, useUserPool } from '../../cognito-queries';
 import type { UserPoolDetail, UserPoolTier } from '../../cognito-types';
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
 import { changesSince } from '../../changes-since';
@@ -32,6 +34,7 @@ import {
   DEFAULT_TRIGGER_VERSION,
   isEditableTrigger,
   isVersionAvailable,
+  membersOfTrigger,
   toTriggerRows,
   TRIGGER_CATEGORIES,
   TRIGGER_DESCRIPTIONS,
@@ -148,6 +151,7 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const setTrigger = useSetLambdaTrigger(pool.id);
+  const loaded = useLoadedState(cognitoKeys.userPool(pool.id), pool);
   const [state, setState] = useState(initialState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isEdit = mode === 'edit';
@@ -155,10 +159,14 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
   const extensionsPath = providersPaths.extensions(pool.id);
   const label = TRIGGER_LABELS[state.trigger];
   const title = isEdit ? 'Edit Lambda trigger' : 'Add Lambda trigger';
-  const failure = dialogFailure(
+  const failure = saveFailure(
     setTrigger.error,
     `Failed to ${isEdit ? 'update' : 'add'} the ${label} Lambda trigger`,
   );
+
+  // On Add, the user can go on to another trigger
+  const isRefused =
+    isChangedSinceOpened(setTrigger.error) && setTrigger.variables?.trigger === state.trigger;
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -171,6 +179,7 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
     const attachment = {
       lambdaArn: state.lambdaArn,
       ...(state.trigger === TOKEN_TRIGGER ? { lambdaVersion: state.lambdaVersion } : {}),
+      loaded: membersOfTrigger(loaded.state.lambdaTriggers, state.trigger),
     };
     setTrigger.mutate(
       { trigger: state.trigger, attachment },
@@ -182,6 +191,7 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
           });
           navigate(extensionsPath);
         },
+        onError: (error) => loaded.reloadAfter(error),
       },
     );
   }
@@ -254,6 +264,11 @@ function LambdaTriggerForm({ pool, mode, initialState, categories }: LambdaTrigg
             </SpaceBetween>
           </Container>
           {failure && <DialogError error={failure} />}
+          {isRefused && (
+            <ChangedElsewhereAlert setting={`The ${label} Lambda trigger`}>
+              Save again to replace it with the settings on this page, or cancel to see it.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

@@ -470,13 +470,15 @@ A create that fails on a later step deletes the pool and the roles that it made.
 ## Saves (Playground behaviour)
 
 - Every edit page and dialog opens with settings that were read after it appeared and sends only what the user changed. A save without a change sends nothing and goes back. What somebody else changed meanwhile stays.
-- Lists (callback and sign-out URLs, identity providers, grant types, scopes, authentication flows, custom scopes of a resource server, attribute mapping, provider identifiers, first authentication factors, tags) go with the list that the page was opened with. The API adds and removes only the entries that the user added or removed, so entries that were added elsewhere stay.
+- Lists (callback and sign-out URLs, identity providers, grant types, scopes, authentication flows, custom scopes of a resource server, attribute mapping, provider identifiers, first authentication factors, verified attributes, tags) go with the list that the page was opened with. The API adds and removes only the entries that the user added or removed, so entries that were added elsewhere stay.
 - The CSS of the classic hosted UI is one document. When it changed since the page was opened, the page keeps the typed CSS and shows "The CSS changed since you opened this page"; a second "Save changes" replaces the new CSS on purpose.
 - A refused save shows above the buttons of a page, inside the dialog, or at the field that it is about.
 - App clients can hold the older flows `ADMIN_NO_SRP_AUTH`, `CUSTOM_AUTH_FLOW_ONLY` and `USER_PASSWORD_AUTH`, which the console no longer offers. The edit page shows the ones a client has as extra checkboxes ("An older flow that new app clients do not offer.") and refuses a mix with the `ALLOW_` flows, as Cognito does.
 - Custom scopes whose resource server is gone stay selected in the login pages form, under "Other scopes".
 - Tags whose key starts with `aws:` are listed above the tags editor and cannot be changed.
 - An identity provider keeps the details that the page does not show (for SAML the sign-out, encryption and signing settings). Secrets go to the API only when the user typed a new one.
+- A Lambda trigger is saved with its function and event version together. A save from an outdated state is refused, and a second save replaces the trigger.
+- A form checks only what the user changed. A stored value that another tool saved and that the form would not take as a new one stays as it is and does not block the save.
 
 ## Emulator behaviour (probed 2026-11-20, release 1.0.533)
 

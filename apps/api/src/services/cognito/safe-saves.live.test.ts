@@ -282,6 +282,59 @@ describeLive('Cognito saves that change only what the user changed (live)', () =
       expect((await readPool(poolId)).UserPoolTags).toEqual({ elsewhere: 'yes', stage: 'dev' });
     });
 
+    it('should refuse a new event version for a token function replaced elsewhere', async () => {
+      // Arrange
+      const poolId = await createPool();
+      const path = `${poolId}/lambda-triggers/PreTokenGeneration`;
+      await save('PUT', path, { lambdaArn: FUNCTION_ARN, lambdaVersion: 'V1_0', loaded: [] });
+      const rowOf = (lambdaArn: string) => [
+        { trigger: 'PreTokenGenerationConfig', lambdaArn, lambdaVersion: 'V1_0' },
+      ];
+      const otherArn = `${FUNCTION_ARN}-other`;
+      await save('PUT', path, { lambdaArn: otherArn, lambdaVersion: 'V1_0' });
+
+      // Act
+      const outdated = await app.request(`/api/cognito/user-pools/${path}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lambdaArn: FUNCTION_ARN,
+          lambdaVersion: 'V2_0',
+          loaded: rowOf(FUNCTION_ARN),
+        }),
+      });
+
+      // Assert
+      expect(outdated.status).toBe(409);
+      expect((await readPool(poolId)).LambdaConfig).toMatchObject({
+        PreSignUp: FUNCTION_ARN,
+        PreTokenGenerationConfig: { LambdaArn: otherArn, LambdaVersion: 'V1_0' },
+      });
+      await save('PUT', path, {
+        lambdaArn: FUNCTION_ARN,
+        lambdaVersion: 'V2_0',
+        loaded: rowOf(otherArn),
+      });
+    });
+
+    it('should change only one attribute of the verification lists', async () => {
+      // Arrange: the form was opened when the pool verified nothing
+      const poolId = await createPool();
+
+      // Act
+      await save('PUT', `${poolId}/attribute-verification`, {
+        attributesRequireVerificationBeforeUpdate: [],
+        loaded: { attributesToVerify: [], attributesRequireVerificationBeforeUpdate: [] },
+      });
+
+      // Assert
+      const pool = await readPool(poolId);
+      expect(pool.AutoVerifiedAttributes).toEqual(['email']);
+      expect(pool.UserAttributeUpdateSettings).toEqual({
+        AttributesRequireVerificationBeforeUpdate: ['email'],
+      });
+    });
+
     it('should refuse hosted UI CSS from an older state and keep the logo', async () => {
       // Arrange
       const poolId = await createPool();

@@ -142,6 +142,57 @@ describe('setLambdaTrigger', () => {
   });
 });
 
+describe('setLambdaTrigger with the state that the form was opened with', () => {
+  const V1_ROW = {
+    trigger: 'PreTokenGenerationConfig',
+    lambdaArn: FUNCTION_ARN,
+    lambdaVersion: 'V1_0',
+  };
+  const save = (loaded: (typeof V1_ROW)[]) =>
+    setLambdaTrigger(
+      client,
+      POOL_ID,
+      'PreTokenGeneration',
+      { lambdaArn: FUNCTION_ARN, lambdaVersion: 'V2_0' },
+      loaded,
+    );
+
+  it('should refuse a new version for a function that was replaced elsewhere', async () => {
+    mockPool({
+      PreTokenGeneration: OTHER_ARN,
+      PreTokenGenerationConfig: { LambdaArn: OTHER_ARN, LambdaVersion: 'V1_0' },
+    });
+
+    await expect(save([V1_ROW])).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(sentLambdaConfig()).toBeUndefined();
+  });
+
+  it('should save over the state that the form was opened with', async () => {
+    mockPool({
+      PreTokenGeneration: FUNCTION_ARN,
+      PreTokenGenerationConfig: { LambdaArn: FUNCTION_ARN, LambdaVersion: 'V1_0' },
+    });
+
+    await save([V1_ROW]);
+
+    expect(sentLambdaConfig()?.PreTokenGenerationConfig).toEqual({
+      LambdaArn: FUNCTION_ARN,
+      LambdaVersion: 'V2_0',
+    });
+  });
+
+  it('should add a trigger that is still missing, whatever the others are', async () => {
+    mockPool({ PreSignUp: OTHER_ARN });
+
+    await save([]);
+
+    expect(sentLambdaConfig()).toMatchObject({
+      PreSignUp: OTHER_ARN,
+      PreTokenGeneration: FUNCTION_ARN,
+    });
+  });
+});
+
 describe('removeLambdaTrigger', () => {
   it('should save the LambdaConfig without the trigger', async () => {
     // Arrange

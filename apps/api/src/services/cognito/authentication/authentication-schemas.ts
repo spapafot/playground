@@ -164,6 +164,13 @@ const attributeVerificationSchema = z
     attributesRequireVerificationBeforeUpdate: z
       .array(z.enum(VERIFIABLE_ATTRIBUTES))
       .refine(isUnique),
+    // The lists that the form was opened with
+    loaded: z
+      .object({
+        attributesToVerify: z.array(z.string()),
+        attributesRequireVerificationBeforeUpdate: z.array(z.string()),
+      })
+      .partial(),
   })
   .partial()
   .refine(

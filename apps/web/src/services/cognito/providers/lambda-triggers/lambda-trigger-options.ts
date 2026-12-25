@@ -121,6 +121,16 @@ export function toTriggerRows(triggers: LambdaTrigger[]): TriggerRow[] {
   );
 }
 
+/** The pool's stored members of one trigger, for the API to compare them with its own. */
+export function membersOfTrigger(
+  triggers: readonly LambdaTrigger[],
+  trigger: RemovableTrigger,
+): LambdaTrigger[] {
+  return triggers.filter(({ trigger: member }) =>
+    trigger === 'PreTokenGeneration' ? TOKEN_TRIGGER_MEMBERS.has(member) : member === trigger,
+  );
+}
+
 /** The labels describe pre token generation; a custom sender's version is shown as stored. */
 export function formatTriggerVersion(row: TriggerRow): string {
   if (!row.lambdaVersion) return EMPTY_VALUE;

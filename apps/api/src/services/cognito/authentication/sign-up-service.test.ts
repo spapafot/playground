@@ -79,6 +79,24 @@ describe('setAttributeVerification', () => {
     });
   });
 
+  it('should keep an attribute that was added elsewhere while the form was open', async () => {
+    // Arrange: the form was opened with email only, and phone_number was added since
+    mockPool();
+
+    // Act
+    await setAttributeVerification(
+      client,
+      POOL_ID,
+      { attributesToVerify: [] },
+      { attributesToVerify: ['email'] },
+    );
+
+    // Assert
+    expect(
+      cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input.AutoVerifiedAttributes,
+    ).toEqual(['phone_number']);
+  });
+
   it('should keep the list that the request leaves out', async () => {
     mockPool();
 

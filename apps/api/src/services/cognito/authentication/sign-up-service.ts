@@ -4,6 +4,7 @@ import {
   DescribeUserPoolCommand,
   type SchemaAttributeType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { given } from '../given.js';
 import { updateUserPool } from '../user-pool-update.js';
 import { CognitoSettingsRequestError } from './authentication-errors.js';
@@ -18,6 +19,9 @@ export interface AttributeVerificationSettings {
   /** "Keep original attribute value active when an update is pending" for these attributes. */
   attributesRequireVerificationBeforeUpdate?: VerifiableAttribute[];
 }
+
+/** The lists that the form was opened with. */
+type LoadedVerification = Partial<Record<keyof AttributeVerificationSettings, string[]>>;
 
 export const CUSTOM_ATTRIBUTE_TYPES = ['String', 'Number', 'DateTime', 'Boolean'] as const;
 export type CustomAttributeType = (typeof CUSTOM_ATTRIBUTE_TYPES)[number];
@@ -37,22 +41,38 @@ export const MAX_CUSTOM_ATTRIBUTES = 50;
 export const MAX_CUSTOM_ATTRIBUTES_PER_REQUEST = 25;
 const CUSTOM_ATTRIBUTE_PREFIX = 'custom:';
 
+function mergeList(
+  current: readonly string[] = [],
+  loaded: readonly string[] = current,
+  desired: readonly string[] | undefined,
+): VerifiableAttribute[] | undefined {
+  return desired && (applyListEdit(current, loaded, desired) as VerifiableAttribute[]);
+}
+
+/** Changes in the lists only what the user changed since the form was opened with `loaded`. */
 export async function setAttributeVerification(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   settings: AttributeVerificationSettings,
+  loaded: LoadedVerification = {},
 ): Promise<void> {
-  const { attributesToVerify, attributesRequireVerificationBeforeUpdate } = settings;
-  await updateUserPool(
-    client,
-    userPoolId,
-    given({
-      AutoVerifiedAttributes: attributesToVerify,
-      UserAttributeUpdateSettings: attributesRequireVerificationBeforeUpdate && {
-        AttributesRequireVerificationBeforeUpdate: attributesRequireVerificationBeforeUpdate,
+  await updateUserPool(client, userPoolId, (pool) => {
+    const keptAttributes = mergeList(
+      pool.UserAttributeUpdateSettings?.AttributesRequireVerificationBeforeUpdate,
+      loaded.attributesRequireVerificationBeforeUpdate,
+      settings.attributesRequireVerificationBeforeUpdate,
+    );
+    return given({
+      AutoVerifiedAttributes: mergeList(
+        pool.AutoVerifiedAttributes,
+        loaded.attributesToVerify,
+        settings.attributesToVerify,
+      ),
+      UserAttributeUpdateSettings: keptAttributes && {
+        AttributesRequireVerificationBeforeUpdate: keptAttributes,
       },
-    }),
-  );
+    });
+  });
 }
 
 export function toCustomSchemaAttribute(attribute: CustomAttributeInput): SchemaAttributeType {

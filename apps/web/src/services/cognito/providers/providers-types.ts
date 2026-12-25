@@ -1,5 +1,7 @@
 /** Shapes of the providers area's API; mirrors apps/api/src/services/cognito/providers. */
 
+import type { LambdaTrigger } from '../cognito-types';
+
 export const PROVIDER_TYPES = [
   'Google',
   'Facebook',
@@ -69,6 +71,8 @@ export interface LambdaTriggerAttachment {
   lambdaArn: string;
   /** Only for PreTokenGeneration. */
   lambdaVersion?: TriggerEventVersion;
+  /** The trigger as the form was opened with it, empty for a new one. */
+  loaded: LambdaTrigger[];
 }
 
 /** A Lambda function as the trigger picker lists it. */

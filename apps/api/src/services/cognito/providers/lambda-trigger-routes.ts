@@ -24,6 +24,16 @@ const removableTriggerParamSchema = poolParamSchema.extend({
 const attachmentSchema = z.object({
   lambdaArn: z.string().max(MAX_ARN_LENGTH).regex(LAMBDA_ARN_PATTERN, 'Expected a Lambda ARN'),
   lambdaVersion: z.enum(TRIGGER_EVENT_VERSIONS).optional(),
+  // The trigger as the form was opened with it, empty for a new one
+  loaded: z
+    .array(
+      z.object({
+        trigger: z.string(),
+        lambdaArn: z.string(),
+        lambdaVersion: z.string().nullable(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -39,7 +49,8 @@ export function createLambdaTriggerRoutes(context: CognitoContext): Hono {
       validate('json', attachmentSchema),
       async (c) => {
         const { poolId, trigger } = c.req.valid('param');
-        await setLambdaTrigger(context.cognito(), poolId, trigger, c.req.valid('json'));
+        const { loaded, ...attachment } = c.req.valid('json');
+        await setLambdaTrigger(context.cognito(), poolId, trigger, attachment, loaded);
         return c.body(null, 204);
       },
     )

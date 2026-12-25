@@ -133,10 +133,12 @@ export function createAuthenticationRoutes(context: CognitoContext): Hono {
       param,
       validate('json', schemas.attributeVerification),
       async (c) => {
+        const { loaded, ...settings } = c.req.valid('json');
         await setAttributeVerification(
           context.cognito(),
           c.req.valid('param').poolId,
-          c.req.valid('json'),
+          settings,
+          loaded,
         );
         return c.body(null, HTTP_NO_CONTENT);
       },
