@@ -25,10 +25,11 @@ export const poolsKeys = {
     [...cognitoKeys.all, 'provisioned-limits', category] as const,
 };
 
-export function useUserPools(): UseQueryResult<UserPoolSummary[], ApiError> {
+export function useUserPools(enabled = true): UseQueryResult<UserPoolSummary[], ApiError> {
   return useQuery<UserPoolSummary[], ApiError>({
     queryKey: cognitoKeys.userPools,
     queryFn: poolsApi.listUserPools,
+    enabled,
   });
 }
 

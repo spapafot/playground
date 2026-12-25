@@ -6,6 +6,7 @@ import { COGNITO_BASE_PATH, cognitoPaths } from './cognito-paths';
 import { POOL_CHROME, USER_POOLS_BREADCRUMB } from './cognito-route-helpers';
 import { identityPoolsRoutes } from './identity-pools/identity-pools-routes';
 import { PoolRedirectPage } from './pool/PoolNavigation';
+import { PoolSwitcherSlot } from './pool/PoolSwitcherSlot';
 import { poolsRoutes } from './pools/pools-routes';
 import { providersRoutes } from './providers/providers-routes';
 import { securityRoutes } from './security/security-routes';
@@ -25,6 +26,7 @@ export const cognitoService: ServiceDefinition = {
     { type: 'link', text: 'User pools', href: cognitoPaths.userPools },
     { type: 'link', text: 'Identity pools', href: cognitoPaths.identityPools },
   ],
+  navigationItemsControl: PoolSwitcherSlot,
   routes: [
     // The pools area holds the static /user-pools/provisioned-limits, so it comes first
     ...poolsRoutes,

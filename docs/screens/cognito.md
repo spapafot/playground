@@ -28,7 +28,7 @@ Not captured (built from console conventions):
 - **Service side nav** (list pages): title "Amazon Cognito", items "User pools", "Identity pools".
 - **Pool side nav** (every pool page; only the current item moves):
   - Title "Amazon Cognito".
-  - "Current user pool", then a link "View all" (to the list), then a button with `<pool name>` (a pool switcher).
+  - "Current user pool" with a link "View all" (to the list) at its right, a select with `<pool name>` below it (the pool switcher), then a line. The open select was not captured: Playground lists the pools by name with their ID, with a filter, and opens the overview of the chosen pool (convention).
   - "Overview".
   - Section "Applications": "App clients", "Resource servers", "MCP auth".
   - Section "User management": "Users", "Groups".

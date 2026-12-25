@@ -45,9 +45,8 @@ export const cognitoPaths = {
   // Static segments: register these before the :poolId patterns.
   provisionedLimits: `${USER_POOLS_PATH}/provisioned-limits`,
   setUpApplication: `${COGNITO_BASE_PATH}/set-up-your-application`,
-  /** Redirects to the overview, so the side navigation's pool name link has its own path. */
+  /** Redirects to the overview. */
   poolPattern: POOL_PATTERN,
-  pool: poolPath,
   sectionPattern: (section: PoolSection) => `${POOL_PATTERN}/${POOL_SECTIONS[section]}`,
   section: (poolId: string, section: PoolSection) =>
     `${poolPath(poolId)}/${POOL_SECTIONS[section]}`,
