@@ -44,6 +44,7 @@ import {
 interface IdentityProviderFormProps {
   poolId: string;
   mode: 'create' | 'edit';
+  /** What the fields start with. For an edit also what tells which ones the user changed. */
   initialState: ProviderFormState;
   /** For an edit: the provider as the form knows it, newer than what it was opened with. */
   storedState?: ProviderFormState;
@@ -56,8 +57,12 @@ interface IdentityProviderFormProps {
   /** Why the last save was refused, when no field explains it. */
   failure?: FailureMessage;
   /** Shown above the buttons. */
-  notice?: ReactNode;
-  onSubmit: (state: ProviderFormState) => void;
+  renderNotice?: (state: ProviderFormState) => ReactNode;
+  /** `update` changes what the form shows, for a save that is refused. */
+  onSubmit: (
+    state: ProviderFormState,
+    update: (changes: Partial<ProviderFormState>) => void,
+  ) => void;
   onCancel: () => void;
 }
 
@@ -126,7 +131,7 @@ export function IdentityProviderForm({
   nameError,
   issuerError,
   failure,
-  notice,
+  renderNotice,
   onSubmit,
   onCancel,
 }: IdentityProviderFormProps) {
@@ -134,9 +139,8 @@ export function IdentityProviderForm({
   const [state, setState] = useState(initialState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isEdit = mode === 'edit';
-  const [openedState] = useState(initialState);
   const formErrors = isEdit
-    ? validateProviderChanges(openedState, state, storedState)
+    ? validateProviderChanges(initialState, state, storedState)
     : validateProviderForm(state);
   const validation = hasSubmitted ? formErrors : NO_FORM_ERRORS;
   const errors = {
@@ -160,7 +164,7 @@ export function IdentityProviderForm({
     event.preventDefault();
     setHasSubmitted(true);
     if (hasProviderFormErrors(formErrors)) return;
-    onSubmit(state);
+    onSubmit(state, update);
   }
 
   const title = isEdit ? 'Edit identity provider' : 'Add identity provider';
@@ -270,7 +274,7 @@ export function IdentityProviderForm({
               onChange={(mappings) => update({ mappings })}
             />
           </Container>
-          {notice}
+          {renderNotice?.(state)}
           {failure && <DialogError error={failure} />}
         </SpaceBetween>
       </Form>

@@ -11,6 +11,7 @@ import {
   hasProviderFormErrors,
   initialFormState,
   type ProviderFormState,
+  replacedClient,
   toProviderChanges,
   toProviderInput,
   validateProviderChanges,
@@ -304,6 +305,61 @@ describe('the stored secret in validateProviderChanges', () => {
       'Enter the private key that belongs to this team ID and key ID.',
     );
     expect(otherService.privateKey).toBeUndefined();
+  });
+});
+
+describe('replacedClient', () => {
+  const google = fromIdentityProvider(createGoogleProvider(), 'Google');
+  const newGoogle = { ...google, clientId: 'elsewhere' };
+
+  it('should give the new client ID when the user changed neither the ID nor the secret', () => {
+    const shown = { ...google, authorizeScopes: 'openid' };
+
+    expect(replacedClient(google, shown, newGoogle)).toEqual({ clientId: 'elsewhere' });
+  });
+
+  it.each([
+    ['typed another client ID', { clientId: 'mine' }],
+    ['typed the secret of the client ID', { clientSecret: 'secret' }],
+  ])('should keep the client of a user who %s', (_case, typed) => {
+    expect(replacedClient(google, { ...google, ...typed }, newGoogle)).toBeUndefined();
+  });
+
+  it('should give nothing when the client is the same', () => {
+    const stored = { ...google, authorizeScopes: 'email' };
+
+    expect(replacedClient(google, google, stored)).toBeUndefined();
+  });
+
+  it('should give the issuer and the endpoints with the client ID of an OIDC provider', () => {
+    const opened = fromIdentityProvider(createOidcProvider(), 'OIDC');
+    const client = {
+      clientId: 'elsewhere',
+      setupMethod: 'manual' as const,
+      issuerUrl: 'https://other.example.com',
+      authorizeUrl: 'https://other.example.com/a',
+      tokenUrl: 'https://other.example.com/t',
+      attributesUrl: 'https://other.example.com/u',
+      jwksUri: 'https://other.example.com/j',
+    };
+
+    expect(replacedClient(opened, opened, { ...opened, ...client })).toEqual(client);
+  });
+
+  it('should give the three IDs of Sign in with Apple when its key was replaced', () => {
+    const opened: ProviderFormState = {
+      ...initialFormState('SignInWithApple'),
+      clientId: 'com.example',
+      teamId: 'TEAM',
+      keyId: 'KEY',
+      hasStoredSecret: true,
+    };
+
+    expect(replacedClient(opened, opened, { ...opened, keyId: 'KEY2' })).toEqual({
+      clientId: 'com.example',
+      teamId: 'TEAM',
+      keyId: 'KEY2',
+    });
   });
 });
 

@@ -468,6 +468,87 @@ describe('EditIdentityProviderPage', () => {
     });
   });
 
+  it('should take over a client that was replaced elsewhere with its stored secret', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.identityProvider('Google');
+    const provider = createGoogleProvider();
+    const changed = createGoogleProvider({
+      providerDetails: { ...provider.providerDetails, client_id: 'gid-elsewhere' },
+    });
+    const fetchMock = mockForm(
+      changedElsewhere({
+        read: url,
+        save: `PUT ${url}`,
+        before: { identityProvider: provider },
+        after: { identityProvider: changed },
+        saved: { body: { identityProvider: changed } },
+      }),
+    );
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Authorized scopes'), ' phone');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(
+        /This page shows the new client ID now, and the stored client secret stays/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByLabelText('Client ID')).toHaveValue('gid-elsewhere');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Identity provider Google updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+      providerType: 'Google',
+      providerDetails: { authorize_scopes: 'profile email openid phone' },
+      loaded: {
+        providerDetails: changed.providerDetails,
+        attributeMapping: changed.attributeMapping,
+      },
+    });
+  });
+
+  it('should ask at once for the secret of an own client ID after a change elsewhere', async () => {
+    // Arrange: another tool left the secret out, so the first save needs none
+    const user = userEvent.setup();
+    const url = providersApiUrls.identityProvider('Google');
+    const provider = createGoogleProvider({ storedSecrets: [] });
+    const changed = createGoogleProvider({
+      providerDetails: { ...provider.providerDetails, client_id: 'gid-elsewhere' },
+    });
+    const fetchMock = mockForm(
+      changedElsewhere({
+        read: url,
+        save: `PUT ${url}`,
+        before: { identityProvider: provider },
+        after: { identityProvider: changed },
+        saved: { body: { identityProvider: changed } },
+      }),
+    );
+    renderApp(providersPages.editProvider('Google'));
+    await user.type(await screen.findByLabelText('Client ID'), '-mine');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText(/is not the stored one, so enter its client secret first/),
+    ).toBeVisible();
+    expect(
+      screen.getByText('Enter the client secret that belongs to this client ID.'),
+    ).toBeVisible();
+    await user.type(screen.getByLabelText('Client secret'), 'my-secret');
+    expect(screen.getByText(/Save again to replace its settings/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Identity provider Google updated.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toMatchObject({
+      providerDetails: { client_id: 'gid-mine', client_secret: 'my-secret' },
+    });
+  });
+
   it('should send nothing when the user changed nothing', async () => {
     // Arrange
     const user = userEvent.setup();

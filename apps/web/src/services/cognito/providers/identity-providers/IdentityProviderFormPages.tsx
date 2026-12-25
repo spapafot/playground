@@ -1,4 +1,5 @@
 import Alert from '@cloudscape-design/components/alert';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type { ApiError } from '../../../../api/client';
@@ -26,7 +27,9 @@ import {
 import {
   fromIdentityProvider,
   initialFormState,
+  needsOwnSecret,
   type ProviderFormState,
+  replacedClient,
   toProviderChanges,
   toProviderInput,
 } from './identity-provider-form';
@@ -118,6 +121,49 @@ export function AddIdentityProviderPage() {
   );
 }
 
+interface ClientNames {
+  /** What the page takes over together. */
+  ids: string;
+  /** What asks for another secret when it is not the stored one. */
+  owner: string;
+  secret: string;
+}
+
+function clientNames(providerType: ProviderType): ClientNames {
+  switch (providerType) {
+    case 'SignInWithApple':
+      return {
+        ids: 'Services ID, team ID and key ID',
+        owner: 'team ID or key ID',
+        secret: 'private key',
+      };
+    case 'OIDC':
+      return {
+        ids: 'client ID, issuer and endpoints',
+        owner: 'client ID',
+        secret: 'client secret',
+      };
+    default:
+      return { ids: 'client ID', owner: 'client ID', secret: 'client secret' };
+  }
+}
+
+/** What the user has to know about the next save after the provider was changed elsewhere. */
+function nextSaveText(
+  providerType: ProviderType,
+  needsSecret: boolean,
+  showsNewClient: boolean,
+): string {
+  const { ids, owner, secret } = clientNames(providerType);
+  if (needsSecret) {
+    return `The ${owner} on this page is not the stored one, so enter its ${secret} first. Then save again to replace the settings and the attribute mapping with the ones on this page, or cancel to see them.`;
+  }
+  if (showsNewClient) {
+    return `This page shows the new ${ids} now, and the stored ${secret} stays. Save again to replace the other settings and the attribute mapping with the ones on this page, or cancel to see them.`;
+  }
+  return 'Save again to replace its settings and its attribute mapping with the ones on this page, or cancel to see them. A secret that you do not enter here stays as it is.';
+}
+
 function EditIdentityProviderForm({
   poolId,
   provider,
@@ -134,7 +180,11 @@ function EditIdentityProviderForm({
     providersKeys.identityProvider(poolId, provider.providerName),
     provider,
   );
-  const openedState = fromIdentityProvider(provider, providerType);
+  const [openedState, setOpenedState] = useState(() =>
+    fromIdentityProvider(provider, providerType),
+  );
+  const [showsNewClient, setShowsNewClient] = useState(false);
+  const storedState = fromIdentityProvider(loaded.state, providerType);
   const issuerError =
     providerType === 'OIDC'
       ? toIssuerError(
@@ -144,14 +194,26 @@ function EditIdentityProviderForm({
       : undefined;
   const detailPath = providersPaths.provider(poolId, provider.providerName);
 
-  function save(state: ProviderFormState): void {
+  function save(
+    state: ProviderFormState,
+    updateForm: (changes: Partial<ProviderFormState>) => void,
+  ): void {
+    function takeReplacedClient(newProvider: IdentityProviderDetail): void {
+      const newState = fromIdentityProvider(newProvider, providerType);
+      const client = replacedClient(openedState, state, newState);
+      setShowsNewClient(client !== undefined);
+      if (!client) return;
+      setOpenedState((opened) => ({ ...opened, ...client }));
+      updateForm(client);
+    }
+
     const changes = toProviderChanges(openedState, state, loaded.state);
     if (!changes) {
       navigate(detailPath);
       return;
     }
     updateProvider.mutate(changes, {
-      onError: (error) => loaded.reloadAfter(error),
+      onError: (error) => loaded.reloadAfter(error, takeReplacedClient),
       onSuccess: () => {
         notify({
           type: 'success',
@@ -174,12 +236,11 @@ function EditIdentityProviderForm({
           ? undefined
           : saveFailure(updateProvider.error, 'Failed to update identity provider')
       }
-      storedState={fromIdentityProvider(loaded.state, providerType)}
-      notice={
+      storedState={storedState}
+      renderNotice={(state) =>
         loaded.hasChanged && (
           <ChangedElsewhereAlert setting={`The identity provider ${provider.providerName}`}>
-            Save again to replace its settings and its attribute mapping with the ones on this page,
-            or cancel to see them. A secret that you do not enter here stays as it is.
+            {nextSaveText(providerType, needsOwnSecret(storedState, state), showsNewClient)}
           </ChangedElsewhereAlert>
         )
       }

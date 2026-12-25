@@ -278,6 +278,36 @@ export function validateProviderForm(state: ProviderFormState): ProviderFormErro
   };
 }
 
+type ClientField =
+  | 'clientId'
+  | 'teamId'
+  | 'keyId'
+  | 'setupMethod'
+  | 'issuerUrl'
+  | 'authorizeUrl'
+  | 'tokenUrl'
+  | 'attributesUrl'
+  | 'jwksUri';
+
+const SOCIAL_CLIENT_FIELDS: readonly ClientField[] = ['clientId'];
+/** The client at the provider: what its secret or key was issued for. */
+const CLIENT_FIELDS: Record<ProviderType, readonly ClientField[]> = {
+  Google: SOCIAL_CLIENT_FIELDS,
+  Facebook: SOCIAL_CLIENT_FIELDS,
+  LoginWithAmazon: SOCIAL_CLIENT_FIELDS,
+  SignInWithApple: ['clientId', 'teamId', 'keyId'],
+  OIDC: [
+    'clientId',
+    'setupMethod',
+    'issuerUrl',
+    'authorizeUrl',
+    'tokenUrl',
+    'attributesUrl',
+    'jwksUri',
+  ],
+  SAML: [],
+};
+
 /** A stored secret belongs to its client or key, so an empty field cannot keep it for another. */
 function validateKeptSecret(
   stored: ProviderFormState,
@@ -295,6 +325,26 @@ function validateKeptSecret(
   return !edited.clientSecret.trim() && isOther('clientId')
     ? { clientSecret: 'Enter the client secret that belongs to this client ID.' }
     : {};
+}
+
+/** Whether a save needs the secret or key of the client that the form shows. */
+export function needsOwnSecret(stored: ProviderFormState, shown: ProviderFormState): boolean {
+  return Object.keys(validateKeptSecret(stored, shown)).length > 0;
+}
+
+/**
+ * The client that somebody else stored meanwhile, for a form in which the user changed neither
+ * the client nor its secret. The form cannot keep its old client: nobody typed the secret of it.
+ */
+export function replacedClient(
+  opened: ProviderFormState,
+  shown: ProviderFormState,
+  stored: ProviderFormState,
+): Partial<ProviderFormState> | undefined {
+  const fields = CLIENT_FIELDS[shown.providerType];
+  const isUntouched = fields.every((field) => shown[field] === opened[field]);
+  if (!isUntouched || !needsOwnSecret(stored, shown)) return undefined;
+  return Object.fromEntries(fields.map((field) => [field, stored[field]]));
 }
 
 /**
