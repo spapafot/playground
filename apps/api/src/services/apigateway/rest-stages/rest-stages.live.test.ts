@@ -17,14 +17,6 @@ import type { RestDeployment, RestStageDetail } from './rest-stage-mappers.js';
 
 const STAGE_NAME = 'live';
 const LOG_GROUP_ARN = 'arn:aws:logs:us-east-1:000000000000:log-group:lc-apigw-access';
-const CLOSED_SETTINGS = {
-  description: '',
-  tracingEnabled: false,
-  clientCertificateId: null,
-  logging: { level: 'OFF', dataTrace: false, detailedMetrics: false },
-  throttling: { enabled: true, rateLimit: 10000, burstLimit: 5000 },
-  accessLog: null,
-};
 
 function versionTemplate(version: string) {
   return `{"version": "${version}", "color": "$stageVariables.color"}`;
@@ -156,12 +148,12 @@ describeLive('REST API stages and deployments against the emulator', () => {
   it('should send canary traffic to the canary deployment and promote it', async () => {
     // Arrange
     await expectStatus(
-      await sendJson(`${stagePath()}/canary`, 'PUT', {
+      await sendJson(`${stagePath()}/canary`, 'POST', {
         percentTraffic: 100,
         stageVariableOverrides: { color: 'red' },
         useStageCache: false,
       }),
-      200,
+      201,
     );
     await setVersion('canary');
     await expectStatus(
@@ -188,18 +180,19 @@ describeLive('REST API stages and deployments against the emulator', () => {
     // Act
     const { stage } = await readJson<{ stage: RestStageDetail }>(
       await sendJson(`${stagePath()}/settings`, 'PUT', {
-        ...CLOSED_SETTINGS,
         description: 'Served to testers',
         tracingEnabled: true,
-        throttling: { enabled: true, rateLimit: 20, burstLimit: 10 },
+        throttling: { rateLimit: 20, burstLimit: 10 },
         accessLog: { destinationArn: LOG_GROUP_ARN, format: '{"id":"$context.requestId"}' },
       }),
       200,
     );
     const { stage: cleared } = await readJson<{ stage: RestStageDetail }>(
       await sendJson(`${stagePath()}/settings`, 'PUT', {
-        ...CLOSED_SETTINGS,
-        throttling: { enabled: false, rateLimit: 20, burstLimit: 10 },
+        description: '',
+        tracingEnabled: false,
+        throttling: null,
+        accessLog: null,
       }),
       200,
     );
@@ -272,10 +265,7 @@ describeLive('API Gateway account settings against the emulator', () => {
       await sendJson(`${apiPath}/deployments`, 'POST', { stageName: STAGE_NAME }),
       201,
     );
-    const logging = {
-      ...CLOSED_SETTINGS,
-      logging: { level: 'INFO', dataTrace: true, detailedMetrics: true },
-    };
+    const logging = { logging: { level: 'INFO', dataTrace: true, detailedMetrics: true } };
     await expectStatus(
       await sendJson('/api/apigateway/account/cloudwatch-role', 'PUT', { mode: 'none' }),
       200,

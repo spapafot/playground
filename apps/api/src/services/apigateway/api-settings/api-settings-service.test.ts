@@ -71,6 +71,20 @@ describe('restApiSettingsPatches', () => {
     ]);
   });
 
+  it('should change only the settings that the input holds', () => {
+    // Act
+    const patches = restApiSettingsPatches(
+      { ...currentRestApi, disableExecuteApiEndpoint: true, minimumCompressionSize: 512 },
+      {
+        binaryMediaTypes: ['application/pdf'],
+        loaded: { binaryMediaTypes: [] },
+      },
+    );
+
+    // Assert
+    expect(patches).toEqual([{ op: 'add', path: '/binaryMediaTypes/application~1pdf' }]);
+  });
+
   it('should turn compression off with an empty value', () => {
     // Act
     const patches = restApiSettingsPatches(
@@ -108,6 +122,25 @@ describe('API settings routes', () => {
       Description: '',
       IpAddressType: 'dualstack',
       DisableExecuteApiEndpoint: true,
+    });
+  });
+
+  it('should leave the default endpoint of an HTTP API alone when only the name changes', async () => {
+    // Arrange
+    httpMock.on(UpdateApiCommand).resolves({ ApiId: API_ID, Name: 'renamed' });
+
+    // Act
+    const response = await routes.request(`/http-apis/${API_ID}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'renamed' }),
+    });
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(httpMock.commandCalls(UpdateApiCommand)[0]?.args[0].input).toEqual({
+      ApiId: API_ID,
+      Name: 'renamed',
     });
   });
 

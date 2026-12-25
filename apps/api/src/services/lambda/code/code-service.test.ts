@@ -50,6 +50,31 @@ describe('code', () => {
     expect(code.omittedFiles).toEqual([{ path: 'native.node', size: 3, reason: 'binary' }]);
   });
 
+  it('should refuse to deploy over a package that replaced the opened one', async () => {
+    // Arrange
+    lambdaMock.on(GetFunctionConfigurationCommand).resolves(activeConfiguration());
+    lambdaMock.on(GetFunctionCommand).resolves({
+      Code: { Location: CODE_LOCATION },
+      Configuration: activeConfiguration({ CodeSha256: 'deployed-elsewhere' }),
+    });
+    downloadArchive.mockResolvedValue(archive);
+
+    // Act
+    const deployment = deployFunctionCode(context, FUNCTION_NAME, {
+      files: [{ path: 'index.mjs', content: 'export const handler = async () => 2;\n' }],
+      renamedPaths: [],
+      deletedPaths: [],
+      loaded: { codeSha256: 'opened' },
+    });
+
+    // Assert
+    await expect(deployment).rejects.toMatchObject({
+      name: 'ChangedSinceOpened',
+      $metadata: { httpStatusCode: 409 },
+    });
+    expect(lambdaMock.commandCalls(UpdateFunctionCodeCommand)).toHaveLength(0);
+  });
+
   it('should deploy the changed files into the current package and wait for the update', async () => {
     // Arrange
     lambdaMock

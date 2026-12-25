@@ -1,13 +1,13 @@
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { lambdaPaths } from '../lambda-paths';
 import { usePublishVersion } from '../lambda-queries';
 
@@ -19,7 +19,6 @@ export interface PublishVersionModalProps {
 export function PublishVersionModal({ functionName, onDismiss }: PublishVersionModalProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const publishVersion = usePublishVersion(functionName);
   const [description, setDescription] = useState('');
 
@@ -31,10 +30,9 @@ export function PublishVersionModal({ functionName, onDismiss }: PublishVersionM
           type: 'success',
           content: `Successfully created version ${published.version} of function ${functionName}.`,
         });
+        onDismiss();
         navigate(lambdaPaths.version(functionName, published.version));
       },
-      onError: (error) => reportError(error, 'Failed to publish a new version'),
-      onSettled: onDismiss,
     });
   }
 
@@ -44,23 +42,13 @@ export function PublishVersionModal({ functionName, onDismiss }: PublishVersionM
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Publish new version from $LATEST"
-      closeAriaLabel="Close dialog"
+      saveLabel="Publish"
+      saving={publishVersion.isPending}
+      error={dialogFailure(publishVersion.error, 'Failed to publish a new version')}
+      onSave={publish}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={publishVersion.isPending} onClick={publish}>
-              Publish
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit}>
         <SpaceBetween size="m">
@@ -85,6 +73,6 @@ export function PublishVersionModal({ functionName, onDismiss }: PublishVersionM
           </FormField>
         </SpaceBetween>
       </form>
-    </Modal>
+    </FormModal>
   );
 }

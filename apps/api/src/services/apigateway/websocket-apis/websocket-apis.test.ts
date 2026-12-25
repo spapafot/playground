@@ -11,17 +11,26 @@ import {
   DeleteAccessLogSettingsCommand,
   DeleteApiCommand,
   DeleteIntegrationCommand,
+  DeleteRouteCommand,
   DeleteRouteResponseCommand,
   CreateModelCommand,
   DeleteModelCommand,
   GetApiCommand,
+  GetAuthorizerCommand,
+  GetIntegrationCommand,
   GetIntegrationResponsesCommand,
   GetIntegrationsCommand,
   GetRouteCommand,
   GetRouteResponsesCommand,
   GetRoutesCommand,
+  GetStageCommand,
   GetStagesCommand,
+  type Integration,
+  type Route,
   UpdateApiCommand,
+  UpdateAuthorizerCommand,
+  UpdateIntegrationCommand,
+  UpdateIntegrationResponseCommand,
   UpdateRouteCommand,
   UpdateStageCommand,
 } from '@aws-sdk/client-apigatewayv2';
@@ -83,7 +92,9 @@ function mockCreatedApi(): void {
     ApiEndpoint: 'wss://127.0.0.1:9301',
   });
   httpMock.on(CreateIntegrationCommand).resolves({ IntegrationId: 'int1' });
+  httpMock.on(CreateIntegrationResponseCommand).resolves({ IntegrationResponseId: 'ir1' });
   httpMock.on(CreateRouteCommand).resolves({ RouteId: 'route1' });
+  httpMock.on(CreateRouteResponseCommand).resolves({ RouteResponseId: 'rr1' });
 }
 
 beforeEach(() => {
@@ -468,25 +479,138 @@ describe('WebSocket APIs', () => {
   });
 
   describe('when changing a route', () => {
-    it('should attach the new integration, stop answering and delete the old integration', async () => {
-      // Arrange
-      httpMock.on(GetRoutesCommand).resolves({
-        Items: [
-          {
-            RouteId: 'r1',
-            RouteKey: 'ping',
-            Target: 'integrations/old',
-            RouteResponseSelectionExpression: '$default',
-          },
-        ],
-      });
-      httpMock
-        .on(GetIntegrationsCommand)
-        .resolves({ Items: [{ IntegrationId: 'old', IntegrationType: 'HTTP_PROXY' }] });
+    const PING_ROUTE = {
+      RouteId: 'r1',
+      RouteKey: 'ping',
+      Target: 'integrations/old',
+      RouteResponseSelectionExpression: '$default',
+    };
+    const HTTP_INTEGRATION: Integration = {
+      IntegrationId: 'old',
+      IntegrationType: 'HTTP_PROXY',
+      IntegrationMethod: 'POST',
+      IntegrationUri: 'https://example.com/hook',
+      TimeoutInMillis: 5000,
+      PassthroughBehavior: 'WHEN_NO_MATCH',
+    };
+    const LOADED_HTTP = {
+      id: 'old',
+      type: 'http',
+      functionArn: null,
+      method: 'POST',
+      url: 'https://example.com/hook',
+      responseBody: null,
+      templates: null,
+    };
+
+    function mockRoute(integration: Integration, otherRoutes: Route[] = []): void {
+      httpMock.on(GetRouteCommand).resolves(PING_ROUTE);
+      httpMock.on(GetRoutesCommand).resolves({ Items: [PING_ROUTE, ...otherRoutes] });
+      httpMock.on(GetIntegrationCommand).resolves(integration);
+      httpMock.on(GetIntegrationsCommand).resolves({ Items: [integration] });
       httpMock
         .on(GetRouteResponsesCommand)
         .resolves({ Items: [{ RouteResponseId: 'rr1', RouteResponseKey: '$default' }] });
       httpMock.on(CreateIntegrationCommand).resolves({ IntegrationId: 'new' });
+    }
+
+    it('should change only the URL of an integration of the same type', async () => {
+      // Arrange
+      mockRoute(HTTP_INTEGRATION);
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', {
+        integration: { type: 'http', method: 'POST', url: 'https://example.com/new' },
+        loaded: LOADED_HTTP,
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateIntegrationCommand).map((c) => c.args[0].input)).toEqual([
+        { ApiId: 'ws1', IntegrationId: 'old', IntegrationUri: 'https://example.com/new' },
+      ]);
+      expect(httpMock.commandCalls(CreateIntegrationCommand)).toHaveLength(0);
+      expect(httpMock.commandCalls(DeleteIntegrationCommand)).toHaveLength(0);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
+      expect(httpMock.commandCalls(DeleteRouteResponseCommand)).toHaveLength(0);
+    });
+
+    it('should leave the integration alone when only the answer to the client changes', async () => {
+      // Arrange
+      mockRoute(HTTP_INTEGRATION);
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', { twoWay: false });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateIntegrationCommand)).toHaveLength(0);
+      expect(httpMock.commandCalls(CreateIntegrationCommand)).toHaveLength(0);
+      expect(httpMock.commandCalls(UpdateRouteCommand).map((c) => c.args[0].input)).toEqual([
+        { ApiId: 'ws1', RouteId: 'r1', RouteResponseSelectionExpression: '' },
+      ]);
+      expect(httpMock.commandCalls(DeleteRouteResponseCommand)[0]?.args[0].input).toMatchObject({
+        RouteResponseId: 'rr1',
+      });
+    });
+
+    it('should keep the other templates and responses of a Lambda integration', async () => {
+      // Arrange
+      mockRoute({
+        IntegrationId: 'old',
+        IntegrationType: 'AWS',
+        IntegrationUri: LAMBDA_URI,
+        CredentialsArn: 'arn:aws:iam::000000000000:role/invoke',
+        TemplateSelectionExpression: '$request.body.kind',
+        RequestTemplates: { $default: '{"old": 1}', image: '{"image": true}' },
+      });
+      httpMock.on(GetIntegrationResponsesCommand).resolves({
+        Items: [
+          { IntegrationResponseId: 'ir1', IntegrationResponseKey: '/4\\d\\d/' },
+          {
+            IntegrationResponseId: 'ir2',
+            IntegrationResponseKey: '$default',
+            TemplateSelectionExpression: '\\$default',
+            ResponseTemplates: { $default: 'old', image: 'an image' },
+          },
+        ],
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', {
+        integration: {
+          type: 'lambda',
+          functionArn: FUNCTION_ARN,
+          grantPermission: false,
+          templates: { request: '{"new": 1}', response: 'new' },
+        },
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateIntegrationCommand).map((c) => c.args[0].input)).toEqual([
+        {
+          ApiId: 'ws1',
+          IntegrationId: 'old',
+          RequestTemplates: { $default: '{"new": 1}', image: '{"image": true}' },
+        },
+      ]);
+      expect(
+        httpMock.commandCalls(UpdateIntegrationResponseCommand).map((c) => c.args[0].input),
+      ).toEqual([
+        {
+          ApiId: 'ws1',
+          IntegrationId: 'old',
+          IntegrationResponseId: 'ir2',
+          TemplateSelectionExpression: '\\$default',
+          ResponseTemplates: { $default: 'new', image: 'an image' },
+        },
+      ]);
+    });
+
+    it('should make a new integration for another type and delete the old one', async () => {
+      // Arrange
+      mockRoute({ IntegrationId: 'old', IntegrationType: 'AWS_PROXY', IntegrationUri: LAMBDA_URI });
 
       // Act
       const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', {
@@ -506,12 +630,159 @@ describe('WebSocket APIs', () => {
         Target: 'integrations/new',
         RouteResponseSelectionExpression: '',
       });
-      expect(httpMock.commandCalls(DeleteRouteResponseCommand)[0]?.args[0].input).toMatchObject({
-        RouteResponseId: 'rr1',
-      });
       expect(httpMock.commandCalls(DeleteIntegrationCommand)[0]?.args[0].input).toMatchObject({
         IntegrationId: 'old',
       });
+    });
+
+    it('should change a copy of an integration that another route uses too', async () => {
+      // Arrange
+      mockRoute(HTTP_INTEGRATION, [
+        { RouteId: 'r2', RouteKey: 'pong', Target: 'integrations/old' },
+      ]);
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', {
+        integration: { type: 'http', method: 'POST', url: 'https://example.com/new' },
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(CreateIntegrationCommand)[0]?.args[0].input).toMatchObject({
+        IntegrationUri: 'https://example.com/hook',
+        TimeoutInMillis: 5000,
+      });
+      expect(httpMock.commandCalls(UpdateIntegrationCommand).map((c) => c.args[0].input)).toEqual([
+        { ApiId: 'ws1', IntegrationId: 'new', IntegrationUri: 'https://example.com/new' },
+      ]);
+      expect(httpMock.commandCalls(UpdateRouteCommand).map((c) => c.args[0].input)).toEqual([
+        { ApiId: 'ws1', RouteId: 'r1', Target: 'integrations/new' },
+      ]);
+      expect(httpMock.commandCalls(DeleteIntegrationCommand)).toHaveLength(0);
+    });
+
+    it('should refuse an integration that was changed since the dialog was opened', async () => {
+      // Arrange
+      mockRoute({ ...HTTP_INTEGRATION, IntegrationUri: 'https://example.com/elsewhere' });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', {
+        integration: { type: 'http', method: 'POST', url: 'https://example.com/new' },
+        loaded: LOADED_HTTP,
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(httpMock.commandCalls(UpdateIntegrationCommand)).toHaveLength(0);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
+    });
+
+    it('should put the integration back when the route cannot be changed', async () => {
+      // Arrange
+      mockRoute(HTTP_INTEGRATION);
+      httpMock.on(UpdateRouteCommand).rejects(new Error('No more changes'));
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'PUT', {
+        integration: { type: 'http', method: 'POST', url: 'https://example.com/new' },
+        twoWay: false,
+      });
+
+      // Assert
+      expect(response.status).toBe(500);
+      expect(httpMock.commandCalls(UpdateIntegrationCommand)[1]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        IntegrationId: 'old',
+        IntegrationUri: 'https://example.com/hook',
+      });
+      expect(httpMock.commandCalls(DeleteRouteResponseCommand)).toHaveLength(0);
+    });
+
+    it.each([
+      ['delete the integration with its only route', [], 1],
+      [
+        'keep an integration that another route uses',
+        [{ RouteId: 'r2', RouteKey: 'pong', Target: 'integrations/old' }],
+        0,
+      ],
+    ])('should %s', async (_case, otherRoutes, deletedIntegrations) => {
+      // Arrange
+      mockRoute(HTTP_INTEGRATION, otherRoutes);
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1', 'DELETE', {});
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(httpMock.commandCalls(DeleteRouteCommand)).toHaveLength(1);
+      expect(httpMock.commandCalls(DeleteIntegrationCommand)).toHaveLength(deletedIntegrations);
+    });
+  });
+
+  describe('when a setting was changed since its dialog was opened', () => {
+    it('should refuse the authorization of $connect', async () => {
+      // Arrange
+      httpMock.on(GetRouteCommand).resolves({
+        RouteId: 'r1',
+        RouteKey: '$connect',
+        AuthorizationType: 'AWS_IAM',
+        ApiKeyRequired: false,
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r1/authorization', 'PUT', {
+        authorizationType: 'NONE',
+        authorizerId: null,
+        apiKeyRequired: true,
+        loaded: { authorizationType: 'NONE', authorizerId: null, apiKeyRequired: false },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
+    });
+
+    it('should refuse the request models of a route', async () => {
+      // Arrange
+      httpMock.on(GetRouteCommand).resolves({
+        RouteId: 'r2',
+        RouteKey: 'ping',
+        ModelSelectionExpression: '$default',
+        RequestModels: { $default: 'Other' },
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/routes/r2/request-models', 'PUT', {
+        modelSelectionExpression: null,
+        models: [],
+        loaded: { modelSelectionExpression: null, requestModels: { $default: 'Ping' } },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(httpMock.commandCalls(UpdateRouteCommand)).toHaveLength(0);
+    });
+
+    it('should refuse the access logging of a stage', async () => {
+      // Arrange
+      httpMock.on(GetStageCommand).resolves({
+        StageName: 'production',
+        AccessLogSettings: {
+          DestinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:elsewhere',
+          Format: '$context.requestId',
+        },
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/stages/production/access-log', 'PUT', {
+        destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:chat-access',
+        format: '$context.requestId',
+        loaded: null,
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(httpMock.commandCalls(UpdateStageCommand)).toHaveLength(0);
     });
   });
 
@@ -573,6 +844,68 @@ describe('WebSocket APIs', () => {
       expect(response.status).toBe(400);
       expect(JSON.stringify(await response.json())).toContain(text);
       expect(httpMock.commandCalls(CreateAuthorizerCommand)).toEqual([]);
+    });
+
+    it('should change only the name of an authorizer', async () => {
+      // Arrange
+      httpMock.on(GetAuthorizerCommand).resolves({ AuthorizerId: 'auth1', Name: 'token' });
+      httpMock.on(UpdateAuthorizerCommand).resolves({ AuthorizerId: 'auth1', Name: 'renamed' });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers/auth1', 'PUT', {
+        name: 'renamed',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(httpMock.commandCalls(UpdateAuthorizerCommand)[0]?.args[0].input).toEqual({
+        ApiId: 'ws1',
+        AuthorizerId: 'auth1',
+        Name: 'renamed',
+        AuthorizerUri: undefined,
+        IdentitySource: undefined,
+      });
+      expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+    });
+
+    it('should refuse identity sources that changed since the dialog was opened', async () => {
+      // Arrange
+      httpMock.on(GetAuthorizerCommand).resolves({
+        AuthorizerId: 'auth1',
+        IdentitySource: ['route.request.header.Auth', 'route.request.header.Added'],
+      });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers/auth1', 'PUT', {
+        identitySources: ['route.request.header.Mine'],
+        loaded: { identitySources: ['route.request.header.Auth'] },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(httpMock.commandCalls(UpdateAuthorizerCommand)).toHaveLength(0);
+    });
+
+    it('should save an authorizer whose function holds a stage variable', async () => {
+      // Arrange
+      httpMock.on(GetAuthorizerCommand).resolves({
+        AuthorizerId: 'auth1',
+        AuthorizerUri: LAMBDA_URI.replace(
+          /[^:]+\/invocations$/,
+          '${stageVariables.fn}/invocations',
+        ),
+      });
+      httpMock.on(UpdateAuthorizerCommand).resolves({ AuthorizerId: 'auth1', Name: 'renamed' });
+
+      // Act
+      const response = await send('/websocket-apis/ws1/authorizers/auth1', 'PUT', {
+        name: 'renamed',
+        grantPermission: true,
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
     });
 
     it('should clear the authorizer when $connect stops using one', async () => {

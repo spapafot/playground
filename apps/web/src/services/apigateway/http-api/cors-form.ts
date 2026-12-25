@@ -1,4 +1,5 @@
-import type { CorsInput, HttpCors } from '../apigateway-types';
+import { changedFields } from '../../../utils/changed-fields';
+import type { CorsChanges, CorsInput, HttpCors } from '../apigateway-types';
 
 export const CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', '*'];
 const ANY_ORIGIN = '*';
@@ -72,4 +73,13 @@ export function toCorsInput(values: CorsFormValues): CorsInput {
     maxAge: Number(values.maxAge),
     allowCredentials: values.allowCredentials,
   };
+}
+
+/** What the user changed since the form was opened, or null for nothing. */
+export function corsChanges(opened: HttpCors | null, values: CorsFormValues): CorsChanges | null {
+  const loaded = toCorsInput(toCorsFormValues(opened));
+  const changes = changedFields(loaded, toCorsInput(values));
+  if (Object.keys(changes).length === 0) return null;
+  const { allowOrigins, allowHeaders, allowMethods, exposeHeaders } = loaded;
+  return { ...changes, loaded: { allowOrigins, allowHeaders, allowMethods, exposeHeaders } };
 }

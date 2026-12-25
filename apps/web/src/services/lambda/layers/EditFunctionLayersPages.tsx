@@ -10,13 +10,16 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { EmptyState } from '../../../components/EmptyState';
 import { RouterLink } from '../../../components/RouterLink';
+import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { FunctionFormPage } from '../components/FunctionFormPage';
 import { formatArchitecture, runtimeLabel } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
-import { useUpdateConfiguration } from '../lambda-queries';
+import { lambdaQueryKeys, useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail, UpdateConfigurationInput } from '../lambda-types';
 import { useLayers, useLayerVersions } from './layers-api';
 
@@ -54,7 +57,7 @@ function AddLayerForm({ functionDetail }: { functionDetail: FunctionDetail }) {
 
   function getInput(): UpdateConfigurationInput | undefined {
     setIsSubmitted(true);
-    return error ? undefined : { layers: [...currentArns, arn] };
+    return error ? undefined : { addedLayer: arn };
   }
 
   return (
@@ -174,14 +177,34 @@ function moveItem(items: string[], index: number, offset: number): string[] {
 function EditLayersForm({ functionDetail }: { functionDetail: FunctionDetail }) {
   const { functionName } = functionDetail;
   const mutation = useUpdateConfiguration(functionName);
-  const [arns, setArns] = useState(functionDetail.layers.map(({ arn }) => arn));
+  const { state, hasChanged, reloadAfter } = useLoadedState(
+    lambdaQueryKeys.function(functionName),
+    functionDetail,
+  );
+  const loadedArns = state.layers.map(({ arn }) => arn);
+  const [arns, setArns] = useState(loadedArns);
+
+  function getInput(): UpdateConfigurationInput {
+    const { layers } = changedFields({ layers: loadedArns }, { layers: arns });
+    return layers ? { layers, loaded: { layers: state.layers } } : {};
+  }
+
   return (
     <EditFunctionForm
       functionName={functionName}
       title="Edit layers"
       backPath={lambdaPaths.function(functionName, 'code')}
       mutation={mutation}
-      getInput={() => ({ layers: arns })}
+      getInput={getInput}
+      reloadAfter={reloadAfter}
+      notice={
+        hasChanged && (
+          <ChangedElsewhereAlert setting="The layers of the function">
+            It now has {state.layers.length === 0 ? 'no layers' : loadedArns.join(', ')}. Saving
+            again replaces them with the list above.
+          </ChangedElsewhereAlert>
+        )
+      }
     >
       <Table
         items={arns}

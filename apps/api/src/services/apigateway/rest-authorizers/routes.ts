@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { RestAuthorizersService } from './rest-authorizers-service.js';
-import { authorizerSchema, testAuthorizerSchema } from './schemas.js';
+import { authorizerSchema, testAuthorizerSchema, updateAuthorizerSchema } from './schemas.js';
 
 export const REST_AUTHORIZERS_BASE_PATH = '/rest-apis/:apiId/authorizers';
 
@@ -27,7 +27,7 @@ export function createRestAuthorizerRoutes(service: RestAuthorizersService) {
       );
       return context.json({ authorizer });
     })
-    .put('/:authorizerId', validate('json', authorizerSchema), async (context) => {
+    .put('/:authorizerId', validate('json', updateAuthorizerSchema), async (context) => {
       const authorizer = await service.updateAuthorizer(
         context.req.param('apiId') ?? '',
         context.req.param('authorizerId'),

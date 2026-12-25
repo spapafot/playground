@@ -6,6 +6,7 @@ import {
   LambdaClient,
   PutRuntimeManagementConfigCommand,
   UpdateFunctionCodeCommand,
+  UpdateFunctionConfigurationCommand,
 } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,6 +81,27 @@ describe('/functions/:name/architecture', () => {
       ZipFile: ZIP_BYTES,
       Architectures: ['arm64'],
     });
+  });
+
+  it('should put the runtime back when the architecture is refused', async () => {
+    // Arrange
+    lambdaMock.on(UpdateFunctionConfigurationCommand).resolves({});
+    lambdaMock.on(UpdateFunctionCodeCommand).rejects(new Error('Not available for this package'));
+
+    // Act
+    const response = await callRoute(routes, `${BASE_PATH}/architecture`, 'PUT', {
+      architecture: 'arm64',
+      runtime: 'nodejs24.x',
+    });
+
+    // Assert
+    expect(response.body).toMatchObject({ error: { message: 'Not available for this package' } });
+    expect(
+      lambdaMock.commandCalls(UpdateFunctionConfigurationCommand).map(({ args }) => args[0].input),
+    ).toEqual([
+      { FunctionName: TEST_FUNCTION_NAME, Runtime: 'nodejs24.x' },
+      { FunctionName: TEST_FUNCTION_NAME, Runtime: 'nodejs22.x' },
+    ]);
   });
 });
 

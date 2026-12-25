@@ -18,20 +18,23 @@ export async function getRestResourceTags(
   return (await client.send(new GetTagsCommand({ resourceArn }))).tags ?? {};
 }
 
-/** Replaces the resource's tags with the given set, as the console's Manage tags dialog saves. */
+/** Saves what the user changed between `loaded`, the tags the page was opened with, and `tags`. */
 export async function setRestResourceTags(
   client: APIGatewayClient,
   resourceArn: string,
   tags: Record<string, string>,
+  loaded?: Record<string, string>,
 ): Promise<void> {
   const { removedKeys, changedTags } = diffTags(
     await getRestResourceTags(client, resourceArn),
     tags,
+    loaded,
   );
-  if (removedKeys.length > 0) {
-    await client.send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
-  }
+  // A refused tag stops the save before any other tag is gone
   if (Object.keys(changedTags).length > 0) {
     await client.send(new TagResourceCommand({ resourceArn, tags: changedTags }));
+  }
+  if (removedKeys.length > 0) {
+    await client.send(new UntagResourceCommand({ resourceArn, tagKeys: removedKeys }));
   }
 }

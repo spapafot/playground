@@ -27,7 +27,7 @@ import {
   MAPPING_LOCATIONS,
   PASSTHROUGH_OPTIONS,
 } from './integration-request-model';
-import { formatAuthorizerType, REQUEST_VALIDATOR_OPTIONS } from './method-request-model';
+import { formatMethodAuthorization, REQUEST_VALIDATOR_OPTIONS } from './method-request-model';
 import type { MethodKey } from './rest-method-types';
 
 const SETTINGS_COLUMNS = 3;
@@ -95,17 +95,9 @@ function EditButton({ href, label }: { href: string; label: string }) {
   );
 }
 
-function useAuthorizationLabel(apiId: string, method: RestMethodDetail): string {
-  const { data: authorizers } = useRestAuthorizers(apiId);
-  if (method.authorizationType === 'NONE') return 'None';
-  if (method.authorizationType === 'AWS_IAM') return 'AWS IAM';
-  const authorizer = authorizers?.find((candidate) => candidate.id === method.authorizerId);
-  if (!authorizer) return method.authorizerId ?? method.authorizationType;
-  return `${authorizer.name} (${formatAuthorizerType(authorizer.type)})`;
-}
-
 export function MethodRequestTab({ methodKey, method }: TabProps) {
-  const authorization = useAuthorizationLabel(methodKey.apiId, method);
+  const { data: authorizers } = useRestAuthorizers(methodKey.apiId);
+  const authorization = formatMethodAuthorization(method, authorizers);
   const validator =
     REQUEST_VALIDATOR_OPTIONS.find((option) => option.value === method.requestValidator)?.label ??
     'None';

@@ -3,10 +3,12 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { FormModal } from '../../../components/FormModal';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { useNotifications, useReportError } from '../../../shell/notifications';
@@ -17,6 +19,7 @@ import {
   useDeleteWebPolicy,
   usePutWebPolicy,
   useWebPolicy,
+  webKeys,
   type WebFunctionDetail,
 } from './web-functions-api';
 
@@ -58,15 +61,20 @@ function EditPolicyModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const putPolicy = usePutWebPolicy(webFunction.name);
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(webKeys.policy(webFunction.name), policy);
   const [text, setText] = useState(
     policy ? formatJsonText(policy) : starterPolicy(webFunction.arn),
   );
   const isValid = isJsonObject(text);
 
   function save(): void {
-    putPolicy.mutate(text, {
+    const input = { policy: text, loaded };
+    putPolicy.mutate(input, {
       onSuccess: () => {
         notify({
           type: 'success',
@@ -74,42 +82,33 @@ function EditPolicyModal({
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to save the policy'),
+      onError: (error) => void reloadAfter(error),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Edit resource-based policy"
-      closeAriaLabel="Close dialog"
+      saveLabel="Save"
+      saveDisabled={!isValid}
+      saving={putPolicy.isPending}
+      error={saveFailure(putPolicy.error, 'Failed to save the policy')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!isValid}
-              loading={putPolicy.isPending}
-              onClick={save}
-            >
-              Save
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <FormField
-        label="Policy document"
-        errorText={isValid ? undefined : 'The policy must be a JSON document.'}
-      >
-        <JsonEditor value={text} onChange={setText} ariaLabel="Policy document" />
-      </FormField>
-    </Modal>
+      <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedPolicyAlert policyName="resource-based policy" storedPolicy={loaded} />
+        )}
+        <FormField
+          label="Policy document"
+          errorText={isValid ? undefined : 'The policy must be a JSON document.'}
+        >
+          <JsonEditor value={text} onChange={setText} ariaLabel="Policy document" />
+        </FormField>
+      </SpaceBetween>
+    </FormModal>
   );
 }
 

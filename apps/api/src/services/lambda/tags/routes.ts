@@ -10,12 +10,16 @@ import {
   setResourceTags,
 } from './tags-service.js';
 
-const setTagsSchema = z.object({ tags: tagsSchema });
+const setTagsSchema = z.object({
+  tags: tagsSchema,
+  /** The tags that the page was opened with. */
+  loaded: z.record(z.string(), z.string()).optional(),
+});
 const resourceParamSchema = z.object({ arn: arnSchema });
 
 /**
  * Tags of a function (/functions/:name/tags) and, by ARN, of Lambda's other resources; PUT takes
- * the full set.
+ * the full set and saves what differs from `loaded`.
  */
 export function createTagsRoutes(context: LambdaContext): Hono {
   const routes = new Hono();
@@ -25,7 +29,8 @@ export function createTagsRoutes(context: LambdaContext): Hono {
   );
 
   routes.put('/functions/:name/tags', validate('json', setTagsSchema), async (c) => {
-    await setFunctionTags(context, c.req.param('name'), c.req.valid('json').tags);
+    const { tags, loaded } = c.req.valid('json');
+    await setFunctionTags(context, c.req.param('name'), tags, loaded);
     return c.body(null, 204);
   });
 
@@ -38,7 +43,8 @@ export function createTagsRoutes(context: LambdaContext): Hono {
     validate('param', resourceParamSchema),
     validate('json', setTagsSchema),
     async (c) => {
-      await setResourceTags(context, c.req.valid('param').arn, c.req.valid('json').tags);
+      const { tags, loaded } = c.req.valid('json');
+      await setResourceTags(context, c.req.valid('param').arn, tags, loaded);
       return c.body(null, 204);
     },
   );

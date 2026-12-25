@@ -166,7 +166,7 @@ describe('EditCapacityProviderPage', () => {
     // Assert
     expect(await screen.findByText(`The capacity provider ${NAME} was updated.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', PROVIDER_URL)).toEqual([
-      { maxVCpuCount: MAX_VCPUS, targetCpuUtilization: 60 },
+      { targetCpuUtilization: 60 },
     ]);
   });
 });

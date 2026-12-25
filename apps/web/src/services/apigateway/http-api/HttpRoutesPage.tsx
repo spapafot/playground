@@ -116,7 +116,8 @@ function RoutesTable({ apiId }: { apiId: string }) {
       selection: { trackBy: 'id' },
     },
   );
-  const selectedRoute = collectionProps.selectedItems?.[0];
+  const selectedId = collectionProps.selectedItems?.[0]?.id;
+  const selectedRoute = routes.data?.find((route) => route.id === selectedId);
 
   function detachIntegration(route: HttpRoute): void {
     updateRoute.mutate(

@@ -105,13 +105,29 @@ describe('ConfigureCorsPage', () => {
     expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/cors`)).toEqual([
       {
         allowOrigins: ['https://app.example.com', 'http://localhost:3000'],
-        allowHeaders: ['content-type'],
-        allowMethods: ['GET', 'POST'],
         exposeHeaders: ['x-request-id'],
-        maxAge: 300,
-        allowCredentials: true,
+        loaded: {
+          allowOrigins: ['https://app.example.com'],
+          allowHeaders: ['content-type'],
+          allowMethods: ['GET', 'POST'],
+          exposeHeaders: [],
+        },
       },
     ]);
+  });
+
+  it('should send nothing when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockCorsApi(configuredApi);
+    renderApp(`${CORS_PATH}/configure`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText('https://app.example.com')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PUT', `${API_PATH}/cors`)).toEqual([]);
   });
 
   it('should refuse credentials while every origin is allowed', async () => {

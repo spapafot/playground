@@ -69,7 +69,7 @@ describe('CreateRoutePage', () => {
 });
 
 describe('EditRoutePage', () => {
-  it('should prefill the route and send only the route key when the integration is unchanged', async () => {
+  it('should prefill the route and send only the method that changed', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockRouteFormApi();
@@ -85,7 +85,7 @@ describe('EditRoutePage', () => {
     // Assert
     expect(await screen.findByText('Successfully updated route PUT /orders.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', `${ROUTES_API_PATH}/route01`)).toEqual([
-      { method: 'PUT', path: '/orders' },
+      { method: 'PUT' },
     ]);
   });
 

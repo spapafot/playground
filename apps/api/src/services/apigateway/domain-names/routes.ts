@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { tagsSchema } from '../common-schemas.js';
+import { saveTagsSchema, tagsSchema } from '../common-schemas.js';
 import type { ApiMappingsService } from './api-mappings-service.js';
 import type { DomainKind } from './domain-name-mappers.js';
 import type { DomainNamesService } from './domain-names-service.js';
@@ -93,19 +93,27 @@ export const createDomainNameSchema = z
   })
   .refine(hasOwnershipCertificate, OWNERSHIP_CERTIFICATE_RULE);
 
+/** Only the settings that change; API Gateway asks for a missing ownership certificate itself. */
 export function updateDomainNameSchema(kind: DomainKind) {
-  return z
-    .object({
-      certificateArn,
-      securityPolicy: kind === 'http' ? z.literal('TLS_1_2') : securityPolicy,
-      mutualTls: mutualTlsSchema.nullable(),
-      ownershipVerificationCertificateArn: certificateArn.optional(),
-    })
-    .refine(hasOwnershipCertificate, OWNERSHIP_CERTIFICATE_RULE);
+  return z.object({
+    certificateArn: certificateArn.optional(),
+    securityPolicy: (kind === 'http' ? z.literal('TLS_1_2') : securityPolicy).optional(),
+    mutualTls: mutualTlsSchema.nullable().optional(),
+    ownershipVerificationCertificateArn: certificateArn.optional(),
+    loaded: z
+      .object({
+        mutualTls: z
+          .object({ truststoreUri: z.string(), truststoreVersion: z.string().nullable() })
+          .nullable(),
+      })
+      .optional(),
+  });
 }
 
 export const domainPolicySchema = z.object({
   policy: z.string().max(MAX_POLICY_LENGTH).refine(isJsonObject, 'Enter a JSON policy'),
+  /** The policy that the page was opened with. */
+  loaded: z.string().nullable().optional(),
 });
 
 export function apiMappingSchema(kind: DomainKind) {
@@ -119,6 +127,20 @@ export function apiMappingSchema(kind: DomainKind) {
         message: MAPPING_PATH_MESSAGES[kind],
       }),
   });
+}
+
+/** Only what changes. A stage name says nothing without its API, so the two go together. */
+export function updateApiMappingSchema(kind: DomainKind) {
+  return (
+    apiMappingSchema(kind)
+      .partial()
+      // A mapping that another tool made can have no stage
+      .extend({ loaded: z.object({ apiId: z.string(), stage: z.string() }).optional() })
+      .refine((input) => (input.apiId === undefined) === (input.stage === undefined), {
+        message: 'Send the API and the stage together',
+        path: ['stage'],
+      })
+  );
 }
 
 const domainParams = z.object({ domainKey: z.string().min(1) });
@@ -157,10 +179,11 @@ function createDomainKindRoutes(
     .put(
       '/:domainKey/tags',
       validate('param', domainParams),
-      validate('json', tagsSchema),
+      validate('json', saveTagsSchema),
       async (context) => {
         const { domainKey } = context.req.valid('param');
-        await service.setTags(kind, domainKey, context.req.valid('json').tags);
+        const { tags, loaded } = context.req.valid('json');
+        await service.setTags(kind, domainKey, tags, loaded);
         return context.body(null, 204);
       },
     )
@@ -177,7 +200,7 @@ function createDomainKindRoutes(
     .put(
       '/:domainKey/mappings/:mappingId',
       validate('param', mappingParams),
-      validate('json', mappingSchema),
+      validate('json', updateApiMappingSchema(kind)),
       async (context) => {
         const { domainKey, mappingId } = context.req.valid('param');
         await mappings.updateMapping(kind, domainKey, mappingId, context.req.valid('json'));
@@ -212,7 +235,8 @@ export function createDomainNameRoutes(service: DomainNamesService, mappings: Ap
       validate('json', domainPolicySchema),
       async (context) => {
         const { domainKey } = context.req.valid('param');
-        const domainName = await service.setPolicy(domainKey, context.req.valid('json').policy);
+        const { policy, loaded } = context.req.valid('json');
+        const domainName = await service.setPolicy(domainKey, policy, loaded);
         return context.json({ domainName });
       },
     )

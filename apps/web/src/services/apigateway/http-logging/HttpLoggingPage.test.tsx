@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
 import type { HttpStage } from '../apigateway-types';
@@ -63,7 +64,48 @@ describe('HttpLoggingPage', () => {
       await screen.findByText('Successfully updated the access logging of stage $default.'),
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', ACCESS_LOG_API_PATH)).toEqual([
-      { destinationArn: logGroupArn(LOG_GROUP), format: ACCESS_LOG_FORMATS.JSON },
+      { destinationArn: logGroupArn(LOG_GROUP), format: ACCESS_LOG_FORMATS.JSON, loaded: null },
+    ]);
+  });
+
+  it('should keep the typed settings after a change made elsewhere, then save over it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = { destinationArn: logGroupArn('elsewhere'), format: '$context.requestId' };
+    const fetchMock = mockApi({
+      [API_PATH]: { body: { api } },
+      ...changedElsewhere({
+        read: `${API_PATH}/stages`,
+        save: `PUT ${ACCESS_LOG_API_PATH}`,
+        before: { stages: [loggedStage] },
+        after: { stages: [{ ...loggedStage, accessLog: elsewhere }] },
+        saved: { body: { stage: loggedStage } },
+      }),
+      '/api/cloudwatch/log-groups': { body: { logGroups: [{ name: LOG_GROUP }] } },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Edit access logging' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit access logging' }));
+
+    // Act
+    await user.click(dialog.getByRole('button', { name: 'Use the CSV format' }));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(
+      await dialog.findByText(
+        /It now writes to .*:elsewhere.*, with the format \$context\.requestId\./,
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: 'Log format' })).toHaveValue(ACCESS_LOG_FORMATS.CSV);
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Successfully updated the access logging of stage $default.'),
+    ).toBeInTheDocument();
+    const saved = { destinationArn: logGroupArn(LOG_GROUP), format: ACCESS_LOG_FORMATS.CSV };
+    expect(getRequestBodies(fetchMock, 'PUT', ACCESS_LOG_API_PATH)).toEqual([
+      { ...saved, loaded: loggedStage.accessLog },
+      { ...saved, loaded: elsewhere },
     ]);
   });
 

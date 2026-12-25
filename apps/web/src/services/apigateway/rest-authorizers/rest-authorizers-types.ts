@@ -24,6 +24,15 @@ export interface AuthorizerInput {
   providerArns: string[];
 }
 
+/** Only the settings that change. */
+export type AuthorizerChanges = Partial<AuthorizerInput> & {
+  /**
+   * The user pools that the form was opened with: one added elsewhere since then stays. The stored
+   * identity sources: the API refuses new ones when those are other ones by now.
+   */
+  loaded?: { providerArns?: string[]; identitySource?: string | null };
+};
+
 export interface TestAuthorizerInput {
   headers: Record<string, string>;
   pathWithQueryString?: string;

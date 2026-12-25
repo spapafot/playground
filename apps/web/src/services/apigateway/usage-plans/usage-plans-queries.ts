@@ -8,13 +8,14 @@ import {
 
 import type { ApiError } from '../../../api/client';
 import { removeQueriesOnceUnused } from '../../../api/remove-queries-once-unused';
+import type { SaveTagsInput } from '../apigateway-types';
 import { usagePlansApi } from './usage-plans-api';
 import type {
   ApiStageInput,
   CreateUsagePlanInput,
   UsagePlan,
+  UsagePlanChanges,
   UsagePlanKey,
-  UsagePlanSettings,
 } from './usage-plans-types';
 
 export const usagePlanKeys = {
@@ -69,11 +70,15 @@ function usePlanSaved(usagePlanId: string) {
 
 export function useUpdateUsagePlan(
   usagePlanId: string,
-): UseMutationResult<UsagePlan, ApiError, UsagePlanSettings> {
+): UseMutationResult<UsagePlan, ApiError, UsagePlanChanges> {
+  const queryClient = useQueryClient();
   const onSaved = usePlanSaved(usagePlanId);
-  return useMutation<UsagePlan, ApiError, UsagePlanSettings>({
+  return useMutation<UsagePlan, ApiError, UsagePlanChanges>({
     mutationFn: (input) => usagePlansApi.update(usagePlanId, input),
     onSuccess: onSaved,
+    // The form needs the stored plan after a refused save
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: usagePlanKeys.detail(usagePlanId), exact: true }),
   });
 }
 
@@ -145,11 +150,12 @@ export function useRemoveUsagePlanKey(): UseMutationResult<void, ApiError, Usage
 
 export function useSetUsagePlanTags(
   usagePlanId: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => usagePlansApi.setTags(usagePlanId, tags),
-    onSuccess: () =>
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => usagePlansApi.setTags(usagePlanId, input),
+    // Also after a failure, which may have saved a part
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: usagePlanKeys.detail(usagePlanId), exact: true }),
   });
 }

@@ -1,4 +1,9 @@
-import type { CapacityProvider, CapacityProviderScaling } from './capacity-providers-api';
+import { changedFields } from '../../../utils/changed-fields';
+import type {
+  CapacityProvider,
+  CapacityProviderScaling,
+  CapacityProviderScalingUpdate,
+} from './capacity-providers-api';
 
 const MIN_VCPUS = 2;
 const MAX_VCPUS = 15_000;
@@ -57,4 +62,16 @@ export function toScaling(draft: ScalingDraft): CapacityProviderScaling {
     maxVCpuCount: draft.maxVCpuCount ? Number(draft.maxVCpuCount) : undefined,
     targetCpuUtilization: draft.mode === 'Manual' ? Number(draft.targetCpuUtilization) : null,
   };
+}
+
+/** The settings that differ from the scaling that the form was opened with. */
+export function toScalingChanges(
+  opened: ScalingDraft,
+  draft: ScalingDraft,
+): CapacityProviderScalingUpdate {
+  const toUpdate = (values: ScalingDraft): Required<CapacityProviderScalingUpdate> => {
+    const { maxVCpuCount = null, targetCpuUtilization } = toScaling(values);
+    return { maxVCpuCount, targetCpuUtilization };
+  };
+  return changedFields(toUpdate(opened), toUpdate(draft));
 }

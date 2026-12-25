@@ -1,23 +1,26 @@
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
+import { FormModal } from '../../../components/FormModal';
+import { changedFields } from '../../../utils/changed-fields';
 import { useFormFlash } from '../use-form-flash';
 import {
   DEFAULT_MODEL_KEY,
+  formatRequestModels,
   hasRequestModelsErrors,
   type RequestModelRow,
   requestModelsValuesOf,
   toRequestModelsInput,
   validateRequestModels,
 } from './request-models-model';
-import { useSetRequestModels, useWebSocketModels } from './websocket-queries';
+import { useLoadedRoute, useSetRequestModels, useWebSocketModels } from './websocket-queries';
 import type { WebSocketRoute } from './websocket-types';
 
 /**
@@ -36,7 +39,9 @@ export function RequestModelsModal({
   const flash = useFormFlash('apigateway-websocket-api-request-models-modal');
   const models = useWebSocketModels(apiId);
   const setRequestModels = useSetRequestModels(apiId);
-  const [values, setValues] = useState(() => requestModelsValuesOf(route));
+  const { loadedRoute, hasChanged, reloadAfter } = useLoadedRoute(apiId, route);
+  const [opened] = useState(() => requestModelsValuesOf(route));
+  const [values, setValues] = useState(opened);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = validateRequestModels(values);
   const shownErrors = hasSubmitted ? errors : { models: [] };
@@ -70,8 +75,17 @@ export function RequestModelsModal({
   function save(): void {
     setHasSubmitted(true);
     if (hasRequestModelsErrors(errors)) return;
+    if (!hasChanged && Object.keys(changedFields(opened, values)).length === 0) {
+      onDismiss();
+      return;
+    }
+    const { modelSelectionExpression, requestModels } = loadedRoute;
+    const input = {
+      ...toRequestModelsInput(values),
+      loaded: { modelSelectionExpression, requestModels },
+    };
     setRequestModels.mutate(
-      { routeId: route.id, input: toRequestModelsInput(values) },
+      { routeId: route.id, input },
       {
         onSuccess: () => {
           flash.reportSuccess(
@@ -79,36 +93,30 @@ export function RequestModelsModal({
           );
           onDismiss();
         },
-        onError: (error) =>
-          flash.reportFailure(
-            error,
-            `Failed to update the request models of route ${route.routeKey}`,
-          ),
+        onError: (error) => void reloadAfter(error),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header={`Edit request models of ${route.routeKey}`}
-      closeAriaLabel="Close dialog"
+      saving={setRequestModels.isPending}
+      error={saveFailure(
+        setRequestModels.error,
+        `Failed to update the request models of route ${route.routeKey}`,
+      )}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={setRequestModels.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
+        {hasChanged && (
+          <ChangedElsewhereAlert setting="The request models of this route">
+            Stored now: {formatRequestModels(loadedRoute) ?? 'none'}. Saving again replaces them
+            with yours.
+          </ChangedElsewhereAlert>
+        )}
         <Box variant="p">
           API Gateway answers a message that does not match its model with Invalid request body,
           without calling the integration. Without models, messages are not checked. Stages without
@@ -185,6 +193,6 @@ export function RequestModelsModal({
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

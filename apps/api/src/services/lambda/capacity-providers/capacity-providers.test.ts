@@ -38,6 +38,8 @@ const PROVIDER_ARN = `arn:aws:lambda:${TEST_REGION}:${TEST_ACCOUNT_ID}:capacity-
 const OPERATOR_POLICY_ARN = 'arn:aws:iam::aws:policy/AWSLambdaManagedEC2ResourceOperator';
 const MAX_VCPUS = 100;
 const TARGET_CPU = 60;
+const CPU_METRIC = 'LambdaCapacityProviderAverageCPUUtilization' as const;
+const GPU_METRIC = 'LambdaCapacityProviderAverageGPUUtilization' as const;
 
 const AWS_PROVIDER = {
   CapacityProviderArn: PROVIDER_ARN,
@@ -168,8 +170,64 @@ describe('capacity providers routes', () => {
     expect(deleted?.RoleName).toBe(attached?.RoleName);
   });
 
+  it.each([
+    [{ maxVCpuCount: 200 }, { MaxVCpuCount: 200, ScalingMode: 'Manual' }],
+    [{ maxVCpuCount: null }, { ScalingMode: 'Manual' }],
+  ])(
+    'should keep the scaling policies when only the maximum changes (%j)',
+    async (body, config) => {
+      // Arrange
+      const ScalingPolicies = [
+        { PredefinedMetricType: CPU_METRIC, TargetValue: TARGET_CPU },
+        { PredefinedMetricType: GPU_METRIC, TargetValue: 70 },
+      ];
+      lambdaMock.on(GetCapacityProviderCommand).resolves({
+        CapacityProvider: {
+          ...AWS_PROVIDER,
+          CapacityProviderScalingConfig: {
+            MaxVCpuCount: MAX_VCPUS,
+            ScalingMode: 'Manual',
+            ScalingPolicies,
+          },
+        },
+      });
+      lambdaMock.on(UpdateCapacityProviderCommand).resolves({ CapacityProvider: AWS_PROVIDER });
+
+      // Act
+      const response = await callRoute(routes, PROVIDER_PATH, 'PATCH', body);
+
+      // Assert
+      expect(response.status).toBe(200);
+      const input = lambdaMock.commandCalls(UpdateCapacityProviderCommand)[0]?.args[0].input;
+      expect(input?.CapacityProviderScalingConfig).toEqual({ ...config, ScalingPolicies });
+    },
+  );
+
+  it('should change the CPU target and keep the other scaling policies', async () => {
+    // Arrange
+    const gpuPolicy = { PredefinedMetricType: GPU_METRIC, TargetValue: 70 };
+    lambdaMock.on(GetCapacityProviderCommand).resolves({
+      CapacityProvider: {
+        ...AWS_PROVIDER,
+        CapacityProviderScalingConfig: { ScalingMode: 'Manual', ScalingPolicies: [gpuPolicy] },
+      },
+    });
+    lambdaMock.on(UpdateCapacityProviderCommand).resolves({ CapacityProvider: AWS_PROVIDER });
+
+    // Act
+    await callRoute(routes, PROVIDER_PATH, 'PATCH', { targetCpuUtilization: TARGET_CPU });
+
+    // Assert
+    const input = lambdaMock.commandCalls(UpdateCapacityProviderCommand)[0]?.args[0].input;
+    expect(input?.CapacityProviderScalingConfig).toEqual({
+      ScalingMode: 'Manual',
+      ScalingPolicies: [{ PredefinedMetricType: CPU_METRIC, TargetValue: TARGET_CPU }, gpuPolicy],
+    });
+  });
+
   it('should set a CPU target as a manual scaling policy', async () => {
     // Arrange
+    lambdaMock.on(GetCapacityProviderCommand).resolves({ CapacityProvider: AWS_PROVIDER });
     lambdaMock.on(UpdateCapacityProviderCommand).resolves({ CapacityProvider: AWS_PROVIDER });
 
     // Act

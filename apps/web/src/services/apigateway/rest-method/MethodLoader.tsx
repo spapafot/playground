@@ -2,8 +2,10 @@ import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useRestMethod, useRestResources } from '../apigateway-queries';
@@ -12,6 +14,7 @@ import type { MethodKey } from './rest-method-types';
 
 export interface LoadedMethod {
   methodKey: MethodKey;
+  /** As it was when the form was opened. */
   method: RestMethodDetail;
   /** The resource path, for example /pets/{id}. */
   path: string;
@@ -23,14 +26,24 @@ export function useMethodKey(): MethodKey {
   return { apiId, resourceId, httpMethod };
 }
 
-/** Loads the method of the route and shows its loading, error and not-found states. */
+/** Loads the method that a form edits and shows its loading, error and not-found states. */
 export function MethodLoader({ children }: { children: (loaded: LoadedMethod) => ReactNode }) {
   const key = useMethodKey();
   const { apiId, resourceId, httpMethod } = key;
-  const { data: method, error, isPending, refetch } = useRestMethod(apiId, resourceId, httpMethod);
+  const query = useRestMethod(apiId, resourceId, httpMethod);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
   const resources = useRestResources(apiId);
   const path = resources.data?.find((resource) => resource.id === resourceId)?.path ?? resourceId;
 
+  // A later read that fails leaves the form and what the user typed
+  if (openedWith) {
+    return (
+      <OpenedForm openedWith={openedWith}>
+        {(method) => children({ methodKey: key, method, path })}
+      </OpenedForm>
+    );
+  }
   if (isNotFound(error)) {
     return (
       <NotFoundState
@@ -46,8 +59,7 @@ export function MethodLoader({ children }: { children: (loaded: LoadedMethod) =>
       <ResourceErrorAlert error={error} resourceLabel="method" onRetry={() => void refetch()} />
     );
   }
-  if (isPending) return <LoadingState text="Loading method" />;
-  return <>{children({ methodKey: key, method, path })}</>;
+  return <LoadingState text="Loading method" />;
 }
 
 /** The method page with one of its tabs open, where the edit forms return to. */

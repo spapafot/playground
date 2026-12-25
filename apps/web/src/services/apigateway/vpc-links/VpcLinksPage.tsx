@@ -1,10 +1,8 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator, {
   type StatusIndicatorProps,
@@ -13,9 +11,12 @@ import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { DeleteResourceModal } from '../../../components/DeleteResourceModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
+import { changedFields } from '../../../utils/changed-fields';
 import { formatDateTime } from '../../../utils/format';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useFormFlash } from '../use-form-flash';
@@ -63,35 +64,33 @@ function EditVpcLinkModal({ link, onDismiss }: { link: LinkRef; onDismiss: () =>
   function save(): void {
     setHasSubmitted(true);
     if (nameError || descriptionError) return;
+    // The form of an HTTP link has no description, so that one never counts as a change
+    const changes = changedFields(
+      { name: link.name, description: link.description },
+      { name: name.trim(), description },
+    );
+    if (Object.keys(changes).length === 0) {
+      onDismiss();
+      return;
+    }
     update.mutate(
-      { id: link.id, name: name.trim(), description },
+      { id: link.id, changes },
       {
         onSuccess: () => {
           flash.reportSuccess(`Successfully updated VPC link ${name.trim()}.`);
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, `Failed to update VPC link ${link.name}`),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Edit VPC link"
+      saving={update.isPending}
+      error={dialogFailure(update.error, `Failed to update VPC link ${link.name}`)}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={update.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField label="Name" errorText={hasSubmitted ? nameError : undefined}>
@@ -114,7 +113,7 @@ function EditVpcLinkModal({ link, onDismiss }: { link: LinkRef; onDismiss: () =>
           </FormField>
         )}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }
 

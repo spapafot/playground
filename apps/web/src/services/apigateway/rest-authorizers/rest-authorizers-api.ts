@@ -1,6 +1,7 @@
 import { request } from '../../../api/client';
 import { restApiApiPath } from '../apigateway-api';
 import type {
+  AuthorizerChanges,
   AuthorizerInput,
   RestAuthorizer,
   TestAuthorizerInput,
@@ -30,7 +31,7 @@ export const restAuthorizersApi = {
   update: async (
     apiId: string,
     authorizerId: string,
-    input: AuthorizerInput,
+    input: AuthorizerChanges,
   ): Promise<RestAuthorizer> =>
     (
       await request<{ authorizer: RestAuthorizer }>(authorizerPath(apiId, authorizerId), {

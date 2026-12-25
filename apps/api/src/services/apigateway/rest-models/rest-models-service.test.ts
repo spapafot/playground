@@ -56,7 +56,7 @@ describe('REST models', () => {
     });
   });
 
-  it('should replace only the schema when only the schema changed', async () => {
+  it('should keep a description that the input leaves out', async () => {
     // Arrange
     apiGatewayMock
       .on(GetModelCommand)
@@ -64,7 +64,7 @@ describe('REST models', () => {
     apiGatewayMock.on(UpdateModelCommand).resolves({ name: 'Pet' });
 
     // Act
-    await service.updateModel(API_ID, 'Pet', { description: 'A pet', schema: '{"type":"object"}' });
+    await service.updateModel(API_ID, 'Pet', { schema: '{"type":"object"}' });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateModelCommand)[0]?.args[0].input).toEqual({

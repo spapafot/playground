@@ -357,6 +357,32 @@ describe('REST API tags', () => {
     });
   });
 
+  it('should save only the change to the opened tags', async () => {
+    // Arrange
+    apiGatewayMock.on(GetTagsCommand).resolves({
+      tags: { env: 'dev', team: 'core', owner: 'changed-elsewhere', added: 'elsewhere' },
+    });
+    apiGatewayMock.on(UntagResourceCommand).resolves({});
+    apiGatewayMock.on(TagResourceCommand).resolves({});
+
+    // Act
+    await service.setTags(
+      REST_API_ID,
+      { env: 'prod', owner: 'me' },
+      { env: 'dev', team: 'core', owner: 'me' },
+    );
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+      resourceArn: REST_API_ARN,
+      tags: { env: 'prod' },
+    });
+    expect(apiGatewayMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+      resourceArn: REST_API_ARN,
+      tagKeys: ['team'],
+    });
+  });
+
   it('should send nothing when the tags did not change', async () => {
     // Arrange
     apiGatewayMock.on(GetTagsCommand).resolves({ tags: { env: 'dev' } });

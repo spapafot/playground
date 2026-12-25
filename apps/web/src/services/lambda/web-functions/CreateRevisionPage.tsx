@@ -5,10 +5,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
+import { RouterLink } from '../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ExecutionRolePicker } from '../components/ExecutionRolePicker';
-import { QueryState } from '../components/QueryState';
+import { FormQueryState } from '../components/QueryState';
 import { lambdaPaths } from '../lambda-paths';
 import { CodeFields, ServiceFields } from './RevisionFields';
 import {
@@ -22,16 +25,27 @@ import {
   useCreateWebRevision,
   useWebFunction,
   useWebRevision,
+  webKeys,
+  type WebFunctionDetail,
   type WebRevisionDetail,
 } from './web-functions-api';
 
 const ROLE_ARN_PATTERN = /^arn:aws:iam::\d{12}:role\/.+$/;
 
-function RevisionForm({ name, latest }: { name: string; latest: WebRevisionDetail }) {
+interface RevisionFormProps {
+  webFunction: WebFunctionDetail;
+  /** The settings that the form starts from. */
+  latest: WebRevisionDetail;
+}
+
+function RevisionForm({ webFunction, latest }: RevisionFormProps) {
+  const { name } = webFunction;
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createRevision = useCreateWebRevision(name);
+  const { state, hasChanged, reloadAfter } = useLoadedState(webKeys.detail(name), webFunction);
+  const latestRevisionId = state.revisions[0]?.revisionId ?? null;
   const [draft, setDraft] = useState(() => toRevisionDraft(latest));
   const [roleArn, setRoleArn] = useState(latest.executionRoleArn ?? '');
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -46,12 +60,15 @@ function RevisionForm({ name, latest }: { name: string; latest: WebRevisionDetai
     event.preventDefault();
     setIsSubmitted(true);
     if (hasErrors(errors) || roleError) return;
-    createRevision.mutate(toCreateRevisionInput(draft, roleArn), {
+    const input = { ...toCreateRevisionInput(draft, roleArn), loaded: { latestRevisionId } };
+    createRevision.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: `A new revision of ${name} was created.` });
         navigate(backPath);
       },
-      onError: (error) => reportError(error, 'Failed to create the revision'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to create the revision');
+      },
     });
   }
 
@@ -88,18 +105,38 @@ function RevisionForm({ name, latest }: { name: string; latest: WebRevisionDetai
           <Container header={<Header variant="h2">Configuration</Header>}>
             <ServiceFields value={draft} errors={shownErrors} onChange={change} />
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The latest revision">
+              {latestRevisionId && (
+                <>
+                  Revision{' '}
+                  <RouterLink href={lambdaPaths.webRevision(name, latestRevisionId)}>
+                    {latestRevisionId}
+                  </RouterLink>{' '}
+                  is the latest now, and this form does not show its settings.{' '}
+                </>
+              )}
+              Creating the revision again uses the settings above.
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>
   );
 }
 
-function LatestRevisionForm({ name, revisionId }: { name: string; revisionId: string }) {
-  const latest = useWebRevision(name, revisionId);
+function LatestRevisionForm({
+  webFunction,
+  revisionId,
+}: {
+  webFunction: WebFunctionDetail;
+  revisionId: string;
+}) {
+  const latest = useWebRevision(webFunction.name, revisionId);
   return (
-    <QueryState query={latest} resourceLabel="revision">
-      {(revision) => <RevisionForm name={name} latest={revision} />}
-    </QueryState>
+    <FormQueryState query={latest} resourceLabel="revision">
+      {(revision) => <RevisionForm webFunction={webFunction} latest={revision} />}
+    </FormQueryState>
   );
 }
 
@@ -107,7 +144,7 @@ export function CreateRevisionPage() {
   const { webFunction: name = '' } = useParams();
   const query = useWebFunction(name);
   return (
-    <QueryState
+    <FormQueryState
       query={query}
       resourceLabel="Web Function"
       notFound={{ name: name, backHref: lambdaPaths.webFunctions, backText: 'Go to Web Functions' }}
@@ -115,10 +152,10 @@ export function CreateRevisionPage() {
       {(webFunction) => {
         const [latest] = webFunction.revisions;
         return latest ? (
-          <LatestRevisionForm name={name} revisionId={latest.revisionId} />
+          <LatestRevisionForm webFunction={webFunction} revisionId={latest.revisionId} />
         ) : (
           <RevisionForm
-            name={name}
+            webFunction={webFunction}
             latest={{
               revisionId: '',
               description: null,
@@ -138,6 +175,6 @@ export function CreateRevisionPage() {
           />
         );
       }}
-    </QueryState>
+    </FormQueryState>
   );
 }

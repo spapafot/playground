@@ -14,14 +14,14 @@ import type {
   AccountSettings,
   ApiProtocol,
   ApiSummary,
-  CorsInput,
+  CorsChanges,
   CreateHttpApiInput,
   CreateHttpStageInput,
   CreateMethodInput,
   CreateRestApiInput,
   CreateRouteInput,
-  Deployment,
   DeployRestApiInput,
+  Deployment,
   HttpApiDetail,
   HttpIntegration,
   HttpRoute,
@@ -34,6 +34,7 @@ import type {
   RestResource,
   RestStage,
   RouteSettingsInput,
+  SaveTagsInput,
   TaggableApiKind,
   TestInvokeInput,
   TestInvokeResult,
@@ -253,9 +254,9 @@ export function useDeployHttpStage(
 
 export function useUpdateCors(
   apiId: string,
-): UseMutationResult<HttpApiDetail, ApiError, CorsInput> {
+): UseMutationResult<HttpApiDetail, ApiError, CorsChanges> {
   const queryClient = useQueryClient();
-  return useMutation<HttpApiDetail, ApiError, CorsInput>({
+  return useMutation<HttpApiDetail, ApiError, CorsChanges>({
     mutationFn: (input) => apigatewayApi.updateCors(apiId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: apigatewayKeys.httpApi(apiId) }),
   });
@@ -335,11 +336,12 @@ export function useApiTags(
 export function useSetApiTags(
   kind: TaggableApiKind,
   apiId: string,
-): UseMutationResult<void, ApiError, Record<string, string>> {
+): UseMutationResult<void, ApiError, SaveTagsInput> {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, Record<string, string>>({
-    mutationFn: (tags) => apigatewayApi.setApiTags(kind, apiId, tags),
-    onSuccess: async () => {
+  return useMutation<void, ApiError, SaveTagsInput>({
+    mutationFn: (input) => apigatewayApi.setApiTags(kind, apiId, input),
+    // Also after a failure, which may have saved a part
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: apigatewayKeys.apiTags(kind, apiId) });
     },
   });

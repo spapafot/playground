@@ -1,7 +1,10 @@
+import { changedFields } from '../../../utils/changed-fields';
 import type {
   AutoDeploymentMode,
   CreateEndpointInput,
+  EndpointChanges,
   EndpointSettings,
+  RevisionWeight,
   WebAuthType,
   WebEndpointDetail,
 } from './web-functions-api';
@@ -124,6 +127,27 @@ export function toEndpointSettings(draft: EndpointDraft): EndpointSettings {
     rateLimit: toLimit(draft.rateLimit),
     maxEnvironments: toLimit(draft.maxEnvironments),
   };
+}
+
+/**
+ * The settings that differ from the endpoint that the form was opened with. New weights go with
+ * the ones that are stored, so that the API can refuse to replace others.
+ */
+export function toEndpointChanges(
+  opened: EndpointDraft,
+  draft: EndpointDraft,
+  storedWeights: RevisionWeight[],
+): EndpointChanges {
+  // An empty description clears the stored one, so an update can't leave it out
+  const toSettings = (values: EndpointDraft) => ({
+    ...toEndpointSettings(values),
+    description: values.description.trim(),
+  });
+  const { revisionWeights, ...changes } = changedFields(toSettings(opened), toSettings(draft));
+  // An endpoint always serves a revision, so without rows its weights stay as they are
+  return revisionWeights
+    ? { ...changes, revisionWeights, loaded: { revisionWeights: storedWeights } }
+    : changes;
 }
 
 export function toCreateEndpointInput(draft: EndpointDraft): CreateEndpointInput {

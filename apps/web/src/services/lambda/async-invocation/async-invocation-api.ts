@@ -13,9 +13,9 @@ export interface AsyncInvocation {
   deadLetterArn: string | null;
 }
 
-export type AsyncInvocationInput = Pick<
-  AsyncInvocation,
-  'maximumRetryAttempts' | 'maximumEventAgeInSeconds' | 'deadLetterArn'
+/** Only what changed. */
+export type AsyncInvocationInput = Partial<
+  Pick<AsyncInvocation, 'maximumRetryAttempts' | 'maximumEventAgeInSeconds' | 'deadLetterArn'>
 >;
 
 export type DestinationCondition = 'OnSuccess' | 'OnFailure';

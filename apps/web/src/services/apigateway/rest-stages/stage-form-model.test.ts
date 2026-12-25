@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createAccount, createRestStageDetail } from './rest-stages-test-data';
 import {
-  buildStageSettings,
   percentError,
+  stageSettingsChanges,
   toStageFormValues,
   validateCreateStage,
   validateStageForm,
@@ -81,24 +81,75 @@ describe('stage settings form', () => {
       accessLogFormat: 'The format must include $context.requestId or $context.extendedRequestId.',
     });
   });
+});
 
-  it('should send no access log settings once access logging is off', () => {
-    // Arrange
-    const stage = createRestStageDetail({
-      accessLog: { destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:a', format: 'x' },
-    });
-    const values = {
-      ...toStageFormValues(stage, createAccount()),
-      accessLogEnabled: false,
-      clientCertificateId: 'cert1',
-    };
+describe('stageSettingsChanges', () => {
+  const stage = createRestStageDetail({
+    accessLog: { destinationArn: 'arn:aws:logs:us-east-1:000000000000:log-group:a', format: 'x' },
+  });
+  const opened = toStageFormValues(stage, createAccount());
 
+  it('should answer null when nothing changed', () => {
+    expect(stageSettingsChanges(opened, { ...opened }, stage)).toBeNull();
+  });
+
+  it('should turn access logging off with null', () => {
     // Act
-    const input = buildStageSettings(values);
+    const changes = stageSettingsChanges(
+      opened,
+      { ...opened, accessLogEnabled: false, clientCertificateId: 'cert1' },
+      stage,
+    );
 
     // Assert
-    expect(input.accessLog).toBeNull();
-    expect(input.clientCertificateId).toBe('cert1');
+    expect(changes).toEqual({ accessLog: null, clientCertificateId: 'cert1' });
+  });
+
+  it('should name only the changed parts of a group', () => {
+    // Act
+    const changes = stageSettingsChanges(
+      opened,
+      { ...opened, burstLimit: '10', detailedMetrics: true, accessLogFormat: 'y' },
+      stage,
+    );
+
+    // Assert
+    expect(changes).toEqual({
+      logging: { detailedMetrics: true },
+      throttling: { burstLimit: 10 },
+      accessLog: { format: 'y' },
+      loaded: { throttling: true, accessLog: true },
+    });
+  });
+
+  it('should name a whole group that is off in the stored stage by now', () => {
+    // Act
+    const changes = stageSettingsChanges(
+      opened,
+      { ...opened, burstLimit: '10', accessLogFormat: 'y' },
+      { throttling: { enabled: false, rateLimit: null, burstLimit: null }, accessLog: null },
+    );
+
+    // Assert
+    expect(changes).toEqual({
+      throttling: { rateLimit: 10000, burstLimit: 10 },
+      accessLog: { destinationArn: stage.accessLog?.destinationArn, format: 'y' },
+      loaded: { throttling: false, accessLog: false },
+    });
+  });
+
+  it('should send both limits when throttling is turned on again', () => {
+    // Act
+    const changes = stageSettingsChanges({ ...opened, throttlingEnabled: false }, opened, {
+      ...stage,
+      throttling: { enabled: false, rateLimit: null, burstLimit: null },
+    });
+
+    // Assert
+    expect(changes).toEqual({
+      throttling: { rateLimit: 10000, burstLimit: 5000 },
+      loaded: { throttling: false },
+    });
   });
 });
 

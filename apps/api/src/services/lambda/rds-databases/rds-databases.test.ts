@@ -140,6 +140,58 @@ describe('POST /functions/:name/rds-databases', () => {
     expect(rdsMock.commandCalls(ModifyDBInstanceCommand)).toHaveLength(0);
   });
 
+  describe('when the database refuses its new security group', () => {
+    const VPC_CONFIG = {
+      SubnetIds: ['subnet-own'],
+      SecurityGroupIds: ['sg-own'],
+      Ipv6AllowedForDualStack: true,
+    };
+
+    beforeEach(() => {
+      lambdaMock
+        .on(GetFunctionConfigurationCommand)
+        .resolves(activeConfiguration({ VpcConfig: { ...VPC_CONFIG, VpcId: VPC_ID } }));
+      rdsMock
+        .on(ModifyDBInstanceCommand)
+        .rejects(apiError('InvalidDBInstanceState', 400, 'The instance is not available.'));
+    });
+
+    const connect = () =>
+      callRoute(routes, PATH, 'POST', { kind: 'instance', identifier: 'orders-db' });
+
+    it('should put the VPC settings of the function back', async () => {
+      const response = await connect();
+
+      expect(response.status).toBe(400);
+      expect(
+        lambdaMock
+          .commandCalls(UpdateFunctionConfigurationCommand)
+          .map((call) => call.args[0].input.VpcConfig),
+      ).toEqual([{ ...VPC_CONFIG, SecurityGroupIds: ['sg-own', 'sg-function'] }, VPC_CONFIG]);
+      expect(
+        ec2Mock.commandCalls(DeleteSecurityGroupCommand).map((call) => call.args[0].input.GroupId),
+      ).toEqual(['sg-database', 'sg-function']);
+    });
+
+    it('should say what stayed when the function cannot get its settings back', async () => {
+      lambdaMock
+        .on(UpdateFunctionConfigurationCommand)
+        .resolvesOnce({})
+        .rejects(apiError('ResourceConflictException', 409, 'busy'));
+
+      const response = await connect();
+
+      expect(response).toMatchObject({
+        body: {
+          error: {
+            message:
+              'The instance is not available. The function still has the security group sg-function. The database was not connected.',
+          },
+        },
+      });
+    });
+  });
+
   it('should refuse a database in another VPC', async () => {
     // Arrange
     lambdaMock.on(GetFunctionConfigurationCommand).resolves(

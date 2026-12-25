@@ -9,11 +9,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
+import { OpenedForm } from '../../../components/OpenedForm';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { changedFields } from '../../../utils/changed-fields';
 import {
   DEFAULT_ROUTE_PATH,
   formatIntegrationTarget,
@@ -211,47 +214,20 @@ function toFormValues(route: HttpRoute): RouteFormValues {
   return { method: route.method ?? 'ANY', path: route.path, integrationId: route.integrationId };
 }
 
-export function EditRoutePage() {
-  const { apiId = '', routeId = '' } = useParams();
+/** `route` is as it was when the form was opened. */
+function EditRouteForm({ apiId, route }: { apiId: string; route: HttpRoute }) {
   const navigate = useNavigate();
   const flash = useFormFlash('apigateway-http-api-edit-route-page');
-  const routes = useHttpRoutes(apiId);
   const updateRoute = useUpdateRoute(apiId);
 
-  if (routes.isPending) return <LoadingState text="Loading route" />;
-  if (routes.error) {
-    return (
-      <ResourceErrorAlert
-        error={routes.error}
-        resourceLabel="routes"
-        onRetry={() => void routes.refetch()}
-      />
-    );
-  }
-  const route = routes.data.find((candidate) => candidate.id === routeId);
-  if (!route) {
-    return (
-      <NotFoundState
-        title="Route not found"
-        message={`The route ${routeId} does not exist or was deleted.`}
-        backHref={apigatewayPaths.httpRoutes(apiId)}
-        backText="Back to routes"
-      />
-    );
-  }
-
   function save(values: RouteFormValues): void {
-    if (!route) return;
-    const integrationChanged = values.integrationId !== route.integrationId;
+    const input = changedFields(toFormValues(route), values);
+    if (Object.keys(input).length === 0) {
+      navigate(apigatewayPaths.httpRoutes(apiId));
+      return;
+    }
     updateRoute.mutate(
-      {
-        routeId: route.id,
-        input: {
-          method: values.method,
-          path: values.path,
-          ...(integrationChanged ? { integrationId: values.integrationId } : {}),
-        },
-      },
+      { routeId: route.id, input },
       {
         onSuccess: (updated) => {
           flash.reportSuccess(`Successfully updated route ${updated.routeKey}.`);
@@ -272,4 +248,38 @@ export function EditRoutePage() {
       onSubmit={save}
     />
   );
+}
+
+export function EditRoutePage() {
+  const { apiId = '', routeId = '' } = useParams();
+  const query = useHttpRoutes(apiId);
+  const { error, refetch } = query;
+  const openedWith = freshData(query);
+
+  // A later read that fails leaves the form and what the user typed
+  if (openedWith) {
+    return (
+      <OpenedForm openedWith={openedWith}>
+        {(routes) => {
+          const route = routes.find((candidate) => candidate.id === routeId);
+          return route ? (
+            <EditRouteForm apiId={apiId} route={route} />
+          ) : (
+            <NotFoundState
+              title="Route not found"
+              message={`The route ${routeId} does not exist or was deleted.`}
+              backHref={apigatewayPaths.httpRoutes(apiId)}
+              backText="Back to routes"
+            />
+          );
+        }}
+      </OpenedForm>
+    );
+  }
+  if (error) {
+    return (
+      <ResourceErrorAlert error={error} resourceLabel="routes" onRetry={() => void refetch()} />
+    );
+  }
+  return <LoadingState text="Loading route" />;
 }

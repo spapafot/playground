@@ -1,11 +1,14 @@
 import { request } from '../../../api/client';
+import type { SaveTagsInput } from '../apigateway-types';
 import type {
   ApiMapping,
+  ApiMappingChanges,
   ApiMappingInput,
   CreateDomainNameInput,
   DomainKind,
   DomainNameDetail,
   DomainNameSummary,
+  SavePolicyInput,
   UpdateDomainNameInput,
 } from './domain-names-types';
 
@@ -32,11 +35,11 @@ export const domainNamesApi = {
       })
     ).domainName,
   /** Private REST domain names only. */
-  setPolicy: async (domainKey: string, policy: string): Promise<DomainNameDetail> =>
+  setPolicy: async (domainKey: string, input: SavePolicyInput): Promise<DomainNameDetail> =>
     (
       await request<{ domainName: DomainNameDetail }>(`${domainPath('rest', domainKey)}/policy`, {
         method: 'PUT',
-        body: { policy },
+        body: input,
       })
     ).domainName,
   update: async (
@@ -52,8 +55,8 @@ export const domainNamesApi = {
     ).domainName,
   remove: (kind: DomainKind, domainKey: string): Promise<void> =>
     request<void>(domainPath(kind, domainKey), { method: 'DELETE' }),
-  setTags: (kind: DomainKind, domainKey: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${domainPath(kind, domainKey)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (kind: DomainKind, domainKey: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(`${domainPath(kind, domainKey)}/tags`, { method: 'PUT', body: input }),
   createMapping: async (
     kind: DomainKind,
     domainKey: string,
@@ -69,7 +72,7 @@ export const domainNamesApi = {
     kind: DomainKind,
     domainKey: string,
     mappingId: string,
-    input: ApiMappingInput,
+    input: ApiMappingChanges,
   ): Promise<ApiMapping[]> =>
     (
       await request<{ mappings: ApiMapping[] }>(mappingPath(kind, domainKey, mappingId), {

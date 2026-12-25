@@ -1,12 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import type { ApiError } from '../../../api/client';
 import { useFormFlash } from '../use-form-flash';
 import type { ClientCertificateDetail } from './client-certificates-types';
@@ -17,7 +15,8 @@ interface CertificateDescriptionModalProps {
   /** "Generate certificate" or "Edit certificate". */
   header: string;
   submitLabel: string;
-  initialDescription: string;
+  /** Left out for a new certificate, which needs no description. */
+  initialDescription?: string;
   mutation: UseMutationResult<ClientCertificateDetail, ApiError, string>;
   successMessage: (certificate: ClientCertificateDetail) => string;
   failureMessage: string;
@@ -37,7 +36,9 @@ export function CertificateDescriptionModal({
   onDismiss,
 }: CertificateDescriptionModalProps) {
   const flash = useFormFlash('apigateway-client-certificates-certificate-description-modal');
-  const [description, setDescription] = useState(initialDescription);
+  // The certificate can be read again while the dialog is open
+  const [opened] = useState(initialDescription);
+  const [description, setDescription] = useState(opened ?? '');
   const error =
     description.length > MAX_DESCRIPTION_LENGTH
       ? `The description can have up to ${MAX_DESCRIPTION_LENGTH} characters.`
@@ -45,33 +46,26 @@ export function CertificateDescriptionModal({
 
   function save(): void {
     if (error) return;
+    if (description === opened) {
+      onDismiss();
+      return;
+    }
     mutation.mutate(description, {
       onSuccess: (certificate) => {
         flash.reportSuccess(successMessage(certificate));
         onDone(certificate);
       },
-      onError: (failure) => flash.reportFailure(failure, failureMessage),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={header}
-      closeAriaLabel="Close dialog"
+      saveLabel={submitLabel}
+      saving={mutation.isPending}
+      error={dialogFailure(mutation.error, failureMessage)}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={mutation.isPending} onClick={save}>
-              {submitLabel}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label={
@@ -87,6 +81,6 @@ export function CertificateDescriptionModal({
           onChange={({ detail }) => setDescription(detail.value)}
         />
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }

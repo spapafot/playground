@@ -1,10 +1,11 @@
 import { request } from '../../../api/client';
+import type { SaveTagsInput } from '../apigateway-types';
 import type {
   ApiStageInput,
   CreateUsagePlanInput,
   UsagePlan,
+  UsagePlanChanges,
   UsagePlanKey,
-  UsagePlanSettings,
 } from './usage-plans-types';
 
 const USAGE_PLANS_PATH = '/apigateway/usage-plans';
@@ -21,7 +22,7 @@ export const usagePlansApi = {
   create: async (input: CreateUsagePlanInput): Promise<UsagePlan> =>
     (await request<{ usagePlan: UsagePlan }>(USAGE_PLANS_PATH, { method: 'POST', body: input }))
       .usagePlan,
-  update: async (usagePlanId: string, input: UsagePlanSettings): Promise<UsagePlan> =>
+  update: async (usagePlanId: string, input: UsagePlanChanges): Promise<UsagePlan> =>
     (
       await request<{ usagePlan: UsagePlan }>(usagePlanPath(usagePlanId), {
         method: 'PUT',
@@ -50,6 +51,6 @@ export const usagePlansApi = {
     request<void>(`${usagePlanPath(usagePlanId)}/keys/${encodeURIComponent(keyId)}`, {
       method: 'DELETE',
     }),
-  setTags: (usagePlanId: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${usagePlanPath(usagePlanId)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (usagePlanId: string, input: SaveTagsInput): Promise<void> =>
+    request<void>(`${usagePlanPath(usagePlanId)}/tags`, { method: 'PUT', body: input }),
 };

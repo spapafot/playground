@@ -157,12 +157,11 @@ describe('API Gateway routes', () => {
       // Assert
       expect(response).toEqual({ status: 200, body: { route: { id: 'r1' } } });
       expect(stubs.httpApis.updateRoute).toHaveBeenCalledWith(API_ID, 'r1', {
-        route: undefined,
         integrationId: null,
       });
     });
 
-    it('should pass a new method and path together as the route', async () => {
+    it('should pass a new method and path', async () => {
       // Arrange
       const { routes, stubs } = createApp();
 
@@ -174,18 +173,32 @@ describe('API Gateway routes', () => {
 
       // Assert
       expect(stubs.httpApis.updateRoute).toHaveBeenCalledWith(API_ID, 'r1', {
-        route: { method: 'POST', path: '/orders' },
-        integrationId: undefined,
+        method: 'POST',
+        path: '/orders',
       });
     });
 
-    it('should answer 400 when only the method is sent', async () => {
+    it('should pass a new method alone, which keeps the path that the route has now', async () => {
       // Arrange
       const { routes, stubs } = createApp();
 
       // Act
       const response = await call(routes, `/http-apis/${API_ID}/routes/r1`, 'PATCH', {
         method: 'POST',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(stubs.httpApis.updateRoute).toHaveBeenCalledWith(API_ID, 'r1', { method: 'POST' });
+    });
+
+    it('should answer 400 for a method that does not exist', async () => {
+      // Arrange
+      const { routes, stubs } = createApp();
+
+      // Act
+      const response = await call(routes, `/http-apis/${API_ID}/routes/r1`, 'PATCH', {
+        method: 'SEND',
       });
 
       // Assert
@@ -331,6 +344,21 @@ describe('API Gateway routes', () => {
       expect(response).toEqual({ status: 200, body: { stage: { name: 'dev' } } });
       expect(stubs.httpApis.updateDefaultRouteSettings).toHaveBeenCalledWith(API_ID, 'dev', {
         throttling: { burstLimit: 2000, rateLimit: 1000.5 },
+      });
+    });
+
+    it('should pass one limit alone', async () => {
+      // Arrange
+      const { routes, stubs } = createApp();
+
+      // Act
+      await call(routes, `/http-apis/${API_ID}/stages/dev/default-route-settings`, 'PUT', {
+        throttling: { rateLimit: 10 },
+      });
+
+      // Assert
+      expect(stubs.httpApis.updateDefaultRouteSettings).toHaveBeenCalledWith(API_ID, 'dev', {
+        throttling: { rateLimit: 10 },
       });
     });
 
@@ -506,11 +534,16 @@ describe('API Gateway routes', () => {
       // Act
       const response = await call(routes, `/rest-apis/${API_ID}/tags`, 'PUT', {
         tags: { team: 'core', empty: '' },
+        loaded: { team: 'web' },
       });
 
       // Assert
       expect(response.status).toBe(HTTP_NO_CONTENT);
-      expect(stubs.restApis.setTags).toHaveBeenCalledWith(API_ID, { team: 'core', empty: '' });
+      expect(stubs.restApis.setTags).toHaveBeenCalledWith(
+        API_ID,
+        { team: 'core', empty: '' },
+        { team: 'web' },
+      );
     });
 
     it('should answer 400 for an empty tag key or more than 50 tags', async () => {

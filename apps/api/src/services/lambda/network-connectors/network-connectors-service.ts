@@ -12,6 +12,7 @@ import {
   UpdateNetworkConnectorCommand,
 } from '@aws-sdk/client-lambda-core';
 import { type RoleChoice, withRole } from '../execution-role/new-role.js';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
 
 /** The AWS managed policy that lets Lambda manage the connector's network interfaces. */
@@ -228,16 +229,33 @@ export async function createNetworkConnector(
   });
 }
 
-/** Every update makes a new version of the connector. */
+/** What is left out stays as it is. */
+export interface UpdateNetworkConnectorInput extends Partial<VpcEgressSettings> {
+  /** The settings that the page was opened with. */
+  loaded?: unknown;
+}
+
+/**
+ * Every update makes a new version of the connector, whose settings Lambda takes as a whole: the
+ * changes go on top of the latest ones, which must still be those that the page showed.
+ */
 export async function updateNetworkConnector(
   context: LambdaContext,
   identifier: string,
-  settings: VpcEgressSettings,
+  { loaded, ...changes }: UpdateNetworkConnectorInput,
 ): Promise<void> {
+  const { Configuration: current } = await context
+    .lambdaCore()
+    .send(new GetNetworkConnectorCommand({ Identifier: identifier }));
+  const settings = toSettings(current);
+  assertLoadedState(`The settings of ${identifier}`, loaded, settings);
+  const { VpcEgressConfiguration: egress } = toConfiguration({ ...settings, ...changes });
   await context.lambdaCore().send(
     new UpdateNetworkConnectorCommand({
       Identifier: identifier,
-      Configuration: toConfiguration(settings),
+      Configuration: {
+        VpcEgressConfiguration: { ...current?.VpcEgressConfiguration, ...egress },
+      },
     }),
   );
 }

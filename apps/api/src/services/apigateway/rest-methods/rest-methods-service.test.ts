@@ -2,12 +2,16 @@ import {
   APIGatewayClient,
   CreateRequestValidatorCommand,
   DeleteIntegrationResponseCommand,
+  DeleteMethodResponseCommand,
   GetMethodCommand,
   GetRequestValidatorCommand,
   GetRequestValidatorsCommand,
+  type Integration,
   PutIntegrationCommand,
   PutIntegrationResponseCommand,
   PutMethodResponseCommand,
+  UpdateIntegrationCommand,
+  UpdateIntegrationResponseCommand,
   UpdateMethodCommand,
   UpdateMethodResponseCommand,
 } from '@aws-sdk/client-api-gateway';
@@ -15,11 +19,8 @@ import { AddPermissionCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestApigatewayContext } from '../apigateway-test-context.js';
-import {
-  createRestMethodsService,
-  type EditMethodRequestInput,
-  type IntegrationRequestInput,
-} from './rest-methods-service.js';
+import type { IntegrationRequestInput } from './integration-request.js';
+import { createRestMethodsService } from './rest-methods-service.js';
 
 const KEY = { restApiId: 'r1s2t3u4v5', resourceId: 'abc123', httpMethod: 'GET' };
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:pets-handler';
@@ -33,15 +34,27 @@ const HTTP_INTEGRATION: IntegrationRequestInput = {
   requestTemplates: { 'application/json': '{"id": "$input.params(\'id\')"}' },
 };
 
-const OPEN_METHOD_REQUEST: EditMethodRequestInput = {
-  authorizationType: 'NONE',
-  authorizerId: null,
-  authorizationScopes: [],
-  apiKeyRequired: false,
-  requestValidator: 'NONE',
-  operationName: '',
-  requestParameters: {},
-  requestModels: {},
+const STORED_INTEGRATION: Integration = {
+  type: 'HTTP',
+  httpMethod: 'GET',
+  uri: 'https://example.com/pets',
+  connectionType: 'INTERNET',
+  credentials: ROLE_ARN,
+  timeoutInMillis: 29000,
+  passthroughBehavior: 'WHEN_NO_MATCH',
+  cacheNamespace: 'pets',
+  cacheKeyParameters: ['method.request.querystring.page'],
+  tlsConfig: { insecureSkipVerification: true },
+  requestTemplates: { 'application/json': '{}', 'text/xml': '<pet/>' },
+  integrationResponses: { '200': { statusCode: '200' }, '404': { statusCode: '404' } },
+};
+const LOADED_BACKEND = {
+  kind: 'http' as const,
+  proxy: false,
+  httpMethod: 'GET',
+  uri: 'https://example.com/pets',
+  connectionId: null,
+  credentials: ROLE_ARN,
 };
 
 const apiGatewayMock = mockClient(APIGatewayClient);
@@ -62,16 +75,7 @@ describe('updateMethodRequest', () => {
       .resolves({ httpMethod: 'GET', authorizationType: 'NONE', apiKeyRequired: true });
 
     // Act
-    const method = await service.updateMethodRequest(KEY, {
-      authorizationType: 'NONE',
-      authorizerId: null,
-      authorizationScopes: [],
-      apiKeyRequired: true,
-      requestValidator: 'NONE',
-      operationName: '',
-      requestParameters: {},
-      requestModels: {},
-    });
+    const method = await service.updateMethodRequest(KEY, { apiKeyRequired: true });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateMethodCommand)[0]?.args[0].input).toEqual({
@@ -86,23 +90,261 @@ describe('updateMethodRequest', () => {
     apiGatewayMock.on(GetMethodCommand).resolves({ httpMethod: 'GET', authorizationType: 'NONE' });
 
     // Act
-    await service.updateMethodRequest(KEY, {
-      authorizationType: 'NONE',
-      authorizerId: null,
-      authorizationScopes: [],
-      apiKeyRequired: false,
-      requestValidator: 'NONE',
-      operationName: '',
-      requestParameters: {},
-      requestModels: {},
-    });
+    await service.updateMethodRequest(KEY, { apiKeyRequired: false, operationName: '' });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateMethodCommand)).toHaveLength(0);
   });
 });
 
+describe('updateMethodRequest with an authorization that changed elsewhere', () => {
+  const OPENED = {
+    authorizationType: 'COGNITO_USER_POOLS',
+    authorizerId: 'pool01',
+    authorizationScopes: ['email', 'profile'],
+  };
+  const EMAIL_ONLY = {
+    authorizationType: 'COGNITO_USER_POOLS' as const,
+    authorizerId: 'pool01',
+    authorizationScopes: ['email'],
+  };
+
+  it.each([
+    ['another authorizer', { authorizationType: 'CUSTOM', authorizerId: 'lambda1' }],
+    ['another scope', { ...OPENED, authorizationScopes: ['email', 'profile', 'phone'] }],
+  ])('should refuse new scopes once the method has %s', async (_case, stored) => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves({ httpMethod: 'GET', ...stored });
+
+    // Act
+    const save = service.updateMethodRequest(KEY, { authorization: EMAIL_ONLY, loaded: OPENED });
+
+    // Assert
+    await expect(save).rejects.toThrow('The authorization of GET changed since you opened');
+    expect(apiGatewayMock.commandCalls(UpdateMethodCommand)).toHaveLength(0);
+  });
+
+  it('should save new scopes of the authorization that the form was opened with', async () => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves({ httpMethod: 'GET', ...OPENED });
+
+    // Act
+    await service.updateMethodRequest(KEY, { authorization: EMAIL_ONLY, loaded: OPENED });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateMethodCommand)[0]?.args[0].input).toEqual({
+      ...KEY,
+      patchOperations: [{ op: 'remove', path: '/authorizationScopes', value: 'profile' }],
+    });
+  });
+});
+
 describe('updateIntegrationRequest', () => {
+  it('should change one setting in place and leave the rest of the integration', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+
+    // Act
+    await service.updateIntegrationRequest(KEY, {
+      timeoutInMillis: 5000,
+      requestTemplates: { 'application/json': '{"a": 1}' },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateIntegrationCommand)[0]?.args[0].input).toEqual({
+      ...KEY,
+      patchOperations: [
+        { op: 'replace', path: '/timeoutInMillis', value: '5000' },
+        { op: 'replace', path: '/requestTemplates/application~1json', value: '{"a": 1}' },
+      ],
+    });
+    expect(apiGatewayMock.commandCalls(PutIntegrationCommand)).toHaveLength(0);
+    expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)).toHaveLength(0);
+  });
+
+  it('should change the URL of the same kind of backend in place', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+
+    // Act
+    await service.updateIntegrationRequest(KEY, {
+      integration: { type: 'http', method: 'GET', url: 'https://example.com/new', proxy: false },
+      loaded: LOADED_BACKEND,
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(UpdateIntegrationCommand)[0]?.args[0].input).toEqual({
+      ...KEY,
+      patchOperations: [{ op: 'replace', path: '/uri', value: 'https://example.com/new' }],
+    });
+    expect(apiGatewayMock.commandCalls(PutIntegrationCommand)).toHaveLength(0);
+  });
+
+  it('should carry the settings the form lacks over when the proxy choice changes', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+
+    // Act
+    await service.updateIntegrationRequest(KEY, {
+      integration: { type: 'http', method: 'GET', url: 'https://example.com/pets', proxy: true },
+      loaded: LOADED_BACKEND,
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(PutIntegrationCommand)[0]?.args[0].input).toMatchObject({
+      type: 'HTTP_PROXY',
+      credentials: ROLE_ARN,
+      timeoutInMillis: 29000,
+      cacheNamespace: 'pets',
+      cacheKeyParameters: ['method.request.querystring.page'],
+      tlsConfig: { insecureSkipVerification: true },
+      requestTemplates: STORED_INTEGRATION.requestTemplates,
+    });
+  });
+
+  it('should not give the role of an HTTP backend to a Lambda function', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+
+    // Act
+    await service.updateIntegrationRequest(KEY, {
+      integration: {
+        type: 'lambda',
+        functionArn: FUNCTION_ARN,
+        proxy: true,
+        grantPermission: false,
+      },
+    });
+
+    // Assert
+    const input = apiGatewayMock.commandCalls(PutIntegrationCommand)[0]?.args[0].input;
+    expect(input).toMatchObject({ type: 'AWS_PROXY', cacheNamespace: 'pets' });
+    expect(input?.credentials).toBeUndefined();
+    expect(input?.tlsConfig).toBeUndefined();
+  });
+
+  it('should keep a function with a stage variable when the proxy choice changes', async () => {
+    // Arrange
+    const uri =
+      'arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/${stageVariables.arn}/invocations';
+    apiGatewayMock.on(GetMethodCommand).resolves({
+      httpMethod: 'GET',
+      methodIntegration: { type: 'AWS_PROXY', httpMethod: 'POST', uri },
+    });
+
+    // Act
+    await service.updateIntegrationRequest(KEY, {
+      integration: {
+        type: 'lambda',
+        functionArn: '${stageVariables.arn}',
+        proxy: false,
+        grantPermission: true,
+      },
+    });
+
+    // Assert
+    expect(apiGatewayMock.commandCalls(PutIntegrationCommand)[0]?.args[0].input).toMatchObject({
+      type: 'AWS',
+      uri,
+    });
+    expect(lambdaMock.commandCalls(AddPermissionCommand)).toHaveLength(0);
+  });
+
+  it('should refuse a backend that was changed since the form was opened', async () => {
+    // Arrange
+    apiGatewayMock.on(GetMethodCommand).resolves({
+      httpMethod: 'GET',
+      methodIntegration: { ...STORED_INTEGRATION, uri: 'https://example.com/elsewhere' },
+    });
+
+    // Act
+    const saving = service.updateIntegrationRequest(KEY, {
+      integration: { type: 'http', method: 'GET', url: 'https://example.com/new', proxy: false },
+      loaded: LOADED_BACKEND,
+    });
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(apiGatewayMock.commandCalls(UpdateIntegrationCommand)).toHaveLength(0);
+    expect(apiGatewayMock.commandCalls(PutIntegrationCommand)).toHaveLength(0);
+  });
+
+  it('should put the former integration back when its responses cannot be restored', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+    apiGatewayMock
+      .on(PutIntegrationResponseCommand)
+      .rejectsOnce(new Error('Too many requests'))
+      .resolves({});
+
+    // Act
+    const saving = service.updateIntegrationRequest(KEY, { integration: { type: 'mock' } });
+
+    // Assert
+    await expect(saving).rejects.toThrow('Too many requests');
+    const puts = apiGatewayMock.commandCalls(PutIntegrationCommand).map((c) => c.args[0].input);
+    expect(puts.map((input) => input.type)).toEqual(['MOCK', 'HTTP']);
+    expect(puts[1]).toMatchObject({
+      integrationHttpMethod: 'GET',
+      uri: 'https://example.com/pets',
+      credentials: ROLE_ARN,
+      tlsConfig: { insecureSkipVerification: true },
+    });
+    const responses = apiGatewayMock
+      .commandCalls(PutIntegrationResponseCommand)
+      .map((c) => c.args[0].input.statusCode);
+    expect(responses).toEqual(['200', '200', '404']);
+  });
+
+  it('should say what to check when the former integration cannot be put back either', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: STORED_INTEGRATION });
+    apiGatewayMock
+      .on(PutIntegrationCommand)
+      .resolvesOnce({})
+      .rejects(new Error('Service unavailable'));
+    apiGatewayMock.on(PutIntegrationResponseCommand).rejects(new Error('Too many requests'));
+
+    // Act
+    const saving = service.updateIntegrationRequest(KEY, { integration: { type: 'mock' } });
+
+    // Assert
+    await expect(saving).rejects.toThrow(
+      'Too many requests. Check the integration request and the responses of GET.',
+    );
+  });
+
+  it('should remove the added 200 method response when its integration response fails', async () => {
+    // Arrange
+    apiGatewayMock
+      .on(GetMethodCommand)
+      .resolves({ httpMethod: 'GET', methodIntegration: { type: 'HTTP_PROXY' } });
+    apiGatewayMock.on(PutIntegrationResponseCommand).rejects(new Error('Too many requests'));
+
+    // Act
+    const saving = service.updateIntegrationRequest(KEY, { integration: { type: 'mock' } });
+
+    // Assert
+    await expect(saving).rejects.toThrow(/^Too many requests$/);
+    expect(
+      apiGatewayMock.commandCalls(DeleteMethodResponseCommand).map((c) => c.args[0].input),
+    ).toEqual([{ ...KEY, statusCode: '200' }]);
+    const puts = apiGatewayMock.commandCalls(PutIntegrationCommand).map((c) => c.args[0].input);
+    expect(puts.map((input) => input.type)).toEqual(['MOCK', 'HTTP_PROXY']);
+  });
+
   it('should replace the integration and put its integration responses back', async () => {
     // Arrange
     apiGatewayMock.on(GetMethodCommand).resolves({
@@ -261,10 +503,7 @@ describe('method responses', () => {
     });
 
     // Act
-    await service.updateMethodResponse(KEY, '200', {
-      headers: {},
-      models: { 'application/json': 'Error' },
-    });
+    await service.updateMethodResponse(KEY, '200', { models: { 'application/json': 'Error' } });
 
     // Assert
     expect(apiGatewayMock.commandCalls(UpdateMethodResponseCommand)[0]?.args[0].input).toEqual({
@@ -294,33 +533,57 @@ describe('integration responses', () => {
     });
 
     // Assert
-    await expect(creating).rejects.toMatchObject({ name: 'ConflictException' });
+    await expect(creating).rejects.toMatchObject({
+      name: 'ConflictException',
+      $metadata: { httpStatusCode: 409 },
+    });
     expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)).toHaveLength(0);
   });
 
-  it('should save the pattern, header mappings and templates of a response', async () => {
+  it('should change only the named settings of an integration response', async () => {
     // Arrange
-    apiGatewayMock.on(GetMethodCommand).resolves({ httpMethod: 'GET' });
+    apiGatewayMock.on(GetMethodCommand).resolves({
+      httpMethod: 'GET',
+      methodIntegration: {
+        integrationResponses: {
+          '400': {
+            statusCode: '400',
+            selectionPattern: '4..',
+            contentHandling: 'CONVERT_TO_TEXT',
+            responseParameters: { 'method.response.header.X-Old': "'1'" },
+            responseTemplates: { 'text/xml': '<error/>' },
+          },
+        },
+      },
+    });
 
     // Act
     await service.updateIntegrationResponse(KEY, '400', {
       selectionPattern: '4\\d{2}',
-      contentHandling: 'CONVERT_TO_TEXT',
-      headerMappings: { 'X-Error': 'integration.response.header.x-error' },
+      contentHandling: null,
+      headerMappings: { 'X-Error': 'integration.response.header.x-error', 'X-Old': null },
       templates: { 'application/json': '{"error": true}' },
     });
 
     // Assert
-    expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)[0]?.args[0].input).toEqual({
-      ...KEY,
-      statusCode: '400',
-      selectionPattern: '4\\d{2}',
-      contentHandling: 'CONVERT_TO_TEXT',
-      responseParameters: {
-        'method.response.header.X-Error': 'integration.response.header.x-error',
+    expect(apiGatewayMock.commandCalls(UpdateIntegrationResponseCommand)[0]?.args[0].input).toEqual(
+      {
+        ...KEY,
+        statusCode: '400',
+        patchOperations: [
+          { op: 'replace', path: '/selectionPattern', value: '4\\d{2}' },
+          { op: 'remove', path: '/contentHandling' },
+          {
+            op: 'add',
+            path: '/responseParameters/method.response.header.X-Error',
+            value: 'integration.response.header.x-error',
+          },
+          { op: 'remove', path: '/responseParameters/method.response.header.X-Old' },
+          { op: 'add', path: '/responseTemplates/application~1json', value: '{"error": true}' },
+        ],
       },
-      responseTemplates: { 'application/json': '{"error": true}' },
-    });
+    );
+    expect(apiGatewayMock.commandCalls(PutIntegrationResponseCommand)).toHaveLength(0);
   });
 
   it('should delete an integration response by status code', async () => {
@@ -347,10 +610,7 @@ describe('request validators', () => {
     apiGatewayMock.on(GetRequestValidatorCommand).resolves({ id: 'v1', validateRequestBody: true });
 
     // Act
-    const method = await service.updateMethodRequest(KEY, {
-      ...OPEN_METHOD_REQUEST,
-      requestValidator: 'BODY',
-    });
+    const method = await service.updateMethodRequest(KEY, { requestValidator: 'BODY' });
 
     // Assert
     expect(apiGatewayMock.commandCalls(CreateRequestValidatorCommand)).toHaveLength(0);
@@ -368,10 +628,7 @@ describe('request validators', () => {
     apiGatewayMock.on(CreateRequestValidatorCommand).resolves({ id: 'v2' });
 
     // Act
-    await service.updateMethodRequest(KEY, {
-      ...OPEN_METHOD_REQUEST,
-      requestValidator: 'BODY_AND_PARAMETERS',
-    });
+    await service.updateMethodRequest(KEY, { requestValidator: 'BODY_AND_PARAMETERS' });
 
     // Assert
     expect(apiGatewayMock.commandCalls(CreateRequestValidatorCommand)[0]?.args[0].input).toEqual({

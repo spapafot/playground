@@ -1,13 +1,13 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Link from '@cloudscape-design/components/link';
-import Modal from '@cloudscape-design/components/modal';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
 import { ResourceTable } from '../../../components/ResourceTable';
 import { EMPTY_VALUE } from '../../../config';
 import { useApiKeys } from '../api-keys/api-keys-queries';
@@ -51,29 +51,18 @@ function AddApiKeyModal({
           flash.reportSuccess(`Successfully added API key ${keyName} to usage plan ${plan.name}.`);
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, 'Failed to add the API key'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Add API key"
-      closeAriaLabel="Close dialog"
+      saveLabel="Add API key"
+      saving={add.isPending}
+      error={dialogFailure(add.error, 'Failed to add the API key')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={add.isPending} onClick={save}>
-              Add API key
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <FormField
         label="API key"
@@ -92,7 +81,7 @@ function AddApiKeyModal({
           onChange={({ detail }) => setKeyId(detail.selectedOption.value ?? null)}
         />
       </FormField>
-    </Modal>
+    </FormModal>
   );
 }
 
@@ -120,33 +109,22 @@ function RemoveApiKeyModal({
           );
           onDismiss();
         },
-        onError: (error) => flash.reportFailure(error, 'Failed to remove the API key'),
       },
     );
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Remove API key"
-      closeAriaLabel="Close dialog"
+      saveLabel="Remove"
+      saving={remove.isPending}
+      error={dialogFailure(remove.error, 'Failed to remove the API key')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={remove.isPending} onClick={confirm}>
-              Remove
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Remove API key {keyName} from usage plan {plan.name}? Callers that send the key are refused on
       the plan&apos;s stages.
-    </Modal>
+    </FormModal>
   );
 }
 

@@ -5,11 +5,10 @@ import type {
   ExpensiveInvocation,
   FailedInvocation,
   AddPermissionInput,
-  AliasInput,
-  CodeChanges,
   CreateAliasInput,
   CreateEventSourceMappingInput,
   CreateFunctionInput,
+  DeployCodeInput,
   EventSourceMapping,
   FunctionAlias,
   FunctionCode,
@@ -19,12 +18,14 @@ import type {
   FunctionSummary,
   FunctionUrlConfig,
   FunctionUrlInput,
+  FunctionUrlUpdate,
   InvocationResult,
   InvokeInput,
   PermissionFields,
   PolicyStatement,
   RecentInvocation,
   RoleOption,
+  UpdateAliasInput,
   UpdateConfigurationInput,
   UpdateEventSourceMappingInput,
 } from './lambda-types';
@@ -91,7 +92,7 @@ export const lambdaApi = {
   },
 
   /** Writes the changed files into the deployed package and waits until Lambda has it. */
-  deployCode: async (functionName: string, changes: CodeChanges): Promise<FunctionDetail> => {
+  deployCode: async (functionName: string, changes: DeployCodeInput): Promise<FunctionDetail> => {
     const body = await request<{ function: FunctionDetail }>(
       `${functionApiPath(functionName)}/code`,
       { method: 'PUT', body: changes },
@@ -246,7 +247,7 @@ export const lambdaApi = {
   updateAlias: async (
     functionName: string,
     aliasName: string,
-    input: AliasInput,
+    input: UpdateAliasInput,
   ): Promise<FunctionAlias> => {
     const body = await request<{ alias: FunctionAlias }>(
       `${functionApiPath(functionName)}/aliases/${encodeURIComponent(aliasName)}`,
@@ -267,13 +268,24 @@ export const lambdaApi = {
     return body.functionUrl;
   },
 
-  putFunctionUrl: async (
+  createFunctionUrl: async (
     functionName: string,
     input: FunctionUrlInput,
   ): Promise<FunctionUrlConfig> => {
     const body = await request<{ functionUrl: FunctionUrlConfig }>(
       `${functionApiPath(functionName)}/url`,
       { method: 'PUT', body: input },
+    );
+    return body.functionUrl;
+  },
+
+  updateFunctionUrl: async (
+    functionName: string,
+    input: FunctionUrlUpdate,
+  ): Promise<FunctionUrlConfig> => {
+    const body = await request<{ functionUrl: FunctionUrlConfig }>(
+      `${functionApiPath(functionName)}/url`,
+      { method: 'PATCH', body: input },
     );
     return body.functionUrl;
   },

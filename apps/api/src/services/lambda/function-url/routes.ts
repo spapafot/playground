@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { LambdaContext } from '../lambda-context.js';
-import { functionUrlSchema } from './function-url-schema.js';
+import { functionUrlSchema, functionUrlUpdateSchema } from './function-url-schema.js';
 import {
+  createFunctionUrlConfig,
   deleteFunctionUrlConfig,
   getFunctionUrlConfig,
-  putFunctionUrlConfig,
+  updateFunctionUrlConfig,
 } from './function-url-service.js';
 
 /** The function URL (/functions/:name/url). */
@@ -18,7 +19,13 @@ export function createFunctionUrlRoutes(context: LambdaContext): Hono {
 
   routes.put('/functions/:name/url', validate('json', functionUrlSchema), async (c) =>
     c.json({
-      functionUrl: await putFunctionUrlConfig(context, c.req.param('name'), c.req.valid('json')),
+      functionUrl: await createFunctionUrlConfig(context, c.req.param('name'), c.req.valid('json')),
+    }),
+  );
+
+  routes.patch('/functions/:name/url', validate('json', functionUrlUpdateSchema), async (c) =>
+    c.json({
+      functionUrl: await updateFunctionUrlConfig(context, c.req.param('name'), c.req.valid('json')),
     }),
   );
 

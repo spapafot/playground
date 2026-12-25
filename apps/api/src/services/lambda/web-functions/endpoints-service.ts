@@ -4,6 +4,7 @@ import {
   GetWebFunctionEndpointCommand,
   UpdateWebFunctionEndpointCommand,
 } from '@aws-sdk/client-lambda-web';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { LambdaContext } from '../lambda-context.js';
 import {
   toEndpointDetail,
@@ -29,8 +30,14 @@ export interface CreateEndpointInput extends EndpointSettings {
   name: string;
 }
 
+/** What is left out stays as it is. */
+export interface UpdateEndpointInput extends Partial<EndpointSettings> {
+  /** The weights that the form was opened with, to refuse a save from older ones. */
+  loaded?: Pick<WebEndpointDetail, 'revisionWeights'>;
+}
+
 /** An empty config removes its limit, while a missing one keeps it. */
-function toLimits(settings: EndpointSettings) {
+function toLimits(settings: Pick<EndpointSettings, 'rateLimit' | 'maxEnvironments'>) {
   return {
     throttleConfig:
       settings.rateLimit === undefined ? undefined : { rateLimit: settings.rateLimit ?? undefined },
@@ -77,8 +84,17 @@ export async function updateWebEndpoint(
   context: LambdaContext,
   functionName: string,
   endpointName: string,
-  settings: EndpointSettings,
+  { loaded, ...settings }: UpdateEndpointInput,
 ): Promise<void> {
+  // The weights are one split of the traffic, which the service replaces
+  if (settings.revisionWeights && loaded) {
+    const { revisionWeights } = await getWebEndpoint(context, functionName, endpointName);
+    assertLoadedState(
+      `The revision weights of ${endpointName}`,
+      loaded.revisionWeights,
+      revisionWeights,
+    );
+  }
   await context.lambdaWeb().send(
     new UpdateWebFunctionEndpointCommand({
       functionName,

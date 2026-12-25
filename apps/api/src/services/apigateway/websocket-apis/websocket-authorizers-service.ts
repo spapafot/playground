@@ -3,11 +3,13 @@ import {
   BadRequestException,
   CreateAuthorizerCommand,
   DeleteAuthorizerCommand,
+  GetAuthorizerCommand,
   GetAuthorizersCommand,
   GetRouteCommand,
   UpdateAuthorizerCommand,
   UpdateRouteCommand,
 } from '@aws-sdk/client-apigatewayv2';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { ApigatewayContext } from '../apigateway-context.js';
 import { grantApiInvokePermission } from '../lambda-permission.js';
 import {
@@ -31,6 +33,12 @@ export interface WebSocketAuthorizerInput {
   identitySources: string[];
 }
 
+/** Only the settings that change. */
+export type UpdateWebSocketAuthorizerInput = Partial<WebSocketAuthorizerInput> & {
+  /** The identity sources that the dialog was opened with, to refuse a save from older ones. */
+  loaded?: { identitySources: string[] };
+};
+
 export type ConnectAuthorizationType = 'NONE' | 'AWS_IAM' | 'CUSTOM';
 
 export interface ConnectAuthorizationInput {
@@ -39,6 +47,8 @@ export interface ConnectAuthorizationInput {
   authorizerId: string | null;
   /** The caller must send a key of a usage plan that has the API's stage. */
   apiKeyRequired: boolean;
+  /** What the dialog was opened with, to refuse a save from an older state. */
+  loaded?: { authorizationType: string; authorizerId: string | null; apiKeyRequired: boolean };
 }
 
 /** Only the $connect route of a WebSocket API takes authorization. */
@@ -54,11 +64,11 @@ export function toWebSocketAuthorizer(authorizer: Partial<Authorizer>): WebSocke
   };
 }
 
-function toAuthorizerFields(input: WebSocketAuthorizerInput) {
+/** UpdateAuthorizer keeps the fields it is not given. */
+function toAuthorizerFields(input: Partial<WebSocketAuthorizerInput>) {
   return {
     Name: input.name,
-    AuthorizerType: 'REQUEST' as const,
-    AuthorizerUri: toLambdaIntegrationUri(input.functionArn),
+    AuthorizerUri: input.functionArn && toLambdaIntegrationUri(input.functionArn),
     IdentitySource: input.identitySources,
   };
 }
@@ -66,9 +76,12 @@ function toAuthorizerFields(input: WebSocketAuthorizerInput) {
 export function createWebSocketAuthorizersService(context: ApigatewayContext) {
   const client = context.http;
 
-  async function grantWhenAsked(apiId: string, input: WebSocketAuthorizerInput): Promise<void> {
-    if (input.grantPermission) {
-      await grantApiInvokePermission(context.lambda(), input.functionArn, apiId);
+  async function grantWhenAsked(
+    apiId: string,
+    { grantPermission, functionArn }: { grantPermission?: boolean; functionArn?: string | null },
+  ): Promise<void> {
+    if (grantPermission && functionArn) {
+      await grantApiInvokePermission(context.lambda(), functionArn, apiId);
     }
   }
 
@@ -92,7 +105,13 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
     await grantWhenAsked(apiId, input);
     return toWebSocketAuthorizer(
       await client().send(
-        new CreateAuthorizerCommand({ ApiId: apiId, ...toAuthorizerFields(input) }),
+        new CreateAuthorizerCommand({
+          ApiId: apiId,
+          Name: input.name,
+          AuthorizerType: 'REQUEST',
+          AuthorizerUri: toLambdaIntegrationUri(input.functionArn),
+          IdentitySource: input.identitySources,
+        }),
       ),
     );
   }
@@ -100,9 +119,21 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
   async function updateAuthorizer(
     apiId: string,
     authorizerId: string,
-    input: WebSocketAuthorizerInput,
+    input: UpdateWebSocketAuthorizerInput,
   ): Promise<WebSocketAuthorizer> {
-    await grantWhenAsked(apiId, input);
+    const { grantPermission, identitySources, loaded } = input;
+    const stored = toWebSocketAuthorizer(
+      await client().send(new GetAuthorizerCommand({ ApiId: apiId, AuthorizerId: authorizerId })),
+    );
+    if (identitySources) {
+      assertLoadedState(
+        'The identity sources of the authorizer',
+        loaded?.identitySources,
+        stored.identitySources,
+      );
+    }
+    const functionArn = input.functionArn ?? stored.functionArn;
+    await grantWhenAsked(apiId, { grantPermission, functionArn });
     return toWebSocketAuthorizer(
       await client().send(
         new UpdateAuthorizerCommand({
@@ -131,6 +162,11 @@ export function createWebSocketAuthorizersService(context: ApigatewayContext) {
         $metadata: { httpStatusCode: 400 },
       });
     }
+    assertLoadedState('The authorization of $connect', input.loaded, {
+      authorizationType: route.AuthorizationType ?? 'NONE',
+      authorizerId: route.AuthorizerId || null,
+      apiKeyRequired: route.ApiKeyRequired ?? false,
+    });
     await client().send(
       new UpdateRouteCommand({
         ApiId: apiId,

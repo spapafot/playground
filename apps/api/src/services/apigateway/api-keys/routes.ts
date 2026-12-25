@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { tagsSchema } from '../common-schemas.js';
+import { saveTagsSchema, tagsSchema } from '../common-schemas.js';
 import type { ApiKeysService } from './api-keys-service.js';
 
 const MAX_NAME_LENGTH = 1024;
@@ -30,7 +30,8 @@ export const createApiKeySchema = z.object({
   tags: tagsSchema.shape.tags,
 });
 
-export const updateApiKeySchema = z.object({ name, description, enabled: z.boolean() });
+/** Only the settings that change. */
+export const updateApiKeySchema = z.object({ name, description, enabled: z.boolean() }).partial();
 
 export const importApiKeysSchema = z.object({
   csv: z.string().trim().min(1, 'Enter the keys as CSV').max(MAX_IMPORT_LENGTH),
@@ -69,12 +70,10 @@ export function createApiKeyRoutes(service: ApiKeysService) {
     .put(
       '/:keyId/tags',
       validate('param', keyParams),
-      validate('json', tagsSchema),
+      validate('json', saveTagsSchema),
       async (context) => {
-        await service.setApiKeyTags(
-          context.req.valid('param').keyId,
-          context.req.valid('json').tags,
-        );
+        const { tags, loaded } = context.req.valid('json');
+        await service.setApiKeyTags(context.req.valid('param').keyId, tags, loaded);
         return context.body(null, 204);
       },
     )

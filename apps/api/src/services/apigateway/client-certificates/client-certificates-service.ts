@@ -94,11 +94,16 @@ export function createClientCertificatesService(context: ApigatewayContext) {
       .send(new DeleteClientCertificateCommand({ clientCertificateId: certificateId }));
   }
 
-  async function setTags(certificateId: string, tags: Record<string, string>): Promise<void> {
+  async function setTags(
+    certificateId: string,
+    tags: Record<string, string>,
+    loaded?: Record<string, string>,
+  ): Promise<void> {
     await setRestResourceTags(
       context.rest(),
       restResourceArn(context.region, `/clientcertificates/${certificateId}`),
       tags,
+      loaded,
     );
   }
 
