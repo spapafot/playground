@@ -6,6 +6,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -106,11 +107,14 @@ function CreateCapacityProviderForm({ duplicated }: { duplicated?: CapacityProvi
 export function CreateCapacityProviderPage() {
   const [searchParams] = useSearchParams();
   const duplicatedId = searchParams.get(DUPLICATE_SEARCH_PARAM) ?? '';
-  const { data: duplicated, error, refetch } = useCapacityProvider(duplicatedId);
+  const query = useCapacityProvider(duplicatedId);
+  const { error, refetch } = query;
+  const duplicated = freshData(query);
 
   if (!duplicatedId) return <CreateCapacityProviderForm />;
-  if (isNotFound(error)) return <CapacityProviderNotFound id={duplicatedId} />;
+  // An open form stays, with its input, when a later read fails
   if (duplicated) return <CreateCapacityProviderForm duplicated={duplicated} />;
+  if (isNotFound(error)) return <CapacityProviderNotFound id={duplicatedId} />;
   if (error) {
     return (
       <ResourceErrorAlert
