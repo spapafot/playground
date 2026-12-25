@@ -19,6 +19,10 @@ const CONFIGURATION_SET_PATTERN = /^[\w-]{1,64}$/;
 const ROLE_NAME_PATTERN = /^[\w+=,.@-]{1,64}$/;
 const ROLE_ARN_PATTERN = /^arn:aws:iam::\d{12}:role\/[\w+=,.@/-]+$/;
 const EXTERNAL_ID_PATTERN = /^[\w+=,.@:/-]{2,1224}$/;
+// The limits of AWS End User Messaging SMS, which the emulator does not check
+const ORIGINATION_IDENTITY_PATTERN = /^[\w:/+-]{1,256}$/;
+const SMS_CONFIGURATION_SET_PATTERN = /^[\w:/-]{1,256}$/;
+const INDIA_ID_PATTERN = /^[!-~]{1,50}$/;
 const REGION_PATTERN = /^[a-z]{2}(-[a-z]+)+-\d$/;
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_PASSWORD_LENGTH = 99;
@@ -65,6 +69,9 @@ const emailSchema = z
   })
   .partial();
 
+const smsSendingServiceSchema = z.enum(['SNS', 'EUMS_SMS']);
+const indiaIdSchema = z.string().regex(INDIA_ID_PATTERN, 'Up to 50 characters without spaces');
+
 const smsSchema = z
   .object({
     role: z.discriminatedUnion('type', [
@@ -82,7 +89,20 @@ const smsSchema = z
         EXTERNAL_ID_PATTERN,
         '2 to 1224 letters, numbers and the characters + = , . @ : / - _',
       ),
+    sendingService: smsSendingServiceSchema,
     snsRegion: z.string().regex(REGION_PATTERN),
+    originationIdentity: z
+      .string()
+      .regex(ORIGINATION_IDENTITY_PATTERN, 'Expected a phone number or an ARN')
+      .nullable(),
+    configurationSet: z
+      .string()
+      .regex(SMS_CONFIGURATION_SET_PATTERN, 'Expected the name of a configuration set')
+      .nullable(),
+    indiaEntityId: indiaIdSchema.nullable(),
+    indiaTemplateId: indiaIdSchema.nullable(),
+    // The service that the form was opened with, null for none
+    loaded: z.object({ sendingService: smsSendingServiceSchema.nullable() }),
   })
   .partial();
 

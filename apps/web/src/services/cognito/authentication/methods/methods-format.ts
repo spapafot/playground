@@ -1,5 +1,5 @@
 import { DEFAULT_REGION } from '../../../../config';
-import type { PasswordPolicy, UserPoolDetail } from '../../cognito-types';
+import type { PasswordPolicy, SmsSendingService, UserPoolDetail } from '../../cognito-types';
 import {
   COGNITO_DEFAULT_FROM_ADDRESS,
   parseFromAddress,
@@ -14,6 +14,11 @@ export const EMAIL_PROVIDER_LABELS: Record<
 > = {
   COGNITO_DEFAULT: 'Send email with Cognito',
   DEVELOPER: 'Send email with Amazon SES',
+};
+
+export const SMS_SENDING_SERVICE_LABELS: Record<SmsSendingService, string> = {
+  SNS: 'Amazon SNS',
+  EUMS_SMS: 'AWS End User Messaging SMS',
 };
 
 export const USER_VERIFICATION_LABELS: Record<UserVerification, string> = {

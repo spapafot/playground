@@ -47,7 +47,7 @@ export function useSettingsSave<Value>(
           notify({ type: 'success', content: successMessage });
           navigate(returnPath);
         },
-        onError: onRefused,
+        onError: (error) => onRefused?.(error),
       },
     );
   }

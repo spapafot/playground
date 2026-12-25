@@ -96,6 +96,16 @@ describe('Cognito authentication routes', () => {
       },
     ],
     [
+      'sms-configuration',
+      {
+        sendingService: 'EUMS_SMS',
+        role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/lc-cog-auth' },
+        originationIdentity: '+12065550100',
+        configurationSet: null,
+        loaded: { sendingService: null },
+      },
+    ],
+    [
       'password-policy',
       {
         minimumLength: 8,

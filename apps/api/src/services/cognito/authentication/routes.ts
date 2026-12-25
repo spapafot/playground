@@ -13,7 +13,6 @@ import {
   setEmailConfiguration,
   setPasskeyConfiguration,
   setPasswordPolicy,
-  setSmsConfiguration,
 } from './methods-service.js';
 import {
   setAccountRecovery,
@@ -27,6 +26,7 @@ import {
   setAttributeVerification,
   setSelfRegistration,
 } from './sign-up-service.js';
+import { setSmsConfiguration } from './sms-service.js';
 
 const HTTP_NO_CONTENT = 204;
 const POOL_PATH = '/user-pools/:poolId';
@@ -51,7 +51,8 @@ export function createAuthenticationRoutes(context: CognitoContext): Hono {
       return c.body(null, HTTP_NO_CONTENT);
     })
     .put(`${POOL_PATH}/sms-configuration`, param, validate('json', schemas.sms), async (c) => {
-      await setSmsConfiguration(context, c.req.valid('param').poolId, c.req.valid('json'));
+      const { loaded, ...settings } = c.req.valid('json');
+      await setSmsConfiguration(context, c.req.valid('param').poolId, settings, loaded);
       return c.body(null, HTTP_NO_CONTENT);
     })
     .put(

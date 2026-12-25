@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cognitoApiUrls, createUserPoolDetail, TEST_POOL_ID } from '../../cognito-test-data';
 import {
@@ -257,9 +258,11 @@ describe('EditSmsPage', () => {
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
     ).toEqual([
       {
+        sendingService: 'SNS',
         role: { type: 'new', name: 'lc-cog-test-pool-SMS-Role' },
         externalId: 'lc-ext',
         snsRegion: 'us-east-1',
+        loaded: { sendingService: null },
       },
     ]);
   });
@@ -342,7 +345,105 @@ describe('EditSmsPage', () => {
     await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
     expect(
       getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
-    ).toEqual([{ role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/other' } }]);
+    ).toEqual([
+      {
+        role: { type: 'existing', arn: 'arn:aws:iam::000000000000:role/other' },
+        loaded: { sendingService: 'SNS' },
+      },
+    ]);
+  });
+
+  it('should send only what changed for End User Messaging SMS', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({
+        smsConfiguration: createSmsConfiguration({
+          sendingService: 'EUMS_SMS',
+          snsRegion: null,
+          originationIdentity: 'a stored sender',
+          configurationSet: 'lc-set',
+        }),
+      }),
+      ...saveMock('sms-configuration'),
+      [authenticationApiUrls.iamRoles]: { body: { roles: [] } },
+    });
+    renderApp(editPagePath('sms'));
+    const configurationSet = await screen.findByRole('textbox', {
+      name: 'Configuration set - optional',
+    });
+    expect(screen.getByRole('textbox', { name: /Origination identity/ })).toHaveValue(
+      'a stored sender',
+    );
+
+    // Act
+    await user.clear(configurationSet);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
+    ).toEqual([{ configurationSet: null, loaded: { sendingService: 'EUMS_SMS' } }]);
+  });
+
+  it('should refuse an origination identity that is no phone number or ARN', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ ...poolMocks(), ...saveMock('sms-configuration') });
+    renderApp(editPagePath('sms'));
+    await user.click(await screen.findByRole('radio', { name: /End User Messaging SMS/ }));
+    await user.type(screen.getByRole('textbox', { name: /Origination identity/ }), 'my sender');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/Enter a phone number, such as/)).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('sms-configuration')),
+    ).toEqual([]);
+  });
+
+  it('should save over a sending service that was switched elsewhere on the second save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const saveUrl = authenticationApiUrls.setting('sms-configuration');
+    const pool = createUserPoolDetail({ smsConfiguration: createSmsConfiguration() });
+    const fetchMock = mockApi({
+      ...poolMocks(),
+      ...changedElsewhere({
+        read: cognitoApiUrls.userPool(),
+        save: `PUT ${saveUrl}`,
+        before: { userPool: pool },
+        after: {
+          userPool: {
+            ...pool,
+            smsConfiguration: createSmsConfiguration({ sendingService: 'EUMS_SMS' }),
+          },
+        },
+      }),
+      [authenticationApiUrls.iamRoles]: { body: { roles: [] } },
+    });
+    renderApp(editPagePath('sms'));
+    const externalId = await screen.findByRole('textbox', { name: 'External ID' });
+    await user.clear(externalId);
+    await user.type(externalId, 'other');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/The SMS sending service changed since/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByRole('heading', { level: 1, name: /Authentication methods/ });
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)).toEqual([
+      { externalId: 'other', loaded: { sendingService: 'SNS' } },
+      {
+        sendingService: 'SNS',
+        role: { type: 'existing', arn: TEST_SMS_ROLE_ARN },
+        externalId: 'other',
+        snsRegion: 'us-east-1',
+        loaded: { sendingService: 'EUMS_SMS' },
+      },
+    ]);
   });
 });
 

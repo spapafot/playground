@@ -13,7 +13,7 @@ import type {
   PasskeySettings,
   PasswordPolicySettings,
   SignInFactorsChange,
-  SmsSettings,
+  SmsChange,
   VerificationMessageSettings,
 } from './authentication-types';
 
@@ -39,8 +39,7 @@ export const authenticationApi = {
       .mfaConfig,
   setEmail: (poolId: string, changes: Partial<EmailSettings>) =>
     put(poolId, 'email-configuration', changes),
-  setSms: (poolId: string, changes: Partial<SmsSettings>) =>
-    put(poolId, 'sms-configuration', changes),
+  setSms: (poolId: string, change: SmsChange) => put(poolId, 'sms-configuration', change),
   setPasswordPolicy: (poolId: string, changes: Partial<PasswordPolicySettings>) =>
     put(poolId, 'password-policy', changes),
   setPasskey: (poolId: string, changes: Partial<PasskeySettings>) =>

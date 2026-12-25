@@ -1,19 +1,8 @@
 import {
   type CognitoIdentityProviderClient,
-  DescribeUserPoolCommand,
   type EmailConfigurationType,
   GetUserPoolMfaConfigCommand,
-  type SmsConfigurationType,
 } from '@aws-sdk/client-cognito-identity-provider';
-import {
-  CreateRoleCommand,
-  DeleteRoleCommand,
-  DeleteRolePolicyCommand,
-  type IAMClient,
-  PutRolePolicyCommand,
-} from '@aws-sdk/client-iam';
-import { withRollback, type OnFailure } from '../../shared/with-rollback.js';
-import type { CognitoContext } from '../cognito-context.js';
 import { given } from '../given.js';
 import { updateMfaConfig, updateUserPool } from '../user-pool-update.js';
 import { CognitoSettingsRequestError } from './authentication-errors.js';
@@ -28,9 +17,6 @@ import {
  * identity ARN in the emulator's only Region and account.
  */
 const SES_IDENTITY_ARN_PREFIX = 'arn:aws:ses:us-east-1:000000000000:identity/';
-const COGNITO_SERVICE_PRINCIPAL = 'cognito-idp.amazonaws.com';
-export const SMS_ROLE_POLICY_NAME = 'CognitoSnsPublish';
-const SMS_ROLE_DESCRIPTION = 'Allows Amazon Cognito to send SMS messages with Amazon SNS.';
 
 /** A setting that is left out stays as it is; null clears one. */
 export interface EmailSettings {
@@ -39,13 +25,6 @@ export interface EmailSettings {
   fromSenderName?: string | null;
   replyToEmailAddress?: string | null;
   configurationSet?: string | null;
-}
-
-/** A setting that is left out stays as it is. */
-export interface SmsSettings {
-  role?: { type: 'existing'; arn: string } | { type: 'new'; name: string };
-  externalId?: string;
-  snsRegion?: string;
 }
 
 /** A setting that is left out stays as it is. */
@@ -156,101 +135,6 @@ export async function setEmailConfiguration(
   await updateUserPool(client, userPoolId, ({ EmailConfiguration }) => ({
     EmailConfiguration: toEmailConfiguration(settings, EmailConfiguration),
   }));
-}
-
-/** The trust the emulator checks before it accepts an SMS role (otherwise InvalidSmsRoleTrustRelationshipException). */
-export function smsRoleTrustPolicy(externalId: string): string {
-  return JSON.stringify({
-    Version: '2012-10-17',
-    Statement: [
-      {
-        Effect: 'Allow',
-        Principal: { Service: COGNITO_SERVICE_PRINCIPAL },
-        Action: 'sts:AssumeRole',
-        Condition: { StringEquals: { 'sts:ExternalId': externalId } },
-      },
-    ],
-  });
-}
-
-const SMS_ROLE_POLICY = JSON.stringify({
-  Version: '2012-10-17',
-  Statement: [{ Effect: 'Allow', Action: 'sns:Publish', Resource: '*' }],
-});
-
-async function createSmsRole(
-  iam: IAMClient,
-  roleName: string,
-  externalId: string,
-  onFailure: OnFailure,
-): Promise<string> {
-  const { Role } = await iam.send(
-    new CreateRoleCommand({
-      RoleName: roleName,
-      AssumeRolePolicyDocument: smsRoleTrustPolicy(externalId),
-      Description: SMS_ROLE_DESCRIPTION,
-    }),
-  );
-  onFailure(() => iam.send(new DeleteRoleCommand({ RoleName: roleName })));
-  if (!Role?.Arn) throw new Error(`CreateRole returned no ARN for ${roleName}.`);
-  await iam.send(
-    new PutRolePolicyCommand({
-      RoleName: roleName,
-      PolicyName: SMS_ROLE_POLICY_NAME,
-      PolicyDocument: SMS_ROLE_POLICY,
-    }),
-  );
-  onFailure(() =>
-    iam.send(new DeleteRolePolicyCommand({ RoleName: roleName, PolicyName: SMS_ROLE_POLICY_NAME })),
-  );
-  return Role.Arn;
-}
-
-async function currentSmsConfiguration(
-  client: CognitoIdentityProviderClient,
-  userPoolId: string,
-): Promise<SmsConfigurationType | undefined> {
-  const { UserPool } = await client.send(new DescribeUserPoolCommand({ UserPoolId: userPoolId }));
-  return UserPool?.SmsConfiguration;
-}
-
-export async function setSmsConfiguration(
-  context: CognitoContext,
-  userPoolId: string,
-  settings: SmsSettings,
-): Promise<void> {
-  const { role, externalId, snsRegion } = settings;
-  // A role created for a save that fails would only clutter IAM
-  await withRollback(async (onFailure) => {
-    let roleArn = role?.type === 'existing' ? role.arn : undefined;
-    if (role?.type === 'new') {
-      const trustedExternalId =
-        externalId ?? (await currentSmsConfiguration(context.cognito(), userPoolId))?.ExternalId;
-      if (trustedExternalId === undefined) {
-        throw new CognitoSettingsRequestError(
-          'InvalidParameterException',
-          'A new IAM role needs an external ID.',
-        );
-      }
-      roleArn = await createSmsRole(context.iam(), role.name, trustedExternalId, onFailure);
-    }
-    await updateUserPool(context.cognito(), userPoolId, ({ SmsConfiguration }) => {
-      const callerArn = roleArn ?? SmsConfiguration?.SnsCallerArn;
-      if (!callerArn) {
-        throw new CognitoSettingsRequestError(
-          'InvalidParameterException',
-          'An SMS configuration needs an IAM role.',
-        );
-      }
-      return {
-        SmsConfiguration: {
-          ...SmsConfiguration,
-          SnsCallerArn: callerArn,
-          ...given({ ExternalId: externalId, SnsRegion: snsRegion }),
-        },
-      };
-    });
-  });
 }
 
 export async function setPasswordPolicy(

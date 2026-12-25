@@ -25,6 +25,7 @@ import {
   passwordRequirements,
   type RelyingPartyDomain,
   relyingPartyDomain,
+  SMS_SENDING_SERVICE_LABELS,
   toEmailView,
   USER_VERIFICATION_LABELS,
 } from './methods-format';
@@ -53,9 +54,25 @@ function EmailContainer({ pool }: { pool: UserPoolDetail }) {
   );
 }
 
-/** "Origination identity" and "Configuration set" belong to End User Messaging SMS, which Playground does not configure. */
 function SmsContainer({ pool }: { pool: UserPoolDetail }) {
   const sms = pool.smsConfiguration;
+  const isSns = sms?.sendingService === 'SNS';
+  const items: KeyValuePairsProps.Item[] = [
+    {
+      label: 'IAM role ARN',
+      value: sms ? <CopyableValue label="IAM role ARN" value={sms.roleArn} /> : EMPTY_VALUE,
+    },
+    { label: 'Origination identity', value: sms?.originationIdentity ?? EMPTY_VALUE },
+    {
+      label: 'SMS sending service',
+      value: sms ? SMS_SENDING_SERVICE_LABELS[sms.sendingService] : EMPTY_VALUE,
+    },
+    { label: 'Configuration set', value: sms?.configurationSet ?? EMPTY_VALUE },
+    ...(sms ? [{ label: 'External ID', value: sms.externalId ?? EMPTY_VALUE }] : []),
+    ...(isSns ? [{ label: 'SNS Region', value: formatRegion(sms.snsRegion) }] : []),
+    ...(sms?.indiaEntityId ? [{ label: 'India entity ID', value: sms.indiaEntityId }] : []),
+    ...(sms?.indiaTemplateId ? [{ label: 'India template ID', value: sms.indiaTemplateId }] : []),
+  ];
   return (
     <SettingsContainer
       title="SMS"
@@ -65,22 +82,7 @@ function SmsContainer({ pool }: { pool: UserPoolDetail }) {
         ariaLabel: 'Edit SMS configuration',
       }}
     >
-      <KeyValuePairs
-        columns={4}
-        items={[
-          {
-            label: 'IAM role ARN',
-            value: sms ? (
-              <CopyableValue label="IAM role ARN" value={sms.snsCallerArn} />
-            ) : (
-              EMPTY_VALUE
-            ),
-          },
-          { label: 'External ID', value: sms?.externalId ?? EMPTY_VALUE },
-          { label: 'SNS Region', value: sms ? formatRegion(sms.snsRegion) : EMPTY_VALUE },
-          { label: 'SMS sending service', value: sms ? 'Amazon SNS' : EMPTY_VALUE },
-        ]}
-      />
+      <KeyValuePairs columns={4} items={items} />
     </SettingsContainer>
   );
 }

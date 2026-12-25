@@ -1,6 +1,6 @@
 /** Shapes of the authentication area's API; mirrors apps/api/src/services/cognito/authentication. */
 
-import type { MfaConfiguration } from '../cognito-types';
+import type { MfaConfiguration, SmsSendingService } from '../cognito-types';
 
 export type UserVerification = 'preferred' | 'required';
 
@@ -32,10 +32,20 @@ export interface EmailSettings {
 }
 
 export interface SmsSettings {
+  sendingService: SmsSendingService;
   role: { type: 'existing'; arn: string } | { type: 'new'; name: string };
   externalId: string;
   snsRegion: string;
+  originationIdentity: string | null;
+  configurationSet: string | null;
+  indiaEntityId: string | null;
+  indiaTemplateId: string | null;
 }
+
+/** loaded: the service that the form was opened with, null for none. */
+export type SmsChange = Partial<SmsSettings> & {
+  loaded: { sendingService: SmsSendingService | null };
+};
 
 export interface PasswordPolicySettings {
   minimumLength: number;

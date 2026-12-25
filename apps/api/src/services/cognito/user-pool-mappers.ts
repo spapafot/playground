@@ -1,6 +1,7 @@
 import type {
   LambdaConfigType,
   SchemaAttributeType,
+  SmsConfigurationType,
   UserPoolDescriptionType,
   UserPoolType,
 } from '@aws-sdk/client-cognito-identity-provider';
@@ -56,6 +57,22 @@ export interface LambdaTrigger {
   lambdaVersion: string | null;
 }
 
+/** Amazon SNS, or AWS End User Messaging SMS. */
+export type SmsSendingService = 'SNS' | 'EUMS_SMS';
+
+export interface SmsConfiguration {
+  sendingService: SmsSendingService;
+  roleArn: string;
+  externalId: string | null;
+  /** Of Amazon SNS only. */
+  snsRegion: string | null;
+  // Of AWS End User Messaging SMS only
+  originationIdentity: string | null;
+  configurationSet: string | null;
+  indiaEntityId: string | null;
+  indiaTemplateId: string | null;
+}
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -99,11 +116,7 @@ export interface UserPoolDetail {
     replyToEmailAddress: string | null;
     configurationSet: string | null;
   };
-  smsConfiguration: {
-    snsCallerArn: string;
-    externalId: string | null;
-    snsRegion: string | null;
-  } | null;
+  smsConfiguration: SmsConfiguration | null;
   verificationMessageTemplate: {
     defaultEmailOption: 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';
     emailMessage: string | null;
@@ -171,6 +184,30 @@ function toSchemaAttribute(attribute: SchemaAttributeType): SchemaAttribute {
   };
 }
 
+/** The service that sends the pool's SMS messages, null for a pool that sends none. */
+export function smsSendingServiceOf(
+  sms: SmsConfigurationType | undefined,
+): SmsSendingService | null {
+  if (sms?.EumsSms) return 'EUMS_SMS';
+  return sms?.SnsCallerArn ? 'SNS' : null;
+}
+
+function toSmsConfigurationDetail(sms: SmsConfigurationType | undefined): SmsConfiguration | null {
+  const sendingService = smsSendingServiceOf(sms);
+  if (!sms || !sendingService) return null;
+  const eums = sms.EumsSms;
+  return {
+    sendingService,
+    roleArn: eums?.CallerArn ?? sms.SnsCallerArn ?? '',
+    externalId: (eums ? eums.ExternalId : sms.ExternalId) ?? null,
+    snsRegion: (eums ? undefined : sms.SnsRegion) ?? null,
+    originationIdentity: eums?.OriginationIdentity ?? null,
+    configurationSet: eums?.ConfigurationSetName ?? null,
+    indiaEntityId: eums?.InEntityId ?? null,
+    indiaTemplateId: eums?.InTemplateId ?? null,
+  };
+}
+
 /** Flattens LambdaConfig into one row per trigger, as the Extensions table lists them. */
 export function toLambdaTriggers(config: LambdaConfigType | undefined): LambdaTrigger[] {
   if (!config) return [];
@@ -221,7 +258,6 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
   const wellKnownBase = `${emulatorEndpoint.replace(/\/$/, '')}/${id}/${WELL_KNOWN_PATH}`;
   const passwordPolicy = pool.Policies?.PasswordPolicy;
   const email = pool.EmailConfiguration;
-  const sms = pool.SmsConfiguration;
   const verification = pool.VerificationMessageTemplate;
   const invite = pool.AdminCreateUserConfig?.InviteMessageTemplate;
   const device = pool.DeviceConfiguration;
@@ -275,13 +311,7 @@ export function toUserPoolDetail(pool: UserPoolType, emulatorEndpoint: string): 
       replyToEmailAddress: email?.ReplyToEmailAddress ?? null,
       configurationSet: email?.ConfigurationSet ?? null,
     },
-    smsConfiguration: sms?.SnsCallerArn
-      ? {
-          snsCallerArn: sms.SnsCallerArn,
-          externalId: sms.ExternalId ?? null,
-          snsRegion: sms.SnsRegion ?? null,
-        }
-      : null,
+    smsConfiguration: toSmsConfigurationDetail(pool.SmsConfiguration),
     verificationMessageTemplate: {
       defaultEmailOption: (verification?.DefaultEmailOption ?? 'CONFIRM_WITH_CODE') as
         'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK',

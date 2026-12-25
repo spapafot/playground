@@ -43,6 +43,22 @@ export interface LambdaTrigger {
 
 export type ThreatProtectionMode = 'OFF' | 'AUDIT' | 'ENFORCED';
 
+/** Amazon SNS, or AWS End User Messaging SMS. */
+export type SmsSendingService = 'SNS' | 'EUMS_SMS';
+
+export interface SmsConfiguration {
+  sendingService: SmsSendingService;
+  roleArn: string;
+  externalId: string | null;
+  /** Of Amazon SNS only. */
+  snsRegion: string | null;
+  // Of AWS End User Messaging SMS only
+  originationIdentity: string | null;
+  configurationSet: string | null;
+  indiaEntityId: string | null;
+  indiaTemplateId: string | null;
+}
+
 export interface UserPoolDetail {
   id: string;
   name: string;
@@ -83,11 +99,7 @@ export interface UserPoolDetail {
     replyToEmailAddress: string | null;
     configurationSet: string | null;
   };
-  smsConfiguration: {
-    snsCallerArn: string;
-    externalId: string | null;
-    snsRegion: string | null;
-  } | null;
+  smsConfiguration: SmsConfiguration | null;
   verificationMessageTemplate: {
     defaultEmailOption: 'CONFIRM_WITH_CODE' | 'CONFIRM_WITH_LINK';
     emailMessage: string | null;
