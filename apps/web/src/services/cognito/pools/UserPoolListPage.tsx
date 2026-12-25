@@ -2,6 +2,7 @@ import { useCollection } from '@cloudscape-design/collection-hooks';
 import Button from '@cloudscape-design/components/button';
 import Header from '@cloudscape-design/components/header';
 import Pagination from '@cloudscape-design/components/pagination';
+import Popover from '@cloudscape-design/components/popover';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table, { type TableProps } from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
@@ -17,6 +18,7 @@ import { matchCountText } from '../../../utils/match-count';
 import { formatCognitoTimeAgo } from '../cognito-format';
 import { cognitoPaths } from '../cognito-paths';
 import type { UserPoolSummary } from '../cognito-types';
+import { regionName as nameOfRegion } from '../../secretsmanager/replica-regions';
 import { findSelectedRow } from '../selected-row';
 import { DeleteUserPoolModal } from './DeleteUserPoolModal';
 import { useUserPools } from './pools-queries';
@@ -26,8 +28,20 @@ const RESOURCE_LABEL = 'user pools';
 const DESCRIPTION =
   'View and configure your user pools. User pools are directories of federated and local user ' +
   'profiles. They provide authentication options for your users.';
-/** The emulator runs one Region and cannot replicate a pool, so every pool is single-Region. */
-const SINGLE_REGION = 'Single-Region';
+
+function PoolRegions({ regionNames }: { regionNames: string[] }) {
+  if (regionNames.length < 2) return 'Single-Region';
+  return (
+    <Popover
+      header="Regions"
+      content={regionNames.map((regionName) => (
+        <div key={regionName}>{nameOfRegion(regionName)}</div>
+      ))}
+    >
+      Multi-Region
+    </Popover>
+  );
+}
 
 const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserPoolSummary>[] = [
   {
@@ -43,8 +57,8 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<UserPoolSummary>[] = [
   {
     id: 'regions',
     header: 'Regions',
-    cell: () => SINGLE_REGION,
-    sortingComparator: () => 0,
+    cell: ({ replicaRegions }) => <PoolRegions regionNames={replicaRegions} />,
+    sortingComparator: (a, b) => a.replicaRegions.length - b.replicaRegions.length,
   },
   {
     id: 'creationDate',

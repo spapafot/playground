@@ -1,7 +1,7 @@
 // Browser smoke test for the security pages of a Cognito user pool: the switch to the Plus plan,
-// AWS WAF, threat protection of the pool and of an app client, the export of user activity logs
-// and the encryption key. Needs the API, the web dev server and the emulator running. Everything
-// it creates is deleted at the end; the KMS key stays "Pending deletion" for 7 days.
+// AWS WAF, threat protection of the pool and of an app client, the export of user activity logs,
+// the encryption key and a replica. Needs the API, the web dev server and the emulator running.
+// Everything it creates is deleted at the end; the KMS key stays "Pending deletion" for 7 days.
 // Usage: node scripts/smoke/cognito-security.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api), EMULATOR_ENDPOINT (default https://127.0.0.1:9297), EMULATOR_DIR
@@ -23,6 +23,7 @@ import { api, runSmoke, uniqueSuffix } from './lib/smoke-run.mjs';
 const EMULATOR_ENDPOINT = process.env.EMULATOR_ENDPOINT ?? 'https://127.0.0.1:9297';
 const name = `lc-cog-sec-${uniqueSuffix()}`;
 const logGroup = `/aws/vendedlogs/${name}`;
+const REPLICA_SELECT = /^Select an AWS Region to create replica user pool/;
 const ids = { pool: '', client: '', webAcl: '', key: '' };
 
 /** Playground has no AWS WAF pages, so the web ACL comes from the SDK. */
@@ -196,6 +197,23 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await expectText(/^Encryption at rest for user pool .* updated\.$/);
   await expectText(keyArn);
   await screenshot('user-pool-security');
+
+  log('Create, activate, deactivate and delete a replica');
+  await openPage(`/cognito/user-pools/${ids.pool}/settings/multi-region-replication`);
+  await expectText(/AWS needs a multi-Region key/);
+  await chooseOption(REPLICA_SELECT, /Europe \(Ireland\)/);
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  const row = page.getByRole('row', { name: /eu-west-1/ });
+  await row.getByText('Inactive', { exact: true }).waitFor();
+  await row.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Activate', exact: true }).click();
+  await row.getByText('Active', { exact: true }).waitFor();
+  await screenshot('replication');
+  await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await row.getByText('Inactive', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await row.waitFor({ state: 'detached' });
 }
 
 async function cleanUp() {
@@ -222,6 +240,7 @@ await runSmoke({
     'security/log-streaming/edit/user-activity-logs',
     'security/aws-waf/edit/acl',
     'settings/user-pool-security/edit/encryption-at-rest',
+    'settings/multi-region-replication',
   ].map((section) => `/cognito/user-pools/${ids.pool}/${section}`),
   walk,
   cleanUp,

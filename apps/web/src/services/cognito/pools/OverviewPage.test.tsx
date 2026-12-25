@@ -10,6 +10,7 @@ import {
   renderApp,
 } from '../../../test/test-utils';
 import { applicationsApiUrls } from '../applications/applications-test-data';
+import { createReplica, replicasApiUrls } from '../replicas/replicas-test-data';
 import {
   cognitoApiUrls,
   createUserPoolDetail,
@@ -82,6 +83,31 @@ describe('OverviewPage', () => {
     expect(screen.getByRole('link', { name: 'Go to App clients' })).toHaveAttribute(
       'href',
       `${base}/applications/app-clients`,
+    );
+  });
+
+  it('should name the Regions of the replicas', async () => {
+    mockApi({
+      [cognitoApiUrls.userPool()]: { body: { userPool: pool } },
+      [replicasApiUrls.replicas()]: {
+        body: {
+          replicas: [
+            createReplica(),
+            createReplica({ regionName: 'eu-west-1', role: 'SECONDARY' }),
+          ],
+        },
+      },
+    });
+
+    renderApp(OVERVIEW_PATH);
+
+    expect(await screen.findByText('Europe (Ireland)')).toHaveTextContent(
+      'Europe (Ireland) - Secondary',
+    );
+    expect(screen.getByText('US East (N. Virginia)')).toHaveTextContent('- Primary');
+    expect(screen.getByRole('link', { name: 'Create a replica user pool' })).toHaveAttribute(
+      'href',
+      `/cognito/user-pools/${TEST_POOL_ID}/settings/multi-region-replication`,
     );
   });
 

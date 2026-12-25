@@ -9,6 +9,7 @@ import { PoolRedirectPage } from './pool/PoolNavigation';
 import { PoolSwitcherSlot } from './pool/PoolSwitcherSlot';
 import { poolsRoutes } from './pools/pools-routes';
 import { providersRoutes } from './providers/providers-routes';
+import { replicasRoutes } from './replicas/replicas-routes';
 import { securityRoutes } from './security/security-routes';
 import { usersGroupsRoutes } from './users-groups/users-groups-routes';
 
@@ -35,6 +36,7 @@ export const cognitoService: ServiceDefinition = {
     ...authenticationRoutes,
     ...providersRoutes,
     ...securityRoutes,
+    ...replicasRoutes,
     ...identityPoolsRoutes,
     {
       path: cognitoPaths.poolPattern,

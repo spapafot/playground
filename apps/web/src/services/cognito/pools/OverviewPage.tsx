@@ -15,12 +15,13 @@ import { CopyableValue } from '../../../components/CopyableValue';
 import { InfoLink } from '../../../components/InfoLink';
 import { RouterLink } from '../../../components/RouterLink';
 import { DEFAULT_REGION } from '../../../config';
-import { formatRegionName } from '../../../shell/regions';
+import { regionName as nameOfRegion } from '../../secretsmanager/replica-regions';
 import { applicationsPaths } from '../applications/applications-paths';
 import { useAppClients } from '../applications/applications-queries';
 import { formatCognitoDateTime } from '../cognito-format';
 import { cognitoPaths, type PoolSection } from '../cognito-paths';
 import type { UserPoolDetail } from '../cognito-types';
+import { useReplicas } from '../replicas/replicas-queries';
 import { DeleteUserPoolModal } from './DeleteUserPoolModal';
 import { formatTier } from './pool-names';
 import { PoolContent } from './PoolContent';
@@ -79,13 +80,24 @@ function ExternalUrl({ label, url }: { label: string; url: string }) {
   );
 }
 
-function PoolRegions() {
+/** The Region of the pool, and the ones of its replicas. */
+function PoolRegions({ poolId }: { poolId: string }) {
+  const { data: replicas } = useReplicas(poolId);
+  const regions = replicas ?? [{ regionName: DEFAULT_REGION, role: null }];
   return (
-    <SpaceBetween direction="horizontal" size="xs">
-      <span>
-        {formatRegionName(DEFAULT_REGION)} <i>- Primary</i>
-      </span>
-      <Badge>Current Region</Badge>
+    <SpaceBetween size="xxs">
+      {regions.map(({ regionName, role }) => (
+        <SpaceBetween key={regionName} direction="horizontal" size="xs">
+          <span>
+            {nameOfRegion(regionName)}
+            {role && <i> - {role === 'PRIMARY' ? 'Primary' : 'Secondary'}</i>}
+          </span>
+          {regionName === DEFAULT_REGION && <Badge>Current Region</Badge>}
+        </SpaceBetween>
+      ))}
+      <RouterLink href={cognitoPaths.section(poolId, 'multiRegionReplication')}>
+        Create a replica user pool
+      </RouterLink>
     </SpaceBetween>
   );
 }
@@ -140,7 +152,7 @@ function PoolInformation({ pool }: { pool: UserPoolDetail }) {
             items: [
               { label: 'Created time', value: formatCognitoDateTime(pool.creationDate) },
               { label: 'Last updated time', value: formatCognitoDateTime(pool.lastModifiedDate) },
-              { label: 'Regions', value: <PoolRegions /> },
+              { label: 'Regions', value: <PoolRegions poolId={pool.id} /> },
             ],
           },
         ]}

@@ -19,7 +19,7 @@ export function findPoolIdInPath(pathname: string): string | null {
 
 /**
  * The console's pool side navigation below the pool switcher, with only the items Playground builds. Left out, as the
- * emulator does not support them: MCP auth, Multi-Region replication and Point-in-time recovery.
+ * emulator does not support them: MCP auth and Point-in-time recovery.
  */
 export function buildPoolNavItems(poolId: string, newBadge: ReactNode): SideNavigationProps.Item[] {
   const link = (
@@ -79,6 +79,7 @@ export function buildPoolNavItems(poolId: string, newBadge: ReactNode): SideNavi
       text: 'Settings',
       items: [
         link('Feature plan', 'featurePlan'),
+        link('Multi-Region replication', 'multiRegionReplication', newBadge),
         link('Tags', 'tags'),
         link('User pool security', 'userPoolSecurity'),
       ],

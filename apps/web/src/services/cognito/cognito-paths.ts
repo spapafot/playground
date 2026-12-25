@@ -25,6 +25,7 @@ export const POOL_SECTIONS = {
   managedLogin: 'branding/managed-login',
   messageTemplates: 'branding/message-templates',
   featurePlan: 'settings/feature-plan',
+  multiRegionReplication: 'settings/multi-region-replication',
   tags: 'settings/tags',
   userPoolSecurity: 'settings/user-pool-security',
 } as const;

@@ -52,7 +52,7 @@ describe('Cognito pool navigation', () => {
 
     const sideNavigation = getSideNavigation();
     await sideNavigation.findByRole('button', { name: 'Current user pool lc-cog-test-pool' });
-    for (const name of ['MCP auth', 'Multi-Region replication', 'Point-in-time recovery']) {
+    for (const name of ['MCP auth', 'Point-in-time recovery']) {
       expect(sideNavigation.queryByRole('link', { name })).not.toBeInTheDocument();
     }
     expect(sideNavigation.getByRole('link', { name: 'Identity pools' })).toHaveAttribute(
