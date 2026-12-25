@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatCodeRuntime,
   formatServerProtocol,
   isTransitional,
   runtimeStatus,
@@ -27,6 +28,12 @@ describe('runtime-format', () => {
     expect(runtimeStatus('CREATE_FAILED')).toEqual({ type: 'error', label: 'Create failed' });
     expect(runtimeStatus('PAUSED')).toEqual({ type: 'info', label: 'PAUSED' });
     expect(runtimeStatus(null)).toBeNull();
+  });
+
+  it('should name the runtimes of code and keep an unknown one as it is', () => {
+    expect(formatCodeRuntime('PYTHON_3_13')).toBe('Python 3.13');
+    expect(formatCodeRuntime('NODE_22')).toBe('Node.js 22');
+    expect(formatCodeRuntime('RUBY_4')).toBe('RUBY_4');
   });
 
   it('should spell AG-UI with its hyphen', () => {

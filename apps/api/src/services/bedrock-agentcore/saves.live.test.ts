@@ -118,7 +118,7 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
 
         // Act
         const saved = await sendLive(`/agent-runtimes/${agentRuntimeId}`, 'PATCH', {
-          containerUri: IMAGE_V2,
+          source: { type: 'CONTAINER', containerUri: IMAGE_V2 },
           environmentVariables: { set: { MODEL: 'sonnet' } },
         });
         const updated = await readReady();

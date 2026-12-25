@@ -70,6 +70,7 @@ const RUNTIME_DTO = {
   networkMode: 'PUBLIC',
   vpc: null,
   serverProtocol: 'MCP',
+  jwt: null,
   environmentVariables: { MODEL: 'haiku' },
   workloadIdentityArn: WORKLOAD_ARN,
   idleSessionTimeoutSeconds: 900,
@@ -102,11 +103,20 @@ const ENDPOINT_DTO = {
   updatedAt: UPDATED_AT.toISOString(),
 };
 
+const CODE_SOURCE = {
+  type: 'CODE',
+  bucket: 'lc-code',
+  key: 'agent.zip',
+  runtime: 'PYTHON_3_13',
+  entryPoint: ['main.py'],
+};
+const UNLIMITED_AUTHORIZER = { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL };
+
 const CONFIGURATION = {
   description: 'Answers questions',
-  containerUri: IMAGE_URI,
+  source: { type: 'CONTAINER', containerUri: IMAGE_URI },
   roleArn: ROLE_ARN,
-  networkMode: 'PUBLIC',
+  network: { mode: 'PUBLIC' },
   serverProtocol: 'MCP',
   environmentVariables: { MODEL: 'haiku' },
 };
@@ -243,7 +253,7 @@ describe('AgentCore runtime routes', () => {
       const response = await callRoute(routes, '/agent-runtimes', 'POST', {
         name: RUNTIME_NAME,
         description: '',
-        containerUri: IMAGE_URI,
+        source: { type: 'CONTAINER', containerUri: IMAGE_URI },
         roleArn: ROLE_ARN,
       });
 
@@ -254,6 +264,45 @@ describe('AgentCore runtime routes', () => {
         networkConfiguration: { networkMode: 'PUBLIC' },
         protocolConfiguration: { serverProtocol: 'HTTP' },
         environmentVariables: undefined,
+        authorizerConfiguration: undefined,
+        lifecycleConfiguration: undefined,
+      });
+    });
+
+    it('should create an agent from code, in a VPC, with a JWT authorizer and its own times', async () => {
+      // Arrange
+      controlMock.on(CreateAgentRuntimeCommand).resolves({ agentRuntimeId: RUNTIME_ID });
+      controlMock.on(GetAgentRuntimeCommand).resolves(RUNTIME_RESPONSE);
+
+      // Act
+      const response = await callRoute(routes, '/agent-runtimes', 'POST', {
+        name: RUNTIME_NAME,
+        roleArn: ROLE_ARN,
+        source: CODE_SOURCE,
+        network: { mode: 'VPC', subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] },
+        authorizer: { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL, allowedScopes: ['read'] },
+        idleSessionTimeoutSeconds: 300,
+        maxLifetimeSeconds: 3600,
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(controlMock.commandCalls(CreateAgentRuntimeCommand)[0]?.args[0].input).toMatchObject({
+        agentRuntimeArtifact: {
+          codeConfiguration: {
+            code: { s3: { bucket: 'lc-code', prefix: 'agent.zip', versionId: undefined } },
+            runtime: 'PYTHON_3_13',
+            entryPoint: ['main.py'],
+          },
+        },
+        networkConfiguration: {
+          networkMode: 'VPC',
+          networkModeConfig: { subnets: ['subnet-1'], securityGroups: ['sg-1'] },
+        },
+        authorizerConfiguration: {
+          customJWTAuthorizer: { discoveryUrl: DISCOVERY_URL, allowedScopes: ['read'] },
+        },
+        lifecycleConfiguration: { idleRuntimeSessionTimeout: 300, maxLifetime: 3600 },
       });
     });
 
@@ -261,9 +310,22 @@ describe('AgentCore runtime routes', () => {
       ['a name with a hyphen', { name: 'lc-agentcore-runtime' }],
       ['a name that starts with a digit', { name: '1agent' }],
       ['a name of 49 characters', { name: `a${'b'.repeat(48)}` }],
-      ['an image outside ECR', { containerUri: 'docker.io/library/nginx:latest' }],
+      [
+        'an image outside ECR',
+        { source: { type: 'CONTAINER', containerUri: 'docker.io/library/nginx:latest' } },
+      ],
+      ['code without an entry point', { source: { ...CODE_SOURCE, entryPoint: [] } }],
+      [
+        'an entry point of three parts',
+        { source: { ...CODE_SOURCE, entryPoint: ['a', 'b', 'c'] } },
+      ],
+      ['an authorizer that limits nothing', { authorizer: UNLIMITED_AUTHORIZER }],
+      ['an idle timeout under a minute', { idleSessionTimeoutSeconds: 59 }],
       ['a role that is not an IAM role ARN', { roleArn: 'lc-agentcore-runtime-role' }],
-      ['the VPC network mode', { networkMode: 'VPC' }],
+      [
+        'a VPC without subnets',
+        { network: { mode: 'VPC', subnetIds: [], securityGroupIds: ['sg-1'] } },
+      ],
       ['an unknown protocol', { serverProtocol: 'GRPC' }],
       ['an empty environment variable name', { environmentVariables: { '': 'x' } }],
     ])('should refuse %s without calling AgentCore', async (_case, override) => {
@@ -288,7 +350,7 @@ describe('AgentCore runtime routes', () => {
       const response = await callRoute(routes, '/agent-runtimes', 'POST', {
         name: RUNTIME_NAME,
         ...CONFIGURATION,
-        containerUri: 'public.ecr.aws/lc/agent:latest',
+        source: { type: 'CONTAINER', containerUri: 'public.ecr.aws/lc/agent:latest' },
       });
 
       // Assert
@@ -426,7 +488,10 @@ describe('AgentCore runtime routes', () => {
         const containerUri = IMAGE_URI.replace(':v1', ':v2');
 
         // Act
-        const response = await callRoute(routes, updatePath, 'PATCH', { containerUri });
+        const response = await callRoute(routes, updatePath, 'PATCH', {
+          source: { type: 'CONTAINER', containerUri },
+          loaded: { source: { containerUri: IMAGE_URI, code: null } },
+        });
 
         // Assert
         expect(response.status).toBe(200);
@@ -484,7 +549,7 @@ describe('AgentCore runtime routes', () => {
         // Act
         await callRoute(routes, updatePath, 'PATCH', {
           description: '',
-          networkMode: 'PUBLIC',
+          network: { mode: 'PUBLIC' },
           environmentVariables: { remove: ['MODEL'] },
         });
 
@@ -496,6 +561,98 @@ describe('AgentCore runtime routes', () => {
         });
         expect(sentUpdate()?.networkConfiguration).toEqual({ networkMode: 'PUBLIC' });
       });
+
+      it('should change one time, the claims stay with a new authorizer, and so does the VPC', async () => {
+        // Arrange
+        const customClaims = [
+          {
+            inboundTokenClaimName: 'team',
+            inboundTokenClaimValueType: 'STRING' as const,
+            authorizingClaimMatchValue: {
+              claimMatchValue: { matchValueString: 'support' },
+              claimMatchOperator: 'EQUALS' as const,
+            },
+          },
+        ];
+        mockCurrent({
+          authorizerConfiguration: {
+            customJWTAuthorizer: {
+              discoveryUrl: DISCOVERY_URL,
+              allowedScopes: ['read'],
+              customClaims,
+            },
+          },
+        });
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', {
+          idleSessionTimeoutSeconds: 120,
+          authorizer: { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL, allowedClients: ['app'] },
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          networkConfiguration,
+          lifecycleConfiguration: { idleRuntimeSessionTimeout: 120, maxLifetime: 3600 },
+          authorizerConfiguration: {
+            customJWTAuthorizer: {
+              discoveryUrl: DISCOVERY_URL,
+              allowedScopes: undefined,
+              allowedClients: ['app'],
+              customClaims,
+            },
+          },
+        });
+      });
+
+      it('should drop the authorizer when callers sign with AWS credentials', async () => {
+        // Arrange
+        mockCurrent();
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', { authorizer: { type: 'AWS_IAM' } });
+
+        // Assert
+        expect(sentUpdate()?.authorizerConfiguration).toBeUndefined();
+      });
+
+      it.each([
+        [
+          'source',
+          { source: CODE_SOURCE, loaded: { source: { containerUri: 'old', code: null } } },
+          `The source of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+        [
+          'network',
+          {
+            network: { mode: 'PUBLIC' },
+            loaded: { network: { networkMode: 'PUBLIC', vpc: null } },
+          },
+          `The network of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+        [
+          'authorizer',
+          { authorizer: { type: 'AWS_IAM' }, loaded: { jwt: null } },
+          `The inbound authorization of agent ${RUNTIME_NAME} changed since you opened this page.`,
+        ],
+      ])(
+        'should refuse a new %s that was built from an old one',
+        async (_setting, body, message) => {
+          // Arrange
+          mockCurrent();
+
+          // Act
+          const response = await callRoute(routes, updatePath, 'PATCH', body);
+
+          // Assert
+          expect(response.status).toBe(409);
+          expect(response.body?.error).toMatchObject({
+            code: 'ChangedSinceOpened',
+            message: expect.stringContaining(message) as string,
+          });
+          expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)).toHaveLength(0);
+        },
+      );
 
       it('should answer 404 and send no update for an agent that was deleted', async () => {
         // Arrange

@@ -35,6 +35,7 @@ export const agentCoreKeys = {
   serviceRoles: ['bedrock-agentcore', 'shared', 'service-roles'] as const,
   s3Buckets: ['bedrock-agentcore', 'shared', 's3-buckets'] as const,
   containerImages: ['bedrock-agentcore', 'shared', 'container-images'] as const,
+  network: ['bedrock-agentcore', 'shared', 'network'] as const,
 };
 
 function startsWith(queryKey: QueryKey, prefix: QueryKey): boolean {

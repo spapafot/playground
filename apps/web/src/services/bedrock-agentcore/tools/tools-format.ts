@@ -96,18 +96,6 @@ export function formatNetworkMode(mode: string | null): string {
   return NETWORK_MODES[mode] ?? mode;
 }
 
-const AUTHORIZER_LABELS: Record<string, string> = {
-  AWS_IAM: 'IAM permissions',
-  CUSTOM_JWT: 'JSON Web Tokens (JWT)',
-  NONE: 'No authorization',
-  AUTHENTICATE_ONLY: 'Authentication only',
-};
-
-export function formatAuthorizer(type: string | null): string {
-  if (!type) return EMPTY_VALUE;
-  return AUTHORIZER_LABELS[type] ?? type;
-}
-
 const TARGET_TYPE_LABELS: Record<string, string> = {
   LAMBDA: 'Lambda ARN',
   OPEN_API_SCHEMA: 'OpenAPI schema',

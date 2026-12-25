@@ -17,10 +17,9 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
-import { formatCustomClaim } from '../../components/jwt-authorizer';
-import { formatList } from '../../components/value-lists';
+import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
 import { StatusCell } from '../components/StatusCell';
-import { formatAuthorizer, isSettling } from '../tools-format';
+import { isSettling } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
@@ -42,18 +41,7 @@ function gatewayItems(gateway: Gateway): KeyValuePairsProps.Item[] {
     { label: 'Inbound Auth', value: formatAuthorizer(gateway.authorizerType) },
     { label: 'Service role', value: gateway.roleArn ?? EMPTY_VALUE },
   ];
-  if (gateway.jwt) {
-    items.push(
-      { label: 'Discovery URL', value: gateway.jwt.discoveryUrl },
-      { label: 'Allowed audiences', value: formatList(gateway.jwt.allowedAudiences) },
-      { label: 'Allowed clients', value: formatList(gateway.jwt.allowedClients) },
-      { label: 'Allowed scopes', value: formatList(gateway.jwt.allowedScopes) },
-      {
-        label: 'Required claims',
-        value: formatList(gateway.jwt.customClaims.map(formatCustomClaim)),
-      },
-    );
-  }
+  if (gateway.jwt) items.push(...jwtAuthorizerItems(gateway.jwt));
   items.push(
     { label: 'Created', value: formatDateTime(gateway.createdAt) },
     { label: 'Last updated', value: formatDateTime(gateway.updatedAt) },

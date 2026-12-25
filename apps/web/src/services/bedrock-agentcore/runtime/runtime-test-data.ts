@@ -26,6 +26,48 @@ export const API = {
   serviceRoles: `${API_ROOT}/service-roles`,
 };
 
+export const SUBNET_ID = 'subnet-0a';
+export const SECURITY_GROUP_ID = 'sg-0a';
+
+/** What the pickers of the VPC fields read. */
+export const NETWORK_ROUTES = {
+  '/api/ec2/network/vpcs': {
+    body: { vpcs: [{ vpcId: 'vpc-a', name: 'main', cidrBlock: '10.0.0.0/16', isDefault: false }] },
+  },
+  '/api/ec2/network/subnets': {
+    body: {
+      subnets: [
+        {
+          subnetId: SUBNET_ID,
+          name: null,
+          vpcId: 'vpc-a',
+          availabilityZone: 'us-east-1a',
+          cidrBlock: '10.0.0.0/24',
+        },
+      ],
+    },
+  },
+  '/api/ec2/network/security-groups': {
+    body: { securityGroups: [{ groupId: SECURITY_GROUP_ID, groupName: 'web', vpcId: 'vpc-a' }] },
+  },
+};
+
+export const CODE = {
+  bucket: 'lc-code',
+  key: 'agents/agent.zip',
+  versionId: null,
+  runtime: 'PYTHON_3_13',
+  entryPoint: ['main.py'],
+};
+
+export const JWT = {
+  discoveryUrl: 'https://idp.example.com/.well-known/openid-configuration',
+  allowedAudiences: [],
+  allowedClients: ['app'],
+  allowedScopes: [],
+  customClaims: [{ name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] }],
+};
+
 export const SERVICE_ROLES = {
   roles: [
     {
@@ -72,6 +114,7 @@ export function createRuntime(overrides: Partial<AgentRuntime> = {}): AgentRunti
     networkMode: 'PUBLIC',
     vpc: null,
     serverProtocol: 'MCP',
+    jwt: null,
     environmentVariables: { MODEL: 'haiku' },
     workloadIdentityArn:
       'arn:aws:bedrock-agentcore:us-east-1:000000000000:workload-identity-directory/default/workload-identity/x',

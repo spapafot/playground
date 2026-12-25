@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   API,
+  CODE,
   createDefaultEndpoint,
   createEndpoint,
   createRuntime,
@@ -12,8 +13,11 @@ import {
   ENDPOINT_NAME,
   IMAGE_URI,
   IMAGE_URI_V2,
+  JWT,
   RUNTIME_ID,
   RUNTIME_NAME,
+  SECURITY_GROUP_ID,
+  SUBNET_ID,
 } from '../runtime-test-data';
 
 const PAGE = `/bedrock-agentcore/agents/${RUNTIME_ID}`;
@@ -62,6 +66,35 @@ describe('AgentDetailsPage', () => {
     expect(within(endpoints).getByRole('radio', { name: `Select ${ENDPOINT_NAME}` })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Edit endpoint' })).toBeDisabled();
     expect(document.title).toBe(`${RUNTIME_ID} | Amazon Bedrock AgentCore | us-east-1`);
+  });
+
+  it('should show the code, the VPC and the token rules of an agent', async () => {
+    // Arrange
+    mockDetailsApi({
+      [API.runtime(RUNTIME_ID)]: {
+        body: {
+          agentRuntime: createRuntime({
+            containerUri: null,
+            code: CODE,
+            networkMode: 'VPC',
+            vpc: { subnetIds: [SUBNET_ID], securityGroupIds: [SECURITY_GROUP_ID] },
+            jwt: JWT,
+          }),
+        },
+      },
+    });
+
+    // Act
+    renderApp(PAGE);
+
+    // Assert
+    expect(await screen.findByText('s3://lc-code/agents/agent.zip')).toBeVisible();
+    for (const text of ['Python 3.13', 'main.py', SUBNET_ID, SECURITY_GROUP_ID, JWT.discoveryUrl]) {
+      expect(screen.getByText(text)).toBeVisible();
+    }
+    expect(screen.getByText('JSON Web Tokens (JWT)')).toBeVisible();
+    expect(screen.getByText('team equals support')).toBeVisible();
+    expect(screen.queryByText('Container image URI')).toBeNull();
   });
 
   it('should show an older version picked in the version select', async () => {

@@ -1,4 +1,5 @@
 import {
+  type AgentManagedRuntimeType,
   type AgentRuntime,
   type AgentRuntimeArtifact,
   type AgentRuntimeEndpoint,
@@ -14,21 +15,25 @@ import {
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
   ListAgentRuntimeVersionsCommand,
+  type LifecycleConfiguration,
   type NetworkConfiguration,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
   type UpdateAgentRuntimeRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import {
+  type AuthorizerInput,
+  type JwtAuthorizerDto,
+  toAuthorizerConfiguration,
+  toJwtAuthorizerDto,
+} from '../shared/jwt-authorizer.js';
 import { withoutKeys } from '../shared/without-keys.js';
 
 /** The protocols the SDK offers; the emulator accepts each of them. */
 export const SERVER_PROTOCOLS = ['HTTP', 'MCP', 'A2A', 'AGUI'] as const;
 export type ServerProtocolName = (typeof SERVER_PROTOCOLS)[number];
-
-/** VPC needs subnets and security groups that Playground does not offer for agents. */
-export const NETWORK_MODES = ['PUBLIC'] as const;
-export type NetworkModeName = (typeof NETWORK_MODES)[number];
 
 /** The name the service gives the endpoint every agent runtime is created with. */
 export const DEFAULT_ENDPOINT_NAME = 'DEFAULT';
@@ -72,6 +77,8 @@ export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   /** Set in network mode VPC. */
   vpc: RuntimeVpcDto | null;
   serverProtocol: string | null;
+  /** Null when callers sign with AWS credentials. */
+  jwt: JwtAuthorizerDto | null;
   environmentVariables: Record<string, string>;
   workloadIdentityArn: string | null;
   idleSessionTimeoutSeconds: number | null;
@@ -93,14 +100,33 @@ export interface AgentRuntimeEndpointDto {
   updatedAt: string | null;
 }
 
+/** What an agent runs: an image, or a zip archive in S3. */
+export type AgentSourceInput =
+  | { type: 'CONTAINER'; containerUri: string }
+  | {
+      type: 'CODE';
+      bucket: string;
+      key: string;
+      versionId?: string;
+      runtime: string;
+      entryPoint: string[];
+    };
+
+export type AgentNetworkInput =
+  { mode: 'PUBLIC' } | { mode: 'VPC'; subnetIds: string[]; securityGroupIds: string[] };
+
 /** What a new agent is made of. */
 export interface AgentRuntimeConfigurationInput {
   description?: string;
-  containerUri: string;
+  source: AgentSourceInput;
   roleArn: string;
-  networkMode: NetworkModeName;
+  network: AgentNetworkInput;
   serverProtocol: ServerProtocolName;
+  authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
+  /** Omitted: the service's default. */
+  idleSessionTimeoutSeconds?: number;
+  maxLifetimeSeconds?: number;
 }
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
@@ -113,11 +139,22 @@ export interface EnvironmentVariableChanges {
   remove: string[];
 }
 
+/**
+ * The settings that are saved as a whole, as the page was opened with them. Each is compared only
+ * when the same request changes it.
+ */
+export interface LoadedAgentSettings {
+  source?: unknown;
+  network?: unknown;
+  jwt?: unknown;
+}
+
 /** Only what the user changed; the new version keeps everything else of the current one. */
 export interface UpdateAgentRuntimeInput extends Partial<
   Omit<AgentRuntimeConfigurationInput, 'environmentVariables'>
 > {
   environmentVariables?: EnvironmentVariableChanges;
+  loaded?: LoadedAgentSettings;
 }
 
 export interface CreateEndpointInput {
@@ -190,6 +227,7 @@ export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntim
     networkMode: runtime.networkConfiguration?.networkMode ?? null,
     vpc: toRuntimeVpcDto(runtime.networkConfiguration),
     serverProtocol: runtime.protocolConfiguration?.serverProtocol ?? null,
+    jwt: toJwtAuthorizerDto(runtime.authorizerConfiguration),
     environmentVariables: { ...(runtime.environmentVariables ?? {}) },
     workloadIdentityArn: runtime.workloadIdentityDetails?.workloadIdentityArn ?? null,
     idleSessionTimeoutSeconds: runtime.lifecycleConfiguration?.idleRuntimeSessionTimeout ?? null,
@@ -238,10 +276,61 @@ function applyVariableChanges(
   return Object.keys(variables).length > 0 ? variables : undefined;
 }
 
+function toArtifact(source: AgentSourceInput, stored?: AgentRuntimeArtifact): AgentRuntimeArtifact {
+  if (source.type === 'CONTAINER') {
+    return {
+      containerConfiguration: {
+        ...stored?.containerConfiguration,
+        containerUri: source.containerUri,
+      },
+    };
+  }
+  return {
+    codeConfiguration: {
+      ...stored?.codeConfiguration,
+      code: {
+        s3: { bucket: source.bucket, prefix: source.key, versionId: source.versionId },
+      },
+      // The service checks the name, so a runtime that is newer than this SDK can be used too
+      runtime: source.runtime as AgentManagedRuntimeType,
+      entryPoint: source.entryPoint,
+    },
+  };
+}
+
+function toNetworkConfiguration(
+  network: AgentNetworkInput,
+  stored?: NetworkConfiguration,
+): NetworkConfiguration {
+  if (network.mode === 'PUBLIC') return { networkMode: 'PUBLIC' };
+  return {
+    networkMode: 'VPC',
+    networkModeConfig: {
+      ...stored?.networkModeConfig,
+      subnets: network.subnetIds,
+      securityGroups: network.securityGroupIds,
+    },
+  };
+}
+
+/** Undefined when neither time is set, so a new agent gets the service's defaults. */
+function toLifecycleConfiguration(
+  input: Pick<AgentRuntimeConfigurationInput, 'idleSessionTimeoutSeconds' | 'maxLifetimeSeconds'>,
+  stored?: LifecycleConfiguration,
+): LifecycleConfiguration | undefined {
+  const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = input;
+  if (idleSessionTimeoutSeconds === undefined && maxLifetimeSeconds === undefined) return stored;
+  return {
+    ...stored,
+    idleRuntimeSessionTimeout: idleSessionTimeoutSeconds ?? stored?.idleRuntimeSessionTimeout,
+    maxLifetime: maxLifetimeSeconds ?? stored?.maxLifetime,
+  };
+}
+
 /**
  * The request for the next version: the current version with the user's changes on top.
- * UpdateAgentRuntime clears what it is not sent, so everything that Playground does not know (an
- * authorizer, allowed headers, file systems) goes along unchanged.
+ * UpdateAgentRuntime clears what it is not sent, so everything that Playground does not know
+ * (allowed headers, file systems, a capacity provider) goes along unchanged.
  */
 export function toUpdateRequest(
   id: string,
@@ -255,17 +344,22 @@ export function toUpdateRequest(
     roleArn: input.roleArn ?? current.roleArn,
   };
   if (input.description !== undefined) request.description = input.description || undefined;
-  if (input.containerUri !== undefined) {
-    request.agentRuntimeArtifact = {
-      containerConfiguration: {
-        ...current.agentRuntimeArtifact?.containerConfiguration,
-        containerUri: input.containerUri,
-      },
-    };
+  if (input.source) {
+    request.agentRuntimeArtifact = toArtifact(input.source, current.agentRuntimeArtifact);
   }
-  if (input.networkMode !== undefined) {
-    request.networkConfiguration = { networkMode: input.networkMode };
+  if (input.network) {
+    request.networkConfiguration = toNetworkConfiguration(
+      input.network,
+      current.networkConfiguration,
+    );
   }
+  if (input.authorizer) {
+    request.authorizerConfiguration = toAuthorizerConfiguration(
+      input.authorizer,
+      current.authorizerConfiguration,
+    );
+  }
+  request.lifecycleConfiguration = toLifecycleConfiguration(input, current.lifecycleConfiguration);
   if (input.serverProtocol !== undefined) {
     request.protocolConfiguration = {
       ...current.protocolConfiguration,
@@ -286,10 +380,12 @@ function toConfigurationMembers(input: AgentRuntimeConfigurationInput) {
   const hasVariables = Object.keys(input.environmentVariables).length > 0;
   return {
     description: input.description || undefined,
-    agentRuntimeArtifact: { containerConfiguration: { containerUri: input.containerUri } },
+    agentRuntimeArtifact: toArtifact(input.source),
     roleArn: input.roleArn,
-    networkConfiguration: { networkMode: input.networkMode },
+    networkConfiguration: toNetworkConfiguration(input.network),
     protocolConfiguration: { serverProtocol: input.serverProtocol },
+    authorizerConfiguration: toAuthorizerConfiguration(input.authorizer),
+    lifecycleConfiguration: toLifecycleConfiguration(input),
     environmentVariables: hasVariables ? input.environmentVariables : undefined,
   };
 }
@@ -349,6 +445,24 @@ export async function createAgentRuntime(
   return getAgentRuntime(context, response.agentRuntimeId ?? '');
 }
 
+/** Refuses to replace a setting that was changed since the page loaded it. */
+function assertLoadedSettings(
+  current: GetAgentRuntimeCommandOutput,
+  input: UpdateAgentRuntimeInput,
+): void {
+  const { name, containerUri, code, networkMode, vpc, jwt } = toAgentRuntimeDto(current);
+  const loaded = input.loaded ?? {};
+  if (input.source) {
+    assertLoadedState(`The source of agent ${name}`, loaded.source, { containerUri, code });
+  }
+  if (input.network) {
+    assertLoadedState(`The network of agent ${name}`, loaded.network, { networkMode, vpc });
+  }
+  if (input.authorizer) {
+    assertLoadedState(`The inbound authorization of agent ${name}`, loaded.jwt, jwt);
+  }
+}
+
 /** Creates the next version; the answer is that new version. */
 export async function updateAgentRuntime(
   context: AgentCoreContext,
@@ -356,6 +470,7 @@ export async function updateAgentRuntime(
   input: UpdateAgentRuntimeInput,
 ): Promise<AgentRuntimeDto> {
   const current = await context.control().send(new GetAgentRuntimeCommand({ agentRuntimeId: id }));
+  assertLoadedSettings(current, input);
   await context.control().send(new UpdateAgentRuntimeCommand(toUpdateRequest(id, current, input)));
   return getAgentRuntime(context, id);
 }

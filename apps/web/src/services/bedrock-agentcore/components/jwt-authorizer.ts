@@ -1,4 +1,8 @@
-import { splitList } from './value-lists';
+import type { KeyValuePairsProps } from '@cloudscape-design/components/key-value-pairs';
+import type { RadioGroupProps } from '@cloudscape-design/components/radio-group';
+
+import { EMPTY_VALUE } from '../../../config';
+import { formatList, splitList } from './value-lists';
 
 const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
 
@@ -16,6 +20,9 @@ export interface JwtAuthorizerInput {
   allowedClients: string[];
   allowedScopes: string[];
 }
+
+/** Who may call a gateway or an agent: AWS identities, or callers with a token. */
+export type AuthorizerInput = { type: 'AWS_IAM' } | ({ type: 'CUSTOM_JWT' } & JwtAuthorizerInput);
 
 /** The JWT authorizer of a gateway or an agent. */
 export interface JwtAuthorizer extends JwtAuthorizerInput {
@@ -86,4 +93,40 @@ const OPERATORS: Record<string, string> = {
 /** "team equals support". */
 export function formatCustomClaim({ name, operator, values }: CustomClaim): string {
   return `${name} ${OPERATORS[operator] ?? operator} ${values.join(', ')}`;
+}
+
+export const AUTHORIZER_OPTIONS: RadioGroupProps.RadioButtonDefinition[] = [
+  {
+    value: 'AWS_IAM',
+    label: 'Use IAM permissions',
+    description: 'Callers sign their requests with AWS credentials (SigV4).',
+  },
+  {
+    value: 'CUSTOM_JWT',
+    label: 'Use JSON Web Tokens (JWT)',
+    description: 'Callers send a token from your identity provider.',
+  },
+];
+
+const AUTHORIZER_LABELS: Record<string, string> = {
+  AWS_IAM: 'IAM permissions',
+  CUSTOM_JWT: 'JSON Web Tokens (JWT)',
+  NONE: 'No authorization',
+  AUTHENTICATE_ONLY: 'Authentication only',
+};
+
+export function formatAuthorizer(type: string | null): string {
+  if (!type) return EMPTY_VALUE;
+  return AUTHORIZER_LABELS[type] ?? type;
+}
+
+/** The rows of a details page. */
+export function jwtAuthorizerItems(jwt: JwtAuthorizer): KeyValuePairsProps.Item[] {
+  return [
+    { label: 'Discovery URL', value: jwt.discoveryUrl },
+    { label: 'Allowed audiences', value: formatList(jwt.allowedAudiences) },
+    { label: 'Allowed clients', value: formatList(jwt.allowedClients) },
+    { label: 'Allowed scopes', value: formatList(jwt.allowedScopes) },
+    { label: 'Required claims', value: formatList(jwt.customClaims.map(formatCustomClaim)) },
+  ];
 }

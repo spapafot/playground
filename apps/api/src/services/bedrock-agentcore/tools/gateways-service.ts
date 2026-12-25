@@ -1,5 +1,4 @@
 import {
-  type AuthorizerConfiguration,
   CreateGatewayCommand,
   CreateGatewayTargetCommand,
   type CredentialProviderConfiguration,
@@ -23,9 +22,9 @@ import {
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import {
+  type AuthorizerInput,
   type JwtAuthorizerDto,
-  type JwtAuthorizerInput,
-  toJwtAuthorizerConfiguration,
+  toAuthorizerConfiguration,
   toJwtAuthorizerDto,
 } from '../shared/jwt-authorizer.js';
 import { withoutKeys } from '../shared/without-keys.js';
@@ -34,14 +33,11 @@ import { toIsoString } from './tools-format.js';
 /** The only protocol the API offers. */
 const GATEWAY_PROTOCOL = 'MCP';
 
-export type GatewayAuthorizerInput =
-  { type: 'AWS_IAM' } | ({ type: 'CUSTOM_JWT' } & JwtAuthorizerInput);
-
 export interface CreateGatewayInput {
   name: string;
   description?: string;
   roleArn: string;
-  authorizer: GatewayAuthorizerInput;
+  authorizer: AuthorizerInput;
 }
 
 /** Only what the user changed; the gateway keeps everything else. */
@@ -49,7 +45,7 @@ export interface UpdateGatewayInput {
   /** Empty removes the description. */
   description?: string;
   roleArn?: string;
-  authorizer?: GatewayAuthorizerInput;
+  authorizer?: AuthorizerInput;
   /** The authorization that the page was opened with; it is saved as a whole. */
   loaded?: { authorizerType: string | null; jwt: Record<string, unknown> | null };
 }
@@ -162,15 +158,6 @@ export function toGatewayDto(gateway: GetGatewayResponse): GatewayDto {
     roleArn: gateway.roleArn ?? null,
     jwt: toJwtAuthorizerDto(gateway.authorizerConfiguration),
   };
-}
-
-function toAuthorizerConfiguration(
-  authorizer: GatewayAuthorizerInput,
-  stored?: AuthorizerConfiguration,
-): AuthorizerConfiguration | undefined {
-  return authorizer.type === 'CUSTOM_JWT'
-    ? toJwtAuthorizerConfiguration(authorizer, stored)
-    : undefined;
 }
 
 /** What GetGateway answers and UpdateGateway does not take. */

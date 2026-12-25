@@ -1,7 +1,9 @@
+import type { AuthorizerInput, JwtAuthorizer } from '../components/jwt-authorizer';
+import type { VpcSettings } from '../components/vpc-values';
+
 /** The protocols the SDK offers for an agent server; the emulator accepts each of them. */
 export type ServerProtocol = 'HTTP' | 'MCP' | 'A2A' | 'AGUI';
 
-/** Playground offers no subnets or security groups for agents, so a form only keeps VPC. */
 export type NetworkMode = 'PUBLIC' | 'VPC';
 
 /** The zip archive of an agent that runs code instead of a container image. */
@@ -12,11 +14,6 @@ export interface CodeArtifact {
   /** For example "PYTHON_3_13". */
   runtime: string;
   entryPoint: string[];
-}
-
-export interface RuntimeVpc {
-  subnetIds: string[];
-  securityGroupIds: string[];
 }
 
 export interface AgentRuntimeSummary {
@@ -40,8 +37,10 @@ export interface AgentRuntime extends AgentRuntimeSummary {
   code: CodeArtifact | null;
   networkMode: string | null;
   /** Set in network mode VPC. */
-  vpc: RuntimeVpc | null;
+  vpc: VpcSettings | null;
   serverProtocol: string | null;
+  /** Null when callers sign with AWS credentials. */
+  jwt: JwtAuthorizer | null;
   environmentVariables: Record<string, string>;
   workloadIdentityArn: string | null;
   idleSessionTimeoutSeconds: number | null;
@@ -61,14 +60,31 @@ export interface AgentRuntimeEndpoint {
   updatedAt: string | null;
 }
 
+/** What an agent runs: an image, or a zip archive in S3. */
+export type AgentSourceInput =
+  | { type: 'CONTAINER'; containerUri: string }
+  | {
+      type: 'CODE';
+      bucket: string;
+      key: string;
+      versionId?: string;
+      runtime: string;
+      entryPoint: string[];
+    };
+
+export type AgentNetworkInput = { mode: 'PUBLIC' } | ({ mode: 'VPC' } & VpcSettings);
+
 /** What a new agent is made of. */
 export interface AgentRuntimeConfigurationInput {
   description?: string;
-  containerUri: string;
+  source: AgentSourceInput;
   roleArn: string;
-  networkMode: NetworkMode;
+  network: AgentNetworkInput;
   serverProtocol: ServerProtocol;
+  authorizer: AuthorizerInput;
   environmentVariables: Record<string, string>;
+  idleSessionTimeoutSeconds: number;
+  maxLifetimeSeconds: number;
 }
 
 export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput {
@@ -86,6 +102,12 @@ export interface UpdateAgentRuntimeInput extends Partial<
   Omit<AgentRuntimeConfigurationInput, 'environmentVariables'>
 > {
   environmentVariables?: EnvironmentVariableChanges;
+  /** The settings that are saved as a whole, as the form was opened with them. */
+  loaded?: {
+    source?: Pick<AgentRuntime, 'containerUri' | 'code'>;
+    network?: Pick<AgentRuntime, 'networkMode' | 'vpc'>;
+    jwt?: JwtAuthorizer | null;
+  };
 }
 
 export interface CreateEndpointInput {

@@ -1,6 +1,6 @@
 import type { SchemaDefinition } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
-import { jwtAuthorizerSchema } from '../shared/jwt-authorizer.js';
+import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
 
 // The emulator's (and AWS's) rules, from its validation messages
 const TOOL_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
@@ -56,24 +56,6 @@ export const createBrowserProfileSchema = z.object({
   name: toolNameSchema,
   description: z.string().min(1).max(MAX_BROWSER_DESCRIPTION_LENGTH).optional(),
 });
-
-const authorizerSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('AWS_IAM') }),
-  jwtAuthorizerSchema.extend({ type: z.literal('CUSTOM_JWT') }),
-]);
-
-/** AWS asks a JWT authorizer to limit something; the emulator accepts one that limits nothing. */
-const newAuthorizerSchema = authorizerSchema.refine(
-  (authorizer) =>
-    authorizer.type === 'AWS_IAM' ||
-    authorizer.allowedAudiences.length > 0 ||
-    authorizer.allowedClients.length > 0 ||
-    authorizer.allowedScopes.length > 0,
-  {
-    message: 'Enter allowed audiences, allowed clients or allowed scopes',
-    path: ['allowedClients'],
-  },
-);
 
 const gatewayDescriptionSchema = z.string().min(1).max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional();
 

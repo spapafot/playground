@@ -41,7 +41,7 @@ describeLive('AgentCore agent runtimes (live)', () => {
   async function createRuntime(name: string, extra: Record<string, unknown> = {}) {
     const response = await send(`${AGENTCORE_PATH}/agent-runtimes`, 'POST', {
       name,
-      containerUri: IMAGE_V1,
+      source: { type: 'CONTAINER', containerUri: IMAGE_V1 },
       roleArn,
       ...extra,
     });
@@ -100,7 +100,7 @@ describeLive('AgentCore agent runtimes (live)', () => {
       );
       const updated = await send(runtimePath(created.id), 'PATCH', {
         description: 'Playground live test v2',
-        containerUri: IMAGE_V2,
+        source: { type: 'CONTAINER', containerUri: IMAGE_V2 },
         serverProtocol: 'A2A',
         environmentVariables: { set: { MODEL: 'sonnet', STAGE: 'live' } },
       });
@@ -164,7 +164,7 @@ describeLive('AgentCore agent runtimes (live)', () => {
         (current) => current.status === 'READY',
       );
       const updated = await send(runtimePath(runtime.id), 'PATCH', {
-        containerUri: IMAGE_V2,
+        source: { type: 'CONTAINER', containerUri: IMAGE_V2 },
       });
       expect(updated.status, JSON.stringify(updated.body)).toBe(HTTP_OK);
       const endpointName = underscoreName('lc_agentcore_runtime_ep');
@@ -228,12 +228,12 @@ describeLive('AgentCore agent runtimes (live)', () => {
     // Act
     const duplicate = await send(`${AGENTCORE_PATH}/agent-runtimes`, 'POST', {
       name,
-      containerUri: IMAGE_V1,
+      source: { type: 'CONTAINER', containerUri: IMAGE_V1 },
       roleArn,
     });
     const missingRole = await send(`${AGENTCORE_PATH}/agent-runtimes`, 'POST', {
       name: underscoreName('lc_agentcore_runtime'),
-      containerUri: IMAGE_V1,
+      source: { type: 'CONTAINER', containerUri: IMAGE_V1 },
       roleArn: 'arn:aws:iam::000000000000:role/lc-agentcore-runtime-missing',
     });
 

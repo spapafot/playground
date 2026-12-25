@@ -1,27 +1,36 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
+import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../../api/client';
 import { freshData } from '../../../../api/fresh-data';
+import { useLoadedState } from '../../../../api/use-loaded-state';
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
-import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
+import {
+  resolveServiceRoleArn,
+  type ServiceRoleChoice,
+  suggestRoleName,
+} from '../../components/service-role';
 import { updateFailure } from '../../components/update-failure';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
-import { useAgentRuntime, useUpdateAgentRuntime } from '../runtime-queries';
+import { runtimeKeys, useAgentRuntime, useUpdateAgentRuntime } from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
 import {
-  agentValuesFrom,
+  agentChanges,
   type AgentFormValues,
+  agentValuesFrom,
   hasAgentFormErrors,
+  rebaseAgentValues,
   ROLE_NAME_PREFIX,
   toUpdateInput,
-  validateAgentForm,
+  validateAgentChanges,
 } from './agent-form';
 import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
 
@@ -32,40 +41,51 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const reportError = useReportError();
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  // The query refreshes while the form is open; what the user changed is measured against this
-  const [openedRuntime] = useState(runtime);
-  const openedValues = agentValuesFrom(openedRuntime);
-  const [values, setValues] = useState<AgentFormValues>(openedValues);
+  const {
+    state: opened,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(runtimeKeys.version(runtime.id, undefined), runtime);
+  const [values, setValues] = useState<AgentFormValues>(() => agentValuesFrom(runtime));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateAgentForm(values, openedValues);
+  const errors = validateAgentChanges(opened, values);
   const nextVersion = Number(runtime.version) + 1;
 
   function change(changes: Partial<AgentFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
   }
 
+  /** The ARN of a role that the user changed. */
+  async function resolveRole(role: ServiceRoleChoice): Promise<string> {
+    setIsCreatingRole(true);
+    try {
+      const roleArn = await resolveServiceRoleArn(role);
+      // A retry after a failed save reuses the role instead of creating it again
+      if (role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
+      return roleArn;
+    } finally {
+      setIsCreatingRole(false);
+    }
+  }
+
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setHasSubmitted(true);
     if (hasAgentFormErrors(errors)) return;
-    let roleArn: string;
-    setIsCreatingRole(true);
-    try {
-      roleArn = await resolveServiceRoleArn(values.role);
-      if (values.role.mode === 'new') change({ role: { mode: 'existing', roleArn } });
-    } catch (error) {
-      reportError(error as ApiError, 'Failed to create the service role');
-      return;
-    } finally {
-      setIsCreatingRole(false);
-    }
-    const input = toUpdateInput(openedValues, values, roleArn);
-    if (!input) {
+    const changes = agentChanges(opened, values);
+    if (Object.keys(changes).length === 0) {
       navigate(runtimePaths.agent(runtime.id));
       return;
     }
-    updateRuntime.mutate(input, {
+    let roleArn: string | undefined;
+    try {
+      roleArn = changes.role && (await resolveRole(changes.role));
+    } catch (error) {
+      reportError(error as ApiError, 'Failed to create the service role');
+      return;
+    }
+    updateRuntime.mutate(toUpdateInput(opened, changes, roleArn), {
       onSuccess: (updated) => {
         notify({
           type: 'success',
@@ -73,7 +93,12 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
         });
         navigate(runtimePaths.agent(updated.id));
       },
-      onError: (error) => notify(updateFailure(error, `agent ${runtime.name}`)),
+      onError: (error) => {
+        const isReloaded = reloadAfter(error, (stored) =>
+          setValues((current) => rebaseAgentValues(opened, current, stored)),
+        );
+        if (!isReloaded) notify(updateFailure(error, `agent ${runtime.name}`));
+      },
     });
   }
 
@@ -96,19 +121,27 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
           />
         }
       >
-        <AgentRuntimeFormFields
-          values={values}
-          errors={hasSubmitted ? errors : null}
-          onChange={change}
-          storedRuntime={openedRuntime}
-          defaultRoleName={defaultRoleName}
-        />
+        <SpaceBetween size="l">
+          <AgentRuntimeFormFields
+            values={values}
+            errors={hasSubmitted ? errors : null}
+            onChange={change}
+            storedRuntime={opened}
+            defaultRoleName={defaultRoleName}
+          />
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The agent">
+              The form now holds your changes on top of version {opened.version}. Check them and
+              save again.
+            </ChangedElsewhereAlert>
+          )}
+        </SpaceBetween>
       </Form>
     </form>
   );
 }
 
-/** Built without a capture: a new version with another image, role, protocol or variables. */
+/** Built without a capture: a new version of an agent with other settings. */
 export function UpdateAgentPage() {
   const { agentRuntimeId = '' } = useParams();
   const query = useAgentRuntime(agentRuntimeId);

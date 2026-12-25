@@ -1,0 +1,163 @@
+import {
+  CreateBucketCommand,
+  DeleteBucketCommand,
+  DeleteObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
+import { strToU8, zipSync } from 'fflate';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import {
+  deleteLiveRole,
+  liveS3Client,
+  sendLive,
+  underscoreName,
+  waitFor,
+} from '../agentcore-live-helpers.js';
+import type { AgentRuntimeDto } from './agent-runtimes-service.js';
+
+const TEST_TIMEOUT_MS = 60_000;
+const DISCOVERY_URL = 'https://idp.example.com/.well-known/openid-configuration';
+const IMAGE = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-ac-settings:v1';
+const CODE_KEY = 'agent.zip';
+
+/** A subnet and a security group of the same VPC. */
+async function findNetwork(): Promise<{ subnetId: string; securityGroupId: string }> {
+  const app = liveApp();
+  const read = async (path: string) => (await app.request(`/api/ec2/network/${path}`)).json();
+  const { subnets } = (await read('subnets')) as { subnets: { subnetId: string; vpcId: string }[] };
+  const { securityGroups } = (await read('security-groups')) as {
+    securityGroups: { groupId: string; vpcId: string }[];
+  };
+  const [subnet] = subnets;
+  const group = securityGroups.find(({ vpcId }) => vpcId === subnet?.vpcId);
+  return { subnetId: subnet?.subnetId ?? '', securityGroupId: group?.groupId ?? '' };
+}
+
+describeLive('AgentCore agent settings (live)', () => {
+  const roleName = uniqueName('lc-ac-settings-role');
+  const bucket = uniqueName('lc-ac-settings');
+  const code = { bucket, key: CODE_KEY, runtime: 'PYTHON_3_13', entryPoint: ['main.py'] };
+  const codeSource = { type: 'CODE', ...code };
+  let roleArn = '';
+
+  function readReady(id: string): Promise<AgentRuntimeDto> {
+    return waitFor(
+      async () => (await sendLive(`/agent-runtimes/${id}`)).body?.agentRuntime as AgentRuntimeDto,
+      (runtime) => runtime.status === 'READY',
+    );
+  }
+
+  beforeAll(async () => {
+    const role = await sendLive('/service-roles', 'POST', { roleName });
+    roleArn = (role.body?.role as { arn: string }).arn;
+    await liveS3Client().send(new CreateBucketCommand({ Bucket: bucket }));
+    await liveS3Client().send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: CODE_KEY,
+        Body: zipSync({ 'main.py': strToU8('print("hello")') }),
+      }),
+    );
+  });
+
+  afterAll(async () => {
+    await liveS3Client().send(new DeleteObjectCommand({ Bucket: bucket, Key: CODE_KEY }));
+    await liveS3Client().send(new DeleteBucketCommand({ Bucket: bucket }));
+    await deleteLiveRole(roleName);
+  });
+
+  it(
+    'should keep the code, VPC, authorizer and times, and refuse an outdated network',
+    async () => {
+      // Arrange
+      const { subnetId, securityGroupId } = await findNetwork();
+      const vpc = { subnetIds: [subnetId], securityGroupIds: [securityGroupId] };
+      const created = await sendLive('/agent-runtimes', 'POST', {
+        name: underscoreName('lc_ac_settings'),
+        roleArn,
+        source: codeSource,
+        network: { mode: 'VPC', ...vpc },
+        authorizer: { type: 'CUSTOM_JWT', discoveryUrl: DISCOVERY_URL, allowedClients: ['app'] },
+        idleSessionTimeoutSeconds: 300,
+        maxLifetimeSeconds: 3600,
+      });
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const { id } = created.body?.agentRuntime as AgentRuntimeDto;
+      const path = `/agent-runtimes/${id}`;
+      try {
+        const first = await readReady(id);
+
+        // Act
+        const saved = await sendLive(path, 'PATCH', {
+          idleSessionTimeoutSeconds: 120,
+          network: { mode: 'PUBLIC' },
+          loaded: { network: { networkMode: first.networkMode, vpc: first.vpc } },
+        });
+        const second = await readReady(id);
+        const outdated = await sendLive(path, 'PATCH', {
+          network: { mode: 'VPC', ...vpc },
+          loaded: { network: { networkMode: first.networkMode, vpc: first.vpc } },
+        });
+        const toImage = await sendLive(path, 'PATCH', {
+          source: { type: 'CONTAINER', containerUri: IMAGE },
+          authorizer: { type: 'AWS_IAM' },
+          loaded: { source: { containerUri: null, code: second.code }, jwt: second.jwt },
+        });
+        const third = await readReady(id);
+
+        // Assert
+        const jwt = { discoveryUrl: DISCOVERY_URL, allowedClients: ['app'] };
+        expect(first).toMatchObject({
+          code,
+          containerUri: null,
+          networkMode: 'VPC',
+          vpc,
+          jwt,
+          idleSessionTimeoutSeconds: 300,
+          maxLifetimeSeconds: 3600,
+        });
+        expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+        expect(second).toMatchObject({
+          code,
+          networkMode: 'PUBLIC',
+          vpc: null,
+          jwt,
+          idleSessionTimeoutSeconds: 120,
+          maxLifetimeSeconds: 3600,
+        });
+        expect(outdated.status).toBe(409);
+        expect(outdated.body?.error).toMatchObject({ code: 'ChangedSinceOpened' });
+        expect(toImage.status, JSON.stringify(toImage.body)).toBe(200);
+        expect(third).toMatchObject({ version: '3', code: null, containerUri: IMAGE, jwt: null });
+      } finally {
+        await sendLive(path, 'DELETE');
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it('should answer 400 for code that is not in the bucket and for an unknown subnet', async () => {
+    // Arrange
+    const agent = { name: underscoreName('lc_ac_settings'), roleArn };
+
+    // Act
+    const missingCode = await sendLive('/agent-runtimes', 'POST', {
+      ...agent,
+      source: { ...codeSource, key: 'missing.zip' },
+    });
+    const missingSubnet = await sendLive('/agent-runtimes', 'POST', {
+      ...agent,
+      source: codeSource,
+      network: {
+        mode: 'VPC',
+        subnetIds: ['subnet-0123456789abcdef0'],
+        securityGroupIds: ['sg-0123456789abcdef0'],
+      },
+    });
+
+    // Assert
+    expect(missingCode.status).toBe(400);
+    expect(missingSubnet.status).toBe(400);
+  });
+});

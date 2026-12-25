@@ -1,6 +1,23 @@
 import { changedFields } from '../../../../utils/changed-fields';
+import {
+  type AuthorizerInput,
+  type JwtFormErrors,
+  type JwtFormValues,
+  jwtFormValues,
+  NO_JWT_ERRORS,
+  toJwtAuthorizerInput,
+  validateJwt,
+} from '../../components/jwt-authorizer';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
+import {
+  NO_VPC_ERRORS,
+  validateVpc,
+  type VpcErrors,
+  type VpcValues,
+  vpcValues,
+} from '../../components/vpc-values';
 import type {
+  AgentNetworkInput,
   AgentRuntime,
   AgentRuntimeConfigurationInput,
   EnvironmentVariableChanges,
@@ -8,22 +25,31 @@ import type {
   ServerProtocol,
   UpdateAgentRuntimeInput,
 } from '../runtime-types';
+import {
+  type AgentSourceErrors,
+  type AgentSourceValues,
+  agentSourceValues,
+  NO_SOURCE_ERRORS,
+  toAgentSource,
+  validateAgentSource,
+} from './agent-source';
 
 export const MAX_DESCRIPTION_LENGTH = 1200;
 export const MAX_ENDPOINT_DESCRIPTION_LENGTH = 256;
 export const MAX_ENVIRONMENT_VARIABLES = 50;
 const MAX_VARIABLE_KEY_LENGTH = 100;
 const MAX_VARIABLE_VALUE_LENGTH = 5000;
+const MIN_LIFECYCLE_SECONDS = 60;
+/** The service's own defaults, which the form shows: 15 minutes and 8 hours. */
+const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
+const DEFAULT_MAX_LIFETIME_SECONDS = 28_800;
 
-// AgentCore's rules for agent and endpoint names and for the ECR image URI
+// AgentCore's rule for agent and endpoint names
 const NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
-const CONTAINER_URI_PATTERN =
-  /^(([0-9]{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com(\.cn)?|public\.ecr\.aws)\/((?:[a-z0-9]+(?:[._-][a-z0-9]+)*\/)*[a-z0-9]+(?:[._-][a-z0-9]+)*)(?::([^:@]{1,300}))?(?:@(.+))?$/;
+const WHOLE_NUMBER_PATTERN = /^\d+$/;
 
 export const NAME_CONSTRAINT =
   'Up to 48 characters. Start with a letter and use letters, numbers and underscores (_).';
-export const CONTAINER_URI_CONSTRAINT =
-  'Format: <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>';
 export const ROLE_NAME_PREFIX = 'AmazonBedrockAgentCoreRuntimeRole';
 
 export interface EnvironmentVariableDraft {
@@ -31,36 +57,59 @@ export interface EnvironmentVariableDraft {
   value: string;
 }
 
+export interface AgentNetworkValues extends VpcValues {
+  mode: NetworkMode;
+}
+
+export interface AgentAuthorizerValues extends JwtFormValues {
+  type: AuthorizerInput['type'];
+}
+
 export interface AgentFormValues {
   name: string;
   description: string;
-  containerUri: string;
+  source: AgentSourceValues;
   role: ServiceRoleChoice;
-  networkMode: NetworkMode;
+  network: AgentNetworkValues;
   serverProtocol: ServerProtocol;
+  authorizer: AgentAuthorizerValues;
   environmentVariables: EnvironmentVariableDraft[];
+  /** In seconds. */
+  idleSessionTimeout: string;
+  maxLifetime: string;
 }
 
 export interface AgentFormErrors {
   name: string | null;
   description: string | null;
-  containerUri: string | null;
+  source: AgentSourceErrors;
   role: string | null;
+  network: VpcErrors;
+  authorizer: JwtFormErrors;
   /** One entry per row: the error under its key, or null. */
   variableKeys: (string | null)[];
   variableValues: (string | null)[];
+  idleSessionTimeout: string | null;
+  maxLifetime: string | null;
 }
 
 export function initialAgentValues(defaultRoleName: string): AgentFormValues {
   return {
     name: '',
     description: '',
-    containerUri: '',
+    source: agentSourceValues(null),
     role: { mode: 'new', roleName: defaultRoleName },
-    networkMode: 'PUBLIC',
+    network: { mode: 'PUBLIC', ...vpcValues(null) },
     serverProtocol: 'HTTP',
+    authorizer: { type: 'AWS_IAM', ...jwtFormValues(null) },
     environmentVariables: [],
+    idleSessionTimeout: String(DEFAULT_IDLE_TIMEOUT_SECONDS),
+    maxLifetime: String(DEFAULT_MAX_LIFETIME_SECONDS),
   };
+}
+
+function toVariableDrafts(variables: Readonly<Record<string, string>>): EnvironmentVariableDraft[] {
+  return Object.entries(variables).map(([key, value]) => ({ key, value }));
 }
 
 /** The update form starts from the latest version, with its role chosen. */
@@ -69,14 +118,17 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
   return {
     name: runtime.name,
     description: runtime.description ?? '',
-    containerUri: runtime.containerUri ?? '',
+    source: agentSourceValues(runtime),
     role: { mode: 'existing', roleArn: runtime.roleArn },
-    networkMode: runtime.networkMode === 'VPC' ? 'VPC' : 'PUBLIC',
+    network: {
+      mode: runtime.networkMode === 'VPC' ? 'VPC' : 'PUBLIC',
+      ...vpcValues(runtime.vpc),
+    },
     serverProtocol: protocol ?? 'HTTP',
-    environmentVariables: Object.entries(runtime.environmentVariables).map(([key, value]) => ({
-      key,
-      value,
-    })),
+    authorizer: { type: runtime.jwt ? 'CUSTOM_JWT' : 'AWS_IAM', ...jwtFormValues(runtime.jwt) },
+    environmentVariables: toVariableDrafts(runtime.environmentVariables),
+    idleSessionTimeout: String(runtime.idleSessionTimeoutSeconds ?? ''),
+    maxLifetime: String(runtime.maxLifetimeSeconds ?? ''),
   };
 }
 
@@ -89,13 +141,10 @@ export function nameError(name: string, emptyMessage: string): string | null {
   return null;
 }
 
-function containerUriError(uri: string): string | null {
-  const trimmed = uri.trim();
-  if (!trimmed) return 'Enter a container image URI.';
-  if (!CONTAINER_URI_PATTERN.test(trimmed)) {
-    return 'Enter an Amazon ECR image URI such as <account id>.dkr.ecr.<region>.amazonaws.com/<repository>:<tag>.';
-  }
-  return null;
+function descriptionError(description: string): string | null {
+  return description.length > MAX_DESCRIPTION_LENGTH
+    ? 'The description can have up to 1,200 characters.'
+    : null;
 }
 
 function variableKeyErrors(variables: readonly EnvironmentVariableDraft[]): (string | null)[] {
@@ -110,35 +159,40 @@ function variableKeyErrors(variables: readonly EnvironmentVariableDraft[]): (str
   });
 }
 
-/**
- * `opened` holds what the update form started with. An agent keeps its name, and a stored value
- * that the user did not touch is not checked: it is not sent either.
- */
-export function validateAgentForm(
-  values: AgentFormValues,
-  opened: AgentFormValues | null,
-): AgentFormErrors {
-  const hasStoredImage = opened !== null && values.containerUri === opened.containerUri;
+function variableErrors(
+  variables: readonly EnvironmentVariableDraft[],
+): Pick<AgentFormErrors, 'variableKeys' | 'variableValues'> {
   return {
-    name: opened ? null : nameError(values.name, 'Enter an agent name.'),
-    description:
-      values.description.length > MAX_DESCRIPTION_LENGTH
-        ? 'The description can have up to 1,200 characters.'
-        : null,
-    containerUri: hasStoredImage ? null : containerUriError(values.containerUri),
-    role: serviceRoleError(values.role),
-    variableKeys: variableKeyErrors(values.environmentVariables),
-    variableValues: values.environmentVariables.map((variable) =>
+    variableKeys: variableKeyErrors(variables),
+    variableValues: variables.map((variable) =>
       variable.value.length > MAX_VARIABLE_VALUE_LENGTH ? 'Use up to 5,000 characters.' : null,
     ),
   };
 }
 
+function secondsError(text: string): string | null {
+  const isValid = WHOLE_NUMBER_PATTERN.test(text) && Number(text) >= MIN_LIFECYCLE_SECONDS;
+  return isValid ? null : 'Enter a whole number of 60 or more.';
+}
+
+export function validateAgentForm(values: AgentFormValues): AgentFormErrors {
+  return {
+    name: nameError(values.name, 'Enter an agent name.'),
+    description: descriptionError(values.description),
+    source: validateAgentSource(values.source),
+    role: serviceRoleError(values.role),
+    network: values.network.mode === 'VPC' ? validateVpc(values.network) : NO_VPC_ERRORS,
+    authorizer:
+      values.authorizer.type === 'CUSTOM_JWT' ? validateJwt(values.authorizer) : NO_JWT_ERRORS,
+    ...variableErrors(values.environmentVariables),
+    idleSessionTimeout: secondsError(values.idleSessionTimeout),
+    maxLifetime: secondsError(values.maxLifetime),
+  };
+}
+
 export function hasAgentFormErrors(errors: AgentFormErrors): boolean {
-  return (
-    Boolean(errors.name || errors.description || errors.containerUri || errors.role) ||
-    errors.variableKeys.some(Boolean) ||
-    errors.variableValues.some(Boolean)
+  return Object.values(errors).some((error) =>
+    typeof error === 'object' && error !== null ? Object.values(error).some(Boolean) : error,
   );
 }
 
@@ -146,16 +200,39 @@ function toVariables(drafts: readonly EnvironmentVariableDraft[]): Record<string
   return Object.fromEntries(drafts.map((variable) => [variable.key.trim(), variable.value]));
 }
 
+function toNetwork({ mode, subnetIds, securityGroupIds }: AgentNetworkValues): AgentNetworkInput {
+  return mode === 'VPC' ? { mode, subnetIds, securityGroupIds } : { mode };
+}
+
+function toAuthorizer(values: AgentAuthorizerValues): AuthorizerInput {
+  return values.type === 'CUSTOM_JWT'
+    ? { type: 'CUSTOM_JWT', ...toJwtAuthorizerInput(values) }
+    : { type: 'AWS_IAM' };
+}
+
+/** `stored` is the version that the update form changes. */
+function toSettings(
+  values: AgentFormValues,
+  stored?: AgentRuntime,
+): Omit<AgentRuntimeConfigurationInput, 'roleArn' | 'environmentVariables'> {
+  return {
+    description: values.description,
+    source: toAgentSource(values.source, stored?.code?.entryPoint),
+    network: toNetwork(values.network),
+    serverProtocol: values.serverProtocol,
+    authorizer: toAuthorizer(values.authorizer),
+    idleSessionTimeoutSeconds: Number(values.idleSessionTimeout),
+    maxLifetimeSeconds: Number(values.maxLifetime),
+  };
+}
+
 export function toConfigurationInput(
   values: AgentFormValues,
   roleArn: string,
 ): AgentRuntimeConfigurationInput {
   return {
-    description: values.description,
-    containerUri: values.containerUri.trim(),
+    ...toSettings(values),
     roleArn,
-    networkMode: values.networkMode,
-    serverProtocol: values.serverProtocol,
     environmentVariables: toVariables(values.environmentVariables),
   };
 }
@@ -171,22 +248,100 @@ function variableChanges(
   return Object.keys(set).length > 0 || remove.length > 0 ? { set, remove } : null;
 }
 
-/** What the user changed since the update form opened; null when nothing was changed. */
-export function toUpdateInput(
-  opened: AgentFormValues,
-  values: AgentFormValues,
-  roleArn: string,
-): UpdateAgentRuntimeInput | null {
-  const openedRoleArn = opened.role.mode === 'existing' ? (opened.role.roleArn ?? '') : '';
-  const { environmentVariables: openedVariables, ...openedFields } = toConfigurationInput(
-    opened,
-    openedRoleArn,
+/** What the user changed since the update form was opened with a version. */
+export interface AgentChanges extends Omit<UpdateAgentRuntimeInput, 'roleArn' | 'loaded'> {
+  role?: ServiceRoleChoice;
+}
+
+export function agentChanges(opened: AgentRuntime, values: AgentFormValues): AgentChanges {
+  const openedValues = agentValuesFrom(opened);
+  const { role } = changedFields({ role: openedValues.role }, { role: values.role });
+  const environmentVariables = variableChanges(
+    opened.environmentVariables,
+    toVariables(values.environmentVariables),
   );
-  const { environmentVariables, ...fields } = toConfigurationInput(values, roleArn);
-  const changes = variableChanges(openedVariables, environmentVariables);
-  const input = {
-    ...changedFields(openedFields, fields),
-    ...(changes ? { environmentVariables: changes } : {}),
+  return {
+    ...changedFields(toSettings(openedValues, opened), toSettings(values, opened)),
+    ...(role ? { role } : {}),
+    ...(environmentVariables ? { environmentVariables } : {}),
   };
-  return Object.keys(input).length > 0 ? input : null;
+}
+
+/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+export function validateAgentChanges(
+  opened: AgentRuntime,
+  values: AgentFormValues,
+): AgentFormErrors {
+  const changes = agentChanges(opened, values);
+  const { idleSessionTimeoutSeconds, maxLifetimeSeconds } = changes;
+  return {
+    name: null,
+    description: descriptionError(changes.description ?? ''),
+    source: changes.source
+      ? validateAgentSource(values.source, opened.code?.entryPoint)
+      : NO_SOURCE_ERRORS,
+    role: changes.role ? serviceRoleError(changes.role) : null,
+    network: changes.network?.mode === 'VPC' ? validateVpc(values.network) : NO_VPC_ERRORS,
+    authorizer:
+      changes.authorizer?.type === 'CUSTOM_JWT'
+        ? validateJwt(values.authorizer, opened.jwt?.customClaims)
+        : NO_JWT_ERRORS,
+    // An empty or repeated key would be lost in the changes
+    ...variableErrors(values.environmentVariables),
+    idleSessionTimeout:
+      idleSessionTimeoutSeconds === undefined ? null : secondsError(values.idleSessionTimeout),
+    maxLifetime: maxLifetimeSeconds === undefined ? null : secondsError(values.maxLifetime),
+  };
+}
+
+/** `roleArn` is the role of `changes.role`, which can be a new one. */
+export function toUpdateInput(
+  opened: AgentRuntime,
+  { role, ...settings }: AgentChanges,
+  roleArn: string | undefined,
+): UpdateAgentRuntimeInput {
+  const { containerUri, code, networkMode, vpc, jwt } = opened;
+  const loaded = {
+    ...(settings.source ? { source: { containerUri, code } } : {}),
+    ...(settings.network ? { network: { networkMode, vpc } } : {}),
+    ...(settings.authorizer ? { jwt } : {}),
+  };
+  return {
+    ...settings,
+    ...(role ? { roleArn } : {}),
+    ...(Object.keys(loaded).length > 0 ? { loaded } : {}),
+  };
+}
+
+/**
+ * The user's changes on top of a version that was saved elsewhere while the form was open, so the
+ * next save puts back nothing that the user did not enter.
+ */
+export function rebaseAgentValues(
+  opened: AgentRuntime,
+  values: AgentFormValues,
+  stored: AgentRuntime,
+): AgentFormValues {
+  const changes = agentChanges(opened, values);
+  const variables = changes.environmentVariables;
+  const storedVariables = Object.entries(stored.environmentVariables).filter(
+    ([key]) => !variables?.remove.includes(key),
+  );
+  return {
+    ...agentValuesFrom(stored),
+    ...(changes.description === undefined ? {} : { description: values.description }),
+    ...(changes.source ? { source: values.source } : {}),
+    ...(changes.role ? { role: values.role } : {}),
+    ...(changes.network ? { network: values.network } : {}),
+    ...(changes.serverProtocol ? { serverProtocol: values.serverProtocol } : {}),
+    ...(changes.authorizer ? { authorizer: values.authorizer } : {}),
+    ...(changes.idleSessionTimeoutSeconds === undefined
+      ? {}
+      : { idleSessionTimeout: values.idleSessionTimeout }),
+    ...(changes.maxLifetimeSeconds === undefined ? {} : { maxLifetime: values.maxLifetime }),
+    environmentVariables: toVariableDrafts({
+      ...Object.fromEntries(storedVariables),
+      ...variables?.set,
+    }),
+  };
 }

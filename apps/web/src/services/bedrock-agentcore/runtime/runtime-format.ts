@@ -58,6 +58,23 @@ export function formatServerProtocol(protocol: string | null): string {
   return SERVER_PROTOCOL_OPTIONS.find((option) => option.value === protocol)?.label ?? protocol;
 }
 
+/** The runtimes of an agent that runs code, the latest Python first. */
+export const CODE_RUNTIMES: readonly string[] = [
+  'PYTHON_3_14',
+  'PYTHON_3_13',
+  'PYTHON_3_12',
+  'PYTHON_3_11',
+  'PYTHON_3_10',
+  'NODE_22',
+];
+
+/** "Python 3.13" for PYTHON_3_13. */
+export function formatCodeRuntime(runtime: string): string {
+  const [language = '', ...version] = runtime.split('_');
+  const names: Record<string, string> = { PYTHON: 'Python', NODE: 'Node.js' };
+  return names[language] ? `${names[language]} ${version.join('.')}` : runtime;
+}
+
 const NETWORK_MODE_LABELS: Record<NetworkMode, string> = { PUBLIC: 'Public', VPC: 'VPC' };
 
 export function formatNetworkMode(mode: string | null): string {

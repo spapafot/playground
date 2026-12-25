@@ -1,4 +1,4 @@
-import type { JwtAuthorizer, JwtAuthorizerInput } from '../components/jwt-authorizer';
+import type { AuthorizerInput, JwtAuthorizer } from '../components/jwt-authorizer';
 
 /** What the API's tools routes answer (apps/api/src/services/bedrock-agentcore/tools). */
 
@@ -61,11 +61,6 @@ export interface CreateBrowserProfileInput {
 }
 
 /** What a form can choose. A gateway can also have another type, which its edit form keeps. */
-export type AuthorizerType = 'AWS_IAM' | 'CUSTOM_JWT';
-
-export type GatewayAuthorizerInput =
-  { type: 'AWS_IAM' } | ({ type: 'CUSTOM_JWT' } & JwtAuthorizerInput);
-
 export interface GatewaySummary {
   id: string;
   name: string;
@@ -89,7 +84,7 @@ export interface CreateGatewayInput {
   name: string;
   description?: string;
   roleArn: string;
-  authorizer: GatewayAuthorizerInput;
+  authorizer: AuthorizerInput;
 }
 
 /** Only what the user changed; the gateway keeps everything else. */
@@ -97,7 +92,7 @@ export interface UpdateGatewayInput {
   /** Empty removes the description. */
   description?: string;
   roleArn?: string;
-  authorizer?: GatewayAuthorizerInput;
+  authorizer?: AuthorizerInput;
   /** The authorization that the form was opened with; it is saved as a whole. */
   loaded?: Pick<Gateway, 'authorizerType' | 'jwt'>;
 }

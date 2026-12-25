@@ -1,5 +1,6 @@
 import { changedFields } from '../../../../utils/changed-fields';
 import {
+  type AuthorizerInput,
   type JwtFormErrors,
   type JwtFormValues,
   jwtFormValues,
@@ -8,7 +9,7 @@ import {
   validateJwt,
 } from '../../components/jwt-authorizer';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
-import type { Gateway, GatewayAuthorizerInput, UpdateGatewayInput } from '../tools-types';
+import type { Gateway, UpdateGatewayInput } from '../tools-types';
 
 export const GATEWAY_NAME_CONSTRAINT =
   "Use up to 48 letters, numbers and hyphens (-). Start with a letter or number and don't use two hyphens in a row.";
@@ -20,7 +21,7 @@ const MAX_DESCRIPTION_LENGTH = 200;
 export interface GatewayFormValues extends JwtFormValues {
   name: string;
   description: string;
-  /** An AuthorizerType, or the other type of a stored gateway. */
+  /** AWS_IAM, CUSTOM_JWT, or the other type of a stored gateway. */
   authorizerType: string;
   role: ServiceRoleChoice;
 }
@@ -71,7 +72,7 @@ export function validateGatewayForm(values: GatewayFormValues): GatewayFormError
   };
 }
 
-export function toAuthorizer(values: GatewayFormValues): GatewayAuthorizerInput {
+export function toAuthorizer(values: GatewayFormValues): AuthorizerInput {
   return values.authorizerType === 'CUSTOM_JWT'
     ? { type: 'CUSTOM_JWT', ...toJwtAuthorizerInput(values) }
     : { type: 'AWS_IAM' };
@@ -81,7 +82,7 @@ export function toAuthorizer(values: GatewayFormValues): GatewayAuthorizerInput 
 function changedAuthorizer(
   opened: GatewayFormValues,
   values: GatewayFormValues,
-): GatewayAuthorizerInput | null {
+): AuthorizerInput | null {
   const { authorizerType } = values;
   if (authorizerType !== 'AWS_IAM' && authorizerType !== 'CUSTOM_JWT') return null;
   const authorizer = toAuthorizer(values);
@@ -95,7 +96,7 @@ function changedAuthorizer(
 export interface GatewayChanges {
   description?: string;
   role?: ServiceRoleChoice;
-  authorizer?: GatewayAuthorizerInput;
+  authorizer?: AuthorizerInput;
 }
 
 export function gatewayChanges(opened: Gateway, values: GatewayFormValues): GatewayChanges {

@@ -19,7 +19,7 @@ import {
 } from './agent-form';
 import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
 
-/** Built without a capture: an agent on AgentCore Runtime from a container image. */
+/** Built without a capture: an agent on AgentCore Runtime from an image or from code. */
 export function DeployAgentPage() {
   const navigate = useNavigate();
   const { notify } = useNotifications();
@@ -30,7 +30,7 @@ export function DeployAgentPage() {
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateAgentForm(values, null);
+  const errors = validateAgentForm(values);
 
   function change(changes: Partial<AgentFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));

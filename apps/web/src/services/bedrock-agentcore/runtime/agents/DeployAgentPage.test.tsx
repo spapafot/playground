@@ -10,19 +10,34 @@ import {
   createRuntime,
   IMAGE_URI,
   IMAGE_URI_V2,
+  JWT,
+  NETWORK_ROUTES,
   ROLE_ARN,
   RUNTIME_ID,
   RUNTIME_NAME,
+  SECURITY_GROUP_ID,
   SERVICE_ROLES,
+  SUBNET_ID,
 } from '../runtime-test-data';
 
 const PAGE = '/bedrock-agentcore/agents/create';
 const NEW_ROLE_NAME = 'lc-agentcore-runtime-new-role';
 const NEW_ROLE_ARN = `arn:aws:iam::000000000000:role/${NEW_ROLE_NAME}`;
 
+/** What the form sends when only the source and the role are filled in. */
+const DEFAULT_SETTINGS = {
+  network: { mode: 'PUBLIC' },
+  serverProtocol: 'HTTP',
+  authorizer: { type: 'AWS_IAM' },
+  environmentVariables: {},
+  idleSessionTimeoutSeconds: 900,
+  maxLifetimeSeconds: 28800,
+};
+
 function mockDeployApi() {
   const runtime = createRuntime({ version: '1', status: 'CREATING' });
   return mockApi({
+    ...NETWORK_ROUTES,
     [API.containerImages]: { body: CONTAINER_IMAGES },
     [API.serviceRoles]: { body: SERVICE_ROLES },
     [`POST ${API.serviceRoles}`]: {
@@ -114,9 +129,9 @@ describe('DeployAgentPage', () => {
       {
         name: RUNTIME_NAME,
         description: 'Answers questions',
-        containerUri: IMAGE_URI,
+        ...DEFAULT_SETTINGS,
+        source: { type: 'CONTAINER', containerUri: IMAGE_URI },
         roleArn: NEW_ROLE_ARN,
-        networkMode: 'PUBLIC',
         serverProtocol: 'MCP',
         environmentVariables: { MODEL: 'haiku' },
       },
@@ -146,11 +161,70 @@ describe('DeployAgentPage', () => {
       {
         name: RUNTIME_NAME,
         description: '',
-        containerUri: IMAGE_URI_V2,
+        ...DEFAULT_SETTINGS,
+        source: { type: 'CONTAINER', containerUri: IMAGE_URI_V2 },
         roleArn: ROLE_ARN,
-        networkMode: 'PUBLIC',
-        serverProtocol: 'HTTP',
-        environmentVariables: {},
+      },
+    ]);
+  });
+
+  it('should deploy code in a VPC that callers reach with a token', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDeployApi();
+    renderApp(PAGE);
+    fireEvent.change(await screen.findByPlaceholderText('Enter agent name'), {
+      target: { value: RUNTIME_NAME },
+    });
+    await user.click(screen.getByRole('radio', { name: 'Code in Amazon S3' }));
+    expect(screen.queryByPlaceholderText('Enter or choose an image URI')).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'S3 URI' }), {
+      target: { value: 's3://lc-code/agents/agent.zip' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('main.py'), { target: { value: 'main.py' } });
+    await user.click(screen.getByRole('radio', { name: 'VPC' }));
+    await user.click(screen.getByRole('button', { name: /^VPC/ }));
+    await user.click(await screen.findByRole('option', { name: /vpc-a/ }));
+    await user.click(screen.getByRole('button', { name: /^Subnets/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SUBNET_ID) }));
+    await user.click(screen.getByRole('button', { name: /^Security groups/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(SECURITY_GROUP_ID) }));
+    await user.click(screen.getByRole('radio', { name: 'Use JSON Web Tokens (JWT)' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Discovery URL' }), {
+      target: { value: JWT.discoveryUrl },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Enter client IDs'), { target: { value: 'app' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Idle session timeout' }), {
+      target: { value: '120' },
+    });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Deploy agent' }));
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} created.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', API.runtimes)).toEqual([
+      {
+        ...DEFAULT_SETTINGS,
+        name: RUNTIME_NAME,
+        description: '',
+        source: {
+          type: 'CODE',
+          bucket: 'lc-code',
+          key: 'agents/agent.zip',
+          runtime: 'PYTHON_3_13',
+          entryPoint: ['main.py'],
+        },
+        roleArn: NEW_ROLE_ARN,
+        network: { mode: 'VPC', subnetIds: [SUBNET_ID], securityGroupIds: [SECURITY_GROUP_ID] },
+        authorizer: {
+          type: 'CUSTOM_JWT',
+          discoveryUrl: JWT.discoveryUrl,
+          allowedAudiences: [],
+          allowedClients: ['app'],
+          allowedScopes: [],
+        },
+        idleSessionTimeoutSeconds: 120,
       },
     ]);
   });

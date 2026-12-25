@@ -6,9 +6,9 @@ import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { AUTHORIZER_OPTIONS, formatAuthorizer } from '../../components/jwt-authorizer';
 import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { formatAuthorizer } from '../tools-format';
 import type { Gateway } from '../tools-types';
 import {
   GATEWAY_DESCRIPTION_CONSTRAINT,
@@ -26,19 +26,6 @@ interface GatewayFormFieldsProps {
   /** On the edit form: the gateway that it changes. The emulator refuses a new name. */
   storedGateway?: Gateway;
 }
-
-const AUTHORIZER_OPTIONS: RadioGroupProps.RadioButtonDefinition[] = [
-  {
-    value: 'AWS_IAM',
-    label: 'Use IAM permissions',
-    description: 'Callers sign their requests with AWS credentials (SigV4).',
-  },
-  {
-    value: 'CUSTOM_JWT',
-    label: 'Use JSON Web Tokens (JWT)',
-    description: 'Callers send a token from your identity provider.',
-  },
-];
 
 /** A gateway that was made elsewhere can have a type that the form does not offer. */
 function authorizerOptions(storedType: string | null): RadioGroupProps.RadioButtonDefinition[] {

@@ -2,17 +2,23 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   API,
+  CODE,
   CONTAINER_IMAGES,
   createDefaultEndpoint,
   createRuntime,
   IMAGE_URI,
   IMAGE_URI_V2,
+  JWT,
+  NETWORK_ROUTES,
   RUNTIME_ID,
   RUNTIME_NAME,
+  SECURITY_GROUP_ID,
   SERVICE_ROLES,
+  SUBNET_ID,
 } from '../runtime-test-data';
 import type { AgentRuntime } from '../runtime-types';
 
@@ -21,6 +27,7 @@ const UPDATE = `PATCH ${API.runtime(RUNTIME_ID)}`;
 
 function mockUpdateApi(runtime: AgentRuntime, routes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
+    ...NETWORK_ROUTES,
     [API.containerImages]: { body: CONTAINER_IMAGES },
     [API.serviceRoles]: { body: SERVICE_ROLES },
     [API.runtime(RUNTIME_ID)]: { body: { agentRuntime: runtime } },
@@ -56,7 +63,10 @@ describe('UpdateAgentPage', () => {
     // Assert
     expect(await screen.findByText(`Agent ${RUNTIME_NAME} updated to version 3.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
-      { containerUri: IMAGE_URI },
+      {
+        source: { type: 'CONTAINER', containerUri: IMAGE_URI },
+        loaded: { source: { containerUri: IMAGE_URI_V2, code: null } },
+      },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: RUNTIME_NAME })).toBeVisible();
   });
@@ -75,29 +85,27 @@ describe('UpdateAgentPage', () => {
     expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toHaveLength(0);
   });
 
-  it('should show code and a VPC that the form cannot edit, and save another field', async () => {
+  it('should show the code, the VPC and the claims, and save another field alone', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockUpdateApi(
       createRuntime({
         containerUri: null,
-        code: {
-          bucket: 'lc-code',
-          key: 'agent.zip',
-          versionId: null,
-          runtime: 'PYTHON_3_13',
-          entryPoint: ['main.py'],
-        },
+        code: CODE,
         networkMode: 'VPC',
-        vpc: { subnetIds: ['subnet-1'], securityGroupIds: ['sg-1'] },
+        vpc: { subnetIds: [SUBNET_ID], securityGroupIds: [SECURITY_GROUP_ID] },
+        jwt: JWT,
       }),
     );
     renderApp(PAGE);
+    expect(await screen.findByRole('textbox', { name: 'S3 URI' })).toHaveValue(
+      's3://lc-code/agents/agent.zip',
+    );
+    expect(await screen.findByText('vpc-a (main)')).toBeVisible();
+    expect(screen.getByText(`${SECURITY_GROUP_ID} (web)`)).toBeVisible();
     expect(
-      await screen.findByText(/This agent runs the code in s3:\/\/lc-code\/agent.zip/),
+      screen.getByText(/A token must also have these claims: team equals support/),
     ).toBeVisible();
-    expect(screen.getByRole('radio', { name: 'VPC' })).toBeChecked();
-    expect(screen.getByText('Subnets: subnet-1. Security groups: sg-1.')).toBeVisible();
 
     // Act
     await user.click(screen.getByRole('radio', { name: 'HTTP' }));
@@ -107,6 +115,48 @@ describe('UpdateAgentPage', () => {
     expect(await screen.findByText(`Agent ${RUNTIME_NAME} updated to version 3.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
       { serverProtocol: 'HTTP' },
+    ]);
+  });
+
+  it('should keep the new image after a change elsewhere, and save it with the second try', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const before = createRuntime();
+    const after = createRuntime({
+      version: '3',
+      containerUri: null,
+      code: CODE,
+      environmentVariables: { MODEL: 'haiku', ELSEWHERE: 'yes' },
+    });
+    const fetchMock = mockUpdateApi(
+      before,
+      changedElsewhere({
+        read: API.runtime(RUNTIME_ID),
+        save: UPDATE,
+        before: { agentRuntime: before },
+        after: { agentRuntime: after },
+        saved: { status: 200, body: { agentRuntime: createRuntime({ version: '4' }) } },
+      }),
+    );
+    renderApp(PAGE);
+    const image = await screen.findByPlaceholderText('Enter or choose an image URI');
+    await user.clear(image);
+    await user.type(image, IMAGE_URI);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+    expect(await screen.findByText('The agent changed since you opened this page')).toBeVisible();
+    expect(screen.getByText(/your changes on top of version 3/)).toBeVisible();
+    expect(screen.getByPlaceholderText('Enter or choose an image URI')).toHaveValue(IMAGE_URI);
+    expect(screen.getByDisplayValue('ELSEWHERE')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Update agent' }));
+
+    // Assert
+    expect(await screen.findByText(`Agent ${RUNTIME_NAME} updated to version 4.`)).toBeVisible();
+    const source = { type: 'CONTAINER', containerUri: IMAGE_URI };
+    expect(getRequestBodies(fetchMock, 'PATCH', API.runtime(RUNTIME_ID))).toEqual([
+      { source, loaded: { source: { containerUri: IMAGE_URI_V2, code: null } } },
+      { source, loaded: { source: { containerUri: null, code: CODE } } },
     ]);
   });
 

@@ -3,7 +3,9 @@ import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
-import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
+import KeyValuePairs, {
+  type KeyValuePairsProps,
+} from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
@@ -17,13 +19,16 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDurationWithUnit } from '../../../../utils/duration';
 import { formatDateTime } from '../../../../utils/format';
+import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
+import { formatList } from '../../components/value-lists';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { RuntimeStatus } from '../components/RuntimeStatus';
 import { VersionSelect } from '../components/VersionSelect';
-import { formatNetworkMode, formatServerProtocol } from '../runtime-format';
+import { formatCodeRuntime, formatNetworkMode, formatServerProtocol } from '../runtime-format';
 import { runtimePaths, VERSION_SEARCH_PARAM } from '../runtime-paths';
 import { useAgentRuntime } from '../runtime-queries';
 import type { AgentRuntime } from '../runtime-types';
+import { codeUri } from './agent-source';
 import { DeleteAgentModal } from './DeleteAgentModal';
 import { EndpointsTable } from './EndpointsTable';
 
@@ -88,23 +93,49 @@ function AgentDetails({
   );
 }
 
+function sourceItems({ code, containerUri }: AgentRuntime): KeyValuePairsProps.Item[] {
+  if (!code) {
+    return [{ label: 'Container image URI', value: copyable('Container image URI', containerUri) }];
+  }
+  return [
+    { label: 'Code', value: copyable('S3 URI of the code', codeUri(code)) },
+    ...(code.versionId ? [{ label: 'Object version', value: code.versionId }] : []),
+    { label: 'Runtime', value: formatCodeRuntime(code.runtime) },
+    { label: 'Entry point', value: code.entryPoint.join(' ') || EMPTY_VALUE },
+  ];
+}
+
+function networkItems({ networkMode, vpc }: AgentRuntime): KeyValuePairsProps.Item[] {
+  return [
+    { label: 'Network mode', value: formatNetworkMode(networkMode) },
+    ...(vpc
+      ? [
+          { label: 'Subnets', value: formatList(vpc.subnetIds) },
+          { label: 'Security groups', value: formatList(vpc.securityGroupIds) },
+        ]
+      : []),
+  ];
+}
+
 function RuntimeConfiguration({ runtime }: { runtime: AgentRuntime }) {
   return (
     <Container header={<Header variant="h2">Runtime configuration</Header>}>
       <KeyValuePairs
         columns={3}
         items={[
-          {
-            label: 'Container image URI',
-            value: copyable('Container image URI', runtime.containerUri),
-          },
-          { label: 'Network mode', value: formatNetworkMode(runtime.networkMode) },
+          ...sourceItems(runtime),
+          ...networkItems(runtime),
           { label: 'Server protocol', value: formatServerProtocol(runtime.serverProtocol) },
           {
             label: 'Idle session timeout',
             value: formatSeconds(runtime.idleSessionTimeoutSeconds),
           },
           { label: 'Maximum lifetime', value: formatSeconds(runtime.maxLifetimeSeconds) },
+          {
+            label: 'Inbound Auth',
+            value: formatAuthorizer(runtime.jwt ? 'CUSTOM_JWT' : 'AWS_IAM'),
+          },
+          ...(runtime.jwt ? jwtAuthorizerItems(runtime.jwt) : []),
         ]}
       />
     </Container>

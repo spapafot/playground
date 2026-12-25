@@ -18,6 +18,9 @@ export const liveControlClient = factory.provider(
   createAgentCoreControlClient,
 );
 
+/** For the objects that a live test needs, such as the code of an agent. */
+export const liveS3Client = factory.s3;
+
 /** uniqueName joins with "-", which the names of runtimes, endpoints and memories do not allow. */
 export function underscoreName(prefix: string): string {
   const random = Math.random()
