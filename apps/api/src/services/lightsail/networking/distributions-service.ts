@@ -290,6 +290,11 @@ const TTL_FIELDS: readonly CacheSettingField[] = ['minimumTTL', 'defaultTTL', 'm
 /** Only a method that is allowed can be cached. */
 const METHOD_FIELDS: readonly CacheSettingField[] = ['allowedHTTPMethods', 'cachedHTTPMethods'];
 
+/** The form does not show the response timeout, and a save keeps it. */
+function withoutResponseTimeout(origin: object | null | undefined): object | null | undefined {
+  return origin && { ...origin, responseTimeout: null };
+}
+
 /** Refuses a save when a part that it changes is no longer as the form was opened with. */
 function assertLoadedDistribution(
   current: DistributionSummary,
@@ -297,7 +302,10 @@ function assertLoadedDistribution(
 ): void {
   if (!loaded) return;
   const { name } = current;
-  if (update.origin) assertLoadedState(`The origin of ${name}`, loaded.origin, current.origin);
+  if (update.origin) {
+    const [opened, stored] = [loaded.origin, current.origin].map(withoutResponseTimeout);
+    assertLoadedState(`The origin of ${name}`, opened, stored);
+  }
   // An override says what differs from the default behavior
   if (update.cacheBehaviors || update.defaultCacheBehavior) {
     const { defaultCacheBehavior, cacheBehaviors } = loaded;

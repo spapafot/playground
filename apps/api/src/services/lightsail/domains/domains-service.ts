@@ -69,8 +69,9 @@ export class DomainEntryNotFoundError extends Error {
   readonly name = 'NotFoundException';
   readonly $metadata = { httpStatusCode: HTTP_BAD_REQUEST };
 
-  constructor(domainName: string, entryId: string) {
-    super(`The DNS record ${entryId} does not exist in the DNS zone ${domainName}.`);
+  constructor(domainName: string, entry?: Pick<DomainEntrySummary, 'type' | 'name'>) {
+    const record = entry ? `The DNS record ${entry.type} ${entry.name}` : 'This DNS record';
+    super(`${record} does not exist in the DNS zone ${domainName}.`);
   }
 }
 
@@ -155,14 +156,16 @@ export async function createDomainEntry(
   );
 }
 
+/** `loaded` is the record as the user saw it, for the message when it is gone. */
 async function findEntry(
   context: LightsailContext,
   domainName: string,
   entryId: string,
+  loaded?: DomainEntrySummary,
 ): Promise<DomainEntrySummary> {
   const domain = await getDomain(context, domainName);
   const entry = domain.entries.find((candidate) => candidate.id === entryId);
-  if (!entry) throw new DomainEntryNotFoundError(domainName, entryId);
+  if (!entry) throw new DomainEntryNotFoundError(domainName, loaded);
   return entry;
 }
 
@@ -183,7 +186,7 @@ export async function updateDomainEntry(
   { entry, loaded }: DomainEntryEdit,
 ): Promise<void> {
   if (loaded) {
-    const current = await findEntry(context, domainName, entryId);
+    const current = await findEntry(context, domainName, entryId, loaded);
     assertLoadedState(`The DNS record ${current.name}`, loaded, current);
   }
   await context

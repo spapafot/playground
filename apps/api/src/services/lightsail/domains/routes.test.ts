@@ -270,6 +270,25 @@ describe('Lightsail domains routes', () => {
       expect(lightsailMock.commandCalls(UpdateDomainEntryCommand)).toHaveLength(0);
     });
 
+    it('should name a record that was deleted since the form was opened', async () => {
+      // Act
+      const response = await callRoute(routes(), `/domains/${ZONE}/entries/gone`, 'PUT', {
+        name: A_RECORD.name,
+        type: 'A',
+        target: '192.0.2.30',
+        loaded: { ...A_RECORD, id: 'gone' },
+      });
+
+      // Assert
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({
+        error: {
+          message: `The DNS record A ${A_RECORD.name} does not exist in the DNS zone ${ZONE}.`,
+        },
+      });
+      expect(lightsailMock.commandCalls(UpdateDomainEntryCommand)).toHaveLength(0);
+    });
+
     it('should rename a record whose stored target the checks would refuse', async () => {
       // Arrange
       const stored = { ...A_RECORD, target: 'not-an-ip' };

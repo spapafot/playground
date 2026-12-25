@@ -272,7 +272,8 @@ describe('distributions service', () => {
         // Act
         await updateDistribution(context, 'lc-ls-net-cdn', {
           origin: { name: 'lc-ls-net-web', protocolPolicy: 'https-only' },
-          loaded: { origin: { ...loaded.origin, responseTimeout: 55 } },
+          // The timeout changed elsewhere; the form does not show it
+          loaded: { origin: { ...loaded.origin, responseTimeout: 30 } },
         });
 
         // Assert
