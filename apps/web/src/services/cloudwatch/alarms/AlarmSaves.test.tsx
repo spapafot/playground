@@ -184,6 +184,76 @@ describe('saving an alarm that changed elsewhere', () => {
     });
   });
 
+  it('should save the threshold with the metric that the review shows', async () => {
+    // Arrange: the threshold is made for the opened metric, somebody else picks another one
+    const user = userEvent.setup();
+    const saveUrl = cloudwatchApiUrls.alarm(ALARM_NAME);
+    const fetchMock = mockAlarmApi(
+      alarmChangedElsewhere(metricAlarm, saveUrl, {
+        metricName: 'Requests',
+        statistic: 'Sum',
+        treatMissingData: 'breaching',
+      }),
+    );
+    renderApp(EDIT_PATH);
+    const threshold = await screen.findByRole('textbox', { name: 'Threshold value' });
+    await user.clear(threshold);
+    await user.type(threshold, '25');
+    await goToReview(user);
+    await user.click(await screen.findByRole('button', { name: 'Update alarm' }));
+
+    // Act
+    expect(await screen.findByText('Statistic: Sum')).toBeVisible();
+    expect(screen.getByText(/^Metric: .* Requests/)).toBeVisible();
+    expect(screen.queryByText(/^Missing data treatment: /)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Update alarm' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)[1]).toMatchObject({
+      metricName: metricAlarm.metricName,
+      statistic: metricAlarm.statistic,
+      threshold: 25,
+      treatMissingData: 'breaching',
+      loaded: { metricName: 'Requests', statistic: 'Sum', treatMissingData: 'breaching' },
+    });
+  });
+
+  it('should name the stored suppressor and save the one that the form shows', async () => {
+    // Arrange: the user changes the wait period, somebody else removes the suppressor
+    const user = userEvent.setup();
+    const saveUrl = `/api/cloudwatch/composite-alarms/${ALARM_NAME}`;
+    const alarm = createCompositeAlarm(ALARM_NAME, {
+      actionsSuppressor: 'deploying',
+      actionsSuppressorWaitPeriod: 300,
+      actionsSuppressorExtensionPeriod: 60,
+    });
+    const fetchMock = mockAlarmApi(
+      alarmChangedElsewhere(alarm, saveUrl, {
+        actionsSuppressor: null,
+        actionsSuppressorWaitPeriod: null,
+        actionsSuppressorExtensionPeriod: null,
+      }),
+    );
+    renderApp(EDIT_PATH);
+    const wait = await screen.findByRole('spinbutton', { name: 'Wait period' });
+    await user.clear(wait);
+    await user.type(wait, '600');
+    await user.click(screen.getByRole('button', { name: 'Update composite alarm' }));
+
+    // Act
+    expect(await screen.findByText('Suppressor alarm: none')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Update composite alarm' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated alarm ${ALARM_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', saveUrl)[1]).toMatchObject({
+      actionsSuppressor: 'deploying',
+      actionsSuppressorWaitPeriod: 600,
+      actionsSuppressorExtensionPeriod: 60,
+    });
+  });
+
   it('should send the opened query when the statement was edited', async () => {
     // Arrange
     const user = userEvent.setup();

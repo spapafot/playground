@@ -1,6 +1,7 @@
-import { reapplyFields } from '../../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
 import {
+  describeActions,
   splitAlarmActions,
   toActionArns,
   validateActionDrafts,
@@ -233,6 +234,19 @@ export function reapplyCompositeEdits(
     ['ruleMode', 'conditions', 'operator', 'ruleText'],
     ['actionsSuppressor', 'waitPeriodText', 'extensionPeriodText'],
   ]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeCompositeAlarm(values: CompositeAlarmValues): FieldTexts {
+  const hasSuppressor = values.actionsSuppressor !== '';
+  return {
+    'Alarm rule': currentRule(values),
+    Actions: describeActions(values.actions, values.keptActions),
+    'Suppressor alarm': values.actionsSuppressor,
+    'Wait period (seconds)': hasSuppressor ? values.waitPeriodText : '',
+    'Extension period (seconds)': hasSuppressor ? values.extensionPeriodText : '',
+    'Alarm description': values.description,
+  };
 }
 
 export function toCreateCompositeInput(values: CompositeAlarmValues): CreateCompositeAlarmInput {

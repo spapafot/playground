@@ -12,7 +12,12 @@ import { isSameValue } from '../../../../utils/changed-fields';
 import { alarmPaths } from '../alarm-paths';
 import { alarmsQueryKeys, useMuteRule, useUpdateMuteRule } from '../alarms-queries';
 import type { MuteRuleDetail } from '../alarms-types';
-import { muteRuleValuesFrom, reapplyMuteRuleEdits, toMuteRuleSettings } from './mute-rule-model';
+import {
+  buildMuteRuleEdit,
+  describeMuteRule,
+  muteRuleValuesFrom,
+  reapplyMuteRuleEdits,
+} from './mute-rule-model';
 import { MuteRuleForm } from './MuteRuleForm';
 
 /** Edit a mute rule (built without a capture): the create form with the name kept. */
@@ -49,15 +54,15 @@ function EditMuteRuleForm({ rule }: { rule: MuteRuleDetail }) {
   const reportError = useReportError();
   const updateMuteRule = useUpdateMuteRule(name);
   // Only what differs from the rule as it was opened is saved
-  const { opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
     alarmsQueryKeys.muteRule(name),
     rule,
     muteRuleValuesFrom,
-    reapplyMuteRuleEdits,
+    { reapply: reapplyMuteRuleEdits, describe: describeMuteRule },
   );
 
   function save(): void {
-    const edit = { settings: toMuteRuleSettings(values), loaded: toMuteRuleSettings(opened) };
+    const edit = buildMuteRuleEdit(values, opened, state);
     if (isSameValue(edit.settings, edit.loaded)) {
       navigate(alarmPaths.muteRule(name));
       return;
@@ -81,7 +86,7 @@ function EditMuteRuleForm({ rule }: { rule: MuteRuleDetail }) {
       onChange={change}
       existingRules={[]}
       isSubmitting={updateMuteRule.isPending}
-      notice={hasChanged && <ChangedFieldsAlert setting="The mute rule" />}
+      notice={hasChanged && <ChangedFieldsAlert setting="The mute rule" replaced={replaced} />}
       onSubmit={save}
       onCancel={() => navigate(alarmPaths.muteRule(name))}
     />

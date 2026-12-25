@@ -3,10 +3,12 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
-import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { isSameValue } from '../../../utils/changed-fields';
+import { errorsOfChanges, type FieldTexts, replacedValues } from '../../../utils/edited-form';
 import { isFifoQueueName, resourceNameFromArn } from '../eventbridge-format';
 import { inputTemplateError } from '../event-pattern/input-transformer';
 import type { RuleTarget, RuleTargetInput, TargetInput, TargetKind } from '../eventbridge-types';
+import { formatRoleChoice } from '../service-roles/format-role-choice';
 import { arnError } from '../targets/arn-error';
 import {
   buildDeliverySettings,
@@ -14,11 +16,12 @@ import {
   type DeliverySettingsDraft,
   type DeliverySettingsErrors,
   deliverySettingsToDraft,
-  reapplyDeliveryEdits,
+  describeDelivery,
   validateDeliverySettings,
 } from '../targets/delivery-settings';
 import {
   buildEcsTask,
+  describeEcsTask,
   type EcsTaskDraft,
   type EcsTaskErrors,
   ecsTaskToDraft,
@@ -399,19 +402,112 @@ export function validateTargetChanges(
   return errorsOfChanges(errors, target, opened, TARGET_ERROR_SOURCES);
 }
 
-/** The user's changes to a target, put into the target as somebody else saved it meanwhile. */
+/**
+ * A target after somebody else changed the rule. Its settings belong to its resource, so a target
+ * that the user changed stays as a whole.
+ */
 export function reapplyTargetEdits(
   opened: RuleTargetDraft,
   current: RuleTargetDraft,
   reopened: RuleTargetDraft,
 ): RuleTargetDraft {
+  return isSameValue(opened, current) ? reopened : { ...current, key: reopened.key };
+}
+
+function describeInput(target: RuleTargetDraft): string {
+  switch (target.inputType) {
+    case 'event':
+      return 'Matched events';
+    case 'path':
+      return target.inputPath;
+    case 'constant':
+      return target.constantInput;
+    case 'transformer':
+      return `${target.inputPaths} ${target.inputTemplate}`;
+  }
+}
+
+function describeKeyValues(entries: KeyValueDraft[]): string {
+  return entries.map(({ key, value }) => `${key}=${value}`).join(', ');
+}
+
+function describeTarget(target: RuleTargetDraft): FieldTexts {
   return {
-    ...reapplyFields(opened, current, reopened, [
-      ['kind', 'arn'],
-      ['usesRole', 'role'],
-      INPUT_FIELDS,
-    ]),
-    delivery: reapplyDeliveryEdits(opened.delivery, current.delivery, reopened.delivery),
+    'Execution role': hasRole(target) ? formatRoleChoice(target.role) : '',
+    'Target input': describeInput(target),
+    'Message group ID': target.messageGroupId,
+    'Partition key path': target.partitionKeyPath,
+    'Path parameters': target.http.pathParameters,
+    'Header parameters': describeKeyValues(target.http.headers),
+    'Query string parameters': describeKeyValues(target.http.queryStrings),
+    ...describeDelivery(target.delivery),
+    ...(target.kind === 'ecs' ? describeEcsTask(target.ecsTask) : {}),
+  };
+}
+
+/** What the next save does with a target that somebody else changed. */
+function changedTargetNote(
+  opened: RuleTargetDraft,
+  stored: RuleTargetDraft,
+  shown: RuleTargetDraft | undefined,
+): string[] {
+  const isReplaced = stored.arn !== opened.arn;
+  const change = isReplaced
+    ? `The target ${opened.arn} was replaced with ${stored.arn}.`
+    : `The target ${opened.arn} was changed.`;
+  if (!shown) return [`${change} Saving again removes it.`];
+  if (isReplaced && shown.arn !== stored.arn) {
+    return [`${change} Saving again puts ${shown.arn} in its place.`];
+  }
+  const replaced = replacedValues(
+    describeTarget(opened),
+    describeTarget(stored),
+    describeTarget(shown),
+  );
+  if (replaced.length === 0) return [];
+  const settings = replaced.map(({ label, text }) => `${label}: ${text || 'none'}`).join('; ');
+  return [`${change} Saving again replaces these stored settings: ${settings}.`];
+}
+
+/**
+ * After a refused save: the targets that somebody else added, removed, replaced or changed since
+ * the rule was `opened`, and what the next save does with them.
+ */
+export function targetNotes(
+  opened: readonly RuleTargetDraft[],
+  stored: readonly RuleTargetDraft[],
+  shown: readonly RuleTargetDraft[],
+): string[] {
+  const withId = (targets: readonly RuleTargetDraft[], id: string | undefined) =>
+    targets.find((target) => target.id !== undefined && target.id === id);
+  const added = stored
+    .filter(({ id }) => id !== undefined && !withId(opened, id))
+    .map(({ arn }) => `The target ${arn} was added.`);
+  const others = opened.flatMap((target) => {
+    const now = withId(stored, target.id);
+    const inForm = withId(shown, target.id);
+    if (now) return changedTargetNote(target, now, inForm);
+    return target.id !== undefined && inForm
+      ? [`The target ${target.arn} was removed. Saving again adds it again.`]
+      : [];
+  });
+  return [...added, ...others];
+}
+
+/** The target of a stored rule, in the shape that a save takes. */
+export function storedTargetInput(target: RuleTarget): RuleTargetInput {
+  return {
+    id: target.id,
+    arn: target.arn,
+    roleArn: target.roleArn ?? undefined,
+    input: target.input ?? undefined,
+    sqsMessageGroupId: target.sqsMessageGroupId ?? undefined,
+    kinesisPartitionKeyPath: target.kinesisPartitionKeyPath ?? undefined,
+    ecsTask: target.ecsTask ?? undefined,
+    http: target.http ?? undefined,
+    maximumRetryAttempts: target.maximumRetryAttempts,
+    maximumEventAgeInSeconds: target.maximumEventAgeInSeconds,
+    deadLetterQueueArn: target.deadLetterQueueArn ?? undefined,
   };
 }
 

@@ -1,10 +1,11 @@
-import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { errorsOfChanges, type FieldTexts } from '../../../utils/edited-form';
 import { getJsonErrorText } from '../../../utils/json';
 import { isFifoQueueName } from '../eventbridge-format';
 import type { TargetKind } from '../eventbridge-types';
 import { arnError } from '../targets/arn-error';
 import {
   buildEcsTask,
+  describeEcsTask,
   type EcsTaskDraft,
   type EcsTaskErrors,
   ecsTaskToDraft,
@@ -172,13 +173,32 @@ export function validateScheduleTargetChanges(
   return errorsOfChanges(validateScheduleTarget(draft), draft, opened, TARGET_ERROR_SOURCES);
 }
 
-/** The user's changes, put into the target as somebody else saved it meanwhile. */
-export function reapplyScheduleTargetEdits(
-  opened: ScheduleTargetDraft,
-  current: ScheduleTargetDraft,
-  reopened: ScheduleTargetDraft,
-): ScheduleTargetDraft {
-  return reapplyFields(opened, current, reopened, [RESOURCE_FIELDS]);
+export function describeScheduleTarget(draft: ScheduleTargetDraft): FieldTexts {
+  return {
+    'Target ARN': scheduleTargetArn(draft),
+    Input: draft.input,
+    'Message group ID': isFifoTarget(draft) ? draft.messageGroupId : '',
+    'Partition key': draft.kind === 'kinesis' ? draft.partitionKey : '',
+    'Detail type': draft.kind === 'events' ? draft.eventDetailType : '',
+    Source: draft.kind === 'events' ? draft.eventSource : '',
+    ...(draft.kind === 'ecs' ? describeEcsTask(draft.ecsTask) : {}),
+  };
+}
+
+/** The target of a stored schedule, in the shape that a save takes. */
+export function storedScheduleTarget(target: ScheduleTarget): ScheduleTargetInput {
+  return {
+    arn: target.arn,
+    roleArn: target.roleArn,
+    input: target.input ?? undefined,
+    sqsMessageGroupId: target.sqsMessageGroupId ?? undefined,
+    kinesisPartitionKey: target.kinesisPartitionKey ?? undefined,
+    event: target.event ?? undefined,
+    ecsTask: target.ecsTask ?? undefined,
+    maximumRetryAttempts: target.maximumRetryAttempts,
+    maximumEventAgeInSeconds: target.maximumEventAgeInSeconds,
+    deadLetterQueueArn: target.deadLetterQueueArn ?? undefined,
+  };
 }
 
 /** The part of the target that does not depend on the settings step. */

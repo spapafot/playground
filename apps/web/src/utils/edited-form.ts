@@ -51,6 +51,57 @@ export function reapplyEntries<Entry extends object>(
   return [...kept, ...added];
 }
 
+function isGroup(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The settings to save, with every one that the user left alone as it is `stored`. A form writes
+ * some in its own way, for example an age in whole minutes. `opened` and `edited` are the settings
+ * as the form writes them, before and after the user's changes.
+ */
+export function keepStored<Settings extends object>(
+  stored: Settings,
+  opened: Settings,
+  edited: Settings,
+): Settings {
+  const fields = [...new Set([...Object.keys(stored), ...Object.keys(edited)])] as Array<
+    keyof Settings
+  >;
+  const settings = fields.map((field) => {
+    const [now, before, after] = [stored[field], opened[field], edited[field]];
+    if (isSameValue(before, after)) return [field, now];
+    const isOneOfGroups = isGroup(now) && isGroup(before) && isGroup(after);
+    return [field, isOneOfGroups ? keepStored(now, before, after) : after];
+  });
+  return Object.fromEntries(settings) as Settings;
+}
+
+/** What the fields of a form say, by their labels. */
+export type FieldTexts = Readonly<Record<string, string>>;
+
+export interface ReplacedValue {
+  label: string;
+  /** Empty when the resource has none. */
+  text: string;
+}
+
+/**
+ * The stored values that the next save replaces: those that were changed elsewhere since the form
+ * was `opened`, and that the form does not show.
+ */
+export function replacedValues(
+  opened: FieldTexts,
+  stored: FieldTexts,
+  shown: FieldTexts,
+): ReplacedValue[] {
+  return Object.keys({ ...opened, ...stored }).flatMap((label) => {
+    const text = stored[label] ?? '';
+    const isReplaced = text !== (opened[label] ?? '') && text !== (shown[label] ?? '');
+    return isReplaced ? [{ label, text }] : [];
+  });
+}
+
 /**
  * The errors of a form without those about stored values that the user left alone: the resource
  * works with them, so they must not block another change. `sources` names the fields that an

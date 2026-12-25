@@ -31,6 +31,7 @@ import {
   type RuleFilterOperator,
 } from './log-settings-types';
 import {
+  describeRule,
   draftFromRule,
   emptyRuleDraft,
   type FilterDraft,
@@ -110,7 +111,7 @@ function RuleModal({ initialDraft, rule, onDismiss }: RuleModalProps) {
     logSettingsQueryKeys.contributorInsightsRule(rule?.name ?? ''),
     rule,
     (current) => (current ? draftFromRule(current) : initialDraft),
-    reapplyRuleEdits,
+    { reapply: reapplyRuleEdits, describe: describeRule },
   );
   const { state: opened, values: draft, change } = form;
   const save = useSaveContributorInsightsRule(opened);
@@ -356,7 +357,7 @@ function RuleModal({ initialDraft, rule, onDismiss }: RuleModalProps) {
               Create rule in enabled state
             </Checkbox>
           )}
-          {form.hasChanged && <ChangedFieldsAlert setting="The rule" />}
+          {form.hasChanged && <ChangedFieldsAlert setting="The rule" replaced={form.replaced} />}
         </SpaceBetween>
       </Form>
     </Modal>

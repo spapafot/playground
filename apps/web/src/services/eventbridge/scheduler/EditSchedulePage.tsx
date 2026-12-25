@@ -10,7 +10,8 @@ import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
-  buildScheduleInput,
+  buildScheduleEdit,
+  describeSchedule,
   reapplyScheduleEdits,
   scheduleToFormValues,
 } from './schedule-form-model';
@@ -22,11 +23,11 @@ function EditScheduleForm({ schedule }: { schedule: ScheduleDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updateSchedule = useUpdateSchedule(schedule);
-  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
     schedulerKeys.schedule(schedule),
     schedule,
     scheduleToFormValues,
-    reapplyScheduleEdits,
+    { reapply: reapplyScheduleEdits, describe: describeSchedule },
   );
   const openDetails = () => navigate(eventbridgePaths.schedule(schedule.groupName, schedule.name));
 
@@ -36,16 +37,16 @@ function EditScheduleForm({ schedule }: { schedule: ScheduleDetail }) {
       values={values}
       onChange={change}
       opened={opened}
-      notice={hasChanged && <ChangedFieldsAlert setting="The schedule" />}
+      notice={hasChanged && <ChangedFieldsAlert setting="The schedule" replaced={replaced} />}
       onCancel={openDetails}
       onSave={async (_schedule, input) => {
-        const loaded = buildScheduleInput(opened, state.target.roleArn);
-        if (isSameValue(input, loaded)) {
+        const edit = buildScheduleEdit(input, opened, state);
+        if (isSameValue(edit.input, edit.loaded)) {
           openDetails();
           return;
         }
         try {
-          await updateSchedule.mutateAsync({ input, loaded });
+          await updateSchedule.mutateAsync(edit);
         } catch (error) {
           reloadAfter(error as ApiError);
           throw error;

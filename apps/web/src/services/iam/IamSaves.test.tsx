@@ -223,6 +223,40 @@ describe('IAM saves', () => {
       ]);
     });
 
+    it('should keep the days with the expiration that the user turned on', async () => {
+      // Arrange: somebody else turns the expiration off
+      const user = userEvent.setup();
+      const changed = { ...opened, maxPasswordAge: null };
+      const fetchMock = mockApi({
+        '/api/iam/sts-settings': {
+          body: { stsSettings: { globalEndpointTokenVersion: 'v1Token' } },
+        },
+        ...changedElsewhere({
+          read: policyUrl,
+          save: `PUT ${policyUrl}`,
+          before: { passwordPolicy: opened },
+          after: { passwordPolicy: changed },
+        }),
+      });
+      renderApp('/iam/account-settings/password-policy');
+      await user.click(
+        await screen.findByRole('checkbox', { name: /requires administrator reset/ }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Act
+      expect(await screen.findByText('Expire passwords in day(s): none')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('Password policy updated.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', policyUrl)[1]).toEqual({
+        ...opened,
+        hardExpiry: true,
+        loaded: changed,
+      });
+    });
+
     it('should store the whole policy again when it was deleted meanwhile', async () => {
       // Act
       const { user, fetchMock } = await saveNumbersRequired(null);
@@ -287,6 +321,38 @@ describe('IAM saves', () => {
         { criteria, archiveActiveFindings: false, loaded: { criteria: rule.criteria } },
         { criteria, archiveActiveFindings: false, loaded: { criteria: changed.criteria } },
       ]);
+    });
+
+    it('should save a property with two operators again after one was removed elsewhere', async () => {
+      // Arrange: the form offers each property once, so only a stored rule has it twice
+      const user = userEvent.setup();
+      const contains = { ...account, operator: 'contains' as const, values: ['1111'] };
+      const fetchMock = mockApi({
+        ...analyzerRoutes,
+        ...changedElsewhere({
+          read: ruleUrl,
+          save: `PUT ${ruleUrl}`,
+          before: { archiveRule: createArchiveRule({ criteria: [account, contains] }) },
+          after: { archiveRule: createArchiveRule({ criteria: [account] }) },
+        }),
+      });
+      renderApp(editPath);
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Value 1' }), {
+        target: { value: '444455556666' },
+      });
+      await user.click(screen.getByRole('button', { name: 'Save rule' }));
+      await screen.findByText('The archive rule changed since you opened this page');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save rule' }));
+
+      // Assert
+      expect(await screen.findByText('Archive rule trusted-account saved.')).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', ruleUrl)[1]).toEqual({
+        criteria: [{ ...account, values: ['444455556666'] }, contains],
+        archiveActiveFindings: false,
+        loaded: { criteria: [account] },
+      });
     });
 
     it.each([

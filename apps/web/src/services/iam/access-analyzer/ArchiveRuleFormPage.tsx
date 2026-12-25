@@ -66,8 +66,10 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
   );
   const storedCriteria = opened.state?.criteria;
   const [ruleName, setRuleName] = useState('');
+  // The rows come from these, also after the rule was changed elsewhere
+  const [openedCriteria] = useState(rule?.criteria);
   const [drafts, setDrafts] = useState<CriterionDraft[]>(
-    rule ? toDrafts(rule.criteria) : [EMPTY_CRITERION],
+    openedCriteria ? toDrafts(openedCriteria) : [EMPTY_CRITERION],
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [nameApiError, setNameApiError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
   const [archivingAction, setArchivingAction] = useState<boolean | null>(null);
   const nameError =
     hasSubmitted && !isEdit ? validateAccessAnalyzerName(ruleName, 'rule name') : null;
-  const criteriaErrors = hasSubmitted ? validateCriteria(drafts, storedCriteria) : {};
+  const criteriaErrors = hasSubmitted ? validateCriteria(drafts, openedCriteria) : {};
   const backPath = iamPaths.analyzer(analyzerName);
   const rulesPath = iamPaths.analyzer(analyzerName, 'archive-rules');
   const isSaving = creation.isPending || update.isPending;
@@ -112,9 +114,9 @@ function ArchiveRuleForm({ analyzerName, rule }: ArchiveRuleFormProps) {
   function save(archiveActiveFindings: boolean): void {
     setHasSubmitted(true);
     const hasNameError = !isEdit && validateAccessAnalyzerName(ruleName, 'rule name') !== null;
-    const hasCriteriaErrors = Object.keys(validateCriteria(drafts, storedCriteria)).length > 0;
+    const hasCriteriaErrors = Object.keys(validateCriteria(drafts, openedCriteria)).length > 0;
     if (hasNameError || hasCriteriaErrors) return;
-    const input = { criteria: toCriteria(drafts, storedCriteria), archiveActiveFindings };
+    const input = { criteria: toCriteria(drafts, openedCriteria), archiveActiveFindings };
     // The other button archives the findings, also with a rule that stays as it is
     if (!archiveActiveFindings && isSameValue(input.criteria, storedCriteria)) {
       navigate(rulesPath);

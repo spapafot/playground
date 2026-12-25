@@ -13,6 +13,7 @@ import { ChangedElsewhereAlert } from '../../../../../components/ChangedElsewher
 import { ChangedFieldsAlert } from '../../../../../components/ChangedFieldsAlert';
 import { useNotifications } from '../../../../../shell/notifications';
 import { isSameValue } from '../../../../../utils/changed-fields';
+import type { FieldTexts } from '../../../../../utils/edited-form';
 import { useLogGroups } from '../../logs-queries';
 import { DATA_IDENTIFIER_LABELS } from './data-identifiers';
 import { logSettingsQueryKeys, useSaveDataProtectionPolicy } from './log-settings-queries';
@@ -41,6 +42,16 @@ function toPolicyInput(policy: DataProtectionPolicy | null): DataProtectionPolic
   };
 }
 
+/** What the fields say, to name the stored values that a save replaces. */
+function describePolicy(policy: DataProtectionPolicyInput): FieldTexts {
+  return {
+    'Managed data identifiers': policy.dataIdentifiers
+      .map((name) => DATA_IDENTIFIER_LABELS[name] ?? name)
+      .join(', '),
+    'Audit destination': policy.auditLogGroupName ?? '',
+  };
+}
+
 interface EditDataProtectionModalProps {
   logGroupName: string;
   policy: DataProtectionPolicy | null;
@@ -56,10 +67,11 @@ export function EditDataProtectionModal({
   const { notify } = useNotifications();
   const save = useSaveDataProtectionPolicy(logGroupName);
   const logGroups = useLogGroups();
-  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
     logSettingsQueryKeys.dataProtection(logGroupName),
     policy,
     toPolicyInput,
+    { describe: describePolicy },
   );
   // The dialog keeps its title when the policy is created or deleted elsewhere
   const [isEdit] = useState(policy !== null);
@@ -167,7 +179,9 @@ export function EditDataProtectionModal({
               }
             />
           </FormField>
-          {hasChanged && state && <ChangedFieldsAlert setting="The data protection policy" />}
+          {hasChanged && state && (
+            <ChangedFieldsAlert setting="The data protection policy" replaced={replaced} />
+          )}
           {hasChanged && !state && (
             <ChangedElsewhereAlert setting="The data protection policy">
               The policy was deleted. Saving again creates a policy with these settings only.

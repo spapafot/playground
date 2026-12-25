@@ -150,6 +150,7 @@ describe('MetricStreamDetailPage', () => {
       await screen.findByText('The metric stream changed since you opened this page'),
     ).toBeVisible();
     expect(screen.getByRole('radio', { name: /All metrics/ })).toBeChecked();
+    expect(screen.getByText('Metrics to stream: include AWS/SQS')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert: the second save keeps the output format that was chosen elsewhere

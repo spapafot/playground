@@ -3,39 +3,46 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
-import { reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, keepStored, reapplyFields } from '../../../utils/edited-form';
 import { fromTagMap, type TagDraft } from '../../../utils/tags';
 import {
   chosenLogGroupName,
+  LOG_LEVEL_LABELS,
   type LoggingDraft,
   logGroupNameError,
   NO_LOGGING,
   toLoggingDraft,
 } from '../components/logging-draft';
 import { hasTagErrors, validateEventBridgeTags } from '../eventbridge-tags';
+import { formatRoleChoice } from '../service-roles/format-role-choice';
 import type { RoleUsage } from '../service-roles/resolve-role';
+import { keepStoredTarget } from '../targets/keep-stored-target';
 import {
   buildPipeSource,
+  describePipeSource,
   EMPTY_PIPE_SOURCE,
   type PipeSourceDraft,
   pipeSourceToDraft,
   reapplySourceEdits,
+  storedPipeSource,
   validatePipeSource,
 } from './pipe-source-model';
 import {
   buildPipeEnrichment,
   buildPipeTarget,
+  describePipePath,
   EMPTY_PIPE_ENRICHMENT,
   EMPTY_PIPE_TARGET,
   type PipeEnrichmentDraft,
   pipeEnrichmentToDraft,
   type PipeTargetDraft,
   pipeTargetToDraft,
-  reapplyResourceEdits,
+  storedPipeEnrichment,
+  storedPipeTarget,
   validatePipeEnrichment,
   validatePipeTargetChanges,
 } from './pipe-target-model';
-import type { PipeDetail, PipeInput } from './pipe-types';
+import type { PipeDetail, PipeEdit, PipeInput } from './pipe-types';
 import { customKeyError } from '../components/custom-key';
 
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
@@ -127,10 +134,28 @@ export function reapplyPipeEdits(
   reopened: PipeFormValues,
 ): PipeFormValues {
   return {
-    ...reapplyFields(opened, current, reopened, [['usesCustomKey', 'kmsKeyArn']]),
+    ...reapplyFields(opened, current, reopened, [
+      // The target gets what the enrichment answers, and the role may call only the two
+      ['enrichment', 'target', 'role'],
+      ['usesCustomKey', 'kmsKeyArn'],
+    ]),
     source: reapplySourceEdits(opened.source, current.source, reopened.source),
-    enrichment: reapplyResourceEdits(opened.enrichment, current.enrichment, reopened.enrichment),
-    target: reapplyResourceEdits(opened.target, current.target, reopened.target),
+  };
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describePipe(values: PipeFormValues): FieldTexts {
+  const { level, includesData } = values.logging;
+  return {
+    Description: values.description,
+    ...describePipeSource(values.source),
+    'Event patterns': values.filters.join(', '),
+    ...describePipePath(values.enrichment, values.target),
+    'Execution role': formatRoleChoice(values.role),
+    'AWS KMS key': values.kmsKeyArn || 'AWS owned key',
+    'Log level': LOG_LEVEL_LABELS[level],
+    'Execution data in the log': includesData ? 'Included' : '',
+    'CloudWatch log group': (level !== 'OFF' && pipeLogGroupName(values)) || '',
   };
 }
 
@@ -229,6 +254,41 @@ export function buildPipeInput(values: PipeFormValues, roleArn: string): PipeInp
           },
         }),
     ...(kmsKeyArn ? { kmsKeyArn } : {}),
+  };
+}
+
+/** The settings of a stored pipe, in the shape that a save takes. */
+function storedPipeInput(pipe: PipeDetail): PipeInput {
+  const { logging } = pipe;
+  return {
+    description: pipe.description ?? undefined,
+    source: storedPipeSource(pipe),
+    filters: pipe.filters,
+    enrichment: storedPipeEnrichment(pipe),
+    target: storedPipeTarget(pipe),
+    roleArn: pipe.roleArn,
+    logging: logging ? { ...logging, logGroupName: logging.logGroupName ?? undefined } : undefined,
+    kmsKeyArn: pipe.kmsKeyArn ?? undefined,
+  };
+}
+
+/** The edit that `input` makes. `opened` are the values that `pipe` filled the form with. */
+export function buildPipeEdit(
+  input: PipeInput,
+  opened: PipeFormValues,
+  pipe: PipeDetail,
+): PipeEdit {
+  const loaded = storedPipeInput(pipe);
+  const openedInput = buildPipeInput(opened, pipe.roleArn);
+  const { enrichment } = input;
+  return {
+    input: {
+      ...keepStored(loaded, openedInput, input),
+      enrichment:
+        enrichment && keepStoredTarget(loaded.enrichment, openedInput.enrichment, enrichment),
+      target: keepStoredTarget(loaded.target, openedInput.target, input.target),
+    },
+    loaded,
   };
 }
 

@@ -20,6 +20,7 @@ import { logSettingsQueryKeys, useSaveSubscriptionFilter } from './log-settings-
 import type { SubscriptionFilter } from './log-settings-types';
 import {
   ARN_PLACEHOLDERS,
+  describeSubscriptionFilter,
   DESTINATION_LABELS,
   draftFromFilter,
   reapplySubscriptionFilterEdits,
@@ -76,7 +77,7 @@ export function CreateSubscriptionFilterModal({
     logSettingsQueryKeys.subscriptionFilters(logGroupName),
     filter ? [filter] : [],
     toDraft,
-    reapplySubscriptionFilterEdits,
+    { reapply: reapplySubscriptionFilterEdits, describe: describeSubscriptionFilter },
   );
   const { values: draft, change } = form;
   const opened = findEdited(form.state);
@@ -196,7 +197,9 @@ export function CreateSubscriptionFilterModal({
               onChange={({ detail }) => change({ name: detail.value })}
             />
           </FormField>
-          {form.hasChanged && <ChangedFieldsAlert setting="The subscription filter" />}
+          {form.hasChanged && (
+            <ChangedFieldsAlert setting="The subscription filter" replaced={form.replaced} />
+          )}
         </SpaceBetween>
       </Form>
     </Modal>

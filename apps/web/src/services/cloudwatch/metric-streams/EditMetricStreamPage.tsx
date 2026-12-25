@@ -15,6 +15,7 @@ import { suggestRoleName } from '../../../components/service-role';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import {
+  describeMetricStream,
   hasErrors,
   METRIC_STREAM_ROLE_PREFIX,
   reapplyMetricStreamEdits,
@@ -60,11 +61,11 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
   const reportError = useReportError();
   const updateStream = useUpdateMetricStream(stream.name);
   const [defaultRoleName] = useState(() => suggestRoleName(METRIC_STREAM_ROLE_PREFIX));
-  const { values, opened, change, hasChanged, reloadAfter } = useEditForm(
+  const { values, opened, change, hasChanged, replaced, reloadAfter } = useEditForm(
     metricStreamsQueryKeys.stream(stream.name),
     stream,
     toMetricStreamValues,
-    reapplyMetricStreamEdits,
+    { reapply: reapplyMetricStreamEdits, describe: describeMetricStream },
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refused, setRefused] = useState<RefusedValues>({ names: [], roleNames: [] });
@@ -124,7 +125,7 @@ function EditMetricStreamForm({ stream }: { stream: MetricStreamDetail }) {
             isCreate={false}
             defaultRoleName={defaultRoleName}
           />
-          {hasChanged && <ChangedFieldsAlert setting="The metric stream" />}
+          {hasChanged && <ChangedFieldsAlert setting="The metric stream" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

@@ -134,6 +134,41 @@ describe('Contributor Insights rules', () => {
     });
   });
 
+  it('should save the keys and the filters of one side only', async () => {
+    // Arrange: both sides change the filter on the same field
+    const user = userEvent.setup();
+    const changed = createRule({
+      keys: ['$.elsewhere'],
+      filters: [{ match: '$.status', operator: 'In', values: ['404'] }],
+    });
+    const fetchMock = mockGroup(
+      changedElsewhere({
+        read: `GET ${RULE_URL}`,
+        save: `PUT ${RULE_URL}`,
+        before: { rule: createRule() },
+        after: { rule: changed },
+        saved: { status: 200, body: { rule: changed } },
+      }),
+    );
+    await chooseRule(user, 'Edit');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Edit rule top-users' }));
+    await user.type(await dialog.findByRole('textbox', { name: 'Filter value 1' }), ', 503');
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Act
+    expect(await dialog.findByText('Filters: $.status In 404')).toBeVisible();
+    expect(dialog.getByText('Keys: $.elsewhere')).toBeVisible();
+    await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Contributor Insights rule top-users was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', RULE_URL)[1]).toMatchObject({
+      keys: ['$.user'],
+      filters: [{ match: '$.status', operator: 'In', values: ['500', '503'] }],
+      loaded: { keys: changed.keys, filters: changed.filters },
+    });
+  });
+
   it('should graph the top contributors over the last hour', async () => {
     // Arrange
     vi.spyOn(Date, 'now').mockReturnValue(NOW);

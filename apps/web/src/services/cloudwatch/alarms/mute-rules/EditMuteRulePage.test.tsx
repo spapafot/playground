@@ -67,7 +67,7 @@ describe('EditMuteRulePage', () => {
           duration: 'PT2H',
           timezone: 'Europe/Athens',
           alarmNames: ['orders-latency'],
-          startDate: '2030-01-01T00:00:00Z',
+          startDate: storedRule.startDate,
         },
       },
     ]);
@@ -122,8 +122,50 @@ describe('EditMuteRulePage', () => {
         duration: 'PT2H',
         timezone: 'Europe/Athens',
         alarmNames: ['orders-latency'],
-        startDate: '2030-01-01T00:00:00Z',
-        expireDate: '2031-01-01T00:00:00Z',
+        startDate: storedRule.startDate,
+        expireDate: changedRule.expireDate,
+      },
+    });
+  });
+
+  it('should save the schedule with its time zone as the form shows them', async () => {
+    // Arrange: the user picks another time zone, somebody else another hour and duration
+    const user = userEvent.setup();
+    const changedRule = { ...storedRule, expression: 'cron(0 5 * * *)', duration: 'PT30M' };
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm('orders-latency')] } },
+      '/api/cloudwatch/alarm-mute-rules': { body: { muteRules: [] } },
+      ...changedElsewhere({
+        read: `GET ${RULE_URL}`,
+        save: `PUT ${RULE_URL}`,
+        before: { muteRule: storedRule },
+        after: { muteRule: changedRule },
+        saved: { status: 200, body: { muteRule: changedRule } },
+      }),
+    });
+    renderApp(`${RULE_PATH}/edit`);
+    await user.click(await screen.findByRole('button', { name: /^Time zone/ }));
+    await user.click(await screen.findByRole('option', { name: 'UTC' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Act
+    expect(await screen.findByText('Cron expression: 0 5 * * *')).toBeVisible();
+    expect(screen.getByText('Duration: 30 minutes')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Cron expression' })).toHaveValue('0 2 * * *');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', RULE_URL)[1]).toMatchObject({
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      timezone: 'UTC',
+      startDate: storedRule.startDate,
+      loaded: {
+        expression: 'cron(0 5 * * *)',
+        duration: 'PT30M',
+        timezone: 'Europe/Athens',
+        startDate: storedRule.startDate,
       },
     });
   });
@@ -144,13 +186,13 @@ describe('EditMuteRulePage', () => {
     await user.type(await screen.findByRole('textbox', { name: /^Description/ }), ' at night');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    // Assert: the duration is the same on both sides, so the API keeps the stored one
+    // Assert: the duration goes back as it is stored
     expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
     const [body] = getRequestBodies(fetchMock, 'PUT', RULE_URL) as [
       { duration: string; description: string; loaded: { duration: string } },
     ];
     expect(body.description).toBe('Nightly backup at night');
-    expect(body.duration).toBe(body.loaded.duration);
+    expect([body.duration, body.loaded.duration]).toEqual(['PT90S', 'PT90S']);
   });
 
   it('should say when the rule does not exist', async () => {

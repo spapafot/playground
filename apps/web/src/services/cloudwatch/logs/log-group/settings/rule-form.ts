@@ -1,5 +1,5 @@
 import { isSameValue } from '../../../../../utils/changed-fields';
-import { errorsOfChanges, reapplyFields } from '../../../../../utils/edited-form';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../../../utils/edited-form';
 import type {
   ContributorInsightsRule,
   ContributorInsightsRuleInput,
@@ -114,7 +114,24 @@ export function reapplyRuleEdits(
   current: RuleDraft,
   reopened: RuleDraft,
 ): RuleDraft {
-  return reapplyFields(opened, current, reopened, [['aggregateOn', 'valueField']]);
+  // The keys, the value and the filters name fields of the log format, and say together what counts
+  return reapplyFields(opened, current, reopened, [
+    ['logFormat', 'keys', 'aggregateOn', 'valueField', 'filters'],
+  ]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeRule(draft: RuleDraft): FieldTexts {
+  return {
+    'Log groups': draft.logGroupNames.join(', '),
+    'Log format': draft.logFormat,
+    Keys: draft.keys.join(', '),
+    'Aggregate on': draft.aggregateOn === 'Sum' ? `Sum of ${draft.valueField}` : draft.aggregateOn,
+    Filters: draft.filters
+      .map(({ match, operator, values }) => `${match} ${operator} ${values}`)
+      .join('; '),
+    State: draft.enabled ? 'Enabled' : 'Disabled',
+  };
 }
 
 function filterDraftOf(filter: RuleFilter): FilterDraft {

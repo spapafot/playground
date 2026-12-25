@@ -1,6 +1,9 @@
-import { reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, keepStored, reapplyFields } from '../../../utils/edited-form';
+import { changedFields } from '../../../utils/changed-fields';
 import { NEVER_EXPIRE_VALUE, retentionToOptionValue } from '../logs/logs-format';
 import {
+  DELIVERY_FIELDS,
+  describeDelivery,
   EMPTY_DELIVERY_VALUES,
   hasDestination,
   hasVpcFlowLogSettings,
@@ -10,8 +13,13 @@ import {
   validateDelivery,
   type DeliveryFormValues,
 } from './rule-delivery-form';
-import { LOGS_TELEMETRY_TYPE, SOURCE_TYPES_BY_RESOURCE_TYPE } from './telemetry-labels';
-import type { TelemetryRuleSettings } from './telemetry-types';
+import {
+  LOGS_TELEMETRY_TYPE,
+  RESOURCE_TYPE_LABELS,
+  SOURCE_TYPE_LABELS,
+  SOURCE_TYPES_BY_RESOURCE_TYPE,
+} from './telemetry-labels';
+import type { TelemetryRuleEdit, TelemetryRuleSettings } from './telemetry-types';
 
 const MAX_RULE_NAME_LENGTH = 100;
 const RULE_NAME_PATTERN = /^[0-9A-Za-z\-_.#/]+$/;
@@ -76,15 +84,68 @@ export function toRuleFormValues(
   };
 }
 
+/** The types, and every setting that only some of them have. */
+const TYPE_FIELDS = [
+  'resourceType',
+  'telemetryType',
+  'sourceTypes',
+  'logGroupPattern',
+  'retention',
+  'trafficType',
+  'aggregationInterval',
+  ...DELIVERY_FIELDS,
+] as const satisfies readonly (keyof TelemetryRuleFormValues)[];
+/** What a save replaces as one, for rules of the same types. */
+const SETTING_GROUPS = [
+  ['trafficType', 'aggregationInterval', 'logFormat', 'tagKeys'],
+  ['outputFormat', 'fieldDelimiter'],
+  [
+    'redactUriPath',
+    'redactQueryString',
+    'redactMethod',
+    'redactedHeaders',
+    'wafDefaultBehavior',
+    'wafFilters',
+  ],
+] as const satisfies readonly (readonly (keyof TelemetryRuleFormValues)[])[];
+
+function hasSameTypes(first: TelemetryRuleFormValues, second: TelemetryRuleFormValues): boolean {
+  return first.resourceType === second.resourceType && first.telemetryType === second.telemetryType;
+}
+
 /** The user's changes, put into the rule as somebody else saved it meanwhile. */
 export function reapplyRuleEdits(
   opened: TelemetryRuleFormValues,
   current: TelemetryRuleFormValues,
   reopened: TelemetryRuleFormValues,
 ): TelemetryRuleFormValues {
-  return reapplyFields(opened, current, reopened, [
-    ['resourceType', 'telemetryType', 'sourceTypes'],
-  ]);
+  const isSameKind = hasSameTypes(opened, current) && hasSameTypes(opened, reopened);
+  return reapplyFields(opened, current, reopened, isSameKind ? SETTING_GROUPS : [TYPE_FIELDS]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeTelemetryRule(values: TelemetryRuleFormValues): FieldTexts {
+  const isVpc = hasVpcFlowLogSettings(values);
+  const sources = availableSourceTypes(values);
+  return {
+    'Resource type': RESOURCE_TYPE_LABELS[values.resourceType] ?? values.resourceType,
+    'Telemetry type': values.telemetryType,
+    'Log sources': values.sourceTypes
+      .filter((type) => sources.includes(type))
+      .map((type) => SOURCE_TYPE_LABELS[type] ?? type)
+      .join(', '),
+    'Selection criteria': values.selectionCriteria,
+    ...(hasDestination(values)
+      ? {
+          'Log group name': values.logGroupPattern,
+          Retention:
+            values.retention === NEVER_EXPIRE_VALUE ? 'Never expire' : `${values.retention} days`,
+        }
+      : {}),
+    'Traffic type': isVpc ? values.trafficType : '',
+    'Maximum aggregation interval': isVpc ? `${values.aggregationInterval} seconds` : '',
+    ...describeDelivery(values, values),
+  };
 }
 
 export function toRuleSettings(values: TelemetryRuleFormValues): TelemetryRuleSettings {
@@ -114,10 +175,23 @@ export function toRuleSettings(values: TelemetryRuleFormValues): TelemetryRuleSe
   };
 }
 
+/** The edit to save. `opened` are the values that the `stored` settings filled the form with. */
+export function buildRuleEdit(
+  values: TelemetryRuleFormValues,
+  opened: TelemetryRuleFormValues,
+  stored: TelemetryRuleSettings,
+): TelemetryRuleEdit {
+  return {
+    settings: keepStored(stored, toRuleSettings(opened), toRuleSettings(values)),
+    loaded: stored,
+  };
+}
+
 interface ValidationOptions {
   /** Names to refuse: the listed rules and names the API refused as taken. */
   takenNames: readonly string[];
-  isCreate: boolean;
+  /** For an edit: the values of the stored rule, which works with them. */
+  opened?: TelemetryRuleFormValues;
 }
 
 function validateName(name: string, takenNames: readonly string[]): string | undefined {
@@ -132,12 +206,35 @@ function validateName(name: string, takenNames: readonly string[]): string | und
   return undefined;
 }
 
+/** The fields that an error is about, by the part of its name before the ".". */
+const SOURCES_OF_ERRORS: Partial<Record<string, readonly (keyof TelemetryRuleFormValues)[]>> = {
+  tagKeys: ['tagKeys', 'logFormat'],
+  redactedHeaders: ['redactedHeaders', 'redactUriPath', 'redactQueryString', 'redactMethod'],
+};
+
+/** What is wrong with the form. A stored value that the user left alone blocks no other change. */
 export function validateRuleForm(
   values: TelemetryRuleFormValues,
-  { takenNames, isCreate }: ValidationOptions,
+  options: ValidationOptions,
+): TelemetryRuleFormErrors {
+  const errors = ruleFormErrors(values, options);
+  const { opened } = options;
+  if (!opened || !hasSameTypes(opened, values)) return errors;
+  const edits = changedFields(opened, values);
+  return Object.fromEntries(
+    Object.entries(errors).filter(([name]) => {
+      const field = name.split('.')[0] ?? name;
+      return (SOURCES_OF_ERRORS[field] ?? [field]).some((source) => source in edits);
+    }),
+  );
+}
+
+function ruleFormErrors(
+  values: TelemetryRuleFormValues,
+  { takenNames, opened }: ValidationOptions,
 ): TelemetryRuleFormErrors {
   const errors: TelemetryRuleFormErrors = validateDelivery(values, values);
-  const nameError = isCreate ? validateName(values.name, takenNames) : undefined;
+  const nameError = opened ? undefined : validateName(values.name, takenNames);
   if (nameError) errors.name = nameError;
   if (values.resourceType === '') errors.resourceType = 'Choose a resource type.';
   if (values.telemetryType === '') errors.telemetryType = 'Choose a telemetry type.';

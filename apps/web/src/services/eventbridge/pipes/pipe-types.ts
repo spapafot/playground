@@ -63,7 +63,8 @@ export interface PipeDetail extends PipeSummary {
 export interface PipeInput {
   description?: string;
   source: {
-    batchSize: number;
+    /** Left out for a pipe that uses the batch size of its source. */
+    batchSize?: number;
     batchingWindowInSeconds: number;
     stream?: Omit<PipeStreamSettings, 'startingAt' | 'deadLetterQueueArn'> & {
       startingAt?: string;

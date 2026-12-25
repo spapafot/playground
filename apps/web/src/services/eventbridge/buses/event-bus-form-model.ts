@@ -1,7 +1,8 @@
-import { reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import {
   chosenLogGroupName,
+  LOG_LEVEL_LABELS,
   type LoggingDraft,
   logGroupNameError,
   NO_LOGGING,
@@ -86,6 +87,22 @@ export function reapplyEventBusEdits(
   reopened: EventBusFormValues,
 ): EventBusFormValues {
   return reapplyFields(opened, current, reopened, [['usesCustomKey', 'kmsKeyIdentifier']]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeEventBus(values: EventBusFormValues): FieldTexts {
+  const { deadLetterQueue, logging } = values;
+  const logGroupName = chosenLogGroupName(logging, suggestedEventBusLogGroup(values));
+  return {
+    Description: values.description,
+    'AWS KMS key': values.usesCustomKey ? values.kmsKeyIdentifier : 'AWS owned key',
+    'Dead-letter queue': deadLetterQueue.usesDeadLetterQueue
+      ? deadLetterQueue.deadLetterQueueArn
+      : '',
+    'Log level': LOG_LEVEL_LABELS[logging.level],
+    'Event detail in the log': logging.includesData ? 'Included' : '',
+    'CloudWatch log group': (logging.level !== 'OFF' && logGroupName) || '',
+  };
 }
 
 export function suggestedEventBusLogGroup({ name }: EventBusFormValues): string {

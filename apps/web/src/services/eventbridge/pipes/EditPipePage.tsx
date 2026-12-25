@@ -9,7 +9,7 @@ import { useNotifications } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { buildPipeInput, pipeToFormValues, reapplyPipeEdits } from './pipe-form-model';
+import { buildPipeEdit, describePipe, pipeToFormValues, reapplyPipeEdits } from './pipe-form-model';
 import type { PipeDetail } from './pipe-types';
 import { pipeKeys, usePipe, useUpdatePipe } from './pipes-queries';
 import { PipeWizard } from './PipeWizard';
@@ -18,11 +18,11 @@ function EditPipeForm({ pipe }: { pipe: PipeDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const updatePipe = useUpdatePipe(pipe.name);
-  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
     pipeKeys.detail(pipe.name),
     pipe,
     pipeToFormValues,
-    reapplyPipeEdits,
+    { reapply: reapplyPipeEdits, describe: describePipe },
   );
   const openDetails = () => navigate(eventbridgePaths.pipe(pipe.name));
 
@@ -32,16 +32,16 @@ function EditPipeForm({ pipe }: { pipe: PipeDetail }) {
       values={values}
       onChange={change}
       opened={opened}
-      notice={hasChanged && <ChangedFieldsAlert setting="The pipe" />}
+      notice={hasChanged && <ChangedFieldsAlert setting="The pipe" replaced={replaced} />}
       onCancel={openDetails}
       onSave={async (input) => {
-        const loaded = buildPipeInput(opened, state.roleArn);
-        if (isSameValue(input, loaded)) {
+        const edit = buildPipeEdit(input, opened, state);
+        if (isSameValue(edit.input, edit.loaded)) {
           openDetails();
           return;
         }
         try {
-          await updatePipe.mutateAsync({ input, loaded });
+          await updatePipe.mutateAsync(edit);
         } catch (error) {
           reloadAfter(error as ApiError);
           throw error;

@@ -1,4 +1,4 @@
-import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { parseJsonObject } from '../rule-wizard/rule-wizard-model';
 import type { ArchiveDetail, ArchiveSettingsInput, CreateArchiveInput } from './archive-types';
 import { customKeyError } from '../components/custom-key';
@@ -120,6 +120,16 @@ export function reapplyArchiveEdits(
   reopened: ArchiveFormValues,
 ): ArchiveFormValues {
   return reapplyFields(opened, current, reopened, [RETENTION_FIELDS, PATTERN_FIELDS, KEY_FIELDS]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeArchive(values: ArchiveFormValues): FieldTexts {
+  return {
+    Description: values.description,
+    'Retention period': values.keepsForever ? 'Indefinite' : `${values.retentionDays} days`,
+    'Event pattern': values.filtersEvents ? values.eventPattern : 'No event filtering',
+    'AWS KMS key': values.usesCustomKey ? values.kmsKeyIdentifier : 'AWS owned key',
+  };
 }
 
 export function hasArchiveFormErrors(errors: ArchiveFormErrors): boolean {

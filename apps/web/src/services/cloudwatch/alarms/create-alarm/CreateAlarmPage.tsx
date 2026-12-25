@@ -45,6 +45,7 @@ import {
   type AlarmWizardValues,
   type NameCheck,
 } from './create-alarm-model';
+import { describeAlarm } from './describe-alarm';
 import { DetailsStep } from './DetailsStep';
 import { useMathPreviewError } from './math-preview';
 import { MetricStep } from './MetricStep';
@@ -90,14 +91,14 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
   const createQueryAlarm = useCreateQueryAlarm();
   const updateQueryAlarm = useUpdateQueryAlarm(alarm?.name ?? '');
   const alarms = useAlarms();
-  const { values, opened, change, hasChanged, reloadAfter } = useEditForm(
+  const { values, opened, change, hasChanged, replaced, reloadAfter } = useEditForm(
     alarmsQueryKeys.alarm(alarm?.name ?? ''),
     alarm,
     (current): AlarmWizardValues =>
       current
         ? valuesFromAlarm(current)
         : { ...createInitialValues(), metric: initialMetric ?? null },
-    reapplyAlarmEdits,
+    { reapply: reapplyAlarmEdits, describe: describeAlarm },
   );
   const [activeStepIndex, setActiveStepIndex] = useState<number>(STEP_INDEX.metric);
   // A step shows its errors once the user has tried to leave it
@@ -280,7 +281,7 @@ export function AlarmWizard({ alarm, initialMetric }: AlarmWizardProps) {
       content: (
         <SpaceBetween size="l">
           <ReviewStep values={values} isEdit={isEdit} onEdit={setActiveStepIndex} />
-          {hasChanged && <ChangedFieldsAlert setting="The alarm" />}
+          {hasChanged && <ChangedFieldsAlert setting="The alarm" replaced={replaced} />}
         </SpaceBetween>
       ),
     },

@@ -333,16 +333,11 @@ describe('Edit schedule', () => {
 });
 
 describe('Edit schedule after a change elsewhere', () => {
-  it('should keep the typed input and take over the rest', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    const path = `${SCHEDULES}/reports/nightly`;
-    const after = {
-      ...schedule,
-      description: 'Elsewhere',
-      target: { ...schedule.target, input: 'elsewhere', maximumRetryAttempts: 9 },
-    };
-    const fetchMock = mockApi({
+  const path = `${SCHEDULES}/reports/nightly`;
+
+  function mockChange(changes: Partial<ScheduleDetail>) {
+    const after = { ...schedule, description: 'Elsewhere', ...changes };
+    return mockApi({
       ...routes,
       ...changedElsewhere({
         read: path,
@@ -352,6 +347,13 @@ describe('Edit schedule after a change elsewhere', () => {
         saved: { status: 200, body: { arn: schedule.arn } },
       }),
     });
+  }
+
+  it('should save the target as the form shows it and name the stored settings', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = { ...schedule.target, input: 'elsewhere', maximumRetryAttempts: 9 };
+    const fetchMock = mockChange({ target: elsewhere });
     renderApp('/eventbridge/schedules/reports/nightly/edit');
     await user.click(await screen.findByRole('button', { name: 'Next' }));
     fireEvent.change(screen.getByRole('textbox', { name: /^Message/ }), {
@@ -362,6 +364,9 @@ describe('Edit schedule after a change elsewhere', () => {
     await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
     await screen.findByText('The schedule changed since you opened this page');
     expect(screen.queryByText('Failed to save schedule')).not.toBeInTheDocument();
+    expect(screen.getByText('Input: elsewhere')).toBeVisible();
+    expect(screen.getByText('Retry attempts: 9')).toBeVisible();
+    expect(screen.queryByText('Description: Elsewhere')).not.toBeInTheDocument();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save schedule' }));
@@ -375,11 +380,38 @@ describe('Edit schedule after a change elsewhere', () => {
     });
     expect(second).toMatchObject({
       description: 'Elsewhere',
-      target: { input: 'mine', maximumRetryAttempts: 9 },
+      target: { input: 'mine', maximumRetryAttempts: 3 },
       loaded: {
         description: 'Elsewhere',
         target: { input: 'elsewhere', maximumRetryAttempts: 9 },
       },
+    });
+  });
+
+  it('should save the expression and its time zone as the review shows them', async () => {
+    // Arrange: the user picks another time zone, somebody else another hour
+    const user = userEvent.setup();
+    const fetchMock = mockChange({ scheduleExpression: 'cron(0 5 * * ? *)' });
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await screen.findByLabelText(/^Description/);
+    await chooseOption(user, /^Time zone/, /America\/New_York/);
+    for (let step = 1; step <= 3; step += 1) {
+      await user.click(await screen.findByRole('button', { name: 'Next' }));
+    }
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+
+    // Act
+    expect(await screen.findByText('Schedule expression: cron(0 5 * * ? *)')).toBeVisible();
+    expect(screen.getByText('cron(0 2 * * ? *)')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    await screen.findByText('Schedule nightly was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)[1]).toMatchObject({
+      description: 'Elsewhere',
+      scheduleExpression: 'cron(0 2 * * ? *)',
+      timeZone: 'America/New_York',
+      loaded: { scheduleExpression: 'cron(0 5 * * ? *)', timeZone: 'Europe/Athens' },
     });
   });
 });
@@ -452,6 +484,25 @@ describe('Schedule groups', () => {
         'Use only letters, numbers, periods (.), hyphens (-) and underscores (_).',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('should ask for the value of a tag, as Scheduler takes none without', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes);
+    renderApp('/eventbridge/schedule-groups/create');
+    await user.type(await screen.findByLabelText(/^Schedule group name/), 'billing');
+    await user.click(screen.getByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create schedule group' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter a value. Every tag of a schedule group needs one.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'POST', '/api/eventbridge/schedule-groups')).toEqual([]);
   });
 
   it('should create a group with its tags', async () => {

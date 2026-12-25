@@ -198,6 +198,8 @@ describe('connections', () => {
     await user.type(await screen.findByLabelText('Value'), 'typed');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('The connection changed since you opened this page');
+    expect(screen.getByLabelText('Value')).toHaveValue('typed');
+    expect(screen.getByText('Invocation Http Parameters: Header x-team: orders')).toBeVisible();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -211,7 +213,7 @@ describe('connections', () => {
         type: 'API_KEY',
         apiKeyName: 'x-api-key',
         apiKeyValue: 'typed',
-        invocationParameters: after.invocationParameters,
+        invocationParameters: NO_PARAMETERS,
       },
       loaded: {
         description: 'Elsewhere',
@@ -377,6 +379,91 @@ describe('API destinations', () => {
         },
       ]),
     );
+  });
+
+  it('should save the endpoint with its method as the form shows them after a change elsewhere', async () => {
+    // Arrange: the user picks another method, somebody else another endpoint
+    const user = userEvent.setup();
+    const path = `${DESTINATIONS_API_PATH}/orders`;
+    const after = createDestination({
+      description: 'Elsewhere',
+      endpoint: 'https://example.com/elsewhere',
+    });
+    const fetchMock = mockApi({
+      [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection] } },
+      ...changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { apiDestination: ordersDestination },
+        after: { apiDestination: after },
+        saved: { status: 200, body: { arn: after.arn } },
+      }),
+    });
+    renderApp(eventbridgePaths.editApiDestination('orders'));
+    await user.click(await screen.findByRole('button', { name: /^HTTP method/ }));
+    await user.click(await screen.findByRole('option', { name: 'PUT' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Act
+    await screen.findByText('The API destination changed since you opened this page');
+    expect(
+      screen.getByText('API destination endpoint: https://example.com/elsewhere'),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('API destination orders was saved.');
+    expect(getRequestBodies(fetchMock, 'PUT', path)[1]).toEqual({
+      description: 'Elsewhere',
+      connectionArn: ordersConnection.arn,
+      endpoint: 'https://example.com/orders/*',
+      httpMethod: 'PUT',
+      rateLimitPerSecond: 300,
+      loaded: {
+        description: 'Elsewhere',
+        connectionArn: ordersConnection.arn,
+        endpoint: 'https://example.com/elsewhere',
+        httpMethod: 'POST',
+        rateLimitPerSecond: 300,
+      },
+    });
+  });
+
+  it('should create a new connection once when the save is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const newConnection = createConnection({ name: 'new-key', arn: NEW_CONNECTION_ARN });
+    const path = `${DESTINATIONS_API_PATH}/orders`;
+    const fetchMock = mockApi({
+      [`GET ${CONNECTIONS_API_PATH}`]: { body: { connections: [ordersConnection, newConnection] } },
+      [`POST ${CONNECTIONS_API_PATH}`]: { status: 201, body: { arn: NEW_CONNECTION_ARN } },
+      ...changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { apiDestination: ordersDestination },
+        after: { apiDestination: createDestination({ httpMethod: 'GET' }) },
+        saved: { status: 200, body: { arn: ordersDestination.arn } },
+      }),
+    });
+    renderApp(eventbridgePaths.editApiDestination('orders'));
+    await user.click(await screen.findByRole('radio', { name: 'Create a new connection' }));
+    await user.type(screen.getByPlaceholderText('Enter connection name'), 'new-key');
+    await user.click(screen.getByRole('radio', { name: /Basic \(Username\/Password\)/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Username' }), 'orders');
+    await user.type(screen.getByLabelText('Password'), 'secret');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The API destination changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('API destination orders was saved.');
+    expect(getRequestBodies(fetchMock, 'POST', CONNECTIONS_API_PATH)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'PUT', path)[1]).toMatchObject({
+      connectionArn: NEW_CONNECTION_ARN,
+      httpMethod: 'POST',
+    });
   });
 
   it('should refuse an endpoint that is not https', async () => {

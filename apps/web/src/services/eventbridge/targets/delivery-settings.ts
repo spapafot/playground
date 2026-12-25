@@ -1,4 +1,4 @@
-import { reapplyFields } from '../../../utils/edited-form';
+import type { FieldTexts } from '../../../utils/edited-form';
 import { arnError } from './arn-error';
 
 const SECONDS_PER_MINUTE = 60;
@@ -72,16 +72,12 @@ export function validateDeliverySettings(draft: DeliverySettingsDraft): Delivery
   return errors;
 }
 
-/** The user's changes, put into the settings as somebody else saved them meanwhile. */
-export function reapplyDeliveryEdits(
-  opened: DeliverySettingsDraft,
-  current: DeliverySettingsDraft,
-  reopened: DeliverySettingsDraft,
-): DeliverySettingsDraft {
-  return reapplyFields(opened, current, reopened, [
-    ['ageHours', 'ageMinutes'],
-    ['usesDeadLetterQueue', 'deadLetterQueueArn'],
-  ]);
+export function describeDelivery(draft: DeliverySettingsDraft): FieldTexts {
+  return {
+    'Maximum age of event': `${draft.ageHours} hours ${draft.ageMinutes} minutes`,
+    'Retry attempts': draft.retryAttempts,
+    'Dead-letter queue': draft.usesDeadLetterQueue ? draft.deadLetterQueueArn : '',
+  };
 }
 
 /** Call it only with a draft that has no errors. */

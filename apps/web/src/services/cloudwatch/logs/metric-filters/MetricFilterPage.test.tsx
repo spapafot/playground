@@ -139,7 +139,7 @@ describe('MetricFilterPage', () => {
   });
 
   it('should show a change made elsewhere and save over it on purpose', async () => {
-    // Arrange: a filter has a default value or dimensions, and both sides set another one
+    // Arrange: a dimension names a field of the pattern, and there is no default value with one
     const user = userEvent.setup();
     const filterUrl = logSettingsApiUrls.metricFilter(LAMBDA_GROUP_NAME, 'errors');
     const stored = createMetricFilter('errors', { defaultValue: null });
@@ -163,13 +163,14 @@ describe('MetricFilterPage', () => {
     expect(
       await screen.findByText('The metric filter changed since you opened this page'),
     ).toBeVisible();
-    expect(screen.getByText('WARN')).toBeVisible();
+    expect(screen.getByText('Filter pattern: WARN')).toBeVisible();
+    expect(screen.getByText('Dimensions: Level = $.level')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // Assert
     expect(await screen.findByText('Metric filter errors was updated.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', filterUrl)[1]).toMatchObject({
-      filterPattern: 'WARN',
+      filterPattern: stored.filterPattern,
       defaultValue: 0,
       dimensions: {},
       loaded: { filterPattern: 'WARN', defaultValue: null, dimensions: { Level: '$.level' } },

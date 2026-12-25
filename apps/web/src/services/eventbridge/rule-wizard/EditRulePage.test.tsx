@@ -175,6 +175,123 @@ describe('EditRulePage', () => {
     expect(second).toEqual({ ...loaded, eventPattern: '{"source":["mine"]}', loaded });
   });
 
+  describe('when a target changed elsewhere', () => {
+    const NEW_QUEUE_ARN = `${QUEUE_ARN}-new`;
+    const DEAD_LETTER_ARN = `${QUEUE_ARN}-failed`;
+    const delivery = { maximumRetryAttempts: 185, maximumEventAgeInSeconds: 86_400 };
+
+    /** Opens the target step, picks another queue, and saves for the first time. */
+    async function saveOtherQueue(
+      user: ReturnType<typeof userEvent.setup>,
+      targets: ReturnType<typeof createSqsTarget>[],
+    ) {
+      const fetchMock = mockEditApi(
+        changedElsewhere({
+          read: RULE_API_PATH,
+          save: `PUT ${RULE_API_PATH}`,
+          before: { rule },
+          after: { rule: { ...rule, targets } },
+          saved: { status: 200, body: { arn: rule.arn } },
+        }),
+      );
+      renderApp(`${EDIT_RULE_PATH}?step=3`);
+      fireEvent.change(await screen.findByRole('combobox', { name: 'SQS queue' }), {
+        target: { value: NEW_QUEUE_ARN },
+      });
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await user.click(await screen.findByRole('button', { name: 'Update rule' }));
+      await screen.findByText('The rule changed since you opened this page');
+      return fetchMock;
+    }
+
+    async function secondTargets(
+      user: ReturnType<typeof userEvent.setup>,
+      fetchMock: ReturnType<typeof mockApi>,
+    ): Promise<unknown> {
+      await user.click(screen.getByRole('button', { name: 'Update rule' }));
+      await screen.findByText('Rule order-created was updated successfully.');
+      const [, second] = getRequestBodies(fetchMock, 'PUT', RULE_API_PATH) as Array<{
+        targets: unknown;
+      }>;
+      return second?.targets;
+    }
+
+    it('should give another resource none of the settings that were made for the old one', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const changed = createSqsTarget({
+        maximumRetryAttempts: 3,
+        deadLetterQueueArn: DEAD_LETTER_ARN,
+      });
+
+      // Act
+      const fetchMock = await saveOtherQueue(user, [changed]);
+
+      // Assert
+      expect(
+        screen.getByText(
+          `The target ${QUEUE_ARN} was changed. Saving again replaces these stored settings: ` +
+            `Retry attempts: 3; Dead-letter queue: ${DEAD_LETTER_ARN}.`,
+        ),
+      ).toBeVisible();
+      expect(await secondTargets(user, fetchMock)).toEqual([
+        { id: 'Target1', arn: NEW_QUEUE_ARN, ...delivery },
+      ]);
+    });
+
+    it('should say that the target was removed before it adds it again', async () => {
+      // Arrange
+      const user = userEvent.setup();
+
+      // Act
+      const fetchMock = await saveOtherQueue(user, []);
+
+      // Assert
+      expect(
+        screen.getByText(`The target ${QUEUE_ARN} was removed. Saving again adds it again.`),
+      ).toBeVisible();
+      expect(await secondTargets(user, fetchMock)).toEqual([
+        { id: 'Target1', arn: NEW_QUEUE_ARN, ...delivery },
+      ]);
+    });
+
+    it('should name the target that took its place', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const otherArn = `${QUEUE_ARN}-other`;
+
+      // Act
+      await saveOtherQueue(user, [createSqsTarget({ arn: otherArn })]);
+
+      // Assert
+      expect(
+        screen.getByText(
+          `The target ${QUEUE_ARN} was replaced with ${otherArn}. ` +
+            `Saving again puts ${NEW_QUEUE_ARN} in its place.`,
+        ),
+      ).toBeVisible();
+    });
+
+    it('should name the added targets and say that there are too many', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const added = [2, 3, 4, 5, 6].map((number) =>
+        createSqsTarget({ id: `Target${number}`, arn: `${QUEUE_ARN}-${number}` }),
+      );
+      const fetchMock = await saveOtherQueue(user, [...rule.targets, ...added]);
+      expect(screen.getByText(`The target ${QUEUE_ARN}-6 was added.`)).toBeVisible();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Update rule' }));
+
+      // Assert
+      expect(await screen.findByText('A rule can have up to 5 targets')).toBeVisible();
+      expect(screen.getByText(/Remove 1 of these 6 targets/)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', RULE_API_PATH)).toHaveLength(1);
+    });
+  });
+
   it.each([
     ['no targets', []],
     ['a FIFO queue without a message group', [createSqsTarget({ arn: `${QUEUE_ARN}.fifo` })]],

@@ -263,6 +263,8 @@ describe('subscription filters', () => {
       within(dialog).getByRole('textbox', { name: 'Subscription filter pattern' }),
     ).toHaveValue('ERROR');
 
+    expect(within(dialog).getByText(`Destination ARN: ${streamArn}-elsewhere`)).toBeInTheDocument();
+
     // Act
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 

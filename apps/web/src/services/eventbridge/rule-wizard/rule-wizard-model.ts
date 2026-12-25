@@ -1,4 +1,9 @@
-import { errorsOfChanges, reapplyEntries, reapplyFields } from '../../../utils/edited-form';
+import {
+  errorsOfChanges,
+  type FieldTexts,
+  reapplyEntries,
+  reapplyFields,
+} from '../../../utils/edited-form';
 import { editableTags, fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import { prettyPrintJson } from '../eventbridge-format';
 import { DEFAULT_EVENT_BUS_NAME } from '../eventbridge-paths';
@@ -20,13 +25,15 @@ import {
   rateError,
   type RateUnit,
 } from '../schedule-expression/schedule-expression';
-import type { CreateRuleInput, RuleDetail, RuleInput } from '../eventbridge-types';
+import type { CreateRuleInput, RuleDetail, RuleInput, RuleTargetInput } from '../eventbridge-types';
+import { keepStoredTarget } from '../targets/keep-stored-target';
 import {
   buildTargetInput,
   createEmptyTarget,
   reapplyTargetEdits,
   type RuleTargetDraft,
   type RuleTargetErrors,
+  storedTargetInput,
   targetToDraft,
   type ApiDestinationEndpoints,
   validateTargetChanges,
@@ -185,6 +192,20 @@ export function reapplyRuleEdits(
   };
 }
 
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeRule(values: RuleWizardValues): FieldTexts {
+  const isPattern = values.ruleKind === 'pattern';
+  return {
+    Description: values.description,
+    Status: values.enabled ? 'Enabled' : 'Disabled',
+    'Event pattern': isPattern ? values.eventPattern : '',
+    'Schedule expression': isPattern ? '' : buildScheduleExpression(values),
+    ...Object.fromEntries(
+      values.tags.map(({ key, value }) => [`Tag ${key.trim()}`, value || 'no value']),
+    ),
+  };
+}
+
 export function buildScheduleExpression(values: RuleWizardValues): string {
   return values.scheduleMode === 'rate'
     ? buildRate({ value: values.rateValue, unit: values.rateUnit })
@@ -310,7 +331,9 @@ export function isStepValid(
       return !hasErrors(validateTriggerChanges(values, opened));
     case STEP_INDEX.targets:
       return (
-        values.targets.length > 0 && !validateTargets(values, opened, endpoints).some(hasErrors)
+        values.targets.length > 0 &&
+        values.targets.length <= MAX_TARGETS &&
+        !validateTargets(values, opened, endpoints).some(hasErrors)
       );
     case STEP_INDEX.tags:
       return !hasTagErrors(validateEventBridgeTags(values.tags));
@@ -337,6 +360,35 @@ export function buildRuleInput(values: RuleWizardValues): RuleInput {
     input.scheduleExpression = buildScheduleExpression(values);
   }
   return input;
+}
+
+/**
+ * The edit to save. `opened` are the values that `rule` filled the wizard with. What the user left
+ * alone goes as it is stored, as the wizard writes some settings of a target in its own way.
+ */
+export function buildRuleEdit(
+  values: RuleWizardValues,
+  opened: RuleWizardValues,
+  rule: RuleDetail,
+): { input: RuleInput; loaded: RuleInput } {
+  const input = buildRuleInput(values);
+  const openedInput = buildRuleInput(opened);
+  const storedTargets = rule.targets.map(storedTargetInput);
+  const withId = (targets: RuleTargetInput[], id: string | undefined) =>
+    targets.find((target) => target.id !== undefined && target.id === id);
+  return {
+    input: {
+      ...input,
+      targets: input.targets.map((target) =>
+        keepStoredTarget(
+          withId(storedTargets, target.id),
+          withId(openedInput.targets, target.id),
+          target,
+        ),
+      ),
+    },
+    loaded: { ...openedInput, targets: storedTargets },
+  };
 }
 
 /** The request body of POST /rules; empty tags are left out. */

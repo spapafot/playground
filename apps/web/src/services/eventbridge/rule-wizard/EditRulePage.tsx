@@ -12,8 +12,10 @@ import { isSameValue } from '../../../utils/changed-fields';
 import { eventbridgePaths, STEP_QUERY_PARAMETER } from '../eventbridge-paths';
 import { eventbridgeKeys, useRule, useUpdateRule } from '../eventbridge-queries';
 import type { RuleDetail } from '../eventbridge-types';
+import { targetNotes } from './rule-target-model';
 import {
-  buildRuleInput,
+  buildRuleEdit,
+  describeRule,
   reapplyRuleEdits,
   type RuleWizardValues,
   STEP_INDEX,
@@ -41,16 +43,17 @@ function EditRuleWizard({
   const reportError = useReportError();
   const updateRule = useUpdateRule(rule.eventBusName, rule.name);
   const sampleEventContext = useSampleEventContext();
-  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const form = useEditForm(
     eventbridgeKeys.rule(rule.eventBusName, rule.name),
     rule,
     (current) => valuesFromRule(current, sampleEventContext),
-    reapplyRuleEdits,
+    { reapply: reapplyRuleEdits, describe: describeRule },
   );
+  const { state, opened, firstOpened, values, hasChanged, replaced, reloadAfter } = form;
   const rulePath = eventbridgePaths.rule(rule.eventBusName, rule.name);
 
   function submit(submitted: RuleWizardValues): void {
-    const edit = { input: buildRuleInput(submitted), loaded: buildRuleInput(opened) };
+    const edit = buildRuleEdit(submitted, opened, state);
     if (isSameValue(edit.input, edit.loaded)) {
       navigate(rulePath);
       return;
@@ -70,12 +73,20 @@ function EditRuleWizard({
     <RuleWizard
       mode="edit"
       values={values}
-      onChange={change}
+      onChange={form.change}
       opened={opened}
       initialStepIndex={initialStepIndex}
       storedTags={state.tags}
       isSubmitting={updateRule.isPending}
-      notice={hasChanged && <ChangedFieldsAlert setting="The rule" />}
+      notice={
+        hasChanged && (
+          <ChangedFieldsAlert
+            setting="The rule"
+            replaced={replaced}
+            notes={targetNotes(firstOpened.targets, opened.targets, values.targets)}
+          />
+        )
+      }
       onSubmit={submit}
       onCancel={() => navigate(rulePath)}
     />

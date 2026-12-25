@@ -8,7 +8,13 @@ import { FormModal } from '../../../components/FormModal';
 import { ReservedTags } from '../../../components/ReservedTags';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { useNotifications } from '../../../shell/notifications';
-import { editableTags, fromTagMap, hasTagChanges, toTagMap } from '../../../utils/tags';
+import {
+  editableTags,
+  fromTagMap,
+  hasTagChanges,
+  type TagDraft,
+  toTagMap,
+} from '../../../utils/tags';
 import { hasTagErrors, toKeyErrors, validateEventBridgeTags } from '../eventbridge-tags';
 import type { TagsChange } from '../eventbridge-types';
 
@@ -16,18 +22,25 @@ interface ManageTagsModalProps {
   tags: Readonly<Record<string, string>>;
   saving: UseMutationResult<void, ApiError, TagsChange>;
   successMessage: string;
+  validate?: (tags: TagDraft[]) => Array<string | null>;
   onDismiss: () => void;
 }
 
 /** The "Manage tags" dialog of the Tags tabs. Mount it only while it is open. */
-export function ManageTagsModal({ tags, saving, successMessage, onDismiss }: ManageTagsModalProps) {
+export function ManageTagsModal({
+  tags,
+  saving,
+  successMessage,
+  validate = validateEventBridgeTags,
+  onDismiss,
+}: ManageTagsModalProps) {
   const { notify } = useNotifications();
   // The page reads the tags again meanwhile, and a tag added elsewhere is not one to remove
   const [loaded] = useState(tags);
   const [drafts, setDrafts] = useState(() => fromTagMap(editableTags(tags)));
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = validateEventBridgeTags(drafts);
+  const errors = validate(drafts);
 
   function save(): void {
     setHasSubmitted(true);

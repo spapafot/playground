@@ -53,6 +53,8 @@ import {
 } from './telemetry-queries';
 import {
   availableSourceTypes,
+  buildRuleEdit,
+  describeTelemetryRule,
   EMPTY_RULE_VALUES,
   reapplyRuleEdits,
   toRuleFormValues,
@@ -248,16 +250,16 @@ function RuleForm({ rule }: RuleFormProps) {
   const rules = useTelemetryRules();
   const createRule = useCreateTelemetryRule();
   const updateRule = useUpdateTelemetryRule(rule?.name ?? '');
-  const { values, opened, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, values, opened, change, hasChanged, replaced, reloadAfter } = useEditForm(
     telemetryQueryKeys.rule(rule?.name ?? ''),
     rule,
     (current) => (current ? toRuleFormValues(current.name, current.settings) : EMPTY_RULE_VALUES),
-    reapplyRuleEdits,
+    { reapply: reapplyRuleEdits, describe: describeTelemetryRule },
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refusedNames, setRefusedNames] = useState<string[]>([]);
   const validationOptions = {
-    isCreate,
+    opened: isCreate ? undefined : opened,
     takenNames: [...(rules.data ?? []).map((rule) => rule.name), ...refusedNames],
   };
   const errors = hasSubmitted ? validateRuleForm(values, validationOptions) : {};
@@ -282,26 +284,22 @@ function RuleForm({ rule }: RuleFormProps) {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.keys(validateRuleForm(values, validationOptions)).length > 0) return;
-    const settings = toRuleSettings(values);
-    if (isCreate) {
+    if (!state) {
       createRule.mutate(
-        { ...settings, name: values.name },
+        { ...toRuleSettings(values), name: values.name },
         { onSuccess: () => done(`Enablement rule ${values.name} was created.`), onError: failed },
       );
       return;
     }
-    const loaded = toRuleSettings(opened);
-    if (isSameValue(settings, loaded)) {
+    const edit = buildRuleEdit(values, opened, state.settings);
+    if (isSameValue(edit.settings, edit.loaded)) {
       navigate(RULES_TAB_PATH);
       return;
     }
-    updateRule.mutate(
-      { settings, loaded },
-      {
-        onSuccess: () => done(`Enablement rule ${values.name} was updated.`),
-        onError: failed,
-      },
-    );
+    updateRule.mutate(edit, {
+      onSuccess: () => done(`Enablement rule ${values.name} was updated.`),
+      onError: failed,
+    });
   }
 
   return (
@@ -325,7 +323,7 @@ function RuleForm({ rule }: RuleFormProps) {
       >
         <SpaceBetween size="l">
           <RuleFields values={values} errors={errors} isCreate={isCreate} onChange={change} />
-          {hasChanged && <ChangedFieldsAlert setting="The enablement rule" />}
+          {hasChanged && <ChangedFieldsAlert setting="The enablement rule" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

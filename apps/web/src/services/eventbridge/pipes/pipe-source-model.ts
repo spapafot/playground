@@ -5,7 +5,7 @@ import {
   isDateTimeComplete,
   utcToIso,
 } from '../../../components/date-time-value';
-import { reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { arnError } from '../targets/arn-error';
 import type { PipeDetail, PipeInput, PipeSourceKind, StreamStartingPosition } from './pipe-types';
 
@@ -134,7 +134,40 @@ export function reapplySourceEdits(
   current: PipeSourceDraft,
   reopened: PipeSourceDraft,
 ): PipeSourceDraft {
-  return reapplyFields(opened, current, reopened, [['startingPosition', 'startingAt']]);
+  return reapplyFields(opened, current, reopened, [
+    // A queue takes a batch of more than 10 messages only with a batching window
+    ['batchSize', 'batchingWindow'],
+    ['startingPosition', 'startingAt'],
+  ]);
+}
+
+/** Only the settings that an edit can change. */
+export function describePipeSource(draft: PipeSourceDraft): FieldTexts {
+  return {
+    'Batch size': draft.batchSize,
+    'Batch window': `${draft.batchingWindow} seconds`,
+    'Maximum age of record': draft.maximumRecordAge,
+    'Retry attempts': draft.maximumRetryAttempts,
+    'Concurrent batches per shard': draft.parallelizationFactor,
+    'Split batch on error': draft.splitsFailedBatches ? 'On' : 'Off',
+    'Dead-letter queue': draft.deadLetterQueueArn,
+  };
+}
+
+/** The source of a stored pipe, in the shape that a save takes. */
+export function storedPipeSource({ source }: PipeDetail): PipeInput['source'] {
+  const { batchSize, batchingWindowInSeconds, stream } = source;
+  return {
+    batchSize: batchSize ?? undefined,
+    batchingWindowInSeconds,
+    stream: stream
+      ? {
+          ...stream,
+          startingAt: stream.startingAt ?? undefined,
+          deadLetterQueueArn: stream.deadLetterQueueArn ?? undefined,
+        }
+      : undefined,
+  };
 }
 
 function textToLimit(text: string): number {

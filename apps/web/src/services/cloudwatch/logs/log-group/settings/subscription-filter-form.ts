@@ -1,7 +1,8 @@
 import type { ServiceRoleChoice } from '../../../../../components/service-role';
 import { serviceRoleError } from '../../../../../components/service-role';
 import { DEFAULT_ACCOUNT_ID, DEFAULT_REGION } from '../../../../../config';
-import { reapplyFields } from '../../../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../../../utils/edited-form';
+import { describeServiceRole } from '../../../describe-service-role';
 import type {
   CreateSubscriptionFilterInput,
   DestinationType,
@@ -91,8 +92,18 @@ export function reapplySubscriptionFilterEdits(
   current: SubscriptionFilterDraft,
   reopened: SubscriptionFilterDraft,
 ): SubscriptionFilterDraft {
-  // The role is the one that may write to the destination
-  return reapplyFields(opened, current, reopened, [['destinationArn', 'role']]);
+  // The role is the one that may write to the destination, and the distribution is for its shards
+  return reapplyFields(opened, current, reopened, [['destinationArn', 'role', 'distribution']]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeSubscriptionFilter(draft: SubscriptionFilterDraft): FieldTexts {
+  return {
+    'Destination ARN': draft.destinationArn,
+    'Service role': describeServiceRole(draft.role),
+    'Distribution method': draft.distribution === 'Random' ? 'Random' : 'By log stream',
+    'Subscription filter pattern': draft.filterPattern,
+  };
 }
 
 export function toCreateSubscriptionFilterInput(

@@ -16,6 +16,7 @@ import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../../shell/notifications';
 import { isSameValue } from '../../../../utils/changed-fields';
+import type { FieldTexts } from '../../../../utils/edited-form';
 import {
   MAX_LOOKUP_TABLE_BYTES,
   MAX_LOOKUP_TABLE_DESCRIPTION_LENGTH,
@@ -48,6 +49,11 @@ function tableSettings(table: LookupTable | undefined): LookupTableInput {
   return { description: table?.description ?? '', tableBody: table?.tableBody ?? '' };
 }
 
+/** What the fields say, to name the stored values that a save replaces. */
+function describeTable({ description, tableBody }: LookupTableInput): FieldTexts {
+  return { Description: description ?? '', 'CSV content': tableBody };
+}
+
 interface LookupTableFormProps {
   /** The table to update; a new table when absent. */
   table?: LookupTable;
@@ -60,7 +66,9 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
   const { notify } = useNotifications();
   const saveTable = useSaveLookupTable(isNew);
   const [name, setName] = useState(table?.name ?? '');
-  const form = useEditForm(lookupTableKeys.detail(name), table, tableSettings);
+  const form = useEditForm(lookupTableKeys.detail(name), table, tableSettings, {
+    describe: describeTable,
+  });
   const { description, tableBody } = form.values;
   const isNameTaken = isNew && saveTable.error?.status === HTTP_CONFLICT;
   const [files, setFiles] = useState<File[]>([]);
@@ -188,7 +196,9 @@ function LookupTableForm({ table, onSaved, onDismiss }: LookupTableFormProps) {
                 onChange={({ detail }) => form.change({ tableBody: detail.value })}
               />
             </FormField>
-            {form.hasChanged && <ChangedFieldsAlert setting="The lookup table" />}
+            {form.hasChanged && (
+              <ChangedFieldsAlert setting="The lookup table" replaced={form.replaced} />
+            )}
           </SpaceBetween>
         </Form>
       </form>

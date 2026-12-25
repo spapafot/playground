@@ -223,10 +223,31 @@ function allFieldsOf(values: AlarmWizardValues) {
   return { ...values, ...values.evaluation, ...values.log };
 }
 
-const EVALUATION_FIELDS = [
-  ['evaluationWindow', 'timezone'],
-  ['warmUp', 'warmUpMinutesText', 'warmUpWaitForFullPeriod'],
-] as const;
+/** What an alarm watches and when it goes off. A threshold means nothing for another metric. */
+const CONDITION_FIELDS = [
+  'dataSource',
+  'metricType',
+  'metric',
+  'query',
+  'math',
+  'statistic',
+  'period',
+  'thresholdType',
+  'comparisonOperator',
+  'thresholdText',
+  'anomalyOperator',
+  'bandWidthText',
+  'datapointsToAlarmText',
+  'evaluationPeriodsText',
+  'evaluationWindow',
+  'timezone',
+  'queryString',
+  'aggregationExpression',
+  'scheduleExpression',
+  'startTimeOffset',
+  'endTimeOffset',
+] as const satisfies readonly (keyof ReturnType<typeof allFieldsOf>)[];
+const WARM_UP_FIELDS = ['warmUp', 'warmUpMinutesText', 'warmUpWaitForFullPeriod'] as const;
 
 /** The user's changes, put into the alarm as somebody else saved it meanwhile. */
 export function reapplyAlarmEdits(
@@ -234,30 +255,44 @@ export function reapplyAlarmEdits(
   current: AlarmWizardValues,
   reopened: AlarmWizardValues,
 ): AlarmWizardValues {
-  const { math, ...values } = reapplyFields(
-    { ...opened, math: opened.evaluation.math },
-    { ...current, math: current.evaluation.math },
-    { ...reopened, math: reopened.evaluation.math },
-    [
-      ['metricType', 'metric', 'query', 'math'],
-      ['thresholdType', 'comparisonOperator', 'thresholdText', 'anomalyOperator', 'bandWidthText'],
-      ['datapointsToAlarmText', 'evaluationPeriodsText'],
-    ],
-  );
+  const {
+    math,
+    evaluationWindow,
+    timezone,
+    warmUp,
+    warmUpMinutesText,
+    warmUpWaitForFullPeriod,
+    logGroupNames,
+    queryString,
+    aggregationExpression,
+    scheduleExpression,
+    startTimeOffset,
+    endTimeOffset,
+    role,
+    ...values
+  } = reapplyFields(allFieldsOf(opened), allFieldsOf(current), allFieldsOf(reopened), [
+    CONDITION_FIELDS,
+    WARM_UP_FIELDS,
+  ]);
   return {
     ...values,
     evaluation: {
-      ...reapplyFields(
-        opened.evaluation,
-        current.evaluation,
-        reopened.evaluation,
-        EVALUATION_FIELDS,
-      ),
       math,
+      evaluationWindow,
+      timezone,
+      warmUp,
+      warmUpMinutesText,
+      warmUpWaitForFullPeriod,
     },
-    log: reapplyFields(opened.log, current.log, reopened.log, [
-      ['startTimeOffset', 'endTimeOffset'],
-    ]),
+    log: {
+      logGroupNames,
+      queryString,
+      aggregationExpression,
+      scheduleExpression,
+      startTimeOffset,
+      endTimeOffset,
+      role,
+    },
   };
 }
 
@@ -401,6 +436,7 @@ function metricStepErrors(
     evaluation,
     values.period,
     values.dataSource === 'metrics',
+    check?.opened?.evaluation.math?.otherMetrics,
   );
   return { ...errors, ...evaluationErrors };
 }

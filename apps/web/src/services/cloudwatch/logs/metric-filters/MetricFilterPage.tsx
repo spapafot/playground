@@ -23,6 +23,7 @@ import { useLogGroup } from '../logs-queries';
 import { AssignMetricStep } from './AssignMetricStep';
 import { DefinePatternStep } from './DefinePatternStep';
 import {
+  describeMetricFilter,
   draftFromFilter,
   emptyDraft,
   hasErrors,
@@ -70,7 +71,7 @@ function MetricFilterWizard({ logGroupName, filterPattern, filter }: MetricFilte
     logSettingsQueryKeys.metricFilter(logGroupName, filter?.name ?? ''),
     filter,
     (current) => (current ? draftFromFilter(current) : emptyDraft(filterPattern)),
-    reapplyMetricFilterEdits,
+    { reapply: reapplyMetricFilterEdits, describe: describeMetricFilter },
   );
   const { values: draft, change } = form;
   const opened = filter && toMetricFilterInput(form.opened);
@@ -173,7 +174,9 @@ function MetricFilterWizard({ logGroupName, filterPattern, filter }: MetricFilte
           content: (
             <SpaceBetween size="l">
               <ReviewStep draft={draft} onEditStep={setActiveStepIndex} />
-              {form.hasChanged && <ChangedFieldsAlert setting="The metric filter" />}
+              {form.hasChanged && (
+                <ChangedFieldsAlert setting="The metric filter" replaced={form.replaced} />
+              )}
             </SpaceBetween>
           ),
         },

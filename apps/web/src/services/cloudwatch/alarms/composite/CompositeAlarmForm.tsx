@@ -30,6 +30,7 @@ import { COMPOSITE_ALARM_SEARCH_PARAM } from '../alarm-paths';
 import {
   compositeValuesFromAlarm,
   createCompositeValues,
+  describeCompositeAlarm,
   hasCompositeErrors,
   MAX_SUPPRESSOR_PERIOD_SECONDS,
   reapplyCompositeEdits,
@@ -61,14 +62,14 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
   const createComposite = useCreateCompositeAlarm();
   const updateComposite = useUpdateCompositeAlarm(alarm?.name ?? '');
   const isEdit = alarm !== undefined;
-  const { state, values, opened, change, hasChanged, reloadAfter } = useEditForm(
+  const { state, values, opened, change, hasChanged, replaced, reloadAfter } = useEditForm(
     alarmsQueryKeys.alarm(alarm?.name ?? ''),
     alarm,
     (current) =>
       current
         ? compositeValuesFromAlarm(current)
         : createCompositeValues(searchParams.getAll(COMPOSITE_ALARM_SEARCH_PARAM)),
-    reapplyCompositeEdits,
+    { reapply: reapplyCompositeEdits, describe: describeCompositeAlarm },
   );
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [refusedNames, setRefusedNames] = useState<ReadonlySet<string>>(new Set());
@@ -271,7 +272,7 @@ export function CompositeAlarmForm({ alarm }: CompositeAlarmFormProps) {
               />
             </Container>
           )}
-          {hasChanged && <ChangedFieldsAlert setting="The alarm" />}
+          {hasChanged && <ChangedFieldsAlert setting="The alarm" replaced={replaced} />}
         </SpaceBetween>
       </Form>
     </form>

@@ -1,5 +1,6 @@
 import { serviceRoleError, type ServiceRoleChoice } from '../../../components/service-role';
-import { reapplyFields } from '../../../utils/edited-form';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
+import { describeServiceRole } from '../describe-service-role';
 import { toTagMap, validateTags, type TagDraft } from '../../../utils/tags';
 import type {
   CreateMetricStreamInput,
@@ -233,7 +234,30 @@ export function reapplyMetricStreamEdits(
   current: MetricStreamFormValues,
   reopened: MetricStreamFormValues,
 ): MetricStreamFormValues {
-  return reapplyFields(opened, current, reopened, [['filterMode', 'filters']]);
+  return reapplyFields(opened, current, reopened, [
+    // The role is the one that may write to the Firehose stream
+    ['firehoseArn', 'role'],
+    ['filterMode', 'filters'],
+    // Some statistics are only for the OpenTelemetry formats
+    ['outputFormat', 'additionalStatistics'],
+  ]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeMetricStream(values: MetricStreamFormValues): FieldTexts {
+  const filters = values.filters
+    .map(({ namespace, metricNames }) => (metricNames ? `${namespace}: ${metricNames}` : namespace))
+    .join('; ');
+  return {
+    'Firehose stream ARN': values.firehoseArn,
+    'Service role': describeServiceRole(values.role),
+    'Output format': values.outputFormat,
+    'Metrics to stream':
+      values.filterMode === 'all' ? 'All metrics' : `${values.filterMode} ${filters}`,
+    'Additional statistics': values.additionalStatistics
+      .map(({ namespace, metricName, statistics }) => `${namespace} ${metricName}: ${statistics}`)
+      .join('; '),
+  };
 }
 
 export function toMetricStreamSettings(values: MetricStreamFormValues): MetricStreamSettings {

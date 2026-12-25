@@ -12,6 +12,7 @@ import { eventbridgeKeys, useEventBus, useUpdateEventBus } from '../eventbridge-
 import type { EventBusDetail } from '../eventbridge-types';
 import {
   buildEventBusSettings,
+  describeEventBus,
   eventBusToFormValues,
   reapplyEventBusEdits,
 } from './event-bus-form-model';
@@ -22,11 +23,11 @@ function EditForm({ eventBus }: { eventBus: EventBusDetail }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateEventBus = useUpdateEventBus(eventBus.name);
-  const { opened, values, change, hasChanged, reloadAfter } = useEditForm(
+  const { opened, values, change, hasChanged, replaced, reloadAfter } = useEditForm(
     eventbridgeKeys.eventBus(eventBus.name),
     eventBus,
     eventBusToFormValues,
-    reapplyEventBusEdits,
+    { reapply: reapplyEventBusEdits, describe: describeEventBus },
   );
   const openDetails = () => navigate(eventbridgePaths.eventBus(eventBus.name));
 
@@ -56,7 +57,7 @@ function EditForm({ eventBus }: { eventBus: EventBusDetail }) {
       values={values}
       onChange={change}
       isSaving={updateEventBus.isPending}
-      notice={hasChanged && <ChangedFieldsAlert setting="The event bus" />}
+      notice={hasChanged && <ChangedFieldsAlert setting="The event bus" replaced={replaced} />}
       onSubmit={save}
       onCancel={openDetails}
     />

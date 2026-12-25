@@ -6,6 +6,7 @@ import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
+import { type FieldTexts, reapplyFields } from '../../../utils/edited-form';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import { buildUpdateSchemaInput, type SchemaFormValues } from './schema-form-model';
@@ -23,6 +24,11 @@ function toFormValues(schema: SchemaDetail): SchemaFormValues {
   };
 }
 
+/** What the fields say, to name the stored values that a save replaces. */
+function describeSchema({ description, type, content }: SchemaFormValues): FieldTexts {
+  return { Description: description, 'Schema type': type, Content: content };
+}
+
 /** The highest version number plus one: EventBridge numbers versions in order. */
 function nextVersionOf(schema: SchemaDetail): number {
   return Math.max(0, ...schema.versions.map(({ version }) => Number(version) || 0)) + 1;
@@ -34,7 +40,12 @@ function EditSchemaForm({ schema }: { schema: SchemaDetail }) {
   const reportError = useReportError();
   const updateSchema = useUpdateSchema(schema.registryName, schema.name);
   const schemaKey = schemaKeys.schemaVersion(schema.registryName, schema.name);
-  const form = useEditForm(schemaKey, schema, toFormValues);
+  const form = useEditForm(schemaKey, schema, toFormValues, {
+    // The content is written in the format that the type names
+    reapply: (opened, current, reopened) =>
+      reapplyFields(opened, current, reopened, [['type', 'content']]),
+    describe: describeSchema,
+  });
   const openDetails = () => navigate(eventbridgePaths.schema(schema.registryName, schema.name));
 
   function save(): void {
@@ -62,7 +73,9 @@ function EditSchemaForm({ schema }: { schema: SchemaDetail }) {
       values={form.values}
       onChange={form.change}
       nextVersion={nextVersionOf(form.state)}
-      notice={form.hasChanged && <ChangedFieldsAlert setting="The schema" />}
+      notice={
+        form.hasChanged && <ChangedFieldsAlert setting="The schema" replaced={form.replaced} />
+      }
       isSaving={updateSchema.isPending}
       onSubmit={save}
       onCancel={openDetails}

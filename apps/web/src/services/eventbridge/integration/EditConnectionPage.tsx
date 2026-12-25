@@ -8,7 +8,12 @@ import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { buildConnectionEdit, connectionToFormValues } from './connection-form-model';
+import {
+  buildConnectionEdit,
+  connectionToFormValues,
+  describeConnection,
+  reapplyConnectionEdits,
+} from './connection-form-model';
 import { ConnectionForm } from './ConnectionForm';
 import { integrationKeys, useConnection, useUpdateConnection } from './integration-queries';
 import type { ConnectionDetail } from './integration-types';
@@ -22,6 +27,7 @@ function EditForm({ connection }: { connection: ConnectionDetail }) {
     integrationKeys.connection(connection.name),
     connection,
     connectionToFormValues,
+    { reapply: reapplyConnectionEdits, describe: describeConnection },
   );
   const openDetails = () => navigate(eventbridgePaths.connection(connection.name));
 
@@ -46,7 +52,9 @@ function EditForm({ connection }: { connection: ConnectionDetail }) {
       values={form.values}
       opened={form.opened}
       onChange={form.change}
-      notice={form.hasChanged && <ChangedFieldsAlert setting="The connection" />}
+      notice={
+        form.hasChanged && <ChangedFieldsAlert setting="The connection" replaced={form.replaced} />
+      }
       isSaving={updateConnection.isPending}
       onSubmit={save}
       onCancel={openDetails}
