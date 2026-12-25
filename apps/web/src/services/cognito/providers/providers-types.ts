@@ -47,23 +47,23 @@ export interface IdentityProviderChanges {
   loaded?: Partial<Pick<IdentityProviderDetail, 'attributeMapping' | 'idpIdentifiers'>>;
 }
 
-/** The LambdaConfig members the Add and Edit Lambda trigger pages offer. */
-export const EDITABLE_TRIGGERS = [
+/** The triggers by their LambdaConfig member. */
+export const LAMBDA_TRIGGERS = [
   'PreSignUp',
   'PostConfirmation',
   'PreAuthentication',
   'PostAuthentication',
   'PreTokenGeneration',
   'CustomMessage',
+  'CustomEmailSender',
+  'CustomSMSSender',
   'DefineAuthChallenge',
   'CreateAuthChallenge',
   'VerifyAuthChallengeResponse',
   'UserMigration',
+  'InboundFederation',
 ] as const;
-export type EditableTrigger = (typeof EDITABLE_TRIGGERS)[number];
-
-/** A pool configured elsewhere can also hold the custom senders, which Playground can remove. */
-export type RemovableTrigger = EditableTrigger | 'CustomEmailSender' | 'CustomSMSSender';
+export type LambdaTriggerName = (typeof LAMBDA_TRIGGERS)[number];
 
 export type TriggerEventVersion = 'V1_0' | 'V2_0' | 'V3_0';
 
@@ -71,8 +71,12 @@ export interface LambdaTriggerAttachment {
   lambdaArn: string;
   /** Only for PreTokenGeneration. */
   lambdaVersion?: TriggerEventVersion;
+  /** Only for the custom senders, which share it. */
+  kmsKeyArn?: string;
   /** The trigger as the form was opened with it, empty for a new one. */
   loaded: LambdaTrigger[];
+  /** The pool's key at that time, for the custom senders. */
+  loadedKmsKeyArn?: string | null;
 }
 
 /** A Lambda function as the trigger picker lists it. */

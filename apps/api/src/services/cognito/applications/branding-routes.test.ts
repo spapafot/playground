@@ -7,6 +7,7 @@ import {
   UpdateUserPoolDomainCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import type { IAMClient } from '@aws-sdk/client-iam';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { NodeHttpHandler } from '@smithy/node-http-handler';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -28,6 +29,7 @@ async function send(method: string, path: string, body: unknown): Promise<number
     cognito: () => cognito,
     cognitoIdentity: () => ({}) as CognitoIdentityClient,
     iam: () => ({}) as IAMClient,
+    lambda: () => ({}) as LambdaClient,
     wafv2: () => ({}) as WAFV2Client,
     emulatorHttp: () => ({}) as NodeHttpHandler,
     emulatorEndpoint: 'https://127.0.0.1:9297',

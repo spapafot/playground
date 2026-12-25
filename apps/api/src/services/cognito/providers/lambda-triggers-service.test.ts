@@ -5,6 +5,11 @@ import {
   UpdateUserPoolCommand,
   type UserPoolType,
 } from '@aws-sdk/client-cognito-identity-provider';
+import {
+  AddPermissionCommand,
+  LambdaClient,
+  RemovePermissionCommand,
+} from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -17,14 +22,20 @@ import {
 
 const POOL_ID = 'us-east-1_abc123';
 const FUNCTION_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-cog-prov-fn';
+const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/lc-cog-key';
+const POOL_ARN = `arn:aws:cognito-idp:us-east-1:000000000000:userpool/${POOL_ID}`;
 const OTHER_ARN = 'arn:aws:lambda:us-east-1:000000000000:function:lc-cog-prov-other';
 
 const cognitoMock = mockClient(CognitoIdentityProviderClient);
+const lambdaMock = mockClient(LambdaClient);
 const client = new CognitoIdentityProviderClient({ region: 'us-east-1' });
+const lambda = new LambdaClient({ region: 'us-east-1' });
+const context = { cognito: () => client, lambda: () => lambda };
 
 function mockPool(lambdaConfig: LambdaConfigType): void {
   const pool: UserPoolType = {
     Id: POOL_ID,
+    Arn: POOL_ARN,
     Name: 'lc-cog-prov-pool',
     Policies: { PasswordPolicy: { MinimumLength: 12 } },
     LambdaConfig: lambdaConfig,
@@ -32,6 +43,8 @@ function mockPool(lambdaConfig: LambdaConfigType): void {
   };
   cognitoMock.on(DescribeUserPoolCommand).resolves({ UserPool: pool });
   cognitoMock.on(UpdateUserPoolCommand).resolves({});
+  lambdaMock.on(AddPermissionCommand).resolves({});
+  lambdaMock.on(RemovePermissionCommand).resolves({});
 }
 
 function sentLambdaConfig(): LambdaConfigType | undefined {
@@ -40,6 +53,7 @@ function sentLambdaConfig(): LambdaConfigType | undefined {
 
 beforeEach(() => {
   cognitoMock.reset();
+  lambdaMock.reset();
 });
 
 describe('withLambdaTrigger', () => {
@@ -64,6 +78,32 @@ describe('withLambdaTrigger', () => {
     expect(config).toEqual({
       PreTokenGeneration: FUNCTION_ARN,
       PreTokenGenerationConfig: { LambdaArn: FUNCTION_ARN, LambdaVersion: 'V2_0' },
+    });
+  });
+});
+
+describe('withLambdaTrigger for the triggers with one version', () => {
+  it('should store the version of an inbound federation trigger', () => {
+    const config = withLambdaTrigger({}, 'InboundFederation', { lambdaArn: FUNCTION_ARN });
+
+    expect(config).toEqual({
+      InboundFederation: { LambdaArn: FUNCTION_ARN, LambdaVersion: 'V1_0' },
+    });
+  });
+
+  it('should store the KMS key with a custom sender', () => {
+    const smsSender = { LambdaArn: OTHER_ARN, LambdaVersion: 'V1_0' as const };
+
+    const config = withLambdaTrigger(
+      { CustomSMSSender: smsSender, KMSKeyID: 'old key' },
+      'CustomEmailSender',
+      { lambdaArn: FUNCTION_ARN, kmsKeyArn: KMS_KEY_ARN },
+    );
+
+    expect(config).toEqual({
+      CustomSMSSender: smsSender,
+      CustomEmailSender: { LambdaArn: FUNCTION_ARN, LambdaVersion: 'V1_0' },
+      KMSKeyID: KMS_KEY_ARN,
     });
   });
 });
@@ -104,7 +144,7 @@ describe('setLambdaTrigger', () => {
     mockPool({ PostConfirmation: OTHER_ARN });
 
     // Act
-    await setLambdaTrigger(client, POOL_ID, 'PreSignUp', { lambdaArn: FUNCTION_ARN });
+    await setLambdaTrigger(context, POOL_ID, 'PreSignUp', { lambdaArn: FUNCTION_ARN });
 
     // Assert
     const input = cognitoMock.commandCalls(UpdateUserPoolCommand)[0]?.args[0].input;
@@ -118,7 +158,7 @@ describe('setLambdaTrigger', () => {
     mockPool({});
 
     // Act
-    const save = setLambdaTrigger(client, POOL_ID, 'PreTokenGeneration', {
+    const save = setLambdaTrigger(context, POOL_ID, 'PreTokenGeneration', {
       lambdaArn: FUNCTION_ARN,
     });
 
@@ -132,13 +172,67 @@ describe('setLambdaTrigger', () => {
     mockPool({});
 
     // Act
-    const save = setLambdaTrigger(client, POOL_ID, 'PreSignUp', {
+    const save = setLambdaTrigger(context, POOL_ID, 'PreSignUp', {
       lambdaArn: FUNCTION_ARN,
       lambdaVersion: 'V2_0',
     });
 
     // Assert
     await expect(save).rejects.toMatchObject({ name: 'VALIDATION_ERROR' });
+  });
+});
+
+describe('setLambdaTrigger and the permission of the user pool', () => {
+  it('should let the user pool invoke a new function', async () => {
+    mockPool({});
+
+    await setLambdaTrigger(context, POOL_ID, 'PreSignUp', { lambdaArn: FUNCTION_ARN });
+
+    expect(lambdaMock.commandCalls(AddPermissionCommand)[0]?.args[0].input).toEqual({
+      FunctionName: FUNCTION_ARN,
+      StatementId: `playground-cognito-${POOL_ID}`,
+      Action: 'lambda:InvokeFunction',
+      Principal: 'cognito-idp.amazonaws.com',
+      SourceArn: POOL_ARN,
+    });
+  });
+
+  it('should not ask for a permission when the function stays', async () => {
+    mockPool({ PreTokenGenerationConfig: { LambdaArn: FUNCTION_ARN, LambdaVersion: 'V1_0' } });
+
+    await setLambdaTrigger(context, POOL_ID, 'PreTokenGeneration', {
+      lambdaArn: FUNCTION_ARN,
+      lambdaVersion: 'V2_0',
+    });
+
+    expect(lambdaMock.calls()).toHaveLength(0);
+    expect(sentLambdaConfig()).toBeDefined();
+  });
+
+  it('should take the permission back when the save fails', async () => {
+    mockPool({});
+    cognitoMock.on(UpdateUserPoolCommand).rejects(new Error('Refused'));
+
+    const save = setLambdaTrigger(context, POOL_ID, 'PreSignUp', { lambdaArn: FUNCTION_ARN });
+
+    await expect(save).rejects.toThrow('Refused');
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)[0]?.args[0].input).toEqual({
+      FunctionName: FUNCTION_ARN,
+      StatementId: `playground-cognito-${POOL_ID}`,
+    });
+  });
+
+  it('should keep a permission that was there before when the save fails', async () => {
+    mockPool({});
+    cognitoMock.on(UpdateUserPoolCommand).rejects(new Error('Refused'));
+    lambdaMock
+      .on(AddPermissionCommand)
+      .rejects(Object.assign(new Error('exists'), { name: 'ResourceConflictException' }));
+
+    const save = setLambdaTrigger(context, POOL_ID, 'PreSignUp', { lambdaArn: FUNCTION_ARN });
+
+    await expect(save).rejects.toThrow('Refused');
+    expect(lambdaMock.commandCalls(RemovePermissionCommand)).toHaveLength(0);
   });
 });
 
@@ -150,11 +244,11 @@ describe('setLambdaTrigger with the state that the form was opened with', () => 
   };
   const save = (loaded: (typeof V1_ROW)[]) =>
     setLambdaTrigger(
-      client,
+      context,
       POOL_ID,
       'PreTokenGeneration',
       { lambdaArn: FUNCTION_ARN, lambdaVersion: 'V2_0' },
-      loaded,
+      { loaded },
     );
 
   it('should refuse a new version for a function that was replaced elsewhere', async () => {
@@ -179,6 +273,24 @@ describe('setLambdaTrigger with the state that the form was opened with', () => 
       LambdaArn: FUNCTION_ARN,
       LambdaVersion: 'V2_0',
     });
+  });
+
+  it('should refuse a custom sender when the shared KMS key was replaced elsewhere', async () => {
+    mockPool({
+      CustomSMSSender: { LambdaArn: OTHER_ARN, LambdaVersion: 'V1_0' },
+      KMSKeyID: 'another key',
+    });
+
+    const save = setLambdaTrigger(
+      context,
+      POOL_ID,
+      'CustomEmailSender',
+      { lambdaArn: FUNCTION_ARN, kmsKeyArn: KMS_KEY_ARN },
+      { loaded: [], loadedKmsKeyArn: KMS_KEY_ARN },
+    );
+
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(lambdaMock.calls()).toHaveLength(0);
   });
 
   it('should add a trigger that is still missing, whatever the others are', async () => {

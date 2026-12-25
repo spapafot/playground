@@ -1,4 +1,3 @@
-import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
@@ -18,11 +17,10 @@ import { DeleteConfirmationModal } from '../../components/DeleteConfirmationModa
 import { PoolNotFoundState } from '../../components/PoolNotFoundState';
 import { lambdaPagePaths, providersPaths } from '../providers-paths';
 import { useRemoveLambdaTrigger } from '../providers-queries';
-import { EDITABLE_TRIGGERS } from '../providers-types';
+import { LAMBDA_TRIGGERS } from '../providers-types';
 import {
   formatTriggerVersion,
   functionNameFromArn,
-  isEditableTrigger,
   toTriggerRows,
   type TriggerRow,
 } from './lambda-trigger-options';
@@ -44,15 +42,6 @@ const COLUMN_DEFINITIONS: TableProps.ColumnDefinition<TriggerRow>[] = [
   },
   { id: 'version', header: 'Trigger event version', cell: formatTriggerVersion },
 ];
-
-export function EmulatorTriggerNote() {
-  return (
-    <Alert type="info">
-      The emulator stores every Lambda trigger, but it may not invoke all of them during sign-up,
-      sign-in and messaging.
-    </Alert>
-  );
-}
 
 function DeleteTriggerModal({
   poolId,
@@ -108,8 +97,7 @@ export function ExtensionsPage() {
   const rows = toTriggerRows(userPool.data?.lambdaTriggers ?? []);
   // Keep the selection only while its trigger is still attached
   const selectedRow = rows.find((row) => row.trigger === selected?.trigger) ?? null;
-  const attachedCount = rows.filter((row) => isEditableTrigger(row.trigger)).length;
-  const canAdd = attachedCount < EDITABLE_TRIGGERS.length;
+  const canAdd = rows.length < LAMBDA_TRIGGERS.length;
 
   return (
     <ContentLayout
@@ -120,7 +108,6 @@ export function ExtensionsPage() {
       }
     >
       <SpaceBetween size="l">
-        <EmulatorTriggerNote />
         {userPool.error && (
           <ResourceErrorAlert
             error={userPool.error}
@@ -159,7 +146,7 @@ export function ExtensionsPage() {
               actions={
                 <SpaceBetween direction="horizontal" size="xs">
                   <Button
-                    disabled={!selectedRow || !isEditableTrigger(selectedRow.trigger)}
+                    disabled={!selectedRow}
                     onClick={() => {
                       if (selectedRow) {
                         navigate(providersPaths.editTrigger(poolId, selectedRow.trigger));

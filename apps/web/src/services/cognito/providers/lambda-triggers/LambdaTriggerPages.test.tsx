@@ -60,7 +60,6 @@ describe('ExtensionsPage', () => {
     );
     expect(screen.getByText('Basic features + access token customization')).toBeInTheDocument();
     expect(screen.getByText('(2)')).toBeInTheDocument();
-    expect(screen.getByText(/may not invoke all of them/)).toBeInTheDocument();
   });
 
   it('should show the empty state with the add button', async () => {
@@ -121,24 +120,6 @@ describe('ExtensionsPage', () => {
     ).toHaveLength(1);
   });
 
-  it('should let a custom sender be deleted but not edited', async () => {
-    // Arrange
-    const user = userEvent.setup();
-    mockPool({
-      lambdaTriggers: [
-        { trigger: 'CustomEmailSender', lambdaArn: TEST_FUNCTION_ARN, lambdaVersion: 'V1_0' },
-      ],
-    });
-    renderApp(providersPages.extensions);
-
-    // Act
-    await user.click(await screen.findByRole('radio', { name: 'Select Custom email sender' }));
-
-    // Assert
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
-  });
-
   it('should say the pool does not exist when it answers 404', async () => {
     // Arrange
     mockPool(
@@ -156,6 +137,106 @@ describe('ExtensionsPage', () => {
 
     // Assert
     expect(await screen.findByText('User pool not found')).toBeInTheDocument();
+  });
+});
+
+describe('custom senders', () => {
+  const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/lc-cog-key';
+  const EMAIL_SENDER: LambdaTrigger = {
+    trigger: 'CustomEmailSender',
+    lambdaArn: TEST_FUNCTION_ARN,
+    lambdaVersion: 'V1_0',
+  };
+  const kmsRoutes: Routes = { '/api/kms/keys?manager=customer': { body: { keys: [] } } };
+
+  it('should add a sender with the KMS key of the other one', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.lambdaTrigger('CustomSMSSender');
+    const fetchMock = mockPool(
+      { lambdaTriggers: [EMAIL_SENDER], lambdaKmsKeyId: KMS_KEY_ARN },
+      { ...kmsRoutes, [`PUT ${url}`]: { status: 204 } },
+    );
+    renderApp(providersPages.addTrigger);
+    await user.click(await screen.findByRole('radio', { name: /^Messaging/ }));
+    await user.click(screen.getByRole('radio', { name: /Custom SMS sender trigger/ }));
+    await chooseFunction(user, 'lc-cog-prov-fn');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add Lambda trigger' }));
+
+    // Assert
+    expect(await screen.findByText('Custom SMS sender Lambda trigger added.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      {
+        lambdaArn: TEST_FUNCTION_ARN,
+        kmsKeyArn: KMS_KEY_ARN,
+        loaded: [],
+        loadedKmsKeyArn: KMS_KEY_ARN,
+      },
+    ]);
+  });
+
+  it.each([
+    ['no key', '', 'Choose a KMS key.'],
+    ['a key ID', '11111111-2222-3333-4444-555555555555', 'Choose a key or enter its ARN.'],
+  ])('should refuse %s', async (_case, key, message) => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.lambdaTrigger('CustomEmailSender');
+    const fetchMock = mockPool({ lambdaTriggers: [EMAIL_SENDER] }, kmsRoutes);
+    renderApp(providersPages.editTrigger('CustomEmailSender'));
+    const field = await screen.findByRole('combobox', { name: 'AWS KMS key' });
+    await user.clear(field);
+    if (key) await user.type(field, key);
+    await chooseFunction(user, 'lc-cog-prov-other');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([]);
+  });
+
+  it('should save over a key that was changed elsewhere only on a second try', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = providersApiUrls.lambdaTrigger('CustomEmailSender');
+    const poolWith = (lambdaKmsKeyId: string) => ({
+      userPool: createUserPoolDetail({ lambdaTriggers: [EMAIL_SENDER], lambdaKmsKeyId }),
+    });
+    const fetchMock = mockPool(
+      {},
+      {
+        ...kmsRoutes,
+        ...changedElsewhere({
+          read: cognitoApiUrls.userPool(),
+          save: `PUT ${url}`,
+          before: poolWith(KMS_KEY_ARN),
+          after: poolWith(`${KMS_KEY_ARN}-2`),
+        }),
+      },
+    );
+    renderApp(providersPages.editTrigger('CustomEmailSender'));
+    await chooseFunction(user, 'lc-cog-prov-other');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/and the KMS key of the custom senders/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Custom email sender Lambda trigger updated.')).toBeVisible();
+    const attachment = {
+      lambdaArn: OTHER_FUNCTION_ARN,
+      kmsKeyArn: KMS_KEY_ARN,
+      loaded: [EMAIL_SENDER],
+    };
+    expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+      { ...attachment, loadedKmsKeyArn: KMS_KEY_ARN },
+      { ...attachment, loadedKmsKeyArn: `${KMS_KEY_ARN}-2` },
+    ]);
   });
 });
 

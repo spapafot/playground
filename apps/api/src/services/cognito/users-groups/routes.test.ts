@@ -8,6 +8,7 @@ import {
   ResourceNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { CreateRoleCommand, IAMClient, PutRolePolicyCommand } from '@aws-sdk/client-iam';
+import type { LambdaClient } from '@aws-sdk/client-lambda';
 import type { WAFV2Client } from '@aws-sdk/client-wafv2';
 import type { NodeHttpHandler } from '@smithy/node-http-handler';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -31,6 +32,7 @@ function createApp() {
     cognito: () => new CognitoIdentityProviderClient({ region: 'us-east-1', credentials }),
     cognitoIdentity: () => ({}) as CognitoIdentityClient,
     iam: () => new IAMClient({ region: 'us-east-1', credentials }),
+    lambda: () => ({}) as LambdaClient,
     wafv2: () => ({}) as WAFV2Client,
     emulatorHttp: () => ({ handle: async () => ({}) }) as unknown as NodeHttpHandler,
     emulatorEndpoint: 'https://127.0.0.1:9297',
