@@ -121,17 +121,28 @@ export function validateDetails(values: VectorKnowledgeBaseValues): DetailsError
   };
 }
 
-export function validateStorage(values: VectorKnowledgeBaseValues): StorageErrors {
+function vectorIndexError(
+  { vectorBucketName, indexArn, dimension }: VectorKnowledgeBaseValues,
+  indexDimension: number | null,
+): string | undefined {
+  if (!vectorBucketName) return undefined;
+  if (!indexArn) return 'Choose a vector index.';
+  if (!dimension || !indexDimension || dimension === indexDimension) return undefined;
+  return `The index has ${indexDimension} dimensions, but the embeddings model writes vectors with ${dimension}. Choose another index or change the vector dimensions.`;
+}
+
+/** `indexDimension` is that of the chosen index, or null while it is not known. */
+export function validateStorage(
+  values: VectorKnowledgeBaseValues,
+  indexDimension: number | null,
+): StorageErrors {
   const usesExisting = values.storeMethod === 'EXISTING';
   return {
     embeddingModel: values.embeddingModel ? undefined : 'Select an embeddings model.',
     storeKeyArn: !usesExisting && values.usesStoreKey ? keyArnError(values.storeKeyArn) : undefined,
     vectorBucketName:
       usesExisting && !values.vectorBucketName ? 'Choose a vector bucket.' : undefined,
-    indexArn:
-      usesExisting && values.vectorBucketName && !values.indexArn
-        ? 'Choose a vector index.'
-        : undefined,
+    indexArn: usesExisting ? vectorIndexError(values, indexDimension) : undefined,
   };
 }
 
@@ -143,11 +154,12 @@ export interface VectorKnowledgeBaseErrors {
 
 export function validateVectorKnowledgeBase(
   values: VectorKnowledgeBaseValues,
+  indexDimension: number | null,
 ): VectorKnowledgeBaseErrors {
   return {
     details: validateDetails(values),
     dataSource: validateDataSource(values.dataSource),
-    storage: validateStorage(values),
+    storage: validateStorage(values, indexDimension),
   };
 }
 

@@ -17,6 +17,7 @@ import {
   type VectorKnowledgeBaseValues,
 } from './vector-kb-form';
 import { VectorDataSourceFields } from './VectorDataSourceFields';
+import { useVectorIndexDimension } from './vector-store-options';
 
 const I18N_STRINGS: WizardProps.I18nStrings = {
   stepNumberLabel: (stepNumber) => `Step ${stepNumber}`,
@@ -35,7 +36,8 @@ export function CreateVectorKnowledgeBasePage() {
   // A step shows its errors once the user has tried to leave it
   const [checkedSteps, setCheckedSteps] = useState<ReadonlySet<number>>(new Set());
   const creation = useKnowledgeBaseCreation();
-  const errors = validateVectorKnowledgeBase(values);
+  const indexDimension = useVectorIndexDimension(values.vectorBucketName, values.indexArn);
+  const errors = validateVectorKnowledgeBase(values, indexDimension.data ?? null);
 
   function change(changes: Partial<VectorKnowledgeBaseValues>): void {
     setValues((current) => ({ ...current, ...changes }));

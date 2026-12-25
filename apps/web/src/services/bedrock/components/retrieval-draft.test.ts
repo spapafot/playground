@@ -26,7 +26,10 @@ describe('toRetrievalSettings', () => {
     ['notEquals', 'draft', 'draft'],
     ['greaterThan', '-1.5', -1.5],
     ['startsWith', '2026', '2026'],
+    ['startsWith', '"2026"', '2026'],
     ['in', 'a, b,,c ', ['a', 'b', 'c']],
+    ['in', 'rail, 1901,"5",true', ['rail', 1901, '5', true]],
+    ['notIn', '"Athens, Greece" , "a" b, 5" pipe', ['Athens, Greece', '"a" b', '5" pipe']],
   ])('should send the value of %s %s with its type', (operator, text, value) => {
     // Assert
     expect(toRetrievalSettings(filterDraft(operator, text)).filter).toEqual({
@@ -72,5 +75,13 @@ describe('validateRetrievalDraft', () => {
     // Assert
     expect(validateRetrievalDraft(filterDraft('lessThan', 'old')).filterValue).toBeDefined();
     expect(validateRetrievalDraft(filterDraft('in', ' , ')).filterValue).toBeDefined();
+  });
+
+  it.each([
+    ['equals', '""'],
+    ['in', 'a, ""'],
+  ])('should refuse an empty text in quotes for %s', (operator, value) => {
+    // Assert
+    expect(validateRetrievalDraft(filterDraft(operator, value)).filterValue).toBeDefined();
   });
 });

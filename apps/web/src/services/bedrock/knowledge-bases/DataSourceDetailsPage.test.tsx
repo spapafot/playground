@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { mockApi, renderApp } from '../../../test/test-utils';
@@ -7,19 +8,20 @@ import {
   DATA_SOURCE_API,
   DS_ID,
   INGESTION_JOBS_API,
+  ingestionJob,
   KB_DETAIL_API,
   KB_ID,
   knowledgeBase,
 } from './knowledge-bases-test-data';
-import type { DataSource } from './knowledge-bases-types';
+import type { DataSource, IngestionJob } from './knowledge-bases-types';
 import { MODEL_OPTIONS, NOVA_LITE } from './vector/vector-test-data';
 
-function openDataSource(overrides: Partial<DataSource>): void {
+function openDataSource(overrides: Partial<DataSource>, jobs: IngestionJob[] = []): void {
   mockApi({
     '/api/bedrock/model-options': { body: MODEL_OPTIONS },
     [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase() } },
     [`GET ${DATA_SOURCE_API}`]: { body: { dataSource: dataSource(overrides) } },
-    [`GET ${INGESTION_JOBS_API}`]: { body: { ingestionJobs: [] } },
+    [`GET ${INGESTION_JOBS_API}`]: { body: { ingestionJobs: jobs } },
   });
   renderApp(`/bedrock/knowledge-bases/${KB_ID}/data-sources/${DS_ID}`);
 }
@@ -65,5 +67,50 @@ describe('DataSourceDetailsPage', () => {
       await screen.findByRole('heading', { name: 'Data source overview' }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Chunking strategy')).not.toBeInTheDocument();
+  });
+
+  it('should open the texts of the warnings of a sync', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const reasons = Array.from({ length: 12 }, (_item, index) => `File ${index} was not indexed.`);
+    openDataSource({}, [ingestionJob({ failureReasons: reasons })]);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: '12 warnings' }));
+
+    // Assert
+    expect(await screen.findByText('File 0 was not indexed.')).toBeInTheDocument();
+    expect(screen.getByText('File 9 was not indexed.')).toBeInTheDocument();
+    expect(screen.queryByText('File 10 was not indexed.')).not.toBeInTheDocument();
+    expect(screen.getByText('And 2 more.')).toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<DataSource>, RegExp]>([
+    [
+      'stays in the vector store with Retain',
+      { type: 'S3', dataDeletionPolicy: 'RETAIN' },
+      /the content that it added stays in the vector store/,
+    ],
+    [
+      'is deleted with Delete',
+      { type: 'S3', dataDeletionPolicy: 'DELETE' },
+      /its sync history and the content that it added/,
+    ],
+    [
+      'of a managed connector is deleted in any case',
+      { dataDeletionPolicy: 'RETAIN' },
+      /its sync history and the content that it added/,
+    ],
+  ])('should say that the content %s', async (_case, overrides, text) => {
+    // Arrange
+    const user = userEvent.setup();
+    openDataSource(overrides);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: /Delete data source/ });
+    expect(within(dialog).getByText(text)).toBeInTheDocument();
   });
 });

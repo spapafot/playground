@@ -42,6 +42,7 @@ function routes(extra: Record<string, MockApiResponse> = {}): Record<string, Moc
     '/api/s3/vector-buckets/lc-vectors/indexes': {
       body: { indexes: [{ name: 'lc-index', arn: INDEX_ARN }] },
     },
+    '/api/s3/vector-buckets/lc-vectors/indexes/lc-index': { body: { index: { dimension: 1536 } } },
     [`POST ${KB_API}`]: { status: 201, body: { knowledgeBase: created } },
     [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: created } },
     [`POST ${DATA_SOURCES_API}`]: { status: 201, body: { dataSource: dataSource() } },
@@ -81,6 +82,15 @@ async function selectEmbeddingModel(user: UserEvent, name: string): Promise<void
   await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
 }
 
+async function selectExistingIndex(user: UserEvent): Promise<void> {
+  await user.click(screen.getByRole('radio', { name: /Use an existing vector store/ }));
+  await user.click(screen.getByRole('button', { name: /^S3 vector bucket/ }));
+  await user.click(await screen.findByRole('option', { name: /lc-vectors/ }));
+  await user.click(screen.getByRole('button', { name: /^S3 vector index/ }));
+  await user.click(await screen.findByRole('option', { name: /lc-index/ }));
+  await screen.findByText('Dimension of the index: 1536');
+}
+
 describe('CreateVectorKnowledgeBasePage', () => {
   it('should create the role, the Knowledge Base with a new store and its data source', async () => {
     // Arrange
@@ -116,11 +126,7 @@ describe('CreateVectorKnowledgeBasePage', () => {
     const fetchMock = mockApi(routes());
     await openStorageStep(user);
     await selectEmbeddingModel(user, TITAN_V1.modelName);
-    await user.click(screen.getByRole('radio', { name: /Use an existing vector store/ }));
-    await user.click(screen.getByRole('button', { name: /^S3 vector bucket/ }));
-    await user.click(await screen.findByRole('option', { name: /lc-vectors/ }));
-    await user.click(screen.getByRole('button', { name: /^S3 vector index/ }));
-    await user.click(await screen.findByRole('option', { name: /lc-index/ }));
+    await selectExistingIndex(user);
     await next(user);
 
     // Act
@@ -138,6 +144,25 @@ describe('CreateVectorKnowledgeBasePage', () => {
         vectorStore: { method: 'EXISTING', indexArn: INDEX_ARN },
       },
     ]);
+  });
+
+  it('should refuse an index with another dimension than the vectors of the model', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await selectExistingIndex(user);
+
+    // Act
+    await next(user);
+
+    // Assert
+    const messages = await screen.findAllByText(
+      /The index has 1536 dimensions, but the embeddings model writes vectors with 1024/,
+    );
+    expect(messages[0]).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Create Knowledge Base' })).not.toBeInTheDocument();
   });
 
   it('should offer only models that turn text into vectors of a known size', async () => {

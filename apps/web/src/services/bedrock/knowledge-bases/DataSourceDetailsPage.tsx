@@ -41,6 +41,7 @@ import {
   useStopIngestionJob,
 } from './knowledge-bases-queries';
 import type { DataSource, IngestionJob, IngestionJobStatistics } from './knowledge-bases-types';
+import { SyncWarnings } from './SyncWarnings';
 import { isMissingResource } from '../bedrock-errors';
 import { useModelName } from '../components/use-model-name';
 import { formatChunking } from './vector/chunking-form';
@@ -80,7 +81,11 @@ const SYNC_COLUMNS: TableProps.ColumnDefinition<IngestionJob>[] = [
   statisticColumn('modified', 'Modified', (statistics) => statistics.modifiedDocumentsIndexed),
   statisticColumn('deleted', 'Deleted', (statistics) => statistics.documentsDeleted),
   statisticColumn('failed', 'Failed', (statistics) => statistics.documentsFailed),
-  { id: 'warnings', header: 'Warnings', cell: (job) => job.failureReasons.length },
+  {
+    id: 'warnings',
+    header: 'Warnings',
+    cell: (job) => <SyncWarnings reasons={job.failureReasons} />,
+  },
 ];
 
 interface SyncHistoryProps {

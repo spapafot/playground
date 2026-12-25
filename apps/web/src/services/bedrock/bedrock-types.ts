@@ -40,8 +40,11 @@ export interface SaveTagsInput {
 export type SearchType = 'HYBRID' | 'SEMANTIC';
 
 /** How a knowledge base is searched; what is left out takes the default of Bedrock. */
+/** A metadata value in a filter. */
+export type FilterScalar = string | number | boolean;
+
 export interface RetrievalSettings {
   numberOfResults?: number;
   searchType?: SearchType;
-  filter?: { key: string; operator: string; value: string | number | boolean | string[] };
+  filter?: { key: string; operator: string; value: FilterScalar | FilterScalar[] };
 }

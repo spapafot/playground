@@ -25,12 +25,12 @@ export const FILTER_OPERATORS = [
   'stringContains',
 ] as const;
 
-const filterValueSchema = z.union([
+const filterScalarSchema = z.union([
   z.string().min(1).max(MAX_FILTER_TEXT_LENGTH),
   z.number(),
   z.boolean(),
-  z.array(z.string()).min(1),
 ]);
+const filterValueSchema = z.union([filterScalarSchema, z.array(filterScalarSchema).min(1)]);
 
 /** How a knowledge base is searched. What is left out takes the default of Bedrock. */
 export const retrievalSettingsSchema = z.object({

@@ -1,8 +1,10 @@
-import type { RetrievalSettings, SearchType } from '../bedrock-types';
+import type { FilterScalar, RetrievalSettings, SearchType } from '../bedrock-types';
 
 const MAX_SOURCE_CHUNKS = 100;
 const NUMBER_PATTERN = /^-?\d+(\.\d+)?$/;
 const QUOTED_PATTERN = /^"(.*)"$/;
+// The values between commas; a comma inside of quotes belongs to the value
+const LIST_ITEM_PATTERN = /(?:"[^"]*"(?=\s*(?:,|$))|[^,])+/g;
 
 /** The operators of one metadata key; "andAll" and "orAll", which group filters, are left out. */
 export const FILTER_OPERATORS = [
@@ -65,21 +67,23 @@ function chunkCountError(text: string): string | undefined {
 }
 
 function splitList(text: string): string[] {
-  return text
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
+  return (text.match(LIST_ITEM_PATTERN) ?? []).map((item) => item.trim()).filter(Boolean);
+}
+
+function unquote(value: string): string {
+  return QUOTED_PATTERN.exec(value)?.[1] ?? value;
 }
 
 function filterValueError(value: string, operator: string | null): string | undefined {
-  if (!value) return 'Enter a value.';
+  if (!unquote(value)) return 'Enter a value.';
   if (operator && NUMBER_OPERATORS.has(operator) && !NUMBER_PATTERN.test(value)) {
     return 'This operator compares numbers. Enter a number.';
   }
-  if (operator && LIST_OPERATORS.has(operator) && splitList(value).length === 0) {
-    return 'Enter one or more values with commas between them.';
-  }
-  return undefined;
+  if (!operator || !LIST_OPERATORS.has(operator)) return undefined;
+  const items = splitList(value).map(unquote);
+  return items.length > 0 && items.every(Boolean)
+    ? undefined
+    : 'Enter one or more values with commas between them.';
 }
 
 export function validateRetrievalDraft(draft: RetrievalDraft): RetrievalErrors {
@@ -103,13 +107,16 @@ export function hasRetrievalErrors(draft: RetrievalDraft): boolean {
  * Metadata values have a type: 2026 and true are compared as a number and a Boolean, "2026" in
  * quotes as text.
  */
-function parseFilterValue(value: string, operator: string): string | number | boolean | string[] {
-  if (LIST_OPERATORS.has(operator)) return splitList(value);
-  if (NUMBER_OPERATORS.has(operator)) return Number(value);
-  if (!EQUALITY_OPERATORS.has(operator)) return value;
+function parseScalar(value: string): FilterScalar {
   if (NUMBER_PATTERN.test(value)) return Number(value);
   if (value === 'true' || value === 'false') return value === 'true';
-  return QUOTED_PATTERN.exec(value)?.[1] ?? value;
+  return unquote(value);
+}
+
+function parseFilterValue(value: string, operator: string): FilterScalar | FilterScalar[] {
+  if (LIST_OPERATORS.has(operator)) return splitList(value).map(parseScalar);
+  if (NUMBER_OPERATORS.has(operator)) return Number(value);
+  return EQUALITY_OPERATORS.has(operator) ? parseScalar(value) : unquote(value);
 }
 
 export function toRetrievalSettings(draft: RetrievalDraft): RetrievalSettings {

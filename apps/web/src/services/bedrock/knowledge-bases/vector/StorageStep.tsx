@@ -17,7 +17,11 @@ import {
   type VectorKnowledgeBaseValues,
   type VectorStoreMethod,
 } from './vector-kb-form';
-import { useVectorBucketOptions, useVectorIndexOptions } from './vector-store-options';
+import {
+  useVectorBucketOptions,
+  useVectorIndexDimension,
+  useVectorIndexOptions,
+} from './vector-store-options';
 
 const ADDITIONAL_CONFIGURATIONS = 'Additional configurations';
 const S3_VECTORS_OPTION = {
@@ -109,6 +113,10 @@ function NewStoreKey({ values, errors, onChange }: StorageStepProps) {
 function ExistingStoreFields({ values, errors, onChange }: StorageStepProps) {
   const buckets = useVectorBucketOptions();
   const indexes = useVectorIndexOptions(values.vectorBucketName);
+  const { data: indexDimension } = useVectorIndexDimension(
+    values.vectorBucketName,
+    values.indexArn,
+  );
   const bucketOptions = (buckets.data ?? []).map(({ name, arn }) => ({
     value: name,
     label: name,
@@ -145,6 +153,7 @@ function ExistingStoreFields({ values, errors, onChange }: StorageStepProps) {
       <FormField
         label="S3 vector index"
         description="Its dimension must match the vector dimensions of the embeddings model. Bedrock stores and updates your embeddings in it."
+        constraintText={indexDimension ? `Dimension of the index: ${indexDimension}` : undefined}
         errorText={errors?.indexArn}
       >
         <Select

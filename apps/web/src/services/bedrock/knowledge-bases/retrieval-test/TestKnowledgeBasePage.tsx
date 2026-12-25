@@ -61,9 +61,10 @@ function KnowledgeBaseTest({ knowledgeBase }: { knowledgeBase: KnowledgeBase }) 
     >
       <SpaceBetween size="l">
         <Alert type="info">
-          The emulator finds passages by the words that they share with your question. It runs no
-          language model, so a generated response is a fixed notice with these passages. It does not
-          store the attributes of .metadata.json files, so a filter on them finds nothing.
+          The emulator orders the passages by the words that they share with your question, and also
+          returns passages that share none (score 0). It runs no language model, so a generated
+          response is a fixed notice with these passages. It does not store the attributes of
+          .metadata.json files, so a filter on them finds nothing.
         </Alert>
         <Container>
           <SpaceBetween size="l">

@@ -205,6 +205,10 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
 
       // Act
       const retrieved = await send(`${path}/retrieve`, 'POST', { query, settings: ownSource });
+      const fromList = await send(`${path}/retrieve`, 'POST', {
+        query,
+        settings: { filter: { ...ownSource.filter, operator: 'in', value: [dataSource.id, 5] } },
+      });
       const first = await send(`${path}/retrieve-and-generate`, 'POST', {
         query,
         modelArn: TEXT_MODEL_ARN,
@@ -219,6 +223,7 @@ describeLive('Bedrock knowledge bases with a vector store against the emulator',
       // Assert
       const { chunks } = (await retrieved.json()) as { chunks: RetrievedChunkDto[] };
       expect(chunks).toHaveLength(1);
+      expect(await fromList.json()).toEqual({ chunks });
       expect(chunks[0]).toMatchObject({
         text: DOCUMENT_TEXT,
         source: `s3://${name}/docs/cats.txt`,
