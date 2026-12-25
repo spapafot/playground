@@ -57,24 +57,32 @@ function versionColumns(bundleId: string): TableProps.ColumnDefinition<BundleVer
       ),
       sortingField: 'versionId',
       isRowHeader: true,
-      minWidth: 330,
+      width: 330,
     },
-    { id: 'branch', header: 'Branch', cell: ({ lineage }) => lineage.branchName ?? EMPTY_VALUE },
+    {
+      id: 'branch',
+      header: 'Branch',
+      cell: ({ lineage }) => lineage.branchName ?? EMPTY_VALUE,
+      width: 140,
+    },
     {
       id: 'commitMessage',
       header: 'Commit message',
       cell: ({ lineage }) => lineage.commitMessage ?? EMPTY_VALUE,
+      width: 240,
     },
     {
       id: 'createdBy',
       header: 'Created by',
       cell: ({ lineage }) => lineage.createdByName ?? EMPTY_VALUE,
+      width: 140,
     },
     {
       id: 'versionCreatedAt',
       header: 'Version created',
       cell: ({ versionCreatedAt }) => formatDateTime(versionCreatedAt),
       sortingField: 'versionCreatedAt',
+      width: 230,
     },
   ];
 }
