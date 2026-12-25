@@ -67,76 +67,98 @@ describe('diffTargets', () => {
       { id: 'Target2', arn: `${QUEUE_ARN}-two` },
     ];
 
-    it('should keep the changes that were made elsewhere', () => {
+    /** The opened targets as they are stored. */
+    const stored: Target[] = [
+      { Id: 'Target1', Arn: QUEUE_ARN, RetryPolicy: { MaximumRetryAttempts: 3 } },
+      { Id: 'Target2', Arn: `${QUEUE_ARN}-two` },
+    ];
+    const DLQ = { DeadLetterConfig: { Arn: `${QUEUE_ARN}-dlq` } };
+
+    it('should keep the targets that were changed or added elsewhere', () => {
       // Arrange
       const current: Target[] = [
-        {
-          Id: 'Target1',
-          Arn: QUEUE_ARN,
-          Input: '{"a":1}',
-          RetryPolicy: { MaximumRetryAttempts: 3 },
-        },
-        { Id: 'Target2', Arn: `${QUEUE_ARN}-two` },
+        stored[0]!,
+        { ...stored[1]!, ...DLQ },
         { Id: 'Target3', Arn: `${QUEUE_ARN}-elsewhere` },
       ];
 
-      // Act: one setting of the first target, and the second target removed
+      // Act: the user changes the first target only
       const changes = diffTargets(
         current,
-        [{ id: 'Target1', arn: QUEUE_ARN, maximumRetryAttempts: 5 }],
+        [{ ...opened[0]!, maximumRetryAttempts: 5 }, opened[1]!],
         opened,
       );
 
       // Assert
-      expect(changes.toRemove).toEqual(['Target2']);
+      expect(changes.toRemove).toEqual([]);
       expect(changes.toPut).toHaveLength(1);
       expect(changes.toPut[0]).toMatchObject({
         Id: 'Target1',
-        Input: '{"a":1}',
         RetryPolicy: { MaximumRetryAttempts: 5 },
       });
     });
 
-    it('should refuse to replace an input that was changed elsewhere', () => {
-      const current: Target[] = [{ Id: 'Target1', Arn: QUEUE_ARN, Input: '{"a":1}' }];
-      const loaded = [{ id: 'Target1', arn: QUEUE_ARN }];
-      const edited = [{ ...loaded[0]!, input: { type: 'constant' as const, text: '{"a":2}' } }];
+    it('should remove the target that the user removed', () => {
+      const changes = diffTargets(stored, [opened[0]!], opened);
 
-      expect(() => diffTargets(current, edited, loaded)).toThrow('The input of the target');
+      expect(changes).toEqual({ toPut: [], toRemove: ['Target2'] });
     });
 
-    describe('with HTTP parameters', () => {
-      const apiArn = `arn:aws:execute-api:${REGION}:${ACCOUNT_ID}:abc/prod/GET/*`;
-      const http = { pathParameters: ['1'], headers: { team: 'orders' }, queryStrings: {} };
-      const loaded = [{ id: 'Target1', arn: apiArn, http }];
-      const stored: Target[] = [
-        {
-          Id: 'Target1',
-          Arn: apiArn,
-          HttpParameters: {
-            PathParameterValues: ['1'],
-            HeaderParameters: { team: 'orders', added: 'elsewhere' },
-          },
-        },
-      ];
+    const { roleArn, input, arn, retries } = {
+      roleArn: { roleArn: `arn:aws:iam::${ACCOUNT_ID}:role/mine` },
+      input: { input: { type: 'constant' as const, text: '{"a":2}' } },
+      arn: { arn: `${QUEUE_ARN}-mine` },
+      retries: { maximumRetryAttempts: 5 },
+    };
+    it.each([
+      ['another resource', arn, 'its queue for failed events was changed', DLQ, 'changed'],
+      ['another resource', arn, 'its input was changed', { Input: '{"a":1}' }, 'changed'],
+      ['another input', input, 'its input was changed', { Input: '{"a":1}' }, 'changed'],
+      ['another role', roleArn, 'its role was changed', { RoleArn: 'arn:other' }, 'changed'],
+      ['other retries', retries, 'it was replaced', { Arn: 'arn:other' }, 'was replaced'],
+    ])('should refuse %s when %s elsewhere', (_edit, edit, _case, elsewhere, verb) => {
+      const current = [{ ...stored[0]!, ...elsewhere }, stored[1]!];
+      const edited = [{ ...opened[0]!, ...edit }, opened[1]!];
 
-      it('should keep a header that was added elsewhere', () => {
-        const edited = [{ ...loaded[0]!, http: { ...http, queryStrings: { page: '2' } } }];
+      expect(() => diffTargets(current, edited, opened)).toThrow(
+        `The target ${QUEUE_ARN} ${verb} since you opened this page.`,
+      );
+    });
 
-        const { toPut } = diffTargets(stored, edited, loaded);
+    it('should refuse to remove a target that was changed elsewhere', () => {
+      const current = [stored[0]!, { ...stored[1]!, ...DLQ }];
 
-        expect(toPut[0]?.HttpParameters).toEqual({
-          PathParameterValues: ['1'],
-          HeaderParameters: { team: 'orders', added: 'elsewhere' },
-          QueryStringParameters: { page: '2' },
-        });
-      });
+      expect(() => diffTargets(current, [opened[0]!], opened)).toThrow('-two changed since');
+    });
 
-      it('should refuse other headers when one was added elsewhere', () => {
-        const edited = [{ ...loaded[0]!, http: { ...http, headers: { team: 'mine' } } }];
+    it('should refuse to bring back an edited target that was removed elsewhere', () => {
+      const edited = [{ ...opened[0]!, maximumRetryAttempts: 5 }, opened[1]!];
 
-        expect(() => diffTargets(stored, edited, loaded)).toThrow('The HTTP parameters');
-      });
+      expect(() => diffTargets([stored[1]!], edited, opened)).toThrow(
+        `The target ${QUEUE_ARN} was removed since you opened this page.`,
+      );
+    });
+
+    it('should add the removed target again once the page knows that it is gone', () => {
+      const reopened = [opened[1]!];
+      const edited = [{ ...opened[0]!, maximumRetryAttempts: 5 }, opened[1]!];
+
+      const { toPut, toRemove } = diffTargets([stored[1]!], edited, reopened);
+
+      expect(toRemove).toEqual([]);
+      expect(toPut).toMatchObject([{ Id: 'Target1', Arn: QUEUE_ARN }]);
+    });
+
+    it('should refuse more targets than a rule takes with those that were added elsewhere', () => {
+      const elsewhere = ['3', '4', '5'].map((number) => ({
+        Id: `Target${number}`,
+        Arn: `${QUEUE_ARN}-${number}`,
+      }));
+      const save = (current: Target[]) => () =>
+        diffTargets(current, [...opened, { arn: `${QUEUE_ARN}-mine` }], opened);
+
+      expect(save([...stored, ...elsewhere])).toThrow('The targets of the rule changed');
+      expect(save([...stored, ...elsewhere.slice(1)])().toPut).toHaveLength(1);
     });
 
     it('should not bring back an untouched target that was removed elsewhere', () => {
@@ -147,21 +169,14 @@ describe('diffTargets', () => {
       expect(changes).toEqual({ toPut: [], toRemove: [] });
     });
 
-    it('should leave the target alone that got the ID of an opened one meanwhile', () => {
-      // Arrange
-      const current: Target[] = [
-        { Id: 'Target1', Arn: `${QUEUE_ARN}-elsewhere` },
-        { Id: 'Target2', Arn: `${QUEUE_ARN}-two` },
-      ];
-      const edited = [{ ...opened[0]!, maximumRetryAttempts: 5 }, opened[1]!];
+    it('should give a new target another ID than one that was added elsewhere', () => {
+      const current = [...stored, { Id: 'Target3', Arn: `${QUEUE_ARN}-elsewhere` }];
+      const edited = [...opened, { id: 'Target3', arn: `${QUEUE_ARN}-mine` }];
 
-      // Act
       const { toPut, toRemove } = diffTargets(current, edited, opened);
 
-      // Assert: the edited target comes back under an ID of its own
       expect(toRemove).toEqual([]);
-      expect(toPut).toHaveLength(1);
-      expect(toPut[0]).toMatchObject({ Id: 'Target3', Arn: QUEUE_ARN });
+      expect(toPut).toMatchObject([{ Id: 'Target4', Arn: `${QUEUE_ARN}-mine` }]);
     });
   });
 

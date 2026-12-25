@@ -21,13 +21,11 @@ import {
   paginateDescribeAlarmHistory,
   paginateDescribeAlarms,
 } from '@aws-sdk/client-cloudwatch';
-import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import { isBasicStatistic, isPercentile } from '../metrics/metric-statistics.js';
 import { type MetricDimension, toSdkDimensions } from '../metrics/metrics-service.js';
 import {
-  alarmSubject,
   mergeCompositeAlarmEdit,
   mergeLogAlarmEdit,
   mergeWatchingAlarmEdit,
@@ -343,18 +341,6 @@ function evaluatedAlarmFields(
   };
 }
 
-/** False when a change was merged into an alarm whose condition or periods it does not fit. */
-function fitsTogether(settings: WatchingAlarmSettings): boolean {
-  if ('query' in settings) return settings.datapointsToAlarm <= settings.evaluationPeriods;
-  const takesBand = isAnomalyOperator(settings.comparisonOperator);
-  return (
-    takesBand === (settings.anomalyBandWidth !== undefined) &&
-    takesBand === (settings.threshold === undefined) &&
-    !(takesBand && settings.math) &&
-    settings.datapointsToAlarm <= settings.evaluationPeriods
-  );
-}
-
 function metricAlarmCommand(
   name: string,
   settings: MetricAlarmSettings,
@@ -576,7 +562,6 @@ export function createAlarmsService(
     if (!stored.metric) throw otherAlarmTypeError(name, summaryOf(stored));
     const current = toAlarmSummary(stored.metric);
     const settings = mergeWatchingAlarmEdit(current, edited, loaded);
-    if (!settings || !fitsTogether(settings)) throw changedSinceOpenedError(alarmSubject(current));
     const actionsEnabled = settings.actionsEnabled ?? current.actionsEnabled;
     const command = toCommand(name, { ...settings, actionsEnabled }, { current: stored.metric });
     await putWithAccess(name, settings, () => getClient().send(command), current);
@@ -625,7 +610,6 @@ export function createAlarmsService(
     if (!stored.composite) throw otherAlarmTypeError(name, summaryOf(stored));
     const current = toCompositeAlarmSummary(stored.composite);
     const settings = mergeCompositeAlarmEdit(current, edited, loaded);
-    if (!settings) throw changedSinceOpenedError(alarmSubject(current));
     const actionsEnabled = settings.actionsEnabled ?? current.actionsEnabled;
     const command = compositeAlarmCommand(
       name,
@@ -677,7 +661,6 @@ export function createAlarmsService(
     if (!stored.log) throw otherAlarmTypeError(name, summaryOf(stored));
     const current = toLogAlarmSummary(stored.log);
     const settings = mergeLogAlarmEdit(current, edited, loaded);
-    if (!settings) throw changedSinceOpenedError(alarmSubject(current));
     const actionsEnabled = settings.actionsEnabled ?? current.actionsEnabled;
     await putLogAlarm(name, { ...settings, actionsEnabled }, { current: stored.log });
     return getAlarm(name);

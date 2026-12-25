@@ -148,6 +148,15 @@ describe('field index policy edit', () => {
     expect(savedDocument()).toEqual({ FieldsV2 });
   });
 
+  it('should refuse to remove the last field when the other one was removed elsewhere', async () => {
+    storedPolicy({ Fields: ['requestId'] });
+
+    const save = service.putIndexPolicy(GROUP_NAME, ['level'], ['requestId', 'level']);
+
+    await expect(save).rejects.toMatchObject(CHANGED);
+    expect(logsMock.commandCalls(PutIndexPolicyCommand)).toHaveLength(0);
+  });
+
   it('should not copy the policy of the account into the one of the group', async () => {
     storedPolicy({ Fields: ['account'], FieldsV2 }, 'ACCOUNT');
 
@@ -283,7 +292,7 @@ describe('metric filter edit', () => {
 
   it('should save only the changed pattern', async () => {
     // Arrange
-    const stored = storedFilter({ metricValue: '$.elsewhere', unit: 'Count' });
+    const stored = storedFilter({ metricNamespace: 'Elsewhere', metricName: 'Failures' });
 
     // Act
     await service.updateMetricFilter(
@@ -308,6 +317,11 @@ describe('metric filter edit', () => {
       field: 'dimension',
       elsewhere: { dimensions: { Service: '$.service' } },
       edit: { dimensions: { Region: '$.region' } },
+    },
+    {
+      field: 'pattern',
+      elsewhere: { metricValue: '$.elsewhere' },
+      edit: { filterPattern: '{ $.level = "ERROR" }' },
     },
   ])(
     'should refuse a $field that would take back the change made elsewhere',
@@ -336,8 +350,61 @@ describe('metric filter edit', () => {
   });
 });
 
+describe('subscription filter distribution', () => {
+  it('should refuse another distribution when the stream was changed elsewhere', async () => {
+    // Arrange
+    const loaded = {
+      filterPattern: 'ERROR',
+      destinationArn: STREAM_ARN,
+      roleArn: ROLE_ARN,
+      distribution: 'ByLogStream',
+    };
+    logsMock.on(DescribeSubscriptionFiltersCommand).resolves({
+      subscriptionFilters: [
+        {
+          filterName: 'ship',
+          logGroupName: GROUP_NAME,
+          filterPattern: 'ERROR',
+          destinationArn: `${STREAM_ARN}-elsewhere`,
+          roleArn: ROLE_ARN,
+          distribution: 'ByLogStream',
+        },
+      ],
+    });
+
+    // Act
+    const save = createSubscriptionFiltersService(clients).updateSubscriptionFilter(
+      GROUP_NAME,
+      'ship',
+      {
+        filterPattern: 'ERROR',
+        destination: { type: 'kinesis', streamArn: STREAM_ARN, role: { roleArn: ROLE_ARN } },
+        distribution: 'Random',
+      },
+      loaded,
+    );
+
+    // Assert
+    await expect(save).rejects.toMatchObject(CHANGED);
+    expect(logsMock.commandCalls(PutSubscriptionFilterCommand)).toHaveLength(0);
+  });
+});
+
 describe('anomaly detector edit', () => {
   const service = createAnomalyDetectorsService(clients);
+
+  it('should say that the detector does not exist when it was deleted elsewhere', async () => {
+    logsMock.on(GetLogAnomalyDetectorCommand).rejects(
+      Object.assign(new Error('Anomaly detector arn:aws:logs:... was not found'), {
+        name: 'ResourceNotFoundException',
+      }),
+    );
+
+    const save = service.updateDetector('arn', { enabled: false }, { enabled: true });
+
+    await expect(save).rejects.toMatchObject({ message: 'The anomaly detector does not exist.' });
+    expect(logsMock.commandCalls(UpdateLogAnomalyDetectorCommand)).toHaveLength(0);
+  });
 
   it('should save only the changed frequency and leave a paused detector paused', async () => {
     // Arrange
@@ -446,6 +513,21 @@ describe('Contributor Insights rule edit', () => {
         ],
       },
     });
+  });
+
+  it.each<[string, Partial<ContributorInsightsRuleSettings>]>([
+    ['the same filter', { filters: [{ match: 'Ip', operator: 'StartsWith', values: ['3.'] }] }],
+    ['a key', { keys: ['Ip', 'User'] }],
+  ])('should refuse %s when the filters were changed elsewhere', async (_label, changes) => {
+    const loaded: ContributorInsightsRuleSettings = {
+      ...opened,
+      filters: [{ match: 'Ip', operator: 'StartsWith', values: ['2.'] }],
+    };
+
+    const update = service.updateRule('top', { ...loaded, ...changes }, loaded);
+
+    await expect(update).rejects.toMatchObject(CHANGED);
+    expect(cloudwatchMock.commandCalls(PutInsightRuleCommand)).toHaveLength(0);
   });
 
   it('should drop the summed field when the rule now counts', async () => {

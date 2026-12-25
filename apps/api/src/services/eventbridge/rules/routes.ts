@@ -25,10 +25,10 @@ import {
   updateRule,
 } from './rule-service.js';
 import { loadedRuleTargetSchema, ruleTargetSchema } from './rule-target.js';
+import { MAX_TARGETS } from './target-changes.js';
 
 const MAX_RULE_NAME_LENGTH = 64;
 const MAX_SCHEDULE_EXPRESSION_LENGTH = 256;
-const MAX_TARGETS = 5;
 
 const ruleFields = {
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),

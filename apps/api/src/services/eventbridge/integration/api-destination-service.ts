@@ -6,7 +6,8 @@ import {
   ListApiDestinationsCommand,
   UpdateApiDestinationCommand,
 } from '@aws-sdk/client-eventbridge';
-import { emptyToNull, PAGE_SIZE } from '../eventbridge-common.js';
+import { assertNotChangedByBoth } from '../../shared/merge-edit.js';
+import { describeNamed, emptyToNull, PAGE_SIZE } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 
 export const API_DESTINATION_HTTP_METHODS = [
@@ -20,6 +21,8 @@ export const API_DESTINATION_HTTP_METHODS = [
 ] as const;
 
 const CONNECTION_RESOURCE = ':connection/';
+/** The request that events go out with: the credentials of the connection are for its endpoint. */
+const REQUEST_FIELDS = ['connectionArn', 'endpoint', 'httpMethod'] as const;
 
 export interface ApiDestinationSummary {
   name: string;
@@ -98,9 +101,9 @@ export async function getApiDestination(
   context: EventBridgeContext,
   name: string,
 ): Promise<ApiDestinationDetail> {
-  const destination = await context
-    .eventbridge()
-    .send(new DescribeApiDestinationCommand({ Name: name }));
+  const destination = await describeNamed(`The API destination ${name}`, () =>
+    context.eventbridge().send(new DescribeApiDestinationCommand({ Name: name })),
+  );
   return {
     ...toApiDestinationSummary(destination),
     description: emptyToNull(destination.Description),
@@ -124,13 +127,22 @@ export async function createApiDestination(
   return response.ApiDestinationArn ?? '';
 }
 
-/** Changes only what the user changed since `loaded`. */
+/**
+ * Changes only what the user changed since `loaded`. Refused when both sides changed the request
+ * that events go out with.
+ */
 export async function updateApiDestination(
   context: EventBridgeContext,
   name: string,
   edited: ApiDestinationInput,
   loaded?: LoadedApiDestination,
 ): Promise<string> {
+  const current = await getApiDestination(context, name);
+  assertNotChangedByBoth<Pick<LoadedApiDestination, (typeof REQUEST_FIELDS)[number]>>(
+    `The API destination ${name}`,
+    { current, edited, loaded },
+    [REQUEST_FIELDS],
+  );
   function ifEdited<Field extends keyof ApiDestinationInput>(
     field: Field,
   ): ApiDestinationInput[Field] | undefined {

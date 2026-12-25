@@ -216,6 +216,61 @@ describeLive('CloudWatch Ingestion and Setup against the emulator', () => {
     expect((await readJson<{ rule: TelemetryRuleDetail }>(read)).rule.settings).toEqual(settings);
   });
 
+  it('should save another type without the settings that the old one got meanwhile', async () => {
+    // Arrange: somebody else sets the retention and the key while the form is open
+    const name = uniqueName('lc-eve-type');
+    const loaded = {
+      resourceType: 'AWS::WAFv2::WebACL',
+      telemetryType: 'Logs',
+      sourceTypes: [],
+      destination: { logGroupPattern: '', retentionInDays: 7, kmsKeyArn: '', vpcFlowLogs: null },
+      selectionCriteria: '',
+      ...NO_DELIVERY_SETTINGS,
+    } satisfies TelemetryRuleDetail['settings'];
+    const reopened = {
+      ...loaded,
+      destination: { ...loaded.destination, retentionInDays: 30, kmsKeyArn: KMS_KEY_ARN },
+      selectionCriteria: "ResourceTags.env = 'prod'",
+    };
+    const edited = {
+      ...loaded,
+      resourceType: 'AWS::EC2::VPC',
+      sourceTypes: ['VPC_FLOW_LOGS'],
+      destination: {
+        ...loaded.destination,
+        vpcFlowLogs: {
+          trafficType: 'REJECT',
+          maxAggregationInterval: 60,
+          logFormat: '',
+          tagFields: [],
+        },
+      },
+    };
+    const created = await sendJson('/rules', 'POST', { name, ...reopened });
+    createdRules.push(name);
+    const read = async () =>
+      (
+        await readJson<{ rule: TelemetryRuleDetail }>(
+          await app.request(`${BASE_PATH}/rules/${name}`),
+        )
+      ).rule.settings;
+    const before = await read();
+
+    // Act
+    const refused = await sendJson(`/rules/${name}`, 'PUT', { ...edited, loaded });
+    const afterRefusal = await read();
+    const saved = await sendJson(`/rules/${name}`, 'PUT', { ...edited, loaded: before });
+
+    // Assert
+    expect([created, refused, saved].map(({ status }) => status)).toEqual([
+      HTTP_CREATED,
+      HTTP_CONFLICT,
+      200,
+    ]);
+    expect(afterRefusal).toEqual(before);
+    expect(await read()).toEqual(edited);
+  });
+
   it('should change only the retention and keep what the form does not show', async () => {
     // Arrange
     const name = uniqueName('lc-eve-rule');

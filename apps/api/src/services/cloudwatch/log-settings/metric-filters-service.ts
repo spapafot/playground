@@ -7,8 +7,7 @@ import {
   TestMetricFilterCommand,
   paginateDescribeMetricFilters,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import { type LogSettingsClients, toIsoTime } from './log-settings-clients.js';
 
@@ -28,8 +27,15 @@ export interface MetricFilter {
   creationTime: string | null;
 }
 
-/** Name a metric only together. */
-const METRIC_FIELDS = ['metricNamespace', 'metricName'] as const;
+/**
+ * Settings that depend on each other: the pattern names the fields that the value and the
+ * dimensions read, a filter has either dimensions or a default value, and a metric needs both of
+ * its names.
+ */
+const FILTER_UNITS = [
+  ['filterPattern', 'metricValue', 'defaultValue', 'unit', 'dimensions'],
+  ['metricNamespace', 'metricName'],
+] as const satisfies ReadonlyArray<ReadonlyArray<keyof MetricFilterSettings>>;
 
 /** What the form edits. The name of a filter can't change. */
 export interface MetricFilterSettings {
@@ -91,10 +97,6 @@ function toSettings(filter: SdkMetricFilter): MetricFilterSettings {
     unit,
     dimensions,
   };
-}
-
-function hasDefaultValue(settings: MetricFilterSettings): boolean {
-  return settings.defaultValue !== undefined && settings.defaultValue !== null;
 }
 
 function missingFilterError(name: string): Error {
@@ -189,14 +191,11 @@ export function createMetricFiltersService(clients: LogSettingsClients) {
   ): Promise<MetricFilter> {
     const stored = (await describeFilters(logGroupName)).find((item) => item.filterName === name);
     if (!stored) throw missingFilterError(name);
-    const subject = `The metric filter ${name}`;
-    const current = toSettings(stored);
-    assertNotChangedByBoth(subject, { current, edited, loaded }, [METRIC_FIELDS, 'dimensions']);
-    const settings = mergeEdit(current, edited, loaded);
-    // The user set one of the two and somebody else the other, and a filter can't have both
-    if (loaded && hasDefaultValue(settings) && hasDimensions(settings.dimensions)) {
-      throw changedSinceOpenedError(subject);
-    }
+    const settings = mergeEdit(
+      `The metric filter ${name}`,
+      { current: toSettings(stored), edited, loaded },
+      { units: FILTER_UNITS },
+    );
     await putMetricFilter(logGroupName, { ...settings, name }, stored);
     return getMetricFilter(logGroupName, name);
   }

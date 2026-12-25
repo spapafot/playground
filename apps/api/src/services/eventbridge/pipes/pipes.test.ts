@@ -183,29 +183,34 @@ describe('PUT /pipes/:name since the pipe was opened', () => {
     LogConfiguration: { Level: 'ERROR' as const, S3LogDestination: S3_DESTINATION },
   };
 
+  /** What the settings of the form say. */
+  const OPENED = {
+    RoleArn: ROLE_ARN,
+    TargetParameters: {
+      EventBridgeEventBusParameters: { Source: 'my.orders', DetailType: '$.body.type' },
+    },
+  };
+
   it('should send only the changed settings, on top of the stored ones', async () => {
-    // Arrange: the window, the detail type, the filter and the role changed meanwhile
-    pipesMock.on(DescribePipeCommand).resolves(STORED);
+    // Arrange: the enrichment, the filter, the target and the role changed meanwhile
+    pipesMock.on(DescribePipeCommand).resolves({ ...STORED, Enrichment: FUNCTION_ARN });
 
     // Act
     const response = await send('PUT', '/pipes/orders', {
       ...SETTINGS,
+      description: 'Mine',
       source: { ...SETTINGS.source, batchSize: 7 },
-      target: { ...SETTINGS.target, event: { ...SETTINGS.target.event, source: 'my.stock' } },
-      loaded: { ...SETTINGS, filters: [] },
+      loaded: { ...SETTINGS, source: { batchSize: 5, batchingWindowInSeconds: 30 }, filters: [] },
     });
 
     // Assert
     expect(response.status).toBe(200);
     expect(pipesMock.commandCalls(UpdatePipeCommand)[0]?.args[0].input).toEqual({
       Name: 'orders',
+      Description: 'Mine',
       RoleArn: `${ROLE_ARN}-elsewhere`,
       SourceParameters: {
-        SqsQueueParameters: { BatchSize: 7, MaximumBatchingWindowInSeconds: 30 },
-      },
-      Target: BUS_ARN,
-      TargetParameters: {
-        EventBridgeEventBusParameters: { Source: 'my.stock', DetailType: 'Elsewhere' },
+        SqsQueueParameters: { BatchSize: 7, MaximumBatchingWindowInSeconds: 1 },
       },
     });
   });
@@ -226,6 +231,26 @@ describe('PUT /pipes/:name since the pipe was opened', () => {
       'an input template that was changed elsewhere',
       { target: { ...SETTINGS.target, inputTemplate: '<$.body>' } },
       { TargetParameters: { ...STORED.TargetParameters, InputTemplate: '<$.elsewhere>' } },
+    ],
+    [
+      'another target when the input template of the old one was changed elsewhere',
+      { target: { arn: `${QUEUE_ARN}-two` } },
+      { TargetParameters: { ...OPENED.TargetParameters, InputTemplate: '<$.elsewhere>' } },
+    ],
+    [
+      'another target when the role was changed elsewhere',
+      { target: { arn: `${QUEUE_ARN}-two` } },
+      { TargetParameters: OPENED.TargetParameters },
+    ],
+    [
+      'an input template of the target when an enrichment was added elsewhere',
+      { target: { ...SETTINGS.target, inputTemplate: '<$.body>' } },
+      { ...OPENED, Enrichment: FUNCTION_ARN },
+    ],
+    [
+      'a batch size when the batching window was changed elsewhere',
+      { source: { ...SETTINGS.source, batchSize: 100 } },
+      {},
     ],
   ])('should refuse %s', async (_case, edited, stored) => {
     // Arrange

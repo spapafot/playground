@@ -7,7 +7,7 @@ import {
   type LookupTable as SdkLookupTable,
   UpdateLookupTableCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 
 export interface LookupTableSummary {
@@ -101,8 +101,11 @@ export function createLookupTablesService(getClient: () => CloudWatchLogsClient)
   ): Promise<LookupTableDetail> {
     const { arn, description, tableBody } = await getLookupTable(name);
     const current = { description, tableBody };
-    assertNotChangedByBoth(`The lookup table ${name}`, { current, edited, loaded }, ['tableBody']);
-    const input = mergeEdit(current, edited, loaded);
+    const input = mergeEdit(
+      `The lookup table ${name}`,
+      { current, edited, loaded },
+      { units: ['tableBody'] },
+    );
     await getClient().send(
       new UpdateLookupTableCommand({
         lookupTableArn: arn,

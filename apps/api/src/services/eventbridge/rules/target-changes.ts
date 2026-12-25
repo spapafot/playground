@@ -1,19 +1,19 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Target } from '@aws-sdk/client-eventbridge';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
-import { mergeEcsTask } from '../targets/ecs-task.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { isSameContent } from '../../shared/merge-edit.js';
 import { mergeTarget } from '../targets/merge-target.js';
 import {
   type RuleTargetInput,
   type RuleTargetWithId,
-  type TargetHttp,
   toRuleTarget,
   toSdkTarget,
   toTargetSettings,
 } from './rule-target.js';
 
 const TARGET_ID_PREFIX = 'Target';
-const NO_HTTP_PARAMETERS: TargetHttp = { pathParameters: [], headers: {}, queryStrings: {} };
+/** EventBridge takes no more targets for one rule. */
+export const MAX_TARGETS = 5;
 
 export interface TargetChanges {
   toPut: Target[];
@@ -40,25 +40,30 @@ export function assignTargetIds(
   });
 }
 
-/** Refused when the same part of the parameters changed on both sides, as each is saved whole. */
-function mergeHttp(
-  { arn, http: current = NO_HTTP_PARAMETERS }: RuleTargetInput,
-  { http: edited = NO_HTTP_PARAMETERS }: RuleTargetInput,
-  { http: loaded = NO_HTTP_PARAMETERS }: RuleTargetInput,
-): TargetHttp {
-  assertNotChangedByBoth(`The HTTP parameters of the target ${arn}`, { current, edited, loaded }, [
-    'pathParameters',
-    'headers',
-    'queryStrings',
-  ]);
-  return mergeEdit(current, edited, loaded);
+/** Two targets count as the same when only the defaults of one of them are left out. */
+function isSameTarget(
+  first: RuleTargetWithId | undefined,
+  second: RuleTargetWithId | undefined,
+): boolean {
+  const [firstStored, secondStored] = [first, second].map(
+    (target) => target && toRuleTarget(toSdkTarget(target)),
+  );
+  return isSameContent(firstStored, secondStored);
+}
+
+/** What happened elsewhere to a target that the user changed too. */
+function conflictError(opened: RuleTargetWithId, now: RuleTargetWithId | undefined): Error {
+  const subject = `The target ${opened.arn}`;
+  if (!now) return changedSinceOpenedError(subject, 'was removed');
+  return changedSinceOpenedError(subject, now.arn === opened.arn ? 'changed' : 'was replaced');
 }
 
 /**
  * The targets to end up with: what the user changed since `loaded`, on top of the current ones.
- * Refused when the input or the HTTP parameters of a target changed on both sides.
- * A target is the opened one when both its ID and its ARN are the same: an ID is given out again
- * once its target is gone, so another target can have it by now.
+ * The role, the input, the parameters, the retry policy and the dead-letter queue belong to the
+ * resource that they were set for, so a target is saved as the form shows it or not at all: a
+ * save is refused when somebody else changed, replaced or removed the same target. So is one that
+ * makes more targets than a rule takes together with those that were added elsewhere.
  */
 function applyTargetEdits(
   current: Target[],
@@ -66,38 +71,38 @@ function applyTargetEdits(
   loaded: RuleTargetWithId[],
 ): RuleTargetInput[] {
   const loadedById = new Map(loaded.map((target) => [target.id, target]));
-  const isOpened = ({ id, arn }: RuleTargetWithId) => loadedById.get(id)?.arn === arn;
-  const currentTargets = current.map(toTargetSettings);
-  const editedById = new Map(edited.map((target) => [target.id, target]));
+  const currentById = new Map(
+    current.map(toTargetSettings).map((target) => [target.id, target] as const),
+  );
+  const editedById = new Map(
+    edited.flatMap((target) => (target.id ? [[target.id, { ...target, id: target.id }]] : [])),
+  );
 
-  const kept = currentTargets.flatMap((target) => {
-    const opened = loadedById.get(target.id);
-    if (!opened || !isOpened(target)) return [target];
-    const change = editedById.get(target.id);
-    if (!change) return [];
-    // The settings of another target don't fit the new one
-    if (change.arn !== target.arn) return [change];
-    assertNotChangedByBoth<RuleTargetInput>(
-      `The input of the target ${target.arn}`,
-      { current: target, edited: change, loaded: opened },
-      ['input'],
-    );
-    return [
-      {
-        ...mergeEdit(target, change, opened),
-        http: mergeHttp(target, change, opened),
-        ecsTask: mergeEcsTask(target.ecsTask, change.ecsTask, opened.ecsTask),
-      },
-    ];
+  const changedIds = new Set<string>();
+  for (const [id, opened] of loadedById) {
+    const [now, wanted] = [currentById.get(id), editedById.get(id)];
+    if (isSameTarget(wanted, opened)) continue;
+    changedIds.add(id);
+    if (!isSameTarget(now, opened) && !isSameTarget(now, wanted)) {
+      throw conflictError(opened, now);
+    }
+  }
+
+  const kept = [...currentById].flatMap(([id, target]) => {
+    if (!changedIds.has(id)) return [target];
+    return editedById.get(id) ?? [];
   });
   const added = edited.flatMap((target) => {
-    const opened = target.id === undefined ? undefined : loadedById.get(target.id);
-    if (!opened) return [target];
-    const isStored = currentTargets.some((stored) => stored.id === target.id && isOpened(stored));
-    // Removed elsewhere: only a target that the user edited comes back, under a new ID
-    return isStored || isDeepStrictEqual(target, opened) ? [] : [{ ...target, id: undefined }];
+    if (target.id === undefined) return [target];
+    if (loadedById.has(target.id)) return [];
+    // Somebody else's target can have the ID by now
+    return [currentById.has(target.id) ? { ...target, id: undefined } : target];
   });
-  return [...kept, ...added];
+  const targets = [...kept, ...added];
+  if (targets.length > Math.max(MAX_TARGETS, edited.length)) {
+    throw changedSinceOpenedError('The targets of the rule');
+  }
+  return targets;
 }
 
 /**

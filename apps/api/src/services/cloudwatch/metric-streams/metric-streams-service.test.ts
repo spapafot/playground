@@ -266,6 +266,29 @@ describe('metric streams service', () => {
       expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
     });
 
+    it.each([
+      [
+        'another role when the delivery stream',
+        { role: { roleArn: `${ROLE_ARN}-mine` } },
+        { FirehoseArn: `${FIREHOSE_ARN}-elsewhere` },
+      ],
+      [
+        'another format when the statistics',
+        { outputFormat: 'opentelemetry1.0' as const },
+        { StatisticsConfigurations: [] },
+      ],
+    ])('should refuse %s changed elsewhere', async (_label, changes, elsewhere) => {
+      // Arrange
+      cloudwatchMock.on(GetMetricStreamCommand).resolves({ ...stored, ...elsewhere });
+
+      // Act
+      const save = service.updateStream(name, { ...loaded, ...changes }, loaded);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
+    });
+
     it('should refuse a save when the namespaces changed on both sides', async () => {
       // Arrange
       cloudwatchMock

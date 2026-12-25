@@ -5,12 +5,14 @@ import {
   PutQueryDefinitionCommand,
   type QueryDefinition,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 
 /** The most saved queries one list answers; DescribeQueryDefinitions pages hold up to 1000. */
 export const MAX_LISTED_QUERY_DEFINITIONS = 1000;
 const DESCRIBE_PAGE_SIZE = 1000;
+/** The log groups that one query can search. */
+export const MAX_QUERY_LOG_GROUPS = 50;
 // The emulator refuses a second query of one name with an InvalidParameterException
 const NAME_TAKEN_MESSAGE = /already exists/i;
 
@@ -125,8 +127,11 @@ export function createQueryDefinitionsService(getClient: () => CloudWatchLogsCli
     if (!stored) throw notFoundError(`The saved query ${id} does not exist.`);
     const { name, queryString, logGroupNames } = toSavedQuery(stored);
     const current = { name, queryString, logGroupNames };
-    assertNotChangedByBoth(`The query ${name}`, { current, edited, loaded }, ['queryString']);
-    const input = mergeEdit(current, edited, loaded, { lists: ['logGroupNames'] });
+    const input = mergeEdit(
+      `The query ${name}`,
+      { current, edited, loaded },
+      { units: ['queryString'], lists: { logGroupNames: { most: MAX_QUERY_LOG_GROUPS } } },
+    );
     await putQueryDefinition(input, stored);
   }
 

@@ -10,7 +10,7 @@ import {
   type PasswordPolicy as SdkPasswordPolicy,
 } from '@aws-sdk/client-iam';
 import { assertLoadedState } from '../../shared/loaded-state.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { isNoSuchEntity } from '../iam-common.js';
 import type { IamContext } from '../iam-context.js';
 
@@ -96,8 +96,7 @@ async function mergePasswordPolicy(
   if (loaded === undefined) return edited;
   const current = await getPasswordPolicy(context);
   if (loaded && current) {
-    assertNotChangedByBoth(SUBJECT, { current, edited, loaded }, [EXPIRY_FIELDS]);
-    return mergeEdit(current, edited, loaded, { groups: [EXPIRY_FIELDS] });
+    return mergeEdit(SUBJECT, { current, edited, loaded }, { units: [EXPIRY_FIELDS] });
   }
   // From or to the IAM default there is no single setting to compare
   assertLoadedState(SUBJECT, loaded, current);

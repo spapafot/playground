@@ -121,17 +121,21 @@ function isDestinationChanged(
 }
 
 /**
- * A save sends the destination with its role, so it would take back the stream or the role that
- * was changed elsewhere meanwhile.
+ * A role writes to one stream, and only Kinesis streams have a distribution. So an edit of one of
+ * the three is refused when one of them was changed elsewhere meanwhile.
  */
 function assertSameDestination(
-  destination: SubscriptionDestination,
+  { destination, distribution = 'ByLogStream' }: SubscriptionFilterEdit,
   current: SubscriptionFilter,
   loaded: LoadedSubscriptionFilter,
 ): void {
   const isChangedElsewhere =
-    current.destinationArn !== loaded.destinationArn || current.roleArn !== loaded.roleArn;
-  if (isChangedElsewhere && isDestinationChanged(destination, current)) {
+    current.destinationArn !== loaded.destinationArn ||
+    current.roleArn !== loaded.roleArn ||
+    current.distribution !== loaded.distribution;
+  const isSameEdit =
+    !isDestinationChanged(destination, current) && distribution === current.distribution;
+  if (isChangedElsewhere && !isSameEdit) {
     throw changedSinceOpenedError(`The destination of the subscription filter ${current.name}`);
   }
 }
@@ -319,12 +323,12 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
     delete stored.creationTime;
     const { destination, filterPattern, distribution, applyOnTransformedLogs } = edited;
     const keepsDestination = loaded && !isDestinationChanged(destination, loaded);
-    if (loaded && !keepsDestination) {
-      assertSameDestination(destination, toSubscriptionFilter(current), loaded);
-    }
-    const isPatternChanged = filterPattern !== loaded?.filterPattern;
     const isDistributionChanged =
       distribution !== undefined && distribution !== loaded?.distribution;
+    if (loaded && (!keepsDestination || isDistributionChanged)) {
+      assertSameDestination(edited, toSubscriptionFilter(current), loaded);
+    }
+    const isPatternChanged = filterPattern !== loaded?.filterPattern;
     return putSubscriptionFilter(
       group,
       {

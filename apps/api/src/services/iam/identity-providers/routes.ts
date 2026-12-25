@@ -10,6 +10,7 @@ import {
   deleteIdentityProvider,
   getIdentityProvider,
   listIdentityProviders,
+  MAX_THUMBPRINTS,
   removeAudience,
   replaceSamlMetadata,
   setIdentityProviderTags,
@@ -23,7 +24,6 @@ const MIN_METADATA_LENGTH = 1000;
 const MAX_METADATA_LENGTH = 10_000_000;
 const MAX_URL_LENGTH = 255;
 const MAX_AUDIENCE_LENGTH = 255;
-const MAX_THUMBPRINTS = 5;
 const MAX_PRIVATE_KEY_LENGTH = 16_384;
 const PRIVATE_KEY_ID_LENGTH = 22;
 

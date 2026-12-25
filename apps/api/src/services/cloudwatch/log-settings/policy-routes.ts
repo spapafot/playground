@@ -4,11 +4,10 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { logGroupName } from '../logs/routes.js';
 import { type DataProtectionService, MANAGED_DATA_IDENTIFIERS } from './data-protection-service.js';
-import type { FieldIndexesService } from './field-indexes-service.js';
+import { type FieldIndexesService, MAX_INDEXED_FIELDS } from './field-indexes-service.js';
 import { logEventMessages } from './log-settings-schemas.js';
 import type { TransformerService } from './transformer-service.js';
 
-const MAX_INDEXED_FIELDS = 20;
 const MAX_FIELD_NAME_LENGTH = 100;
 const MAX_PROCESSORS = 20;
 

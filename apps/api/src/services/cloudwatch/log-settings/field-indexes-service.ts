@@ -5,7 +5,7 @@ import {
   type FieldIndex as SdkFieldIndex,
   PutIndexPolicyCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { mergeList } from '../../shared/merge-edit.js';
 import { type LogSettingsClients, describeLogGroup, toIsoTime } from './log-settings-clients.js';
 
 const ACCOUNT_SOURCE = 'ACCOUNT';
@@ -34,6 +34,9 @@ export interface FieldIndexSettings {
   policy: IndexPolicy | null;
   fieldIndexes: FieldIndex[];
 }
+
+/** The fields that one policy can index. */
+export const MAX_INDEXED_FIELDS = 20;
 
 interface IndexPolicyDocument {
   Fields?: string[];
@@ -101,7 +104,12 @@ export function createFieldIndexesService(clients: LogSettingsClients) {
     // The group gets a policy of its own on top of the account's
     const current = policy?.source === ACCOUNT_SOURCE ? {} : readDocument(policy?.policyDocument);
     const { Fields: stored = [], ...typed } = current;
-    const edited = applyListEdit(stored, loaded ?? stored, fields);
+    const edited = mergeList(
+      `The index policy of ${logGroupName}`,
+      { current: stored, edited: fields, loaded },
+      // A policy needs a field, with a type or without
+      { fewest: Object.keys(typed).length > 0 ? 0 : 1, most: MAX_INDEXED_FIELDS },
+    );
     await clients.logs().send(
       new PutIndexPolicyCommand({
         logGroupIdentifier: logGroupName,

@@ -9,6 +9,7 @@ import type { EventBridgeContext } from './eventbridge-context.js';
 
 export const PAGE_SIZE = 100;
 const HTTP_BAD_REQUEST = 400;
+export const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 
 /**
  * An error the SDK would raise for invalid input. toApiError maps it by name and status, so a
@@ -20,6 +21,22 @@ export class EventBridgeRequestError extends Error {
   constructor(name: string, message: string) {
     super(message);
     this.name = name;
+  }
+}
+
+/**
+ * Reads a connection or an API destination. EventBridge begins the error about a missing one with
+ * its own operation, "Failed to describe the connection(s).", so Playground words it itself.
+ */
+export async function describeNamed<Output>(
+  resource: string,
+  describe: () => Promise<Output>,
+): Promise<Output> {
+  try {
+    return await describe();
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== NOT_FOUND_ERROR) throw error;
+    throw new EventBridgeRequestError(NOT_FOUND_ERROR, `${resource} does not exist.`);
   }
 }
 

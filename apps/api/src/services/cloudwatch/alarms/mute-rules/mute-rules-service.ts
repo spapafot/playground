@@ -8,8 +8,7 @@ import {
   PutAlarmMuteRuleCommand,
   paginateListAlarmMuteRules,
 } from '@aws-sdk/client-cloudwatch';
-import { changedSinceOpenedError } from '../../../shared/loaded-state.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../../shared/merge-edit.js';
+import { mergeEdit } from '../../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../../cloudwatch-errors.js';
 import { toIsoTime } from '../alarm-summary.js';
 
@@ -17,8 +16,10 @@ export const MAX_LISTED_MUTE_RULES = 1000;
 const ARN_NAME_MARKER = ':alarm-mute-rule:';
 const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 const ACTIVE_STATUS: AlarmMuteRuleStatus = 'ACTIVE';
-/** Only a recurring rule has dates. */
-const SCHEDULE_FIELDS = ['expression', 'startDate', 'expireDate'] as const;
+/** The alarms that one rule can mute. */
+export const MAX_TARGET_ALARMS = 100;
+/** When a rule mutes: an hour means nothing without its time zone, nor a start without its end. */
+const SCHEDULE_FIELDS = ['expression', 'duration', 'timezone', 'startDate', 'expireDate'] as const;
 /** CloudWatch reads a schedule in UTC unless the rule names a time zone. */
 const DEFAULT_TIMEZONE = 'UTC';
 /** Recurring rules have a cron() expression. */
@@ -117,10 +118,6 @@ function toMuteRuleSettings(rule: MuteRuleDetail): MuteRuleSettings {
   };
 }
 
-function isOneTime({ expression }: MuteRuleSettings): boolean {
-  return expression.startsWith(ONE_TIME_EXPRESSION_START);
-}
-
 function isNotFoundError(error: unknown): boolean {
   return error instanceof Error && error.name === NOT_FOUND_ERROR;
 }
@@ -205,14 +202,14 @@ export function createMuteRulesService(getClient: () => CloudWatchClient) {
     loaded?: MuteRuleSettings,
   ): Promise<MuteRuleDetail> {
     const current = toMuteRuleSettings(await getMuteRule(name));
-    const subject = `The mute rule ${name}`;
-    const isOtherType = loaded && isOneTime(loaded) !== isOneTime(edited);
-    const groups = isOtherType ? [SCHEDULE_FIELDS] : [];
-    assertNotChangedByBoth(subject, { current, edited, loaded }, groups);
-    const settings = mergeEdit(current, edited, loaded, { lists: ['alarmNames'], groups });
-    // A one-time rule takes no dates, and somebody else can have made it one meanwhile
-    const hasDates = Boolean(settings.startDate ?? settings.expireDate);
-    if (loaded && isOneTime(settings) && hasDates) throw changedSinceOpenedError(subject);
+    const settings = mergeEdit(
+      `The mute rule ${name}`,
+      { current, edited, loaded },
+      {
+        units: [SCHEDULE_FIELDS],
+        lists: { alarmNames: { fewest: 1, most: MAX_TARGET_ALARMS } },
+      },
+    );
     await putMuteRule(name, settings);
     return getMuteRule(name);
   }

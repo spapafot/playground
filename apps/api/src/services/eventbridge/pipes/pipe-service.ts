@@ -14,8 +14,7 @@ import {
   UntagResourceCommand,
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
-import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { assertNotChangedByBoth, assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
+import { assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
@@ -45,6 +44,11 @@ import {
   toPipeTargetSettings,
   toSdkTargetParameters,
 } from './pipe-target.js';
+
+/** The target's template reads what the enrichment answers, and the role may call only the two. */
+const PIPE_PATH_FIELDS = ['enrichment', 'target', 'roleArn'] as const;
+/** A queue takes a batch of more than 10 messages only with a batching window. */
+const BATCHING_FIELDS = ['batchSize', 'batchingWindowInSeconds'] as const;
 
 export interface PipeSummary {
   name: string;
@@ -224,22 +228,9 @@ function toPipeSettings(pipe: DescribePipeCommandOutput): PipeSettings {
 }
 
 /**
- * Refuses edited settings of a target or an enrichment that is another one by now, and an input
- * template that changed on both sides.
+ * The edits since `loaded` on top of the stored pipe. Refused when the filters, the batching or
+ * the way through the enrichment to the target changed on both sides.
  */
-function assertSameResource(
-  subject: string,
-  current: PipeEnrichmentInput | undefined,
-  edited: PipeEnrichmentInput | undefined,
-  loaded: PipeEnrichmentInput | undefined,
-): void {
-  if (isDeepStrictEqual(edited, loaded) || edited?.arn !== loaded?.arn) return;
-  if (current?.arn !== loaded?.arn) throw changedSinceOpenedError(subject);
-  if (!current || !edited) return;
-  assertNotChangedByBoth(subject, { current, edited, loaded }, ['inputTemplate']);
-}
-
-/** The edits since `loaded` on top of the stored pipe. Refused for a text that changed on both sides. */
 function mergePipeSettings(
   name: string,
   current: PipeSettings,
@@ -247,26 +238,18 @@ function mergePipeSettings(
   loaded: PipeSettings | undefined,
 ): PipeSettings {
   if (!loaded) return edited;
-  assertNotChangedByBoth(`The filters of ${name}`, { current, edited, loaded }, ['filters']);
-  assertSameResource(
-    `The enrichment of ${name}`,
-    current.enrichment,
-    edited.enrichment,
-    loaded.enrichment,
-  );
-  assertSameResource(`The target of ${name}`, current.target, edited.target, loaded.target);
-  assertSameSwitch(`The logs of ${name}`, { current, edited, loaded }, 'logging');
-  const merged = mergeEdit(current, edited, loaded, { nested: ['enrichment', 'logging'] });
+  const edit = { current, edited, loaded };
+  assertSameSwitch(`The logs of ${name}`, edit, 'logging');
   return {
-    ...merged,
-    // The settings of another target or enrichment don't fit a new one, so that is taken as sent
-    source: mergeEdit(current.source, edited.source, loaded.source, { nested: ['stream'] }),
-    enrichment:
-      edited.enrichment?.arn === loaded.enrichment?.arn ? merged.enrichment : edited.enrichment,
-    target:
-      edited.target.arn === loaded.target.arn
-        ? mergeEdit(current.target, edited.target, loaded.target, { nested: ['event'] })
-        : edited.target,
+    ...mergeEdit(`The pipe ${name}`, edit, {
+      units: ['filters', PIPE_PATH_FIELDS],
+      nested: ['logging'],
+    }),
+    source: mergeEdit(
+      `The source of ${name}`,
+      { current: current.source, edited: edited.source, loaded: loaded.source },
+      { units: [BATCHING_FIELDS], nested: ['stream'] },
+    ),
   };
 }
 

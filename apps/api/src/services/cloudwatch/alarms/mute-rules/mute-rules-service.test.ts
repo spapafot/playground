@@ -111,7 +111,7 @@ describe('mute rules service', () => {
     expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)).toHaveLength(0);
   });
 
-  it('should keep an alarm and a date that were changed since the page loaded', async () => {
+  it('should keep an alarm and a schedule that were changed since the page loaded', async () => {
     // Arrange: one alarm was taken out and another one added, and the rule got an end
     const expireDate = new Date('2027-01-01T00:00:00Z');
     cloudwatchMock.on(GetAlarmMuteRuleCommand).resolves({
@@ -130,17 +130,59 @@ describe('mute rules service', () => {
     // Act
     await service.updateMuteRule(
       RULE_NAME,
-      { ...loaded, duration: 'PT3H', alarmNames: [...loaded.alarmNames, 'stock'] },
+      { ...loaded, description: 'Mine', alarmNames: [...loaded.alarmNames, 'stock'] },
       loaded,
     );
 
     // Assert
     expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)[0]?.args[0].input).toEqual({
       Name: RULE_NAME,
-      Rule: { Schedule: { Expression: 'cron(0 2 * * *)', Duration: 'PT3H', Timezone: 'UTC' } },
+      Description: 'Mine',
+      Rule: { Schedule: { Expression: 'cron(0 2 * * *)', Duration: 'PT2H', Timezone: 'UTC' } },
       MuteTargets: { AlarmNames: ['orders-latency', 'payments', 'stock'] },
       ExpireDate: expireDate,
     });
+  });
+
+  it.each([
+    [
+      'another hour',
+      { expression: 'cron(0 8 * * *)' },
+      'the time zone was changed elsewhere',
+      {
+        Rule: {
+          Schedule: { Expression: 'cron(0 2 * * *)', Duration: 'PT2H', Timezone: 'Europe/Athens' },
+        },
+      },
+    ],
+    [
+      'an end',
+      { expireDate: '2027-01-10T00:00:00.000Z' },
+      'a start was set elsewhere',
+      { StartDate: new Date('2027-01-20T00:00:00Z') },
+    ],
+    [
+      'no more alarm of its own',
+      { alarmNames: ['stock'] },
+      'the other one was removed elsewhere',
+      { MuteTargets: { AlarmNames: ['orders-latency'] } },
+    ],
+  ])('should refuse %s when %s', async (_edit, edit, _case, elsewhere) => {
+    // Arrange
+    cloudwatchMock.on(GetAlarmMuteRuleCommand).resolves({ ...storedRule, ...elsewhere });
+    const loaded = {
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      timezone: 'UTC',
+      alarmNames: 'alarmNames' in edit ? ['orders-latency', 'stock'] : ['orders-latency'],
+    };
+
+    // Act
+    const save = service.updateMuteRule(RULE_NAME, { ...loaded, ...edit }, loaded);
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)).toHaveLength(0);
   });
 
   it('should not make a rule a one-time rule when it got a date meanwhile', async () => {

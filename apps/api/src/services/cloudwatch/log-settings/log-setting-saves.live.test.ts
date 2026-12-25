@@ -186,14 +186,14 @@ describeLive('Log setting saves against the emulator', () => {
     const loaded = {
       filterPattern: 'ERROR',
       metricNamespace: 'LcEve',
-      metricName: 'Errors',
+      metricName: 'Opened',
       metricValue: '1',
       defaultValue: null,
-      unit: null,
+      unit: 'Count',
       dimensions: {},
     };
 
-    // Act: the page was opened before the unit was set
+    // Act: the page was opened before the metric got its name
     await saved(`${groupPath}/metric-filters/errors`, { ...loaded, filterPattern: 'WARN', loaded });
 
     // Assert
@@ -320,6 +320,36 @@ describeLive('Log setting saves against the emulator', () => {
     expect((await call(path)).body).toMatchObject({
       rule: { aggregateOn: 'Count', valueField: null },
     });
+  });
+
+  it('should refuse the filter of a rule that changed on both sides', async () => {
+    // Arrange
+    const name = uniqueName('lc-eve-filter');
+    ruleNames.push(name);
+    const path = `/contributor-insights-rules/${name}`;
+    const filtersOf = (status: string) => [{ match: '$.status', operator: 'In', values: [status] }];
+    const loaded = {
+      logGroupNames: [group],
+      logFormat: 'JSON',
+      keys: ['$.user'],
+      aggregateOn: 'Count',
+      filters: filtersOf('200'),
+      enabled: true,
+    };
+    await call('/contributor-insights-rules', 'POST', { ...loaded, name });
+    await saved(path, { ...loaded, filters: filtersOf('404'), loaded });
+    const edited = { ...loaded, filters: filtersOf('500') };
+
+    // Act
+    const refused = await call(path, 'PUT', { ...edited, loaded });
+    const afterRefusal = await call(path);
+    await saved(path, { ...edited, loaded: { ...loaded, filters: filtersOf('404') } });
+
+    // Assert
+    expect(refused.status).toBe(HTTP_CONFLICT);
+    expect(afterRefusal.body).toMatchObject({ rule: { filters: filtersOf('404') } });
+    const { rule } = (await call(path)).body as { rule: { filters: unknown } };
+    expect(rule.filters).toEqual(filtersOf('500'));
   });
 
   it(

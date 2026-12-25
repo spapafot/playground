@@ -2,13 +2,16 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../../validation.js';
 import { alarmName } from '../routes.js';
-import { ONE_TIME_EXPRESSION_START, type MuteRulesService } from './mute-rules-service.js';
+import {
+  MAX_TARGET_ALARMS,
+  type MuteRulesService,
+  ONE_TIME_EXPRESSION_START,
+} from './mute-rules-service.js';
 
 const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
 /** The schedule's duration and time zone are each at most 50 characters. */
 const MAX_SCHEDULE_FIELD_LENGTH = 50;
-const MAX_TARGET_ALARMS = 100;
 const SECONDS_PER_MINUTE = 60;
 const MILLISECONDS_PER_SECOND = 1000;
 const MUTE_RULE_NAME_PATTERN = /^[^\p{Cc}]+$/u;

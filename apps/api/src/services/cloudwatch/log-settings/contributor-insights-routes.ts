@@ -5,6 +5,7 @@ import { editBody } from '../../shared/edit-body.js';
 import { logGroupName } from '../logs/routes.js';
 import {
   type ContributorInsightsService,
+  MAX_RULE_LOG_GROUPS,
   RULE_FILTER_OPERATORS,
 } from './contributor-insights-service.js';
 
@@ -12,7 +13,6 @@ const MAX_RULE_NAME_LENGTH = 128;
 const RULE_NAME_PATTERN = /^[\x20-\x7E]+$/;
 const MAX_KEYS = 4;
 const MAX_FILTERS = 4;
-const MAX_LOG_GROUPS = 20;
 const MIN_PERIOD_SECONDS = 60;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 
@@ -32,7 +32,7 @@ const ruleName = z
   .regex(RULE_NAME_PATTERN, 'Rule names use printable ASCII characters');
 
 const ruleSettings = z.object({
-  logGroupNames: z.array(logGroupName).min(1, 'Choose a log group').max(MAX_LOG_GROUPS),
+  logGroupNames: z.array(logGroupName).min(1, 'Choose a log group').max(MAX_RULE_LOG_GROUPS),
   logFormat: z.enum(['JSON', 'CLF']),
   keys: z
     .array(fieldName)

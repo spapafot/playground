@@ -1,10 +1,13 @@
 import {
   CloudWatchClient,
   type CompositeAlarm,
+  DeleteAlarmMuteRuleCommand,
   DeleteAlarmsCommand,
   DescribeAlarmsCommand,
+  GetAlarmMuteRuleCommand,
   type LogAlarm,
   type MetricAlarm,
+  PutAlarmMuteRuleCommand,
   PutCompositeAlarmCommand,
   PutLogAlarmCommand,
   PutMetricAlarmCommand,
@@ -263,6 +266,142 @@ describeLive('Alarm saves keep what the form does not show, against the emulator
     expect(kept).toBe(200);
     expect(after).toEqual({ ...before, AlarmDescription: 'new' });
     expect(refused).toBe(409);
+  });
+
+  it('should save the threshold with the metric that it was made for', async () => {
+    // Arrange: somebody else picks another metric while the form is open
+    const name = uniqueName(PREFIX);
+    const condition = {
+      AlarmName: name,
+      Namespace: NAMESPACE,
+      Statistic: 'Average' as const,
+      Period: 60,
+      EvaluationPeriods: 1,
+      DatapointsToAlarm: 1,
+      Threshold: 10,
+      ComparisonOperator: 'GreaterThanThreshold' as const,
+      TreatMissingData: 'missing',
+    };
+    await getCloudWatch().send(new PutMetricAlarmCommand({ ...condition, MetricName: 'Requests' }));
+    createdAlarms.push(name);
+    const loaded = {
+      namespace: NAMESPACE,
+      metricName: 'Load',
+      dimensions: [],
+      statistic: 'Average',
+      period: 60,
+      evaluationPeriods: 1,
+      datapointsToAlarm: 1,
+      threshold: 10,
+      comparisonOperator: 'GreaterThanThreshold',
+      treatMissingData: 'missing',
+      ...NO_ACTIONS,
+    };
+    const edited = { ...loaded, threshold: 20 };
+
+    // Act
+    const refused = await save(`alarms/${name}`, { ...edited, loaded });
+    const afterRefusal = await readAlarm(name);
+    const reopened = { ...loaded, metricName: 'Requests' };
+    const saved = await save(`alarms/${name}`, { ...edited, loaded: reopened });
+
+    // Assert
+    expect([refused, saved]).toEqual([409, 200]);
+    expect(afterRefusal).toMatchObject({ MetricName: 'Requests', Threshold: 10 });
+    expect(await readAlarm(name)).toMatchObject({ MetricName: 'Load', Threshold: 20 });
+  });
+
+  it('should save another suppressor only when nobody else changed the suppression', async () => {
+    // Arrange: somebody else removes the suppressor while the form is open
+    const [child, first, second] = [0, 1, 2].map(() => uniqueName(PREFIX)) as [
+      string,
+      string,
+      string,
+    ];
+    for (const AlarmName of [child, first, second]) {
+      await getCloudWatch().send(
+        new PutMetricAlarmCommand({
+          AlarmName,
+          Namespace: NAMESPACE,
+          MetricName: 'Load',
+          Statistic: 'Average',
+          Period: 60,
+          EvaluationPeriods: 1,
+          Threshold: 10,
+          ComparisonOperator: 'GreaterThanThreshold',
+        }),
+      );
+      createdAlarms.push(AlarmName);
+    }
+    const name = uniqueName(PREFIX);
+    const alarmRule = `ALARM("${child}")`;
+    await getCloudWatch().send(
+      new PutCompositeAlarmCommand({ AlarmName: name, AlarmRule: alarmRule }),
+    );
+    createdAlarms.push(name);
+    const reopened = { alarmRule, ...NO_ACTIONS };
+    const loaded = {
+      ...reopened,
+      actionsSuppressor: first,
+      actionsSuppressorWaitPeriod: 60,
+      actionsSuppressorExtensionPeriod: 60,
+    };
+    const edited = { ...loaded, actionsSuppressor: second };
+
+    // Act
+    const refused = await save(`composite-alarms/${name}`, { ...edited, loaded });
+    const afterRefusal = await readAlarm(name);
+    const saved = await save(`composite-alarms/${name}`, { ...edited, loaded: reopened });
+
+    // Assert
+    expect([refused, saved]).toEqual([409, 200]);
+    expect(afterRefusal['ActionsSuppressor'] ?? '').toBe('');
+    expect(await readAlarm(name)).toMatchObject({
+      ActionsSuppressor: second,
+      ActionsSuppressorWaitPeriod: 60,
+      ActionsSuppressorExtensionPeriod: 60,
+    });
+  });
+
+  it('should save the schedule of a mute rule with its time zone', async () => {
+    // Arrange: somebody else moves the hour while the form is open
+    const name = uniqueName(PREFIX);
+    await getCloudWatch().send(
+      new PutAlarmMuteRuleCommand({
+        Name: name,
+        Rule: {
+          Schedule: { Expression: 'cron(0 5 * * *)', Duration: 'PT2H', Timezone: 'UTC' },
+        },
+      }),
+    );
+    const readSchedule = async () =>
+      (await getCloudWatch().send(new GetAlarmMuteRuleCommand({ AlarmMuteRuleName: name }))).Rule
+        ?.Schedule;
+    try {
+      const loaded = {
+        expression: 'cron(0 2 * * *)',
+        duration: 'PT2H',
+        timezone: 'UTC',
+        alarmNames: [],
+      };
+      const edited = { ...loaded, timezone: 'Europe/Athens' };
+
+      // Act
+      const refused = await save(`alarm-mute-rules/${name}`, { ...edited, loaded });
+      const afterRefusal = await readSchedule();
+      const reopened = { ...loaded, expression: 'cron(0 5 * * *)' };
+      const saved = await save(`alarm-mute-rules/${name}`, { ...edited, loaded: reopened });
+
+      // Assert
+      expect([refused, saved]).toEqual([409, 200]);
+      expect(afterRefusal).toMatchObject({ Expression: 'cron(0 5 * * *)', Timezone: 'UTC' });
+      expect(await readSchedule()).toMatchObject({
+        Expression: 'cron(0 2 * * *)',
+        Timezone: 'Europe/Athens',
+      });
+    } finally {
+      await getCloudWatch().send(new DeleteAlarmMuteRuleCommand({ AlarmMuteRuleName: name }));
+    }
   });
 
   it('should change only the threshold of a log alarm', async () => {

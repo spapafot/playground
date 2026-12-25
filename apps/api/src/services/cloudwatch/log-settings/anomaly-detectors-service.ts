@@ -10,7 +10,7 @@ import {
   paginateListLogAnomalyDetectors,
 } from '@aws-sdk/client-cloudwatch-logs';
 import { mergeEdit } from '../../shared/merge-edit.js';
-import { alreadyExistsError } from '../cloudwatch-errors.js';
+import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import {
   type LogSettingsClients,
   bareLogGroupArn,
@@ -151,16 +151,23 @@ export function createAnomalyDetectorsService(clients: LogSettingsClients) {
   ): Promise<void> {
     const current = await clients
       .logs()
-      .send(new GetLogAnomalyDetectorCommand({ anomalyDetectorArn: arn }));
+      .send(new GetLogAnomalyDetectorCommand({ anomalyDetectorArn: arn }))
+      .catch((error: unknown) => {
+        const isMissing = error instanceof Error && error.name === 'ResourceNotFoundException';
+        throw isMissing ? notFoundError('The anomaly detector does not exist.') : error;
+      });
     const settings = mergeEdit<UpdateAnomalyDetectorInput>(
+      `The anomaly detector ${current.detectorName}`,
       {
-        enabled: current.anomalyDetectorStatus !== PAUSED_STATUS,
-        evaluationFrequency: current.evaluationFrequency,
-        filterPattern: current.filterPattern,
-        anomalyVisibilityTime: current.anomalyVisibilityTime,
+        current: {
+          enabled: current.anomalyDetectorStatus !== PAUSED_STATUS,
+          evaluationFrequency: current.evaluationFrequency,
+          filterPattern: current.filterPattern,
+          anomalyVisibilityTime: current.anomalyVisibilityTime,
+        },
+        edited,
+        loaded,
       },
-      edited,
-      loaded,
     );
     await clients
       .logs()

@@ -192,8 +192,9 @@ export async function updateEventBus(
     deadLetterQueueArn: eventBus.DeadLetterConfig?.Arn,
     logging: logging ? { ...logging, logGroupName: logging.logGroupName ?? undefined } : undefined,
   };
-  assertSameSwitch(`The logs of ${name}`, { current, edited, loaded }, 'logging');
-  const settings = mergeEdit(current, edited, loaded, { nested: ['logging'] });
+  const edit = { current, edited, loaded };
+  assertSameSwitch(`The logs of ${name}`, edit, 'logging');
+  const settings = mergeEdit(`The event bus ${name}`, edit, { nested: ['logging'] });
   const changed = new Set(
     SETTING_NAMES.filter((setting) => !isDeepStrictEqual(settings[setting], current[setting])),
   );

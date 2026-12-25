@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import { editBody } from '../../shared/edit-body.js';
 import { metricDimensions, metricStatistic } from '../metrics/routes.js';
+import { MAX_ACTIONS, MAX_LOG_GROUPS } from './alarm-edit.js';
 import { MATH_EXPRESSION_ID } from './alarm-queries.js';
 import {
   ALARM_STATES,
@@ -15,8 +16,6 @@ import {
 
 const MAX_NAME_LENGTH = 255;
 const MAX_DESCRIPTION_LENGTH = 1024;
-/** PutMetricAlarm and PutCompositeAlarm take at most five actions per state. */
-const MAX_ACTIONS = 5;
 const MAX_ALARM_RULE_LENGTH = 10_240;
 /** The longest suppressor wait or extension period CloudWatch takes, in seconds. */
 const MAX_SUPPRESSOR_PERIOD_SECONDS = 86_400;
@@ -248,7 +247,6 @@ const createCompositeAlarmSchema = compositeAlarmSettings.and(
 
 const MAX_QUERY_LENGTH = 10_000;
 const MAX_AGGREGATION_LENGTH = 2048;
-const MAX_LOG_GROUPS = 50;
 const MAX_LOG_GROUP_NAME_LENGTH = 512;
 const MAX_QUERY_RESULTS = 100;
 /** 30 days, the longest offset a scheduled query takes. */

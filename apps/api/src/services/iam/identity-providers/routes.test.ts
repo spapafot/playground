@@ -256,6 +256,24 @@ describe('IAM identity provider routes', () => {
     ).toEqual([kept, elsewhere, added]);
   });
 
+  it('should refuse to remove the last thumbprint when the other was removed elsewhere', async () => {
+    // Arrange
+    const [mine, elsewhere] = ['a', 'b'].map((c) => c.repeat(40));
+    iamMock
+      .on(GetOpenIDConnectProviderCommand)
+      .resolves({ Url: 'token.example.com/auth', ThumbprintList: [mine!] });
+
+    // Act
+    const response = await callRoute(routes(), providerPath(OIDC_ARN, '/thumbprints'), 'PUT', {
+      thumbprints: [elsewhere],
+      loaded: [mine, elsewhere],
+    });
+
+    // Assert
+    expect(response.status).toBe(409);
+    expect(iamMock.commandCalls(UpdateOpenIDConnectProviderThumbprintCommand)).toHaveLength(0);
+  });
+
   it('should tag and untag only the keys that changed', async () => {
     iamMock.on(GetOpenIDConnectProviderCommand).resolves({
       Url: 'token.example.com/auth',

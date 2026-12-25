@@ -13,7 +13,7 @@ import {
   UpdateTelemetryRuleCommand,
 } from '@aws-sdk/client-observabilityadmin';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
 import {
   type LogDestinationSettings,
   type RuleDeliverySettings,
@@ -124,10 +124,9 @@ export function toTelemetryRule(
 
 /**
  * What the user changed between `loaded`, the settings that the form was opened with, and
- * `edited`, on top of the rule as it is now. The other settings depend on the type of the
- * resource and the telemetry, so a new type takes them all from the form, and a type that was
- * changed elsewhere refuses the save. So does a text, a list or a group of settings that changed on
- * both sides.
+ * `edited`, on top of the rule as it is now. The types of the resource and the telemetry say which
+ * other settings there are, so a new type takes them all from the form. It is refused when any of
+ * them was changed elsewhere, as is every edit when the type was.
  */
 function mergeRuleEdit(
   name: string,
@@ -137,9 +136,14 @@ function mergeRuleEdit(
 ): TelemetryRuleSettings {
   if (!loaded) return edited;
   const subject = `The enablement rule ${name}`;
+  const edit = { current, edited, loaded };
+  if (!hasSameType(loaded, edited)) {
+    const everyField = Object.keys(edited) as Array<keyof TelemetryRuleSettings>;
+    assertNotChangedByBoth(subject, edit, [everyField]);
+    return edited;
+  }
   if (!hasSameType(loaded, current)) throw changedSinceOpenedError(subject);
-  if (!hasSameType(loaded, edited)) return edited;
-  assertNotChangedByBoth(subject, { current, edited, loaded }, REPLACED_FIELDS);
+  assertSameSwitch(subject, edit, 'destination');
   if (current.destination && edited.destination && loaded.destination) {
     assertNotChangedByBoth(
       subject,
@@ -151,7 +155,7 @@ function mergeRuleEdit(
       ['vpcFlowLogs'],
     );
   }
-  return mergeEdit(current, edited, loaded, { nested: ['destination'] });
+  return mergeEdit(subject, edit, { units: REPLACED_FIELDS, nested: ['destination'] });
 }
 
 function hasSameType(first: TelemetryRuleSettings, second: TelemetryRuleSettings): boolean {

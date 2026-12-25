@@ -1,13 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import type { QueryDefinitionsService } from './query-definitions-service.js';
+import { MAX_QUERY_LOG_GROUPS, type QueryDefinitionsService } from './query-definitions-service.js';
 import { logGroupName } from './routes.js';
 
 /** PutQueryDefinition's limits: names up to 255 characters, queries up to 10,000. */
 const MAX_NAME_LENGTH = 255;
 const MAX_QUERY_LENGTH = 10_000;
-const MAX_QUERY_LOG_GROUPS = 50;
 const NAME_PATTERN = /^[^\p{Cc}]+$/u;
 
 const saveQuerySchema = z.object({

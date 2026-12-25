@@ -6,17 +6,52 @@ import type {
   MetricAlarmSettings,
   QueryAlarmSettings,
 } from './alarms-service.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 
-const ACTION_FIELDS = [
-  'alarmActions',
-  'okActions',
-  'insufficientDataActions',
-] as const satisfies readonly (keyof AlarmActionsInput)[];
-/** The fields that name what an alarm watches: a change of one takes the others along. */
-const WATCHED_FIELDS = ['namespace', 'metricName', 'dimensions', 'math', 'query'] as const;
-/** An operator of one side with the value of the other would be a condition that nobody set. */
-const CONDITION_FIELDS = ['threshold', 'comparisonOperator'] as const;
+/** PutMetricAlarm and PutCompositeAlarm take at most five actions per state. */
+export const MAX_ACTIONS = 5;
+/** The log groups that the scheduled query of a log alarm takes. */
+export const MAX_LOG_GROUPS = 50;
+const ACTION_LISTS = {
+  alarmActions: { most: MAX_ACTIONS },
+  okActions: { most: MAX_ACTIONS },
+  insufficientDataActions: { most: MAX_ACTIONS },
+} as const satisfies Record<keyof AlarmActionsInput, object>;
+/** What an alarm watches and when it goes off. A threshold means nothing for another metric. */
+const CONDITION_FIELDS = [
+  'namespace',
+  'metricName',
+  'dimensions',
+  'statistic',
+  'math',
+  'query',
+  'period',
+  'threshold',
+  'comparisonOperator',
+  'anomalyBandWidth',
+  'evaluationPeriods',
+  'datapointsToAlarm',
+  'wallClockWindow',
+] as const satisfies readonly (keyof WatchingAlarmFields)[];
+/** The periods say how long the alarm waits for its suppressor. */
+const SUPPRESSOR_FIELDS = [
+  'actionsSuppressor',
+  'actionsSuppressorWaitPeriod',
+  'actionsSuppressorExtensionPeriod',
+] as const satisfies readonly (keyof CompositeAlarmSettings)[];
+/** The same for a log alarm: its scheduled query and the condition on the results. */
+const LOG_CONDITION_FIELDS = [
+  'queryString',
+  'aggregationExpression',
+  'scheduleExpression',
+  'startTimeOffset',
+  'endTimeOffset',
+  'threshold',
+  'comparisonOperator',
+  'queryResultsToEvaluate',
+  'queryResultsToAlarm',
+] as const satisfies readonly (keyof LogAlarmSettings)[];
 
 /** An alarm on a metric or metric math, or one on a Metrics Insights query. */
 export type WatchingAlarmSettings = MetricAlarmSettings | QueryAlarmSettings;
@@ -28,7 +63,7 @@ type WatchingAlarmFields = Partial<
 >;
 
 /** Starts the message of a save that is refused because the alarm changed elsewhere. */
-export function alarmSubject({ name }: AlarmSummary): string {
+function alarmSubject({ name }: AlarmSummary): string {
   return `The alarm ${name}`;
 }
 
@@ -69,7 +104,7 @@ function settingsOfMetricAlarm(alarm: AlarmSummary): WatchingAlarmFields {
   };
 }
 
-/** False when a change was merged into an alarm that no longer watches a metric or a query. */
+/** False when the alarm was moved between a metric and a query elsewhere, which this can't save. */
 function watchesSameKind(merged: WatchingAlarmFields, edited: WatchingAlarmSettings): boolean {
   if ('query' in edited) return merged.query !== undefined && merged.namespace === undefined;
   const { namespace, metricName, statistic } = merged;
@@ -80,36 +115,29 @@ function watchesSameKind(merged: WatchingAlarmFields, edited: WatchingAlarmSetti
  * The settings to save for an edit of a metric alarm: what the user changed between `loaded`, the
  * settings that the page was filled from, and `edited`, on top of the alarm as it is now.
  * PutMetricAlarm replaces the whole alarm, so without this a save would take back what was changed
- * elsewhere meanwhile. Null when the change does not fit the alarm any more.
+ * elsewhere meanwhile.
  */
 export function mergeWatchingAlarmEdit<Settings extends WatchingAlarmSettings>(
   current: AlarmSummary,
   edited: Settings,
   loaded: WatchingAlarmSettings | undefined,
-): Settings | null {
-  const stored = settingsOfMetricAlarm(current);
-  assertNotChangedByBoth<WatchingAlarmFields>(
-    alarmSubject(current),
-    { current: stored, edited, loaded },
-    [
-      WATCHED_FIELDS,
-      [...CONDITION_FIELDS, 'anomalyBandWidth'],
-      ['datapointsToAlarm', 'evaluationPeriods'],
-    ],
+): Settings {
+  const subject = alarmSubject(current);
+  const merged = mergeEdit<WatchingAlarmFields>(
+    subject,
+    { current: settingsOfMetricAlarm(current), edited, loaded },
+    { units: [CONDITION_FIELDS], lists: ACTION_LISTS },
   );
-  const merged = mergeEdit<WatchingAlarmFields>(stored, edited, loaded, {
-    lists: ACTION_FIELDS,
-    groups: [WATCHED_FIELDS],
-  });
-  return watchesSameKind(merged, edited) ? (merged as Settings) : null;
+  if (!watchesSameKind(merged, edited)) throw changedSinceOpenedError(subject);
+  return merged as Settings;
 }
 
-/** As mergeWatchingAlarmEdit. Null when the periods of a suppressor changed that is gone. */
+/** As mergeWatchingAlarmEdit. */
 export function mergeCompositeAlarmEdit(
   current: AlarmSummary,
   edited: CompositeAlarmSettings,
   loaded: CompositeAlarmSettings | undefined,
-): CompositeAlarmSettings | null {
+): CompositeAlarmSettings {
   const stored: CompositeAlarmSettings = {
     description: current.description ?? undefined,
     alarmRule: current.alarmRule ?? '',
@@ -118,21 +146,19 @@ export function mergeCompositeAlarmEdit(
     actionsSuppressorExtensionPeriod: current.actionsSuppressorExtensionPeriod ?? undefined,
     ...actionsOf(current),
   };
-  assertNotChangedByBoth(alarmSubject(current), { current: stored, edited, loaded }, ['alarmRule']);
-  const merged = mergeEdit(stored, edited, loaded, { lists: ACTION_FIELDS });
-  const lostSuppressor = Boolean(edited.actionsSuppressor) && !merged.actionsSuppressor;
-  const changesPeriods =
-    loaded?.actionsSuppressorWaitPeriod !== edited.actionsSuppressorWaitPeriod ||
-    loaded?.actionsSuppressorExtensionPeriod !== edited.actionsSuppressorExtensionPeriod;
-  return lostSuppressor && changesPeriods ? null : merged;
+  return mergeEdit(
+    alarmSubject(current),
+    { current: stored, edited, loaded },
+    { units: ['alarmRule', SUPPRESSOR_FIELDS], lists: ACTION_LISTS },
+  );
 }
 
-/** As mergeWatchingAlarmEdit. Null when the merged time range or results do not fit together. */
+/** As mergeWatchingAlarmEdit. */
 export function mergeLogAlarmEdit(
   current: AlarmSummary,
   edited: LogAlarmSettings,
   loaded: LogAlarmSettings | undefined,
-): LogAlarmSettings | null {
+): LogAlarmSettings {
   if (!loaded || !current.logQuery) return edited;
   const { roleArn, ...query } = current.logQuery;
   const stored: LogAlarmSettings = {
@@ -146,18 +172,12 @@ export function mergeLogAlarmEdit(
     treatMissingData: current.treatMissingData as LogAlarmSettings['treatMissingData'],
     ...actionsOf(current),
   };
-  assertNotChangedByBoth(alarmSubject(current), { current: stored, edited, loaded }, [
-    'queryString',
-    CONDITION_FIELDS,
-    ['startTimeOffset', 'endTimeOffset'],
-    ['queryResultsToAlarm', 'queryResultsToEvaluate'],
-  ]);
-  const merged = mergeEdit(stored, edited, loaded, {
-    lists: [...ACTION_FIELDS, 'logGroupNames'],
-  });
-  const fitsTogether =
-    merged.logGroupNames.length > 0 &&
-    merged.endTimeOffset < merged.startTimeOffset &&
-    merged.queryResultsToAlarm <= merged.queryResultsToEvaluate;
-  return fitsTogether ? merged : null;
+  return mergeEdit(
+    alarmSubject(current),
+    { current: stored, edited, loaded },
+    {
+      units: [LOG_CONDITION_FIELDS],
+      lists: { ...ACTION_LISTS, logGroupNames: { fewest: 1, most: MAX_LOG_GROUPS } },
+    },
+  );
 }

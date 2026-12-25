@@ -1,6 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { mergeEdit } from '../../shared/merge-edit.js';
 import { MAX_ARN_LENGTH } from '../schemas.js';
 
 const MAX_TASK_COUNT = 10;
@@ -32,17 +30,6 @@ export const loadedEcsTaskSchema = z.object({
   securityGroups: z.array(z.string()),
   assignPublicIp: z.boolean(),
 });
-
-/** What the user changed since `loaded`, on top of the task of the same target as it is now. */
-export function mergeEcsTask(
-  current: EcsTask | undefined,
-  edited: EcsTask | undefined,
-  loaded: EcsTask | undefined,
-): EcsTask | undefined {
-  if (isDeepStrictEqual(edited, loaded)) return current;
-  if (!current || !edited || !loaded) return edited;
-  return mergeEdit(current, edited, loaded, { lists: ['subnets', 'securityGroups'] });
-}
 
 /** The EventBridge and Scheduler SDKs each define this shape, with the same members. */
 interface EcsParameters {

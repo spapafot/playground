@@ -17,7 +17,7 @@ import {
   UpdateSAMLProviderCommand,
   type AssertionEncryptionModeType,
 } from '@aws-sdk/client-iam';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { mergeList } from '../../shared/merge-edit.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { hasTags } from '../iam-common.js';
 import type { IamContext } from '../iam-context.js';
@@ -26,6 +26,8 @@ import { toTagList, toTagMap } from '../iam-mappers.js';
 const SAML_ARN_PART = ':saml-provider/';
 const OIDC_ARN_PART = ':oidc-provider/';
 const HTTPS_PREFIX = 'https://';
+/** The thumbprints that one provider can have. */
+export const MAX_THUMBPRINTS = 5;
 
 export type IdentityProviderType = 'SAML' | 'OIDC';
 
@@ -253,15 +255,13 @@ export async function setThumbprints(
   thumbprints: string[],
   loaded?: string[],
 ): Promise<void> {
-  const edited = { thumbprints };
-  const { thumbprints: ThumbprintList } = loaded
-    ? mergeEdit(
-        { thumbprints: (await getOidcProvider(context, arn)).thumbprints },
-        edited,
-        { thumbprints: loaded },
-        { lists: ['thumbprints'] },
+  const ThumbprintList = loaded
+    ? mergeList(
+        'The thumbprints',
+        { current: (await getOidcProvider(context, arn)).thumbprints, edited: thumbprints, loaded },
+        { fewest: 1, most: MAX_THUMBPRINTS },
       )
-    : edited;
+    : thumbprints;
   await context.iam().send(
     new UpdateOpenIDConnectProviderThumbprintCommand({
       OpenIDConnectProviderArn: arn,

@@ -247,6 +247,25 @@ describe('telemetry rules service', () => {
     expect(observabilityAdminMock.commandCalls(UpdateTelemetryRuleCommand)).toHaveLength(0);
   });
 
+  it('should refuse another type when a setting of the old one was changed elsewhere', async () => {
+    // Arrange
+    observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({
+      TelemetryRule: {
+        ResourceType: 'AWS::WAFv2::WebACL',
+        TelemetryType: 'Logs',
+        SelectionCriteria: "ResourceTags.env = 'prod'",
+      },
+    });
+    const service = createTelemetryRulesService(getObservabilityAdmin);
+
+    // Act
+    const save = service.updateRule('waf-logs', vpcSettings, wafSettings);
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(observabilityAdminMock.commandCalls(UpdateTelemetryRuleCommand)).toHaveLength(0);
+  });
+
   it('should refuse a save when the resource type was changed elsewhere', async () => {
     // Arrange
     observabilityAdminMock.on(GetTelemetryRuleCommand).resolves({

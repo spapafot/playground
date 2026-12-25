@@ -13,7 +13,13 @@ import {
   UpdateConnectionCommand,
 } from '@aws-sdk/client-eventbridge';
 import { assertLoadedState } from '../../shared/loaded-state.js';
-import { emptyToNull, PAGE_SIZE } from '../eventbridge-common.js';
+import {
+  describeNamed,
+  emptyToNull,
+  EventBridgeRequestError,
+  NOT_FOUND_ERROR,
+  PAGE_SIZE,
+} from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 
 export const AUTHORIZATION_TYPES = ['API_KEY', 'BASIC', 'OAUTH_CLIENT_CREDENTIALS'] as const;
@@ -204,13 +210,20 @@ export async function listConnections(context: EventBridgeContext): Promise<Conn
   return connections;
 }
 
+function describeConnection(
+  context: EventBridgeContext,
+  name: string,
+): Promise<DescribeConnectionCommandOutput> {
+  return describeNamed(`The connection ${name}`, () =>
+    context.eventbridge().send(new DescribeConnectionCommand({ Name: name })),
+  );
+}
+
 export async function getConnection(
   context: EventBridgeContext,
   name: string,
 ): Promise<ConnectionDetail> {
-  const connection = await context
-    .eventbridge()
-    .send(new DescribeConnectionCommand({ Name: name }));
+  const connection = await describeConnection(context, name);
   return {
     ...toConnectionSummary(connection),
     ...toStoredAuthorization(connection),
@@ -289,13 +302,11 @@ function toConnectivityParameters(
  * The edited authorization replaces the stored one as a whole, so it is refused when somebody
  * changed that one since `loaded`.
  */
-async function toEditedAuthParameters(
-  context: EventBridgeContext,
-  name: string,
+function toEditedAuthParameters(
+  current: DescribeConnectionCommandOutput,
   authorization: ConnectionAuthorization,
   loaded: LoadedConnection | undefined,
-): Promise<UpdateConnectionAuthRequestParameters> {
-  const current = await context.eventbridge().send(new DescribeConnectionCommand({ Name: name }));
+): UpdateConnectionAuthRequestParameters {
   assertLoadedState(
     'The authorization of the connection',
     loaded?.authorization,
@@ -319,14 +330,18 @@ export async function updateConnection(
   loaded?: LoadedConnection,
 ): Promise<string> {
   const isEdited = (field: keyof ConnectionSettings) => !loaded || edited[field] !== loaded[field];
+  const current = await describeConnection(context, name);
+  // A deleted connection stays readable for a while
+  if (current.ConnectionState === 'DELETING') {
+    throw new EventBridgeRequestError(NOT_FOUND_ERROR, `The connection ${name} is being deleted.`);
+  }
   const response = await context.eventbridge().send(
     new UpdateConnectionCommand({
       Name: name,
       Description: isEdited('description') ? (edited.description ?? '') : undefined,
       KmsKeyIdentifier: isEdited('kmsKeyIdentifier') ? (edited.kmsKeyIdentifier ?? '') : undefined,
       AuthorizationType: authorization?.type,
-      AuthParameters:
-        authorization && (await toEditedAuthParameters(context, name, authorization, loaded)),
+      AuthParameters: authorization && toEditedAuthParameters(current, authorization, loaded),
     }),
   );
   return response.ConnectionArn ?? '';

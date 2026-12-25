@@ -13,6 +13,7 @@ import {
   VPCFlowLogTagFieldResourceType,
 } from '@aws-sdk/client-observabilityadmin';
 import { z } from 'zod';
+import { editBody } from '../../shared/edit-body.js';
 import { RETENTION_DAYS } from '../logs/routes.js';
 
 const MAX_RULE_NAME_LENGTH = 100;
@@ -80,25 +81,25 @@ const vpcFlowLogSettings = z.object({
     .default([]),
 });
 
-const wafFilter = z
-  .object({
-    behavior: z.enum(Object.values(FilterBehavior)),
-    requirement: z.enum(Object.values(FilterRequirement)),
-    actions: z.array(z.enum(Object.values(Action))),
-    labels: z.array(
-      z
-        .string()
-        .min(1, 'Enter a label.')
-        .max(MAX_WAF_LABEL_LENGTH, `Labels can be up to ${MAX_WAF_LABEL_LENGTH} characters.`)
-        .regex(
-          WAF_LABEL_PATTERN,
-          'Labels can contain only letters, numbers and the characters _ - : .',
-        ),
-    ),
-  })
-  .refine((filter) => filter.actions.length + filter.labels.length > 0, {
-    message: 'Choose a rule action or enter a label for each filter.',
-  });
+const wafFilterFields = z.object({
+  behavior: z.enum(Object.values(FilterBehavior)),
+  requirement: z.enum(Object.values(FilterRequirement)),
+  actions: z.array(z.enum(Object.values(Action))),
+  labels: z.array(
+    z
+      .string()
+      .min(1, 'Enter a label.')
+      .max(MAX_WAF_LABEL_LENGTH, `Labels can be up to ${MAX_WAF_LABEL_LENGTH} characters.`)
+      .regex(
+        WAF_LABEL_PATTERN,
+        'Labels can contain only letters, numbers and the characters _ - : .',
+      ),
+  ),
+});
+const wafFilter = wafFilterFields.refine(
+  (filter) => filter.actions.length + filter.labels.length > 0,
+  { message: 'Choose a rule action or enter a label for each filter.' },
+);
 
 const wafLoggingSettings = z
   .object({
@@ -133,20 +134,19 @@ const wafLoggingSettings = z
 
 const valueList = z.array(z.string()).optional();
 
+const eventFieldSelector = z.object({
+  Field: z.string().min(1, 'Each field selector needs a field.'),
+  Equals: valueList,
+  StartsWith: valueList,
+  EndsWith: valueList,
+  NotEquals: valueList,
+  NotStartsWith: valueList,
+  NotEndsWith: valueList,
+});
 const advancedEventSelector = z.object({
   Name: z.string().optional(),
   FieldSelectors: z
-    .array(
-      z.object({
-        Field: z.string().min(1, 'Each field selector needs a field.'),
-        Equals: valueList,
-        StartsWith: valueList,
-        EndsWith: valueList,
-        NotEquals: valueList,
-        NotStartsWith: valueList,
-        NotEndsWith: valueList,
-      }),
-    )
+    .array(eventFieldSelector)
     .min(1, 'Each event selector needs at least one field selector.'),
 });
 
@@ -204,10 +204,63 @@ export const telemetryRuleSettings = z.object({
   mskEnhancedMonitoring: z.enum(Object.values(MskEnhancedMonitoringLevel)).nullable().default(null),
 });
 
-export const updateTelemetryRuleSchema = telemetryRuleSettings.extend({
-  // The settings that the form was opened with: only what differs from them is saved
-  loaded: telemetryRuleSettings.optional(),
+/** Read from a stored rule, which other tools can have set up outside the limits of the form. */
+const loadedTelemetryRule = telemetryRuleSettings.extend({
+  destination: z
+    .object({
+      logGroupPattern: z.string(),
+      retentionInDays: z.number().nullable(),
+      kmsKeyArn: z.string().default(''),
+      vpcFlowLogs: z
+        .object({
+          trafficType: z.string(),
+          maxAggregationInterval: z.number(),
+          logFormat: z.string().default(''),
+          tagFields: z
+            .array(
+              z.object({
+                resourceType: z.enum(Object.values(VPCFlowLogTagFieldResourceType)),
+                tagKeys: z.array(z.string()),
+              }),
+            )
+            .default([]),
+        })
+        .nullable(),
+    })
+    .nullable(),
+  selectionCriteria: z.string(),
+  loadBalancerLogging: z
+    .object({
+      outputFormat: z.enum(Object.values(OutputFormat)).nullable(),
+      fieldDelimiter: z.string(),
+    })
+    .nullable()
+    .default(null),
+  wafLogging: z
+    .object({
+      redactedFields: z.object({
+        uriPath: z.boolean(),
+        queryString: z.boolean(),
+        method: z.boolean(),
+        headers: z.array(z.string()),
+      }),
+      loggingFilter: z
+        .object({
+          defaultBehavior: z.enum(Object.values(FilterBehavior)),
+          filters: z.array(wafFilterFields.extend({ labels: z.array(z.string()) })),
+        })
+        .nullable(),
+    })
+    .nullable()
+    .default(null),
+  cloudTrailEventSelectors: z
+    .array(z.object({ Name: z.string().optional(), FieldSelectors: z.array(eventFieldSelector) }))
+    .nullable()
+    .default(null),
 });
+
+/** `loaded` is what the form was opened with: only what differs from it is saved. */
+export const updateTelemetryRuleSchema = editBody(telemetryRuleSettings.shape, loadedTelemetryRule);
 
 export const createTelemetryRuleSchema = telemetryRuleSettings.extend({ name: telemetryRuleName });
 

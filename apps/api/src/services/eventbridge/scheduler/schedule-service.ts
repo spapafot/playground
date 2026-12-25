@@ -16,13 +16,15 @@ import { emptyToNull } from '../eventbridge-common.js';
 import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
 import { mergeTarget } from '../targets/merge-target.js';
 import {
-  mergeScheduleTarget,
   type ScheduleTarget,
   type ScheduleTargetInput,
   toScheduleTarget,
   toScheduleTargetSettings,
   toSdkScheduleTarget,
 } from './schedule-target.js';
+
+/** When a schedule runs: an hour means nothing without its time zone, nor a start without its end. */
+const TIMING_FIELDS = ['scheduleExpression', 'timeZone', 'startAt', 'endAt'] as const;
 
 export interface ScheduleSummary {
   name: string;
@@ -204,7 +206,10 @@ function toScheduleSettings(schedule: GetScheduleCommandOutput): ScheduleInput {
   };
 }
 
-/** UpdateSchedule replaces the whole schedule, so what changed since `loaded` goes on top of it. */
+/**
+ * UpdateSchedule replaces the whole schedule, so what changed since `loaded` goes on top of it. A
+ * save is refused when both sides changed when the schedule runs, or both changed its target.
+ */
 export async function updateSchedule(
   context: EventBridgeContext,
   groupName: string,
@@ -215,13 +220,11 @@ export async function updateSchedule(
   const current = await context
     .scheduler()
     .send(new GetScheduleCommand({ GroupName: groupName, Name: name }));
-  const stored = toScheduleSettings(current);
-  const settings = loaded
-    ? {
-        ...mergeEdit(stored, edited, loaded),
-        target: mergeScheduleTarget(name, stored.target, edited.target, loaded.target),
-      }
-    : edited;
+  const settings = mergeEdit(
+    `The schedule ${name}`,
+    { current: toScheduleSettings(current), edited, loaded },
+    { units: [TIMING_FIELDS, 'target'] },
+  );
   const response = await context.scheduler().send(
     new UpdateScheduleCommand({
       ...toSdkSchedule(name, groupName, await withKmsKeyArn(context, settings)),

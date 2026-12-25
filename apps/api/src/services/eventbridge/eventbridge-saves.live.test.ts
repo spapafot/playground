@@ -319,7 +319,11 @@ describeLive('EventBridge saves against the live emulator', () => {
         description: 'Before',
         source: { batchSize: 5, batchingWindowInSeconds: 3 },
         filters: [filter],
-        target: { arn: targetArn, event: { source: 'before', detailType: 'Test' } },
+        target: {
+          arn: targetArn,
+          waitsForResponse: false,
+          event: { source: 'before', detailType: 'Test' },
+        },
         roleArn: pipeRoleArn,
         logging: { level: 'ERROR', includesExecutionData: false },
       };
@@ -338,8 +342,7 @@ describeLive('EventBridge saves against the live emulator', () => {
       // Act
       await live.sendJson('PUT', pipePath, {
         ...loaded,
-        source: { ...loaded.source, batchSize: 7 },
-        target: { arn: targetArn, event: { source: 'mine', detailType: 'Test' } },
+        target: { ...loaded.target, event: { source: 'mine', detailType: 'Test' } },
         logging: { level: 'INFO', includesExecutionData: true },
         loaded,
       });
@@ -349,7 +352,7 @@ describeLive('EventBridge saves against the live emulator', () => {
       const { SourceParameters, ...pipe } = await readPipe();
       expect(SourceParameters).toEqual({
         FilterCriteria: { Filters: [{ Pattern: filter }] },
-        SqsQueueParameters: { BatchSize: 7, MaximumBatchingWindowInSeconds: 9 },
+        SqsQueueParameters: { BatchSize: 5, MaximumBatchingWindowInSeconds: 9 },
       });
       expect(pipe.Description).toBe('Elsewhere');
       expect(pipe.TargetParameters).toEqual({

@@ -19,7 +19,7 @@ import {
 } from '@aws-sdk/client-cloudwatch';
 import type { IAMClient } from '@aws-sdk/client-iam';
 import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { alreadyExistsError, CloudwatchRequestError, notFoundError } from '../cloudwatch-errors.js';
 
@@ -72,8 +72,15 @@ export const METRIC_STREAMS_PRINCIPAL = 'streams.metrics.cloudwatch.amazonaws.co
 export const METRIC_STREAM_ROLE_DESCRIPTION =
   'Created by Playground for CloudWatch metric streams to write to Firehose';
 const METRIC_STREAM_ROLE_POLICY = 'PlaygroundMetricStreamPolicy';
-/** The mode says what the filters mean. */
-const FILTER_FIELDS = ['filterMode', 'filters'] as const;
+/**
+ * Settings that depend on each other: the role writes to one Firehose stream, the mode says what
+ * the filters mean, and the format limits the additional statistics.
+ */
+const STREAM_UNITS = [
+  ['firehoseArn', 'role'],
+  ['filterMode', 'filters'],
+  ['outputFormat', 'additionalStatistics'],
+] as const satisfies ReadonlyArray<ReadonlyArray<keyof MetricStreamSettings>>;
 const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
 /**
  * The name a taken role name is reported with, so the form can tell it from a taken stream name.
@@ -368,7 +375,7 @@ export function createMetricStreamsService(
 
   /**
    * With `loaded`, the settings that the form was opened with, only what differs from them
-   * changes. A save is refused when the namespaces or the statistics changed on both sides.
+   * changes.
    */
   async function updateStream(
     name: string,
@@ -377,11 +384,11 @@ export function createMetricStreamsService(
   ): Promise<MetricStreamDetail> {
     const stored = await getStoredStream(name);
     const current = toStreamSettings(toMetricStreamDetail(stored, {}));
-    assertNotChangedByBoth(`The metric stream ${name}`, { current, edited, loaded }, [
-      FILTER_FIELDS,
-      'additionalStatistics',
-    ]);
-    const settings = mergeEdit(current, edited, loaded, { groups: [FILTER_FIELDS] });
+    const settings = mergeEdit(
+      `The metric stream ${name}`,
+      { current, edited, loaded },
+      { units: STREAM_UNITS },
+    );
     await putWithRole({ ...settings, name }, { current: stored });
     return getStream(name);
   }

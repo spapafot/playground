@@ -118,7 +118,31 @@ describe('connections', () => {
     });
   });
 
+  it('should say plainly that a connection is being deleted or gone', async () => {
+    // Arrange: EventBridge begins its message with "Failed to describe the connection(s)."
+    const missing = Object.assign(new Error('Failed to describe the connection(s).'), {
+      name: 'ResourceNotFoundException',
+    });
+    eventBridgeMock
+      .on(DescribeConnectionCommand)
+      .resolvesOnce({ Name: 'orders-key', ConnectionState: 'DELETING' })
+      .rejects(missing);
+    const save = () => updateConnection(context, 'orders-key', { description: 'Orders' });
+
+    // Act and assert
+    await expect(save()).rejects.toMatchObject({
+      name: 'ResourceNotFoundException',
+      message: 'The connection orders-key is being deleted.',
+    });
+    await expect(save()).rejects.toMatchObject({
+      name: 'ResourceNotFoundException',
+      message: 'The connection orders-key does not exist.',
+    });
+    expect(eventBridgeMock.commandCalls(UpdateConnectionCommand)).toHaveLength(0);
+  });
+
   it('should keep the authorization and clear the description and key of an update', async () => {
+    eventBridgeMock.on(DescribeConnectionCommand).resolves({ Name: 'orders-key' });
     eventBridgeMock.on(UpdateConnectionCommand).resolves({ ConnectionArn: CONNECTION_ARN });
 
     await updateConnection(context, 'orders-key', {});
@@ -165,6 +189,7 @@ describe('connections', () => {
     };
 
     it('should send only the changed settings', async () => {
+      eventBridgeMock.on(DescribeConnectionCommand).resolves(stored);
       eventBridgeMock.on(UpdateConnectionCommand).resolves({ ConnectionArn: CONNECTION_ARN });
 
       await updateConnection(
@@ -241,7 +266,51 @@ describe('API destinations', () => {
     });
   });
 
+  /** The destination that the settings below were read from. */
+  const STORED = {
+    Name: 'orders',
+    ConnectionArn: CONNECTION_ARN,
+    InvocationEndpoint: 'https://example.com/orders',
+    HttpMethod: 'PUT' as const,
+  };
+
+  it('should refuse another connection when the endpoint was changed elsewhere', async () => {
+    // Arrange: the credentials are for the endpoint that the form shows
+    const elsewhere = { ...STORED, InvocationEndpoint: 'https://elsewhere.example.com' };
+    eventBridgeMock.on(DescribeApiDestinationCommand).resolves(elsewhere);
+    const loaded = {
+      connectionArn: CONNECTION_ARN,
+      endpoint: STORED.InvocationEndpoint,
+      httpMethod: STORED.HttpMethod,
+    };
+
+    // Act
+    const save = updateApiDestination(
+      context,
+      'orders',
+      { ...loaded, connectionArn: `${CONNECTION_ARN}-other` },
+      loaded,
+    );
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(eventBridgeMock.commandCalls(UpdateApiDestinationCommand)).toHaveLength(0);
+  });
+
+  it('should say plainly that an API destination is gone', async () => {
+    const missing = Object.assign(new Error('Failed to describe the api-destination(s).'), {
+      name: 'ResourceNotFoundException',
+    });
+    eventBridgeMock.on(DescribeApiDestinationCommand).rejects(missing);
+
+    await expect(getApiDestination(context, 'orders')).rejects.toMatchObject({
+      name: 'ResourceNotFoundException',
+      message: 'The API destination orders does not exist.',
+    });
+  });
+
   it('should send an empty description to clear it', async () => {
+    eventBridgeMock.on(DescribeApiDestinationCommand).resolves(STORED);
     eventBridgeMock.on(UpdateApiDestinationCommand).resolves({});
 
     await updateApiDestination(context, 'orders', {
@@ -256,6 +325,7 @@ describe('API destinations', () => {
   });
 
   it('should send only the settings that changed since the form was opened', async () => {
+    eventBridgeMock.on(DescribeApiDestinationCommand).resolves(STORED);
     eventBridgeMock.on(UpdateApiDestinationCommand).resolves({});
     const loaded = {
       description: 'Orders',

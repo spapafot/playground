@@ -353,7 +353,6 @@ describe('saves of an alarm', () => {
       storeCompositeAlarm({
         AlarmRule: 'ALARM("a") OR ALARM("b")',
         AlarmActions: [ADDED_TOPIC],
-        ActionsSuppressorWaitPeriod: 300,
       });
 
       // Act
@@ -369,31 +368,76 @@ describe('saves of an alarm', () => {
           AlarmDescription: 'Mine',
           AlarmRule: 'ALARM("a") OR ALARM("b")',
           AlarmActions: [ADDED_TOPIC],
-          ActionsSuppressorWaitPeriod: 300,
+          ActionsSuppressorWaitPeriod: 120,
           ActionsSuppressorExtensionPeriod: 90,
           ActionConfiguration: ACTION_CONFIGURATION,
         },
       );
     });
 
-    it('should save nothing when the suppressor of a changed period is gone', async () => {
+    const NO_SUPPRESSOR = {
+      ActionsSuppressor: undefined,
+      ActionsSuppressorWaitPeriod: undefined,
+      ActionsSuppressorExtensionPeriod: undefined,
+    };
+
+    it.each([
+      ['a period', { actionsSuppressorWaitPeriod: 30 }, 'its suppressor is gone', NO_SUPPRESSOR],
+      ['the suppressor', { actionsSuppressor: 'paused' }, 'it is gone', NO_SUPPRESSOR],
+      [
+        'the suppressor',
+        { actionsSuppressor: 'paused' },
+        'a period is another one',
+        { ActionsSuppressorWaitPeriod: 300 },
+      ],
+    ])('should save nothing when the user changed %s and %s', async (_field, edit, _case, now) => {
       // Arrange
-      storeCompositeAlarm({
-        ActionsSuppressor: undefined,
-        ActionsSuppressorWaitPeriod: undefined,
-        ActionsSuppressorExtensionPeriod: undefined,
-      });
+      storeCompositeAlarm(now);
 
       // Act
-      const save = service.updateCompositeAlarm(
-        ALARM_NAME,
-        { ...settings, actionsSuppressorWaitPeriod: 30 },
-        settings,
-      );
+      const save = service.updateCompositeAlarm(ALARM_NAME, { ...settings, ...edit }, settings);
 
       // Assert
       await expect(save).rejects.toMatchObject(CHANGED_SINCE_OPENED);
       expect(cloudwatchMock.commandCalls(PutCompositeAlarmCommand)).toHaveLength(0);
+    });
+
+    it('should save another suppressor with both periods once the page shows none', async () => {
+      // Arrange
+      storeCompositeAlarm(NO_SUPPRESSOR);
+      const loaded: CompositeAlarmSettings = { alarmRule: 'ALARM("a")', ...NO_ACTIONS };
+
+      // Act
+      await service.updateCompositeAlarm(
+        ALARM_NAME,
+        { ...settings, actionsSuppressor: 'paused' },
+        loaded,
+      );
+
+      // Assert
+      expect(cloudwatchMock.commandCalls(PutCompositeAlarmCommand)[0]?.args[0].input).toMatchObject(
+        {
+          ActionsSuppressor: 'paused',
+          ActionsSuppressorWaitPeriod: 120,
+          ActionsSuppressorExtensionPeriod: 60,
+        },
+      );
+    });
+
+    it('should refuse another action in the place of one that was replaced elsewhere', async () => {
+      // Arrange
+      storeCompositeAlarm({ AlarmActions: [ADDED_TOPIC] });
+      const loaded = { ...settings, alarmActions: [`${TOPIC}-old`] };
+
+      // Act
+      const save = service.updateCompositeAlarm(
+        ALARM_NAME,
+        { ...loaded, alarmActions: [TOPIC] },
+        loaded,
+      );
+
+      // Assert
+      await expect(save).rejects.toMatchObject(CHANGED_SINCE_OPENED);
     });
   });
 
@@ -444,11 +488,9 @@ describe('saves of an alarm', () => {
         LogAlarms: [
           {
             ...stored,
-            Threshold: 50,
             AlarmActions: [ADDED_TOPIC],
             ScheduledQueryConfiguration: {
               ...stored.ScheduledQueryConfiguration,
-              QueryString: 'fields @message | limit 5',
               LogGroupIdentifiers: ['/orders', '/old', '/elsewhere'],
             },
           },
@@ -466,10 +508,8 @@ describe('saves of an alarm', () => {
       // Assert
       expect(cloudwatchMock.commandCalls(PutLogAlarmCommand)[0]?.args[0].input).toMatchObject({
         ...KEPT_FIELDS,
-        Threshold: 50,
         AlarmActions: [ADDED_TOPIC],
         ScheduledQueryConfiguration: {
-          QueryString: 'fields @message | limit 5',
           LogGroupIdentifiers: ['/orders', '/elsewhere', '/mine'],
           ScheduleConfiguration: { StartTimeOffset: 600 },
           Tags: [{ Key: 'team', Value: 'orders' }],
@@ -488,8 +528,13 @@ describe('saves of an alarm', () => {
         elsewhere: { QueryResultsToEvaluate: 5 },
         edit: { queryResultsToAlarm: 1 },
       },
+      {
+        name: 'time range',
+        elsewhere: { Threshold: 50 },
+        edit: { startTimeOffset: 600 },
+      },
     ])(
-      'should refuse another $name when its other half was changed elsewhere',
+      'should refuse another $name when the rest of the condition was changed elsewhere',
       async ({ elsewhere, edit }) => {
         cloudwatchMock
           .on(DescribeAlarmsCommand)
