@@ -29,6 +29,7 @@ export const connectedHealth: Health = {
   status: 'connected',
   endpoint: 'https://127.0.0.1:9297',
   region: 'us-east-1',
+  caFile: 'C:/My Files/emulator/9297/ca.pem',
   accountId: '000000000000',
   error: null,
 };
@@ -37,6 +38,7 @@ export const disconnectedHealth: Health = {
   status: 'disconnected',
   endpoint: 'https://127.0.0.1:9297',
   region: 'us-east-1',
+  caFile: 'C:/My Files/emulator/9297/ca.pem',
   accountId: null,
   error: 'connect ECONNREFUSED 127.0.0.1:9297',
 };
