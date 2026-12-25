@@ -73,8 +73,9 @@ export function validateDeliverySettings(draft: DeliverySettingsDraft): Delivery
 }
 
 export function describeDelivery(draft: DeliverySettingsDraft): FieldTexts {
+  const age = readAgeMinutes(draft);
   return {
-    'Maximum age of event': `${draft.ageHours} hours ${draft.ageMinutes} minutes`,
+    'Maximum age of event': age === null ? '' : formatEventAge(age * SECONDS_PER_MINUTE),
     'Retry attempts': draft.retryAttempts,
     'Dead-letter queue': draft.usesDeadLetterQueue ? draft.deadLetterQueueArn : '',
   };

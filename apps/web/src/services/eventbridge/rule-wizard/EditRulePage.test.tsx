@@ -222,6 +222,7 @@ describe('EditRulePage', () => {
       const user = userEvent.setup();
       const changed = createSqsTarget({
         maximumRetryAttempts: 3,
+        maximumEventAgeInSeconds: 5400,
         deadLetterQueueArn: DEAD_LETTER_ARN,
       });
 
@@ -232,6 +233,7 @@ describe('EditRulePage', () => {
       expect(
         screen.getByText(
           `The target ${QUEUE_ARN} was changed. Saving again replaces these stored settings: ` +
+            'Maximum age of event: 1 hour 30 minutes; ' +
             `Retry attempts: 3; Dead-letter queue: ${DEAD_LETTER_ARN}.`,
         ),
       ).toBeVisible();
