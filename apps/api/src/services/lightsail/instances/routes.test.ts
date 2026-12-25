@@ -135,6 +135,15 @@ describe('Lightsail instance routes', () => {
   });
 
   describe('PUT /instances/:name/ports', () => {
+    const rule = (port: number, cidrs: string[]) => ({
+      protocol: 'tcp' as const,
+      fromPort: port,
+      toPort: port,
+      cidrs,
+      ipv6Cidrs: [],
+      cidrListAliases: [],
+    });
+
     it('should replace the rules with IPv4 and IPv6 sources', async () => {
       // Arrange
       lightsailMock.on(PutInstancePublicPortsCommand).resolves({});
@@ -160,14 +169,6 @@ describe('Lightsail instance routes', () => {
 
     it('should apply only the change of the user to the rules as they are now', async () => {
       // Arrange
-      const rule = (port: number, cidrs: string[]) => ({
-        protocol: 'tcp' as const,
-        fromPort: port,
-        toPort: port,
-        cidrs,
-        ipv6Cidrs: [],
-        cidrListAliases: [],
-      });
       // Meanwhile 80 lost its restriction, 443 was opened and 22 got another address
       lightsailMock.on(GetInstancePortStatesCommand).resolves({
         portStates: [
@@ -178,21 +179,39 @@ describe('Lightsail instance routes', () => {
       });
       lightsailMock.on(PutInstancePublicPortsCommand).resolves({});
 
-      // Act: the user moved 22 to 2222 and closed 8080
+      // Act: the user opened 2222
       const response = await callRoute(routes(), '/instances/lc-x/ports', 'PUT', {
-        loaded: [rule(22, ['10.0.0.0/8']), rule(80, ['10.0.0.0/8']), rule(8080, ['0.0.0.0/0'])],
-        ports: [rule(2222, ['10.0.0.0/8']), rule(80, ['10.0.0.0/8'])],
+        loaded: [rule(22, ['10.0.0.0/8']), rule(80, ['10.0.0.0/8'])],
+        ports: [rule(22, ['10.0.0.0/8']), rule(80, ['10.0.0.0/8']), rule(2222, ['10.0.0.0/8'])],
       });
 
       // Assert
       expect(response.status).toBe(204);
       const [call] = lightsailMock.commandCalls(PutInstancePublicPortsCommand);
       expect(call?.args[0].input.portInfos).toEqual([
-        { ...rule(22, ['10.1.0.0/16']), cidrListAliases: ['lightsail-connect'] },
+        { ...rule(22, ['10.0.0.0/8', '10.1.0.0/16']), cidrListAliases: ['lightsail-connect'] },
         { ...rule(80, ['0.0.0.0/0']), cidrListAliases: undefined },
         { ...rule(443, ['0.0.0.0/0']), cidrListAliases: undefined },
         { ...rule(2222, ['10.0.0.0/8']), cidrListAliases: undefined },
       ]);
+    });
+
+    it.each([
+      ['was closed', []],
+      ['has other sources', [rule(22, ['192.0.2.0/24'])]],
+    ])('should refuse to move the port of a rule that %s elsewhere', async (_label, portStates) => {
+      // Arrange
+      lightsailMock.on(GetInstancePortStatesCommand).resolves({ portStates });
+
+      // Act
+      const response = await callRoute(routes(), '/instances/lc-x/ports', 'PUT', {
+        loaded: [rule(22, ['10.0.0.0/8'])],
+        ports: [rule(2222, ['10.0.0.0/8'])],
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(lightsailMock.commandCalls(PutInstancePublicPortsCommand)).toHaveLength(0);
     });
 
     it.each([

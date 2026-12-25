@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
@@ -278,6 +279,63 @@ describe('InstancePage', () => {
       };
       expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([save, save]);
     });
+
+    it.each([
+      {
+        change: 'closed the port',
+        stored: [],
+        alert: /The rule was deleted\. Saving again adds it as you see it here\./,
+      },
+      {
+        change: 'opened the port to another address',
+        stored: ['192.0.2.7/32'],
+        alert: /replaces the stored rule: SSH 22, open to 192\.0\.2\.7\/32\./,
+      },
+    ])(
+      'should save the rule as the dialog shows it when somebody $change',
+      async ({ stored, alert }) => {
+        // Arrange
+        const user = userEvent.setup();
+        const portsPath = instanceApi(INSTANCE_NAME, '/ports');
+        const sshRule = {
+          protocol: 'tcp',
+          fromPort: 22,
+          toPort: 22,
+          cidrs: ['10.0.0.0/8'],
+          ipv6Cidrs: [],
+          cidrListAliases: [],
+        };
+        const changedRules = stored.length > 0 ? [{ ...sshRule, cidrs: stored }] : [];
+        const fetchMock = mockApi(
+          pageRoutes(
+            undefined,
+            changedElsewhere({
+              read: portsPath,
+              save: `PUT ${portsPath}`,
+              before: { ports: [sshRule] },
+              after: { ports: changedRules },
+            }),
+          ),
+        );
+        renderApp(`${PAGE_PATH}?tab=networking`);
+        const dialog = await openIpv4Rule(user, 'SSH 22');
+        const sources = within(dialog).getByRole('textbox', { name: 'Source IP addresses' });
+        await user.type(sources, ' 172.16.0.0/12');
+
+        // Act
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await within(dialog).findByText(alert);
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+        // Assert
+        await screen.findByText(`Saved the IPv4 firewall of ${INSTANCE_NAME}.`);
+        const edited = { ...sshRule, cidrs: ['10.0.0.0/8', '172.16.0.0/12'] };
+        expect(getRequestBodies(fetchMock, 'PUT', portsPath)).toEqual([
+          { ports: [edited], loaded: [sshRule] },
+          { ports: [edited], loaded: changedRules },
+        ]);
+      },
+    );
 
     it('should keep an ICMP rule that has no preset when only its sources change', async () => {
       // Arrange

@@ -116,6 +116,11 @@ function ruleKey(rule: Pick<FirewallRow, 'protocol' | 'fromPort' | 'toPort'>): s
   return `${rule.protocol}:${rule.fromPort}:${rule.toPort}`;
 }
 
+/** One rule per protocol and port range: a table shows its sources together. */
+export function hasSamePorts(row: FirewallRow, other: FirewallRow): boolean {
+  return ruleKey(row) === ruleKey(other);
+}
+
 function unique(values: readonly string[]): string[] {
   return [...new Set(values)];
 }

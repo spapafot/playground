@@ -4,7 +4,7 @@ import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { FormModal } from '../../../../components/FormModal';
 import type { FailureMessage } from '../../../../shell/notifications';
@@ -35,6 +35,8 @@ interface FirewallRuleModalProps {
   row: FirewallRow | null;
   isSaving: boolean;
   error?: FailureMessage;
+  /** Stands above the buttons once the rule was changed elsewhere. */
+  changedAlert: ReactNode;
   onDismiss: () => void;
   onSave: (row: FirewallRow) => void;
 }
@@ -90,6 +92,7 @@ export function FirewallRuleModal({
   row,
   isSaving,
   error,
+  changedAlert,
   onDismiss,
   onSave,
 }: FirewallRuleModalProps) {
@@ -226,6 +229,7 @@ export function FirewallRuleModal({
             />
           </FormField>
         )}
+        {changedAlert}
       </SpaceBetween>
     </FormModal>
   );
