@@ -6,7 +6,9 @@ import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
 import { EmptyState } from '../../../../components/EmptyState';
+import { dialogFailure } from '../../../../components/dialog-failure';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { isSameValue } from '../../../../utils/changed-fields';
 import { usePutPorts } from '../instances-queries';
 import type { FirewallRule } from '../instances-types';
 import {
@@ -16,64 +18,96 @@ import {
   formatPorts,
   formatProtocol,
   formatSources,
+  type KeyedFirewallRow,
+  keyedRowsFor,
   replaceRows,
-  rowsFor,
 } from './firewall-rules';
 import { FirewallRuleModal } from './FirewallRuleModal';
 
 interface FirewallTableProps {
   instanceName: string;
   family: FirewallFamily;
-  /** Every rule of the instance; a save replaces all of them. */
+  /** Every rule of the instance, those of the other family too. */
   rules: readonly FirewallRule[];
   isLoading: boolean;
 }
 
-interface IndexedRow extends FirewallRow {
-  index: number;
+/** The open dialog: its row, null for a new one, and the rules that it was opened with. */
+interface Editing {
+  row: KeyedFirewallRow | null;
+  rules: readonly FirewallRule[];
 }
 
 /**
- * The "IPv4 Firewall" or "IPv6 Firewall" table (built without a capture). Each change saves the
- * whole firewall through PUT ports, because PutInstancePublicPorts replaces every rule.
+ * The "IPv4 Firewall" or "IPv6 Firewall" table (built without a capture). PutInstancePublicPorts
+ * replaces every rule, so a save sends all of them with those that the user started from, and
+ * the API applies the difference.
  */
 export function FirewallTable({ instanceName, family, rules, isLoading }: FirewallTableProps) {
   const putPorts = usePutPorts();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [selected, setSelected] = useState<IndexedRow | null>(null);
-  const [editing, setEditing] = useState<IndexedRow | 'new' | null>(null);
-  const rows: IndexedRow[] = rowsFor(rules, family).map((row, index) => ({ ...row, index }));
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const rows = keyedRowsFor(rules, family);
   const familyLabel = family === 'ipv4' ? 'IPv4' : 'IPv6';
-  const selectedRow = selected ? rows.find((row) => row.index === selected.index) : undefined;
+  const failureHeader = `Failed to update the ${familyLabel} firewall`;
+  const selectedRow = rows.find((row) => row.key === selectedKey);
 
-  function save(nextRows: FirewallRow[], successText: string): void {
+  function openDialog(row: KeyedFirewallRow | null): void {
+    putPorts.reset();
+    setEditing({ row, rules });
+  }
+
+  function saveRow({ row: openedRow, rules: openedRules }: Editing, row: FirewallRow): void {
+    const openedRows = keyedRowsFor(openedRules, family);
+    const loaded = replaceRows(openedRules, family, openedRows);
+    const ports = replaceRows(
+      openedRules,
+      family,
+      openedRow
+        ? openedRows.map((existing) => (existing.key === openedRow.key ? row : existing))
+        : [...openedRows, row],
+    );
+    if (isSameValue(ports, loaded)) {
+      setEditing(null);
+      return;
+    }
     putPorts.mutate(
-      { name: instanceName, ports: replaceRows(rules, family, nextRows) },
+      { name: instanceName, ports, loaded },
       {
         onSuccess: () => {
-          notify({ type: 'success', content: successText });
+          notify({
+            type: 'success',
+            content: `Saved the ${familyLabel} firewall of ${instanceName}.`,
+          });
           setEditing(null);
-          setSelected(null);
         },
-        onError: (error) => reportError(error, `Failed to update the ${familyLabel} firewall`),
       },
     );
   }
 
-  function saveRow(row: FirewallRow): void {
-    const nextRows: FirewallRow[] =
-      editing === 'new' || editing === null
-        ? [...rows, row]
-        : rows.map((existing) => (existing.index === editing.index ? row : existing));
-    save(nextRows, `Saved the ${familyLabel} firewall of ${instanceName}.`);
-  }
-
   function deleteSelected(): void {
     if (!selectedRow) return;
-    save(
-      rows.filter((row) => row.index !== selectedRow.index),
-      `Deleted the ${applicationOf(selectedRow).label} rule of ${instanceName}.`,
+    putPorts.mutate(
+      {
+        name: instanceName,
+        ports: replaceRows(
+          rules,
+          family,
+          rows.filter((row) => row.key !== selectedRow.key),
+        ),
+        loaded: replaceRows(rules, family, rows),
+      },
+      {
+        onSuccess: () => {
+          notify({
+            type: 'success',
+            content: `Deleted the ${applicationOf(selectedRow).label} rule of ${instanceName}.`,
+          });
+        },
+        onError: (error) => reportError(error, failureHeader),
+      },
     );
   }
 
@@ -83,10 +117,10 @@ export function FirewallTable({ instanceName, family, rules, isLoading }: Firewa
         items={rows}
         loading={isLoading}
         loadingText="Loading firewall rules"
-        trackBy="index"
+        trackBy="key"
         selectionType="single"
         selectedItems={selectedRow ? [selectedRow] : []}
-        onSelectionChange={({ detail }) => setSelected(detail.selectedItems[0] ?? null)}
+        onSelectionChange={({ detail }) => setSelectedKey(detail.selectedItems[0]?.key ?? null)}
         ariaLabels={{
           selectionGroupLabel: `${familyLabel} rule selection`,
           itemSelectionLabel: (_selection, row) =>
@@ -102,18 +136,18 @@ export function FirewallTable({ instanceName, family, rules, isLoading }: Firewa
               <SpaceBetween direction="horizontal" size="xs">
                 <Button
                   disabled={!selectedRow}
-                  loading={putPorts.isPending}
+                  loading={putPorts.isPending && !editing}
                   onClick={deleteSelected}
                 >
                   Delete
                 </Button>
                 <Button
                   disabled={!selectedRow}
-                  onClick={() => selectedRow && setEditing(selectedRow)}
+                  onClick={() => selectedRow && openDialog(selectedRow)}
                 >
                   Edit
                 </Button>
-                <Button onClick={() => setEditing('new')}>Add rule</Button>
+                <Button onClick={() => openDialog(null)}>Add rule</Button>
               </SpaceBetween>
             }
           >
@@ -139,17 +173,18 @@ export function FirewallTable({ instanceName, family, rules, isLoading }: Firewa
           <EmptyState
             title="No rules"
             description={`Every port is closed to ${familyLabel} traffic.`}
-            action={<Button onClick={() => setEditing('new')}>Add rule</Button>}
+            action={<Button onClick={() => openDialog(null)}>Add rule</Button>}
           />
         }
       />
-      {editing !== null && (
+      {editing && (
         <FirewallRuleModal
           family={family}
-          row={editing === 'new' ? null : editing}
+          row={editing.row}
           isSaving={putPorts.isPending}
+          error={dialogFailure(putPorts.error, failureHeader)}
           onDismiss={() => setEditing(null)}
-          onSave={saveRow}
+          onSave={(row) => saveRow(editing, row)}
         />
       )}
     </>

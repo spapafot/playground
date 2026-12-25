@@ -36,6 +36,7 @@ import {
   toSdkTags,
   toTags,
 } from '../lightsail-mappers.js';
+import { applyListEdit } from '../../shared/loaded-state.js';
 import { collectPages } from '../lightsail-pages.js';
 import { planProblem, snapshotSizeProblem } from './instance-plan.js';
 import { getInstanceSnapshot } from './instance-snapshots-service.js';
@@ -450,12 +451,66 @@ export async function getPortStates(
   return (output.portStates ?? []).map(toFirewallRuleState);
 }
 
-/** Replaces every firewall rule of the instance; an empty list closes every port. */
+const SOURCE_FIELDS = ['cidrs', 'ipv6Cidrs', 'cidrListAliases'] as const;
+type FirewallOpening = [
+  protocol: string,
+  fromPort: number,
+  toPort: number,
+  sourceField: (typeof SOURCE_FIELDS)[number],
+  source: string,
+];
+
+/** One text for each source of each rule: what stands for itself in a firewall. */
+function toOpenings(rules: readonly FirewallRule[]): string[] {
+  return rules.flatMap((rule) =>
+    SOURCE_FIELDS.flatMap((field) =>
+      rule[field].map((source) => {
+        const opening: FirewallOpening = [rule.protocol, rule.fromPort, rule.toPort, field, source];
+        return JSON.stringify(opening);
+      }),
+    ),
+  );
+}
+
+/** The rules again, with the sources of the same protocol and ports in one rule. */
+function toRules(openings: readonly string[]): FirewallRule[] {
+  const rules = new Map<string, FirewallRule>();
+  for (const opening of openings) {
+    const [protocol, fromPort, toPort, field, source] = JSON.parse(opening) as FirewallOpening;
+    const key = `${protocol}:${fromPort}:${toPort}`;
+    const rule = rules.get(key) ?? {
+      protocol,
+      fromPort,
+      toPort,
+      cidrs: [],
+      ipv6Cidrs: [],
+      cidrListAliases: [],
+    };
+    rule[field].push(source);
+    rules.set(key, rule);
+  }
+  return [...rules.values()];
+}
+
+/**
+ * Saves the firewall rules of the instance; an empty list closes every port. The call replaces
+ * every rule. With `loaded`, the rules that the page showed, only the sources that the user added
+ * and removed are applied to the rules as they are now.
+ */
 export async function putPublicPorts(
   context: LightsailContext,
   instanceName: string,
-  rules: readonly FirewallRule[],
+  { ports, loaded }: { ports: readonly FirewallRule[]; loaded?: readonly FirewallRule[] },
 ): Promise<void> {
+  const rules = loaded
+    ? toRules(
+        applyListEdit(
+          toOpenings(await getPortStates(context, instanceName)),
+          toOpenings(loaded),
+          toOpenings(ports),
+        ),
+      )
+    : ports;
   await context
     .lightsail()
     .send(new PutInstancePublicPortsCommand({ instanceName, portInfos: rules.map(toSdkPortInfo) }));

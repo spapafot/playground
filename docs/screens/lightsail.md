@@ -346,4 +346,4 @@ ExportSnapshot works for instance and disk snapshots; the export records reach S
 
 ### Tags
 
-TagResource adds or overwrites, UntagResource removes by key, for any resource name; a missing name answers `NotFoundException`.
+TagResource adds or overwrites, UntagResource removes by key, for any resource name; a missing name answers `NotFoundException`. No call reads the tags by resource name, so `PUT /tags/:resourceName` takes `{ tags, loaded }`, the edited tags and those that the form was opened with, and saves the difference: a tag that was changed elsewhere meanwhile stays. When the new tags are refused, the removed ones come back. TagResource with a key alone takes the value away.

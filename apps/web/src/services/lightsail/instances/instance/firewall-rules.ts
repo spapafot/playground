@@ -133,6 +133,19 @@ export function rowsFor(rules: readonly FirewallRule[], family: FirewallFamily):
     .filter((row) => row.sources.length > 0 || row.aliases.length > 0);
 }
 
+/** A row of a table, with what tells it from the others once the rules are read again. */
+export interface KeyedFirewallRow extends FirewallRow {
+  key: string;
+}
+
+/** By content: a row that was changed elsewhere is another one, which the user has not chosen. */
+export function keyedRowsFor(
+  rules: readonly FirewallRule[],
+  family: FirewallFamily,
+): KeyedFirewallRow[] {
+  return rowsFor(rules, family).map((row) => ({ ...row, key: JSON.stringify(row) }));
+}
+
 /**
  * Every rule after one family's table was edited: the other family's rows are kept, and rows of
  * both with the same protocol and ports are joined into one rule, as PutInstancePublicPorts

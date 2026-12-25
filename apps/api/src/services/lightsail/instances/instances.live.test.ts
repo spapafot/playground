@@ -195,6 +195,27 @@ describeLive('Lightsail instances against the emulator', () => {
       ],
     });
     const { ports } = await readJson<{ ports: FirewallRuleState[] }>(`/instances/${name}/ports`);
+    // A form that was opened before 443 was opened elsewhere takes nothing else back
+    const opened = ports.map(({ state: _state, ...rule }) => rule);
+    const httpsRule = {
+      protocol: 'tcp',
+      fromPort: 443,
+      toPort: 443,
+      cidrs: ['0.0.0.0/0'],
+      ipv6Cidrs: [],
+      cidrListAliases: [],
+    };
+    await send(`/instances/${name}/ports`, 'PUT', {
+      ports: [...opened, httpsRule],
+      loaded: opened,
+    });
+    const removeResponse = await send(`/instances/${name}/ports`, 'PUT', {
+      ports: opened.filter((rule) => rule.fromPort !== 22),
+      loaded: opened,
+    });
+    const { ports: portsAfter } = await readJson<{ ports: FirewallRuleState[] }>(
+      `/instances/${name}/ports`,
+    );
     const { accessDetails } = await readJson<{ accessDetails: InstanceAccessInfo }>(
       `/instances/${name}/access-details`,
     );
@@ -220,6 +241,8 @@ describeLive('Lightsail instances against the emulator', () => {
       ]),
     );
     expect(ports).toHaveLength(2);
+    expect(removeResponse.status).toBe(204);
+    expect(portsAfter.map((port) => port.fromPort).sort()).toEqual([-1, 443]);
     expect(accessDetails).toMatchObject({ instanceName: name, protocol: 'ssh' });
     expect(accessDetails.username).toBeTruthy();
     expect(accessDetails.ipAddress).toMatch(/^\d+\.\d+\.\d+\.\d+$/);

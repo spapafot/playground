@@ -42,15 +42,15 @@ export const lightsailApi = {
     (await request<{ bundles: DistributionPlan[] }>(`${BASE}/catalog/distribution-bundles`))
       .bundles,
 
-  /** Writes tags (new and changed) and removes removedKeys, for any resource name. */
+  /** Saves the difference between the loaded tags and the edited ones, for any resource name. */
   replaceTags: async (
     resourceName: string,
     tags: LightsailTagInput[],
-    removedKeys: string[],
+    loaded: LightsailTagInput[],
   ): Promise<void> => {
     await request<void>(`${BASE}/tags/${encodeURIComponent(resourceName)}`, {
       method: 'PUT',
-      body: { tags, removedKeys },
+      body: { tags, loaded },
     });
   },
 
