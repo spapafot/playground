@@ -131,7 +131,7 @@ describe('AgentDetailsPage', () => {
     const user = userEvent.setup();
     const endpointPath = API.endpoint(RUNTIME_ID, ENDPOINT_NAME);
     const fetchMock = mockDetailsApi({
-      [`PUT ${endpointPath}`]: {
+      [`PATCH ${endpointPath}`]: {
         body: { endpoint: createEndpoint({ status: 'UPDATING', targetVersion: '2' }) },
       },
     });
@@ -147,16 +147,80 @@ describe('AgentDetailsPage', () => {
 
     // Assert
     expect(await screen.findByText(`Endpoint ${ENDPOINT_NAME} updated.`)).toBeVisible();
-    expect(getRequestBodies(fetchMock, 'PUT', endpointPath)).toEqual([
-      { version: '2', description: 'Pinned to the first version' },
+    expect(getRequestBodies(fetchMock, 'PATCH', endpointPath)).toEqual([{ version: '2' }]);
+  });
+
+  it('should keep a version that was changed elsewhere when only the description is edited', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const endpointPath = API.endpoint(RUNTIME_ID, ENDPOINT_NAME);
+    let endpoint = createEndpoint();
+    const fetchMock = mockDetailsApi({
+      [API.endpoints(RUNTIME_ID)]: () => ({
+        body: { endpoints: [createDefaultEndpoint(), endpoint] },
+      }),
+      [`PATCH ${endpointPath}`]: { body: { endpoint: createEndpoint() } },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: `Select ${ENDPOINT_NAME}` }));
+    await user.click(screen.getByRole('button', { name: 'Edit endpoint' }));
+    const dialog = await screen.findByRole('dialog', { name: `Edit endpoint ${ENDPOINT_NAME}` });
+    endpoint = createEndpoint({ liveVersion: '2', targetVersion: '2' });
+
+    // Act
+    await user.type(within(dialog).getByPlaceholderText('Enter description'), ' only');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Endpoint ${ENDPOINT_NAME} updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', endpointPath)).toEqual([
+      { description: 'Pinned to the first version only' },
     ]);
+  });
+
+  it('should close the dialog and send nothing when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailsApi();
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: `Select ${ENDPOINT_NAME}` }));
+    await user.click(screen.getByRole('button', { name: 'Edit endpoint' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(screen.queryByRole('dialog', { name: `Edit endpoint ${ENDPOINT_NAME}` })).toBeNull();
+    expect(
+      getRequestBodies(fetchMock, 'PATCH', API.endpoint(RUNTIME_ID, ENDPOINT_NAME)),
+    ).toHaveLength(0);
+  });
+
+  it('should say that a description cannot be removed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockDetailsApi();
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('radio', { name: `Select ${ENDPOINT_NAME}` }));
+    await user.click(screen.getByRole('button', { name: 'Edit endpoint' }));
+    const dialog = await screen.findByRole('dialog', { name: `Edit endpoint ${ENDPOINT_NAME}` });
+
+    // Act
+    await user.clear(within(dialog).getByPlaceholderText('Enter description'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(within(dialog).getByText('A description can be changed but not removed.')).toBeVisible();
+    expect(
+      getRequestBodies(fetchMock, 'PATCH', API.endpoint(RUNTIME_ID, ENDPOINT_NAME)),
+    ).toHaveLength(0);
   });
 
   it('should show why an endpoint could not be changed in the dialog', async () => {
     // Arrange
     const user = userEvent.setup();
     mockDetailsApi({
-      [`PUT ${API.endpoint(RUNTIME_ID, ENDPOINT_NAME)}`]: {
+      [`PATCH ${API.endpoint(RUNTIME_ID, ENDPOINT_NAME)}`]: {
         status: 409,
         body: errorBody('ConflictException', 'The endpoint is currently being modified.'),
       },
@@ -167,6 +231,7 @@ describe('AgentDetailsPage', () => {
     const dialog = await screen.findByRole('dialog', { name: `Edit endpoint ${ENDPOINT_NAME}` });
 
     // Act
+    await user.type(within(dialog).getByPlaceholderText('Enter description'), ' only');
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
     // Assert

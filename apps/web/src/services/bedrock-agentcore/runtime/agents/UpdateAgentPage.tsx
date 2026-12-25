@@ -4,11 +4,13 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { type ApiError, isNotFound } from '../../../../api/client';
+import { freshData } from '../../../../api/fresh-data';
 import { FormActions } from '../../../../components/FormActions';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { resolveServiceRoleArn, suggestRoleName } from '../../components/service-role';
+import { updateFailure } from '../../components/update-failure';
 import { AgentNotFound } from '../components/AgentNotFound';
 import { runtimePaths } from '../runtime-paths';
 import { useAgentRuntime, useUpdateAgentRuntime } from '../runtime-queries';
@@ -18,22 +20,25 @@ import {
   type AgentFormValues,
   hasAgentFormErrors,
   ROLE_NAME_PREFIX,
-  toConfigurationInput,
+  toUpdateInput,
   validateAgentForm,
 } from './agent-form';
 import { AgentRuntimeFormFields } from './AgentRuntimeFormFields';
 
-/** UpdateAgentRuntime clears what it is not sent, so the form starts from the latest version. */
+/** Sends only what the user changed: a version can hold settings that this form does not have. */
 function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateRuntime = useUpdateAgentRuntime(runtime.id);
   const [defaultRoleName] = useState(() => suggestRoleName(ROLE_NAME_PREFIX));
-  const [values, setValues] = useState<AgentFormValues>(() => agentValuesFrom(runtime));
+  // The query refreshes while the form is open; what the user changed is measured against this
+  const [openedRuntime] = useState(runtime);
+  const openedValues = agentValuesFrom(openedRuntime);
+  const [values, setValues] = useState<AgentFormValues>(openedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateAgentForm(values, false);
+  const errors = validateAgentForm(values, openedValues);
   const nextVersion = Number(runtime.version) + 1;
 
   function change(changes: Partial<AgentFormValues>): void {
@@ -55,7 +60,12 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
     } finally {
       setIsCreatingRole(false);
     }
-    updateRuntime.mutate(toConfigurationInput(values, roleArn), {
+    const input = toUpdateInput(openedValues, values, roleArn);
+    if (!input) {
+      navigate(runtimePaths.agent(runtime.id));
+      return;
+    }
+    updateRuntime.mutate(input, {
       onSuccess: (updated) => {
         notify({
           type: 'success',
@@ -63,7 +73,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
         });
         navigate(runtimePaths.agent(updated.id));
       },
-      onError: (error) => reportError(error, `Failed to update agent ${runtime.name}`),
+      onError: (error) => notify(updateFailure(error, `agent ${runtime.name}`)),
     });
   }
 
@@ -90,7 +100,7 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
           values={values}
           errors={hasSubmitted ? errors : null}
           onChange={change}
-          includeName={false}
+          storedRuntime={openedRuntime}
           defaultRoleName={defaultRoleName}
         />
       </Form>
@@ -101,7 +111,9 @@ function UpdateAgentForm({ runtime }: { runtime: AgentRuntime }) {
 /** Built without a capture: a new version with another image, role, protocol or variables. */
 export function UpdateAgentPage() {
   const { agentRuntimeId = '' } = useParams();
-  const { data: runtime, error, isPending, refetch } = useAgentRuntime(agentRuntimeId);
+  const query = useAgentRuntime(agentRuntimeId);
+  const { error, refetch } = query;
+  const runtime = freshData(query);
 
   if (isNotFound(error)) return <AgentNotFound id={agentRuntimeId} />;
   if (error) {
@@ -109,6 +121,6 @@ export function UpdateAgentPage() {
       <ResourceErrorAlert error={error} resourceLabel="agent" onRetry={() => void refetch()} />
     );
   }
-  if (isPending || !runtime) return <LoadingState text="Loading agent" />;
+  if (!runtime) return <LoadingState text="Loading agent" />;
   return <UpdateAgentForm runtime={runtime} />;
 }

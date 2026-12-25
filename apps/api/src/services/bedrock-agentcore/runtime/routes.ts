@@ -58,6 +58,21 @@ const configurationSchema = z.object({
 
 const createRuntimeSchema = configurationSchema.extend({ name: nameSchema });
 
+/** Only what the user changed. The other settings of the current version are kept. */
+const updateRuntimeSchema = z.object({
+  description: configurationSchema.shape.description,
+  containerUri: configurationSchema.shape.containerUri.optional(),
+  roleArn: configurationSchema.shape.roleArn.optional(),
+  networkMode: z.enum(NETWORK_MODES).optional(),
+  serverProtocol: z.enum(SERVER_PROTOCOLS).optional(),
+  environmentVariables: z
+    .object({
+      set: environmentVariablesSchema.default({}),
+      remove: z.array(z.string()).default([]),
+    })
+    .optional(),
+});
+
 const versionQuerySchema = z.object({ version: versionSchema.optional() });
 
 const endpointDescriptionSchema = z.string().max(MAX_ENDPOINT_DESCRIPTION_LENGTH).optional();
@@ -69,8 +84,8 @@ const createEndpointSchema = z.object({
 });
 
 const updateEndpointSchema = z.object({
-  version: versionSchema,
-  description: endpointDescriptionSchema,
+  version: versionSchema.optional(),
+  description: z.string().min(1).max(MAX_ENDPOINT_DESCRIPTION_LENGTH).optional(),
 });
 
 /**
@@ -91,7 +106,7 @@ export const createRuntimeRoutes: AgentCoreAreaRoutes = (context) => {
     const { version } = c.req.valid('query');
     return c.json({ agentRuntime: await getAgentRuntime(context, c.req.param('id'), version) });
   });
-  routes.put('/agent-runtimes/:id', validate('json', configurationSchema), async (c) =>
+  routes.patch('/agent-runtimes/:id', validate('json', updateRuntimeSchema), async (c) =>
     c.json({
       agentRuntime: await updateAgentRuntime(context, c.req.param('id'), c.req.valid('json')),
     }),
@@ -121,7 +136,7 @@ export const createRuntimeRoutes: AgentCoreAreaRoutes = (context) => {
       endpoint: await getAgentRuntimeEndpoint(context, c.req.param('id'), c.req.param('name')),
     }),
   );
-  routes.put(
+  routes.patch(
     '/agent-runtimes/:id/endpoints/:name',
     validate('json', updateEndpointSchema),
     async (c) =>

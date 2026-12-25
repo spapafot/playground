@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { underscoreName, waitFor } from '../agentcore-live-helpers.js';
 import type {
   AgentRuntimeDto,
   AgentRuntimeEndpointDto,
@@ -12,26 +13,10 @@ const HTTP_NO_CONTENT = 204;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
-const POLL_INTERVAL_MS = 300;
-/** Runtimes settle in about half a second, endpoints and deletes in about 3 seconds. */
-const SETTLE_TIMEOUT_MS = 15_000;
 const TEST_TIMEOUT_MS = 60_000;
-const RANDOM_SUFFIX_LENGTH = 6;
 const IMAGE_V1 = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-agentcore-runtime-live:v1';
 const IMAGE_V2 = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-agentcore-runtime-live:v2';
 const AGENTCORE_PATH = '/bedrock-agentcore';
-
-/** uniqueName joins with "-", which runtime and endpoint names do not allow. */
-function underscoreName(prefix: string): string {
-  const random = Math.random()
-    .toString(36)
-    .slice(2, 2 + RANDOM_SUFFIX_LENGTH);
-  return `${prefix}_${Date.now().toString(36)}_${random}`;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 describeLive('AgentCore agent runtimes (live)', () => {
   const app = liveApp();
@@ -64,18 +49,6 @@ describeLive('AgentCore agent runtimes (live)', () => {
     const { agentRuntime } = response.body as { agentRuntime: AgentRuntimeDto };
     createdRuntimeIds.push(agentRuntime.id);
     return agentRuntime;
-  }
-
-  async function waitFor<Value>(
-    read: () => Promise<Value>,
-    isDone: (value: Value) => boolean,
-  ): Promise<Value> {
-    const deadline = Date.now() + SETTLE_TIMEOUT_MS;
-    for (;;) {
-      const value = await read();
-      if (isDone(value) || Date.now() > deadline) return value;
-      await sleep(POLL_INTERVAL_MS);
-    }
   }
 
   async function readRuntime(id: string, version?: string): Promise<AgentRuntimeDto> {
@@ -125,12 +98,11 @@ describeLive('AgentCore agent runtimes (live)', () => {
         () => readRuntime(created.id),
         (runtime) => runtime.status === 'READY',
       );
-      const updated = await send(runtimePath(created.id), 'PUT', {
+      const updated = await send(runtimePath(created.id), 'PATCH', {
         description: 'Playground live test v2',
         containerUri: IMAGE_V2,
-        roleArn,
         serverProtocol: 'A2A',
-        environmentVariables: { MODEL: 'sonnet', STAGE: 'live' },
+        environmentVariables: { set: { MODEL: 'sonnet', STAGE: 'live' } },
       });
 
       // Assert
@@ -188,9 +160,8 @@ describeLive('AgentCore agent runtimes (live)', () => {
         () => readRuntime(runtime.id),
         (current) => current.status === 'READY',
       );
-      const updated = await send(runtimePath(runtime.id), 'PUT', {
+      const updated = await send(runtimePath(runtime.id), 'PATCH', {
         containerUri: IMAGE_V2,
-        roleArn,
       });
       expect(updated.status, JSON.stringify(updated.body)).toBe(HTTP_OK);
       const endpointName = underscoreName('lc_agentcore_runtime_ep');
@@ -205,7 +176,7 @@ describeLive('AgentCore agent runtimes (live)', () => {
         () => readEndpoint(runtime.id, endpointName),
         (endpoint) => endpoint.status === 'READY',
       );
-      const moved = await send(runtimePath(runtime.id, `/endpoints/${endpointName}`), 'PUT', {
+      const moved = await send(runtimePath(runtime.id, `/endpoints/${endpointName}`), 'PATCH', {
         version: '2',
       });
       const live = await waitFor(

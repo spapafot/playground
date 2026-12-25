@@ -1,20 +1,25 @@
 import {
   type AgentRuntime,
+  type AgentRuntimeArtifact,
   type AgentRuntimeEndpoint,
   CreateAgentRuntimeCommand,
   CreateAgentRuntimeEndpointCommand,
   DeleteAgentRuntimeCommand,
   DeleteAgentRuntimeEndpointCommand,
   GetAgentRuntimeCommand,
+  type GetAgentRuntimeCommandOutput,
   GetAgentRuntimeEndpointCommand,
   type GetAgentRuntimeEndpointResponse,
   type GetAgentRuntimeResponse,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
+  type NetworkConfiguration,
   UpdateAgentRuntimeCommand,
   UpdateAgentRuntimeEndpointCommand,
+  type UpdateAgentRuntimeRequest,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { withoutKeys } from '../shared/without-keys.js';
 
 /** The protocols the SDK offers; the emulator accepts each of them. */
 export const SERVER_PROTOCOLS = ['HTTP', 'MCP', 'A2A', 'AGUI'] as const;
@@ -39,6 +44,21 @@ export interface AgentRuntimeSummaryDto {
   updatedAt: string | null;
 }
 
+/** The zip archive of an agent that runs code instead of a container image. */
+export interface CodeArtifactDto {
+  bucket: string;
+  key: string;
+  versionId: string | null;
+  /** For example "PYTHON_3_13". */
+  runtime: string;
+  entryPoint: string[];
+}
+
+export interface RuntimeVpcDto {
+  subnetIds: string[];
+  securityGroupIds: string[];
+}
+
 /** One version of an agent runtime (GetAgentRuntime). */
 export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   createdAt: string | null;
@@ -46,7 +66,10 @@ export interface AgentRuntimeDto extends AgentRuntimeSummaryDto {
   roleArn: string | null;
   /** The ECR image of a container artifact; null for a code artifact. */
   containerUri: string | null;
+  code: CodeArtifactDto | null;
   networkMode: string | null;
+  /** Set in network mode VPC. */
+  vpc: RuntimeVpcDto | null;
   serverProtocol: string | null;
   environmentVariables: Record<string, string>;
   workloadIdentityArn: string | null;
@@ -69,7 +92,7 @@ export interface AgentRuntimeEndpointDto {
   updatedAt: string | null;
 }
 
-/** Everything a version is made of: UpdateAgentRuntime clears what it is not sent. */
+/** What a new agent is made of. */
 export interface AgentRuntimeConfigurationInput {
   description?: string;
   containerUri: string;
@@ -83,6 +106,19 @@ export interface CreateAgentRuntimeInput extends AgentRuntimeConfigurationInput 
   name: string;
 }
 
+/** What the user changed in the environment variables; every other variable stays. */
+export interface EnvironmentVariableChanges {
+  set: Record<string, string>;
+  remove: string[];
+}
+
+/** Only what the user changed; the new version keeps everything else of the current one. */
+export interface UpdateAgentRuntimeInput extends Partial<
+  Omit<AgentRuntimeConfigurationInput, 'environmentVariables'>
+> {
+  environmentVariables?: EnvironmentVariableChanges;
+}
+
 export interface CreateEndpointInput {
   name: string;
   /** Omitted: the latest version. */
@@ -90,8 +126,10 @@ export interface CreateEndpointInput {
   description?: string;
 }
 
+/** A field that is left out keeps its value. */
 export interface UpdateEndpointInput {
-  version: string;
+  version?: string;
+  /** Not empty: the service has no way to remove a description. */
   description?: string;
 }
 
@@ -116,6 +154,24 @@ export function toAgentRuntimeSummaryDto(runtime: AgentRuntime): AgentRuntimeSum
   };
 }
 
+function toCodeArtifactDto(artifact: AgentRuntimeArtifact | undefined): CodeArtifactDto | null {
+  const configuration = artifact?.codeConfiguration;
+  if (!configuration) return null;
+  return {
+    bucket: configuration.code?.s3?.bucket ?? '',
+    key: configuration.code?.s3?.prefix ?? '',
+    versionId: configuration.code?.s3?.versionId ?? null,
+    runtime: configuration.runtime ?? '',
+    entryPoint: configuration.entryPoint ?? [],
+  };
+}
+
+function toRuntimeVpcDto(network: NetworkConfiguration | undefined): RuntimeVpcDto | null {
+  const vpc = network?.networkModeConfig;
+  if (!vpc) return null;
+  return { subnetIds: vpc.subnets ?? [], securityGroupIds: vpc.securityGroups ?? [] };
+}
+
 export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntimeDto {
   return {
     id: runtime.agentRuntimeId ?? '',
@@ -129,7 +185,9 @@ export function toAgentRuntimeDto(runtime: GetAgentRuntimeResponse): AgentRuntim
     failureReason: optionalText(runtime.failureReason),
     roleArn: optionalText(runtime.roleArn),
     containerUri: runtime.agentRuntimeArtifact?.containerConfiguration?.containerUri ?? null,
+    code: toCodeArtifactDto(runtime.agentRuntimeArtifact),
     networkMode: runtime.networkConfiguration?.networkMode ?? null,
+    vpc: toRuntimeVpcDto(runtime.networkConfiguration),
     serverProtocol: runtime.protocolConfiguration?.serverProtocol ?? null,
     environmentVariables: { ...(runtime.environmentVariables ?? {}) },
     workloadIdentityArn: runtime.workloadIdentityDetails?.workloadIdentityArn ?? null,
@@ -155,7 +213,74 @@ export function toAgentRuntimeEndpointDto(
   };
 }
 
-/** The request members both CreateAgentRuntime and UpdateAgentRuntime take. */
+/** What GetAgentRuntime answers about a version and UpdateAgentRuntime does not take. */
+const READ_ONLY_RUNTIME_KEYS = [
+  '$metadata',
+  'agentRuntimeArn',
+  'agentRuntimeName',
+  'agentRuntimeId',
+  'agentRuntimeVersion',
+  'createdAt',
+  'lastUpdatedAt',
+  'status',
+  'failureReason',
+  'workloadIdentityDetails',
+  'quarantineStatus',
+] as const;
+
+function applyVariableChanges(
+  current: Readonly<Record<string, string>>,
+  changes: EnvironmentVariableChanges,
+): Record<string, string> | undefined {
+  const kept = Object.entries(current).filter(([key]) => !changes.remove.includes(key));
+  const variables = { ...Object.fromEntries(kept), ...changes.set };
+  return Object.keys(variables).length > 0 ? variables : undefined;
+}
+
+/**
+ * The request for the next version: the current version with the user's changes on top.
+ * UpdateAgentRuntime clears what it is not sent, so everything that Playground does not know (an
+ * authorizer, allowed headers, file systems) goes along unchanged.
+ */
+export function toUpdateRequest(
+  id: string,
+  current: GetAgentRuntimeCommandOutput,
+  input: UpdateAgentRuntimeInput,
+): UpdateAgentRuntimeRequest {
+  const request: UpdateAgentRuntimeRequest = {
+    ...withoutKeys(current, READ_ONLY_RUNTIME_KEYS),
+    agentRuntimeId: id,
+    agentRuntimeArtifact: current.agentRuntimeArtifact,
+    roleArn: input.roleArn ?? current.roleArn,
+  };
+  if (input.description !== undefined) request.description = input.description || undefined;
+  if (input.containerUri !== undefined) {
+    request.agentRuntimeArtifact = {
+      containerConfiguration: {
+        ...current.agentRuntimeArtifact?.containerConfiguration,
+        containerUri: input.containerUri,
+      },
+    };
+  }
+  if (input.networkMode !== undefined) {
+    request.networkConfiguration = { networkMode: input.networkMode };
+  }
+  if (input.serverProtocol !== undefined) {
+    request.protocolConfiguration = {
+      ...current.protocolConfiguration,
+      serverProtocol: input.serverProtocol,
+    };
+  }
+  if (input.environmentVariables !== undefined) {
+    request.environmentVariables = applyVariableChanges(
+      current.environmentVariables ?? {},
+      input.environmentVariables,
+    );
+  }
+  return request;
+}
+
+/** The request members of CreateAgentRuntime. */
 function toConfigurationMembers(input: AgentRuntimeConfigurationInput) {
   const hasVariables = Object.keys(input.environmentVariables).length > 0;
   return {
@@ -210,11 +335,10 @@ export async function createAgentRuntime(
 export async function updateAgentRuntime(
   context: AgentCoreContext,
   id: string,
-  input: AgentRuntimeConfigurationInput,
+  input: UpdateAgentRuntimeInput,
 ): Promise<AgentRuntimeDto> {
-  await context
-    .control()
-    .send(new UpdateAgentRuntimeCommand({ agentRuntimeId: id, ...toConfigurationMembers(input) }));
+  const current = await context.control().send(new GetAgentRuntimeCommand({ agentRuntimeId: id }));
+  await context.control().send(new UpdateAgentRuntimeCommand(toUpdateRequest(id, current, input)));
   return getAgentRuntime(context, id);
 }
 
@@ -266,6 +390,7 @@ export async function createAgentRuntimeEndpoint(
   return getAgentRuntimeEndpoint(context, id, input.name);
 }
 
+/** UpdateAgentRuntimeEndpoint keeps the version and the description that it is not sent. */
 export async function updateAgentRuntimeEndpoint(
   context: AgentCoreContext,
   id: string,
@@ -277,7 +402,7 @@ export async function updateAgentRuntimeEndpoint(
       agentRuntimeId: id,
       endpointName,
       agentRuntimeVersion: input.version,
-      description: input.description || undefined,
+      description: input.description,
     }),
   );
   return getAgentRuntimeEndpoint(context, id, endpointName);

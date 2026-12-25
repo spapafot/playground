@@ -67,7 +67,9 @@ export function createRuntime(overrides: Partial<AgentRuntime> = {}): AgentRunti
     failureReason: null,
     roleArn: ROLE_ARN,
     containerUri: IMAGE_URI_V2,
+    code: null,
     networkMode: 'PUBLIC',
+    vpc: null,
     serverProtocol: 'MCP',
     environmentVariables: { MODEL: 'haiku' },
     workloadIdentityArn:

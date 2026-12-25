@@ -17,10 +17,10 @@ import {
 import { isTransitional } from './runtime-format';
 import type {
   AgentRuntime,
-  AgentRuntimeConfigurationInput,
   AgentRuntimeEndpoint,
   AgentRuntimeSummary,
   CreateEndpointInput,
+  UpdateAgentRuntimeInput,
   UpdateEndpointInput,
 } from './runtime-types';
 
@@ -83,7 +83,7 @@ export function useCreateAgentRuntime() {
 
 export function useUpdateAgentRuntime(id: string) {
   return useAgentCoreMutation(
-    (input: AgentRuntimeConfigurationInput) => updateAgentRuntime(id, input),
+    (input: UpdateAgentRuntimeInput) => updateAgentRuntime(id, input),
     () => [runtimeKeys.runtime(id), runtimeKeys.list, agentCoreKeys.serviceRoles],
   );
 }

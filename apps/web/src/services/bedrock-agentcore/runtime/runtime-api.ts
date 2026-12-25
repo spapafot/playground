@@ -3,11 +3,11 @@ import { AGENTCORE_API_PATH } from '../agentcore-api';
 import { DEFAULT_ENDPOINT_NAME } from './runtime-format';
 import type {
   AgentRuntime,
-  AgentRuntimeConfigurationInput,
   AgentRuntimeEndpoint,
   AgentRuntimeSummary,
   CreateAgentRuntimeInput,
   CreateEndpointInput,
+  UpdateAgentRuntimeInput,
   UpdateEndpointInput,
 } from './runtime-types';
 
@@ -47,10 +47,10 @@ export async function createAgentRuntime(input: CreateAgentRuntimeInput): Promis
 /** Answers with the new version. */
 export async function updateAgentRuntime(
   id: string,
-  input: AgentRuntimeConfigurationInput,
+  input: UpdateAgentRuntimeInput,
 ): Promise<AgentRuntime> {
   const body = await request<{ agentRuntime: AgentRuntime }>(runtimeApiPath(id), {
-    method: 'PUT',
+    method: 'PATCH',
     body: input,
   });
   return body.agentRuntime;
@@ -102,7 +102,7 @@ export async function updateAgentRuntimeEndpoint(
   const body = await request<{ endpoint: AgentRuntimeEndpoint }>(
     endpointApiPath(id, endpointName),
     {
-      method: 'PUT',
+      method: 'PATCH',
       body: input,
     },
   );

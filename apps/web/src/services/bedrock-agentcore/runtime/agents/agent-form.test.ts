@@ -5,7 +5,7 @@ import {
   hasAgentFormErrors,
   initialAgentValues,
   nameError,
-  toConfigurationInput,
+  toUpdateInput,
   validateAgentForm,
 } from './agent-form';
 import { createRuntime, IMAGE_URI, ROLE_ARN } from '../runtime-test-data';
@@ -33,13 +33,13 @@ describe('agent-form', () => {
 
   describe('validateAgentForm', () => {
     it('should accept a complete form', () => {
-      expect(hasAgentFormErrors(validateAgentForm(VALID_VALUES, true))).toBe(false);
+      expect(hasAgentFormErrors(validateAgentForm(VALID_VALUES, null))).toBe(false);
     });
 
     it('should accept public ECR images and digests', () => {
       const errors = validateAgentForm(
         { ...VALID_VALUES, containerUri: 'public.ecr.aws/lc/agent@sha256:abc' },
-        true,
+        null,
       );
       expect(errors.containerUri).toBeNull();
     });
@@ -55,7 +55,7 @@ describe('agent-form', () => {
             { key: 'MODEL', value: 'c' },
           ],
         },
-        true,
+        null,
       );
 
       // Assert
@@ -63,28 +63,74 @@ describe('agent-form', () => {
       expect(hasAgentFormErrors(errors)).toBe(true);
     });
 
-    it('should not check the name on the update form', () => {
-      expect(validateAgentForm({ ...VALID_VALUES, name: '' }, false).name).toBeNull();
+    it('should not check the name and the untouched image of a stored agent', () => {
+      // Arrange
+      const opened = { ...VALID_VALUES, name: '', containerUri: '' };
+
+      // Act
+      const errors = validateAgentForm(opened, opened);
+
+      // Assert
+      expect(hasAgentFormErrors(errors)).toBe(false);
+    });
+
+    it('should ask for an image when a stored one was cleared', () => {
+      const errors = validateAgentForm({ ...VALID_VALUES, containerUri: '' }, VALID_VALUES);
+      expect(errors.containerUri).toBe('Enter a container image URI.');
     });
   });
 
-  describe('agentValuesFrom', () => {
-    it('should fill the update form from a version and send it back unchanged', () => {
-      // Arrange
-      const runtime = createRuntime();
+  describe('toUpdateInput', () => {
+    const opened = agentValuesFrom(
+      createRuntime({ environmentVariables: { MODEL: 'haiku', STAGE: 'dev' } }),
+    );
 
+    it('should answer null when nothing was changed', () => {
+      expect(toUpdateInput(opened, { ...opened }, ROLE_ARN)).toBeNull();
+    });
+
+    it('should hold only the changed fields', () => {
       // Act
-      const input = toConfigurationInput(agentValuesFrom(runtime), ROLE_ARN);
+      const input = toUpdateInput(
+        opened,
+        { ...opened, description: '', serverProtocol: 'A2A' },
+        ROLE_ARN,
+      );
+
+      // Assert
+      expect(input).toEqual({ description: '', serverProtocol: 'A2A' });
+    });
+
+    it('should name the variables that were set and removed, not the untouched ones', () => {
+      // Act
+      const input = toUpdateInput(
+        opened,
+        {
+          ...opened,
+          environmentVariables: [
+            { key: 'MODEL', value: 'haiku' },
+            { key: 'REGION', value: 'eu' },
+          ],
+        },
+        ROLE_ARN,
+      );
 
       // Assert
       expect(input).toEqual({
-        description: 'Answers questions',
-        containerUri: runtime.containerUri,
-        roleArn: ROLE_ARN,
-        networkMode: 'PUBLIC',
-        serverProtocol: 'MCP',
-        environmentVariables: { MODEL: 'haiku' },
+        environmentVariables: { set: { REGION: 'eu' }, remove: ['STAGE'] },
       });
+    });
+
+    it('should keep the network and the protocol of an agent that states no protocol', () => {
+      // Arrange
+      const stored = agentValuesFrom(createRuntime({ networkMode: 'VPC', serverProtocol: null }));
+
+      // Act
+      const input = toUpdateInput(stored, { ...stored, description: 'New' }, ROLE_ARN);
+
+      // Assert
+      expect(stored.networkMode).toBe('VPC');
+      expect(input).toEqual({ description: 'New' });
     });
   });
 });

@@ -6,6 +6,7 @@ import {
   DeleteAgentRuntimeCommand,
   DeleteAgentRuntimeEndpointCommand,
   GetAgentRuntimeCommand,
+  type GetAgentRuntimeCommandOutput,
   GetAgentRuntimeEndpointCommand,
   ListAgentRuntimeEndpointsCommand,
   ListAgentRuntimesCommand,
@@ -26,6 +27,7 @@ const RUNTIME_ID = `${RUNTIME_NAME}-gbg23dp0qt`;
 const RUNTIME_ARN = `arn:aws:bedrock-agentcore:us-east-1:000000000000:runtime/${RUNTIME_ID}`;
 const ROLE_ARN = 'arn:aws:iam::000000000000:role/lc-agentcore-runtime-role';
 const IMAGE_URI = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-agentcore-runtime-app:v1';
+const DISCOVERY_URL = 'https://idp.example.com/.well-known/openid-configuration';
 const WORKLOAD_ARN =
   'arn:aws:bedrock-agentcore:us-east-1:000000000000:workload-identity-directory/default/workload-identity/x';
 const ENDPOINT_NAME = 'lc_agentcore_runtime_live';
@@ -63,7 +65,9 @@ const RUNTIME_DTO = {
   failureReason: null,
   roleArn: ROLE_ARN,
   containerUri: IMAGE_URI,
+  code: null,
   networkMode: 'PUBLIC',
+  vpc: null,
   serverProtocol: 'MCP',
   environmentVariables: { MODEL: 'haiku' },
   workloadIdentityArn: WORKLOAD_ARN,
@@ -350,37 +354,127 @@ describe('AgentCore runtime routes', () => {
       expect(response.status).toBe(404);
     });
 
-    it('should send the whole configuration again and answer with the new version', async () => {
-      // Arrange
-      controlMock.on(UpdateAgentRuntimeCommand).resolves({
-        agentRuntimeArn: RUNTIME_ARN,
-        agentRuntimeId: RUNTIME_ID,
-        agentRuntimeVersion: '2',
-        status: 'UPDATING',
-      });
-      controlMock
-        .on(GetAgentRuntimeCommand)
-        .resolves({ ...RUNTIME_RESPONSE, agentRuntimeVersion: '2', status: 'UPDATING' });
-
-      // Act
-      const response = await callRoute(routes, `/agent-runtimes/${RUNTIME_ID}`, 'PUT', {
-        ...CONFIGURATION,
-        containerUri: IMAGE_URI.replace(':v1', ':v2'),
-      });
-
-      // Assert
-      expect(response.status).toBe(200);
-      expect(response.body?.agentRuntime).toMatchObject({ version: '2', status: 'UPDATING' });
-      expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)[0]?.args[0].input).toEqual({
-        agentRuntimeId: RUNTIME_ID,
-        description: 'Answers questions',
-        agentRuntimeArtifact: {
-          containerConfiguration: { containerUri: IMAGE_URI.replace(':v1', ':v2') },
+    describe('when a new version is saved', () => {
+      /** Settings that the update form does not have. */
+      const OTHER_SETTINGS = {
+        authorizerConfiguration: {
+          customJWTAuthorizer: { discoveryUrl: DISCOVERY_URL, allowedScopes: ['read'] },
         },
-        roleArn: ROLE_ARN,
-        networkConfiguration: { networkMode: 'PUBLIC' },
-        protocolConfiguration: { serverProtocol: 'MCP' },
-        environmentVariables: { MODEL: 'haiku' },
+        requestHeaderConfiguration: { requestHeaderAllowlist: ['Authorization'] },
+        lifecycleConfiguration: { idleRuntimeSessionTimeout: 300, maxLifetime: 3600 },
+        metadataConfiguration: { requireMMDSV2: true },
+        filesystemConfigurations: [{ sessionStorage: { mountPath: '/mnt/data' } }],
+        platformVersion: 'V1',
+      };
+      const networkConfiguration = {
+        networkMode: 'VPC' as const,
+        networkModeConfig: { subnets: ['subnet-1'], securityGroups: ['sg-1'] },
+      };
+      const updatePath = `/agent-runtimes/${RUNTIME_ID}`;
+
+      function mockCurrent(changes: Partial<GetAgentRuntimeCommandOutput> = {}): void {
+        controlMock.on(UpdateAgentRuntimeCommand).resolves({});
+        controlMock.on(GetAgentRuntimeCommand).resolves({
+          ...RUNTIME_RESPONSE,
+          ...OTHER_SETTINGS,
+          networkConfiguration,
+          failureReason: '',
+          $metadata: {},
+          ...changes,
+        });
+      }
+
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateAgentRuntimeCommand)[0]?.args[0].input;
+      }
+
+      it('should change the image and keep every other setting of the version', async () => {
+        // Arrange
+        mockCurrent();
+        const containerUri = IMAGE_URI.replace(':v1', ':v2');
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', { containerUri });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(response.body?.agentRuntime).toMatchObject({ id: RUNTIME_ID });
+        expect(sentUpdate()).toEqual({
+          ...OTHER_SETTINGS,
+          networkConfiguration,
+          agentRuntimeId: RUNTIME_ID,
+          description: 'Answers questions',
+          agentRuntimeArtifact: { containerConfiguration: { containerUri } },
+          roleArn: ROLE_ARN,
+          protocolConfiguration: { serverProtocol: 'MCP' },
+          environmentVariables: { MODEL: 'haiku' },
+        });
+      });
+
+      it('should keep a code artifact when only the protocol changes', async () => {
+        // Arrange
+        const agentRuntimeArtifact = {
+          codeConfiguration: {
+            code: { s3: { bucket: 'lc-code', prefix: 'agent.zip' } },
+            runtime: 'PYTHON_3_13' as const,
+            entryPoint: ['main.py'],
+          },
+        };
+        mockCurrent({ agentRuntimeArtifact });
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', { serverProtocol: 'A2A' });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          agentRuntimeArtifact,
+          protocolConfiguration: { serverProtocol: 'A2A' },
+        });
+      });
+
+      it('should change single variables and keep those that were added elsewhere', async () => {
+        // Arrange
+        mockCurrent({ environmentVariables: { MODEL: 'haiku', OLD: '1', ELSEWHERE: 'yes' } });
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', {
+          environmentVariables: { set: { MODEL: 'sonnet' }, remove: ['OLD', 'GONE'] },
+        });
+
+        // Assert
+        expect(sentUpdate()?.environmentVariables).toEqual({ MODEL: 'sonnet', ELSEWHERE: 'yes' });
+      });
+
+      it('should clear the description, leave the VPC and remove the last variable', async () => {
+        // Arrange
+        mockCurrent();
+
+        // Act
+        await callRoute(routes, updatePath, 'PATCH', {
+          description: '',
+          networkMode: 'PUBLIC',
+          environmentVariables: { remove: ['MODEL'] },
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          description: undefined,
+          networkConfiguration: { networkMode: 'PUBLIC' },
+          environmentVariables: undefined,
+        });
+        expect(sentUpdate()?.networkConfiguration).toEqual({ networkMode: 'PUBLIC' });
+      });
+
+      it('should answer 404 and send no update for an agent that was deleted', async () => {
+        // Arrange
+        controlMock.on(GetAgentRuntimeCommand).rejects(notFound('Agent not found!'));
+
+        // Act
+        const response = await callRoute(routes, updatePath, 'PATCH', { serverProtocol: 'A2A' });
+
+        // Assert
+        expect(response.status).toBe(404);
+        expect(controlMock.commandCalls(UpdateAgentRuntimeCommand)).toHaveLength(0);
       });
     });
 
@@ -542,9 +636,8 @@ describe('AgentCore runtime routes', () => {
         .resolves({ ...ENDPOINT_RESPONSE, status: 'UPDATING', targetVersion: '2' });
 
       // Act
-      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
         version: '2',
-        description: '',
       });
 
       // Assert
@@ -561,10 +654,32 @@ describe('AgentCore runtime routes', () => {
       });
     });
 
-    it('should refuse an update without a version', async () => {
+    it('should change only the description, so the endpoint stays on its version', async () => {
+      // Arrange
+      controlMock.on(UpdateAgentRuntimeEndpointCommand).resolves({ status: 'UPDATING' });
+      controlMock.on(GetAgentRuntimeEndpointCommand).resolves(ENDPOINT_RESPONSE);
+
       // Act
-      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
-        description: 'x',
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
+        description: 'Production traffic',
+      });
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(controlMock.commandCalls(UpdateAgentRuntimeEndpointCommand)[0]?.args[0].input).toEqual(
+        {
+          agentRuntimeId: RUNTIME_ID,
+          endpointName: ENDPOINT_NAME,
+          agentRuntimeVersion: undefined,
+          description: 'Production traffic',
+        },
+      );
+    });
+
+    it('should refuse an empty description, which the service cannot store', async () => {
+      // Act
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
+        description: '',
       });
 
       // Assert
@@ -578,7 +693,7 @@ describe('AgentCore runtime routes', () => {
         .rejects(conflict('The endpoint is currently being modified by another operation.'));
 
       // Act
-      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PUT', {
+      const response = await callRoute(routes, `${endpointsPath}/${ENDPOINT_NAME}`, 'PATCH', {
         version: '2',
       });
 

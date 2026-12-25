@@ -1,10 +1,11 @@
+import Alert from '@cloudscape-design/components/alert';
 import AttributeEditor from '@cloudscape-design/components/attribute-editor';
 import Autosuggest from '@cloudscape-design/components/autosuggest';
 import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup from '@cloudscape-design/components/radio-group';
+import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useQuery } from '@tanstack/react-query';
@@ -15,7 +16,13 @@ import { type ContainerImage, listContainerImages } from '../../agentcore-api';
 import { agentCoreKeys } from '../../agentcore-queries';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
 import { SERVER_PROTOCOL_OPTIONS } from '../runtime-format';
-import type { ServerProtocol } from '../runtime-types';
+import type {
+  AgentRuntime,
+  CodeArtifact,
+  NetworkMode,
+  RuntimeVpc,
+  ServerProtocol,
+} from '../runtime-types';
 import {
   type AgentFormErrors,
   type AgentFormValues,
@@ -30,8 +37,8 @@ interface AgentRuntimeFormFieldsProps {
   /** The errors to show: null until the first submit. */
   errors: AgentFormErrors | null;
   onChange: (changes: Partial<AgentFormValues>) => void;
-  /** False on the update form: an agent keeps its name. */
-  includeName: boolean;
+  /** On the update form: the version that the form changes. An agent keeps its name. */
+  storedRuntime?: AgentRuntime;
   defaultRoleName: string;
 }
 
@@ -84,6 +91,37 @@ function ContainerImageField({
       />
     </FormField>
   );
+}
+
+/** An agent that was deployed from code elsewhere: the form can only give it an image instead. */
+function StoredCodeAlert({ code }: { code: CodeArtifact }) {
+  return (
+    <Alert type="info">
+      This agent runs the code in s3://{code.bucket}/{code.key} ({code.runtime}), and saving keeps
+      it. If you enter an image, the agent runs that image instead.
+    </Alert>
+  );
+}
+
+const PUBLIC_OPTION: RadioGroupProps.RadioButtonDefinition = {
+  value: 'PUBLIC',
+  label: 'Public',
+  description: 'The agent runtime reaches the internet and public AWS endpoints.',
+};
+
+/** VPC can only be kept: the form has no fields for subnets and security groups. */
+function networkModeOptions(storedVpc: RuntimeVpc | null): RadioGroupProps.RadioButtonDefinition[] {
+  if (!storedVpc) return [PUBLIC_OPTION];
+  const subnets = storedVpc.subnetIds.join(', ');
+  const securityGroups = storedVpc.securityGroupIds.join(', ');
+  return [
+    PUBLIC_OPTION,
+    {
+      value: 'VPC',
+      label: 'VPC',
+      description: `Subnets: ${subnets}. Security groups: ${securityGroups}.`,
+    },
+  ];
 }
 
 function EnvironmentVariablesEditor({
@@ -152,14 +190,14 @@ export function AgentRuntimeFormFields({
   values,
   errors,
   onChange,
-  includeName,
+  storedRuntime,
   defaultRoleName,
 }: AgentRuntimeFormFieldsProps) {
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Agent details</Header>}>
         <SpaceBetween size="l">
-          {includeName && (
+          {!storedRuntime && (
             <FormField
               label="Agent name"
               constraintText={NAME_CONSTRAINT}
@@ -194,11 +232,14 @@ export function AgentRuntimeFormFields({
         </SpaceBetween>
       </Container>
       <Container header={<Header variant="h2">Agent source</Header>}>
-        <ContainerImageField
-          value={values.containerUri}
-          onChange={(containerUri) => onChange({ containerUri })}
-          errorText={errors?.containerUri}
-        />
+        <SpaceBetween size="l">
+          {storedRuntime?.code && <StoredCodeAlert code={storedRuntime.code} />}
+          <ContainerImageField
+            value={values.containerUri}
+            onChange={(containerUri) => onChange({ containerUri })}
+            errorText={errors?.containerUri}
+          />
+        </SpaceBetween>
       </Container>
       <Container
         header={
@@ -222,14 +263,8 @@ export function AgentRuntimeFormFields({
           <FormField label="Network mode">
             <RadioGroup
               value={values.networkMode}
-              items={[
-                {
-                  value: 'PUBLIC',
-                  label: 'Public',
-                  description: 'The agent runtime reaches the internet and public AWS endpoints.',
-                },
-              ]}
-              onChange={() => onChange({ networkMode: 'PUBLIC' })}
+              items={networkModeOptions(storedRuntime?.vpc ?? null)}
+              onChange={({ detail }) => onChange({ networkMode: detail.value as NetworkMode })}
             />
           </FormField>
           <FormField label="Server protocol">

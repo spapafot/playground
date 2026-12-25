@@ -30,7 +30,7 @@ export function DeployAgentPage() {
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateAgentForm(values, true);
+  const errors = validateAgentForm(values, null);
 
   function change(changes: Partial<AgentFormValues>): void {
     setValues((current) => ({ ...current, ...changes }));
@@ -88,7 +88,6 @@ export function DeployAgentPage() {
           values={values}
           errors={hasSubmitted ? errors : null}
           onChange={change}
-          includeName
           defaultRoleName={defaultRoleName}
         />
       </Form>

@@ -58,7 +58,7 @@ export function formatServerProtocol(protocol: string | null): string {
   return SERVER_PROTOCOL_OPTIONS.find((option) => option.value === protocol)?.label ?? protocol;
 }
 
-const NETWORK_MODE_LABELS: Record<NetworkMode, string> = { PUBLIC: 'Public' };
+const NETWORK_MODE_LABELS: Record<NetworkMode, string> = { PUBLIC: 'Public', VPC: 'VPC' };
 
 export function formatNetworkMode(mode: string | null): string {
   if (!mode) return EMPTY_VALUE;

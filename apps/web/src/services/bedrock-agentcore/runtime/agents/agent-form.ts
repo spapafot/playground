@@ -1,9 +1,12 @@
+import { changedFields } from '../../../../utils/changed-fields';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
 import type {
   AgentRuntime,
   AgentRuntimeConfigurationInput,
+  EnvironmentVariableChanges,
   NetworkMode,
   ServerProtocol,
+  UpdateAgentRuntimeInput,
 } from '../runtime-types';
 
 export const MAX_DESCRIPTION_LENGTH = 1200;
@@ -68,7 +71,7 @@ export function agentValuesFrom(runtime: AgentRuntime): AgentFormValues {
     description: runtime.description ?? '',
     containerUri: runtime.containerUri ?? '',
     role: { mode: 'existing', roleArn: runtime.roleArn },
-    networkMode: 'PUBLIC',
+    networkMode: runtime.networkMode === 'VPC' ? 'VPC' : 'PUBLIC',
     serverProtocol: protocol ?? 'HTTP',
     environmentVariables: Object.entries(runtime.environmentVariables).map(([key, value]) => ({
       key,
@@ -107,15 +110,22 @@ function variableKeyErrors(variables: readonly EnvironmentVariableDraft[]): (str
   });
 }
 
-/** `includeName` is false on the update form, where the name cannot change. */
-export function validateAgentForm(values: AgentFormValues, includeName: boolean): AgentFormErrors {
+/**
+ * `opened` holds what the update form started with. An agent keeps its name, and a stored value
+ * that the user did not touch is not checked: it is not sent either.
+ */
+export function validateAgentForm(
+  values: AgentFormValues,
+  opened: AgentFormValues | null,
+): AgentFormErrors {
+  const hasStoredImage = opened !== null && values.containerUri === opened.containerUri;
   return {
-    name: includeName ? nameError(values.name, 'Enter an agent name.') : null,
+    name: opened ? null : nameError(values.name, 'Enter an agent name.'),
     description:
       values.description.length > MAX_DESCRIPTION_LENGTH
         ? 'The description can have up to 1,200 characters.'
         : null,
-    containerUri: containerUriError(values.containerUri),
+    containerUri: hasStoredImage ? null : containerUriError(values.containerUri),
     role: serviceRoleError(values.role),
     variableKeys: variableKeyErrors(values.environmentVariables),
     variableValues: values.environmentVariables.map((variable) =>
@@ -132,6 +142,10 @@ export function hasAgentFormErrors(errors: AgentFormErrors): boolean {
   );
 }
 
+function toVariables(drafts: readonly EnvironmentVariableDraft[]): Record<string, string> {
+  return Object.fromEntries(drafts.map((variable) => [variable.key.trim(), variable.value]));
+}
+
 export function toConfigurationInput(
   values: AgentFormValues,
   roleArn: string,
@@ -142,8 +156,37 @@ export function toConfigurationInput(
     roleArn,
     networkMode: values.networkMode,
     serverProtocol: values.serverProtocol,
-    environmentVariables: Object.fromEntries(
-      values.environmentVariables.map((variable) => [variable.key.trim(), variable.value]),
-    ),
+    environmentVariables: toVariables(values.environmentVariables),
   };
+}
+
+function variableChanges(
+  opened: Readonly<Record<string, string>>,
+  edited: Readonly<Record<string, string>>,
+): EnvironmentVariableChanges | null {
+  const set = Object.fromEntries(
+    Object.entries(edited).filter(([key, value]) => opened[key] !== value),
+  );
+  const remove = Object.keys(opened).filter((key) => !(key in edited));
+  return Object.keys(set).length > 0 || remove.length > 0 ? { set, remove } : null;
+}
+
+/** What the user changed since the update form opened; null when nothing was changed. */
+export function toUpdateInput(
+  opened: AgentFormValues,
+  values: AgentFormValues,
+  roleArn: string,
+): UpdateAgentRuntimeInput | null {
+  const openedRoleArn = opened.role.mode === 'existing' ? (opened.role.roleArn ?? '') : '';
+  const { environmentVariables: openedVariables, ...openedFields } = toConfigurationInput(
+    opened,
+    openedRoleArn,
+  );
+  const { environmentVariables, ...fields } = toConfigurationInput(values, roleArn);
+  const changes = variableChanges(openedVariables, environmentVariables);
+  const input = {
+    ...changedFields(openedFields, fields),
+    ...(changes ? { environmentVariables: changes } : {}),
+  };
+  return Object.keys(input).length > 0 ? input : null;
 }
