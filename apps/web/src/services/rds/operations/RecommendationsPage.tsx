@@ -228,7 +228,8 @@ export function RecommendationsPage() {
       selection: { trackBy: 'id', keepSelection: true },
     },
   );
-  const selected = collectionProps.selectedItems ?? [];
+  const selectedIds = new Set(collectionProps.selectedItems?.map(({ id }) => id));
+  const selected = rows.filter(({ id }) => selectedIds.has(id));
   const splitPanel = useSplitPanel(splitPanelFor(selected));
 
   return (

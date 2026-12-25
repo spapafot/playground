@@ -91,7 +91,8 @@ export function EventSubscriptionsPage() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'name', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selectedNames = new Set(collectionProps.selectedItems?.map(({ name }) => name));
+  const selected = (subscriptions ?? []).filter(({ name }) => selectedNames.has(name));
   const [onlySelected] = selected;
 
   return (

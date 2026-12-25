@@ -80,7 +80,8 @@ export function SubnetGroupsPage() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'name', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selectedNames = new Set(collectionProps.selectedItems?.map((group) => group.name));
+  const selected = (groups ?? []).filter((group) => selectedNames.has(group.name));
 
   return (
     <SpaceBetween size="m">

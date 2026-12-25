@@ -128,7 +128,8 @@ function GroupsTable({ tab, groups, isPending, isFetching, onRefresh }: GroupsTa
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: groupKey, keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selectedKeys = new Set(collectionProps.selectedItems?.map(groupKey));
+  const selected = groups.filter((group) => selectedKeys.has(groupKey(group)));
   const [single] = selected.length === 1 ? selected : [];
 
   function runAction(actionId: ActionId): void {
