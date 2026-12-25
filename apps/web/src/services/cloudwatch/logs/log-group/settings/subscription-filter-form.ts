@@ -98,9 +98,13 @@ export function reapplySubscriptionFilterEdits(
 
 /** What the fields say, to name the stored values that a save replaces. */
 export function describeSubscriptionFilter(draft: SubscriptionFilterDraft): FieldTexts {
+  // A function needs no role; its draft holds only the name that the form suggests for a new one
+  const destination = draft.destinationArn.trim();
+  const isFunction =
+    ARN_PATTERNS.lambda.test(destination) || FUNCTION_NAME_PATTERN.test(destination);
   return {
     'Destination ARN': draft.destinationArn,
-    'Service role': describeServiceRole(draft.role),
+    'Service role': isFunction ? '' : describeServiceRole(draft.role),
     'Distribution method': draft.distribution === 'Random' ? 'Random' : 'By log stream',
     'Subscription filter pattern': draft.filterPattern,
   };

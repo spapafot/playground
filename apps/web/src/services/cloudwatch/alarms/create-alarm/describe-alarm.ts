@@ -2,7 +2,7 @@ import type { FieldTexts } from '../../../../utils/edited-form';
 import { describeServiceRole } from '../../describe-service-role';
 import { formatPeriod } from '../../metrics/metrics-format';
 import { describeActions } from '../actions/alarm-actions-model';
-import { comparisonSymbol, treatMissingDataLabel } from '../alarm-format';
+import { anomalyConditionLabel, comparisonSymbol, treatMissingDataLabel } from '../alarm-format';
 import { formatQueryTimeRange, formatSchedule } from '../log-alarms/log-alarm-format';
 import { alarmQuerySql } from './alarm-query-model';
 import { isAnomalyThreshold, isQueryAlarm, type AlarmWizardValues } from './create-alarm-model';
@@ -15,7 +15,7 @@ function describeMetric({ metric }: AlarmWizardValues): string {
 
 function describeThreshold(values: AlarmWizardValues): string {
   return isAnomalyThreshold(values)
-    ? `${comparisonSymbol(values.anomalyOperator)} ${values.bandWidthText} (Anomaly detection)`
+    ? `${anomalyConditionLabel(values.anomalyOperator)} (width: ${values.bandWidthText})`
     : `${comparisonSymbol(values.comparisonOperator)} ${values.thresholdText}`;
 }
 
