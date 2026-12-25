@@ -578,6 +578,22 @@ describe('Bedrock inference routes', () => {
       expect(bedrockMock.commandCalls(CreateModelInvocationJobCommand)).toHaveLength(0);
     });
 
+    it('should not report a created job as refused when it can not be read afterwards', async () => {
+      // Arrange: a 4xx would make the form delete the new role that the job uses
+      bedrockMock.on(CreateModelInvocationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock.on(GetModelInvocationJobCommand).rejects(notFound('No such job.'));
+
+      // Act
+      const response = await callRoute(routes, '/batch-inference-jobs', 'POST', validJob);
+
+      // Assert
+      expect(response.status).toBe(500);
+      expect(response.body?.error).toMatchObject({
+        message:
+          'The batch inference job was created, but it could not be read afterwards: No such job.',
+      });
+    });
+
     it('should stop a job by its id and answer 204', async () => {
       // Arrange
       bedrockMock.on(StopModelInvocationJobCommand).resolves({});

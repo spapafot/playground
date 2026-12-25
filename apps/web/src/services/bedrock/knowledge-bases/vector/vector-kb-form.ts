@@ -1,13 +1,13 @@
+import {
+  serviceRoleError,
+  type ServiceRoleChoice,
+  suggestRoleName,
+} from '../../../../components/service-role';
 import { type TagDraft, toTagMap } from '../../../../utils/tags';
 import { validateBedrockTags } from '../../components/bedrock-tags';
 import type { FoundationModel } from '../../bedrock-types';
 import { hasErrors } from '../../components/form-errors';
 import type { ModelSelection } from '../../components/model-selection';
-import {
-  serviceRoleError,
-  type ServiceRoleChoice,
-  suggestRoleName,
-} from '../../components/service-role';
 import {
   defaultDataSourceName,
   defaultKnowledgeBaseName,

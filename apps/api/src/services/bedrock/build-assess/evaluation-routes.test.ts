@@ -4,6 +4,7 @@ import {
   CreateEvaluationJobCommand,
   GetEvaluationJobCommand,
   ListEvaluationJobsCommand,
+  ResourceNotFoundException,
   ListTagsForResourceCommand,
   StopEvaluationJobCommand,
   TagResourceCommand,
@@ -64,6 +65,26 @@ beforeEach(() => {
 });
 
 describe('Bedrock evaluation routes', () => {
+  it('should not report a created job as refused when it can not be read afterwards', async () => {
+    // Arrange: a 4xx would make the form delete the new role that the job uses
+    mockCreate();
+    bedrockMock.on(GetEvaluationJobCommand).rejects(
+      new ResourceNotFoundException({
+        message: 'No such job.',
+        $metadata: { httpStatusCode: 404 },
+      }),
+    );
+
+    // Act
+    const response = await callRoute(routes, '/evaluation-jobs', 'POST', programmaticJob);
+
+    // Assert
+    expect(response.status).toBe(500);
+    expect(response.body?.error).toMatchObject({
+      message: 'The evaluation job was created, but it could not be read afterwards: No such job.',
+    });
+  });
+
   it('should list every page of model evaluations, newest first', async () => {
     // Arrange
     bedrockMock

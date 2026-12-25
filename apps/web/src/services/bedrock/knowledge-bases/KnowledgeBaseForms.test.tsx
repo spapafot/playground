@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   countNewRoles,
-  DELETE_NEW_ROLE_ROUTE,
   nameNewRole,
+  NEW_ROLE_ROUTES,
 } from '../components/bedrock-component-test-utils';
 import {
   DATA_SOURCE_API,
@@ -53,9 +53,8 @@ describe('EditKnowledgeBasePage', () => {
     const refusal = 'A Knowledge Base cannot change its role now.';
     const fetchMock = mockApi(
       knowledgeBaseRoutes({
-        'POST /api/bedrock/service-roles': { status: 201, body: { role: { arn: ROLE_ARN } } },
         [`PATCH ${KB_DETAIL_API}`]: { status: 409, body: errorBody('ConflictException', refusal) },
-        ...DELETE_NEW_ROLE_ROUTE,
+        ...NEW_ROLE_ROUTES,
       }),
     );
     renderApp(`${KB_PATH}/edit`);

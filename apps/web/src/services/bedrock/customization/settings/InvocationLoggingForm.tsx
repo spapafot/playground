@@ -13,15 +13,16 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import type { ApiError } from '../../../../api/client';
 import { useLoadedState } from '../../../../api/use-loaded-state';
 import { RouterLink } from '../../../../components/RouterLink';
-import { useNotifications } from '../../../../shell/notifications';
-import { bedrockPaths } from '../../bedrock-paths';
-import { S3LocationField } from '../../components/S3LocationField';
-import { ServiceRoleField } from '../../components/ServiceRoleField';
 import {
   RoleLeftBehindError,
   saveWithServiceRole,
-  suggestRoleName,
-} from '../../components/service-role';
+} from '../../../../components/save-with-service-role';
+import { suggestRoleName } from '../../../../components/service-role';
+import { useNotifications } from '../../../../shell/notifications';
+import { bedrockPaths } from '../../bedrock-paths';
+import { BEDROCK_SERVICE_ID } from '../../components/bedrock-service-ids';
+import { S3LocationField } from '../../components/S3LocationField';
+import { ServiceRoleField } from '../../components/ServiceRoleField';
 import {
   customizationKeys,
   useDeleteInvocationLogging,
@@ -143,7 +144,7 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
         loaded: loadedLogging.state,
       });
     await (usesCloudWatch(values.destination)
-      ? saveWithServiceRole(values.serviceRole, saveSettings)
+      ? saveWithServiceRole(values.serviceRole, BEDROCK_SERVICE_ID, saveSettings)
       : saveSettings(null));
     notify({ type: 'success', content: 'Model invocation logging settings saved.' });
   }

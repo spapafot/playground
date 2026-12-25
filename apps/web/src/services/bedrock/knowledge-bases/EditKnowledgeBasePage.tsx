@@ -15,16 +15,17 @@ import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications } from '../../../shell/notifications';
-import { changedFields } from '../../../utils/changed-fields';
-import { isMissingResource } from '../bedrock-errors';
-import { ServiceRoleField } from '../components/ServiceRoleField';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
 import {
-  saveWithServiceRole,
   serviceRoleError,
   suggestRoleName,
   type ServiceRoleChoice,
-} from '../components/service-role';
+} from '../../../components/service-role';
+import { useNotifications } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
+import { isMissingResource } from '../bedrock-errors';
+import { BEDROCK_SERVICE_ID } from '../components/bedrock-service-ids';
+import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
   knowledgeBaseNameConstraint,
   ROLE_NAME_PREFIX,
@@ -71,7 +72,9 @@ function EditKnowledgeBaseForm({ knowledgeBase }: { knowledgeBase: KnowledgeBase
           knowledgeBaseId: knowledgeBase.id,
           input: changedFields(opened, { name, description, roleArn }),
         });
-      return isSameRole ? save(opened.roleArn) : saveWithServiceRole(role, save);
+      return isSameRole
+        ? save(opened.roleArn)
+        : saveWithServiceRole(role, BEDROCK_SERVICE_ID, save);
     },
   });
 

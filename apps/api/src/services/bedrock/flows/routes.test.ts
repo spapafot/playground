@@ -274,6 +274,22 @@ describe('flow routes', () => {
       });
     });
 
+    it('should not report a saved flow as refused when it can not be read afterwards', async () => {
+      // Arrange
+      agentMock.on(GetFlowCommand).resolvesOnce(flow()).rejects(refusal('Busy.'));
+      agentMock.on(UpdateFlowCommand).resolves(flow());
+      agentMock.on(PrepareFlowCommand).resolves({});
+
+      // Act
+      const { status, body } = await callRoute(routes, FLOW_PATH, 'PATCH', { name: 'new' });
+
+      // Assert
+      expect(status).toBe(500);
+      expect(body?.error).toMatchObject({
+        message: 'The flow was saved, but it could not be read afterwards: Busy.',
+      });
+    });
+
     it('should name a member of a node that Bedrock does not know', async () => {
       // Arrange
       const [input, output] = DEFINITION.nodes ?? [];

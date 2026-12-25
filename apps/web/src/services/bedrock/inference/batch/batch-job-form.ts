@@ -1,6 +1,6 @@
+import { serviceRoleError, type ServiceRoleChoice } from '../../../../components/service-role';
 import { isS3Uri } from '../../components/s3-location';
 import type { ModelSelection } from '../../components/model-selection';
-import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
 import type { CreateBatchInferenceJobInput, ModelInvocationType } from '../inference-types';
 
 export const MAX_JOB_NAME_LENGTH = 63;

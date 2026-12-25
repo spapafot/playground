@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormModal } from '../../../components/FormModal';
-import { useNotifications } from '../../../shell/notifications';
-import { DEFAULT_KMS_KEY, toKmsKeyArn, validateKmsKeyDraft } from '../components/kms-key-draft';
-import { KmsKeySelection } from '../components/KmsKeySelection';
 import {
   serviceRoleError,
   suggestRoleName,
   type ServiceRoleChoice,
-} from '../components/service-role';
+} from '../../../components/service-role';
+import { useNotifications } from '../../../shell/notifications';
+import { DEFAULT_KMS_KEY, toKmsKeyArn, validateKmsKeyDraft } from '../components/kms-key-draft';
+import { KmsKeySelection } from '../components/KmsKeySelection';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { useJobForm } from '../components/use-job-form';
 import {

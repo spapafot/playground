@@ -11,8 +11,8 @@ import {
 } from '../../../test/test-utils';
 import {
   countNewRoles,
-  DELETE_NEW_ROLE_ROUTE,
   nameNewRole,
+  NEW_ROLE_ROUTES,
 } from '../components/bedrock-component-test-utils';
 import {
   flow,
@@ -99,9 +99,8 @@ describe('flow list', () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockList({
-      [`POST ${ROLES_API}`]: { status: 201, body: { role: { arn: ROLE_ARN } } },
       [`POST ${FLOWS_API}`]: { status: 409, body: errorBody('ConflictException', 'Name in use.') },
-      ...DELETE_NEW_ROLE_ROUTE,
+      ...NEW_ROLE_ROUTES,
     });
     renderApp(FLOWS_PATH);
     const dialog = await openDialog(user, 'Create flow', 'Create flow');
@@ -229,13 +228,12 @@ describe('flow details', () => {
     let roleArn = ROLE_ARN;
     const fetchMock = mockDetails({
       [`GET ${FLOW_API}`]: () => ({ body: { flow: flow({ roleArn }) } }),
-      [`POST ${ROLES_API}`]: { status: 201, body: { role: { arn: `${ROLE_ARN}-new` } } },
       [`PATCH ${FLOW_API}`]: ({ body }) => {
         roleArn = (body as { roleArn: string }).roleArn;
         const message = 'The flow was saved, but it could not be prepared. Try again.';
         return { status: 400, body: errorBody('ValidationException', message) };
       },
-      ...DELETE_NEW_ROLE_ROUTE,
+      ...NEW_ROLE_ROUTES,
     });
     renderApp(FLOW_PATH);
 

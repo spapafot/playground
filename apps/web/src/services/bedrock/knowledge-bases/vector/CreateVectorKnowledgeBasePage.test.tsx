@@ -11,8 +11,8 @@ import {
 } from '../../../../test/test-utils';
 import {
   countNewRoles,
-  DELETE_NEW_ROLE_ROUTE,
   nameNewRole,
+  NEW_ROLE_ROUTES,
 } from '../../components/bedrock-component-test-utils';
 import {
   dataSource,
@@ -206,7 +206,7 @@ describe('CreateVectorKnowledgeBasePage', () => {
     const fetchMock = mockApi(
       routes({
         [`POST ${KB_API}`]: { status: 409, body: errorBody('ConflictException', REFUSAL) },
-        ...DELETE_NEW_ROLE_ROUTE,
+        ...NEW_ROLE_ROUTES,
       }),
     );
     await openStorageStep(user, nameNewRole);

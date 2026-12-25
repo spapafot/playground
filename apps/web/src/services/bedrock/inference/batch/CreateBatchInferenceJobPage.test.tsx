@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   countNewRoles,
-  DELETE_NEW_ROLE_ROUTE,
   nameNewRole,
+  NEW_ROLE_KEPT_TEXT,
+  NEW_ROLE_ROUTES,
   openInferenceSelect,
 } from '../../components/bedrock-component-test-utils';
 import { API, createJob, JOB_ID, MODEL_OPTIONS, NOVA_PRO_ID } from '../inference-test-data';
@@ -80,7 +81,7 @@ describe('CreateBatchInferenceJobPage', () => {
     const refusal = 'A job with this name already exists.';
     const fetchMock = mockCreateApi({
       [`POST ${API.jobs}`]: { status: 409, body: errorBody('ConflictException', refusal) },
-      ...DELETE_NEW_ROLE_ROUTE,
+      ...NEW_ROLE_ROUTES,
     });
     renderApp(PAGE);
     await user.type(await screen.findByPlaceholderText('Enter a job name'), 'lc-batch-job');
@@ -103,6 +104,35 @@ describe('CreateBatchInferenceJobPage', () => {
     expect((await screen.findAllByText(refusal))[0]).toBeVisible();
     expect(screen.queryByText(/^Failed to create/)).not.toBeInTheDocument();
     expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
+  });
+
+  it('should keep the new role of a job that was created but not read', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const failure = 'The batch inference job was created, but it could not be read afterwards: No.';
+    const fetchMock = mockCreateApi({
+      [`POST ${API.jobs}`]: { status: 500, body: errorBody('InternalError', failure) },
+      ...NEW_ROLE_ROUTES,
+    });
+    renderApp(PAGE);
+    await user.type(await screen.findByPlaceholderText('Enter a job name'), 'lc-batch-job');
+    await chooseNovaPro(user);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Input data S3 location' }),
+      's3://lc-bucket/in/records.jsonl',
+    );
+    await user.type(
+      screen.getByRole('textbox', { name: 'Output data S3 location' }),
+      's3://lc-bucket/out/',
+    );
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create batch inference job' }));
+
+    // Assert
+    expect((await screen.findAllByText(`${failure} ${NEW_ROLE_KEPT_TEXT}`))[0]).toBeVisible();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 0 });
   });
 
   it('should create the service role, then the job, and open the job', async () => {

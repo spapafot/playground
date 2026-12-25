@@ -2,8 +2,10 @@ import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
+import type { ServiceRoleChoice } from '../../../components/service-role';
+import { BEDROCK_SERVICE_ID } from './bedrock-service-ids';
 import { hasErrors } from './form-errors';
-import { saveWithServiceRole, type ServiceRoleChoice } from './service-role';
 
 interface JobFormOptions<Values, Errors, Input, Job> {
   initialValues: () => Values;
@@ -32,8 +34,9 @@ export function useJobForm<Values extends { serviceRole: ServiceRoleChoice }, Er
     mutationFn: (submitted) =>
       saveWithServiceRole(
         submitted.serviceRole,
+        BEDROCK_SERVICE_ID,
         (roleArn) => createJob.mutateAsync(toInput(submitted, roleArn)),
-        isRoleInUse,
+        { isRoleInUse },
       ),
   });
 

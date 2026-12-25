@@ -10,15 +10,15 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
-import { TagsEditor } from '../../../components/TagsEditor';
-import { toTagMap, type TagDraft } from '../../../utils/tags';
-import { validateBedrockTags } from '../components/bedrock-tags';
-import { ServiceRoleField } from '../components/ServiceRoleField';
 import {
   serviceRoleError,
   suggestRoleName,
   type ServiceRoleChoice,
-} from '../components/service-role';
+} from '../../../components/service-role';
+import { TagsEditor } from '../../../components/TagsEditor';
+import { toTagMap, type TagDraft } from '../../../utils/tags';
+import { validateBedrockTags } from '../components/bedrock-tags';
+import { ServiceRoleField } from '../components/ServiceRoleField';
 import { DataSourceFields } from './DataSourceFields';
 import {
   defaultDataSourceName,

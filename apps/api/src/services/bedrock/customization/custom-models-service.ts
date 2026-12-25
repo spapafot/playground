@@ -12,6 +12,7 @@ import {
   StopModelCustomizationJobCommand,
   type ValidationDataConfig,
 } from '@aws-sdk/client-bedrock';
+import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
   type DistillationDto,
@@ -346,7 +347,9 @@ export async function createCustomizationJob(
       ...toTypeSpecificInput(input),
     }),
   );
-  return getCustomizationJob(context, response.jobArn ?? input.jobName);
+  return readBack('The customization job was created', () =>
+    getCustomizationJob(context, response.jobArn ?? input.jobName),
+  );
 }
 
 export async function stopCustomizationJob(

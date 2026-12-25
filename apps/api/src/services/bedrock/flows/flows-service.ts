@@ -19,6 +19,7 @@ import {
   ValidateFlowDefinitionCommand,
 } from '@aws-sdk/client-bedrock-agent';
 import { assertLoadedState } from '../../shared/loaded-state.js';
+import { readBack } from '../../shared/read-back.js';
 import { afterFinalStep } from '../../shared/reported-rollback.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
@@ -240,9 +241,7 @@ export async function updateFlow(
       prepareFlow(context, id),
     );
   }
-  return afterFinalStep('The flow was saved, but it could not be read again.', () =>
-    getFlow(context, id),
-  );
+  return readBack('The flow was saved', () => getFlow(context, id));
 }
 
 /** Also deletes the versions and the aliases; Bedrock refuses a flow with aliases otherwise. */

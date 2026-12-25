@@ -11,6 +11,7 @@ import {
   ListEvaluationJobsCommand,
   StopEvaluationJobCommand,
 } from '@aws-sdk/client-bedrock';
+import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
   getResourceTags,
@@ -371,7 +372,9 @@ export async function createEvaluationJob(
       outputDataConfig: { s3Uri: input.outputS3Uri },
     }),
   );
-  return getEvaluationJob(context, response.jobArn ?? '');
+  return readBack('The evaluation job was created', () =>
+    getEvaluationJob(context, response.jobArn ?? ''),
+  );
 }
 
 export function listEvaluationJobTags(context: BedrockContext, arn: string): Promise<TagMap> {

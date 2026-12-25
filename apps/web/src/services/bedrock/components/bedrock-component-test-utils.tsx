@@ -42,8 +42,24 @@ export async function chooseInference(
 const ROLES_API = '/api/bedrock/service-roles';
 const NEW_ROLE_NAME = 'lc-new-role';
 
-/** Lets a form delete the role again that nameNewRole named. */
-export const DELETE_NEW_ROLE_ROUTE = {
+export const NEW_ROLE_ARN = `arn:aws:iam::000000000000:role/${NEW_ROLE_NAME}`;
+
+/** What a form is told about a save that failed after Bedrock may have stored the new role. */
+export const NEW_ROLE_KEPT_TEXT = `The new service role ${NEW_ROLE_NAME} was kept, because the save may have gone through. If nothing uses the role, delete it in IAM.`;
+
+/** Lets a form make the role that nameNewRole named, and delete it again. */
+export const NEW_ROLE_ROUTES = {
+  [`POST ${ROLES_API}`]: {
+    status: 201,
+    body: {
+      role: {
+        name: NEW_ROLE_NAME,
+        arn: NEW_ROLE_ARN,
+        servicePrincipals: ['bedrock.amazonaws.com'],
+        createdAt: null,
+      },
+    },
+  },
   [`DELETE ${ROLES_API}/${NEW_ROLE_NAME}`]: { status: 204 },
 };
 

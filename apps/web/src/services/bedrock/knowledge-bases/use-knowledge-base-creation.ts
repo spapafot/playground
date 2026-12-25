@@ -2,8 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 
 import type { ApiError } from '../../../api/client';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
+import type { ServiceRoleChoice } from '../../../components/service-role';
 import { useNotifications, useReportError } from '../../../shell/notifications';
-import { saveWithServiceRole, type ServiceRoleChoice } from '../components/service-role';
+import { BEDROCK_SERVICE_ID } from '../components/bedrock-service-ids';
 import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useCreateDataSource, useCreateKnowledgeBase } from './knowledge-bases-queries';
 import type {
@@ -30,7 +32,7 @@ export function useKnowledgeBaseCreation() {
   const createDataSource = useCreateDataSource();
   const creation = useMutation<KnowledgeBase, ApiError, NewKnowledgeBase>({
     mutationFn: async ({ role, toKnowledgeBase, dataSource }) => {
-      const knowledgeBase = await saveWithServiceRole(role, (roleArn) =>
+      const knowledgeBase = await saveWithServiceRole(role, BEDROCK_SERVICE_ID, (roleArn) =>
         createKnowledgeBase.mutateAsync(toKnowledgeBase(roleArn)),
       );
       try {

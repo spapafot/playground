@@ -567,6 +567,27 @@ describe('Bedrock customization routes', () => {
       expect(bedrockMock.commandCalls(CreateModelCustomizationJobCommand)).toHaveLength(0);
     });
 
+    it('should not report a created job as refused when it can not be read afterwards', async () => {
+      // Arrange: a 4xx would make the form delete the new role that the job uses
+      bedrockMock.on(CreateModelCustomizationJobCommand).resolves({ jobArn: JOB_ARN });
+      bedrockMock.on(GetModelCustomizationJobCommand).rejects(
+        new ResourceNotFoundException({
+          message: 'No such job.',
+          $metadata: { httpStatusCode: 404 },
+        }),
+      );
+
+      // Act
+      const response = await callRoute(routes, '/customization-jobs', 'POST', validJob);
+
+      // Assert
+      expect(response.status).toBe(500);
+      expect(response.body?.error).toMatchObject({
+        message:
+          'The customization job was created, but it could not be read afterwards: No such job.',
+      });
+    });
+
     it('should answer 409 for a job name that is already used', async () => {
       // Arrange
       bedrockMock.on(CreateModelCustomizationJobCommand).rejects(

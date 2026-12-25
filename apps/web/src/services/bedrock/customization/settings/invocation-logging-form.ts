@@ -1,5 +1,5 @@
+import { serviceRoleError, type ServiceRoleChoice } from '../../../../components/service-role';
 import { isS3Uri } from '../../components/s3-location';
-import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
 import type { InvocationLogging, InvocationLoggingDataTypes } from '../customization-types';
 
 export type LoggingDestination = 's3' | 'cloudWatch' | 'both';

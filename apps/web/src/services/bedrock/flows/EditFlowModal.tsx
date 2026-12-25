@@ -2,13 +2,13 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { FormModal } from '../../../components/FormModal';
-import { useNotifications } from '../../../shell/notifications';
-import { changedFields } from '../../../utils/changed-fields';
 import {
   serviceRoleError,
   suggestRoleName,
   type ServiceRoleChoice,
-} from '../components/service-role';
+} from '../../../components/service-role';
+import { useNotifications } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { ServiceRoleField } from '../components/ServiceRoleField';
 import { useJobForm } from '../components/use-job-form';
 import { ROLE_NAME_PREFIX, validateFlowDescription, validateFlowName } from './flow-form';

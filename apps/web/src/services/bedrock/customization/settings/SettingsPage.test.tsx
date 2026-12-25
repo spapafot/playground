@@ -6,8 +6,9 @@ import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   countNewRoles,
-  DELETE_NEW_ROLE_ROUTE,
   nameNewRole,
+  NEW_ROLE_KEPT_TEXT,
+  NEW_ROLE_ROUTES,
 } from '../../components/bedrock-component-test-utils';
 import {
   API,
@@ -176,6 +177,7 @@ describe('SettingsPage', () => {
         before: { loggingConfig: null },
         after: { loggingConfig: createLoggingConfig({ s3Uri: 's3://lc-other/logs' }) },
       }),
+      ...NEW_ROLE_ROUTES,
       'DELETE /api/bedrock/service-roles/lc-new-role': {
         status: 409,
         body: errorBody('DeleteConflict', 'It is attached.'),
@@ -204,7 +206,7 @@ describe('SettingsPage', () => {
     const refusal = 'The log group policy refuses the logs.';
     const fetchMock = mockSettingsApi(null, {
       [`PUT ${API.logging}`]: { status: 400, body: errorBody('ValidationException', refusal) },
-      ...DELETE_NEW_ROLE_ROUTE,
+      ...NEW_ROLE_ROUTES,
     });
     renderApp(PAGE);
     await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
@@ -219,6 +221,32 @@ describe('SettingsPage', () => {
     // Assert
     expect((await screen.findAllByText(refusal))[0]).toBeVisible();
     expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 1 });
+  });
+
+  it('should keep the new role when the settings may have been saved', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockSettingsApi(null, {
+      [`PUT ${API.logging}`]: {
+        status: 503,
+        body: errorBody('EMULATOR_UNREACHABLE', 'No answer.'),
+      },
+      ...NEW_ROLE_ROUTES,
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.click(screen.getByRole('radio', { name: 'CloudWatch Logs only' }));
+    await user.click(screen.getByRole('button', { name: /Log group name/ }));
+    await user.click(await screen.findByRole('option', { name: LOG_GROUP_NAME }));
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    const message = `No answer. ${NEW_ROLE_KEPT_TEXT}`;
+    expect((await screen.findAllByText(message))[0]).toBeVisible();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 0 });
   });
 
   it('should show the saved configuration and turn logging off', async () => {

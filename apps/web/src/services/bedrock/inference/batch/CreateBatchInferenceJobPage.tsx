@@ -8,12 +8,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { InfoLink } from '../../../../components/InfoLink';
+import { suggestRoleName } from '../../../../components/service-role';
 import { useNotifications } from '../../../../shell/notifications';
 import { JobForm } from '../../components/JobForm';
 import { ModelSelectField } from '../../components/ModelSelectField';
 import { S3LocationField } from '../../components/S3LocationField';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import { suggestRoleName } from '../../components/service-role';
 import { useJobForm } from '../../components/use-job-form';
 import { inferencePaths } from '../inference-paths';
 import { useCreateBatchInferenceJob } from '../inference-queries';

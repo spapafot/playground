@@ -1,8 +1,8 @@
+import { serviceRoleError, type ServiceRoleChoice } from '../../../../../components/service-role';
 import { toTagMap, type TagDraft } from '../../../../../utils/tags';
 import { validateBedrockTags } from '../../../components/bedrock-tags';
 import { isKmsKeyArn } from '../../../components/kms-key-arn';
 import { isS3Uri } from '../../../components/s3-location';
-import { serviceRoleError, type ServiceRoleChoice } from '../../../components/service-role';
 import type { CreateEvaluationJobInput } from '../../build-assess-types';
 
 const JOB_NAME_PATTERN = /^[a-z0-9](-*[a-z0-9])*$/;

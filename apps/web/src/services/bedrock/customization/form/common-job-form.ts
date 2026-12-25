@@ -1,9 +1,9 @@
-import { isS3Uri } from '../../components/s3-location';
 import {
   serviceRoleError,
   type ServiceRoleChoice,
   suggestRoleName,
-} from '../../components/service-role';
+} from '../../../../components/service-role';
+import { isS3Uri } from '../../components/s3-location';
 import {
   DEFAULT_KMS_KEY,
   type KmsKeyDraft,

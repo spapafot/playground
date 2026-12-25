@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../../test/test-utils';
 import {
   countNewRoles,
-  DELETE_NEW_ROLE_ROUTE,
   nameNewRole,
+  NEW_ROLE_KEPT_TEXT,
+  NEW_ROLE_ROUTES,
 } from '../../../components/bedrock-component-test-utils';
 import {
   API,
@@ -84,6 +85,29 @@ describe('CreateProgrammaticEvaluationPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', API.jobs)).toHaveLength(0);
   });
 
+  it('should keep the new role of a job that was created but not read', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const failure = 'The evaluation job was created, but it could not be read afterwards: No.';
+    const fetchMock = mockApi({
+      ...createEvaluationRoutes(),
+      [`POST ${API.jobs}`]: { status: 500, body: errorBody('InternalError', failure) },
+      ...NEW_ROLE_ROUTES,
+    });
+    renderApp(CREATE_PATH);
+    await screen.findByRole('textbox', { name: 'Evaluation name' });
+    await selectNovaPro(user, 'Select model');
+    fill(OUTPUT_FIELD, 's3://lc-bucket/results/');
+    await nameNewRole(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    // Assert
+    expect(await screen.findByText(`${failure} ${NEW_ROLE_KEPT_TEXT}`)).toBeInTheDocument();
+    expect(countNewRoles(fetchMock)).toEqual({ made: 1, deleted: 0 });
+  });
+
   it('should show why a create failed and delete the new role again', async () => {
     // Arrange
     const user = userEvent.setup();
@@ -91,7 +115,7 @@ describe('CreateProgrammaticEvaluationPage', () => {
     const fetchMock = mockApi({
       ...createEvaluationRoutes(),
       [`POST ${API.jobs}`]: { status: 409, body: errorBody('ConflictException', message) },
-      ...DELETE_NEW_ROLE_ROUTE,
+      ...NEW_ROLE_ROUTES,
     });
     renderApp(CREATE_PATH);
     await screen.findByRole('textbox', { name: 'Evaluation name' });
