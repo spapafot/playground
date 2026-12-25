@@ -456,6 +456,26 @@ describe('Pipe details', () => {
     expect(screen.getByText(/INSERT/)).toBeInTheDocument();
   });
 
+  it('should name the pipe after its tags were saved', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const tagsPath = `${PIPES}/orders-pipe/tags`;
+    const fetchMock = mockApi({ ...routes, [`PUT ${tagsPath}`]: { status: 204 } });
+    renderApp('/eventbridge/pipes/orders-pipe');
+    await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+    await user.click(screen.getByRole('button', { name: 'Manage tags' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+    const keys = screen.getAllByPlaceholderText('Enter key');
+    await user.type(keys[keys.length - 1] as HTMLElement, 'stage');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Tags for pipe orders-pipe were saved.')).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', tagsPath)).toHaveLength(1);
+  });
+
   it('should show why a pipe failed', async () => {
     const failed = { ...pipe, state: 'CREATE_FAILED', stateReason: 'Source does not exist.' };
     mockApi({ ...routes, [`${PIPES}/orders-pipe`]: { body: { pipe: failed } } });

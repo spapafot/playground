@@ -505,6 +505,32 @@ describe('Schedule groups', () => {
     expect(getRequestBodies(fetchMock, 'POST', '/api/eventbridge/schedule-groups')).toEqual([]);
   });
 
+  it('should ask for the value of a tag that an existing group gets', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const groupPath = '/api/eventbridge/schedule-groups/reports';
+    const fetchMock = mockApi({
+      ...routes,
+      [groupPath]: { body: { scheduleGroup: { ...group, tags: {} } } },
+      [`${SCHEDULES}?group=reports`]: { body: { schedules: [] } },
+      [`PUT ${groupPath}/tags`]: { status: 204 },
+    });
+    renderApp('/eventbridge/schedule-groups/reports');
+    await user.click(await screen.findByRole('tab', { name: 'Tags' }));
+    await user.click(await screen.findByRole('button', { name: 'Manage tags' }));
+    await user.click(await screen.findByRole('button', { name: 'Add new tag' }));
+    await user.type(screen.getByPlaceholderText('Enter key'), 'team');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('Enter a value. Every tag of a schedule group needs one.'),
+    ).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', `${groupPath}/tags`)).toEqual([]);
+  });
+
   it('should create a group with its tags', async () => {
     // Arrange
     const fetchMock = mockApi({

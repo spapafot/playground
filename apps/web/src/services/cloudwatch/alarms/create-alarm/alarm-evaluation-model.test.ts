@@ -58,6 +58,30 @@ describe('alarm evaluation model', () => {
   });
 
   describe('validateEvaluation', () => {
+    it('should take a stored statistic that the form does not know, but not a new one', () => {
+      // Arrange
+      const stored = { ...otherMetric, statistic: 'tm99' };
+      const withMetric = (metric: typeof otherMetric) => ({
+        ...createEvaluationValues(),
+        math: { ...createMathValues(), expression: 'm1 / m2', otherMetrics: [metric] },
+      });
+
+      // Act
+      const kept = validateEvaluation(withMetric(stored), FIVE_MINUTES, true, [stored]);
+      const changed = validateEvaluation(
+        withMetric({ ...stored, statistic: 'tm98' }),
+        FIVE_MINUTES,
+        true,
+        [stored],
+      );
+
+      // Assert
+      expect(kept.mathMetrics).toBeUndefined();
+      expect(changed.mathMetrics).toBe(
+        'Enter a statistic such as Average, Sum or p90 for each metric.',
+      );
+    });
+
     it('should name the IDs the expression uses that are not metrics of the alarm', () => {
       // Arrange
       const values = {
