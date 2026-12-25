@@ -7,6 +7,8 @@ export const AGENTCORE_BASE_PATH = '/bedrock-agentcore';
 export const agentCorePaths = {
   overview: `${AGENTCORE_BASE_PATH}/overview`,
   agents: `${AGENTCORE_BASE_PATH}/agents`,
+  // The console's path: its Playground is about harnesses
+  playground: `${AGENTCORE_BASE_PATH}/harnesses/playground`,
   browser: `${AGENTCORE_BASE_PATH}/browser`,
   codeInterpreter: `${AGENTCORE_BASE_PATH}/code-interpreter`,
   knowledgeBases: `${AGENTCORE_BASE_PATH}/knowledge-bases`,

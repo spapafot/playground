@@ -31,7 +31,7 @@ Captured:
 
 Playground keeps the header, the text and two cards side by side at the capture's width (6 of 12 columns), each linking to a Playground page:
 
-- "Build an agent": the text without the harness ("Deploy your own code to the runtime."); "Create agent" opens "Deploy your code" (`/bedrock-agentcore/agents/create`).
+- "Build an agent"; "Create agent" opens Agents (`/bedrock-agentcore/agents`).
 - "Evaluate your agents": the text without custom evaluators ("Measure quality with built-in evaluators, from correctness to tool-calling accuracy."); "Set up evaluator" opens Evaluations (`/bedrock-agentcore/evaluations`, batch evaluations with built-in evaluators).
 - Left out: "Observe your agents" (Observability is not built) and "Explore all capabilities" (an external documentation link).
 
@@ -48,12 +48,12 @@ Route `/bedrock-agentcore/agents`. Breadcrumbs "Amazon Bedrock AgentCore" > "Age
   - "Bring your own code" / "Deploy an agent built with any framework on a serverless runtime." / "Deploy your code"
 - Under the grid, on one line: "Setting up tools first?" and the link "Create a gateway".
 
-Playground shows the same container without the harness card ("Bring your own code" keeps its place in the first column). "Deploy your code" opens the create form; "Create a gateway" opens Gateways (`/bedrock-agentcore/gateways`).
+Playground shows the same container. "Start with harness" opens "Create harness" (`agentcore-harness.md`), "Deploy your code" opens the create form; "Create a gateway" opens Gateways (`/bedrock-agentcore/gateways`).
 
 ### With agents (built without a capture)
 
 - Page title (h1) "Agents".
-- Table "Agent runtimes" with the count in parentheses (convention: Playground lists only agents deployed on the runtime, harness agents are left out).
+- Table "Harnesses" (`agentcore-harness.md`), then table "Agent runtimes" with the count in parentheses: the agents deployed from an image or code. Both show once there is one of either kind.
 - Actions in order: refresh (icon), "Delete", "Deploy your code" (primary).
 - Single selection (radio, "Select <name>").
 - Columns: "Name" (link to the agent), "ID", "Status", "Version", "Last updated".
@@ -125,7 +125,6 @@ Route `/bedrock-agentcore/agents/<agent runtime id>/test`. Document title `Test 
 
 | Item                                                                       | Reason                                                                                                               |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| "Use a managed harness" / "Start with harness"                             | `ListHarnesses` is a stub (501): a harness could be created but never listed.                                        |
 | Overview "Observe your agents" / "View agent activity"                     | Observability is not built (feature state, no emulator operations).                                                  |
 | Overview "Explore all capabilities" / "Read the docs"                      | An external documentation link, not a Playground page.                                                               |
 | Delete one version                                                         | `DeleteAgentRuntime` with a version works, but the console offers no such action for agents (convention); not built. |

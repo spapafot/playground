@@ -1,0 +1,71 @@
+# Amazon Bedrock AgentCore: harnesses and Playground
+
+The shared chrome, the side navigation and the routes are in `agentcore.md`. A harness is an agent that AgentCore runs from a model, a prompt and tools. Labels are verbatim from the console for the Playground's welcome; every other screen is built without a capture, from console conventions and the SDK's inputs.
+
+## Captures used
+
+A saved console page of 2026-11-20: `03-playground.html`, the Playground of an account without harnesses. The card "Use a managed harness" of the Agents page is in `agentcore-runtime.md`.
+
+## Playground
+
+Route `/bedrock-agentcore/harnesses/playground`, the console's path. Document title `Playground | Amazon Bedrock AgentCore | us-east-1`.
+
+Captured, centred in one container without a page title:
+
+- "Welcome to Playground" (h2), "Create a new Harness or select an existing Harness to test", "Create new Harness" (primary), "Or", then a select "Select a Harness" beside "Test Harness" (disabled until a harness is selected).
+
+### Chat (built without a capture)
+
+`?harness=<harness id>`. One container per session:
+
+- Header `<harness name>`, "Model: <model>. Session: <session id>"; links "View harness" and "Test another Harness"; "End session" (enabled after the first answer), which starts a new session. Flash "Session <id> ended."
+- Alert: "The emulator runs no language model. It answers with a text of its own, and it fills the input of a tool with example values."
+- The messages ("You") and answers (`<harness name>`), with "<n> input tokens, <n> output tokens" under each answer.
+- A tool request shows "The harness asks for the tool <name>." with its input. The message field then gives way to "Result of <tool>" ("The emulator runs no tool for a harness. Enter what the tool returns.") and "Send result".
+- Message field "Enter a message" with "Send message". Only the new message is sent, as the service keeps the conversation of a session. A failure shows under "The harness did not answer", and the message stays in the field.
+
+## Harnesses table
+
+On the Agents page, above "Agent runtimes", once there is a harness or an agent:
+
+- Table "Harnesses" with the count. Actions: refresh (icon), "Delete", "Create harness" (primary). Single selection. Columns "Name" (link), "ID", "Status", "Version", "Last updated". Filter "Find harnesses". It refreshes every 2 seconds while a harness is changing.
+- "Delete" (also on the details page): typed confirmation "Delete <name>?", "Delete the harness <name> and all its versions? You can't undo this action.", checkbox "Also delete the managed memory" ("The memory that the service created for this harness, with everything in it."). Flash "Harness <name> deleted."
+
+## Create harness and Edit
+
+Routes `/bedrock-agentcore/harnesses/create` and `/bedrock-agentcore/harnesses/<harness id>/edit`, side navigation closed. Breadcrumbs "Agents" > "Create harness", or "Agents" > `<name>` > "Edit".
+
+- **Harness details:** "Harness name" (create only; "Up to 40 characters. Start with a letter and use letters, numbers and underscores (_)."), "Model" (the text models and the system inference profiles of Amazon Bedrock, or an entered ID), "System prompt - optional".
+- **Tools and memory:** "Tools - optional" (multiselect in groups: the built-in browser and your browsers, the built-in code interpreter, your gateways, and "Other tools of this harness"), "Memory": "Managed memory" (default), "Existing memory" with "Memory resource", or "No memory".
+- **Permissions:** the shared service role field; new roles are named `AmazonBedrockAgentCoreHarnessRole_<suffix>`.
+- **Limits:** "Maximum iterations" (75), "Maximum tokens - optional", "Timeout" (3600, in seconds). The numbers are the service's defaults.
+- Footer "Cancel", "Create harness" / "Save changes". Flash "Harness <name> created." / "Harness <name> updated." and the details page.
+- Edit sends only what the user changed, tools one by one. The system prompt and the memory are compared with the harness as it is now: when one of them changed since the page was opened, nothing is saved, the alert "The harness changed since you opened this page" shows, and the next save goes through. A harness with a model of another provider shows which one it is; a model of Amazon Bedrock takes its place.
+
+## Harness details
+
+Route `/bedrock-agentcore/harnesses/<harness id>`. Actions "Delete", "Edit", "Test Harness" (primary, opens the chat).
+
+- **Harness details:** "Name", "Harness ID", "Harness ARN" (copy), "Status", "Version", "Service role" (copy), "Created", "Last updated", "Failure reason".
+- **Agent loop:** "Model", "Memory", "Allowed tools", "Maximum iterations", "Maximum tokens", "Timeout", "Truncation", "System prompt".
+- **Tools (n)** table: "Name", "Type", "Resource".
+
+## Left out
+
+| Item                                                                                       | Reason                                                                                     |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Endpoints of a harness                                                                     | `ListHarnessEndpoints` is a stub (501).                                                    |
+| Tags                                                                                       | The emulator refuses tags on a harness: "tagging is not supported for this resource type". |
+| Older versions                                                                             | They can be read, but a harness always runs its latest version without endpoints.          |
+| Skills, hooks, environment, network, authorizer, truncation, allowed tools, model settings | No fields; an update keeps what is stored.                                                 |
+| Adding inline functions and remote MCP servers                                             | No fields; those that a harness has are listed, kept, and can be removed.                  |
+
+## Emulator behaviour
+
+- **Update keeps what is not sent.** Each update makes a new version. The model, the tools, the system prompt and the memory are replaced as a whole when they are sent, so Playground reads the harness first. An empty prompt and an empty tool list are accepted; a token limit cannot be taken away again.
+- **Statuses:** `CREATING` and `UPDATING` for a moment, then `READY`. A name that exists answers 409.
+- **Managed memory** is a memory named `harness_<name>`. It appears on the Memory page, and it stays when the harness gets another memory or is deleted without it.
+- **Answers:** no language model runs. The answer opens with "No language model runs in this emulator." and may add the value of a sum in the message or what a tool returned. With a tool, the first message always gets a tool request, whose input is made from the tool's schema.
+- **A tool without a name is never used,** so Playground names each tool that it adds after its resource (`orders-a1b2c3d4e5`), or `browser` and `code_interpreter`.
+- **Errors:** a harness without a model answers 400 "No model is configured for this harness."; a model of another provider answers 424. An error can also arrive in the stream, after the status 200.
+- **Sessions** end with `StopRuntimeSession` on the runtime that the service keeps for the harness; that runtime is not in the list of agent runtimes.

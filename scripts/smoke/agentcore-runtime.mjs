@@ -291,7 +291,7 @@ async function overview(page) {
   }
   await screenshot(page, 'overview');
   await page.getByRole('link', { name: 'Create agent' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Deploy your code' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Agents' }).waitFor();
 }
 
 async function deployAgent(page, imageUri) {
@@ -305,9 +305,6 @@ async function deployAgent(page, imageUri) {
   const empty = page.getByText("You don't have any agents yet");
   const table = page.getByRole('heading', { name: /Agent runtimes/ });
   await empty.or(table).first().waitFor();
-  if ((await page.getByText('Start with harness').count()) > 0) {
-    throw new Error('The Agents page offers the harness, which is not built.');
-  }
   await screenshot(page, 'agents');
 
   log('Deploy your code');
@@ -518,7 +515,7 @@ async function deleteFromList(page, roleArn, imageUri) {
   );
   await page.getByRole('radio', { name: `Select ${listAgentName}` }).check();
   await screenshot(page, 'agents-list');
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete agent' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete ${listAgentName}?` });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();

@@ -1,0 +1,24 @@
+/* Messages and answers keep their line breaks, and long words wrap inside the chat */
+.agentcore-chat-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The welcome stands in the middle of the container, like the console's */
+.agentcore-playground-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+}
+
+.agentcore-playground-welcome__choice {
+  display: flex;
+  gap: 12px;
+}
+
+.agentcore-playground-welcome__select {
+  width: 250px;
+}

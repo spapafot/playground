@@ -317,6 +317,7 @@ describe('AgentDetailsPage', () => {
     const fetchMock = mockDetailsApi({
       [`DELETE ${API.runtime(RUNTIME_ID)}`]: { status: 204 },
       [API.runtimes]: { body: { agentRuntimes: [] } },
+      [API.harnesses]: { body: { harnesses: [] } },
     });
     renderApp(PAGE);
     await screen.findByRole('heading', { level: 1, name: RUNTIME_NAME });

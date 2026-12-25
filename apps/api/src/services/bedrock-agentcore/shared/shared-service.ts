@@ -14,6 +14,7 @@ import {
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
 import { withRollback } from '../../shared/with-rollback.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
+import { listHarnesses } from '../harness/harnesses-service.js';
 import { parseS3Uri } from '../tools/tools-format.js';
 
 export const AGENTCORE_SERVICE_PRINCIPAL = 'bedrock-agentcore.amazonaws.com';
@@ -209,9 +210,9 @@ export async function listContainerImages(context: AgentCoreContext): Promise<Co
   return images;
 }
 
-/** The dashboard count. */
-export async function countAgentRuntimes(context: AgentCoreContext): Promise<number> {
-  let count = 0;
+/** The dashboard count: the agents deployed from an image or code, and the harnesses. */
+export async function countAgents(context: AgentCoreContext): Promise<number> {
+  let count = (await listHarnesses(context)).length;
   let nextToken: string | undefined;
   do {
     const response = await context.control().send(new ListAgentRuntimesCommand({ nextToken }));

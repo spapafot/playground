@@ -1,6 +1,6 @@
 # Amazon Bedrock AgentCore
 
-Playground covers agents with their versions and endpoints, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth, memory, knowledge bases (shared with Bedrock) and batch evaluations.
+Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth, memory, knowledge bases (shared with Bedrock) and batch evaluations.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -9,7 +9,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Overview                                                     | Nav     | Built        | -          | Welcome and two of the console's four cards ("Build an agent", "Evaluate your agents")                                     |
 | Overview - "Observe your agents", "Explore all capabilities" | Page    | Out of scope | -          | Observability is not built; the other is external documentation                                                            |
 | Agents                                                       | Nav     | Built        | Works      | -                                                                                                                          |
-| Agents - "Start with harness"                                | Action  | Missing      | Works      | CreateHarness works; ListHarnesses and InvokeHarness are supported                                                         |
+| Agents - "Start with harness"                                | Action  | Built        | Partial    | Create, edit, delete; no harness endpoints or tags, and no field for skills, hooks and network                             |
 | Agents - Deploy your code                                    | Page    | Built        | Works      | An ECR image, or a .zip file in S3; HTTP, MCP, A2A, AG-UI                                                                  |
 | Agents - agent details                                       | Page    | Built        | Works      | Configuration, environment variables                                                                                       |
 | Agents - version select                                      | Setting | Built        | Works      | The versions that the service lists, the latest first                                                                      |
@@ -19,7 +19,7 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Agents - test agent                                          | Page    | Built        | Partial    | Endpoint, session, payload and answer; the emulator runs only Python code from S3, no container images                     |
 | Agents - code from S3, VPC mode, authorizer, lifecycle       | Setting | Built        | Works      | On the deploy and the update form; the emulator runs only Python code                                                      |
 | Agents - tags                                                | Setting | Built        | Works      | On the deploy form and the details page                                                                                    |
-| Playground                                                   | Nav     | Missing      | Works      | ListHarnesses and InvokeAgentRuntime are supported                                                                         |
+| Playground                                                   | Nav     | Built        | Partial    | Chat with a harness; the emulator runs no language model and answers with a text of its own                                |
 | Observability                                                | Nav     | Out of scope | -          | Feature state (not enabled); no insights operations                                                                        |
 | Connections - Browser                                        | Nav     | Built        | Works      | Built-in and custom browsers in one table                                                                                  |
 | Browser - Profiles tab                                       | Tab     | Built        | Works      | Create, delete                                                                                                             |

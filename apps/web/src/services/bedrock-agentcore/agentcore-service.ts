@@ -3,6 +3,7 @@ import type { ServiceDefinition } from '../types';
 import { buildAgentCoreNavItems } from './agentcore-navigation';
 import { AGENTCORE_BASE_PATH, agentCorePaths } from './agentcore-paths';
 import { identityMemoryRoutes } from './identity-memory/identity-memory-routes';
+import { harnessRoutes } from './harness/harness-routes';
 import { runtimeRoutes } from './runtime/runtime-routes';
 import { toolsRoutes } from './tools/tools-routes';
 
@@ -21,5 +22,5 @@ export const agentCoreService: ServiceDefinition = {
   basePath: AGENTCORE_BASE_PATH,
   homePath: agentCorePaths.overview,
   navItems: buildAgentCoreNavItems(),
-  routes: [...runtimeRoutes, ...toolsRoutes, ...identityMemoryRoutes],
+  routes: [...runtimeRoutes, ...harnessRoutes, ...toolsRoutes, ...identityMemoryRoutes],
 };

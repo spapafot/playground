@@ -13,6 +13,7 @@ import { queryKeys } from '../../api/queries';
 export type AgentCoreQueryArea =
   | 'shared'
   | 'agent-runtimes'
+  | 'harnesses'
   | 'browsers'
   | 'browser-profiles'
   | 'code-interpreters'
@@ -36,6 +37,7 @@ export const agentCoreKeys = {
   s3Buckets: ['bedrock-agentcore', 'shared', 's3-buckets'] as const,
   containerImages: ['bedrock-agentcore', 'shared', 'container-images'] as const,
   network: ['bedrock-agentcore', 'shared', 'network'] as const,
+  models: ['bedrock-agentcore', 'shared', 'models'] as const,
   tags: (arn: string) => ['bedrock-agentcore', 'shared', 'tags', arn] as const,
 };
 

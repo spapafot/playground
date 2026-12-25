@@ -24,6 +24,7 @@ export const API = {
     `${API_ROOT}/agent-runtimes/${encodeURIComponent(id)}/endpoints/${encodeURIComponent(name)}`,
   containerImages: `${API_ROOT}/container-images`,
   serviceRoles: `${API_ROOT}/service-roles`,
+  harnesses: `${API_ROOT}/harnesses`,
 };
 
 export const SUBNET_ID = 'subnet-0a';

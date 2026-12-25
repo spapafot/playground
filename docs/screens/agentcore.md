@@ -6,7 +6,8 @@ This file holds the shared chrome, the side navigation, the routes, the scope an
 
 | Area            | Spec                           | Screens                                                                            |
 | --------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
-| runtime         | `agentcore-runtime.md`         | Overview, Agents (agent runtimes and endpoints)                                    |
+| runtime         | `agentcore-runtime.md`         | Overview, Agents (agent runtimes, endpoints, test page)                            |
+| harness         | `agentcore-harness.md`         | Harnesses, Playground                                                              |
 | tools           | `agentcore-tools.md`           | Browser and browser profiles, Code Interpreter, Gateways and configuration bundles |
 | identity-memory | `agentcore-identity-memory.md` | Outbound Auth, Memory, Knowledge Bases (KB), Evaluations                           |
 
@@ -53,13 +54,12 @@ Feature states, not permission gaps: Observability is not enabled and Insights s
 
 Captured verbatim: title "Amazon Bedrock AgentCore"; Overview, Agents, Playground, Observability; section **Connections**: Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth, Payments; section **Resources**: Memory, Evaluations, Gateways, Policy, Capacity providers, Optimizations, Registry; then "Amazon Bedrock" (a link to the Bedrock console), "User guide" and "Bedrock Service Terms" (external).
 
-Playground keeps Overview, Agents; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
+Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Interpreter, Knowledge Bases (KB), Outbound Auth; **Resources** Memory, Evaluations, Gateways; then "Amazon Bedrock" (a link to Playground's Bedrock Overview). Bedrock's side nav gets the matching "AgentCore" link.
 
 ## Scope
 
 | Console item                                                                  | Why it is left out                                                                                                                                                                                                          |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Playground, harness agents ("Start with harness")                             | `ListHarnesses` and `InvokeAgentRuntime` are stubs (501): a harness could be created but never listed, and nothing can be invoked.                                                                                          |
 | Observability                                                                 | Feature state (not enabled); the emulator has no insights operations.                                                                                                                                                       |
 | Payments                                                                      | `ListPaymentManagers`, `ListPaymentConnectors` and `ListPaymentCredentialProviders` are stubs.                                                                                                                              |
 | Policy                                                                        | `ListPolicyEngines` and `ListPolicies` are stubs.                                                                                                                                                                           |
@@ -72,17 +72,18 @@ Playground keeps Overview, Agents; **Connections** Browser, Code Interpreter, Kn
 
 ## Playground routes
 
-| Route                                 | Page                                         | Area            |
-| ------------------------------------- | -------------------------------------------- | --------------- |
-| `/bedrock-agentcore/overview`         | Overview                                     | runtime         |
-| `/bedrock-agentcore/agents`           | Agents                                       | runtime         |
-| `/bedrock-agentcore/browser`          | Browser (`?tab=` for Browser profiles)       | tools           |
-| `/bedrock-agentcore/code-interpreter` | Code Interpreter                             | tools           |
-| `/bedrock-agentcore/gateways`         | Gateways (`?tab=` for Configuration bundles) | tools           |
-| `/bedrock-agentcore/outbound-auth`    | Outbound Auth                                | identity-memory |
-| `/bedrock-agentcore/memory`           | Memory                                       | identity-memory |
-| `/bedrock-agentcore/knowledge-bases`  | Knowledge Bases (KB)                         | identity-memory |
-| `/bedrock-agentcore/evaluations`      | Evaluations                                  | identity-memory |
+| Route                                     | Page                                         | Area            |
+| ----------------------------------------- | -------------------------------------------- | --------------- |
+| `/bedrock-agentcore/overview`             | Overview                                     | runtime         |
+| `/bedrock-agentcore/agents`               | Agents                                       | runtime         |
+| `/bedrock-agentcore/harnesses/playground` | Playground                                   | harness         |
+| `/bedrock-agentcore/browser`              | Browser (`?tab=` for Browser profiles)       | tools           |
+| `/bedrock-agentcore/code-interpreter`     | Code Interpreter                             | tools           |
+| `/bedrock-agentcore/gateways`             | Gateways (`?tab=` for Configuration bundles) | tools           |
+| `/bedrock-agentcore/outbound-auth`        | Outbound Auth                                | identity-memory |
+| `/bedrock-agentcore/memory`               | Memory                                       | identity-memory |
+| `/bedrock-agentcore/knowledge-bases`      | Knowledge Bases (KB)                         | identity-memory |
+| `/bedrock-agentcore/evaluations`          | Evaluations                                  | identity-memory |
 
 ## Emulator behaviour
 
