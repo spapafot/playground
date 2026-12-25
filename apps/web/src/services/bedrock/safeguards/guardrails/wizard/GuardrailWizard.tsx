@@ -5,7 +5,6 @@ import { type ReactNode, useState } from 'react';
 import {
   GUARDRAIL_STEP,
   GUARDRAIL_STEP_TITLES,
-  isStepChanged,
   isStepValid,
   validateDetails,
   validateGrounding,
@@ -44,7 +43,7 @@ interface GuardrailWizardProps {
   /** Why the last save failed, above the buttons of the last step. */
   errorText?: string;
   /** Shown at the end of the last step, such as a change made elsewhere. */
-  notice?: ReactNode;
+  renderNotice?: (values: GuardrailFormValues) => ReactNode;
   /** Called with values that passed every step's validation. */
   onSubmit: (values: GuardrailFormValues) => void;
   onCancel: () => void;
@@ -66,7 +65,7 @@ export function GuardrailWizard({
   initialStepIndex = GUARDRAIL_STEP.details,
   isSubmitting,
   errorText,
-  notice,
+  renderNotice,
   onSubmit,
   onCancel,
 }: GuardrailWizardProps) {
@@ -76,6 +75,7 @@ export function GuardrailWizard({
   const [checkedSteps, setCheckedSteps] = useState<ReadonlySet<number>>(new Set());
   const titles = stepTitles(mode);
   const showTags = mode === 'create';
+  const openedValues = mode === 'edit' ? initialValues : undefined;
 
   function change(update: Partial<GuardrailFormValues>): void {
     setValues((current) => ({ ...current, ...update }));
@@ -88,8 +88,7 @@ export function GuardrailWizard({
   /** The first step before `end` whose fields are not valid, or null. */
   function firstInvalidStep(end: number): number | null {
     for (let step = 0; step < end; step += 1) {
-      const isEdited = mode === 'create' || isStepChanged(step, initialValues, values);
-      if (isEdited && !isStepValid(step, values)) return step;
+      if (!isStepValid(step, values, openedValues)) return step;
     }
     return null;
   }
@@ -123,7 +122,9 @@ export function GuardrailWizard({
       content: (
         <GuardrailDetailsStep
           values={values}
-          errors={isChecked(GUARDRAIL_STEP.details) ? validateDetails(values) : { tags: [] }}
+          errors={
+            isChecked(GUARDRAIL_STEP.details) ? validateDetails(values, openedValues) : { tags: [] }
+          }
           showTags={showTags}
           onChange={change}
         />
@@ -150,7 +151,9 @@ export function GuardrailWizard({
       content: (
         <WordFiltersStep
           values={values}
-          wordErrors={isChecked(GUARDRAIL_STEP.wordFilters) ? validateWords(values) : []}
+          wordErrors={
+            isChecked(GUARDRAIL_STEP.wordFilters) ? validateWords(values, openedValues) : []
+          }
           onChange={change}
         />
       ),
@@ -163,7 +166,7 @@ export function GuardrailWizard({
           values={values}
           errors={
             isChecked(GUARDRAIL_STEP.sensitiveInformation)
-              ? validateSensitiveInformation(values)
+              ? validateSensitiveInformation(values, openedValues)
               : { piiEntities: [], regexes: [] }
           }
           onChange={change}
@@ -176,7 +179,11 @@ export function GuardrailWizard({
       content: (
         <ContextualGroundingStep
           values={values}
-          errors={isChecked(GUARDRAIL_STEP.contextualGrounding) ? validateGrounding(values) : {}}
+          errors={
+            isChecked(GUARDRAIL_STEP.contextualGrounding)
+              ? validateGrounding(values, openedValues)
+              : {}
+          }
           onChange={change}
         />
       ),
@@ -200,7 +207,7 @@ export function GuardrailWizard({
       content: (
         <SpaceBetween size="l">
           <GuardrailReviewStep values={values} showTags={showTags} onEdit={setActiveStepIndex} />
-          {notice}
+          {renderNotice?.(values)}
         </SpaceBetween>
       ),
     },

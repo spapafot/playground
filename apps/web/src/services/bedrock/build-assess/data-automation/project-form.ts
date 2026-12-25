@@ -47,7 +47,7 @@ export function validateProjectForm(
   return {
     // Projects can't be renamed
     name: null,
-    description: errors.description,
+    description: values.description === openedWith.description ? null : errors.description,
     granularity: stored.granularity ? null : errors.granularity,
     textFormats: stored.textFormats ? null : errors.textFormats,
   };

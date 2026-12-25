@@ -119,7 +119,7 @@ export function InvocationLoggingForm({ config, onSaved }: InvocationLoggingForm
   const [values, setValues] = useState<InvocationLoggingFormValues>(savedValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isCreatingRole, setIsCreatingRole] = useState(false);
-  const errors = validateLoggingForm(values);
+  const errors = validateLoggingForm(values, savedValues);
   const shownErrors = hasSubmitted ? errors : null;
   const isChanged = !isSameForm(values, savedValues);
 

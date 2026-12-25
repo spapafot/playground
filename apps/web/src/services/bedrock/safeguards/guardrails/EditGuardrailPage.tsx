@@ -10,7 +10,7 @@ import { useNotifications } from '../../../../shell/notifications';
 import { isMissingResource } from '../../bedrock-errors';
 import { safeguardsPaths } from '../safeguards-paths';
 import { guardrailKeys, useGuardrail, useUpdateGuardrail } from '../safeguards-queries';
-import type { Guardrail, GuardrailChanges } from '../safeguards-types';
+import type { Guardrail } from '../safeguards-types';
 import { ChangedGuardrailAlert } from './ChangedGuardrailAlert';
 import {
   changedGuardrailFields,
@@ -44,7 +44,6 @@ function EditGuardrailForm({ guardrail, initialStepIndex }: EditGuardrailFormPro
   const [openedGuardrail] = useState(guardrail);
   const [initialValues] = useState(() => valuesFromGuardrail(guardrail));
   const loadedGuardrail = useLoadedState(guardrailKeys.guardrail(guardrail.id), guardrail);
-  const [refusedChanges, setRefusedChanges] = useState<GuardrailChanges>({});
   const failure = saveFailure(updateGuardrail.error, 'Failed to update guardrail');
 
   function close(): void {
@@ -64,9 +63,7 @@ function EditGuardrailForm({ guardrail, initialStepIndex }: EditGuardrailFormPro
           notify({ type: 'success', content: `Guardrail ${updated.name} updated.` });
           close();
         },
-        onError: (error) => {
-          if (loadedGuardrail.reloadAfter(error)) setRefusedChanges(changes);
-        },
+        onError: (error) => loadedGuardrail.reloadAfter(error),
       },
     );
   }
@@ -78,11 +75,15 @@ function EditGuardrailForm({ guardrail, initialStepIndex }: EditGuardrailFormPro
       initialStepIndex={initialStepIndex}
       isSubmitting={updateGuardrail.isPending}
       errorText={failure?.content}
-      notice={
+      renderNotice={(values) =>
         loadedGuardrail.hasChanged && (
           <ChangedGuardrailAlert
             stored={loadedGuardrail.state}
-            lists={listsChangedElsewhere(openedGuardrail, loadedGuardrail.state, refusedChanges)}
+            lists={listsChangedElsewhere(
+              openedGuardrail,
+              loadedGuardrail.state,
+              changedGuardrailFields(initialValues, values),
+            )}
           />
         )
       }

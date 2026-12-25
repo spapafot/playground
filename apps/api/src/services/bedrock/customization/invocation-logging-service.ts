@@ -112,8 +112,8 @@ export function toLoggingConfig(
 
 /**
  * What the user changed in the settings the form was opened with, applied to the current ones. A
- * save is refused when logging was turned on or off elsewhere, or when it would leave no
- * destination.
+ * save is refused when logging was turned on or off elsewhere, when the CloudWatch Logs destination
+ * was changed on both sides, or when no destination would be left.
  */
 export function applyLoggingEdit(
   current: InvocationLoggingDto | null,
@@ -126,6 +126,14 @@ export function applyLoggingEdit(
     isDeepStrictEqual(loadedValue, desiredValue) ? currentValue : desiredValue;
   const isIncluded = (type: keyof InvocationLoggingDataTypes) =>
     pick(current.dataTypes[type], loaded.dataTypes[type], desired.dataTypes[type]);
+  // The log group, the role and the location for large data belong together
+  if (
+    !isDeepStrictEqual(desired.cloudWatch, loaded.cloudWatch) &&
+    !isDeepStrictEqual(desired.cloudWatch, current.cloudWatch) &&
+    !isDeepStrictEqual(current.cloudWatch, loaded.cloudWatch)
+  ) {
+    throw changedSinceOpenedError(LOGGING_SUBJECT);
+  }
   const settings: InvocationLoggingDto = {
     s3Uri: pick(current.s3Uri, loaded.s3Uri, desired.s3Uri),
     cloudWatch: pick(current.cloudWatch, loaded.cloudWatch, desired.cloudWatch),

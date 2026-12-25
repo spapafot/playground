@@ -627,6 +627,21 @@ describe('Bedrock customization routes', () => {
         expect(saved).toBeUndefined();
       });
 
+      it('should refuse a log group for a role that was changed meanwhile', async () => {
+        // Act
+        const { response } = await putLogging(STORED, {
+          ...LOADED,
+          cloudWatch: { ...LOADED.cloudWatch, logGroupName: '/lc-other' },
+          loaded: {
+            ...LOADED,
+            cloudWatch: { ...LOADED.cloudWatch, roleArn: `${ROLE_ARN}-older` },
+          },
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+      });
+
       it('should refuse a save that would leave no destination', async () => {
         // Act: the S3 location was removed meanwhile, and the user removes CloudWatch Logs
         const { response } = await putLogging(

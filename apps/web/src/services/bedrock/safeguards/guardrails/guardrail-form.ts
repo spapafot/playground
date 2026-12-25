@@ -131,9 +131,15 @@ export interface DetailsErrors {
   tags: Array<string | null>;
 }
 
+export interface RegexErrors {
+  name?: string;
+  pattern?: string;
+  description?: string;
+}
+
 export interface SensitiveInformationErrors {
   piiEntities: Array<string | null>;
-  regexes: Array<{ name?: string; pattern?: string; description?: string }>;
+  regexes: RegexErrors[];
 }
 
 export interface GroundingErrors {
@@ -450,7 +456,38 @@ function messageError(message: string): string | undefined {
   return undefined;
 }
 
-export function validateDetails(values: GuardrailFormValues): DetailsErrors {
+/**
+ * The validators take the values that the edit form was opened with. What is stored passes as long
+ * as the user leaves it alone, also when the form would refuse it as new input.
+ */
+function isStoredValue(
+  field: keyof GuardrailFormValues,
+  values: GuardrailFormValues,
+  opened: GuardrailFormValues | undefined,
+): boolean {
+  return opened !== undefined && values[field] === opened[field];
+}
+
+function isSameValue(first: unknown, second: unknown): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
+/** Whether the opened form holds this row, for as many equal rows as there are up to this one. */
+function isStoredRow<Row>(
+  rows: readonly Row[],
+  index: number,
+  openedRows: readonly Row[] | undefined,
+): boolean {
+  if (!openedRows) return false;
+  const count = (items: readonly Row[]) =>
+    items.filter((item) => isSameValue(item, rows[index])).length;
+  return count(rows.slice(0, index + 1)) <= count(openedRows);
+}
+
+export function validateDetails(
+  values: GuardrailFormValues,
+  opened?: GuardrailFormValues,
+): DetailsErrors {
   const name = values.name.trim();
   let nameError: string | undefined;
   if (!name) nameError = 'Enter a name.';
@@ -458,28 +495,29 @@ export function validateDetails(values: GuardrailFormValues): DetailsErrors {
   else if (!NAME_PATTERN.test(name)) {
     nameError = 'Valid characters are a-z, A-Z, 0-9, _ (underscore) and - (hyphen).';
   }
+  const isStored = (field: keyof GuardrailFormValues) => isStoredValue(field, values, opened);
   return {
-    name: nameError,
+    name: isStored('name') ? undefined : nameError,
     description:
-      values.description.length > MAX_DESCRIPTION_LENGTH
+      values.description.length > MAX_DESCRIPTION_LENGTH && !isStored('description')
         ? 'The description can have up to 200 characters.'
         : undefined,
-    blockedInputMessaging: messageError(values.blockedInputMessaging),
-    blockedOutputsMessaging: values.sameMessageForResponses
+    blockedInputMessaging: isStored('blockedInputMessaging')
       ? undefined
-      : messageError(values.blockedOutputsMessaging),
+      : messageError(values.blockedInputMessaging),
+    blockedOutputsMessaging:
+      values.sameMessageForResponses || isStored('blockedOutputsMessaging')
+        ? undefined
+        : messageError(values.blockedOutputsMessaging),
     tags: validateTags(values.tags),
   };
 }
 
-/**
- * `storedDefinition` is the definition the topic had: a guardrail in the Standard tier takes longer
- * ones than the form does, and such a definition can stay.
- */
+/** `stored` is the topic before the edit: what the user does not change in it can stay. */
 export function validateTopic(
   topic: DeniedTopic,
   otherNames: readonly string[],
-  storedDefinition?: string,
+  stored?: DeniedTopic | null,
 ): TopicErrors {
   const name = topic.name.trim();
   let nameError: string | undefined;
@@ -492,10 +530,7 @@ export function validateTopic(
   } else if (otherNames.includes(name)) nameError = 'Another denied topic has this name.';
   let definitionError: string | undefined;
   if (!topic.definition.trim()) definitionError = 'Enter a definition.';
-  else if (
-    topic.definition.length > MAX_TOPIC_DEFINITION_LENGTH &&
-    topic.definition !== storedDefinition
-  ) {
+  else if (topic.definition.length > MAX_TOPIC_DEFINITION_LENGTH) {
     definitionError = 'The definition can have up to 200 characters.';
   }
   const examplesError =
@@ -503,7 +538,11 @@ export function validateTopic(
     topic.examples.some((example) => example.length > MAX_TOPIC_EXAMPLE_LENGTH)
       ? 'Add up to 5 phrases of up to 100 characters each.'
       : undefined;
-  return { name: nameError, definition: definitionError, examples: examplesError };
+  return {
+    name: topic.name === stored?.name ? undefined : nameError,
+    definition: topic.definition === stored?.definition ? undefined : definitionError,
+    examples: isSameValue(topic.examples, stored?.examples) ? undefined : examplesError,
+  };
 }
 
 /** One sample phrase per line; blank lines are dropped. */
@@ -514,8 +553,12 @@ export function parseExamples(text: string): string[] {
     .filter(Boolean);
 }
 
-export function validateWords(values: GuardrailFormValues): Array<string | null> {
+export function validateWords(
+  values: GuardrailFormValues,
+  opened?: GuardrailFormValues,
+): Array<string | null> {
   return values.words.map((word, index) => {
+    if (isStoredRow(values.words, index, opened?.words)) return null;
     const text = word.trim();
     if (!text) return 'Enter a word or phrase.';
     if (text.length > MAX_WORD_LENGTH) return 'A word or phrase can have up to 100 characters.';
@@ -528,31 +571,41 @@ export function validateWords(values: GuardrailFormValues): Array<string | null>
 
 export function validateSensitiveInformation(
   values: GuardrailFormValues,
+  opened?: GuardrailFormValues,
 ): SensitiveInformationErrors {
   return {
     piiEntities: values.piiEntities.map((entity, index) => {
+      if (isStoredRow(values.piiEntities, index, opened?.piiEntities)) return null;
       if (!entity.type) return 'Choose a PII type.';
       const isRepeated = values.piiEntities.some(
         (other, otherIndex) => otherIndex < index && other.type === entity.type,
       );
       return isRepeated ? 'This PII type is already in the list.' : null;
     }),
-    regexes: values.regexes.map((regex) => ({
-      name: !regex.name.trim()
-        ? 'Enter a name.'
-        : regex.name.length > MAX_REGEX_NAME_LENGTH
-          ? 'The name can have up to 100 characters.'
-          : undefined,
-      pattern: !regex.pattern
-        ? 'Enter a regex pattern.'
-        : regex.pattern.length > MAX_REGEX_PATTERN_LENGTH
-          ? 'The pattern can have up to 500 characters.'
-          : undefined,
-      description:
-        regex.description.length > MAX_REGEX_DESCRIPTION_LENGTH
-          ? 'The description can have up to 1000 characters.'
-          : undefined,
-    })),
+    regexes: values.regexes.map((regex, index) =>
+      isStoredRow(values.regexes, index, opened?.regexes) ? {} : regexErrors(regex),
+    ),
+  };
+}
+
+function regexErrors(regex: RegexRow): RegexErrors {
+  let nameError: string | undefined;
+  if (!regex.name.trim()) nameError = 'Enter a name.';
+  else if (regex.name.length > MAX_REGEX_NAME_LENGTH) {
+    nameError = 'The name can have up to 100 characters.';
+  }
+  let patternError: string | undefined;
+  if (!regex.pattern) patternError = 'Enter a regex pattern.';
+  else if (regex.pattern.length > MAX_REGEX_PATTERN_LENGTH) {
+    patternError = 'The pattern can have up to 500 characters.';
+  }
+  return {
+    name: nameError,
+    pattern: patternError,
+    description:
+      regex.description.length > MAX_REGEX_DESCRIPTION_LENGTH
+        ? 'The description can have up to 1000 characters.'
+        : undefined,
   };
 }
 
@@ -564,14 +617,22 @@ function thresholdError(text: string, max: number): string | undefined {
   return undefined;
 }
 
-export function validateGrounding(values: GuardrailFormValues): GroundingErrors {
+export function validateGrounding(
+  values: GuardrailFormValues,
+  opened?: GuardrailFormValues,
+): GroundingErrors {
+  const isStored = (field: keyof GuardrailFormValues) => isStoredValue(field, values, opened);
+  const isGroundingStored = opened?.groundingEnabled && isStored('groundingThreshold');
+  const isRelevanceStored = opened?.relevanceEnabled && isStored('relevanceThreshold');
   return {
-    groundingThreshold: values.groundingEnabled
-      ? thresholdError(values.groundingThreshold, MAX_GROUNDING_THRESHOLD)
-      : undefined,
-    relevanceThreshold: values.relevanceEnabled
-      ? thresholdError(values.relevanceThreshold, MAX_GROUNDING_THRESHOLD)
-      : undefined,
+    groundingThreshold:
+      values.groundingEnabled && !isGroundingStored
+        ? thresholdError(values.groundingThreshold, MAX_GROUNDING_THRESHOLD)
+        : undefined,
+    relevanceThreshold:
+      values.relevanceEnabled && !isRelevanceStored
+        ? thresholdError(values.relevanceThreshold, MAX_GROUNDING_THRESHOLD)
+        : undefined,
   };
 }
 
@@ -607,55 +668,21 @@ function hasError(errors: object): boolean {
   });
 }
 
-/** The values that each step with a check edits. */
-const STEP_VALUES: Partial<Record<number, ReadonlyArray<keyof GuardrailFormValues>>> = {
-  [GUARDRAIL_STEP.details]: [
-    'name',
-    'description',
-    'blockedInputMessaging',
-    'sameMessageForResponses',
-    'blockedOutputsMessaging',
-    'tags',
-  ],
-  [GUARDRAIL_STEP.wordFilters]: ['words'],
-  [GUARDRAIL_STEP.sensitiveInformation]: ['piiEntities', 'regexes'],
-  [GUARDRAIL_STEP.contextualGrounding]: [
-    'groundingEnabled',
-    'groundingThreshold',
-    'relevanceEnabled',
-    'relevanceThreshold',
-  ],
-  [GUARDRAIL_STEP.automatedReasoning]: [
-    'automatedReasoningEnabled',
-    'reasoningPolicies',
-    'confidenceThreshold',
-  ],
-};
-
-/**
- * Whether the user changed a step. The edit form does not check the other ones: a value that was
- * stored elsewhere and that the form would refuse must not block a change in another step.
- */
-export function isStepChanged(
-  step: number,
-  initialValues: GuardrailFormValues,
-  values: GuardrailFormValues,
-): boolean {
-  const changes = changedFields(initialValues, values);
-  return (STEP_VALUES[step] ?? []).some((field) => field in changes);
-}
-
 /** Whether the step's fields can be left as they are. */
-export function isStepValid(step: number, values: GuardrailFormValues): boolean {
+export function isStepValid(
+  step: number,
+  values: GuardrailFormValues,
+  opened?: GuardrailFormValues,
+): boolean {
   switch (step) {
     case GUARDRAIL_STEP.details:
-      return !hasError(validateDetails(values));
+      return !hasError(validateDetails(values, opened));
     case GUARDRAIL_STEP.wordFilters:
-      return !validateWords(values).some(Boolean);
+      return !validateWords(values, opened).some(Boolean);
     case GUARDRAIL_STEP.sensitiveInformation:
-      return !hasError(validateSensitiveInformation(values));
+      return !hasError(validateSensitiveInformation(values, opened));
     case GUARDRAIL_STEP.contextualGrounding:
-      return !hasError(validateGrounding(values));
+      return !hasError(validateGrounding(values, opened));
     case GUARDRAIL_STEP.automatedReasoning:
       return !hasError(validateReasoning(values));
     default:

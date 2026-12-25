@@ -89,18 +89,27 @@ function logLocationError(uri: string): string | null {
   return isS3Uri(uri) ? null : S3_URI_ERROR;
 }
 
+/** A stored value that the user leaves alone passes, also when the form would refuse it. */
 export function validateLoggingForm(
   values: InvocationLoggingFormValues,
+  openedWith?: InvocationLoggingFormValues,
 ): InvocationLoggingFormErrors {
   if (!values.enabled) return NO_ERRORS;
   const s3 = usesS3(values.destination);
   const cloudWatch = usesCloudWatch(values.destination);
+  const isStored = (field: 's3Uri' | 'largeDataS3Uri') =>
+    values[field] !== '' && values[field] === openedWith?.[field];
   return {
-    s3Uri: s3 ? logLocationError(values.s3Uri) : null,
+    s3Uri: s3 && !isStored('s3Uri') ? logLocationError(values.s3Uri) : null,
     logGroupName: cloudWatch && !values.logGroupName ? 'Choose a log group.' : null,
     serviceRole: cloudWatch ? serviceRoleError(values.serviceRole) : null,
     largeDataS3Uri:
-      cloudWatch && values.largeDataS3Uri && !isS3Uri(values.largeDataS3Uri) ? S3_URI_ERROR : null,
+      cloudWatch &&
+      values.largeDataS3Uri &&
+      !isStored('largeDataS3Uri') &&
+      !isS3Uri(values.largeDataS3Uri)
+        ? S3_URI_ERROR
+        : null,
   };
 }
 

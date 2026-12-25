@@ -79,21 +79,17 @@ const deniedTopicSchema = z.object({
     .optional(),
 });
 
+const piiEntitySchema = z.object({
+  type: z.enum(values(GuardrailPiiEntityType)),
+  action: sensitiveActionSchema,
+});
+
 const regexSchema = z.object({
   name: z.string().min(1).max(MAX_REGEX_NAME_LENGTH),
   pattern: z.string().min(1).max(MAX_REGEX_PATTERN_LENGTH),
   action: sensitiveActionSchema,
   description: z.string().max(MAX_REGEX_DESCRIPTION_LENGTH).optional(),
 });
-
-function deniedTopicsSchema<Topic extends { name: string }>(topicSchema: z.ZodType<Topic>) {
-  return z
-    .array(topicSchema)
-    .max(MAX_TOPIC_COUNT)
-    .refine((topics) => isUnique(topics.map((topic) => topic.name)), {
-      message: 'Denied topic names must be unique',
-    });
-}
 
 const thresholdSchema = z.number().min(0).max(MAX_GROUNDING_THRESHOLD);
 
@@ -124,13 +120,17 @@ const guardrailConfigShape = {
       message: 'Each content filter category can appear once',
     })
     .optional(),
-  deniedTopics: deniedTopicsSchema(deniedTopicSchema).optional(),
+  deniedTopics: z
+    .array(deniedTopicSchema)
+    .max(MAX_TOPIC_COUNT)
+    .refine((topics) => isUnique(topics.map((topic) => topic.name)), {
+      message: 'Denied topic names must be unique',
+    })
+    .optional(),
   words: z.array(z.string().min(1).max(MAX_WORD_LENGTH)).max(MAX_WORD_COUNT).optional(),
   profanityFilter: z.boolean().optional(),
   piiEntities: z
-    .array(
-      z.object({ type: z.enum(values(GuardrailPiiEntityType)), action: sensitiveActionSchema }),
-    )
+    .array(piiEntitySchema)
     .refine((entities) => isUnique(entities.map((entity) => entity.type)), {
       message: 'Each PII type can appear once',
     })
@@ -174,13 +174,25 @@ const loadedGuardrailListsSchema = z
 /** The name an entry was stored under, for one that the form renamed. */
 const storedNameShape = { storedName: z.string().min(1).optional() };
 
-/** A field that is left out stays as it is. Null turns a check off. */
+const storedThresholdSchema = z.number().min(0).optional();
+
+/**
+ * A field that is left out stays as it is. Null turns a check off. A changed list goes back with
+ * the entries that did not change, and Bedrock may hold what a new guardrail is refused here: the
+ * same entry twice, more entries or a higher threshold.
+ */
 export const updateGuardrailSchema = z
   .object({
     ...guardrailConfigShape,
-    deniedTopics: deniedTopicsSchema(deniedTopicSchema.extend(storedNameShape)),
-    regexes: z.array(regexSchema.extend(storedNameShape)).max(MAX_REGEX_COUNT),
-    contextualGrounding: contextualGroundingSchema.nullable(),
+    deniedTopics: z.array(deniedTopicSchema.extend(storedNameShape)),
+    piiEntities: z.array(piiEntitySchema),
+    regexes: z.array(regexSchema.extend(storedNameShape)),
+    contextualGrounding: z
+      .object({
+        groundingThreshold: storedThresholdSchema,
+        relevanceThreshold: storedThresholdSchema,
+      })
+      .nullable(),
     automatedReasoning: automatedReasoningSchema.nullable(),
     loaded: loadedGuardrailListsSchema,
   })

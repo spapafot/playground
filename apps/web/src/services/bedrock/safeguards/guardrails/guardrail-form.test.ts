@@ -5,7 +5,6 @@ import {
   changedGuardrailFields,
   defaultGuardrailValues,
   GUARDRAIL_STEP,
-  isStepChanged,
   isStepValid,
   parseExamples,
   toGuardrailInput,
@@ -180,14 +179,32 @@ describe('guardrail form', () => {
         },
       ]);
     });
+  });
 
-    it('should tell which step the user changed', () => {
+  describe('stored values that the form would refuse as new input', () => {
+    const opened = valuesFromGuardrail(
+      guardrail({
+        words: ['twice', 'twice'],
+        contextualGrounding: { groundingThreshold: 1, relevanceThreshold: 0.5 },
+      }),
+    );
+
+    it('should pass as long as the user leaves them alone', () => {
       // Arrange
-      const values = { ...opened, words: ['new'] };
+      const values = { ...opened, words: [...opened.words, 'new'], relevanceThreshold: '0.6' };
 
       // Assert
-      expect(isStepChanged(GUARDRAIL_STEP.wordFilters, opened, values)).toBe(true);
-      expect(isStepChanged(GUARDRAIL_STEP.sensitiveInformation, opened, values)).toBe(false);
+      expect(isStepValid(GUARDRAIL_STEP.wordFilters, values, opened)).toBe(true);
+      expect(isStepValid(GUARDRAIL_STEP.contextualGrounding, values, opened)).toBe(true);
+    });
+
+    it('should not pass when the user adds another one', () => {
+      // Arrange
+      const values = { ...opened, words: [...opened.words, 'twice'], relevanceThreshold: '1' };
+
+      // Assert
+      expect(isStepValid(GUARDRAIL_STEP.wordFilters, values, opened)).toBe(false);
+      expect(isStepValid(GUARDRAIL_STEP.contextualGrounding, values, opened)).toBe(false);
     });
   });
 

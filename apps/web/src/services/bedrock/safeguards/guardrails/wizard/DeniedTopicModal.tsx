@@ -30,7 +30,7 @@ export function DeniedTopicModal({ topic, otherNames, onSave, onDismiss }: Denie
     definition,
     examples: parseExamples(examplesText),
   };
-  const validation = validateTopic(draft, otherNames, topic?.definition);
+  const validation = validateTopic(draft, otherNames, topic);
   const errors = hasSubmitted ? validation : {};
   const title = topic ? 'Edit denied topic' : 'Add denied topic';
 
