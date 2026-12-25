@@ -130,7 +130,9 @@ describeLive('Cognito branding (live)', () => {
     const ownImages = (detail: StyleDetail) =>
       detail.assets
         .filter((asset) => asset.image !== null)
-        .map(({ category, colorMode, extension }) => `${category} ${colorMode} ${extension}`)
+        .map(({ category, colorMode, extension, resourceId }) =>
+          [category, colorMode, extension, resourceId].filter(Boolean).join(' '),
+        )
         .sort();
 
     const provided = await readStyle();
@@ -148,8 +150,15 @@ describeLive('Cognito branding (live)', () => {
       extension: 'PNG',
       image: PNG_BASE64,
     });
+    for (const resourceId of ['Google', 'Facebook']) {
+      await send('PUT', `${stylePath}/assets/IDP_BUTTON_ICON/LIGHT?resourceId=${resourceId}`, {
+        extension: 'SVG',
+        image: SVG_BASE64,
+      });
+    }
     const changed = await readStyle();
     const removed = await send('DELETE', `${stylePath}/assets/FORM_LOGO/LIGHT`);
+    await send('DELETE', `${stylePath}/assets/IDP_BUTTON_ICON/LIGHT?resourceId=Google`);
     const withoutLogo = await readStyle();
     const reset = await send('POST', `${stylePath}/reset`);
     const afterReset = await readStyle();
@@ -160,9 +169,17 @@ describeLive('Cognito branding (live)', () => {
       componentClasses: { buttons: { borderRadius: 20 }, input: { borderRadius: 8 } },
       categories: { form: { displayGraphics: false } },
     });
-    expect(ownImages(changed)).toEqual(['FORM_LOGO LIGHT SVG', 'PAGE_BACKGROUND DARK PNG']);
+    expect(ownImages(changed)).toEqual([
+      'FORM_LOGO LIGHT SVG',
+      'IDP_BUTTON_ICON LIGHT SVG Facebook',
+      'IDP_BUTTON_ICON LIGHT SVG Google',
+      'PAGE_BACKGROUND DARK PNG',
+    ]);
     expect(removed.status).toBe(204);
-    expect(ownImages(withoutLogo)).toEqual(['PAGE_BACKGROUND DARK PNG']);
+    expect(ownImages(withoutLogo)).toEqual([
+      'IDP_BUTTON_ICON LIGHT SVG Facebook',
+      'PAGE_BACKGROUND DARK PNG',
+    ]);
     expect(withoutLogo.settings).toEqual(changed.settings);
     expect(reset.status).toBe(204);
     expect(afterReset.settings).toEqual(provided.settings);

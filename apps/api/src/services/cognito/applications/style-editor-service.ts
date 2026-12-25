@@ -16,6 +16,8 @@ export interface StyleAsset {
   category: string;
   colorMode: string;
   extension: string;
+  /** The identity provider of a button icon; null for the icon of every other provider. */
+  resourceId: string | null;
   /** Base64 of an image of this style; null for one that Cognito provides. */
   image: string | null;
 }
@@ -37,6 +39,7 @@ export interface StyleDetail {
 export interface StyleAssetKey {
   category: AssetCategoryType;
   colorMode: ColorSchemeModeType;
+  resourceId?: string;
 }
 
 export interface NewStyleAsset extends StyleAssetKey {
@@ -56,6 +59,7 @@ function toAssetDto(asset: AssetType): StyleAsset {
     category: asset.Category ?? '',
     colorMode: asset.ColorMode ?? '',
     extension: asset.Extension ?? '',
+    resourceId: asset.ResourceId ?? null,
     image: asset.Bytes?.length ? Buffer.from(asset.Bytes).toString('base64') : null,
   };
 }
@@ -115,7 +119,7 @@ export async function updateStyleSettings(
   );
 }
 
-/** Replaces the image of its category and color mode; every other image stays. */
+/** Replaces the image with the same key; every other image stays. */
 export async function setStyleAsset(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
@@ -133,6 +137,7 @@ export async function setStyleAsset(
           ColorMode: asset.colorMode,
           Extension: asset.extension,
           Bytes: asset.image,
+          ResourceId: asset.resourceId,
         },
       ],
     }),
@@ -162,12 +167,15 @@ export async function deleteStyleAsset(
   client: CognitoIdentityProviderClient,
   userPoolId: string,
   styleId: string,
-  { category, colorMode }: StyleAssetKey,
+  { category, colorMode, resourceId }: StyleAssetKey,
 ): Promise<void> {
   const stored = await describeStyle(client, userPoolId, styleId, { withDefaults: false });
   const assets = stored.Assets ?? [];
   const remaining = assets.filter(
-    (asset) => asset.Category !== category || asset.ColorMode !== colorMode,
+    (asset) =>
+      asset.Category !== category ||
+      asset.ColorMode !== colorMode ||
+      asset.ResourceId !== resourceId,
   );
   if (remaining.length === assets.length) {
     throw new ResourceNotFoundException({

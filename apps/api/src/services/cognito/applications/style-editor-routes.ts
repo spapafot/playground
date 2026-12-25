@@ -16,6 +16,8 @@ const UUID_PATTERN = /^[0-9a-fA-F-]{36}$/;
 /** Cognito takes images of up to 1,000,000 bytes; base64 adds a third. */
 const MAX_IMAGE_BASE64_LENGTH = 1_333_336;
 
+const MAX_RESOURCE_ID_LENGTH = 40;
+
 const ASSET_CATEGORIES = [
   'FAVICON_ICO',
   'FAVICON_SVG',
@@ -42,6 +44,10 @@ const assetParamSchema = styleParamSchema.extend({
   colorMode: z.enum(['LIGHT', 'DARK', 'DYNAMIC']),
 });
 
+const assetQuerySchema = z.object({
+  resourceId: z.string().min(1).max(MAX_RESOURCE_ID_LENGTH).optional(),
+});
+
 // The settings that a style takes are Cognito's own document, which grows with new page elements
 const settingsSchema = z.object({
   settings: z
@@ -60,6 +66,7 @@ export function createStyleEditorRoutes(context: CognitoContext): Hono {
   const assetPath = `${stylePath}/assets/:category/:colorMode`;
   const styleParams = validate('param', styleParamSchema);
   const assetParams = validate('param', assetParamSchema);
+  const assetQuery = validate('query', assetQuerySchema);
   return new Hono()
     .get(stylePath, styleParams, async (c) => {
       const { poolId, styleId } = c.req.valid('param');
@@ -76,20 +83,25 @@ export function createStyleEditorRoutes(context: CognitoContext): Hono {
       await resetStyle(context.cognito(), poolId, styleId);
       return c.body(null, 204);
     })
-    .put(assetPath, assetParams, validate('json', assetSchema), async (c) => {
+    .put(assetPath, assetParams, assetQuery, validate('json', assetSchema), async (c) => {
       const { poolId, styleId, category, colorMode } = c.req.valid('param');
       const { extension, image } = c.req.valid('json');
       await setStyleAsset(context.cognito(), poolId, styleId, {
         category,
         colorMode,
+        resourceId: c.req.valid('query').resourceId,
         extension,
         image: Buffer.from(image, 'base64'),
       });
       return c.body(null, 204);
     })
-    .delete(assetPath, assetParams, async (c) => {
+    .delete(assetPath, assetParams, assetQuery, async (c) => {
       const { poolId, styleId, category, colorMode } = c.req.valid('param');
-      await deleteStyleAsset(context.cognito(), poolId, styleId, { category, colorMode });
+      await deleteStyleAsset(context.cognito(), poolId, styleId, {
+        category,
+        colorMode,
+        resourceId: c.req.valid('query').resourceId,
+      });
       return c.body(null, 204);
     });
 }

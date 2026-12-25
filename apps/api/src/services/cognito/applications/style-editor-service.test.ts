@@ -62,8 +62,20 @@ describe('getStyle', () => {
       lastModifiedDate: UPDATED.toISOString(),
       settings: SETTINGS,
       assets: [
-        { category: 'FORM_LOGO', colorMode: 'LIGHT', extension: 'PNG', image: 'AQID' },
-        { category: 'FAVICON_ICO', colorMode: 'DYNAMIC', extension: 'ICO', image: null },
+        {
+          category: 'FORM_LOGO',
+          colorMode: 'LIGHT',
+          extension: 'PNG',
+          resourceId: null,
+          image: 'AQID',
+        },
+        {
+          category: 'FAVICON_ICO',
+          colorMode: 'DYNAMIC',
+          extension: 'ICO',
+          resourceId: null,
+          image: null,
+        },
       ],
     });
     expect(cognitoMock.commandCalls(DescribeManagedLoginBrandingCommand)[0]?.args[0].input).toEqual(
@@ -153,6 +165,19 @@ describe('deleteStyleAsset', () => {
     await deleteStyleAsset(client, POOL_ID, STYLE_ID, lightLogo);
 
     expect(sentUpdates()).toEqual([{ ...styleKeys, UseCognitoProvidedValues: true }]);
+  });
+
+  it('should keep the button icons of the identity providers beside the general one', async () => {
+    const icon = { ...LIGHT_LOGO, Category: 'IDP_BUTTON_ICON' } as unknown as typeof LIGHT_LOGO;
+    const googleIcon = { ...icon, ResourceId: 'Google' };
+    styleHas({ Assets: [icon, googleIcon] });
+
+    await deleteStyleAsset(client, POOL_ID, STYLE_ID, {
+      category: 'IDP_BUTTON_ICON',
+      colorMode: 'LIGHT',
+    });
+
+    expect(sentUpdates().at(-1)).toMatchObject({ Assets: [googleIcon] });
   });
 
   it('should give the image back when the rest cannot be saved', async () => {
