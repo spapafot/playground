@@ -17,6 +17,7 @@ import type {
   CacheConfigType,
   CreateDomainInput,
   CustomDomain,
+  CustomHeaders,
   CustomHeadersChange,
   CustomRulesChange,
   Firewall,
@@ -69,8 +70,8 @@ export function useCustomDomains(appId: string): UseQueryResult<CustomDomain[], 
   });
 }
 
-export function useCustomHeaders(appId: string): UseQueryResult<string, ApiError> {
-  return useQuery<string, ApiError>({
+export function useCustomHeaders(appId: string): UseQueryResult<CustomHeaders, ApiError> {
+  return useQuery<CustomHeaders, ApiError>({
     queryKey: hostingQueryKeys.customHeaders(appId),
     queryFn: () => hostingApi.getCustomHeaders(appId),
   });
@@ -151,7 +152,7 @@ export function useDeleteDomain(appId: string) {
 }
 
 export function useUpdateCustomHeaders(appId: string) {
-  return useAppMutation<string, CustomHeadersChange>(appId, (change) =>
+  return useAppMutation<CustomHeaders, CustomHeadersChange>(appId, (change) =>
     hostingApi.updateCustomHeaders(appId, change),
   );
 }

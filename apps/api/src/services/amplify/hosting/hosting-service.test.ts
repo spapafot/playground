@@ -65,6 +65,22 @@ describe('Amplify custom headers, cache and rewrite routes', () => {
     expect(body?.customHeaders).toBe(RENDERED_HEADERS);
   });
 
+  it('should tell when the stored headers are no list of rules', async () => {
+    // Arrange
+    amplifyMock
+      .on(UpdateAppCommand)
+      .resolves({ app: { appId: APP_ID, customHeaders: 'customHeaders: [' } as never });
+
+    // Act
+    const { status, body } = await call('/custom-headers', 'PUT', {
+      customHeaders: 'customHeaders: [',
+    });
+
+    // Assert
+    expect(status).toBe(200);
+    expect(body).toEqual({ customHeaders: 'customHeaders: [', isReadable: false });
+  });
+
   it('should refuse to replace custom headers that changed since the page was opened', async () => {
     // Arrange
     amplifyMock

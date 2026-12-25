@@ -20,7 +20,10 @@ describe('HeadersPage', () => {
 
   it('should show customHttp.yml read-only and the cache key setting', async () => {
     // Arrange
-    mockApi({ ...appRoutes(), [HEADERS_PATH]: { body: { customHeaders: HEADERS_YAML } } });
+    mockApi({
+      ...appRoutes(),
+      [HEADERS_PATH]: { body: { customHeaders: HEADERS_YAML, isReadable: true } },
+    });
 
     // Act
     renderApp(`/amplify/apps/${APP_ID}/headers`);
@@ -38,8 +41,8 @@ describe('HeadersPage', () => {
     // Arrange
     const fetchMock = mockApi({
       ...appRoutes(),
-      [HEADERS_PATH]: { body: { customHeaders: '' } },
-      [`PUT ${HEADERS_PATH}`]: { body: { customHeaders: HEADERS_YAML } },
+      [HEADERS_PATH]: { body: { customHeaders: '', isReadable: true } },
+      [`PUT ${HEADERS_PATH}`]: { body: { customHeaders: HEADERS_YAML, isReadable: true } },
     });
     const user = userEvent.setup();
     renderApp(`/amplify/apps/${APP_ID}/headers`);
@@ -67,9 +70,9 @@ describe('HeadersPage', () => {
       ...changedElsewhere({
         read: `GET ${HEADERS_PATH}`,
         save: `PUT ${HEADERS_PATH}`,
-        before: { customHeaders: '' },
-        after: { customHeaders: elsewhere },
-        saved: { body: { customHeaders: HEADERS_YAML } },
+        before: { customHeaders: '', isReadable: true },
+        after: { customHeaders: elsewhere, isReadable: true },
+        saved: { body: { customHeaders: HEADERS_YAML, isReadable: true } },
       }),
     });
     const user = userEvent.setup();
@@ -97,7 +100,7 @@ describe('HeadersPage', () => {
     // Arrange
     mockApi({
       ...appRoutes(),
-      [HEADERS_PATH]: { body: { customHeaders: '' } },
+      [HEADERS_PATH]: { body: { customHeaders: '', isReadable: true } },
       [`PUT ${HEADERS_PATH}`]: {
         status: 400,
         body: errorBody('VALIDATION', 'The custom headers are not valid YAML.'),
@@ -120,11 +123,25 @@ describe('HeadersPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('should say that stored text which is no list of rules has no effect', async () => {
+    // Arrange
+    mockApi({
+      ...appRoutes(),
+      [HEADERS_PATH]: { body: { customHeaders: 'customHeaders: [', isReadable: false } },
+    });
+
+    // Act
+    renderApp(`/amplify/apps/${APP_ID}/headers`);
+
+    // Assert
+    expect(await screen.findByText('The site sends none of these headers')).toBeInTheDocument();
+  });
+
   it('should turn cookies on in the cache key in place', async () => {
     // Arrange
     const fetchMock = mockApi({
       ...appRoutes(),
-      [HEADERS_PATH]: { body: { customHeaders: '' } },
+      [HEADERS_PATH]: { body: { customHeaders: '', isReadable: true } },
       [`PUT ${CACHE_PATH}`]: { body: { app: makeApp({ cacheConfigType: 'AMPLIFY_MANAGED' }) } },
     });
     const user = userEvent.setup();

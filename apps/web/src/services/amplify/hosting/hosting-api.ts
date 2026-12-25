@@ -8,6 +8,7 @@ import type {
   CacheConfigType,
   CreateDomainInput,
   CustomDomain,
+  CustomHeaders,
   CustomHeadersChange,
   CustomRulesChange,
   Firewall,
@@ -67,15 +68,10 @@ export const hostingApi = {
     ).domain,
   deleteDomain: (appId: string, domainName: string): Promise<void> =>
     request<void>(domainApiPath(appId, domainName), { method: 'DELETE' }),
-  getCustomHeaders: async (appId: string): Promise<string> =>
-    (await request<{ customHeaders: string }>(appApiPath(appId, '/custom-headers'))).customHeaders,
-  updateCustomHeaders: async (appId: string, change: CustomHeadersChange): Promise<string> =>
-    (
-      await request<{ customHeaders: string }>(appApiPath(appId, '/custom-headers'), {
-        method: 'PUT',
-        body: change,
-      })
-    ).customHeaders,
+  getCustomHeaders: (appId: string): Promise<CustomHeaders> =>
+    request<CustomHeaders>(appApiPath(appId, '/custom-headers')),
+  updateCustomHeaders: (appId: string, change: CustomHeadersChange): Promise<CustomHeaders> =>
+    request<CustomHeaders>(appApiPath(appId, '/custom-headers'), { method: 'PUT', body: change }),
   updateCache: async (appId: string, cacheConfigType: CacheConfigType): Promise<AmplifyApp> =>
     (
       await request<{ app: AmplifyApp }>(appApiPath(appId, '/cache'), {

@@ -339,20 +339,14 @@ export const createHostingRoutes: AmplifyAreaRoutes = (context) =>
       },
     )
     .get('/apps/:appId/custom-headers', validate('param', appParamsSchema), async (c) =>
-      c.json({ customHeaders: await getCustomHeaders(context, c.req.valid('param').appId) }),
+      c.json(await getCustomHeaders(context, c.req.valid('param').appId)),
     )
     .put(
       '/apps/:appId/custom-headers',
       validate('param', appParamsSchema),
       validate('json', customHeadersSchema),
       async (c) =>
-        c.json({
-          customHeaders: await updateCustomHeaders(
-            context,
-            c.req.valid('param').appId,
-            c.req.valid('json'),
-          ),
-        }),
+        c.json(await updateCustomHeaders(context, c.req.valid('param').appId, c.req.valid('json'))),
     )
     .put(
       '/apps/:appId/cache',

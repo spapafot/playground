@@ -160,6 +160,13 @@ export interface CustomRulesChange {
   loaded: { customRules: CustomRule[] };
 }
 
+export interface CustomHeaders {
+  /** The text of customHttp.yml. */
+  customHeaders: string;
+  /** False for text that is no list of rules: Amplify stores it, and the site ignores it. */
+  isReadable: boolean;
+}
+
 export interface CustomHeadersChange {
   customHeaders: string;
   /** The headers that the editor was opened with. */

@@ -36,6 +36,7 @@ import {
   useUpdateCache,
   useUpdateCustomHeaders,
 } from './hosting-queries';
+import type { CustomHeaders } from './hosting-types';
 
 const FILE_NAME = 'customHttp.yml';
 /** Keeping cookies in the cache key is the AMPLIFY_MANAGED cache type. */
@@ -56,7 +57,7 @@ export function HeadersPage() {
 function HeadersContent({ app }: AppPageContentProps) {
   const headers = useCustomHeaders(app.appId);
   const [isEditing, setIsEditing] = useState(false);
-  const yaml = headers.data ?? '';
+  const yaml = headers.data?.customHeaders ?? '';
 
   return (
     <div className="pg-amh-stack">
@@ -106,11 +107,17 @@ function HeadersContent({ app }: AppPageContentProps) {
       {headers.isSuccess && (
         <CodeEditorCard fileName={FILE_NAME} value={yaml} language="yaml" ariaLabel={FILE_NAME} />
       )}
+      {headers.data?.isReadable === false && (
+        <Alert variation="warning" heading="The site sends none of these headers">
+          The text is not a YAML list of patterns with their headers. Choose &apos;Edit&apos; to
+          correct it.
+        </Alert>
+      )}
       <CacheCard app={app} />
-      {isEditing && (
+      {isEditing && headers.data && (
         <EditHeadersDialog
           appId={app.appId}
-          initialValue={yaml}
+          openedWith={headers.data}
           onClose={() => setIsEditing(false)}
         />
       )}
@@ -120,20 +127,22 @@ function HeadersContent({ app }: AppPageContentProps) {
 
 interface EditHeadersDialogProps {
   appId: string;
-  initialValue: string;
+  openedWith: CustomHeaders;
   onClose: () => void;
 }
 
-function EditHeadersDialog({ appId, initialValue, onClose }: EditHeadersDialogProps) {
+function EditHeadersDialog({ appId, openedWith, onClose }: EditHeadersDialogProps) {
   const toast = useAmplifyToast();
   const update = useUpdateCustomHeaders(appId);
   const {
-    state: stored,
+    state: { customHeaders: stored },
     values: { yaml },
     change,
     hasChanged,
     reloadAfter,
-  } = useEditForm(hostingQueryKeys.customHeaders(appId), initialValue, (text) => ({ yaml: text }));
+  } = useEditForm(hostingQueryKeys.customHeaders(appId), openedWith, ({ customHeaders }) => ({
+    yaml: customHeaders,
+  }));
 
   function save(): void {
     if (yaml === stored) {

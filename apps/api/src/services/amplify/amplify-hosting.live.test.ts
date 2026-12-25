@@ -139,6 +139,16 @@ describeLive('Amplify hosting, monitoring and settings (live)', () => {
     expect(refused.status).toBe(400);
   });
 
+  it('should tell when the custom headers cannot be read as rules', async () => {
+    const path = `/apps/${appId}/custom-headers`;
+
+    const unreadable = await send(path, 'PUT', { customHeaders: 'customHeaders: [' });
+    const cleared = await send(path, 'PUT', { customHeaders: '' });
+
+    expect(unreadable.body).toEqual({ customHeaders: 'customHeaders: [', isReadable: false });
+    expect(cleared.body).toEqual({ customHeaders: '', isReadable: true });
+  });
+
   it('should render custom headers as customHttp.yml that saves again unchanged', async () => {
     const yaml = [
       'customHeaders:',

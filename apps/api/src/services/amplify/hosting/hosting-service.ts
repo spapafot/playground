@@ -2,7 +2,7 @@ import { GetAppCommand, UpdateAppCommand, type CacheConfigType } from '@aws-sdk/
 import type { AmplifyContext } from '../amplify-context.js';
 import { assertLoadedState } from '../../shared/loaded-state.js';
 import { toAppDto, type AppDto } from '../amplify-mappers.js';
-import { renderCustomHeadersYaml } from './custom-headers-yaml.js';
+import { areHeadersReadable, renderCustomHeadersYaml } from './custom-headers-yaml.js';
 
 /** "200" rewrite, "301" and "302" redirects, "404" and "404-200" (a rewrite for missing paths). */
 export const CUSTOM_RULE_STATUSES = ['200', '301', '302', '404', '404-200'] as const;
@@ -16,9 +16,26 @@ export interface CustomRuleInput {
   condition?: string | null;
 }
 
-export async function getCustomHeaders(context: AmplifyContext, appId: string): Promise<string> {
+export interface CustomHeadersDto {
+  /** The text of customHttp.yml. */
+  customHeaders: string;
+  /** False for text that is no list of rules: Amplify stores it, and the site ignores it. */
+  isReadable: boolean;
+}
+
+function toCustomHeadersDto(stored: string | undefined): CustomHeadersDto {
+  return {
+    customHeaders: renderCustomHeadersYaml(stored),
+    isReadable: areHeadersReadable(stored),
+  };
+}
+
+export async function getCustomHeaders(
+  context: AmplifyContext,
+  appId: string,
+): Promise<CustomHeadersDto> {
   const { app } = await context.amplify().send(new GetAppCommand({ appId }));
-  return renderCustomHeadersYaml(app?.customHeaders);
+  return toCustomHeadersDto(app?.customHeaders);
 }
 
 export interface CustomHeadersInput {
@@ -32,13 +49,13 @@ export async function updateCustomHeaders(
   context: AmplifyContext,
   appId: string,
   { customHeaders, loaded }: CustomHeadersInput,
-): Promise<string> {
+): Promise<CustomHeadersDto> {
   if (loaded) {
     const current = await getCustomHeaders(context, appId);
-    assertLoadedState('The custom headers', loaded.customHeaders, current);
+    assertLoadedState('The custom headers', loaded.customHeaders, current.customHeaders);
   }
   const { app } = await context.amplify().send(new UpdateAppCommand({ appId, customHeaders }));
-  return renderCustomHeadersYaml(app?.customHeaders);
+  return toCustomHeadersDto(app?.customHeaders);
 }
 
 export interface CustomRulesInput {

@@ -105,7 +105,7 @@ In the navbar, "Access control" and "Firewall" sit under "Hosting", but their cr
 - `amplify-dialog`, title "Edit custom headers", close icon button.
 - Text "Edit inline and save to store your custom header settings on our servers as an alternative to storing customHttp.yml in your repository root customHttp.yml." with "Learn more" (external).
 - Editable `amplify-code-editor` "customHttp.yml" (YAML), prefilled with the current value.
-- Footer (divider): "Cancel" (normal), "Save" (primary). `UpdateApp` `customHeaders`. Invalid YAML (convention): the API refuses it and the dialog stays open with its message; the web side has no YAML parser, so nothing is checked before saving. Toast "Successfully updated custom headers." (convention).
+- Footer (divider): "Cancel" (normal), "Save" (primary). `UpdateApp` `customHeaders`. Invalid YAML (convention): the emulator stores it and the site ignores it, so the page then shows the warning "The site sends none of these headers" under the text. A refused save keeps the dialog open with its message. Toast "Successfully updated custom headers." (convention).
 - When the headers changed elsewhere since the dialog was opened, nothing is saved: the typed text stays, and a warning shows the stored headers that a second "Save" replaces. A save without a change closes the dialog and sends nothing.
 - The site sends the custom headers only with a served file: a 404 or a redirect carries none.
 
