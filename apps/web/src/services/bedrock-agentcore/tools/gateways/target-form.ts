@@ -1,4 +1,5 @@
-import { formatJson, splitList } from '../tools-format';
+import { splitList } from '../../components/value-lists';
+import { formatJson } from '../tools-format';
 import type {
   ApiKeyLocation,
   CreateTargetInput,

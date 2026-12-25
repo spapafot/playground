@@ -17,8 +17,10 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { formatCustomClaim } from '../../components/jwt-authorizer';
+import { formatList } from '../../components/value-lists';
 import { StatusCell } from '../components/StatusCell';
-import { formatAuthorizer, formatList, isSettling } from '../tools-format';
+import { formatAuthorizer, isSettling } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
 import { useGateway } from '../tools-queries';
 import type { Gateway } from '../tools-types';
@@ -45,6 +47,11 @@ function gatewayItems(gateway: Gateway): KeyValuePairsProps.Item[] {
       { label: 'Discovery URL', value: gateway.jwt.discoveryUrl },
       { label: 'Allowed audiences', value: formatList(gateway.jwt.allowedAudiences) },
       { label: 'Allowed clients', value: formatList(gateway.jwt.allowedClients) },
+      { label: 'Allowed scopes', value: formatList(gateway.jwt.allowedScopes) },
+      {
+        label: 'Required claims',
+        value: formatList(gateway.jwt.customClaims.map(formatCustomClaim)),
+      },
     );
   }
   items.push(

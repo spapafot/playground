@@ -90,7 +90,6 @@ export function CreateGatewayPage() {
           onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
           errors={hasSubmitted ? errors : null}
           defaultRoleName={defaultRoleName}
-          isEdit={false}
         />
       </Form>
     </form>

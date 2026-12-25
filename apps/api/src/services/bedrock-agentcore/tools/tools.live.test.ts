@@ -266,9 +266,8 @@ describeLive('AgentCore tools (live)', () => {
     const gatewayId = (created.body as { gateway: GatewayDto }).gateway.id;
     gatewayIds.push(gatewayId);
     const ready = await waitForGateway(gatewayId);
-    const updated = await send(`/bedrock-agentcore/gateways/${gatewayId}`, 'PUT', {
+    const updated = await send(`/bedrock-agentcore/gateways/${gatewayId}`, 'PATCH', {
       description: 'Playground live test',
-      roleArn: gatewayRoleArn,
       authorizer: { type: 'AWS_IAM' },
     });
     const afterUpdate = await waitForGateway(gatewayId);

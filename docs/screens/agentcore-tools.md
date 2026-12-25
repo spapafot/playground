@@ -39,31 +39,31 @@ Static segments (`create`, `profiles`, `configuration-bundles`) are registered b
 
 API routes (under `/api/bedrock-agentcore`):
 
-| Method and path                                      | Operation                                                       |
-| ---------------------------------------------------- | --------------------------------------------------------------- |
-| `GET /browsers`                                      | ListBrowsers, `SYSTEM` then `CUSTOM` (every page)               |
-| `POST /browsers`                                     | CreateBrowser (network mode PUBLIC), then GetBrowser; 201       |
-| `GET /browsers/:id`                                  | GetBrowser                                                      |
-| `DELETE /browsers/:id`                               | DeleteBrowser; 204                                              |
-| `GET /browser-profiles`                              | ListBrowserProfiles (every page)                                |
-| `POST /browser-profiles`                             | CreateBrowserProfile, then GetBrowserProfile; 201               |
-| `DELETE /browser-profiles/:id`                       | DeleteBrowserProfile; 204                                       |
-| `GET /code-interpreters/:id`                         | GetCodeInterpreter (the page asks for `aws.codeinterpreter.v1`) |
-| `GET /gateways`                                      | ListGateways (every page)                                       |
-| `POST /gateways`                                     | CreateGateway (protocol MCP); 201                               |
-| `GET /gateways/:id`                                  | GetGateway                                                      |
-| `PUT /gateways/:id`                                  | GetGateway for the name, then UpdateGateway with the full set   |
-| `DELETE /gateways/:id`                               | DeleteGateway; 204 (400 while the gateway has targets)          |
-| `GET /gateways/:id/targets`                          | ListGatewayTargets (every page)                                 |
-| `POST /gateways/:id/targets`                         | CreateGatewayTarget; 201                                        |
-| `GET /gateways/:id/targets/:targetId`                | GetGatewayTarget                                                |
-| `DELETE /gateways/:id/targets/:targetId`             | DeleteGatewayTarget; 204                                        |
-| `POST /gateways/:id/synchronize`                     | SynchronizeGatewayTargets with one target id                    |
-| `GET /configuration-bundles`                         | ListConfigurationBundles (every page)                           |
-| `POST /configuration-bundles`                        | CreateConfigurationBundle, then GetConfigurationBundle; 201     |
-| `GET /configuration-bundles/:id`                     | GetConfigurationBundle                                          |
-| `GET /configuration-bundles/:id/versions/:versionId` | GetConfigurationBundleVersion                                   |
-| `DELETE /configuration-bundles/:id`                  | DeleteConfigurationBundle; 204                                  |
+| Method and path                                      | Operation                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GET /browsers`                                      | ListBrowsers, `SYSTEM` then `CUSTOM` (every page)                                                       |
+| `POST /browsers`                                     | CreateBrowser (network mode PUBLIC), then GetBrowser; 201                                               |
+| `GET /browsers/:id`                                  | GetBrowser                                                                                              |
+| `DELETE /browsers/:id`                               | DeleteBrowser; 204                                                                                      |
+| `GET /browser-profiles`                              | ListBrowserProfiles (every page)                                                                        |
+| `POST /browser-profiles`                             | CreateBrowserProfile, then GetBrowserProfile; 201                                                       |
+| `DELETE /browser-profiles/:id`                       | DeleteBrowserProfile; 204                                                                               |
+| `GET /code-interpreters/:id`                         | GetCodeInterpreter (the page asks for `aws.codeinterpreter.v1`)                                         |
+| `GET /gateways`                                      | ListGateways (every page)                                                                               |
+| `POST /gateways`                                     | CreateGateway (protocol MCP); 201                                                                       |
+| `GET /gateways/:id`                                  | GetGateway                                                                                              |
+| `PATCH /gateways/:id`                                | GetGateway, then UpdateGateway with that gateway and the changes on top; `loaded` for the authorization |
+| `DELETE /gateways/:id`                               | DeleteGateway; 204 (400 while the gateway has targets)                                                  |
+| `GET /gateways/:id/targets`                          | ListGatewayTargets (every page)                                                                         |
+| `POST /gateways/:id/targets`                         | CreateGatewayTarget; 201                                                                                |
+| `GET /gateways/:id/targets/:targetId`                | GetGatewayTarget                                                                                        |
+| `DELETE /gateways/:id/targets/:targetId`             | DeleteGatewayTarget; 204                                                                                |
+| `POST /gateways/:id/synchronize`                     | SynchronizeGatewayTargets with one target id                                                            |
+| `GET /configuration-bundles`                         | ListConfigurationBundles (every page)                                                                   |
+| `POST /configuration-bundles`                        | CreateConfigurationBundle, then GetConfigurationBundle; 201                                             |
+| `GET /configuration-bundles/:id`                     | GetConfigurationBundle                                                                                  |
+| `GET /configuration-bundles/:id/versions/:versionId` | GetConfigurationBundleVersion                                                                           |
+| `DELETE /configuration-bundles/:id`                  | DeleteConfigurationBundle; 204                                                                          |
 
 ## Browser (`06-browser.html`, `07-browser-profiles.html`)
 
@@ -161,14 +161,15 @@ Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock A
 
 - Header "Create gateway" / "Edit gateway"; breadcrumbs "Gateways" > "Create gateway", or "Gateways" > `<name>` > "Edit".
 - **Gateway details:** "Gateway name" (constraint "Use up to 48 letters, numbers and hyphens (-). Start with a letter or number and don't use two hyphens in a row."; read-only on Edit, "The name can't be changed."), "Description - optional" (up to 200 characters), "Protocol type" (one choice "MCP").
-- **Inbound Auth configurations:** "Use IAM permissions" (`AWS_IAM`) or "Use JSON Web Tokens (JWT)" (`CUSTOM_JWT`). JWT: "Discovery URL" (placeholder `https://<issuer>/.well-known/openid-configuration`), "Allowed audiences" and "Allowed clients" (comma-separated; at least one of the two, as AWS asks).
+- **Inbound Auth configurations:** "Use IAM permissions" (`AWS_IAM`) or "Use JSON Web Tokens (JWT)" (`CUSTOM_JWT`). JWT: "Discovery URL" (placeholder `https://<issuer>/.well-known/openid-configuration`), "Allowed audiences", "Allowed clients" and "Allowed scopes" (comma-separated; at least one of the three, as AWS asks). Claims that a gateway already asks for are named in an info alert and kept: "A token must also have these claims: <name> equals <value>. This form cannot change them, and saving keeps them." A gateway with another type ("No authorization", "Authentication only") shows it as a third option.
+- **Saving an edit** sends only what the user changed, so a setting that the form does not have (policy engine, interceptors, KMS key, protocol configuration) and a change made elsewhere stay. Without a change nothing is sent. The inbound authorization is saved as a whole: when it was changed since the page opened, nothing is saved, the form takes over the new values, keeps what the user typed on top and shows "The inbound authorization changed since you opened this page". A second save goes through.
 - **Permissions:** "Service role" (`ServiceRoleField`, new role `AmazonBedrockAgentCoreGatewayRole_<suffix>`).
 - Footer "Cancel", "Create gateway" / "Save changes". Success: "Gateway <name> created." / "Gateway <name> updated." and the gateway's details page.
 
 ### Gateway details (built without a capture)
 
 - Header: the gateway name; actions "Delete", "Edit" (primary). Both are disabled while the gateway is `CREATING`, `UPDATING` or `DELETING`; the page refreshes every 2 seconds until it settles.
-- **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients"; "Status reasons" when the emulator gives any.
+- **Gateway details:** "Name", "Gateway ID", "Gateway ARN" (copy), "Status", "Gateway URL" (copy), "Description", "Protocol type", "Inbound Auth" ("IAM permissions" or "JSON Web Tokens (JWT)"), "Service role", "Created", "Last updated"; for JWT also "Discovery URL", "Allowed audiences", "Allowed clients", "Allowed scopes", "Required claims"; "Status reasons" when the emulator gives any.
 - **Targets (n)** table: actions "Synchronize" (enabled for an MCP server target only), "Delete", "Add target" (primary); single selection. Columns "Target name" (link), "Status", "Target type", "Description", "Last synchronized", "Creation time". Empty: "No targets" / "Add a target to give the gateway tools.".
 - **Delete gateway:** the modal loads the targets first; while any exist it says "Delete the targets of this gateway first. A gateway with targets can't be deleted." and offers only "Cancel" (convention).
 
@@ -236,6 +237,6 @@ Release 1.0.533, probed through the JS SDK on 2026-11-20 (resources `lc_agentcor
 - **Built-ins:** `ListBrowsers` lists `aws.browser.v1` (name `aws_browser_v1`, PUBLIC, `READY`) under `type: SYSTEM`; custom browsers under `CUSTOM`. `GetCodeInterpreter aws.codeinterpreter.v1` answers `aws_codeinterpreter_v1` (SANDBOX). Neither has a description. Deleting the built-in browser answers 404.
 - **Names:** browsers and profiles `[a-zA-Z][a-zA-Z0-9_]{0,47}`; gateways `([0-9a-zA-Z][-]?){1,48}`; targets `([0-9a-zA-Z][-]?){1,100}`; bundles `[a-zA-Z][a-zA-Z0-9_]{0,99}`. Ids are `<name>-<10 characters>`. Browser descriptions up to 4,096 characters, gateway and target descriptions up to 200. Duplicate browser, profile, gateway and bundle names answer 409; duplicate target names are accepted.
 - **Browser:** create answers `READY` at once. A recording needs a valid bucket name and a non-empty prefix (400 otherwise). The bucket must exist ("S3 location 's3://<bucket>/<prefix>' does not exist or is in a different region"), and the execution role must allow `s3:PutObject` under the prefix ("The execution role '<role arn>' does not have permission to write to S3 location ..."). On create the emulator writes a check object under the prefix, so the bucket has to be emptied before it can be deleted. A new role created on a failed submit is reused on the retry with the policy for the first location, so changing the location after a failure needs another new role. Delete answers `DELETED` and the browser is gone. Profiles answer `READY`; delete answers `DELETING` and the profile is gone from the next list.
-- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` is accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update needs name, role, protocol and authorizer again and refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
+- **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` and `AUTHENTICATE_ONLY` are accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update replaces the whole gateway: what it is not sent is cleared, also the policy engine, the interceptors, the KMS key and the protocol configuration, so the API sends back what it read. It refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
 - **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Synchronize on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later.
 - **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Delete answers `DELETING` and the bundle is gone at once.

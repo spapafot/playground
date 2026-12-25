@@ -2,12 +2,14 @@ import Container from '@cloudscape-design/components/container';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
-import RadioGroup from '@cloudscape-design/components/radio-group';
+import RadioGroup, { type RadioGroupProps } from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 
+import { JwtAuthorizerFields } from '../../components/JwtAuthorizerFields';
 import { ServiceRoleField } from '../../components/ServiceRoleField';
-import type { AuthorizerType } from '../tools-types';
+import { formatAuthorizer } from '../tools-format';
+import type { Gateway } from '../tools-types';
 import {
   GATEWAY_DESCRIPTION_CONSTRAINT,
   GATEWAY_NAME_CONSTRAINT,
@@ -21,8 +23,36 @@ interface GatewayFormFieldsProps {
   /** Shown once the form was submitted. */
   errors: GatewayFormErrors | null;
   defaultRoleName: string;
-  /** The emulator refuses a new name on update. */
-  isEdit: boolean;
+  /** On the edit form: the gateway that it changes. The emulator refuses a new name. */
+  storedGateway?: Gateway;
+}
+
+const AUTHORIZER_OPTIONS: RadioGroupProps.RadioButtonDefinition[] = [
+  {
+    value: 'AWS_IAM',
+    label: 'Use IAM permissions',
+    description: 'Callers sign their requests with AWS credentials (SigV4).',
+  },
+  {
+    value: 'CUSTOM_JWT',
+    label: 'Use JSON Web Tokens (JWT)',
+    description: 'Callers send a token from your identity provider.',
+  },
+];
+
+/** A gateway that was made elsewhere can have a type that the form does not offer. */
+function authorizerOptions(storedType: string | null): RadioGroupProps.RadioButtonDefinition[] {
+  if (!storedType || AUTHORIZER_OPTIONS.some((option) => option.value === storedType)) {
+    return AUTHORIZER_OPTIONS;
+  }
+  return [
+    ...AUTHORIZER_OPTIONS,
+    {
+      value: storedType,
+      label: formatAuthorizer(storedType),
+      description: 'The current setting of this gateway.',
+    },
+  ];
 }
 
 /** Built without a capture: the containers of Create gateway and Edit gateway. */
@@ -31,8 +61,9 @@ export function GatewayFormFields({
   onChange,
   errors,
   defaultRoleName,
-  isEdit,
+  storedGateway,
 }: GatewayFormFieldsProps) {
+  const isEdit = storedGateway !== undefined;
   return (
     <SpaceBetween size="l">
       <Container header={<Header variant="h2">Gateway details</Header>}>
@@ -85,54 +116,16 @@ export function GatewayFormFields({
           <RadioGroup
             ariaLabel="Inbound Auth"
             value={values.authorizerType}
-            onChange={({ detail }) => onChange({ authorizerType: detail.value as AuthorizerType })}
-            items={[
-              {
-                value: 'AWS_IAM',
-                label: 'Use IAM permissions',
-                description: 'Callers sign their requests with AWS credentials (SigV4).',
-              },
-              {
-                value: 'CUSTOM_JWT',
-                label: 'Use JSON Web Tokens (JWT)',
-                description: 'Callers send a token from your identity provider.',
-              },
-            ]}
+            onChange={({ detail }) => onChange({ authorizerType: detail.value })}
+            items={authorizerOptions(storedGateway?.authorizerType ?? null)}
           />
           {values.authorizerType === 'CUSTOM_JWT' && (
-            <SpaceBetween size="l">
-              <FormField
-                label="Discovery URL"
-                description="The OpenID Connect discovery URL of your identity provider."
-                errorText={errors?.discoveryUrl ?? undefined}
-              >
-                <Input
-                  value={values.discoveryUrl}
-                  placeholder="https://<issuer>/.well-known/openid-configuration"
-                  invalid={Boolean(errors?.discoveryUrl)}
-                  onChange={({ detail }) => onChange({ discoveryUrl: detail.value })}
-                />
-              </FormField>
-              <FormField label="Allowed audiences" constraintText="Separate values with commas.">
-                <Input
-                  value={values.allowedAudiences}
-                  placeholder="Enter audiences"
-                  onChange={({ detail }) => onChange({ allowedAudiences: detail.value })}
-                />
-              </FormField>
-              <FormField
-                label="Allowed clients"
-                constraintText="Separate values with commas. Enter allowed audiences, allowed clients or both."
-                errorText={errors?.allowedClients ?? undefined}
-              >
-                <Input
-                  value={values.allowedClients}
-                  placeholder="Enter client IDs"
-                  invalid={Boolean(errors?.allowedClients)}
-                  onChange={({ detail }) => onChange({ allowedClients: detail.value })}
-                />
-              </FormField>
-            </SpaceBetween>
+            <JwtAuthorizerFields
+              values={values}
+              onChange={onChange}
+              errors={errors}
+              keptClaims={storedGateway?.jwt?.customClaims}
+            />
           )}
         </SpaceBetween>
       </Container>

@@ -101,7 +101,7 @@ export async function createGateway(input: CreateGatewayInput): Promise<Gateway>
 
 export async function updateGateway(id: string, input: UpdateGatewayInput): Promise<Gateway> {
   return (
-    await request<{ gateway: Gateway }>(toolsApiPaths.gateway(id), { method: 'PUT', body: input })
+    await request<{ gateway: Gateway }>(toolsApiPaths.gateway(id), { method: 'PATCH', body: input })
   ).gateway;
 }
 

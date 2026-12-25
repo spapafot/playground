@@ -100,6 +100,7 @@ const AUTHORIZER_LABELS: Record<string, string> = {
   AWS_IAM: 'IAM permissions',
   CUSTOM_JWT: 'JSON Web Tokens (JWT)',
   NONE: 'No authorization',
+  AUTHENTICATE_ONLY: 'Authentication only',
 };
 
 export function formatAuthorizer(type: string | null): string {
@@ -144,18 +145,6 @@ export function formatApiKeyLocation(location: string | null): string {
 /** Only MCP server targets can be synchronized (the emulator answers 400 for the others). */
 export function canSynchronize(targetType: string | null): boolean {
   return targetType === 'MCP_SERVER';
-}
-
-/** "a, b ,,c" as ["a", "b", "c"]. */
-export function splitList(value: string): string[] {
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-}
-
-export function formatList(values: readonly string[]): string {
-  return values.length > 0 ? values.join(', ') : EMPTY_VALUE;
 }
 
 /** A form's error object has an error when any field holds a message. */

@@ -2,10 +2,15 @@ import {
   CreateAgentRuntimeCommand,
   CreateAgentRuntimeEndpointCommand,
   type CreateAgentRuntimeRequest,
+  CreateGatewayCommand,
+  type CreateGatewayRequest,
+  type CustomClaimValidationType,
   DeleteAgentRuntimeCommand,
   DeleteAgentRuntimeEndpointCommand,
+  DeleteGatewayCommand,
   GetAgentRuntimeCommand,
   GetAgentRuntimeEndpointCommand,
+  GetGatewayCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, uniqueName } from '../../test/live-emulator.js';
@@ -16,13 +21,24 @@ import {
   underscoreName,
   waitFor,
 } from './agentcore-live-helpers.js';
+import type { GatewayDto } from './tools/gateways-service.js';
 
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_CONFLICT = 409;
 const TEST_TIMEOUT_MS = 60_000;
 const IMAGE_V1 = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-ac-saves:v1';
 const IMAGE_V2 = '000000000000.dkr.ecr.us-east-1.amazonaws.com/lc-ac-saves:v2';
 const DISCOVERY_URL = 'https://idp.example.com/.well-known/openid-configuration';
+/** A claim that no form has. */
+const TEAM_CLAIM: CustomClaimValidationType = {
+  inboundTokenClaimName: 'team',
+  inboundTokenClaimValueType: 'STRING',
+  authorizingClaimMatchValue: {
+    claimMatchValue: { matchValueString: 'support' },
+    claimMatchOperator: 'EQUALS',
+  },
+};
 
 /** Resources with settings that no form has: a save must change only what the user changed. */
 describeLive('AgentCore saves keep what they do not show (live)', () => {
@@ -50,16 +66,7 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
           customJWTAuthorizer: {
             discoveryUrl: DISCOVERY_URL,
             allowedScopes: ['read'],
-            customClaims: [
-              {
-                inboundTokenClaimName: 'team',
-                inboundTokenClaimValueType: 'STRING',
-                authorizingClaimMatchValue: {
-                  claimMatchValue: { matchValueString: 'support' },
-                  claimMatchOperator: 'EQUALS',
-                },
-              },
-            ],
+            customClaims: [TEAM_CLAIM],
           },
         },
         requestHeaderConfiguration: {
@@ -140,6 +147,92 @@ describeLive('AgentCore saves keep what they do not show (live)', () => {
           .send(new DeleteAgentRuntimeEndpointCommand({ agentRuntimeId, endpointName: 'live' }))
           .catch(() => undefined);
         await control.send(new DeleteAgentRuntimeCommand({ agentRuntimeId }));
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'should keep the settings of a gateway and refuse an outdated authorization',
+    async () => {
+      // Arrange
+      const control = liveControlClient();
+      const settings: Partial<CreateGatewayRequest> = {
+        protocolType: 'MCP',
+        protocolConfiguration: {
+          mcp: {
+            instructions: 'be kind',
+            searchType: 'SEMANTIC',
+            supportedVersions: ['2025-06-18'],
+          },
+        },
+        kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/11111111-2222-3333-4444-555555555555',
+        exceptionLevel: 'DEBUG',
+      };
+      const { gatewayId = '' } = await control.send(
+        new CreateGatewayCommand({
+          name: uniqueName('lc-ac-saves'),
+          roleArn,
+          description: 'Made with the SDK',
+          authorizerType: 'CUSTOM_JWT',
+          authorizerConfiguration: {
+            customJWTAuthorizer: {
+              discoveryUrl: DISCOVERY_URL,
+              allowedScopes: ['read'],
+              customClaims: [TEAM_CLAIM],
+            },
+          },
+          ...settings,
+        }),
+      );
+      const path = `/gateways/${gatewayId}`;
+      const readReady = () =>
+        waitFor(
+          () => control.send(new GetGatewayCommand({ gatewayIdentifier: gatewayId })),
+          (gateway) => gateway.status === 'READY',
+        );
+      const readLoaded = async () => {
+        await readReady();
+        const { authorizerType, jwt } = (await sendLive(path)).body?.gateway as GatewayDto;
+        return { authorizerType, jwt };
+      };
+      const authorizer = {
+        type: 'CUSTOM_JWT',
+        discoveryUrl: DISCOVERY_URL,
+        allowedScopes: ['read', 'write'],
+      };
+      try {
+        const opened = await readLoaded();
+
+        // Act
+        const described = await sendLive(path, 'PATCH', { description: 'Saved in Playground' });
+        const afterDescription = await readReady();
+        const saved = await sendLive(path, 'PATCH', { authorizer, loaded: opened });
+        const afterAuthorizer = await readReady();
+        const refused = await sendLive(path, 'PATCH', { authorizer, loaded: opened });
+
+        // Assert
+        expect(described.status, JSON.stringify(described.body)).toBe(HTTP_OK);
+        expect(afterDescription).toMatchObject({
+          ...settings,
+          roleArn,
+          description: 'Saved in Playground',
+          authorizerConfiguration: {
+            customJWTAuthorizer: { allowedScopes: ['read'], customClaims: [TEAM_CLAIM] },
+          },
+        });
+        expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_OK);
+        expect(afterAuthorizer).toMatchObject({
+          ...settings,
+          description: 'Saved in Playground',
+          authorizerConfiguration: {
+            customJWTAuthorizer: { allowedScopes: ['read', 'write'], customClaims: [TEAM_CLAIM] },
+          },
+        });
+        expect(refused.status).toBe(HTTP_CONFLICT);
+        expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+      } finally {
+        await control.send(new DeleteGatewayCommand({ gatewayIdentifier: gatewayId }));
       }
     },
     TEST_TIMEOUT_MS,

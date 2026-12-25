@@ -1,3 +1,5 @@
+import type { JwtAuthorizer, JwtAuthorizerInput } from '../components/jwt-authorizer';
+
 /** What the API's tools routes answer (apps/api/src/services/bedrock-agentcore/tools). */
 
 export interface BrowserSummary {
@@ -58,22 +60,11 @@ export interface CreateBrowserProfileInput {
   description?: string;
 }
 
+/** What a form can choose. A gateway can also have another type, which its edit form keeps. */
 export type AuthorizerType = 'AWS_IAM' | 'CUSTOM_JWT';
 
 export type GatewayAuthorizerInput =
-  | { type: 'AWS_IAM' }
-  | {
-      type: 'CUSTOM_JWT';
-      discoveryUrl: string;
-      allowedAudiences: string[];
-      allowedClients: string[];
-    };
-
-export interface GatewayJwt {
-  discoveryUrl: string;
-  allowedAudiences: string[];
-  allowedClients: string[];
-}
+  { type: 'AWS_IAM' } | ({ type: 'CUSTOM_JWT' } & JwtAuthorizerInput);
 
 export interface GatewaySummary {
   id: string;
@@ -91,7 +82,7 @@ export interface Gateway extends GatewaySummary {
   url: string | null;
   statusReasons: string[];
   roleArn: string | null;
-  jwt: GatewayJwt | null;
+  jwt: JwtAuthorizer | null;
 }
 
 export interface CreateGatewayInput {
@@ -101,10 +92,14 @@ export interface CreateGatewayInput {
   authorizer: GatewayAuthorizerInput;
 }
 
+/** Only what the user changed; the gateway keeps everything else. */
 export interface UpdateGatewayInput {
+  /** Empty removes the description. */
   description?: string;
-  roleArn: string;
-  authorizer: GatewayAuthorizerInput;
+  roleArn?: string;
+  authorizer?: GatewayAuthorizerInput;
+  /** The authorization that the form was opened with; it is saved as a whole. */
+  loaded?: Pick<Gateway, 'authorizerType' | 'jwt'>;
 }
 
 export type TargetType = 'LAMBDA' | 'OPEN_API_SCHEMA' | 'MCP_SERVER';

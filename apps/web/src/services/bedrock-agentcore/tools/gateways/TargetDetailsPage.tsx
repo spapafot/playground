@@ -19,12 +19,12 @@ import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
+import { formatList } from '../../components/value-lists';
 import { StatusCell } from '../components/StatusCell';
 import {
   canSynchronize,
   formatApiKeyLocation,
   formatJson,
-  formatList,
   formatOutboundAuth,
   formatTargetType,
   isSettling,

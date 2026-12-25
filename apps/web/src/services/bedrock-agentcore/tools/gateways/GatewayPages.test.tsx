@@ -2,18 +2,26 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { getRequestBodies, lateRoute, mockApi, renderApp } from '../../../../test/test-utils';
+import type { JwtAuthorizer } from '../../components/jwt-authorizer';
 import {
   API,
   GATEWAY_ID,
   gateway,
   MCP_TARGET_ID,
-  ROLE_ARN,
   SERVICE_ROLES,
   targetSummary,
 } from '../tools-test-data';
 
 const DISCOVERY_URL = 'https://issuer.example.com/.well-known/openid-configuration';
+const JWT: JwtAuthorizer = {
+  discoveryUrl: DISCOVERY_URL,
+  allowedAudiences: [],
+  allowedClients: [],
+  allowedScopes: [],
+  customClaims: [],
+};
 const NEW_ROLE_ARN = 'arn:aws:iam::000000000000:role/AmazonBedrockAgentCoreGatewayRole_ab12';
 const MCP_TARGET = targetSummary({
   id: MCP_TARGET_ID,
@@ -128,7 +136,9 @@ describe('Gateway pages', () => {
       expect(
         screen.getByText('Enter a URL that ends in /.well-known/openid-configuration.'),
       ).toBeVisible();
-      expect(screen.getByText('Enter allowed audiences, allowed clients or both.')).toBeVisible();
+      expect(
+        screen.getByText('Enter allowed audiences, allowed clients or allowed scopes.'),
+      ).toBeVisible();
       expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(0);
       expect(getRequestBodies(fetchMock, 'POST', API.gateways)).toHaveLength(0);
     });
@@ -139,7 +149,7 @@ describe('Gateway pages', () => {
       const created = gateway({
         authorizerType: 'CUSTOM_JWT',
         roleArn: NEW_ROLE_ARN,
-        jwt: { discoveryUrl: DISCOVERY_URL, allowedAudiences: [], allowedClients: ['a', 'b'] },
+        jwt: { ...JWT, allowedClients: ['a', 'b'] },
       });
       const fetchMock = mockApi({
         [`POST ${API.serviceRoles}`]: {
@@ -182,6 +192,7 @@ describe('Gateway pages', () => {
             discoveryUrl: DISCOVERY_URL,
             allowedAudiences: [],
             allowedClients: ['a', 'b'],
+            allowedScopes: [],
           },
         },
       ]);
@@ -236,18 +247,34 @@ describe('Gateway pages', () => {
   });
 
   describe('EditGatewayPage', () => {
-    it('should keep the name and send the full set again', async () => {
+    const PAGE = `/bedrock-agentcore/gateways/${GATEWAY_ID}/edit`;
+    const UPDATE = `PATCH ${API.gateway(GATEWAY_ID)}`;
+    const jwtGateway = (changes: Partial<JwtAuthorizer> = {}) =>
+      gateway({
+        authorizerType: 'CUSTOM_JWT',
+        jwt: {
+          ...JWT,
+          allowedClients: ['client-1'],
+          customClaims: [
+            { name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] },
+          ],
+          ...changes,
+        },
+      });
+    const OTHER_ROUTES = {
+      [API.serviceRoles]: { body: SERVICE_ROLES },
+      [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
+    };
+
+    it('should keep the name and send only the new description', async () => {
       // Arrange
       const user = userEvent.setup();
       const fetchMock = mockApi({
-        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway() } },
-        [`PUT ${API.gateway(GATEWAY_ID)}`]: {
-          body: { gateway: gateway({ description: 'Updated' }) },
-        },
-        [API.serviceRoles]: { body: SERVICE_ROLES },
-        [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
+        ...OTHER_ROUTES,
+        [API.gateway(GATEWAY_ID)]: { body: { gateway: jwtGateway() } },
+        [UPDATE]: { body: { gateway: jwtGateway() } },
       });
-      renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}/edit`);
+      renderApp(PAGE);
       const name = await screen.findByPlaceholderText('Enter gateway name');
       const description = screen.getByPlaceholderText('Enter description');
       await user.clear(description);
@@ -259,8 +286,77 @@ describe('Gateway pages', () => {
       // Assert
       expect(name).toBeDisabled();
       expect(await screen.findByText('Gateway lc-agentcore-tools-gw updated.')).toBeVisible();
-      expect(getRequestBodies(fetchMock, 'PUT', API.gateway(GATEWAY_ID))).toEqual([
-        { description: 'Updated', roleArn: ROLE_ARN, authorizer: { type: 'AWS_IAM' } },
+      expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toEqual([
+        { description: 'Updated' },
+      ]);
+    });
+
+    it('should send nothing when nothing was changed', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi({
+        ...OTHER_ROUTES,
+        [API.gateway(GATEWAY_ID)]: { body: { gateway: gateway({ authorizerType: 'NONE' }) } },
+      });
+      renderApp(PAGE);
+      expect(await screen.findByRole('radio', { name: 'No authorization' })).toBeChecked();
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByRole('heading', { name: 'Gateway details' })).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toHaveLength(0);
+    });
+
+    it('should keep what was typed when the authorization was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const before = jwtGateway();
+      const after = jwtGateway({ allowedAudiences: ['web'] });
+      const fetchMock = mockApi({
+        ...OTHER_ROUTES,
+        ...changedElsewhere({
+          read: API.gateway(GATEWAY_ID),
+          save: UPDATE,
+          before: { gateway: before },
+          after: { gateway: after },
+          saved: { status: 200, body: { gateway: after } },
+        }),
+      });
+      renderApp(PAGE);
+      const scopes = await screen.findByPlaceholderText('Enter scopes');
+      expect(
+        screen.getByText(/A token must also have these claims: team equals support/),
+      ).toBeVisible();
+      await user.type(scopes, 'read');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(
+        await screen.findByText('The inbound authorization changed since you opened this page'),
+      ).toBeVisible();
+      expect(scopes).toHaveValue('read');
+      expect(screen.getByPlaceholderText('Enter audiences')).toHaveValue('web');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText('Gateway lc-agentcore-tools-gw updated.')).toBeVisible();
+      const authorizer = {
+        type: 'CUSTOM_JWT',
+        discoveryUrl: DISCOVERY_URL,
+        allowedClients: ['client-1'],
+        allowedScopes: ['read'],
+      };
+      expect(getRequestBodies(fetchMock, 'PATCH', API.gateway(GATEWAY_ID))).toEqual([
+        {
+          authorizer: { ...authorizer, allowedAudiences: [] },
+          loaded: { authorizerType: 'CUSTOM_JWT', jwt: before.jwt },
+        },
+        {
+          authorizer: { ...authorizer, allowedAudiences: ['web'] },
+          loaded: { authorizerType: 'CUSTOM_JWT', jwt: after.jwt },
+        },
       ]);
     });
   });

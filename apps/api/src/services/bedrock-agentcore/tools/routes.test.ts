@@ -291,7 +291,7 @@ describe('AgentCore tools routes', () => {
       expect(response.body).toMatchObject({ gateway: { id: GATEWAY_ID, status: 'CREATING' } });
     });
 
-    it('should send the JWT authorizer and refuse one without audiences or clients', async () => {
+    it('should send the JWT authorizer and refuse one that limits nothing', async () => {
       // Arrange
       controlMock.on(CreateGatewayCommand).resolves({ gatewayId: GATEWAY_ID });
       controlMock.on(GetGatewayCommand).resolves(
@@ -331,33 +331,148 @@ describe('AgentCore tools routes', () => {
       });
       expect(created.body).toMatchObject({
         gateway: {
-          jwt: { discoveryUrl: DISCOVERY_URL, allowedAudiences: [], allowedClients: ['client-1'] },
+          jwt: {
+            discoveryUrl: DISCOVERY_URL,
+            allowedAudiences: [],
+            allowedClients: ['client-1'],
+            allowedScopes: [],
+            customClaims: [],
+          },
         },
       });
     });
 
-    it('should update a gateway with its current name and the full set', async () => {
-      // Arrange
-      controlMock.on(GetGatewayCommand).resolves(gatewayResponse());
-      controlMock.on(UpdateGatewayCommand).resolves({ gatewayId: GATEWAY_ID, status: 'UPDATING' });
+    describe('when an edited gateway is saved', () => {
+      const gatewayPath = `/gateways/${GATEWAY_ID}`;
+      /** Settings that the edit form does not have. */
+      const OTHER_SETTINGS = {
+        protocolConfiguration: { mcp: { instructions: 'be kind', searchType: 'SEMANTIC' } },
+        kmsKeyArn: 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000',
+        policyEngineConfiguration: { arn: `${ACCOUNT_ARN}:policy-engine/lc`, mode: 'ENFORCE' },
+        exceptionLevel: 'DEBUG',
+      };
+      const STORED_CLAIM = {
+        inboundTokenClaimName: 'team',
+        inboundTokenClaimValueType: 'STRING',
+        authorizingClaimMatchValue: {
+          claimMatchValue: { matchValueString: 'support' },
+          claimMatchOperator: 'EQUALS',
+        },
+      };
+      const STORED_AUTHORIZER = {
+        customJWTAuthorizer: {
+          discoveryUrl: DISCOVERY_URL,
+          allowedClients: ['client-1'],
+          customClaims: [STORED_CLAIM],
+        },
+      };
+      const JWT_GATEWAY = gatewayResponse({
+        ...OTHER_SETTINGS,
+        description: 'Tools',
+        authorizerType: 'CUSTOM_JWT',
+        authorizerConfiguration: STORED_AUTHORIZER,
+        webAclArn: 'arn:aws:wafv2:us-east-1:000000000000:regional/webacl/lc/1',
+        workloadIdentityDetails: { workloadIdentityArn: `${ACCOUNT_ARN}:workload-identity/lc` },
+      });
+      const LOADED = {
+        authorizerType: 'CUSTOM_JWT',
+        jwt: {
+          discoveryUrl: DISCOVERY_URL,
+          allowedAudiences: [],
+          allowedClients: ['client-1'],
+          allowedScopes: [],
+          customClaims: [
+            { name: 'team', valueType: 'STRING', operator: 'EQUALS', values: ['support'] },
+          ],
+        },
+      };
+      const authorizer = {
+        type: 'CUSTOM_JWT',
+        discoveryUrl: DISCOVERY_URL,
+        allowedClients: ['client-2'],
+        allowedScopes: ['read'],
+      };
 
-      // Act
-      const response = await callRoute(routes, `/gateways/${GATEWAY_ID}`, 'PUT', {
-        description: 'Updated',
-        roleArn: ROLE_ARN,
-        authorizer: { type: 'AWS_IAM' },
+      beforeEach(() => {
+        controlMock.on(GetGatewayCommand).resolves(JWT_GATEWAY);
+        controlMock.on(UpdateGatewayCommand).resolves({ gatewayId: GATEWAY_ID });
       });
 
-      // Assert
-      expect(response.status).toBe(200);
-      expect(controlMock.commandCalls(UpdateGatewayCommand)[0]?.args[0].input).toEqual({
-        gatewayIdentifier: GATEWAY_ID,
-        name: 'lc-agentcore-tools-gw',
-        description: 'Updated',
-        roleArn: ROLE_ARN,
-        protocolType: 'MCP',
-        authorizerType: 'AWS_IAM',
-        authorizerConfiguration: undefined,
+      function sentUpdate() {
+        return controlMock.commandCalls(UpdateGatewayCommand)[0]?.args[0].input;
+      }
+
+      it('should change the description and keep every other setting', async () => {
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', { description: 'Updated' });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()).toEqual({
+          ...OTHER_SETTINGS,
+          gatewayIdentifier: GATEWAY_ID,
+          name: 'lc-agentcore-tools-gw',
+          description: 'Updated',
+          roleArn: ROLE_ARN,
+          protocolType: 'MCP',
+          authorizerType: 'CUSTOM_JWT',
+          authorizerConfiguration: STORED_AUTHORIZER,
+        });
+      });
+
+      it('should remove an emptied description', async () => {
+        // Act
+        await callRoute(routes, gatewayPath, 'PATCH', { description: '' });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({ description: undefined, ...OTHER_SETTINGS });
+      });
+
+      it('should change the JWT fields and keep the claims that the form does not have', async () => {
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer,
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(sentUpdate()?.authorizerConfiguration).toEqual({
+          customJWTAuthorizer: {
+            discoveryUrl: DISCOVERY_URL,
+            allowedAudience: undefined,
+            allowedClients: ['client-2'],
+            allowedScopes: ['read'],
+            customClaims: [STORED_CLAIM],
+          },
+        });
+      });
+
+      it('should drop the JWT configuration when the gateway goes back to IAM', async () => {
+        // Act
+        await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer: { type: 'AWS_IAM' },
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(sentUpdate()).toMatchObject({
+          authorizerType: 'AWS_IAM',
+          authorizerConfiguration: undefined,
+        });
+      });
+
+      it('should answer 409 when the authorization was changed since the page opened', async () => {
+        // Act
+        const response = await callRoute(routes, gatewayPath, 'PATCH', {
+          authorizer,
+          loaded: { ...LOADED, jwt: { ...LOADED.jwt, allowedClients: ['client-0'] } },
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(controlMock.commandCalls(UpdateGatewayCommand)).toHaveLength(0);
       });
     });
 

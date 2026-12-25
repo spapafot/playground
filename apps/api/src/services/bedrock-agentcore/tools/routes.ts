@@ -86,7 +86,7 @@ export const createToolsRoutes: AgentCoreAreaRoutes = (context) => {
   routes.get('/gateways/:id', async (c) =>
     c.json({ gateway: await getGateway(context, c.req.param('id')) }),
   );
-  routes.put('/gateways/:id', validate('json', updateGatewaySchema), async (c) =>
+  routes.patch('/gateways/:id', validate('json', updateGatewaySchema), async (c) =>
     c.json({ gateway: await updateGateway(context, c.req.param('id'), c.req.valid('json')) }),
   );
   routes.delete('/gateways/:id', async (c) => {

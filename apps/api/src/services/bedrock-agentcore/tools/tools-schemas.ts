@@ -1,12 +1,12 @@
 import type { SchemaDefinition } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
+import { jwtAuthorizerSchema } from '../shared/jwt-authorizer.js';
 
 // The emulator's (and AWS's) rules, from its validation messages
 const TOOL_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const BUNDLE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,99}$/;
 const GATEWAY_NAME_PATTERN = /^([0-9a-zA-Z][-]?){1,48}$/;
 const TARGET_NAME_PATTERN = /^([0-9a-zA-Z][-]?){1,100}$/;
-const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
 const MCP_ENDPOINT_PATTERN = /^https:\/\/.+/;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
 const LAMBDA_ARN_PATTERN = /^arn:aws(-[^:]+)?:lambda:[a-z0-9-]+:[0-9]{12}:function:.+$/;
@@ -59,21 +59,21 @@ export const createBrowserProfileSchema = z.object({
 
 const authorizerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('AWS_IAM') }),
-  z
-    .object({
-      type: z.literal('CUSTOM_JWT'),
-      discoveryUrl: z
-        .string()
-        .regex(DISCOVERY_URL_PATTERN, 'Enter a URL that ends in /.well-known/openid-configuration'),
-      allowedAudiences: valueListSchema.default([]),
-      allowedClients: valueListSchema.default([]),
-    })
-    // AWS asks for at least one of the two; the emulator accepts neither
-    .refine((jwt) => jwt.allowedAudiences.length > 0 || jwt.allowedClients.length > 0, {
-      message: 'Enter allowed audiences, allowed clients or both',
-      path: ['allowedClients'],
-    }),
+  jwtAuthorizerSchema.extend({ type: z.literal('CUSTOM_JWT') }),
 ]);
+
+/** AWS asks a JWT authorizer to limit something; the emulator accepts one that limits nothing. */
+const newAuthorizerSchema = authorizerSchema.refine(
+  (authorizer) =>
+    authorizer.type === 'AWS_IAM' ||
+    authorizer.allowedAudiences.length > 0 ||
+    authorizer.allowedClients.length > 0 ||
+    authorizer.allowedScopes.length > 0,
+  {
+    message: 'Enter allowed audiences, allowed clients or allowed scopes',
+    path: ['allowedClients'],
+  },
+);
 
 const gatewayDescriptionSchema = z.string().min(1).max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional();
 
@@ -81,14 +81,22 @@ export const createGatewaySchema = z.object({
   name: z.string().regex(GATEWAY_NAME_PATTERN, 'Use up to 48 letters, numbers and single hyphens'),
   description: gatewayDescriptionSchema,
   roleArn: roleArnSchema,
-  authorizer: authorizerSchema,
+  authorizer: newAuthorizerSchema,
 });
 
-/** No name: the emulator refuses a new one, so the service sends the current name. */
+/** Only what the user changed. No name: the emulator refuses a new one. */
 export const updateGatewaySchema = z.object({
-  description: gatewayDescriptionSchema,
-  roleArn: roleArnSchema,
-  authorizer: authorizerSchema,
+  /** Empty removes the description. */
+  description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
+  roleArn: roleArnSchema.optional(),
+  authorizer: authorizerSchema.optional(),
+  /** The inbound authorization that the page was opened with, as the gateway's route answers it. */
+  loaded: z
+    .object({
+      authorizerType: z.string().nullable(),
+      jwt: z.record(z.string(), z.unknown()).nullable(),
+    })
+    .optional(),
 });
 
 const schemaTypeSchema = z.enum(['string', 'number', 'integer', 'boolean', 'array', 'object']);

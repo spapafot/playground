@@ -1,31 +1,33 @@
+import { changedFields } from '../../../../utils/changed-fields';
+import {
+  type JwtFormErrors,
+  type JwtFormValues,
+  jwtFormValues,
+  NO_JWT_ERRORS,
+  toJwtAuthorizerInput,
+  validateJwt,
+} from '../../components/jwt-authorizer';
 import { serviceRoleError, type ServiceRoleChoice } from '../../components/service-role';
-import { splitList } from '../tools-format';
-import type { AuthorizerType, Gateway, GatewayAuthorizerInput } from '../tools-types';
+import type { Gateway, GatewayAuthorizerInput, UpdateGatewayInput } from '../tools-types';
 
 export const GATEWAY_NAME_CONSTRAINT =
   "Use up to 48 letters, numbers and hyphens (-). Start with a letter or number and don't use two hyphens in a row.";
 export const GATEWAY_DESCRIPTION_CONSTRAINT = 'The description can have up to 200 characters.';
 
 const GATEWAY_NAME_PATTERN = /^([0-9a-zA-Z][-]?){1,48}$/;
-const DISCOVERY_URL_PATTERN = /^https?:\/\/.+\/\.well-known\/openid-configuration$/;
 const MAX_DESCRIPTION_LENGTH = 200;
 
-export interface GatewayFormValues {
+export interface GatewayFormValues extends JwtFormValues {
   name: string;
   description: string;
-  authorizerType: AuthorizerType;
-  discoveryUrl: string;
-  /** Comma-separated. */
-  allowedAudiences: string;
-  allowedClients: string;
+  /** An AuthorizerType, or the other type of a stored gateway. */
+  authorizerType: string;
   role: ServiceRoleChoice;
 }
 
-export interface GatewayFormErrors {
+export interface GatewayFormErrors extends JwtFormErrors {
   name: string | null;
   description: string | null;
-  discoveryUrl: string | null;
-  allowedClients: string | null;
   role: string | null;
 }
 
@@ -34,9 +36,7 @@ export function newGatewayFormValues(roleName: string): GatewayFormValues {
     name: '',
     description: '',
     authorizerType: 'AWS_IAM',
-    discoveryUrl: '',
-    allowedAudiences: '',
-    allowedClients: '',
+    ...jwtFormValues(null),
     role: { mode: 'new', roleName },
   };
 }
@@ -46,10 +46,8 @@ export function gatewayFormValues(gateway: Gateway): GatewayFormValues {
   return {
     name: gateway.name,
     description: gateway.description ?? '',
-    authorizerType: gateway.authorizerType === 'CUSTOM_JWT' ? 'CUSTOM_JWT' : 'AWS_IAM',
-    discoveryUrl: gateway.jwt?.discoveryUrl ?? '',
-    allowedAudiences: (gateway.jwt?.allowedAudiences ?? []).join(', '),
-    allowedClients: (gateway.jwt?.allowedClients ?? []).join(', '),
+    authorizerType: gateway.authorizerType ?? 'AWS_IAM',
+    ...jwtFormValues(gateway.jwt),
     role: { mode: 'existing', roleArn: gateway.roleArn },
   };
 }
@@ -64,35 +62,79 @@ export function gatewayDescriptionError(description: string): string | null {
   return description.length > MAX_DESCRIPTION_LENGTH ? GATEWAY_DESCRIPTION_CONSTRAINT : null;
 }
 
-function jwtErrors(
-  values: GatewayFormValues,
-): Pick<GatewayFormErrors, 'discoveryUrl' | 'allowedClients'> {
-  if (values.authorizerType !== 'CUSTOM_JWT') return { discoveryUrl: null, allowedClients: null };
-  const hasAllowed =
-    splitList(values.allowedAudiences).length > 0 || splitList(values.allowedClients).length > 0;
-  return {
-    discoveryUrl: DISCOVERY_URL_PATTERN.test(values.discoveryUrl)
-      ? null
-      : 'Enter a URL that ends in /.well-known/openid-configuration.',
-    allowedClients: hasAllowed ? null : 'Enter allowed audiences, allowed clients or both.',
-  };
-}
-
 export function validateGatewayForm(values: GatewayFormValues): GatewayFormErrors {
   return {
     name: gatewayNameError(values.name),
     description: gatewayDescriptionError(values.description),
-    ...jwtErrors(values),
+    ...(values.authorizerType === 'CUSTOM_JWT' ? validateJwt(values) : NO_JWT_ERRORS),
     role: serviceRoleError(values.role),
   };
 }
 
 export function toAuthorizer(values: GatewayFormValues): GatewayAuthorizerInput {
-  if (values.authorizerType === 'AWS_IAM') return { type: 'AWS_IAM' };
+  return values.authorizerType === 'CUSTOM_JWT'
+    ? { type: 'CUSTOM_JWT', ...toJwtAuthorizerInput(values) }
+    : { type: 'AWS_IAM' };
+}
+
+/** Null when it is the stored one, or a type that a form can keep but not choose. */
+function changedAuthorizer(
+  opened: GatewayFormValues,
+  values: GatewayFormValues,
+): GatewayAuthorizerInput | null {
+  const { authorizerType } = values;
+  if (authorizerType !== 'AWS_IAM' && authorizerType !== 'CUSTOM_JWT') return null;
+  const authorizer = toAuthorizer(values);
+  const isStored =
+    authorizerType === opened.authorizerType &&
+    Object.keys(changedFields({ ...toAuthorizer(opened) }, { ...authorizer })).length === 0;
+  return isStored ? null : authorizer;
+}
+
+/** What the user changed since the form was opened with `opened`. */
+export interface GatewayChanges {
+  description?: string;
+  role?: ServiceRoleChoice;
+  authorizer?: GatewayAuthorizerInput;
+}
+
+export function gatewayChanges(opened: Gateway, values: GatewayFormValues): GatewayChanges {
+  const openedValues = gatewayFormValues(opened);
+  const { description, role } = changedFields(openedValues, values);
+  const authorizer = changedAuthorizer(openedValues, values);
   return {
-    type: 'CUSTOM_JWT',
-    discoveryUrl: values.discoveryUrl,
-    allowedAudiences: splitList(values.allowedAudiences),
-    allowedClients: splitList(values.allowedClients),
+    ...(description === undefined ? {} : { description }),
+    ...(role === undefined ? {} : { role }),
+    ...(authorizer ? { authorizer } : {}),
+  };
+}
+
+/** Checks only what the user changed: a stored setting that stays as it is goes nowhere. */
+export function validateGatewayChanges(
+  opened: Gateway,
+  values: GatewayFormValues,
+): GatewayFormErrors {
+  const changes = gatewayChanges(opened, values);
+  return {
+    name: null,
+    description: gatewayDescriptionError(changes.description ?? ''),
+    ...(changes.authorizer?.type === 'CUSTOM_JWT'
+      ? validateJwt(values, opened.jwt?.customClaims)
+      : NO_JWT_ERRORS),
+    role: changes.role ? serviceRoleError(changes.role) : null,
+  };
+}
+
+export function toUpdateGatewayInput(
+  opened: Gateway,
+  { description, authorizer }: GatewayChanges,
+  roleArn: string | undefined,
+): UpdateGatewayInput {
+  return {
+    description,
+    roleArn,
+    ...(authorizer
+      ? { authorizer, loaded: { authorizerType: opened.authorizerType, jwt: opened.jwt } }
+      : {}),
   };
 }
