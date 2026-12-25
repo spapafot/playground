@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { useNotifications } from '../../../shell/notifications';
 import { apigatewayPaths } from '../apigateway-paths';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useImportHttpApi } from './api-import-queries';
 import { DefinitionField } from './DefinitionField';
 import { validateHttpDefinition } from './import-model';

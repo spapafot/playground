@@ -9,7 +9,7 @@ import { saveFailure } from '../../../api/use-loaded-state';
 import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormModal } from '../../../components/FormModal';
 import { changedFields } from '../../../utils/changed-fields';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   useLoadedRoute,
   useSetConnectAuthorization,

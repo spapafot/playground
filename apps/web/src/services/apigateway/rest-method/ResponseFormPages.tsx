@@ -10,7 +10,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormActions } from '../../../components/FormActions';
 import { NotFoundState } from '../../../components/NotFoundState';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { CONTENT_HANDLING_OPTIONS, type ContentHandlingChoice } from './integration-request-model';
 import { type LoadedMethod, MethodLoader, methodTabHref } from './MethodLoader';
 import {

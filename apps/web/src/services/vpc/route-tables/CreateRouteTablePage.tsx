@@ -12,7 +12,7 @@ import { InfoLink } from '../../../components/InfoLink';
 import { TagsEditor } from '../../../components/TagsEditor';
 import { validateTags, type TagDraft } from '../../../utils/tags';
 import { VpcSelect } from '../../ec2/components/VpcSelect';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { formatIdWithName } from '../vpc-format';
 import { VPC_SEARCH_PARAMS, vpcPaths } from '../vpc-paths';
 import { useCreateRouteTable } from './route-tables-queries';

@@ -15,7 +15,7 @@ import type {
   RestMethodResponse,
 } from '../apigateway-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { CONTENT_HANDLING_OPTIONS } from './integration-request-model';
 import { selectionPatternLabel } from './response-models';
 import { useDeleteIntegrationResponse, useDeleteMethodResponse } from './rest-method-queries';

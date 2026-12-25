@@ -5,7 +5,7 @@ import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
 import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
 import { FormModal } from '../../../components/FormModal';
 import { JsonEditor } from '../../../components/JsonEditor';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { domainNameKeys, useSetDomainNamePolicy } from './domain-names-queries';
 import type { DomainNameDetail } from './domain-names-types';
 

@@ -3,7 +3,7 @@ import FormField from '@cloudscape-design/components/form-field';
 
 import { useAllocateElasticIp, useElasticIps } from '../../ec2/elastic-ips/elastic-ips-queries';
 import { LookupSelect } from '../components/LookupSelect';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 
 const FLASH_ID = 'vpc-nat-gateway-allocate-elastic-ip';
 

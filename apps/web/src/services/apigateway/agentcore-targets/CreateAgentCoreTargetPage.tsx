@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import { RouterLink } from '../../../components/RouterLink';
 import { apigatewayPaths } from '../apigateway-paths';
 import { ApiStageFields } from '../usage-plans/ApiStageSelects';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   createInitialValues,
   hasFormErrors,

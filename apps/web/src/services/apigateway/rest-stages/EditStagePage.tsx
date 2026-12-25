@@ -20,7 +20,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
 import { ClientCertificateSelect } from '../client-certificates/ClientCertificateSelect';
 import type { AccountSettings } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { restStageKey, useUpdateStageSettings } from './rest-stages-queries';
 import {
   DEFAULT_ACCESS_LOG_FORMAT,

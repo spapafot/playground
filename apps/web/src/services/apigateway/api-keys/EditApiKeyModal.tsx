@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { changedFields } from '../../../utils/changed-fields';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { validateApiKeyDescription, validateApiKeyName } from './api-key-form-model';
 import { useUpdateApiKey } from './api-keys-queries';
 import type { ApiKey } from './api-keys-types';

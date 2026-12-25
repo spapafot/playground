@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { dialogFailure } from '../../../components/dialog-failure';
 import { FormModal } from '../../../components/FormModal';
 import { useDomainNames } from '../domain-names/domain-names-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useCreateAccessAssociation, useExecuteApiEndpoints } from './access-associations-queries';
 
 type QueryStatus = { isPending: boolean; isError: boolean };

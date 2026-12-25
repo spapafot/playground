@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { apigatewayPaths } from '../apigateway-paths';
 import type { IpAddressType } from '../apigateway-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { RouteIntegrationFields } from './RouteIntegrationFields';
 import {
   type CreateWebSocketApiErrors,

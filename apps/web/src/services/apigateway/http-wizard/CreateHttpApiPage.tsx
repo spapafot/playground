@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { apigatewayPaths } from '../apigateway-paths';
 import { useCreateHttpApi } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ConfigureApiStep } from './ConfigureApiStep';
 import {
   createInitialValues,

@@ -10,7 +10,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FormActions } from '../../../components/FormActions';
 import { InfoLink } from '../../../components/InfoLink';
 import { NameTagField, TagsContainer } from '../components/NameAndTagsFields';
-import { useFormFlash } from '../components/use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { useNameAndTags } from '../components/use-name-and-tags';
 import { useVpcSubnets } from '../subnets/subnets-queries';
 import { endpointPaths, VPC_SEARCH_PARAMS } from '../vpc-paths';

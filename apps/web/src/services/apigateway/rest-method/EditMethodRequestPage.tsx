@@ -17,7 +17,7 @@ import { apigatewayKeys } from '../apigateway-queries';
 import type { RestMethodDetail } from '../apigateway-types';
 import { useRestAuthorizers } from '../rest-authorizers/rest-authorizers-queries';
 import type { RestAuthorizer } from '../rest-authorizers/rest-authorizers-types';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import {
   authorizerOptionValue,
   buildMethodRequestInput,

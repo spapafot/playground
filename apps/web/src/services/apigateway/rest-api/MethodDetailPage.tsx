@@ -23,7 +23,7 @@ import {
   MethodResponseTab,
   PROXY_RESPONSE_NOTE,
 } from '../rest-method/ResponseTabs';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { MethodTestTab } from './MethodTestTab';
 import {

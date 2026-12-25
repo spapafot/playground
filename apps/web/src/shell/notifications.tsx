@@ -107,7 +107,10 @@ export interface FailureMessage {
  * The texts of a failed action. Operations the emulator has not implemented get the standard
  * informational wording instead of an error.
  */
-export function describeFailure(error: ApiError, failureHeader: string): FailureMessage {
+export function describeFailure(
+  error: Pick<Error, 'message'>,
+  failureHeader: string,
+): FailureMessage {
   const unsupported = isUnsupported(error);
   return {
     type: unsupported ? 'info' : 'error',

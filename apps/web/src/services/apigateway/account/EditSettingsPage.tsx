@@ -16,7 +16,7 @@ import {
 } from '../../../components/service-role';
 import { apigatewayPaths } from '../apigateway-paths';
 import { useApigatewayAccount } from '../apigateway-queries';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { toCloudWatchRoleInput } from './account-api';
 import { useUpdateCloudWatchRole } from './account-queries';
 

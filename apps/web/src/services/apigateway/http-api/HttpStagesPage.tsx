@@ -19,7 +19,7 @@ import { apigatewayPaths } from '../apigateway-paths';
 import { useDeleteHttpStage, useHttpStages } from '../apigateway-queries';
 import type { HttpStage } from '../apigateway-types';
 import { ConfirmDeleteModal } from '../rest-api/ConfirmDeleteModal';
-import { useFormFlash } from '../use-form-flash';
+import { useFormFlash } from '../../../shell/use-form-flash';
 import { EditStageModal } from './EditStageModal';
 import { HttpApiLayout } from './HttpApiLayout';
 import { StageInvokeUrl } from './StageInvokeUrl';
