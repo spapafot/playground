@@ -6,6 +6,7 @@ import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { IAMClient } from '@aws-sdk/client-iam';
 import type { S3Client } from '@aws-sdk/client-s3';
+import { S3VectorsClient } from '@aws-sdk/client-s3vectors';
 import type { Hono } from 'hono';
 import type { ClientFactory } from '../../emulator/client-factory.js';
 import { createBedrockClient } from './bedrock-client.js';
@@ -29,6 +30,8 @@ export interface BedrockContext {
   iam: () => IAMClient;
   /** For the S3 location pickers; the factory's shared S3 client (path-style). */
   s3: () => S3Client;
+  /** For the vector index of a knowledge base. */
+  s3Vectors: () => S3VectorsClient;
   /** For the invocation logging log group picker. */
   logs: () => CloudWatchLogsClient;
 }
@@ -58,6 +61,10 @@ export function createBedrockContext(clients: ClientFactory): BedrockContext {
     ),
     iam: clients.provider('bedrock-iam', (baseConfig) => new IAMClient(baseConfig)),
     s3: clients.s3,
+    s3Vectors: clients.provider(
+      'bedrock-s3vectors',
+      (baseConfig) => new S3VectorsClient(baseConfig),
+    ),
     logs: clients.provider('bedrock-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
   };
 }

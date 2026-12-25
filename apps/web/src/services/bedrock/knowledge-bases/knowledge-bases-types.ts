@@ -17,6 +17,35 @@ export interface KnowledgeBaseSummary {
   lastSyncWarningCount: number | null;
 }
 
+export interface VectorStore {
+  /** S3_VECTORS, or a store that Playground does not create, such as OPENSEARCH_SERVERLESS. */
+  type: string;
+  vectorBucketName: string | null;
+  indexName: string | null;
+}
+
+export type ChunkingSettings =
+  | { strategy: 'FIXED_SIZE'; maxTokens: number; overlapPercentage: number }
+  | {
+      strategy: 'HIERARCHICAL';
+      maxParentTokens: number;
+      maxChildTokens: number;
+      overlapTokens: number;
+    }
+  | {
+      strategy: 'SEMANTIC';
+      maxTokens: number;
+      bufferSize: number;
+      breakpointThreshold: number;
+    }
+  | { strategy: 'NONE' };
+
+export type ParsingSettings =
+  | { strategy: 'BEDROCK_DATA_AUTOMATION' }
+  | { strategy: 'BEDROCK_FOUNDATION_MODEL'; modelArn: string; prompt?: string };
+
+export type DataDeletionPolicy = 'DELETE' | 'RETAIN';
+
 export interface KnowledgeBase {
   id: string;
   name: string;
@@ -27,6 +56,9 @@ export interface KnowledgeBase {
   roleArn: string | null;
   embeddingModelType: string | null;
   embeddingModelArn: string | null;
+  embeddingDimensions: number | null;
+  /** Null for a managed knowledge base, which has no store of its own. */
+  vectorStore: VectorStore | null;
   createdAt: string | null;
   updatedAt: string | null;
   failureReasons: string[];
@@ -64,6 +96,11 @@ export interface DataSource {
   type: string | null;
   s3Uri: string | null;
   dataDeletionPolicy: string | null;
+  /** Null for the default chunking. */
+  chunking: ChunkingSettings | null;
+  /** Null for the default parser. */
+  parsing: ParsingSettings | null;
+  kmsKeyArn: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   failureReasons: string[];
@@ -73,12 +110,26 @@ export interface DataSourceWithSync extends DataSource {
   latestIngestionJob: IngestionJob | null;
 }
 
-export interface CreateKnowledgeBaseInput {
+interface NewKnowledgeBase {
   name: string;
   description?: string;
   roleArn: string;
   tags?: Record<string, string>;
 }
+
+export type VectorStoreInput =
+  | { method: 'QUICK_CREATE'; dimension: number; kmsKeyArn?: string }
+  | { method: 'EXISTING'; indexArn: string };
+
+export type CreateKnowledgeBaseInput =
+  | ({ type: 'MANAGED' } & NewKnowledgeBase)
+  | ({
+      type: 'VECTOR';
+      embeddingModelArn: string;
+      /** Only for a model with a choice of dimensions. */
+      embeddingDimensions?: number;
+      vectorStore: VectorStoreInput;
+    } & NewKnowledgeBase);
 
 /** Only what the user changed. An empty description removes it. */
 export type UpdateKnowledgeBaseInput = Partial<Record<'name' | 'description' | 'roleArn', string>>;
@@ -87,4 +138,8 @@ export interface CreateDataSourceInput {
   name: string;
   description?: string;
   s3Uri: string;
+  dataDeletionPolicy?: DataDeletionPolicy;
+  chunking?: ChunkingSettings;
+  parsing?: ParsingSettings;
+  kmsKeyArn?: string;
 }

@@ -27,11 +27,25 @@ import {
   type SaveTagsInput,
   type TagMap,
 } from '../shared/bedrock-tags.js';
+import {
+  type ChunkingSettings,
+  type ParsingSettings,
+  toChunkingSettings,
+  toParsingSettings,
+  toVectorIngestionConfiguration,
+} from './ingestion-settings.js';
+import {
+  createVectorKnowledgeBase,
+  type CreateVectorKnowledgeBaseInput,
+  toVectorStoreDto,
+  type VectorStoreDto,
+} from './vector-store.js';
 
 /**
  * Managed knowledge bases take only connector data sources. The emulator ingests from
  * s3Configuration and fails a data source whose connectorParameters name S3, so Playground
- * sends the bucket as s3Configuration (docs/screens/bedrock-knowledge-bases.md).
+ * sends the bucket as s3Configuration (docs/screens/bedrock-knowledge-bases.md). The other types
+ * take the S3 data source and refuse the connector.
  */
 const MANAGED_CONNECTOR_TYPE = 'MANAGED_KNOWLEDGE_BASE_CONNECTOR';
 const S3_ARN_PREFIX = 'arn:aws:s3:::';
@@ -66,6 +80,10 @@ export interface KnowledgeBaseDto {
   /** MANAGED (a service-managed embedding model) or CUSTOM; null for other types. */
   embeddingModelType: string | null;
   embeddingModelArn: string | null;
+  /** Null for a model without a choice of dimensions, and for other types. */
+  embeddingDimensions: number | null;
+  /** Null for a managed knowledge base, which has no store of its own. */
+  vectorStore: VectorStoreDto | null;
   createdAt: string | null;
   updatedAt: string | null;
   failureReasons: string[];
@@ -105,6 +123,11 @@ export interface DataSourceDto {
   /** s3://bucket/prefix of an S3-backed data source, null otherwise. */
   s3Uri: string | null;
   dataDeletionPolicy: string | null;
+  /** Null for the default chunking. */
+  chunking: ChunkingSettings | null;
+  /** Null for the default parser. */
+  parsing: ParsingSettings | null;
+  kmsKeyArn: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   failureReasons: string[];
@@ -114,12 +137,16 @@ export interface DataSourceWithSyncDto extends DataSourceDto {
   latestIngestionJob: IngestionJobDto | null;
 }
 
-export interface CreateKnowledgeBaseInput {
+export interface CreateManagedKnowledgeBaseInput {
   name: string;
   description?: string;
   roleArn: string;
   tags?: Record<string, string>;
 }
+
+export type CreateKnowledgeBaseInput =
+  | ({ type: 'MANAGED' } & CreateManagedKnowledgeBaseInput)
+  | ({ type: 'VECTOR' } & CreateVectorKnowledgeBaseInput);
 
 export interface UpdateKnowledgeBaseInput {
   name?: string;
@@ -134,6 +161,10 @@ export interface CreateDataSourceInput {
   /** s3://bucket/ or s3://bucket/prefix/; the path becomes the single inclusion prefix. */
   s3Uri: string;
   dataDeletionPolicy?: 'DELETE' | 'RETAIN';
+  chunking?: ChunkingSettings;
+  parsing?: ParsingSettings;
+  /** For the transient data of a sync; Bedrock uses a key of its own without it. */
+  kmsKeyArn?: string;
 }
 
 function isoDate(date: Date | undefined): string | null {
@@ -151,6 +182,7 @@ function isNotFound(error: unknown): boolean {
 export function toKnowledgeBaseDto(knowledgeBase: KnowledgeBase): KnowledgeBaseDto {
   const configuration = knowledgeBase.knowledgeBaseConfiguration;
   const managed = configuration?.managedKnowledgeBaseConfiguration;
+  const vector = configuration?.vectorKnowledgeBaseConfiguration;
   return {
     id: knowledgeBase.knowledgeBaseId ?? '',
     name: knowledgeBase.name ?? '',
@@ -160,10 +192,10 @@ export function toKnowledgeBaseDto(knowledgeBase: KnowledgeBase): KnowledgeBaseD
     type: configuration?.type ?? null,
     roleArn: textOrNull(knowledgeBase.roleArn),
     embeddingModelType: managed?.embeddingModelType ?? null,
-    embeddingModelArn:
-      managed?.embeddingModelArn ??
-      configuration?.vectorKnowledgeBaseConfiguration?.embeddingModelArn ??
-      null,
+    embeddingModelArn: managed?.embeddingModelArn ?? vector?.embeddingModelArn ?? null,
+    embeddingDimensions:
+      vector?.embeddingModelConfiguration?.bedrockEmbeddingModelConfiguration?.dimensions ?? null,
+    vectorStore: toVectorStoreDto(knowledgeBase.storageConfiguration),
     createdAt: isoDate(knowledgeBase.createdAt),
     updatedAt: isoDate(knowledgeBase.updatedAt),
     failureReasons: knowledgeBase.failureReasons ?? [],
@@ -226,6 +258,9 @@ export function toDataSourceDto(dataSource: DataSource): DataSourceDto {
     type: configuration?.type ?? null,
     s3Uri: toS3Uri(s3Configuration?.bucketArn, s3Configuration?.inclusionPrefixes?.[0]),
     dataDeletionPolicy: dataSource.dataDeletionPolicy ?? null,
+    chunking: toChunkingSettings(dataSource.vectorIngestionConfiguration?.chunkingConfiguration),
+    parsing: toParsingSettings(dataSource.vectorIngestionConfiguration?.parsingConfiguration),
+    kmsKeyArn: dataSource.serverSideEncryptionConfiguration?.kmsKeyArn ?? null,
     createdAt: isoDate(dataSource.createdAt),
     updatedAt: isoDate(dataSource.updatedAt),
     failureReasons: dataSource.failureReasons ?? [],
@@ -388,10 +423,10 @@ export async function getKnowledgeBase(
 }
 
 /** A managed knowledge base with a service-managed embedding model (the console's Managed KB). */
-export async function createKnowledgeBase(
+async function createManagedKnowledgeBase(
   context: BedrockContext,
-  input: CreateKnowledgeBaseInput,
-): Promise<KnowledgeBaseDto> {
+  input: CreateManagedKnowledgeBaseInput,
+): Promise<KnowledgeBase> {
   const hasTags = input.tags !== undefined && Object.keys(input.tags).length > 0;
   const response = await context.agent().send(
     new CreateKnowledgeBaseCommand({
@@ -406,7 +441,18 @@ export async function createKnowledgeBase(
     }),
   );
   if (!response.knowledgeBase) throw new Error('CreateKnowledgeBase returned no knowledge base.');
-  return toKnowledgeBaseDto(response.knowledgeBase);
+  return response.knowledgeBase;
+}
+
+export async function createKnowledgeBase(
+  context: BedrockContext,
+  input: CreateKnowledgeBaseInput,
+): Promise<KnowledgeBaseDto> {
+  return toKnowledgeBaseDto(
+    input.type === 'VECTOR'
+      ? await createVectorKnowledgeBase(context, input)
+      : await createManagedKnowledgeBase(context, input),
+  );
 }
 
 /**
@@ -512,24 +558,33 @@ export async function listDataSources(
   return described.filter((dataSource): dataSource is DataSourceWithSyncDto => dataSource !== null);
 }
 
-/** An Amazon S3 data source of a managed knowledge base. */
+/** An Amazon S3 data source in the form that the type of the knowledge base takes. */
 export async function createDataSource(
   context: BedrockContext,
   knowledgeBaseId: string,
   input: CreateDataSourceInput,
 ): Promise<DataSourceDto> {
   const { bucketArn, prefix } = parseS3Uri(input.s3Uri);
+  const s3Configuration = { bucketArn, inclusionPrefixes: prefix ? [prefix] : undefined };
+  const knowledgeBase = await getKnowledgeBaseRecord(context, knowledgeBaseId);
+  const isManaged = knowledgeBase.knowledgeBaseConfiguration?.type === 'MANAGED';
   const response = await context.agent().send(
     new CreateDataSourceCommand({
       knowledgeBaseId,
       name: input.name,
       description: input.description || undefined,
       dataDeletionPolicy: input.dataDeletionPolicy,
-      dataSourceConfiguration: {
-        type: MANAGED_CONNECTOR_TYPE,
-        managedKnowledgeBaseConnectorConfiguration: {},
-        s3Configuration: { bucketArn, inclusionPrefixes: prefix ? [prefix] : undefined },
-      },
+      dataSourceConfiguration: isManaged
+        ? {
+            type: MANAGED_CONNECTOR_TYPE,
+            managedKnowledgeBaseConnectorConfiguration: {},
+            s3Configuration,
+          }
+        : { type: 'S3', s3Configuration },
+      vectorIngestionConfiguration: toVectorIngestionConfiguration(input),
+      serverSideEncryptionConfiguration: input.kmsKeyArn
+        ? { kmsKeyArn: input.kmsKeyArn }
+        : undefined,
     }),
   );
   if (!response.dataSource) throw new Error('CreateDataSource returned no data source.');

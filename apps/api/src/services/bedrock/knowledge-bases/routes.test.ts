@@ -243,6 +243,7 @@ describe('Bedrock knowledge bases routes', () => {
 
       // Act
       const response = await callRoute(routes, '/knowledge-bases', 'POST', {
+        type: 'MANAGED',
         name: 'lc-kb',
         description: 'Docs',
         roleArn: ROLE_ARN,
@@ -262,6 +263,8 @@ describe('Bedrock knowledge bases routes', () => {
           roleArn: ROLE_ARN,
           embeddingModelType: 'MANAGED',
           embeddingModelArn: null,
+          embeddingDimensions: null,
+          vectorStore: null,
           createdAt: '2026-11-20T10:00:00.000Z',
           updatedAt: '2026-11-20T10:05:00.000Z',
           failureReasons: [],
@@ -282,6 +285,7 @@ describe('Bedrock knowledge bases routes', () => {
 
       // Act
       await callRoute(routes, '/knowledge-bases', 'POST', {
+        type: 'MANAGED',
         name: 'lc-kb',
         description: '',
         roleArn: ROLE_ARN,
@@ -302,6 +306,7 @@ describe('Bedrock knowledge bases routes', () => {
     ])('should refuse the name %s (%s)', async (name) => {
       // Act
       const response = await callRoute(routes, '/knowledge-bases', 'POST', {
+        type: 'MANAGED',
         name,
         roleArn: ROLE_ARN,
       });
@@ -314,6 +319,7 @@ describe('Bedrock knowledge bases routes', () => {
     it('should refuse a role that is not an IAM role ARN', async () => {
       // Act
       const response = await callRoute(routes, '/knowledge-bases', 'POST', {
+        type: 'MANAGED',
         name: 'lc-kb',
         roleArn: 'my-role',
       });
@@ -333,6 +339,7 @@ describe('Bedrock knowledge bases routes', () => {
 
       // Act
       const response = await callRoute(routes, '/knowledge-bases', 'POST', {
+        type: 'MANAGED',
         name: 'lc-kb',
         roleArn: ROLE_ARN,
       });
@@ -530,6 +537,9 @@ describe('Bedrock knowledge bases routes', () => {
             type: 'MANAGED_KNOWLEDGE_BASE_CONNECTOR',
             s3Uri: 's3://lc-docs/docs/',
             dataDeletionPolicy: 'DELETE',
+            chunking: null,
+            parsing: null,
+            kmsKeyArn: null,
             createdAt: '2026-11-20T10:00:00.000Z',
             updatedAt: '2026-11-20T10:05:00.000Z',
             failureReasons: [],
@@ -564,6 +574,7 @@ describe('Bedrock knowledge bases routes', () => {
 
     it('should create a managed connector data source with the S3 path as its inclusion prefix', async () => {
       // Arrange
+      agentMock.on(GetKnowledgeBaseCommand).resolves({ knowledgeBase: knowledgeBase() });
       agentMock.on(CreateDataSourceCommand).resolves({ dataSource: dataSource() });
 
       // Act
@@ -590,6 +601,7 @@ describe('Bedrock knowledge bases routes', () => {
 
     it('should send no inclusion prefix for a whole bucket', async () => {
       // Arrange
+      agentMock.on(GetKnowledgeBaseCommand).resolves({ knowledgeBase: knowledgeBase() });
       agentMock.on(CreateDataSourceCommand).resolves({ dataSource: dataSource() });
 
       // Act

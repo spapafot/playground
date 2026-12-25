@@ -1,0 +1,216 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import {
+  errorBody,
+  getRequestBodies,
+  mockApi,
+  type MockApiResponse,
+  renderApp,
+} from '../../../../test/test-utils';
+import {
+  dataSource,
+  DATA_SOURCES_API,
+  dataSourceWithSync,
+  KB_API,
+  KB_DETAIL_API,
+  knowledgeBase,
+  ROLE_ARN,
+} from '../knowledge-bases-test-data';
+import { MODEL_OPTIONS, TITAN_V1, TITAN_V2 } from './vector-test-data';
+
+const CREATE_PATH = '/bedrock/knowledge-bases/create-knowledge-base-vector-store';
+const ROLES_API = '/api/bedrock/service-roles';
+const BUCKET_ARN = 'arn:aws:s3vectors:us-east-1:000000000000:bucket/lc-vectors';
+const INDEX_ARN = `${BUCKET_ARN}/index/lc-index`;
+const REFUSAL = 'KnowledgeBase with name hr-docs already exists.';
+
+function routes(extra: Record<string, MockApiResponse> = {}): Record<string, MockApiResponse> {
+  const role = { name: 'role', arn: ROLE_ARN, servicePrincipals: [], createdAt: null };
+  const created = knowledgeBase({ name: 'hr-docs', type: 'VECTOR' });
+  return {
+    '/api/bedrock/model-options': { body: MODEL_OPTIONS },
+    [`POST ${ROLES_API}`]: { status: 201, body: { role } },
+    [`GET ${ROLES_API}`]: { body: { roles: [role] } },
+    '/api/s3/vector-buckets': { body: { buckets: [{ name: 'lc-vectors', arn: BUCKET_ARN }] } },
+    '/api/s3/vector-buckets/lc-vectors/indexes': {
+      body: { indexes: [{ name: 'lc-index', arn: INDEX_ARN }] },
+    },
+    [`POST ${KB_API}`]: { status: 201, body: { knowledgeBase: created } },
+    [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: created } },
+    [`POST ${DATA_SOURCES_API}`]: { status: 201, body: { dataSource: dataSource() } },
+    [`GET ${DATA_SOURCES_API}`]: { body: { dataSources: [dataSourceWithSync()] } },
+    [`${KB_DETAIL_API}/tags`]: { body: { tags: {} } },
+    ...extra,
+  };
+}
+
+function fill(name: string, value: string): void {
+  fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } });
+}
+
+async function next(user: UserEvent): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+}
+
+async function openStorageStep(user: UserEvent): Promise<void> {
+  renderApp(CREATE_PATH);
+  await screen.findByRole('textbox', { name: 'KB name' });
+  fill('KB name', 'hr-docs');
+  await next(user);
+  await screen.findByRole('textbox', { name: 'S3 URI' });
+  fill('S3 URI', 's3://lc-docs/');
+  await next(user);
+  await screen.findByRole('button', { name: 'Select model' });
+}
+
+async function selectEmbeddingModel(user: UserEvent, name: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'Select model' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Select model' });
+  await user.click(await within(dialog).findByRole('option', { name: new RegExp(name) }));
+  await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+}
+
+describe('CreateVectorKnowledgeBasePage', () => {
+  it('should create the role, the Knowledge Base with a new store and its data source', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    expect(await screen.findByText('Knowledge Base hr-docs created.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', KB_API)).toEqual([
+      {
+        type: 'VECTOR',
+        name: 'hr-docs',
+        roleArn: ROLE_ARN,
+        embeddingModelArn: TITAN_V2.modelArn,
+        embeddingDimensions: 1024,
+        vectorStore: { method: 'QUICK_CREATE', dimension: 1024 },
+      },
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
+      { name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/', dataDeletionPolicy: 'DELETE' },
+    ]);
+  });
+
+  it('should use an existing vector index', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(routes());
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V1.modelName);
+    await user.click(screen.getByRole('radio', { name: /Use an existing vector store/ }));
+    await user.click(screen.getByRole('button', { name: /^S3 vector bucket/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-vectors/ }));
+    await user.click(screen.getByRole('button', { name: /^S3 vector index/ }));
+    await user.click(await screen.findByRole('option', { name: /lc-index/ }));
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    await screen.findByText('Knowledge Base hr-docs created.');
+    // Titan V1 has one size of vectors, so the request names none
+    expect(getRequestBodies(fetchMock, 'POST', KB_API)).toEqual([
+      {
+        type: 'VECTOR',
+        name: 'hr-docs',
+        roleArn: ROLE_ARN,
+        embeddingModelArn: TITAN_V1.modelArn,
+        vectorStore: { method: 'EXISTING', indexArn: INDEX_ARN },
+      },
+    ]);
+  });
+
+  it('should offer only models that turn text into vectors of a known size', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    await openStorageStep(user);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Select model' }));
+
+    // Assert
+    const dialog = await screen.findByRole('dialog', { name: 'Select model' });
+    await within(dialog).findByRole('option', { name: new RegExp(TITAN_V2.modelName) });
+    expect(within(dialog).queryByRole('option', { name: /Multimodal/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('option', { name: /Nova Lite/ })).not.toBeInTheDocument();
+  });
+
+  it('should stay on a step until its fields are filled in', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp(CREATE_PATH);
+    await screen.findByRole('textbox', { name: 'KB name' });
+    await next(user);
+    await screen.findByRole('textbox', { name: 'S3 URI' });
+
+    // Act
+    await next(user);
+
+    // Assert
+    const messages = await screen.findAllByText('Enter the S3 URI of your source files.');
+    expect(messages.length).toBeGreaterThan(0);
+    expect(screen.getByRole('textbox', { name: 'S3 URI' })).toBeInvalid();
+    expect(screen.queryByRole('button', { name: 'Select model' })).not.toBeInTheDocument();
+  });
+
+  it('should show a refused save on the last step and reuse the new role', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      routes({
+        [`POST ${KB_API}`]: { status: 409, body: errorBody('ConflictException', REFUSAL) },
+      }),
+    );
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await next(user);
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+    expect((await screen.findAllByText(REFUSAL)).length).toBeGreaterThan(0);
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2));
+    expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(1);
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toHaveLength(0);
+  });
+
+  it('should open the Knowledge Base and name the failure when the data source is refused', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockApi(
+      routes({
+        [`POST ${DATA_SOURCES_API}`]: {
+          status: 400,
+          body: errorBody('ValidationException', 'The bucket does not exist.'),
+        },
+      }),
+    );
+    await openStorageStep(user);
+    await selectEmbeddingModel(user, TITAN_V2.modelName);
+    await next(user);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Create Knowledge Base' }));
+
+    // Assert
+    expect(await screen.findByText('Failed to create the data source')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: /Knowledge Base overview/ }),
+    ).toBeInTheDocument();
+  });
+});

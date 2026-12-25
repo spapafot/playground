@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema, tagsSchema } from '../shared/bedrock-tags.js';
+import { kmsKeyArnSchema } from '../shared/kms-key-arn.js';
+import { bedrockModelArnSchema, chunkingSchema, parsingSchema } from './ingestion-settings.js';
 import {
   createDataSource,
   createKnowledgeBase,
@@ -27,6 +29,9 @@ const MAX_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 200;
 const MAX_ROLE_ARN_LENGTH = 2048;
 const ROLE_ARN_PATTERN = /^arn:aws(-[^:]+)?:iam::([0-9]{12})?:role\/.+$/;
+const MAX_VECTOR_DIMENSION = 4096;
+const VECTOR_INDEX_ARN_PATTERN =
+  /^arn:aws(-[^:]+)?:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket\/[^/]+\/index\/[^/]+$/;
 const S3_URI_PATTERN = /^s3:\/\/[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](\/.*)?$/;
 
 const resourceName = z
@@ -41,12 +46,31 @@ const roleArn = z
   .max(MAX_ROLE_ARN_LENGTH)
   .regex(ROLE_ARN_PATTERN, 'Expected an IAM role ARN');
 
-const createKnowledgeBaseSchema = z.object({
-  name: resourceName,
-  description,
-  roleArn,
-  tags: tagsSchema.optional(),
-});
+const newKnowledgeBase = { name: resourceName, description, roleArn, tags: tagsSchema.optional() };
+const vectorDimension = z.number().int().min(1).max(MAX_VECTOR_DIMENSION);
+
+const vectorStoreSchema = z.discriminatedUnion('method', [
+  z.object({
+    method: z.literal('QUICK_CREATE'),
+    dimension: vectorDimension,
+    kmsKeyArn: kmsKeyArnSchema.optional(),
+  }),
+  z.object({
+    method: z.literal('EXISTING'),
+    indexArn: z.string().regex(VECTOR_INDEX_ARN_PATTERN, 'Expected the ARN of an S3 vector index'),
+  }),
+]);
+
+const createKnowledgeBaseSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('MANAGED'), ...newKnowledgeBase }),
+  z.object({
+    type: z.literal('VECTOR'),
+    ...newKnowledgeBase,
+    embeddingModelArn: bedrockModelArnSchema,
+    embeddingDimensions: vectorDimension.optional(),
+    vectorStore: vectorStoreSchema,
+  }),
+]);
 
 /** A field that is left out stays as it is; an empty description removes it. */
 const updateKnowledgeBaseSchema = z.object({ name: resourceName, description, roleArn }).partial();
@@ -56,6 +80,9 @@ const createDataSourceSchema = z.object({
   description,
   s3Uri: z.string().regex(S3_URI_PATTERN, 'Expected an S3 URI such as s3://bucket/prefix/'),
   dataDeletionPolicy: z.enum(['DELETE', 'RETAIN']).optional(),
+  chunking: chunkingSchema.optional(),
+  parsing: parsingSchema.optional(),
+  kmsKeyArn: kmsKeyArnSchema.optional(),
 });
 
 const startIngestionJobSchema = z.object({ description });

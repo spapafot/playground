@@ -64,7 +64,10 @@ async function createBucket(name: string): Promise<void> {
 }
 
 async function createKnowledgeBase(body: Record<string, unknown>): Promise<KnowledgeBaseDto> {
-  const response = await sendJson('/api/bedrock/knowledge-bases', 'POST', body);
+  const response = await sendJson('/api/bedrock/knowledge-bases', 'POST', {
+    type: 'MANAGED',
+    ...body,
+  });
   expect(response.status).toBe(201);
   const { knowledgeBase } = (await response.json()) as { knowledgeBase: KnowledgeBaseDto };
   createdKnowledgeBases.push(knowledgeBase.id);
@@ -255,7 +258,11 @@ describeLive('Bedrock knowledge bases against the emulator', () => {
 
     // Act
     const missing = await app.request('/api/bedrock/knowledge-bases/ABCDEFGHIJ');
-    const duplicate = await sendJson('/api/bedrock/knowledge-bases', 'POST', { name, roleArn });
+    const duplicate = await sendJson('/api/bedrock/knowledge-bases', 'POST', {
+      type: 'MANAGED',
+      name,
+      roleArn,
+    });
 
     // Assert
     expect(missing.status).toBe(404);

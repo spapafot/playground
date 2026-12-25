@@ -167,6 +167,35 @@ describe('KnowledgeBaseDetailsPage', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', KB_DETAIL_API)).toHaveLength(1);
   });
 
+  it('should link the vector index and say that deleting keeps the vector store', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const vectorKnowledgeBase = knowledgeBase({
+      type: 'VECTOR',
+      embeddingDimensions: 512,
+      vectorStore: { type: 'S3_VECTORS', vectorBucketName: 'lc-vectors', indexName: 'lc-index' },
+    });
+    mockApi({
+      [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: vectorKnowledgeBase } },
+      [`GET ${DATA_SOURCES_API}`]: { body: { dataSources: [] } },
+      [`GET ${KB_DETAIL_API}/tags`]: { body: { tags: {} } },
+    });
+    renderApp(DETAIL_PATH);
+
+    // Act
+    const indexLink = await screen.findByRole('link', { name: 'lc-vectors/lc-index' });
+    // The page header's Delete is the first, the data source table's the second
+    await user.click(screen.getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
+
+    // Assert
+    expect(indexLink).toHaveAttribute('href', '/s3/vector-buckets/lc-vectors/indexes/lc-index');
+    expect(screen.getByText('Amazon S3 Vectors')).toBeInTheDocument();
+    expect(screen.getByText('512')).toBeInTheDocument();
+    expect(
+      within(await screen.findByRole('dialog')).getByText(/The vector store is not deleted/),
+    ).toBeInTheDocument();
+  });
+
   it('should show the not found state for a missing Knowledge Base', async () => {
     // Arrange
     mockApi({

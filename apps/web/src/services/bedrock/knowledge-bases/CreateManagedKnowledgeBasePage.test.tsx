@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -118,7 +118,12 @@ describe('CreateManagedKnowledgeBasePage', () => {
     }>;
     expect(roleBody?.roleName).toMatch(/^AmazonBedrockExecutionRoleForKnowledgeBase_[a-z0-9]{4}$/);
     expect(getRequestBodies(fetchMock, 'POST', KB_API)).toEqual([
-      { name: 'hr-docs', description: 'HR documents', roleArn: NEW_ROLE_ARN },
+      {
+        type: 'MANAGED',
+        name: 'hr-docs',
+        description: 'HR documents',
+        roleArn: NEW_ROLE_ARN,
+      },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
       { name: 'hr-docs-data-source', s3Uri: 's3://lc-docs/docs/' },
@@ -176,14 +181,14 @@ describe('CreateManagedKnowledgeBasePage', () => {
     renderApp(CREATE_PATH);
     await user.type(await screen.findByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/');
     await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
-    expect(await screen.findByText('Failed to create Knowledge Base')).toBeInTheDocument();
+    const refusal = 'A knowledge base with the name already exists.';
+    expect((await screen.findAllByText(refusal)).length).toBeGreaterThan(0);
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create Knowledge Base' }));
 
     // Assert
-    await screen.findAllByText('Failed to create Knowledge Base');
+    await waitFor(() => expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2));
     expect(getRequestBodies(fetchMock, 'POST', ROLES_API)).toHaveLength(1);
-    expect(getRequestBodies(fetchMock, 'POST', KB_API)).toHaveLength(2);
   });
 });

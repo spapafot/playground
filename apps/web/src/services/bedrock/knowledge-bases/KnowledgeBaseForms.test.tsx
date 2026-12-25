@@ -100,6 +100,38 @@ describe('AddDataSourcePage', () => {
     ]);
   });
 
+  it('should send the chunking of a data source of a vector Knowledge Base', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      knowledgeBaseRoutes({
+        [`GET ${KB_DETAIL_API}`]: { body: { knowledgeBase: knowledgeBase({ type: 'VECTOR' }) } },
+        [`POST ${DATA_SOURCES_API}`]: {
+          status: 201,
+          body: { dataSource: dataSource({ name: 'lc-kb-data-source-2', type: 'S3' }) },
+        },
+      }),
+    );
+    renderApp(`${KB_PATH}/data-sources/create`);
+    await user.type(await screen.findByRole('textbox', { name: 'S3 URI' }), 's3://lc-docs/');
+    await user.click(screen.getByRole('button', { name: /^Chunking strategy/ }));
+    await user.click(await screen.findByRole('option', { name: /Fixed-size chunking/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Add data source' }));
+
+    // Assert
+    expect(await screen.findByText('Data source lc-kb-data-source-2 added.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', DATA_SOURCES_API)).toEqual([
+      {
+        name: 'lc-kb-data-source-2',
+        s3Uri: 's3://lc-docs/',
+        dataDeletionPolicy: 'DELETE',
+        chunking: { strategy: 'FIXED_SIZE', maxTokens: 300, overlapPercentage: 20 },
+      },
+    ]);
+  });
+
   it('should refuse a source that is not an S3 URI', async () => {
     // Arrange
     const user = userEvent.setup();

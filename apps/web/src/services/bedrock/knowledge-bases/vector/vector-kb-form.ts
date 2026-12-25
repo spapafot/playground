@@ -1,0 +1,187 @@
+import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
+import type { FoundationModel } from '../../bedrock-types';
+import { hasErrors } from '../../components/form-errors';
+import type { ModelSelection } from '../../components/model-selection';
+import {
+  serviceRoleError,
+  type ServiceRoleChoice,
+  suggestRoleName,
+} from '../../components/service-role';
+import {
+  defaultDataSourceName,
+  defaultKnowledgeBaseName,
+  ROLE_NAME_PREFIX,
+  validateDescription,
+  validateResourceName,
+} from '../knowledge-bases-format';
+import type { CreateKnowledgeBaseInput, VectorStoreInput } from '../knowledge-bases-types';
+import {
+  type DataSourceDraft,
+  type DataSourceErrors,
+  initialDataSource,
+  keyArnError,
+  validateDataSource,
+} from './data-source-form';
+
+/**
+ * The embeddings models that Bedrock documents for a Knowledge Base, with the dimensions of their
+ * vectors. The largest comes last and is the default.
+ */
+const DIMENSIONS_OF_MODEL: Readonly<Record<string, readonly number[]>> = {
+  'amazon.titan-embed-text-v1': [1536],
+  'amazon.titan-embed-text-v2:0': [256, 512, 1024],
+  'cohere.embed-english-v3': [1024],
+  'cohere.embed-multilingual-v3': [1024],
+};
+
+export const VECTOR_KB_STEP = { details: 0, dataSource: 1, storage: 2, review: 3 } as const;
+
+export type VectorStoreMethod = VectorStoreInput['method'];
+
+export interface VectorKnowledgeBaseValues {
+  name: string;
+  description: string;
+  role: ServiceRoleChoice;
+  /** Kept so that the field offers it again after another choice. */
+  suggestedRoleName: string;
+  tags: TagDraft[];
+  dataSource: DataSourceDraft;
+  embeddingModel: ModelSelection | null;
+  dimension: number | null;
+  storeMethod: VectorStoreMethod;
+  usesStoreKey: boolean;
+  storeKeyArn: string;
+  vectorBucketName: string | null;
+  indexArn: string | null;
+}
+
+export interface DetailsErrors {
+  name?: string;
+  description?: string;
+  role?: string;
+  tags: Array<string | null>;
+}
+
+export interface StorageErrors {
+  embeddingModel?: string;
+  storeKeyArn?: string;
+  vectorBucketName?: string;
+  indexArn?: string;
+}
+
+export function initialVectorKnowledgeBase(): VectorKnowledgeBaseValues {
+  const name = defaultKnowledgeBaseName();
+  const suggestedRoleName = suggestRoleName(ROLE_NAME_PREFIX);
+  return {
+    name,
+    description: '',
+    role: { mode: 'new', roleName: suggestedRoleName },
+    suggestedRoleName,
+    tags: [],
+    dataSource: initialDataSource(defaultDataSourceName(name)),
+    embeddingModel: null,
+    dimension: null,
+    storeMethod: 'QUICK_CREATE',
+    usesStoreKey: false,
+    storeKeyArn: '',
+    vectorBucketName: null,
+    indexArn: null,
+  };
+}
+
+/** The name of the data source follows the name of the Knowledge Base until it is edited. */
+export function withName(
+  values: VectorKnowledgeBaseValues,
+  name: string,
+): VectorKnowledgeBaseValues {
+  const { dataSource } = values;
+  const isSuggested = dataSource.name === defaultDataSourceName(values.name);
+  return {
+    ...values,
+    name,
+    dataSource: isSuggested ? { ...dataSource, name: defaultDataSourceName(name) } : dataSource,
+  };
+}
+
+export function isEmbeddingModel({ modelId }: FoundationModel): boolean {
+  return modelId in DIMENSIONS_OF_MODEL;
+}
+
+export function dimensionsOf(model: ModelSelection | null): readonly number[] {
+  return (model && DIMENSIONS_OF_MODEL[model.model.modelId]) ?? [];
+}
+
+export function validateDetails(values: VectorKnowledgeBaseValues): DetailsErrors {
+  return {
+    name: validateResourceName(values.name) ?? undefined,
+    description: validateDescription(values.description) ?? undefined,
+    role: serviceRoleError(values.role) ?? undefined,
+    tags: validateTags(values.tags),
+  };
+}
+
+export function validateStorage(values: VectorKnowledgeBaseValues): StorageErrors {
+  const usesExisting = values.storeMethod === 'EXISTING';
+  return {
+    embeddingModel: values.embeddingModel ? undefined : 'Select an embeddings model.',
+    storeKeyArn: !usesExisting && values.usesStoreKey ? keyArnError(values.storeKeyArn) : undefined,
+    vectorBucketName:
+      usesExisting && !values.vectorBucketName ? 'Choose a vector bucket.' : undefined,
+    indexArn:
+      usesExisting && values.vectorBucketName && !values.indexArn
+        ? 'Choose a vector index.'
+        : undefined,
+  };
+}
+
+export interface VectorKnowledgeBaseErrors {
+  details: DetailsErrors;
+  dataSource: DataSourceErrors;
+  storage: StorageErrors;
+}
+
+export function validateVectorKnowledgeBase(
+  values: VectorKnowledgeBaseValues,
+): VectorKnowledgeBaseErrors {
+  return {
+    details: validateDetails(values),
+    dataSource: validateDataSource(values.dataSource),
+    storage: validateStorage(values),
+  };
+}
+
+/** The first step before `end` with an error, or null. */
+export function firstInvalidStep(errors: VectorKnowledgeBaseErrors, end: number): number | null {
+  const step = [errors.details, errors.dataSource, errors.storage]
+    .slice(0, end)
+    .findIndex(hasErrors);
+  return step === -1 ? null : step;
+}
+
+function toVectorStoreInput(values: VectorKnowledgeBaseValues): VectorStoreInput {
+  return values.storeMethod === 'EXISTING'
+    ? { method: 'EXISTING', indexArn: values.indexArn ?? '' }
+    : {
+        method: 'QUICK_CREATE',
+        dimension: values.dimension ?? 0,
+        kmsKeyArn: values.usesStoreKey ? values.storeKeyArn.trim() : undefined,
+      };
+}
+
+/** Call it with values that passed the validation. */
+export function toVectorKnowledgeBaseInput(
+  values: VectorKnowledgeBaseValues,
+  roleArn: string,
+): CreateKnowledgeBaseInput {
+  const hasDimensionChoice = dimensionsOf(values.embeddingModel).length > 1;
+  return {
+    type: 'VECTOR',
+    name: values.name,
+    description: values.description || undefined,
+    roleArn,
+    tags: values.tags.length > 0 ? toTagMap(values.tags) : undefined,
+    embeddingModelArn: values.embeddingModel?.model.modelArn ?? '',
+    embeddingDimensions: hasDimensionChoice ? (values.dimension ?? undefined) : undefined,
+    vectorStore: toVectorStoreInput(values),
+  };
+}

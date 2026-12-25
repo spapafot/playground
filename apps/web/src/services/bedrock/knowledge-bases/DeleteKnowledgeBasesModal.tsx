@@ -1,3 +1,5 @@
+import Box from '@cloudscape-design/components/box';
+
 import { TypedConfirmationModal } from '../../../components/TypedConfirmationModal';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { useDeleteKnowledgeBases } from './knowledge-bases-queries';
@@ -5,7 +7,7 @@ import { useDeleteKnowledgeBases } from './knowledge-bases-queries';
 const CONFIRMATION_TEXT = 'delete';
 
 interface DeleteKnowledgeBasesModalProps {
-  knowledgeBases: ReadonlyArray<{ id: string; name: string }>;
+  knowledgeBases: ReadonlyArray<{ id: string; name: string; type: string | null }>;
   onDismiss: () => void;
   onDeleted: () => void;
 }
@@ -24,6 +26,7 @@ export function DeleteKnowledgeBasesModal({
   const deleteKnowledgeBases = useDeleteKnowledgeBases();
   const [first] = knowledgeBases;
   const isSingle = knowledgeBases.length === 1;
+  const hasOwnStore = knowledgeBases.some(({ type }) => type === 'VECTOR');
 
   function confirmDelete(): void {
     deleteKnowledgeBases.mutate(
@@ -61,6 +64,12 @@ export function DeleteKnowledgeBasesModal({
       {isSingle && first
         ? `Deleting ${first.name} also deletes its data sources and their sync history. You can't undo this action.`
         : `Deleting ${knowledgeBases.map(({ name }) => name).join(', ')} also deletes their data sources and sync history. You can't undo this action.`}
+      {hasOwnStore && (
+        <Box variant="p">
+          The vector store is not deleted. You can delete the vector index and its bucket in Amazon
+          S3.
+        </Box>
+      )}
     </TypedConfirmationModal>
   );
 }

@@ -7,6 +7,7 @@ const KNOWLEDGE_BASE_PATTERN = `${LIST_PATH}/:knowledgeBaseId`;
 export const knowledgeBasesPaths = {
   list: LIST_PATH,
   createManaged: `${LIST_PATH}/create-knowledge-base-managed`,
+  createVector: `${LIST_PATH}/create-knowledge-base-vector-store`,
   knowledgeBasePattern: KNOWLEDGE_BASE_PATTERN,
   editPattern: `${KNOWLEDGE_BASE_PATTERN}/edit`,
   addDataSourcePattern: `${KNOWLEDGE_BASE_PATTERN}/data-sources/create`,

@@ -1,8 +1,9 @@
 // Browser smoke test for the Bedrock knowledge-bases area: the list with "How it works", the
 // Create Managed KB form (a new service role, the KB and its S3 data source), a sync and the data
 // source page with its sync history, adding and deleting a data source, editing the KB, its tags,
-// and deleting the KB from the list. Needs the API, the web dev server and the emulator running.
-// Everything it creates (KB, role, bucket) is deleted at the end.
+// and deleting the KB from the list. Then the wizard for a KB with a vector store on Amazon S3
+// Vectors, its sync and the vectors in the new index. Needs the API, the web dev server and the emulator running.
+// Everything it creates (KBs, roles, bucket, vector bucket) is deleted at the end.
 // Usage: node scripts/smoke/bedrock-knowledge-bases.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -36,6 +37,9 @@ const dataSourceName = `${knowledgeBaseName}-data-source`;
 const secondDataSourceName = `${knowledgeBaseName}-data-source-2`;
 const roleName = `${NAME_PREFIX}-smoke-role-${suffix}`;
 const bucketName = `${NAME_PREFIX}-smoke-${suffix}`;
+const vectorKnowledgeBaseName = `${knowledgeBaseName}-vector`;
+const vectorRoleName = `${roleName}-vector`;
+const EMBEDDING_MODEL = /Titan Text Embeddings V2/;
 
 const problems = [];
 const transientProblems = [];
@@ -43,6 +47,8 @@ let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
 let knowledgeBaseId = '';
+let vectorKnowledgeBaseId = '';
+let vectorStore = null;
 
 function log(message) {
   console.log(`[bedrock-knowledge-bases smoke] ${message}`);
@@ -110,6 +116,7 @@ async function warmUp(page) {
     for (const warmUpPath of [
       '/bedrock/knowledge-bases',
       '/bedrock/knowledge-bases/create-knowledge-base-managed',
+      '/bedrock/knowledge-bases/create-knowledge-base-vector-store',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -300,15 +307,86 @@ async function deleteFromList(page) {
   await screenshot(page, 'after-delete');
 }
 
+async function createVectorKnowledgeBase(page) {
+  log('Create Knowledge Base (KB) with vector store');
+  await page.getByRole('button', { name: 'More Knowledge Base types' }).first().click();
+  await page.getByRole('menuitem', { name: /Unstructured Vector Store KB/ }).click();
+  await page.getByRole('heading', { name: 'Provide Knowledge Base details' }).waitFor();
+  await expectTitle(page, 'Create Knowledge Base (KB) with vector store | Amazon Bedrock');
+  await page.getByRole('textbox', { name: 'KB name' }).fill(vectorKnowledgeBaseName);
+  await page.getByRole('textbox', { name: 'Service role name' }).fill(vectorRoleName);
+  await screenshot(page, 'vector-details');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await page.getByRole('textbox', { name: 'S3 URI' }).fill(`s3://${bucketName}/docs/`);
+  await page.getByRole('button', { name: /^Chunking strategy/ }).click();
+  await page.getByRole('option', { name: /Hierarchical chunking/ }).click();
+  await page.getByRole('spinbutton', { name: 'Max parent token size' }).waitFor();
+  await screenshot(page, 'vector-data-source');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await page.getByRole('button', { name: 'Select model' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Select model' });
+  await dialog.getByRole('option', { name: EMBEDDING_MODEL }).click();
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await screenshot(page, 'vector-storage');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await page.getByText('Quick create vector store').waitFor();
+  await screenshot(page, 'vector-review');
+  await page.getByRole('button', { name: 'Create Knowledge Base' }).click();
+  await page.waitForURL(KNOWLEDGE_BASE_ID_IN_URL);
+  vectorKnowledgeBaseId = KNOWLEDGE_BASE_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await expectFlash(page, `Knowledge Base ${vectorKnowledgeBaseName} created.`);
+  const { knowledgeBase } = await api(`/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`);
+  vectorStore = knowledgeBase.vectorStore;
+  await page.getByText('Active', { exact: true }).first().waitFor();
+}
+
+async function syncVectorKnowledgeBase(page) {
+  log('Sync into the vector index');
+  const name = `${vectorKnowledgeBaseName}-data-source`;
+  await page.getByRole('radio', { name: `Select ${name}` }).check();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  await dataSourceRow(page, name).getByText('Complete').waitFor();
+  await screenshot(page, 'vector-knowledge-base');
+  await page.getByRole('link', { name, exact: true }).click();
+  await page
+    .getByText('Hierarchical chunking (parent 1500, child 300, overlap 60 tokens)')
+    .waitFor();
+  await screenshot(page, 'vector-data-source-details');
+
+  const { vectorBucketName, indexName } = vectorStore;
+  await page.goBack();
+  await page.getByRole('link', { name: `${vectorBucketName}/${indexName}` }).click();
+  await page.getByRole('heading', { level: 1, name: indexName }).waitFor();
+}
+
+async function deleteVectorKnowledgeBase() {
+  if (vectorKnowledgeBaseId) {
+    const knowledgeBasePath = `${API_URL}/bedrock/knowledge-bases/${vectorKnowledgeBaseId}`;
+    await fetch(knowledgeBasePath, { method: 'DELETE' });
+    log(`Cleaned up ${vectorKnowledgeBaseId}`);
+  }
+  if (vectorStore) {
+    const { vectorBucketName, indexName } = vectorStore;
+    const bucketPath = `/s3/vector-buckets/${vectorBucketName}`;
+    await api(`${bucketPath}/indexes/${indexName}`, { method: 'DELETE' });
+    await api(bucketPath, { method: 'DELETE' });
+    log(`Deleted vector bucket ${vectorBucketName}`);
+  }
+}
+
 async function cleanUp() {
   if (knowledgeBaseId) {
     await fetch(`${API_URL}/bedrock/knowledge-bases/${knowledgeBaseId}`, { method: 'DELETE' });
     log(`Cleaned up ${knowledgeBaseId}`);
   }
+  await deleteVectorKnowledgeBase();
   const roles = await fetch(`${API_URL}/iam/roles`).then((response) => response.json());
   for (const role of roles.roles ?? []) {
     const name = role.name ?? role.roleName ?? role.RoleName;
-    if (name === roleName) {
+    if (name === roleName || name === vectorRoleName) {
       await fetch(`${API_URL}/iam/roles/${encodeURIComponent(name)}`, { method: 'DELETE' });
       log(`Deleted role ${name}`);
     }
@@ -334,6 +412,8 @@ async function run() {
     await editKnowledgeBase(page);
     await editTags(page);
     await deleteFromList(page);
+    await createVectorKnowledgeBase(page);
+    await syncVectorKnowledgeBase(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;
