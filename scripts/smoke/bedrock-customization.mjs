@@ -54,6 +54,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let loggingBefore = null;
 let loggingTouched = false;
+let expectedConflictPath = null;
 
 function log(message) {
   console.log(`[bedrock-customization smoke] ${message}`);
@@ -86,11 +87,22 @@ async function screenshot(page, label) {
   await takePagePicture(page, path.join(screenshotDirectory, fileName));
 }
 
+/** A save that this script lets the API refuse on purpose; any other 409 is still a problem. */
+function isExpectedConflict(response) {
+  return (
+    expectedConflictPath !== null &&
+    response.status() === 409 &&
+    response.request().method() === 'PUT' &&
+    response.url().includes(expectedConflictPath)
+  );
+}
+
 function watchForProblems(page) {
   watchConsole(page, recordProblem);
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    if (isExpectedConflict(response)) return;
     recordProblem(`API ${response.request().method()} ${url} -> ${response.status()}`);
   });
   page.on('requestfailed', (request) => {
@@ -424,6 +436,26 @@ async function invocationLogging(page) {
   }
   await page.getByRole('button', { name: 'Save settings' }).isDisabled();
   await screenshot(page, 'settings-saved');
+
+  log('Settings: a save is refused once when logging was turned off elsewhere');
+  await api('/bedrock/invocation-logging', { method: 'DELETE' });
+  expectedConflictPath = '/bedrock/invocation-logging';
+  await page.getByRole('checkbox', { name: /^Image/ }).uncheck();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  const changedAlert = page.getByText(
+    'Model invocation logging changed since you opened this page',
+  );
+  await changedAlert.waitFor();
+  await screenshot(page, 'settings-changed-elsewhere');
+  const { loggingConfig: untouched } = await api('/bedrock/invocation-logging');
+  if (untouched !== null) throw new Error('The refused save turned logging on.');
+  expectedConflictPath = null;
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await changedAlert.waitFor({ state: 'detached' });
+  const { loggingConfig: replaced } = await api('/bedrock/invocation-logging');
+  if (replaced?.dataTypes.image !== false) {
+    throw new Error(`The second save did not go through: ${JSON.stringify(replaced)}`);
+  }
 
   log('Settings: turn model invocation logging off');
   await page.getByRole('checkbox', { name: /Model invocation logging/ }).uncheck();

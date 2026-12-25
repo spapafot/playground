@@ -35,6 +35,7 @@ const EDITED_SCHEMA = JSON.stringify({
     total: { type: 'number', inferenceType: 'explicit', instruction: 'The receipt total' },
   },
 });
+const SCHEMA_SAVED_ELSEWHERE = EDITED_SCHEMA.replace('"Receipt"', '"Invoice"');
 
 const screenshotDirectory =
   process.argv[2] ?? path.join(os.tmpdir(), 'playground-smoke', 'bedrock-build-assess');
@@ -51,6 +52,7 @@ const transientProblems = [];
 let isWarmingUp = false;
 let transientErrorCount = 0;
 let screenshotIndex = 0;
+let expectedConflictPath = null;
 
 function log(message) {
   console.log(`[bedrock-build-assess smoke] ${message}`);
@@ -83,11 +85,22 @@ async function screenshot(page, label) {
   await takePagePicture(page, path.join(screenshotDirectory, fileName));
 }
 
+/** A save that this script lets the API refuse on purpose; any other 409 is still a problem. */
+function isExpectedConflict(response) {
+  return (
+    expectedConflictPath !== null &&
+    response.status() === 409 &&
+    response.request().method() === 'PUT' &&
+    response.url().includes(expectedConflictPath)
+  );
+}
+
 function watchForProblems(page) {
   watchConsole(page, recordProblem);
   page.on('response', (response) => {
     const url = response.url();
     if (!url.includes('/api/') || response.status() < 400) return;
+    if (isExpectedConflict(response)) return;
     recordProblem(`API ${response.request().method()} ${url} -> ${response.status()}`);
   });
   page.on('requestfailed', (request) => {
@@ -194,13 +207,20 @@ async function blueprints(page) {
   await page.getByRole('button', { name: 'Version 1', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Edit schema' }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit blueprint' }).waitFor();
+  const blueprintPath = `/bedrock/data-automation/blueprints/${encodeURIComponent(blueprintArn)}`;
+  await api(blueprintPath, jsonInit('PUT', { schema: SCHEMA_SAVED_ELSEWHERE }));
   await setEditorText(page, EDITED_SCHEMA);
+  expectedConflictPath = '/bedrock/data-automation/blueprints/';
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('The schema changed since you opened this page').waitFor();
+  await screenshot(page, 'blueprint-changed-elsewhere');
+  const { blueprint: untouched } = await api(blueprintPath);
+  if (untouched.className !== 'Invoice') throw new Error('The refused save changed the schema.');
+  expectedConflictPath = null;
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expectFlash(page, `Blueprint ${blueprintName} updated.`);
   await page.getByText('Receipt', { exact: true }).first().waitFor();
-  const { blueprint } = await api(
-    `/bedrock/data-automation/blueprints/${encodeURIComponent(blueprintArn)}`,
-  );
+  const { blueprint } = await api(blueprintPath);
   if (blueprint.className !== 'Receipt' || blueprint.latestVersion !== '1') {
     throw new Error(`Unexpected blueprint: ${JSON.stringify(blueprint)}`);
   }
