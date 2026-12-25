@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   dbCluster,
@@ -54,7 +55,7 @@ describe('ModifyInstancePage', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)).toEqual([
-        { applyImmediately: true, instanceClass: 'db.t4g.small' },
+        { applyImmediately: true, instanceClass: 'db.t4g.small', loaded: expect.anything() },
       ]),
     );
   });
@@ -101,8 +102,74 @@ describe('ModifyInstancePage', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)).toEqual([
-        { applyImmediately: false, monitoring: { performanceInsightsRetentionPeriod: 31 } },
+        {
+          applyImmediately: false,
+          monitoring: { performanceInsightsRetentionPeriod: 31 },
+          loaded: expect.objectContaining({
+            monitoring: {
+              databaseInsightsMode: 'standard',
+              performanceInsightsEnabled: true,
+              performanceInsightsRetentionPeriod: 7,
+            },
+          }),
+        },
       ]),
+    );
+  });
+
+  it('should show the pending values as the current ones, and name them', async () => {
+    // Arrange
+    const instance = dbInstance({ pendingModifiedValues: { AllocatedStorage: 50 } });
+    mockApi({
+      ...instanceRoutes(),
+      [`GET ${RDS}/db-instances/${INSTANCE_ID}`]: { body: { instance } },
+    });
+
+    // Act
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+
+    // Assert
+    expect(
+      await screen.findByText('This DB instance has pending modifications'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Allocated storage: 50')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /^Allocated storage/ })).toHaveValue(50);
+  });
+
+  it('should turn the backups on again for a new window only after it said so', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...instanceRoutes(),
+      ...changedElsewhere({
+        read: `GET ${RDS}/db-instances/${INSTANCE_ID}`,
+        save: `PATCH ${RDS}/db-instances/${INSTANCE_ID}`,
+        before: { instance: dbInstance() },
+        after: { instance: dbInstance({ backupRetentionPeriod: 0 }) },
+        saved: { body: { instance: dbInstance() } },
+      }),
+    });
+    renderApp(`/rds/databases/instances/${INSTANCE_ID}/modify`);
+    await user.click(await screen.findByRole('button', { name: /^Backup retention period/ }));
+    await user.click(await screen.findByRole('option', { name: '14' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Modify DB instance' }));
+    await screen.findByText('The DB instance changed since you opened this page');
+    const row = screen.getByRole('row', { name: /^Backup retention period/ });
+    await user.click(screen.getByRole('button', { name: 'Modify DB instance' }));
+
+    // Assert
+    expect(row).toHaveTextContent('0 days14 days');
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-instances/${INSTANCE_ID}`)[1]).toEqual(
+        {
+          applyImmediately: false,
+          backupRetentionPeriod: 14,
+          loaded: expect.objectContaining({ hasBackups: false }),
+        },
+      ),
     );
   });
 
@@ -148,7 +215,7 @@ describe('ModifyClusterPage', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-clusters/${CLUSTER_ID}`)).toEqual([
-        { applyImmediately: false, enableHttpEndpoint: true },
+        { applyImmediately: false, enableHttpEndpoint: true, loaded: expect.anything() },
       ]),
     );
   });
@@ -174,8 +241,50 @@ describe('ModifyClusterPage', () => {
     // Assert
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-clusters/${CLUSTER_ID}`)).toEqual([
-        { applyImmediately: false, serverlessV2Scaling: { maxCapacity: 16 } },
+        {
+          applyImmediately: false,
+          serverlessV2Scaling: { maxCapacity: 16 },
+          loaded: expect.objectContaining({ capacity: { minCapacity: 0.5, maxCapacity: 2 } }),
+        },
       ]),
+    );
+  });
+
+  it('should save the whole capacity range over the one that somebody else set', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const elsewhere = { minCapacity: 4, maxCapacity: 32 };
+    const fetchMock = mockApi({
+      ...pickerRoutes(),
+      [`GET ${RDS}/db-instances`]: { body: { instances: [writerInstance()] } },
+      ...changedElsewhere({
+        read: `GET ${RDS}/db-clusters/${CLUSTER_ID}`,
+        save: `PATCH ${RDS}/db-clusters/${CLUSTER_ID}`,
+        before: { cluster: dbCluster() },
+        after: { cluster: dbCluster({ serverlessV2Scaling: elsewhere }) },
+        saved: { body: { cluster: dbCluster() } },
+      }),
+    });
+    renderApp(`/rds/databases/clusters/${CLUSTER_ID}/modify`);
+    const maximum = await screen.findByRole('spinbutton', { name: /Maximum capacity \(ACUs\)/ });
+    await user.clear(maximum);
+    await user.type(maximum, '16');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Modify cluster' }));
+    await screen.findByText('The DB cluster changed since you opened this page');
+    const row = screen.getByRole('row', { name: /^Capacity range/ });
+    await user.click(screen.getByRole('button', { name: 'Modify cluster' }));
+
+    // Assert
+    expect(row).toHaveTextContent('4 - 32 ACUs0.5 - 16 ACUs');
+    await waitFor(() =>
+      expect(getRequestBodies(fetchMock, 'PATCH', `${RDS}/db-clusters/${CLUSTER_ID}`)[1]).toEqual({
+        applyImmediately: false,
+        serverlessV2Scaling: { minCapacity: 0.5, maxCapacity: 16 },
+        loaded: expect.objectContaining({ capacity: elsewhere }),
+      }),
     );
   });
 });

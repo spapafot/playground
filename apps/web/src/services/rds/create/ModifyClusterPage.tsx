@@ -11,8 +11,9 @@ import { freshData } from '../../../api/fresh-data';
 import { InfoLink } from '../../../components/InfoLink';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { rdsPaths } from '../rds-paths';
-import { useDbCluster, useDbInstances } from '../rds-queries';
+import { rdsKeys, useDbCluster, useDbInstances } from '../rds-queries';
 import type { DbCluster, DbInstance } from '../rds-types';
+import { ChangedDatabaseAlert } from './ChangedDatabaseAlert';
 import { useModifyDbCluster } from './create-queries';
 import { formFromCluster, hasErrors, modifyErrors } from './database-form';
 import {
@@ -32,9 +33,9 @@ import {
 import { ClusterStorageField } from './fields/StorageFields';
 import { LoadedResource } from './LoadedResource';
 import { diffCluster } from './modify-diff';
+import { loadedCluster, useModifyForm } from './modify-form';
 import { ModifySummary } from './ModifySummary';
 import { ConnectivityContainer, MonitoringContainer } from './sections/DatabaseSections';
-import { useDatabaseForm } from './use-database-form';
 
 interface ModifyClusterFormProps {
   cluster: DbCluster;
@@ -45,20 +46,21 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [initial] = useState(() => formFromCluster(cluster, writer));
-  const state = useDatabaseForm(() => initial);
-  const { form, errors, setErrors } = state;
+  const state = useModifyForm(rdsKeys.dbCluster(cluster.id), cluster, (database) =>
+    formFromCluster(database, writer),
+  );
+  const { form, errors, setErrors, opened, database } = state;
   const modify = useModifyDbCluster();
   const [step, setStep] = useState<'edit' | 'summary'>('edit');
   const [applyImmediately, setApplyImmediately] = useState(false);
   const title = `Modify DB cluster: ${cluster.id}`;
   const detailsPath = rdsPaths.cluster(cluster.id);
-  const modifications = diffCluster(initial, form);
+  const modifications = diffCluster(opened, form);
   const serverless = form.scalability === 'serverless';
 
   function next(event: FormEvent) {
     event.preventDefault();
-    const validation = modifyErrors(initial, form, {
+    const validation = modifyErrors(opened, form, {
       kind: 'cluster',
       credentials: 'modify',
       storage: false,
@@ -77,16 +79,26 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
   function submit() {
     const id = modifications.request.newId ?? cluster.id;
     modify.mutate(
-      { id: cluster.id, request: { ...modifications.request, applyImmediately } },
+      {
+        id: cluster.id,
+        request: { ...modifications.request, applyImmediately, loaded: loadedCluster(database) },
+      },
       {
         onSuccess: () => {
           notify({ type: 'success', content: `Successfully modified DB cluster ${id}.` });
           navigate(rdsPaths.cluster(id));
         },
-        onError: (error) => reportError(error, `Failed to modify DB cluster ${cluster.id}`),
+        onError: (error) => {
+          if (state.reloadAfter(error)) return;
+          reportError(error, `Failed to modify DB cluster ${cluster.id}`);
+        },
       },
     );
   }
+
+  const changedAlert = state.hasChanged && (
+    <ChangedDatabaseAlert noun="DB cluster" hasLostPassword={state.hasLostPassword} />
+  );
 
   if (step === 'summary') {
     return (
@@ -94,7 +106,8 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
         title={title}
         noun="DB cluster"
         rows={modifications.rows}
-        maintenanceWindow={cluster.preferredMaintenanceWindow}
+        maintenanceWindow={database.preferredMaintenanceWindow}
+        changedAlert={changedAlert}
         applyImmediately={applyImmediately}
         onApplyImmediatelyChange={setApplyImmediately}
         submitLabel="Modify cluster"
@@ -121,18 +134,19 @@ function ModifyClusterForm({ cluster, writer }: ModifyClusterFormProps) {
         }
       >
         <SpaceBetween size="l">
+          {changedAlert}
           <Container header={<Header variant="h2">Settings</Header>}>
             <SpaceBetween size="l">
               <EngineVersionField
                 {...props}
                 label="DB engine version"
-                minimumVersion={cluster.engineVersion}
+                minimumVersion={database.engineVersion}
               />
               <IdentifierField {...props} kind="cluster" />
               <CredentialsFields
                 {...props}
                 mode="modify"
-                alreadyManaged={cluster.masterUserSecret !== null}
+                alreadyManaged={database.masterUserSecret !== null}
               />
               <DatabaseAuthenticationField {...props} />
             </SpaceBetween>

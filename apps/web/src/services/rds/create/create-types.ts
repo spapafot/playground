@@ -220,9 +220,30 @@ export interface LogExportsChange {
   disable: string[];
 }
 
+/** What the form was opened with. The API compares the parts that a save changes. */
+export interface LoadedDatabase {
+  /** The API applies the difference to the security groups that the database has now. */
+  vpcSecurityGroupIds: string[];
+  monitoring: Pick<
+    DbInstance,
+    'databaseInsightsMode' | 'performanceInsightsEnabled' | 'performanceInsightsRetentionPeriod'
+  >;
+  hasBackups: boolean;
+  hasManagedPassword: boolean;
+}
+
+export interface LoadedInstance extends LoadedDatabase {
+  storage: Pick<
+    DbInstance,
+    'storageType' | 'allocatedStorage' | 'iops' | 'storageThroughput' | 'maxAllocatedStorage'
+  >;
+}
+
+export interface LoadedCluster extends LoadedDatabase {
+  capacity: DbCluster['serverlessV2Scaling'];
+}
+
 interface ModifyCommonRequest extends BackupRequest {
-  /** The security groups that the form was opened with: the API applies the difference. */
-  loaded?: { vpcSecurityGroupIds: string[] };
   applyImmediately: boolean;
   newId?: string;
   engineVersion?: string;
@@ -240,6 +261,7 @@ interface ModifyCommonRequest extends BackupRequest {
 }
 
 export interface ModifyInstanceRequest extends ModifyCommonRequest {
+  loaded: LoadedInstance;
   instanceClass?: string;
   multiAZ?: boolean;
   storageType?: string;
@@ -255,6 +277,7 @@ export interface ModifyInstanceRequest extends ModifyCommonRequest {
 }
 
 export interface ModifyClusterRequest extends ModifyCommonRequest {
+  loaded: LoadedCluster;
   storageType?: AuroraStorageType;
   /** Only the end of the range that was changed. */
   serverlessV2Scaling?: Partial<ServerlessV2Scaling>;

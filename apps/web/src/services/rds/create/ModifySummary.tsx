@@ -7,6 +7,7 @@ import Header from '@cloudscape-design/components/header';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import type { ReactNode } from 'react';
 
 import type { ModificationRow } from './modify-diff';
 
@@ -14,6 +15,8 @@ interface ModifySummaryProps {
   title: string;
   noun: 'DB instance' | 'DB cluster';
   rows: ModificationRow[];
+  /** After a refused save: says that the database changed elsewhere. */
+  changedAlert: ReactNode;
   /** The resource's maintenance window, as RDS reports it. */
   maintenanceWindow: string | null;
   applyImmediately: boolean;
@@ -30,6 +33,7 @@ export function ModifySummary({
   title,
   noun,
   rows,
+  changedAlert,
   maintenanceWindow,
   applyImmediately,
   onApplyImmediatelyChange,
@@ -61,6 +65,7 @@ export function ModifySummary({
       }
     >
       <SpaceBetween size="l">
+        {changedAlert}
         <Table
           header={
             <Header

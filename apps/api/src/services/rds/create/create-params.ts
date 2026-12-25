@@ -5,6 +5,7 @@ import type {
   Tag,
 } from '@aws-sdk/client-rds';
 import type { TagDto } from '../shared/rds-dtos.js';
+import type { LoadedDatabase } from './modify-units.js';
 
 /**
  * The request shapes of the create area's routes (camelCase, validated in routes.ts) and their
@@ -118,11 +119,6 @@ export interface CreateClusterInput extends MasterCredentialsInput, BackupInput 
 export interface LogExportsChange {
   enable: string[];
   disable: string[];
-}
-
-/** What Modify was opened with, for the lists that RDS replaces as a whole. */
-export interface LoadedDatabase {
-  vpcSecurityGroupIds: string[];
 }
 
 /** Only the members that change are sent; the web builds them from the summary step. */

@@ -40,6 +40,7 @@ import {
   scalingParams,
   toRdsTags,
 } from './create-params.js';
+import { assertClusterUnits, assertInstanceUnits } from './modify-units.js';
 
 /** A cluster create or restore answers the cluster and the instances it added. */
 export interface ClusterWithInstancesDto {
@@ -205,20 +206,16 @@ export async function createDbCluster(
   );
 }
 
-/** The edit without `loaded`, and with the security groups as they are to be saved. */
-async function withMergedGroups<Input extends ModifyInstanceInput | ModifyClusterInput>(
-  { loaded, ...input }: Input,
-  readCurrent: () => Promise<DbInstanceDto | DbClusterDto>,
-): Promise<Omit<Input, 'loaded'>> {
-  const { vpcSecurityGroupIds } = input;
-  if (!vpcSecurityGroupIds || !loaded) return input;
-  const current = (await readCurrent()).securityGroups
+/** The security groups to save: those of the database now, with the user's changes. */
+function mergedGroups(
+  { loaded, vpcSecurityGroupIds }: ModifyInstanceInput | ModifyClusterInput,
+  current: DbInstanceDto | DbClusterDto,
+): string[] | undefined {
+  if (!vpcSecurityGroupIds) return undefined;
+  const currentIds = current.securityGroups
     .filter((group) => group.status !== 'removing')
     .map((group) => group.id);
-  return {
-    ...input,
-    vpcSecurityGroupIds: editIdList(current, loaded.vpcSecurityGroupIds, vpcSecurityGroupIds),
-  };
+  return editIdList(currentIds, loaded?.vpcSecurityGroupIds, vpcSecurityGroupIds);
 }
 
 export async function modifyDbInstance(
@@ -226,10 +223,15 @@ export async function modifyDbInstance(
   id: string,
   input: ModifyInstanceInput,
 ): Promise<DbInstanceDto> {
-  const edit = await withMergedGroups(input, () => getDbInstance(context, id));
+  let vpcSecurityGroupIds = input.vpcSecurityGroupIds;
+  if (input.loaded) {
+    const current = await getDbInstance(context, id);
+    assertInstanceUnits(id, input, current);
+    vpcSecurityGroupIds = mergedGroups(input, current);
+  }
   const result = await context
     .rds()
-    .send(new ModifyDBInstanceCommand(modifyInstanceParams(id, edit)));
+    .send(new ModifyDBInstanceCommand(modifyInstanceParams(id, { ...input, vpcSecurityGroupIds })));
   return toInstance(context, result.DBInstance);
 }
 
@@ -238,10 +240,15 @@ export async function modifyDbCluster(
   id: string,
   input: ModifyClusterInput,
 ): Promise<DbClusterDto> {
-  const edit = await withMergedGroups(input, () => getDbCluster(context, id));
+  let vpcSecurityGroupIds = input.vpcSecurityGroupIds;
+  if (input.loaded) {
+    const current = await getDbCluster(context, id);
+    assertClusterUnits(id, input, current);
+    vpcSecurityGroupIds = mergedGroups(input, current);
+  }
   const result = await context
     .rds()
-    .send(new ModifyDBClusterCommand(modifyClusterParams(id, edit)));
+    .send(new ModifyDBClusterCommand(modifyClusterParams(id, { ...input, vpcSecurityGroupIds })));
   if (!result.DBCluster) throw new Error('The emulator answered no DB cluster.');
   return toDbClusterDto(result.DBCluster, context.emulatorHost);
 }

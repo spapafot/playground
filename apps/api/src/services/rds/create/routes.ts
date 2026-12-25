@@ -203,8 +203,40 @@ const modifyScalingSchema = z
     message: CAPACITY_RANGE_MESSAGE,
   });
 
+const loadedCommonFields = {
+  vpcSecurityGroupIds: z.array(z.string()).optional(),
+  monitoring: z
+    .object({
+      databaseInsightsMode: z.string().nullable(),
+      performanceInsightsEnabled: z.boolean(),
+      performanceInsightsRetentionPeriod: z.number().nullable(),
+    })
+    .optional(),
+  hasBackups: z.boolean().optional(),
+  hasManagedPassword: z.boolean().optional(),
+};
+
+const loadedInstanceSchema = z.object({
+  ...loadedCommonFields,
+  storage: z
+    .object({
+      storageType: z.string().nullable(),
+      allocatedStorage: z.number().nullable(),
+      iops: z.number().nullable(),
+      storageThroughput: z.number().nullable(),
+      maxAllocatedStorage: z.number().nullable(),
+    })
+    .optional(),
+});
+
+const loadedClusterSchema = z.object({
+  ...loadedCommonFields,
+  capacity: z
+    .object({ minCapacity: z.number().nullable(), maxCapacity: z.number().nullable() })
+    .nullish(),
+});
+
 const modifyCommonFields = {
-  loaded: z.object({ vpcSecurityGroupIds: z.array(z.string()) }).optional(),
   applyImmediately: z.boolean(),
   newId: identifier.optional(),
   engineVersion: z.string().min(1).optional(),
@@ -224,6 +256,7 @@ const modifyCommonFields = {
 
 const modifyInstanceSchema = z.object({
   ...modifyCommonFields,
+  loaded: loadedInstanceSchema.optional(),
   instanceClass: z.string().startsWith('db.').optional(),
   multiAZ: z.boolean().optional(),
   storageType: z.string().min(1).optional(),
@@ -241,6 +274,7 @@ const modifyInstanceSchema = z.object({
 
 const modifyClusterSchema = z.object({
   ...modifyCommonFields,
+  loaded: loadedClusterSchema.optional(),
   storageType: z.enum(AURORA_STORAGE_TYPES).optional(),
   serverlessV2Scaling: modifyScalingSchema.optional(),
   enableHttpEndpoint: z.boolean().optional(),

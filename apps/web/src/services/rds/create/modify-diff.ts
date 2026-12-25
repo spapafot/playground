@@ -30,7 +30,7 @@ export interface ModificationRow {
 }
 
 export interface Modifications<Request> {
-  request: Omit<Request, 'applyImmediately'>;
+  request: Omit<Request, 'applyImmediately' | 'loaded'>;
   rows: ModificationRow[];
 }
 
@@ -167,7 +167,6 @@ function commonChanges<Request extends ModifyInstanceRequest | ModifyClusterRequ
       'vpcSecurityGroupIds',
       form.securityGroupIds as Request['vpcSecurityGroupIds'],
     );
-    diff.request.loaded = { vpcSecurityGroupIds: initial.securityGroupIds } as Request['loaded'];
   }
   if (form.port !== initial.port) {
     diff.add(
