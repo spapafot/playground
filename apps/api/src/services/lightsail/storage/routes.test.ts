@@ -244,6 +244,23 @@ describe('Lightsail storage routes', () => {
       });
     });
 
+    it('should refuse the switch for public objects when somebody made the bucket public', async () => {
+      // Arrange
+      lightsailMock.on(GetBucketsCommand).resolves({
+        buckets: [{ name: BUCKET, accessRules: { getObject: 'public' } }],
+      });
+
+      // Act
+      const response = await callRoute(routes(), `/buckets/${BUCKET}`, 'PATCH', {
+        accessRules: { allowPublicOverrides: true },
+        loaded: { accessRules: { getObject: 'private', allowPublicOverrides: false } },
+      });
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(lightsailMock.commandCalls(UpdateBucketCommand)).toHaveLength(0);
+    });
+
     it('should add an account and keep those that were added and removed elsewhere', async () => {
       // Arrange
       lightsailMock.on(GetBucketsCommand).resolves({

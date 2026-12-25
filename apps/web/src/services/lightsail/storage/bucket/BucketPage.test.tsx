@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import {
   errorBody,
   getRequestBodies,
@@ -276,36 +277,45 @@ describe('BucketPage', () => {
         await screen.findByText(`Saved the access permissions of ${NAME}.`),
       ).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
-        { accessRules: { getObject: 'public' } },
+        {
+          accessRules: { getObject: 'public' },
+          loaded: { accessRules: testBucket().accessRules },
+        },
       ]);
     });
 
-    it('should save only the access rule that the user changed', async () => {
+    it('should make the bucket private again only after it said that somebody made it public', async () => {
       // Arrange
-      let bucket = testBucket();
-      const fetchMock = mockBucketPage(testBucket(), {
-        [bucketApi(NAME)]: () => ({ body: { bucket } }),
-        [`PATCH ${bucketApi(NAME)}`]: () => {
-          bucket = testBucket({ accessRules: { getObject: 'public', allowPublicOverrides: true } });
-          return { status: 204 };
-        },
-      });
+      const privateRules = { getObject: 'private' as const, allowPublicOverrides: false };
+      const publicRules = { getObject: 'public' as const, allowPublicOverrides: false };
+      const fetchMock = mockBucketPage(
+        testBucket(),
+        changedElsewhere({
+          read: bucketApi(NAME),
+          save: `PATCH ${bucketApi(NAME)}`,
+          before: { bucket: testBucket({ accessRules: privateRules }) },
+          after: { bucket: testBucket({ accessRules: publicRules }) },
+        }),
+      );
       const user = await openTab('Permissions');
+      await user.click(await screen.findByRole('checkbox', { name: /Allow individual objects/ }));
 
       // Act
-      await user.click(await screen.findByRole('checkbox', { name: /Allow individual objects/ }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByText(
+        /replaces what is stored now: all objects are public \(read-only\)\./,
+      );
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       // Assert
-      expect(
-        await screen.findByText(`Saved the access permissions of ${NAME}.`),
-      ).toBeInTheDocument();
+      await screen.findByText(`Saved the access permissions of ${NAME}.`);
       expect(getRequestBodies(fetchMock, 'PATCH', bucketApi(NAME))).toEqual([
-        { accessRules: { allowPublicOverrides: true } },
+        { accessRules: { allowPublicOverrides: true }, loaded: { accessRules: privateRules } },
+        {
+          accessRules: { getObject: 'private', allowPublicOverrides: true },
+          loaded: { accessRules: publicRules },
+        },
       ]);
-      // The bucket was made public elsewhere meanwhile, which the section shows after the save
-      expect(screen.getByRole('radio', { name: /All objects are public/ })).toBeChecked();
-      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
     it('should show a new access key secret once and forget it on close', async () => {

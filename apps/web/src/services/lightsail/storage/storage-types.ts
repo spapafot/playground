@@ -51,8 +51,8 @@ export interface UpdateBucketInput {
   accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
   readonlyAccessAccounts?: string[];
-  /** The accounts that the page showed. */
-  loaded?: { readonlyAccessAccounts: string[] };
+  /** What the page showed. */
+  loaded?: Partial<Pick<BucketSummary, 'accessRules' | 'readonlyAccessAccounts'>>;
 }
 
 export interface BucketAccessKey {

@@ -9,14 +9,16 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
 import { useState } from 'react';
 
+import { ChangedElsewhereAlert } from '../../../../components/ChangedElsewhereAlert';
 import { EmptyState } from '../../../../components/EmptyState';
 import { RouterLink } from '../../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { reapplyFields } from '../../../../utils/edited-form';
 import { InstanceSelect } from '../../components/InstanceSelect';
 import { useStoredForm } from '../../components/use-stored-form';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useSetResourceAccess, useUpdateBucket } from '../storage-queries';
-import type { BucketResourceAccess, BucketSummary } from '../storage-types';
+import type { BucketAccessRules, BucketResourceAccess, BucketSummary } from '../storage-types';
 import { AccessKeysSection } from './AccessKeysSection';
 
 const ACCOUNT_ID_PATTERN = /^\d{12}$/;
@@ -24,27 +26,45 @@ const MAX_READONLY_ACCOUNTS = 10;
 // The emulator grants bucket access only to an instance that is running or stopped
 const ACCESS_STATES = new Set(['running', 'stopped']);
 
+/** The switch for single objects belongs to a private bucket, so both rules go together. */
+function reapplyAccessRules(
+  opened: BucketAccessRules,
+  current: BucketAccessRules,
+  reopened: BucketAccessRules,
+): BucketAccessRules {
+  return reapplyFields(opened, current, reopened, [['getObject', 'allowPublicOverrides']]);
+}
+
+function accessRulesText({ getObject, allowPublicOverrides }: BucketAccessRules): string {
+  if (getObject === 'public') return 'all objects are public (read-only)';
+  return allowPublicOverrides
+    ? 'all objects are private, and individual objects can be made public'
+    : 'all objects are private';
+}
+
 function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
-  const {
-    values: draft,
-    change,
-    changes,
-    isChanged,
-    markSaved,
-  } = useStoredForm(bucket.accessRules);
+  const form = useStoredForm(bucket.accessRules, reapplyAccessRules);
+  const { values: draft, change, isChanged } = form;
   const updateBucket = useUpdateBucket();
   const { notify } = useNotifications();
   const reportError = useReportError();
 
   function save(): void {
     updateBucket.mutate(
-      { name: bucket.name, changes: { accessRules: changes } },
+      {
+        name: bucket.name,
+        changes: { accessRules: form.changes, loaded: { accessRules: form.opened } },
+      },
       {
         onSuccess: () => {
-          markSaved(draft);
+          form.markSaved(draft);
           notify({ type: 'success', content: `Saved the access permissions of ${bucket.name}.` });
         },
-        onError: (error) => reportError(error, `Failed to save the access of ${bucket.name}`),
+        onError: (error) => {
+          if (!form.reloadAfter(error)) {
+            reportError(error, `Failed to save the access of ${bucket.name}`);
+          }
+        },
       },
     );
   }
@@ -106,6 +126,11 @@ function BucketAccessSection({ bucket }: { bucket: BucketSummary }) {
               Allow individual objects to be made public
             </Checkbox>
           </FormField>
+        )}
+        {form.hasConflict && (
+          <ChangedElsewhereAlert setting="The bucket access">
+            {`Saving again replaces what is stored now: ${accessRulesText(bucket.accessRules)}.`}
+          </ChangedElsewhereAlert>
         )}
       </SpaceBetween>
     </Container>

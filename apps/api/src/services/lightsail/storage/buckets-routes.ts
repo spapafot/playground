@@ -71,8 +71,14 @@ const updateBucketSchema = z
         message: 'Each account can be listed once',
       })
       .optional(),
-    /** The accounts that the page showed. Only the difference between the two lists is saved. */
-    loaded: z.object({ readonlyAccessAccounts: z.array(z.string()) }).optional(),
+    /** What the page showed: the access rules, and the accounts to save the difference of. */
+    loaded: z
+      .object({
+        accessRules: z.object({ getObject: z.string(), allowPublicOverrides: z.boolean() }),
+        readonlyAccessAccounts: z.array(z.string()),
+      })
+      .partial()
+      .optional(),
   })
   .refine(
     ({ accessRules, versioning, readonlyAccessAccounts }) =>

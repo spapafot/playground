@@ -16,7 +16,7 @@ import {
   UpdateBucketCommand,
 } from '@aws-sdk/client-lightsail';
 import type { MetricPoint, MetricSeries } from '../../cloudwatch/metrics/metrics-service.js';
-import { applyListEdit } from '../../shared/loaded-state.js';
+import { applyListEdit, assertLoadedState } from '../../shared/loaded-state.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import {
   type LightsailLocation,
@@ -103,8 +103,11 @@ export interface UpdateBucketInput {
   accessRules?: Partial<BucketAccessRules>;
   versioning?: 'Enabled' | 'Suspended';
   readonlyAccessAccounts?: string[];
-  /** The accounts that the edit started from. Without them the list replaces the current one. */
-  loaded?: { readonlyAccessAccounts: string[] };
+  /** What the edit started from. Without the accounts the list replaces the current one. */
+  loaded?: {
+    accessRules?: { getObject: string; allowPublicOverrides: boolean };
+    readonlyAccessAccounts?: string[];
+  };
 }
 
 export interface MetricWindow {
@@ -245,16 +248,24 @@ export async function deleteBucket(
     .send(new DeleteBucketCommand({ bucketName, forceDelete: forceDelete || undefined }));
 }
 
-/** UpdateBucket keeps what it is not sent, also one of the access rules, but takes a whole list. */
+/**
+ * UpdateBucket keeps what it is not sent, also one of the access rules, but takes a whole list.
+ * The switch for public objects means something only in a private bucket, so the two access rules
+ * are one setting: `loaded` has to match both.
+ */
 export async function updateBucket(
   context: LightsailContext,
   bucketName: string,
   { loaded, ...changes }: UpdateBucketInput,
 ): Promise<void> {
+  const current = loaded && (await getBucket(context, bucketName));
+  if (current && changes.accessRules) {
+    assertLoadedState(`The access of ${bucketName}`, loaded.accessRules, current.accessRules);
+  }
   const readonlyAccessAccounts =
-    changes.readonlyAccessAccounts && loaded
+    current && changes.readonlyAccessAccounts && loaded.readonlyAccessAccounts
       ? applyListEdit(
-          (await getBucket(context, bucketName)).readonlyAccessAccounts,
+          current.readonlyAccessAccounts,
           loaded.readonlyAccessAccounts,
           changes.readonlyAccessAccounts,
         )

@@ -165,6 +165,11 @@ describeLive('Lightsail storage against the emulator', () => {
     // One access rule alone, and an account added by a page that did not see the first one
     const overrides = await send(`/buckets/${bucketName}`, 'PATCH', {
       accessRules: { allowPublicOverrides: true },
+      loaded: { accessRules: { getObject: 'public', allowPublicOverrides: false } },
+    });
+    const outdatedOverrides = await send(`/buckets/${bucketName}`, 'PATCH', {
+      accessRules: { allowPublicOverrides: false },
+      loaded: { accessRules: { getObject: 'private', allowPublicOverrides: true } },
     });
     const secondAccount = await send(`/buckets/${bucketName}`, 'PATCH', {
       readonlyAccessAccounts: ['444455556666'],
@@ -183,6 +188,7 @@ describeLive('Lightsail storage against the emulator', () => {
       204, 204, 409,
     ]);
     expect([overrides.status, secondAccount.status]).toEqual([204, 204]);
+    expect(outdatedOverrides.status).toBe(409);
     expect(bucket).toMatchObject({
       accessRules: { getObject: 'public', allowPublicOverrides: true },
       objectVersioning: 'Enabled',
