@@ -16,6 +16,7 @@ import type {
   BlueprintSummaryDto,
   BlueprintVersionDto,
 } from './blueprints-service.js';
+import type { EvaluationReportDto } from './evaluation-report.js';
 import type {
   DeleteEvaluationJobsResultDto,
   EvaluationJobDto,
@@ -427,6 +428,20 @@ describeLive('Bedrock build-assess (live)', () => {
         `/api/s3/buckets/${bucketName}/objects?prefix=${encodeURIComponent(`results/${job.name}/`)}`,
       );
       expect(await objects.text()).toContain(`results/${job.name}/${job.id}/`);
+      const { report } = (await send(`${jobPath(job.arn)}/report`)).body as {
+        report: EvaluationReportDto;
+      };
+      expect(report.results).toHaveLength(1);
+      expect(report.results[0]).toMatchObject({
+        modelIdentifier: NOVA_PRO_ID,
+        taskType: 'QuestionAndAnswer',
+        datasetName: 'Builtin.BoolQ',
+        unreadableCount: 0,
+      });
+      expect(report.results[0]?.metrics.map(({ metricName }) => metricName)).toContain(
+        'Builtin.Accuracy',
+      );
+      expect(report.results[0]?.records[0]?.prompt).toBeTruthy();
       expect((await send(`${jobPath(job.arn)}/stop`, 'POST')).status).toBe(HTTP_BAD_REQUEST);
 
       const deleted = await send('/evaluation-jobs/batch-delete', 'POST', { jobArns: [job.arn] });
@@ -483,6 +498,7 @@ describeLive('Bedrock build-assess (live)', () => {
         customMetrics: [{ ...metric, ratingScale: [] }],
       });
       expect((await send(`${jobPath(job.arn)}/tags`)).body).toEqual({ tags: { team: 'new' } });
+      expect((await send(`${jobPath(job.arn)}/report`)).body).toEqual({ report: { results: [] } });
       const isRag = source.type === 'knowledgeBase';
       const type = isRag ? 'RagEvaluation' : 'ModelEvaluation';
       const { body } = await send(`/evaluation-jobs?applicationType=${type}`);

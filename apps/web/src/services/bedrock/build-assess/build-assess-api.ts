@@ -12,6 +12,7 @@ import type {
   EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
+  EvaluationReport,
   Project,
   ProjectSummary,
   UpdateProjectInput,
@@ -127,6 +128,11 @@ export async function listEvaluationJobs(
 export async function getEvaluationJob(arn: string): Promise<EvaluationJob> {
   const body = await request<{ evaluationJob: EvaluationJob }>(evaluationJobApiPath(arn));
   return body.evaluationJob;
+}
+
+export async function getEvaluationReport(arn: string): Promise<EvaluationReport> {
+  const body = await request<{ report: EvaluationReport }>(`${evaluationJobApiPath(arn)}/report`);
+  return body.report;
 }
 
 export async function createEvaluationJob(input: CreateEvaluationJobInput): Promise<EvaluationJob> {

@@ -16,10 +16,16 @@ import { ResourceTags } from '../../components/ResourceTags';
 import { StatusCell } from '../../components/StatusCell';
 import { useModelName } from '../../components/use-model-name';
 import { knowledgeBasesPaths } from '../../knowledge-bases/knowledge-bases-paths';
-import { evaluationStatus, formatEvaluationType, toModelId } from '../build-assess-format';
+import {
+  evaluationStatus,
+  formatEvaluationType,
+  isEvaluationJobRunning,
+  toModelId,
+} from '../build-assess-format';
 import { useEvaluationJobTags, useSetEvaluationJobTags } from '../build-assess-queries';
 import type { CustomMetric, EvaluationDatasetMetrics, EvaluationJob } from '../build-assess-types';
 import { formatDatasetName, formatMetric, formatTaskType } from './evaluation-options';
+import { EvaluationReport } from './report/EvaluationReport';
 
 type Items = KeyValuePairsProps['items'];
 
@@ -184,6 +190,7 @@ export function EvaluationJobContent({ job }: { job: EvaluationJob }) {
   return (
     <SpaceBetween size="l">
       <DetailsContainer job={job} />
+      {!isEvaluationJobRunning(job.status) && <EvaluationReport jobArn={job.arn} />}
       <InferenceSourceContainer job={job} />
       <Container header={<Header variant="h2">Task type and metrics</Header>}>
         <SpaceBetween size="l">
@@ -204,7 +211,7 @@ export function EvaluationJobContent({ job }: { job: EvaluationJob }) {
         </SpaceBetween>
       </Container>
       {job.customMetrics.length > 0 && <CustomMetricsTable metrics={job.customMetrics} />}
-      <Container header={<Header variant="h2">Evaluation results</Header>}>
+      <Container header={<Header variant="h2">Evaluation results S3 location</Header>}>
         <KeyValuePairs
           items={[
             {

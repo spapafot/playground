@@ -16,6 +16,7 @@ import {
   getBlueprint,
   getEvaluationJob,
   getEvaluationJobTags,
+  getEvaluationReport,
   getProject,
   listBlueprints,
   listBlueprintVersions,
@@ -34,6 +35,7 @@ import type {
   EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
+  EvaluationReport,
   Project,
   ProjectSummary,
   UpdateProjectInput,
@@ -60,6 +62,8 @@ export const buildAssessKeys = {
   evaluationList: (applicationType: EvaluationApplicationType) =>
     [...EVALUATIONS_KEY, 'list', applicationType] as const,
   evaluation: (arn: string) => bedrockKeys.resource('evaluations', arn),
+  evaluationReport: (arn: string) =>
+    [...bedrockKeys.resource('evaluations', arn), 'report'] as const,
   evaluationTags: (arn: string) => [...bedrockKeys.resource('evaluations', arn), 'tags'] as const,
 };
 
@@ -182,6 +186,14 @@ export function useEvaluationJob(arn: string): UseQueryResult<EvaluationJob, Api
     queryFn: () => getEvaluationJob(arn),
     refetchInterval: (query) =>
       isEvaluationJobRunning(query.state.data?.status ?? null) ? EVALUATION_REFRESH_MS : false,
+  });
+}
+
+/** Ask only for a job that ended: Bedrock writes the results at the end of the run. */
+export function useEvaluationReport(arn: string): UseQueryResult<EvaluationReport, ApiError> {
+  return useQuery<EvaluationReport, ApiError>({
+    queryKey: buildAssessKeys.evaluationReport(arn),
+    queryFn: () => getEvaluationReport(arn),
   });
 }
 

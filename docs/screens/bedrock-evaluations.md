@@ -148,10 +148,15 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 
 - h1 the job name; actions "Stop" while in progress, "Delete" once finished.
 - Container "Evaluation details": "Evaluation name", "Job ARN" (copy), "Status", "Evaluation type", "Description", "Service role", "KMS key" ("AWS owned key" without one), "Creation time", "Last modified time", "Failure messages" (when the job failed).
+- Container "Metrics summary", one per model, task type and dataset, once the job ended. AWS's user guide says that the report shows the number of prompts, how many got a response and an average per metric between 0 and 1.
+  - "Model", "Task type", "Prompt dataset", "Number of prompts", "Prompts with a response".
+  - Table "Metrics": "Metric", "Average score" ("Not scored"), "Prompts scored", "Why prompts have no score" (the message of the emulator).
+  - Table "Prompts": "Prompt", "Response" (or the error of the model), "Ground truth", "Category", "Scores". It lists the first 200 prompts; the averages cover all of them.
+  - Without a result file: "No results", "The job wrote no results to its S3 location. The emulator writes none for RAG evaluations and for responses of your own."; with the bucket deleted "The S3 bucket of the results no longer exists."
 - Container "Inference source": "Model" (name and id), or "Your own inference responses" (their name), or "Knowledge Base" (link), "Response generator model" ("None: retrieval only"), "Search type", "Maximum number of source chunks" and "Filters" (JSON); then "Evaluator model" and "Evaluator model for custom metrics".
 - Container "Task type and metrics", one row per dataset: "Task type", "Prompt dataset" (built-in name, or the dataset name and its S3 URI), "Metrics".
 - Table "Custom metrics" when the job has any: "Metric name", "Instructions", "Rating scale".
-- Container "Evaluation results": "S3 URI" of the output location (copy).
+- Container "Evaluation results S3 location": "S3 URI" of the output location (copy).
 - Table "Tags" with "Manage tags".
 - Refreshes every 3 seconds while the job is in progress or stopping.
 
@@ -162,6 +167,7 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 | Human evaluation (both kinds)                 | Needs a SageMaker flow definition and a work team the emulator does not model. |
 | Custom metrics from a JSON file or a template | Neither has a capture; every metric can be entered by hand.                    |
 | Filter groups and reranking of a RAG job      | The emulator runs no retrieval for a RAG job, so they change nothing.          |
+| Histogram of the scores of a metric           | Every prompt gets the same fixed answer, so the scores hardly differ.          |
 | Evaluation inference parameters               | The emulator answers every prompt with a fixed text, so they change nothing.   |
 
 ## Emulator behaviour
@@ -176,4 +182,4 @@ Dialog "Configurations" with expandable containers and "Close". Changes count at
 - **RAG jobs** complete without a result file. A knowledge base or a dataset that does not exist is not noticed. A job with responses that come with the dataset writes no file either.
 - **Task types:** `General`, which the examples of AWS's guide use, is refused (400).
 - **Scores:** Accuracy and Toxicity are computed from the emulator's fixed answer. Robustness, every metric of an evaluator model and every custom metric come back as not scored, with a message.
-- **Results:** `<output prefix>/<job name>/<job id>/models/<model id>/taskTypes/<task type>/datasets/<dataset>/output.jsonl`, one record per prompt with the prompt, the model response and `automatedEvaluationResult.scores` per metric.
+- **Results:** `<output prefix>/<job name>/<job id>/models/<model id>/taskTypes/<task type>/datasets/<dataset>/output.jsonl`, one record per prompt with the prompt, the model response and `automatedEvaluationResult.scores` per metric; metrics without a score are in `unscoredMetrics` with a message, and a prompt that got no response has an `error`. Slashes around the output prefix are dropped.

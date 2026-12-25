@@ -192,6 +192,48 @@ export interface EvaluationJob {
   kmsKeyArn: string | null;
 }
 
+export interface RecordScore {
+  metricName: string;
+  /** Null when no score was computed; `message` then says why. */
+  score: number | null;
+  message: string | null;
+}
+
+export interface EvaluationRecord {
+  prompt: string;
+  referenceResponse: string | null;
+  category: string | null;
+  response: string | null;
+  scores: RecordScore[];
+  /** Why the model gave no response. */
+  error: string | null;
+}
+
+export interface MetricSummary {
+  metricName: string;
+  average: number | null;
+  scoredCount: number;
+  unscoredMessage: string | null;
+}
+
+/** What one model answered to one dataset. */
+export interface EvaluationResult {
+  modelIdentifier: string;
+  taskType: string;
+  datasetName: string;
+  recordCount: number;
+  responseCount: number;
+  /** Lines of the result file that are no result. */
+  unreadableCount: number;
+  metrics: MetricSummary[];
+  /** Only the first ones of a long dataset. */
+  records: EvaluationRecord[];
+}
+
+export interface EvaluationReport {
+  results: EvaluationResult[];
+}
+
 export type EvaluationSource =
   | { type: 'model'; modelIdentifier: string }
   | { type: 'ownModelResponses'; name: string }

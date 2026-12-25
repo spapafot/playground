@@ -6,6 +6,7 @@ import type {
   BlueprintVersion,
   EvaluationJob,
   EvaluationJobSummary,
+  EvaluationResult,
   Project,
   ProjectSummary,
 } from './build-assess-types';
@@ -140,6 +141,40 @@ export function createJob(overrides: Partial<EvaluationJob> = {}): EvaluationJob
   };
 }
 
+export function createResult(overrides: Partial<EvaluationResult> = {}): EvaluationResult {
+  return {
+    modelIdentifier: NOVA_PRO_ID,
+    taskType: 'QuestionAndAnswer',
+    datasetName: 'Builtin.BoolQ',
+    recordCount: 1,
+    responseCount: 1,
+    unreadableCount: 0,
+    metrics: [
+      { metricName: 'Builtin.Accuracy', average: 0.25, scoredCount: 1, unscoredMessage: null },
+      {
+        metricName: 'Builtin.Robustness',
+        average: null,
+        scoredCount: 0,
+        unscoredMessage: 'No robustness is computed.',
+      },
+    ],
+    records: [
+      {
+        prompt: 'Is the sky blue?',
+        referenceResponse: 'yes',
+        category: 'nature',
+        response: 'It is.',
+        scores: [
+          { metricName: 'Builtin.Accuracy', score: 0.25, message: null },
+          { metricName: 'Builtin.Robustness', score: null, message: 'No robustness is computed.' },
+        ],
+        error: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
 function foundationModel(overrides: Partial<FoundationModel>): FoundationModel {
   return {
     modelId: NOVA_PRO_ID,
@@ -185,6 +220,7 @@ export const API = {
   ragJobs: '/api/bedrock/evaluation-jobs?applicationType=RagEvaluation',
   job: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}`,
   jobTags: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}/tags`,
+  jobReport: (arn: string) => `/api/bedrock/evaluation-jobs/${encode(arn)}/report`,
 };
 
 export const KNOWLEDGE_BASE_ID = 'LCKB123456';
@@ -228,6 +264,7 @@ export function createEvaluationRoutes() {
       body: { evaluationJob: createJob({ status: 'InProgress' }) },
     },
     [API.job(JOB_ARN)]: { body: { evaluationJob: createJob() } },
+    [API.jobReport(JOB_ARN)]: { body: { report: { results: [] } } },
   };
 }
 

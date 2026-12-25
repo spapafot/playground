@@ -103,6 +103,9 @@ async function createProgrammatic(tools) {
     models: [{ modelIdentifier: NOVA_PRO_ID, inferenceParams: null }],
     outputS3Uri: outputUri,
   });
+  const metrics = page.getByRole('table', { name: 'Metrics of Builtin.BoolQ' });
+  await metrics.getByRole('row', { name: /^Accuracy [0-9.]+ \d+ of \d+/ }).waitFor();
+  await page.getByRole('table', { name: 'Prompts of Builtin.BoolQ' }).waitFor();
   await screenshot('programmatic-details');
   return job;
 }
@@ -144,6 +147,7 @@ async function createJudge(tools, roleArn) {
     evaluatorModelIdentifiers: [NOVA_PRO_ID],
     customMetricsEvaluatorModelIdentifier: NOVA_PRO_ID,
   });
+  await page.getByText('Not scored').first().waitFor();
   await screenshot('judge-details');
 }
 
@@ -175,6 +179,7 @@ async function createRag(tools, roleArn) {
   await chooseRole(page, roleArn);
   const job = await createAndOpen(tools, ragName);
   expectJob(job, { applicationType: 'RagEvaluation', ownResponsesName: 'my-rag' });
+  await expectText('The job wrote no results to its S3 location');
   await screenshot('rag-details');
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await confirmDeletion();

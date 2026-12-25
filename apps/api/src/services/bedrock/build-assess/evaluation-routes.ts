@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import { saveTagsSchema } from '../shared/bedrock-tags.js';
+import { getEvaluationReport } from './evaluation-report.js';
 import {
   createEvaluationJobSchema,
   deleteEvaluationJobsSchema,
@@ -40,6 +41,9 @@ export const createEvaluationRoutes: BedrockAreaRoutes = (context) => {
   );
   routes.get('/evaluation-jobs/:arn', async (c) =>
     c.json({ evaluationJob: await getEvaluationJob(context, c.req.param('arn')) }),
+  );
+  routes.get('/evaluation-jobs/:arn/report', async (c) =>
+    c.json({ report: await getEvaluationReport(context, c.req.param('arn')) }),
   );
   routes.post('/evaluation-jobs/:arn/stop', async (c) => {
     await stopEvaluationJob(context, c.req.param('arn'));
