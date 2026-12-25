@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
+import { listServiceRoles } from '../../shared/service-role.js';
 import type { AgentCoreAreaRoutes } from '../agentcore-context.js';
 import { recordingS3UriSchema } from '../tools/tools-schemas.js';
 import {
   createServiceRole,
+  deleteServiceRole,
   listContainerImages,
   listS3Buckets,
-  listServiceRoles,
 } from './shared-service.js';
 import {
   getResourceTags,
@@ -16,9 +17,11 @@ import {
   tagsSchema,
 } from './tags-service.js';
 
+// IAM's own rule for role names
+const roleNameSchema = z.string().regex(/^[\w+=,.@-]{1,64}$/);
+
 const createServiceRoleSchema = z.object({
-  // IAM's own rule for role names
-  roleName: z.string().regex(/^[\w+=,.@-]{1,64}$/),
+  roleName: roleNameSchema,
   // A browser's execution role: the role gets permission to write the recordings there
   recordingS3Uri: recordingS3UriSchema.optional(),
 });
@@ -36,13 +39,23 @@ const saveTagsSchema = z.object({
 export const createSharedRoutes: AgentCoreAreaRoutes = (context) => {
   const routes = new Hono();
 
-  routes.get('/service-roles', async (c) => c.json({ roles: await listServiceRoles(context) }));
+  routes.get('/service-roles', async (c) =>
+    c.json({ roles: await listServiceRoles(context.iam()) }),
+  );
 
   routes.post('/service-roles', validate('json', createServiceRoleSchema), async (c) => {
     const { roleName, recordingS3Uri } = c.req.valid('json');
-    const role = await createServiceRole(context, roleName, { recordingS3Uri });
-    return c.json({ role }, 201);
+    return c.json(await createServiceRole(context, roleName, { recordingS3Uri }), 201);
   });
+
+  routes.delete(
+    '/service-roles/:roleName',
+    validate('param', z.object({ roleName: roleNameSchema })),
+    async (c) => {
+      await deleteServiceRole(context, c.req.valid('param').roleName);
+      return c.body(null, 204);
+    },
+  );
 
   routes.get('/s3-buckets', async (c) => c.json({ buckets: await listS3Buckets(context) }));
 

@@ -9,7 +9,11 @@ import { DescribeImagesCommand, DescribeRepositoriesCommand, ECRClient } from '@
 import {
   CreateRoleCommand,
   DeleteRoleCommand,
+  DeleteRolePolicyCommand,
+  EntityAlreadyExistsException,
+  GetRoleCommand,
   IAMClient,
+  ListRolePoliciesCommand,
   MalformedPolicyDocumentException,
   PutRolePolicyCommand,
 } from '@aws-sdk/client-iam';
@@ -22,6 +26,14 @@ const ecrMock = mockClient(ECRClient);
 const iamMock = mockClient(IAMClient);
 const controlMock = mockClient(BedrockAgentCoreControlClient);
 const GATEWAY_ARN = 'arn:aws:bedrock-agentcore:us-east-1:000000000000:gateway/orders-abcdefghij';
+const PLAYGROUND_ROLE = {
+  RoleName: 'lc-role',
+  Arn: 'arn:aws:iam::000000000000:role/lc-role',
+  Path: '/',
+  RoleId: 'r1',
+  CreateDate: new Date('2026-11-20T10:00:00Z'),
+  Description: 'Created by Playground for Amazon Bedrock AgentCore',
+};
 const routes = withApiErrors(createSharedRoutes(createTestAgentCoreContext()));
 
 beforeEach(() => {
@@ -119,6 +131,7 @@ describe('AgentCore shared routes', () => {
 
       // Assert
       expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ role: { name: 'lc-role' }, created: true });
       const input = iamMock.commandCalls(CreateRoleCommand)[0]?.args[0].input;
       expect(JSON.parse(input?.AssumeRolePolicyDocument ?? '{}')).toMatchObject({
         Statement: [{ Principal: { Service: 'bedrock-agentcore.amazonaws.com' } }],
@@ -198,6 +211,59 @@ describe('AgentCore shared routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(iamMock.commandCalls(CreateRoleCommand)).toHaveLength(0);
+    });
+  });
+
+  describe('POST /service-roles with the name of a role that exists', () => {
+    const role = { roleName: 'lc-role' };
+
+    beforeEach(() => {
+      iamMock.on(CreateRoleCommand).rejects(
+        new EntityAlreadyExistsException({
+          message: 'Role with name lc-role already exists.',
+          $metadata: { httpStatusCode: 409 },
+        }),
+      );
+    });
+
+    it('should use a role again that Playground made before', async () => {
+      iamMock.on(GetRoleCommand).resolves({ Role: PLAYGROUND_ROLE });
+      const response = await callRoute(routes, '/service-roles', 'POST', role);
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({ role: { arn: PLAYGROUND_ROLE.Arn }, created: false });
+    });
+
+    it('should refuse the name of any other role', async () => {
+      iamMock.on(GetRoleCommand).resolves({ Role: { ...PLAYGROUND_ROLE, Description: 'Mine' } });
+      const response = await callRoute(routes, '/service-roles', 'POST', role);
+      expect(response.status).toBe(409);
+    });
+  });
+
+  describe('DELETE /service-roles/:roleName', () => {
+    it('should delete a role that Playground made, with its policies', async () => {
+      // Arrange
+      iamMock.on(GetRoleCommand).resolves({ Role: PLAYGROUND_ROLE });
+      iamMock.on(ListRolePoliciesCommand).resolves({ PolicyNames: ['Recordings'] });
+      iamMock.on(DeleteRolePolicyCommand).resolves({});
+      iamMock.on(DeleteRoleCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/service-roles/lc-role', 'DELETE');
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(iamMock.commandCalls(DeleteRolePolicyCommand)).toHaveLength(1);
+      expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+        RoleName: 'lc-role',
+      });
+    });
+
+    it('should keep a role that Playground did not make', async () => {
+      iamMock.on(GetRoleCommand).resolves({ Role: { ...PLAYGROUND_ROLE, Description: 'Mine' } });
+      const response = await callRoute(routes, '/service-roles/lc-role', 'DELETE');
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(DeleteRoleCommand)).toHaveLength(0);
     });
   });
 
