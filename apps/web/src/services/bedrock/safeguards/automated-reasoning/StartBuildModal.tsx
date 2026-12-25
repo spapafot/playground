@@ -35,7 +35,7 @@ export function StartBuildModal({ policyId, onDismiss }: StartBuildModalProps) {
     try {
       const document = await readDocument(values);
       startBuild.mutate(
-        { policyId, document },
+        { policyId, build: { type: 'INGEST_CONTENT', document } },
         {
           onSuccess: () => {
             notify({ type: 'success', content: `The build of ${document.name} has started.` });

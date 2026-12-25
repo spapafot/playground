@@ -12,8 +12,8 @@ import type {
   GuardrailSummary,
   Policy,
   PolicyDefinition,
-  PolicyDocument,
   PolicySummary,
+  StartBuildInput,
   UpdatePolicyInput,
 } from './safeguards-types';
 
@@ -147,11 +147,11 @@ export async function listBuildWorkflows(policyId: string): Promise<BuildWorkflo
 
 export async function startBuildWorkflow(
   policyId: string,
-  document: PolicyDocument,
+  input: StartBuildInput,
 ): Promise<BuildWorkflow> {
   const response = await request<{ buildWorkflow: BuildWorkflow }>(
     `${policyPath(policyId)}/build-workflows`,
-    { method: 'POST', body: { document } },
+    { method: 'POST', body: input },
   );
   return response.buildWorkflow;
 }

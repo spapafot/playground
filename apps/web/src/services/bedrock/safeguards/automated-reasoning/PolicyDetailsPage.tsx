@@ -51,6 +51,14 @@ function PolicyOverview({ policy }: { policy: Policy }) {
               EMPTY_VALUE
             ),
           },
+          {
+            label: 'KMS key',
+            value: policy.kmsKeyArn ? (
+              <CopyableValue label="KMS key" value={policy.kmsKeyArn} />
+            ) : (
+              'AWS owned key'
+            ),
+          },
           { label: 'Creation time', value: formatDateTime(policy.createdAt) },
           { label: 'Last updated', value: formatDateTime(policy.updatedAt) },
         ]}

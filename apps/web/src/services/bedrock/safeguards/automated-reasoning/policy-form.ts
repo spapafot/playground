@@ -1,5 +1,10 @@
 import { type TagDraft } from '../../../../utils/tags';
 import { validateBedrockTags } from '../../components/bedrock-tags';
+import {
+  DEFAULT_KMS_KEY,
+  type KmsKeyDraft,
+  validateKmsKeyDraft,
+} from '../../components/kms-key-draft';
 import type {
   PolicyDefinitionInput,
   PolicyDocument,
@@ -41,7 +46,10 @@ export interface CreatePolicyFormValues {
   sourceType: PolicySourceType;
   document: DocumentSourceValues;
   definitionFile: File | null;
+  /** Of an import: a document whose rules are merged with the imported ones. */
+  hasAdditionalDocument: boolean;
   tags: TagDraft[];
+  kmsKey: KmsKeyDraft;
 }
 
 export interface CreatePolicyErrors {
@@ -50,7 +58,10 @@ export interface CreatePolicyErrors {
   document: DocumentSourceErrors;
   definitionFile?: string;
   tags: Array<string | null>;
+  kmsKey?: string;
 }
+
+export const NO_POLICY_ERRORS: CreatePolicyErrors = { document: {}, tags: [] };
 
 export function emptyDocumentSource(): DocumentSourceValues {
   return { inputType: 'file', file: null, text: '', description: '' };
@@ -63,7 +74,9 @@ export function defaultCreatePolicyValues(): CreatePolicyFormValues {
     sourceType: 'document',
     document: emptyDocumentSource(),
     definitionFile: null,
+    hasAdditionalDocument: false,
     tags: [],
+    kmsKey: DEFAULT_KMS_KEY,
   };
 }
 
@@ -117,22 +130,34 @@ export function hasDocumentErrors(errors: DocumentSourceErrors): boolean {
   return Boolean(errors.file || errors.text || errors.description);
 }
 
+export function usesDocument({
+  sourceType,
+  hasAdditionalDocument,
+}: Pick<CreatePolicyFormValues, 'sourceType' | 'hasAdditionalDocument'>): boolean {
+  return sourceType === 'document' || hasAdditionalDocument;
+}
+
 export function validateCreatePolicy(values: CreatePolicyFormValues): CreatePolicyErrors {
   return {
     name: validatePolicyName(values.name),
     description: validatePolicyDescription(values.description),
-    document: values.sourceType === 'document' ? validateDocumentSource(values.document) : {},
+    document: usesDocument(values) ? validateDocumentSource(values.document) : {},
     definitionFile:
       values.sourceType === 'import' && !values.definitionFile ? 'Choose a JSON file.' : undefined,
     tags: validateBedrockTags(values.tags),
+    kmsKey: validateKmsKeyDraft(values.kmsKey),
   };
+}
+
+export function hasAdvancedErrors(errors: CreatePolicyErrors): boolean {
+  return Boolean(errors.kmsKey) || errors.tags.some(Boolean);
 }
 
 export function hasCreatePolicyErrors(errors: CreatePolicyErrors): boolean {
   return (
     Boolean(errors.name || errors.description || errors.definitionFile) ||
     hasDocumentErrors(errors.document) ||
-    errors.tags.some(Boolean)
+    hasAdvancedErrors(errors)
   );
 }
 
@@ -145,6 +170,10 @@ export function encodeBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+export function encodeUtf8Base64(text: string): string {
+  return encodeBase64(new TextEncoder().encode(text));
+}
+
 /** The build document: the chosen file's bytes, or the typed text as a .txt file. */
 export async function readDocument(source: DocumentSourceValues): Promise<PolicyDocument> {
   const description = source.description.trim() || undefined;
@@ -152,7 +181,7 @@ export async function readDocument(source: DocumentSourceValues): Promise<Policy
     return {
       name: TEXT_DOCUMENT_NAME,
       contentType: 'txt',
-      contentBase64: encodeBase64(new TextEncoder().encode(source.text)),
+      contentBase64: encodeUtf8Base64(source.text),
       description,
     };
   }

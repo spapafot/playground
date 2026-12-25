@@ -208,6 +208,7 @@ export interface PolicySummary {
 
 export interface Policy extends PolicySummary {
   definitionHash: string | null;
+  kmsKeyArn: string | null;
 }
 
 export interface PolicyDefinition {
@@ -253,10 +254,16 @@ export interface PolicyDocument {
   description?: string;
 }
 
+/** Every build starts from the policy's working draft. */
+export type StartBuildInput =
+  | { type: 'INGEST_CONTENT'; document: PolicyDocument }
+  | { type: 'IMPORT_POLICY' | 'GENERATE_POLICY_SCENARIOS' };
+
 export interface CreatePolicyInput {
   name: string;
   description?: string;
   policyDefinition?: PolicyDefinitionInput;
+  kmsKeyArn?: string;
   tags?: Record<string, string>;
 }
 

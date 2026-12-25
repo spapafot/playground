@@ -40,8 +40,8 @@ import type {
   GuardrailSummary,
   Policy,
   PolicyDefinition,
-  PolicyDocument,
   PolicySummary,
+  StartBuildInput,
   UpdatePolicyInput,
 } from './safeguards-types';
 
@@ -249,8 +249,8 @@ export function useDeletePolicy() {
 
 export function useStartBuildWorkflow() {
   return useBedrockMutation(
-    ({ policyId, document }: { policyId: string; document: PolicyDocument }) =>
-      startBuildWorkflow(policyId, document),
+    ({ policyId, build }: { policyId: string; build: StartBuildInput }) =>
+      startBuildWorkflow(policyId, build),
     ({ policyId }) => [policyKeys.buildWorkflows(policyId)],
   );
 }

@@ -96,6 +96,7 @@ describe('PolicyDetailsPage', () => {
     ).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'POST', BUILDS_API)).toEqual([
       {
+        type: 'INGEST_CONTENT',
         document: { name: 'source-content.txt', contentType: 'txt', contentBase64: btoa('Rules.') },
       },
     ]);

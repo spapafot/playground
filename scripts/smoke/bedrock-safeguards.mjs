@@ -2,8 +2,9 @@
 // wizard (content filters, a denied topic, a custom word, a PII type), the guardrail page's test
 // panel, a version, tags, the edit wizard and the delete; then the Automated Reasoning list, Create
 // policy from typed text with its build, a policy version, the refused delete while a guardrail
-// uses the version, and the delete from the list. Needs the API, the web dev server and the
-// emulator running. Everything it creates is deleted at the end.
+// uses the version, and the delete from the list; then the import fields of Create policy and the
+// sample policy. Needs the API, the web dev server and the emulator running. Everything it creates
+// is deleted at the end.
 // Usage: node scripts/smoke/bedrock-safeguards.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -46,6 +47,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let guardrailId = '';
 let policyId = '';
+let samplePolicyId = '';
 let helperGuardrailId = '';
 
 function log(message) {
@@ -429,7 +431,42 @@ async function policyVersionAndDelete(page) {
   await screenshot(page, 'after-delete');
 }
 
+async function importFields(page) {
+  log('Create policy: the import fields and the advanced settings');
+  await page.getByRole('button', { name: 'Create policy', exact: true }).click();
+  await page.getByRole('radio', { name: /Import from existing policy/ }).check();
+  await page.getByRole('checkbox', { name: /Add a document to extend/ }).check();
+  await page.getByRole('button', { name: 'Show an example' }).click();
+  await page.getByText('Question: Can I take my kids to work?').waitFor();
+  await page.getByRole('button', { name: 'Advanced settings' }).click();
+  await page.getByRole('radio', { name: /Choose a different AWS KMS key/ }).check();
+  await page.getByRole('combobox', { name: 'AWS KMS key' }).waitFor();
+  await screenshot(page, 'create-policy-import');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+}
+
+async function samplePolicy(page) {
+  log('Create sample policy');
+  await page.getByRole('button', { name: 'More ways to create a policy' }).click();
+  await page.getByRole('menuitem', { name: 'Create sample policy' }).click();
+  await page.waitForURL(POLICY_ID_IN_URL);
+  samplePolicyId = POLICY_ID_IN_URL.exec(page.url())?.[1] ?? '';
+  await page.getByText(/The build of remote-work-policy.txt has started/).waitFor();
+  await page.getByRole('rowheader', { name: 'REMOTEWORK01' }).waitFor();
+  await page
+    .getByRole('table', { name: 'Build workflows' })
+    .getByText('Completed', { exact: true })
+    .waitFor({ timeout: BUILD_TIMEOUT_MS });
+  await screenshot(page, 'sample-policy');
+}
+
 async function cleanUp() {
+  if (samplePolicyId) {
+    await api(`/bedrock/automated-reasoning-policies/${samplePolicyId}?force=true`, {
+      method: 'DELETE',
+    });
+    log(`Cleaned up the sample policy ${samplePolicyId}`);
+  }
   const { guardrails } = await api('/bedrock/guardrails');
   for (const guardrail of guardrails) {
     if (guardrail.name.endsWith(suffix) && guardrail.name.startsWith(NAME_PREFIX)) {
@@ -466,6 +503,8 @@ async function run() {
     await policiesList(page);
     await createPolicy(page);
     await policyVersionAndDelete(page);
+    await importFields(page);
+    await samplePolicy(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

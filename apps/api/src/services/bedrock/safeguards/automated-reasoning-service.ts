@@ -2,6 +2,7 @@ import {
   type AutomatedReasoningPolicyBuildDocumentContentType,
   type AutomatedReasoningPolicyDefinition,
   type AutomatedReasoningPolicySummary,
+  type AutomatedReasoningPolicyWorkflowTypeContent,
   CancelAutomatedReasoningPolicyBuildWorkflowCommand,
   CreateAutomatedReasoningPolicyCommand,
   CreateAutomatedReasoningPolicyVersionCommand,
@@ -17,6 +18,7 @@ import {
   StartAutomatedReasoningPolicyBuildWorkflowCommand,
   UpdateAutomatedReasoningPolicyCommand,
 } from '@aws-sdk/client-bedrock';
+import { readBack } from '../../shared/read-back.js';
 import type { BedrockContext } from '../bedrock-context.js';
 import {
   getResourceTags,
@@ -44,6 +46,8 @@ export interface PolicySummaryDto {
 export interface PolicyDto extends PolicySummaryDto {
   /** What CreateAutomatedReasoningPolicyVersion needs to snapshot this definition. */
   definitionHash: string | null;
+  /** Null for a key that AWS owns. */
+  kmsKeyArn: string | null;
 }
 
 export interface PolicyDefinitionDto {
@@ -75,6 +79,7 @@ export interface CreatePolicyInput {
   description?: string;
   /** "Import from existing policy": a definition to start from. */
   policyDefinition?: AutomatedReasoningPolicyDefinition;
+  kmsKeyArn?: string;
   tags?: Record<string, string>;
 }
 
@@ -92,6 +97,11 @@ export interface PolicyDocumentInput {
   description?: string;
 }
 
+/** Every build starts from the policy's working draft. */
+export type StartBuildInput =
+  | { type: 'INGEST_CONTENT'; document: PolicyDocumentInput }
+  | { type: 'IMPORT_POLICY' | 'GENERATE_POLICY_SCENARIOS' };
+
 export function toPolicySummaryDto(
   policy: AutomatedReasoningPolicySummary | GetAutomatedReasoningPolicyResponse,
 ): PolicySummaryDto {
@@ -107,7 +117,11 @@ export function toPolicySummaryDto(
 }
 
 export function toPolicyDto(policy: GetAutomatedReasoningPolicyResponse): PolicyDto {
-  return { ...toPolicySummaryDto(policy), definitionHash: textOrNull(policy.definitionHash) };
+  return {
+    ...toPolicySummaryDto(policy),
+    definitionHash: textOrNull(policy.definitionHash),
+    kmsKeyArn: textOrNull(policy.kmsKeyArn),
+  };
 }
 
 export function toPolicyDefinitionDto(
@@ -216,10 +230,13 @@ export async function createPolicy(
       name: input.name,
       description: input.description || undefined,
       policyDefinition: input.policyDefinition,
+      kmsKeyId: input.kmsKeyArn,
       tags: tags.length > 0 ? tags : undefined,
     }),
   );
-  return getPolicyByArn(context, response.policyArn ?? '');
+  return readBack('The policy was created', () =>
+    getPolicyByArn(context, response.policyArn ?? ''),
+  );
 }
 
 async function exportDefinition(
@@ -314,32 +331,46 @@ export async function listBuildWorkflows(
   );
 }
 
-/** INGEST_CONTENT with one document: the console's "New policy from a text document". */
+function toBuildDocuments(
+  document: PolicyDocumentInput,
+): AutomatedReasoningPolicyWorkflowTypeContent {
+  return {
+    documents: [
+      {
+        document: Buffer.from(document.contentBase64, 'base64'),
+        documentContentType: document.contentType,
+        documentName: document.name,
+        documentDescription: document.description || undefined,
+      },
+    ],
+  };
+}
+
+/**
+ * Starts a build from the working draft. AWS replaces the rules of a policy by those of a document
+ * unless the definition comes along, which it then extends.
+ */
 export async function startBuildWorkflow(
   context: BedrockContext,
   identifier: string,
-  document: PolicyDocumentInput,
+  input: StartBuildInput,
 ): Promise<BuildWorkflowDto> {
   const policyArn = await resolvePolicyArn(context, identifier);
+  const policyDefinition = await exportDefinition(context, policyArn);
   const response = await context.bedrock().send(
     new StartAutomatedReasoningPolicyBuildWorkflowCommand({
       policyArn,
-      buildWorkflowType: 'INGEST_CONTENT',
+      buildWorkflowType: input.type,
       sourceContent: {
-        workflowContent: {
-          documents: [
-            {
-              document: Buffer.from(document.contentBase64, 'base64'),
-              documentContentType: document.contentType,
-              documentName: document.name,
-              documentDescription: document.description || undefined,
-            },
-          ],
-        },
+        policyDefinition,
+        workflowContent:
+          input.type === 'INGEST_CONTENT' ? toBuildDocuments(input.document) : undefined,
       },
     }),
   );
-  return getBuildWorkflow(context, policyArn, response.buildWorkflowId ?? '');
+  return readBack('The build was started', () =>
+    getBuildWorkflow(context, policyArn, response.buildWorkflowId ?? ''),
+  );
 }
 
 export async function cancelBuildWorkflow(
@@ -378,7 +409,9 @@ export async function createPolicyVersion(
       lastUpdatedDefinitionHash: definitionHash,
     }),
   );
-  return getPolicyByArn(context, response.policyArn ?? '');
+  return readBack('The version was created', () =>
+    getPolicyByArn(context, response.policyArn ?? ''),
+  );
 }
 
 export async function getPolicyTags(context: BedrockContext, identifier: string): Promise<TagMap> {

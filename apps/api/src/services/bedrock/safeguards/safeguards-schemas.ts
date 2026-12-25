@@ -306,6 +306,7 @@ export const createPolicySchema = z.object({
   name: policyNameSchema,
   description: policyDescriptionSchema,
   policyDefinition: policyDefinitionSchema.optional(),
+  kmsKeyArn: kmsKeyArnSchema.optional(),
   tags: tagsSchema.optional(),
 });
 
@@ -318,14 +319,17 @@ export const deletePolicyQuerySchema = z.object({
   force: z.enum(['true', 'false']).optional(),
 });
 
-export const startBuildWorkflowSchema = z.object({
-  document: z.object({
-    name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
-    contentType: z.enum(values(AutomatedReasoningPolicyBuildDocumentContentType)),
-    contentBase64: z.base64().min(1).max(MAX_DOCUMENT_BASE64_LENGTH),
-    description: z.string().max(MAX_DOCUMENT_DESCRIPTION_LENGTH).optional(),
-  }),
+const policyDocumentSchema = z.object({
+  name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
+  contentType: z.enum(values(AutomatedReasoningPolicyBuildDocumentContentType)),
+  contentBase64: z.base64().min(1).max(MAX_DOCUMENT_BASE64_LENGTH),
+  description: z.string().max(MAX_DOCUMENT_DESCRIPTION_LENGTH).optional(),
 });
+
+export const startBuildWorkflowSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('INGEST_CONTENT'), document: policyDocumentSchema }),
+  z.object({ type: z.enum(['IMPORT_POLICY', 'GENERATE_POLICY_SCENARIOS']) }),
+]);
 
 export const createPolicyVersionSchema = z.object({
   definitionHash: z.string().regex(DEFINITION_HASH_PATTERN, 'Expected the policy definition hash'),

@@ -78,7 +78,7 @@ API (`/api/bedrock`):
   2. "Test policy and refine your policy": "Use the console UI to explore and update the key concepts of Automated Reasoning checks identified in the document and the rules it generated. You can use the playground to validate content just like a user of your application would."
   3. "Use in your application": "Associate your policies with a Bedrock Guardrail to receive Automated Reasoning check's validation output from your guardrails API calls."
 - **Table:** h2 "Policies" with the counter "(0)".
-  - Actions in order: "View", "Edit", "Delete", "Create policy" (a primary split button; its dropdown items were not captured).
+  - Actions in order: "View", "Edit", "Delete", "Create policy" (a primary split button; its menu has "Create sample policy").
   - Filter: placeholder and aria label "Find policies"; pagination ("Previous page", "Page 1 of all pages", "Next page").
   - Columns: Name, Description, Last updated.
   - Empty state: "No policies" / "There are currently no policy resources.", a "Create sample policy" button and a "Create from source content" link button.
@@ -95,8 +95,12 @@ API (`/api/bedrock`):
   - "Source type" (tiles): "New policy from a text document" ("Create a new policy based on extracted rules from a document in natural language. Document can be PDF or Text", selected) and "Import from existing policy" ("Upload a JSON file that contains existing policy definitions").
   - "Source type" (radio): "Document" ("Upload a PDF or TXT document", selected) and "Text" ("Enter source content directly").
   - "Source content": file upload button "Choose PDF or TXT file".
-  - "Describe the source content", description "Explain your use-case, the format of the content, and provide an example validation." with an info link "Show an example"; placeholder "The document is in the form of a customer-facing FAQ. The questions define the topic and the answer lists what is and isn't allowed. Ignore the appendix and references sections."; constraint "Description can have up to 4000 characters."
-- **Advanced settings** (container): "Automated Reasoning checks uses cross-region inference profiles. Requests from the US are processed in our US regions and requests from the EU are processed in our EU regions." with a "Learn more" link; tags ("You can add up to 50 tags.").
+  - "Describe the source content", description "Explain your use-case, the format of the content, and provide an example validation." with "Show an example", which opens a popover: "I'm building a chatbot that answers employee questions about the HR guidelines in this document. The document is an FAQ where the questions specify the topic and the answer the rules. You can ignore the section about legal disclaimers. Below is an example Q&A:", "- Question: Can I take my kids to work?", "- Answer: There are specific days when bringing your children to work is allowed."; placeholder "The document is in the form of a customer-facing FAQ. The questions define the topic and the answer lists what is and isn't allowed. Ignore the appendix and references sections."; constraint "Description can have up to 4000 characters."
+  - With "Import from existing policy" (a saved console page, 2026-12-24): "Existing policy definitions" with the button "Choose JSON file", then the expanded section "Additional document - optional" with the checkbox "Add a document to extend the policy by extracting rules from the document text and merging them with the selected definitions".
+- **Advanced settings** (an expandable container, collapsed at first; saved console pages, 2026-12-24):
+  - "Tags": "A tag is a label that you assign to an AWS resource. Each tag consists of a key and an optional value. You can use tags to search and filter your resources or track your AWS costs.", "No tags associated with the resource.", "Add new tag", "You can add up to 50 tags."
+  - "KMS key selection": "Your data is encrypted by default with a key that AWS owns and manages for you. To choose a different key, customize your encryption settings." (the console repeats the second sentence), then "Use default KMS Key" ("Bedrock encrypts your transient data with a key that AWS owns and manages for you, by default.", selected) and "Choose a different AWS KMS key" ("Choose a key you have permission to use, or create a new one."), which shows a search field with the placeholder "Choose an AWS KMS key or enter an ARN" and the button "Create an AWS KMS key".
+- **Info box** below the containers: "Automated Reasoning checks uses cross-region inference profiles. Requests from the US are processed in our US regions and requests from the EU are processed in our EU regions." with a "Learn more" link.
 - **Footer:** "Cancel" (link), "Create policy".
 
 ## Built without a capture
@@ -130,13 +134,15 @@ API (`/api/bedrock`):
   - One container per policy of the working draft ("Content filters", "Denied topics", "Word filters", "Sensitive information filters", "Contextual grounding check", "Automated Reasoning check"), each "Not configured" when empty.
   - "Versions (<n>)": Version, Status, Description, Creation time; actions "Delete" and "Create version". "Create version" opens a modal with "Description - optional"; "Delete" asks "Delete version <n>?".
   - "Tags" with "Manage tags".
-- **Automated Reasoning list:** single selection. "View" opens the policy, "Edit" the edit form, "Delete" opens "Delete policy?" (typed "delete"). "Create policy" is a plain primary button. The empty state keeps the "Create from source content" link button (it opens the create form); "Create sample policy" is left out.
+- **Automated Reasoning list:** single selection. "View" opens the policy, "Edit" the edit form, "Delete" opens "Delete policy?" (typed "delete"). "Create from source content" opens the create form. "Create sample policy" creates a policy with text and rules of Playground's own (the console's sample was not captured): "Sample remote work policy", with the first free number behind it when the name is taken, one type, five variables and three rules, and a build of the text "remote-work-policy.txt". It opens the policy; a refused one is reported as "Failed to create the sample policy".
 - **Create policy:**
   - "Text" shows "Source content" as a text area (up to 100,000 characters; convention). The document goes to StartAutomatedReasoningPolicyBuildWorkflow `INGEST_CONTENT` as `source-content.txt` (convention).
   - "Document" reads the chosen .pdf or .txt file in the browser (up to 5 MB, convention) and sends it as the build's document with its file name.
-  - "Import from existing policy" shows "Policy definition file" with "Choose JSON file"; the file's `policyDefinition` (or the whole file, when it is a definition) is sent to CreateAutomatedReasoningPolicy, and no build starts.
-  - The form creates the policy, then starts the build; when the build fails to start, the policy still opens and the error is shown.
-  - Tags sit in "Advanced settings" under the cross-region note.
+  - "Import from existing policy": the file's `policyDefinition` (or the whole file, when it is a definition) is sent to CreateAutomatedReasoningPolicy, then an `IMPORT_POLICY` build starts, so that the policy has build results. With an additional document (the same fields as for a new policy, by convention) an `INGEST_CONTENT` build starts instead.
+  - Every build gets the working draft along with the document, because AWS replaces the rules of a policy by those of a document that comes alone.
+  - The form creates the policy, then starts the build; when the build fails to start, the policy still opens and the error is shown. A refused policy shows above the buttons.
+  - An info box in "Source" says "The emulator reads no document and extracts no rules from one. A policy has only the rules of an imported definition."
+  - Leaving "Advanced settings" with a wrong tag or without the chosen key opens the section again.
 - **Policy details** (`/bedrock/automated-reasoning/:policyId`):
   - Header: the name; actions "Delete", "Edit" (primary).
   - "Policy overview": Name, Policy ID, ARN (copy), Description, Definition hash (copy), Creation time, Last updated.
@@ -156,15 +162,14 @@ API (`/api/bedrock`):
 | "System-defined guardrail profiles" on the list page                           | Bedrock has no operation that lists guardrail profiles; the wizard offers the one for us-east-1.                                                             |
 | Image modalities of the content filters                                        | Playground tests text only.                                                                                                                                  |
 | The list's info banner about the Standard tier                                 | Console announcement.                                                                                                                                        |
-| "Create sample policy", the "Create policy" split button's dropdown            | The console's sample policy content and the dropdown items were not captured.                                                                                |
-| "Show an example" (Create policy, "Describe the source content")               | Its content was not captured.                                                                                                                                |
+| "Learn more" of the cross-Region note (Create policy)                          | Its target was not captured.                                                                                                                                 |
 | Policy build result assets (definition, build log, quality report, test cases) | `GetAutomatedReasoningPolicyBuildWorkflowResultAssets` is a stub (501).                                                                                      |
 | Policy tests and the next scenario                                             | `ListAutomatedReasoningPolicyTestResults` and `GetAutomatedReasoningPolicyNextScenario` are stubs (501); test cases without results would be half a feature. |
 | Annotations and "Refine policy"                                                | `UpdateAutomatedReasoningPolicyAnnotations` is a stub (501).                                                                                                 |
 
 ## Fidelity
 
-`scripts/fidelity/compare.mjs` against all four captures (2026-11-20): layout, labels, actions and empty states match. Remaining differences are the left-out items above, the illustrations, and the "Create policy" split button shown as a plain button.
+`scripts/fidelity/compare.mjs` against all four captures (2026-11-20): layout, labels, actions and empty states match. Remaining differences are the left-out items above and the illustrations.
 
 ## Emulator behaviour
 

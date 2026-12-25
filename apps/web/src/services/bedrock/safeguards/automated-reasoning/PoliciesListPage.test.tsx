@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
-import { POLICIES_API, POLICY_API, POLICY_ID, policySummary } from '../safeguards-test-data';
+import {
+  buildWorkflow,
+  POLICIES_API,
+  POLICY_API,
+  POLICY_ID,
+  policySummary,
+} from '../safeguards-test-data';
 
 const LIST_PATH = '/bedrock/automated-reasoning';
 const DELETE_API = `${POLICY_API}?force=true`;
@@ -42,7 +48,7 @@ describe('PoliciesListPage', () => {
     mockApi({ [POLICIES_API]: { body: { policies: [] } } });
     renderApp(LIST_PATH);
     expect(await screen.findByText('There are currently no policy resources.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Create sample policy' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create sample policy' })).toBeInTheDocument();
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Create from source content' }));
@@ -51,6 +57,50 @@ describe('PoliciesListPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Create policy' }),
     ).toBeInTheDocument();
+  });
+
+  it('should create a sample policy with a free name, build it and open it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const buildsApi = `${POLICY_API}/build-workflows`;
+    const taken = policySummary({ name: 'Sample remote work policy' });
+    const fetchMock = mockApi({
+      [`GET ${POLICIES_API}`]: { body: { policies: [taken] } },
+      [`POST ${POLICIES_API}`]: {
+        status: 201,
+        body: { policy: policySummary({ name: 'Sample remote work policy 2' }) },
+      },
+      [`GET ${buildsApi}`]: { body: { buildWorkflows: [] } },
+      [`POST ${buildsApi}`]: { status: 201, body: { buildWorkflow: buildWorkflow() } },
+      [POLICY_API]: { body: { policy: policySummary({ name: 'Sample remote work policy 2' }) } },
+    });
+    renderApp(LIST_PATH);
+    await screen.findByRole('link', { name: 'Sample remote work policy' });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'More ways to create a policy' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Create sample policy' }));
+
+    // Assert
+    expect(
+      await screen.findByText(
+        'Policy Sample remote work policy 2 created. The build of remote-work-policy.txt has started.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sample remote work policy 2' }),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', POLICIES_API)).toEqual([
+      expect.objectContaining({
+        name: 'Sample remote work policy 2',
+        policyDefinition: expect.objectContaining({
+          rules: expect.arrayContaining([expect.objectContaining({ id: 'REMOTEWORK01' })]),
+        }),
+      }),
+    ]);
+    expect(getRequestBodies(fetchMock, 'POST', buildsApi)).toEqual([
+      expect.objectContaining({ type: 'INGEST_CONTENT' }),
+    ]);
   });
 
   it('should delete the selected policy with force', async () => {

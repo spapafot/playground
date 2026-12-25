@@ -1,5 +1,7 @@
+import Box from '@cloudscape-design/components/box';
 import FileUpload, { type FileUploadProps } from '@cloudscape-design/components/file-upload';
 import FormField from '@cloudscape-design/components/form-field';
+import Popover from '@cloudscape-design/components/popover';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
@@ -29,6 +31,34 @@ interface DocumentSourceFieldsProps {
   values: DocumentSourceValues;
   errors: DocumentSourceErrors;
   onChange: (change: Partial<DocumentSourceValues>) => void;
+}
+
+function SourceExample() {
+  return (
+    <Popover
+      triggerType="text-inline"
+      size="large"
+      dismissButton={false}
+      content={
+        <>
+          <Box variant="p">
+            I&apos;m building a chatbot that answers employee questions about the HR guidelines in
+            this document. The document is an FAQ where the questions specify the topic and the
+            answer the rules. You can ignore the section about legal disclaimers. Below is an
+            example Q&amp;A:
+          </Box>
+          <Box variant="p">- Question: Can I take my kids to work?</Box>
+          <Box variant="p">
+            - Answer: There are specific days when bringing your children to work is allowed.
+          </Box>
+        </>
+      }
+    >
+      <Box variant="span" fontSize="body-s">
+        Show an example
+      </Box>
+    </Popover>
+  );
 }
 
 /** "Source type", "Source content" and "Describe the source content", from 28-create-...html. */
@@ -74,7 +104,12 @@ export function DocumentSourceFields({ values, errors, onChange }: DocumentSourc
       <FormField
         stretch
         label="Describe the source content"
-        description="Explain your use-case, the format of the content, and provide an example validation."
+        description={
+          <>
+            Explain your use-case, the format of the content, and provide an example validation.{' '}
+            <SourceExample />
+          </>
+        }
         constraintText="Description can have up to 4000 characters."
         errorText={errors.description}
       >

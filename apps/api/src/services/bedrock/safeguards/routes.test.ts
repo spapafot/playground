@@ -130,6 +130,7 @@ const POLICY_DTO = {
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:05:00.000Z',
   definitionHash: DEFINITION_HASH,
+  kmsKeyArn: null,
 };
 
 const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
@@ -963,6 +964,7 @@ describe('Bedrock safeguards routes', () => {
         name: 'lc-policy',
         description: 'HR rules',
         policyDefinition: definition,
+        kmsKeyArn: KMS_KEY_ARN,
         tags: { team: 'lc' },
       });
 
@@ -975,6 +977,7 @@ describe('Bedrock safeguards routes', () => {
         name: 'lc-policy',
         description: 'HR rules',
         policyDefinition: definition,
+        kmsKeyId: KMS_KEY_ARN,
         tags: [{ key: 'team', value: 'lc' }],
       });
     });
@@ -1133,6 +1136,9 @@ describe('Bedrock safeguards routes', () => {
   describe('build workflows', () => {
     beforeEach(() => {
       bedrockMock
+        .on(ExportAutomatedReasoningPolicyVersionCommand)
+        .resolves({ policyDefinition: { rules: [] } });
+      bedrockMock
         .on(ListAutomatedReasoningPoliciesCommand)
         .resolves({ automatedReasoningPolicySummaries: [policySummary()] });
     });
@@ -1230,6 +1236,7 @@ describe('Bedrock safeguards routes', () => {
         `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
         'POST',
         {
+          type: 'INGEST_CONTENT',
           document: {
             name: 'leave.txt',
             contentType: 'txt',
@@ -1260,6 +1267,86 @@ describe('Bedrock safeguards routes', () => {
       });
     });
 
+    it.each(['IMPORT_POLICY', 'GENERATE_POLICY_SCENARIOS'])(
+      'should start a build of the type %s from the working draft',
+      async (type) => {
+        // Arrange
+        const policyDefinition = { rules: [{ id: 'A00000000001', expression: '(= x 1)' }] };
+        bedrockMock.on(ExportAutomatedReasoningPolicyVersionCommand).resolves({ policyDefinition });
+        bedrockMock
+          .on(StartAutomatedReasoningPolicyBuildWorkflowCommand)
+          .resolves({ policyArn: POLICY_ARN, buildWorkflowId: WORKFLOW_ID });
+        bedrockMock.on(GetAutomatedReasoningPolicyBuildWorkflowCommand).resolves({
+          policyArn: POLICY_ARN,
+          buildWorkflowId: WORKFLOW_ID,
+          status: 'SCHEDULED',
+          buildWorkflowType: 'IMPORT_POLICY',
+          createdAt: CREATED_AT,
+          updatedAt: CREATED_AT,
+        });
+
+        // Act
+        const response = await callRoute(
+          routes,
+          `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+          'POST',
+          { type },
+        );
+
+        // Assert
+        expect(response.status).toBe(201);
+        const [start] = bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand);
+        expect(start?.args[0].input).toEqual({
+          policyArn: POLICY_ARN,
+          buildWorkflowType: type,
+          sourceContent: { policyDefinition, workflowContent: undefined },
+        });
+      },
+    );
+
+    it('should send the working draft along with a document, so that AWS extends it', async () => {
+      // Arrange
+      const policyDefinition = { rules: [{ id: 'A00000000001', expression: '(= x 1)' }] };
+      bedrockMock.on(ExportAutomatedReasoningPolicyVersionCommand).resolves({ policyDefinition });
+      bedrockMock
+        .on(StartAutomatedReasoningPolicyBuildWorkflowCommand)
+        .resolves({ policyArn: POLICY_ARN, buildWorkflowId: WORKFLOW_ID });
+      bedrockMock
+        .on(GetAutomatedReasoningPolicyBuildWorkflowCommand)
+        .resolves({ buildWorkflowId: WORKFLOW_ID, status: 'SCHEDULED' });
+
+      // Act
+      await callRoute(
+        routes,
+        `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+        'POST',
+        {
+          type: 'INGEST_CONTENT',
+          document: { name: 'a.txt', contentType: 'txt', contentBase64: 'aGVsbG8=' },
+        },
+      );
+
+      // Assert
+      const [start] = bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand);
+      expect(start?.args[0].input.sourceContent?.policyDefinition).toEqual(policyDefinition);
+    });
+
+    it('should refuse an ingest build without a document', async () => {
+      // Act
+      const response = await callRoute(
+        routes,
+        `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
+        'POST',
+        { type: 'INGEST_CONTENT' },
+      );
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(
+        bedrockMock.commandCalls(StartAutomatedReasoningPolicyBuildWorkflowCommand),
+      ).toHaveLength(0);
+    });
+
     it('should answer 409 while another build runs', async () => {
       // Arrange
       bedrockMock
@@ -1271,7 +1358,10 @@ describe('Bedrock safeguards routes', () => {
         routes,
         `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
         'POST',
-        { document: { name: 'a.txt', contentType: 'txt', contentBase64: 'aGVsbG8=' } },
+        {
+          type: 'INGEST_CONTENT',
+          document: { name: 'a.txt', contentType: 'txt', contentBase64: 'aGVsbG8=' },
+        },
       );
 
       // Assert
@@ -1284,7 +1374,10 @@ describe('Bedrock safeguards routes', () => {
         routes,
         `/automated-reasoning-policies/${POLICY_ID}/build-workflows`,
         'POST',
-        { document: { name: 'a.docx', contentType: 'docx', contentBase64: 'aGVsbG8=' } },
+        {
+          type: 'INGEST_CONTENT',
+          document: { name: 'a.docx', contentType: 'docx', contentBase64: 'aGVsbG8=' },
+        },
       );
 
       // Assert

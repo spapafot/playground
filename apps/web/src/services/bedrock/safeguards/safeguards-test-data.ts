@@ -75,6 +75,7 @@ export function policySummary(overrides: Partial<Policy> = {}): Policy {
     createdAt: '2026-11-20T10:00:00.000Z',
     updatedAt: '2026-11-20T10:05:00.000Z',
     definitionHash: DEFINITION_HASH,
+    kmsKeyArn: null,
     ...overrides,
   };
 }

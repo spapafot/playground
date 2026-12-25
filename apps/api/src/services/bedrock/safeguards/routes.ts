@@ -154,7 +154,7 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
       const buildWorkflow = await startBuildWorkflow(
         context,
         c.req.param('id'),
-        c.req.valid('json').document,
+        c.req.valid('json'),
       );
       return c.json({ buildWorkflow }, HTTP_CREATED);
     },

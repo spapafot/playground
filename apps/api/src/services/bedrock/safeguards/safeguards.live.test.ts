@@ -458,13 +458,11 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const buildResponse = await sendJson(
         `${POLICIES_API}/${created.id}/build-workflows`,
         'POST',
-        {
-          document,
-        },
+        { type: 'INGEST_CONTENT', document },
       );
       const { buildWorkflow } = (await buildResponse.json()) as { buildWorkflow: BuildWorkflowDto };
       const secondBuild = await sendJson(`${POLICIES_API}/${created.id}/build-workflows`, 'POST', {
-        document,
+        type: 'IMPORT_POLICY',
       });
       const builds = await poll(
         () =>
@@ -523,7 +521,10 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
     async () => {
       // Arrange
       const name = uniqueName(NAME_PREFIX);
-      const policy = await createPolicy({ name, policyDefinition: POLICY_DEFINITION });
+      const keyId = await createLiveKmsKey(app, uniqueName(NAME_PREFIX));
+      createdKeys.push(keyId);
+      const kmsKeyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
+      const policy = await createPolicy({ name, policyDefinition: POLICY_DEFINITION, kmsKeyArn });
 
       // Act
       const { definition } = await readJson<{ definition: PolicyDefinitionDto }>(
@@ -565,6 +566,7 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
         'FULL_TIME',
         'PART_TIME',
       ]);
+      expect(policy.kmsKeyArn).toBe(kmsKeyArn);
       expect(staleHash.status).toBe(409);
       expect(versionResponse.status).toBe(201);
       expect(version).toMatchObject({ version: '1', arn: `${policy.arn}:1` });
