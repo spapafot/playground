@@ -183,6 +183,7 @@ const modifyIntegrationSchema = z.object({
   newName: identifier(INTEGRATION_NAME_MAX).optional(),
   description: z.string().max(INTEGRATION_DESCRIPTION_MAX).optional(),
   dataFilter: z.string().max(DATA_FILTER_MAX).optional(),
+  loaded: z.object({ dataFilter: z.string().nullable() }).optional(),
 });
 
 /**

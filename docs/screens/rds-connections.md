@@ -185,7 +185,7 @@ Opened on page load when there is no connection, and by "Change database". Lists
 
 ### Modify zero-ETL integration (built without a capture)
 
-ModifyIntegration works from 1.0.553: "Integration name", "Integration description - optional", "Data filtering options - optional". Footer "Cancel", "Save changes". A rename moves to the new name's page. Only the changed settings are sent.
+ModifyIntegration works from 1.0.553: "Integration name", "Integration description - optional", "Data filtering options - optional". Footer "Cancel", "Save changes". A rename moves to the new name's page. Only the changed settings are sent. The data filter is one text with all filters: when it changed since the form was opened, a save of another one is refused (409), and the form shows "The data filter changed since you opened this page" with the stored filter.
 
 ### Delete (convention)
 

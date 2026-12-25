@@ -366,6 +366,10 @@ describeLive('RDS connections routes (live)', () => {
           .integration,
       (integration) => integration.status === 'active',
     );
+    const refused = await call(`/integrations/${integrationName}`, 'PATCH', {
+      dataFilter: 'include: mine.*.*',
+      loaded: { dataFilter: null },
+    });
     const deleted = await call(`/integrations/${integrationName}`, 'DELETE');
 
     expect(created.status).toBe(201);
@@ -374,6 +378,7 @@ describeLive('RDS connections routes (live)', () => {
       description: 'Orders to Redshift',
       dataFilter: 'include: postgres.*.*',
     });
+    expect(refused.status).toBe(409);
     expect(deleted.status).toBe(204);
   });
 });

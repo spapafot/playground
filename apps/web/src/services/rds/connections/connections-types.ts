@@ -187,4 +187,6 @@ export interface ModifyIntegrationInput {
   newName?: string;
   description?: string;
   dataFilter?: string;
+  /** What the form was opened with: the API compares it when the filter is changed. */
+  loaded?: { dataFilter: string | null };
 }

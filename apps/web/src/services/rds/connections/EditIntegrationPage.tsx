@@ -7,13 +7,17 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedElsewhereAlert } from '../../../components/ChangedElsewhereAlert';
 import { FormActions } from '../../../components/FormActions';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
+import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { errorsOfChanges } from '../../../utils/edited-form';
 import { rdsPaths } from '../rds-paths';
-import { useIntegration, useModifyIntegration } from './connections-queries';
+import { connectionsKeys, useIntegration, useModifyIntegration } from './connections-queries';
 import type { Integration, ModifyIntegrationInput } from './connections-types';
 import {
   DataFilterField,
@@ -21,20 +25,31 @@ import {
   IntegrationIdentitySection,
 } from './zero-etl/IntegrationFields';
 
+const NO_ERRORS = { name: null, description: null };
+
+function toValues({ name, description, dataFilter }: Integration) {
+  return { name, description: description ?? '', dataFilter: dataFilter ?? '' };
+}
+
 function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const modifyIntegration = useModifyIntegration();
-  // The integration is read again meanwhile, and a change made elsewhere is not one to undo
-  const [integration] = useState(openedWith);
-  const [identity, setIdentity] = useState({
-    name: integration.name,
-    description: integration.description ?? '',
-  });
-  const [dataFilter, setDataFilter] = useState(integration.dataFilter ?? '');
+  const {
+    state: integration,
+    opened,
+    values,
+    change,
+    hasChanged,
+    reloadAfter,
+  } = useEditForm(connectionsKeys.integration(openedWith.name), openedWith, toValues);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = integrationIdentityErrors(identity);
+  // A stored name or description that the form would refuse must not block another change
+  const errors = {
+    ...NO_ERRORS,
+    ...errorsOfChanges(integrationIdentityErrors(values), values, opened),
+  };
   const back = () => navigate(rdsPaths.integration(integration.name));
 
   function submit(event: FormEvent): void {
@@ -42,11 +57,14 @@ function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
     setHasSubmitted(true);
     if (Object.values(errors).some((error) => error !== null)) return;
     const input: ModifyIntegrationInput = {};
-    if (identity.name !== integration.name) input.newName = identity.name;
-    if (identity.description.trim() !== (integration.description ?? '')) {
-      input.description = identity.description.trim();
+    if (values.name !== opened.name) input.newName = values.name;
+    if (values.description.trim() !== opened.description) {
+      input.description = values.description.trim();
     }
-    if (dataFilter.trim() !== (integration.dataFilter ?? '')) input.dataFilter = dataFilter.trim();
+    if (values.dataFilter.trim() !== opened.dataFilter) {
+      input.dataFilter = values.dataFilter.trim();
+      input.loaded = { dataFilter: integration.dataFilter };
+    }
     if (Object.keys(input).length === 0) {
       back();
       return;
@@ -61,8 +79,10 @@ function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
           });
           navigate(rdsPaths.integration(modified.name));
         },
-        onError: (error) =>
-          reportError(error, `Failed to modify zero-ETL integration ${integration.name}`),
+        onError: (error) => {
+          if (reloadAfter(error)) return;
+          reportError(error, `Failed to modify zero-ETL integration ${integration.name}`);
+        },
       },
     );
   }
@@ -81,13 +101,22 @@ function ModifyIntegrationForm({ openedWith }: { openedWith: Integration }) {
       >
         <SpaceBetween size="l">
           <IntegrationIdentitySection
-            values={identity}
-            onChange={(changes) => setIdentity((current) => ({ ...current, ...changes }))}
+            values={values}
+            onChange={change}
             errors={hasSubmitted ? errors : null}
           />
           <Container header={<Header variant="h2">Source</Header>}>
-            <DataFilterField value={dataFilter} onChange={setDataFilter} />
+            <DataFilterField
+              value={values.dataFilter}
+              onChange={(dataFilter) => change({ dataFilter })}
+            />
           </Container>
+          {hasChanged && (
+            <ChangedElsewhereAlert setting="The data filter">
+              Saving again replaces the filter that is stored now:{' '}
+              {integration.dataFilter ?? EMPTY_VALUE}
+            </ChangedElsewhereAlert>
+          )}
         </SpaceBetween>
       </Form>
     </form>

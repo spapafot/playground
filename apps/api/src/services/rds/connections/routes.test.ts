@@ -738,6 +738,20 @@ describe('RDS connections routes', () => {
       expect(deleted.status).toBe(204);
     });
 
+    it('should refuse a new filter when somebody changed the stored one', async () => {
+      rdsMock
+        .on(DescribeIntegrationsCommand)
+        .resolves({ Integrations: [{ ...INTEGRATION, DataFilter: 'include: other.*.*' }] });
+
+      const response = await callRoute(routes(), '/integrations/lc-rds-int', 'PATCH', {
+        dataFilter: 'include: mine.*.*',
+        loaded: { dataFilter: null },
+      });
+
+      expect(response.status).toBe(409);
+      expect(rdsMock.commandCalls(ModifyIntegrationCommand)).toHaveLength(0);
+    });
+
     it('should refuse a target shorter than an ARN', async () => {
       const response = await callRoute(routes(), '/integrations', 'POST', {
         name: 'lc-rds-int',
