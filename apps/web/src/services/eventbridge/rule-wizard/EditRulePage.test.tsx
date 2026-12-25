@@ -251,6 +251,7 @@ describe('EditRulePage', () => {
       expect(
         screen.getByText(`The target ${QUEUE_ARN} was removed. Saving again adds it again.`),
       ).toBeVisible();
+      expect(screen.getAllByRole('cell', { name: 'Matched event' })).toHaveLength(1);
       expect(await secondTargets(user, fetchMock)).toEqual([
         { id: 'Target1', arn: NEW_QUEUE_ARN, ...delivery },
       ]);

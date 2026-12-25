@@ -181,7 +181,8 @@ export function reapplyRuleEdits(
   const targets = reapplyEntries(
     opened.targets,
     current.targets,
-    reopened.targets,
+    // The blank target that a rule without targets opens with is no target added elsewhere
+    reopened.targets.filter(({ id }) => id !== undefined),
     ({ id, key }) => id ?? key,
     reapplyTargetEdits,
   );
