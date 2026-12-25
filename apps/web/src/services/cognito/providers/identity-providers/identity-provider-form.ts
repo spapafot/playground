@@ -1,5 +1,6 @@
 import { changesSince } from '../../changes-since';
 import type { SchemaAttribute } from '../../cognito-types';
+import { errorsOfChanges } from '../../errors-of-changes';
 import type {
   IdentityProviderChanges,
   IdentityProviderDetail,
@@ -272,6 +273,32 @@ export function validateProviderForm(state: ProviderFormState): ProviderFormErro
       ? validateIdentifiers(state.identifiers)
       : [],
     mappings: validateMappings(state),
+  };
+}
+
+/** The errors in what the user changed. Stored settings must not block another change. */
+export function validateProviderChanges(
+  opened: ProviderFormState,
+  edited: ProviderFormState,
+): ProviderFormErrors {
+  const { identifiers, mappings, ...fields } = validateProviderForm(edited);
+  // Another way to set the provider up needs its fields, also those that are still empty
+  const hasSameSetup =
+    opened.setupMethod === edited.setupMethod && opened.metadataSource === edited.metadataSource;
+  const openedMappings = new Map(
+    opened.mappings.map((row) => [row.userPoolAttribute, row.providerAttribute]),
+  );
+  return {
+    ...(hasSameSetup ? errorsOfChanges(fields, { ...opened }, { ...edited }) : fields),
+    identifiers: identifiers.map((error, index) =>
+      opened.identifiers.includes(edited.identifiers[index] ?? '') ? undefined : error,
+    ),
+    mappings: mappings.map((errors, index) => {
+      const row = edited.mappings[index];
+      const isStored =
+        row !== undefined && openedMappings.get(row.userPoolAttribute) === row.providerAttribute;
+      return isStored ? { ...errors, providerAttribute: undefined } : errors;
+    }),
   };
 }
 

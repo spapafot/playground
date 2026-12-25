@@ -154,6 +154,37 @@ describe('EditEmailPage', () => {
     ]);
   });
 
+  it('should save a reply-to address of a pool without a stored FROM address', async () => {
+    // Arrange: Cognito also takes the ARN of a domain identity alone
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...poolMocks({
+        emailConfiguration: {
+          sendingAccount: 'DEVELOPER',
+          sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/example.com',
+          from: null,
+          replyToEmailAddress: null,
+          configurationSet: null,
+        },
+      }),
+      ...saveMock('email-configuration'),
+    });
+    renderApp(editPagePath('email'));
+
+    // Act
+    await user.type(
+      await screen.findByRole('textbox', { name: /^REPLY-TO/ }),
+      'support@example.com',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Email configuration for user pool lc-cog-test-pool updated.');
+    expect(
+      getRequestBodies(fetchMock, 'PUT', authenticationApiUrls.setting('email-configuration')),
+    ).toEqual([{ replyToEmailAddress: 'support@example.com' }]);
+  });
+
   it('should refuse an invalid FROM address without saving', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({ ...poolMocks(), ...saveMock('email-configuration') });

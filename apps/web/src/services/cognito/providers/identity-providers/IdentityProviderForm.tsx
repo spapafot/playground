@@ -23,6 +23,7 @@ import {
   NO_FORM_ERRORS,
   PROVIDER_NAME_CONSTRAINT,
   type ProviderFormState,
+  validateProviderChanges,
   validateProviderForm,
 } from './identity-provider-form';
 import { IdentifiersEditor } from './IdentifiersEditor';
@@ -127,7 +128,11 @@ export function IdentityProviderForm({
   const [state, setState] = useState(initialState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const isEdit = mode === 'edit';
-  const validation = hasSubmitted ? validateProviderForm(state) : NO_FORM_ERRORS;
+  const [openedState] = useState(initialState);
+  const formErrors = isEdit
+    ? validateProviderChanges(openedState, state)
+    : validateProviderForm(state);
+  const validation = hasSubmitted ? formErrors : NO_FORM_ERRORS;
   const errors = {
     ...validation,
     providerName: validation.providerName ?? nameError,
@@ -148,7 +153,7 @@ export function IdentityProviderForm({
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasProviderFormErrors(validateProviderForm(state))) return;
+    if (hasProviderFormErrors(formErrors)) return;
     onSubmit(state);
   }
 

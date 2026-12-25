@@ -11,6 +11,7 @@ import { useParams } from 'react-router-dom';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
+import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import { REGION_OPTION } from '../authentication-format';
 import { useIamRoleOptions } from '../authentication-queries';
@@ -132,13 +133,21 @@ function SmsForm({ pool }: { pool: UserPoolDetail }) {
     successMessage: `SMS configuration for user pool ${pool.name} updated.`,
     failureHeader: 'Failed to update the SMS configuration',
   });
-  const errors = validateSmsForm(
+  const allErrors = validateSmsForm(
     roleChoice,
     roleName,
     roleArn,
     externalId,
     current !== null && current.externalId === null,
   );
+  const errors: SmsFormErrors =
+    current && roleChoice === 'existing'
+      ? errorsOfChanges(
+          allErrors,
+          { roleName: '', roleArn: current.snsCallerArn, externalId: current.externalId ?? '' },
+          { roleName: '', roleArn, externalId },
+        )
+      : allErrors;
   const shownErrors: SmsFormErrors = hasSubmitted ? errors : {};
 
   function onSubmit(): void {

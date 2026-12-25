@@ -11,6 +11,7 @@ import { useParams } from 'react-router-dom';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
+import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import { parseFromAddress, REGION_OPTION } from '../authentication-format';
 import type { EmailSettings } from '../authentication-types';
@@ -60,12 +61,26 @@ function EmailForm({ pool }: { pool: UserPoolDetail }) {
   });
 
   const isSes = sendingAccount === 'DEVELOPER';
-  const errors: EmailFormErrors = {
+  const allErrors: EmailFormErrors = {
     fromAddress: isSes ? validateEmailAddress(fromAddress, true) : undefined,
     senderName: isSes ? validateSenderName(senderName) : undefined,
     replyTo: validateEmailAddress(replyTo, false),
     configurationSet: isSes ? validateConfigurationSet(configurationSet) : undefined,
   };
+  // Another sending account needs its fields, also those that are still empty
+  const errors: EmailFormErrors =
+    sendingAccount === email.sendingAccount
+      ? errorsOfChanges(
+          allErrors,
+          {
+            fromAddress: storedFromAddress,
+            senderName: from.senderName ?? '',
+            replyTo: email.replyToEmailAddress ?? '',
+            configurationSet: email.configurationSet ?? '',
+          },
+          { fromAddress, senderName, replyTo, configurationSet },
+        )
+      : allErrors;
   const shownErrors: EmailFormErrors = hasSubmitted ? errors : {};
 
   function toChanges(): Partial<EmailSettings> | undefined {

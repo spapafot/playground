@@ -8,6 +8,7 @@ import {
   type ProviderFormState,
   toProviderChanges,
   toProviderInput,
+  validateProviderChanges,
   validateProviderForm,
 } from './identity-provider-form';
 import { toDetailItems } from './provider-options';
@@ -209,6 +210,37 @@ describe('toProviderChanges', () => {
       idpIdentifiers: ['example.com', 'example.org'],
       loaded: { idpIdentifiers: ['example.com'] },
     });
+  });
+});
+
+describe('validateProviderChanges', () => {
+  it('should pass stored settings that the form would refuse as new ones', () => {
+    // Another tool can leave the secret out, and AWS can look up some of the endpoints itself
+    const opened: ProviderFormState = {
+      ...initialFormState('OIDC'),
+      clientId: 'client',
+      issuerUrl: 'https://issuer.example.com',
+      setupMethod: 'manual',
+      tokenUrl: 'https://issuer.example.com/token',
+      identifiers: ['corp/example'],
+    };
+
+    const errors = validateProviderChanges(opened, { ...opened, authorizeScopes: 'openid email' });
+
+    expect(hasProviderFormErrors(errors)).toBe(false);
+  });
+
+  it('should ask for the endpoints once the user chooses manual input', () => {
+    const opened: ProviderFormState = {
+      ...initialFormState('OIDC'),
+      clientId: 'client',
+      clientSecret: 'secret',
+      issuerUrl: 'https://issuer.example.com',
+    };
+
+    const errors = validateProviderChanges(opened, { ...opened, setupMethod: 'manual' });
+
+    expect(errors.tokenUrl).toBe('Enter the token endpoint.');
   });
 });
 

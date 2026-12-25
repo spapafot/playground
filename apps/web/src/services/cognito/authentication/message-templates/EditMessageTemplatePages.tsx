@@ -11,6 +11,7 @@ import { useParams } from 'react-router-dom';
 import { changesSince } from '../../changes-since';
 import { cognitoPaths } from '../../cognito-paths';
 import type { UserPoolDetail } from '../../cognito-types';
+import { errorsOfChanges } from '../../errors-of-changes';
 import { authenticationApi } from '../authentication-api';
 import type {
   InvitationMessageSettings,
@@ -136,17 +137,26 @@ function VerificationMessageForm({ pool }: { pool: UserPoolDetail }) {
   const isLink = verificationType === 'CONFIRM_WITH_LINK';
   const subject = isLink ? linkSubject : codeSubject;
   const message = isLink ? linkMessage : codeMessage;
-  const errors = {
+  const allErrors = {
     subject: validateSubject(subject),
     message: isLink ? validateEmailLinkMessage(message) : validateEmailCodeMessage(message),
     sms: validateSmsCodeMessage(smsMessage),
   };
+  const isNewType = verificationType !== template.defaultEmailOption;
+  const errors = errorsOfChanges(
+    allErrors,
+    {
+      subject: isNewType ? null : isLink ? opened.emailSubjectByLink : opened.emailSubject,
+      message: isNewType ? null : isLink ? opened.emailMessageByLink : opened.emailMessage,
+      sms: opened.smsMessage,
+    },
+    { subject, message, sms: smsMessage },
+  );
   const shown: Partial<typeof errors> = hasSubmitted ? errors : {};
 
   function onSubmit(): void {
     setHasSubmitted(true);
     if (hasErrors(errors)) return;
-    const isNewType = verificationType !== template.defaultEmailOption;
     submit(
       changesSince<StoredVerificationMessage>(
         // A type that the pool did not use yet also gets the default texts that the form shows
@@ -241,11 +251,15 @@ function InvitationMessageForm({ pool }: { pool: UserPoolDetail }) {
     authenticationApi.setInvitationMessage,
     'Invitation message',
   );
-  const errors = {
-    subject: validateSubject(subject),
-    email: validateInvitationEmailMessage(emailMessage),
-    sms: validateInvitationSmsMessage(smsMessage),
-  };
+  const errors = errorsOfChanges(
+    {
+      subject: validateSubject(subject),
+      email: validateInvitationEmailMessage(emailMessage),
+      sms: validateInvitationSmsMessage(smsMessage),
+    },
+    { subject: opened.emailSubject, email: opened.emailMessage, sms: opened.smsMessage },
+    { subject, email: emailMessage, sms: smsMessage },
+  );
   const shown: Partial<typeof errors> = hasSubmitted ? errors : {};
   const placeholders = `Place the user name with ${USERNAME_PLACEHOLDER} and the temporary password with ${CODE_PLACEHOLDER}.`;
 
@@ -298,7 +312,7 @@ function MfaMessageForm({ pool }: { pool: UserPoolDetail }) {
     authenticationApi.setMfaMessage,
     'MFA message',
   );
-  const error = validateSmsCodeMessage(smsMessage);
+  const error = smsMessage === openedMessage ? undefined : validateSmsCodeMessage(smsMessage);
 
   function onSubmit(): void {
     setHasSubmitted(true);

@@ -739,6 +739,34 @@ describe('EditLoginPagesPage', () => {
     ]);
   });
 
+  it('should save another change next to stored settings that the form would refuse', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const appClient = createAppClientDetail({
+      callbackUrls: ['http://intranet/callback'],
+      allowedOAuthScopes: ['email'],
+    });
+    const fetchMock = mockLoginPages({
+      [applicationsApiUrls.appClient()]: { body: { appClient } },
+    });
+    renderApp(`${DETAIL_PAGE}/edit/login-pages`);
+
+    // Act
+    const addUrlButtons = await screen.findAllByRole('button', { name: 'Add URL' });
+    await user.click(addUrlButtons[1] as HTMLElement);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Sign-out URL 1' }),
+      'https://example.com/bye',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Login pages of lc-cog-apps-web updated.');
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.appClient())).toEqual([
+      { logoutUrls: ['https://example.com/bye'], loaded: { logoutUrls: [] } },
+    ]);
+  });
+
   it('should refuse client credentials together with the code grant', async () => {
     // Arrange
     const user = userEvent.setup();

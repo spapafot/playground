@@ -42,12 +42,12 @@ function RenameModal({ pool, onDismiss }: ModalProps) {
 
   function save(): void {
     setHasSubmitted(true);
-    if (validateIdentityPoolName(name)) return;
     const changes = changesSince({ name: pool.name }, { name: name.trim() });
     if (!changes) {
       onDismiss();
       return;
     }
+    if (validateIdentityPoolName(name)) return;
     update.mutate(changes, {
       onSuccess: () => {
         notify({ type: 'success', content: `Identity pool renamed to ${name.trim()}.` });

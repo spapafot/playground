@@ -31,7 +31,7 @@ import {
   type LoginPagesFormState,
   loginPagesFromDetail,
   toLoginPagesSettings,
-  validateLoginPages,
+  validateLoginPageChanges,
 } from './login-pages-form';
 import { UrlListEditor } from './UrlListEditor';
 
@@ -97,7 +97,8 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
   const [state, setState] = useState<LoginPagesFormState>(openedState);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const hasSecret = appClient.clientSecret !== null;
-  const errors = hasSubmitted ? validateLoginPages(state, hasSecret) : NO_ERRORS;
+  const validation = validateLoginPageChanges(openedState, state, hasSecret);
+  const errors = hasSubmitted ? validation : NO_ERRORS;
   const detailPath = applicationsPaths.appClient(poolId, appClient.clientId);
   const failure = dialogFailure(updateAppClient.error, 'Failed to update the login pages');
 
@@ -108,7 +109,7 @@ function EditLoginPagesForm({ poolId, appClient }: EditLoginPagesFormProps) {
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (hasLoginPagesErrors(validateLoginPages(state, hasSecret))) return;
+    if (hasLoginPagesErrors(validation)) return;
     const changes = toClientChanges(toLoginPagesSettings(openedState), toLoginPagesSettings(state));
     if (!changes) {
       navigate(detailPath);

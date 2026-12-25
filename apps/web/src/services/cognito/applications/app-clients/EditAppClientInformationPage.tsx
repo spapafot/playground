@@ -11,6 +11,7 @@ import { dialogFailure } from '../../../../components/dialog-failure';
 import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications } from '../../../../shell/notifications';
+import { errorsOfChanges } from '../../errors-of-changes';
 import { applicationsPaths } from '../applications-paths';
 import { useUpdateAppClient } from '../applications-queries';
 import type { AppClientDetail } from '../applications-types';
@@ -19,6 +20,7 @@ import { AppClientLoader } from './AppClientLoader';
 import { toClientChanges } from './client-changes';
 import { ClientSettingsFields } from './ClientSettingsFields';
 import {
+  type ClientSettingsErrors,
   type ClientSettingsFormState,
   clientSettingsFromDetail,
   hasErrors,
@@ -42,13 +44,18 @@ function EditInformationForm({ poolId, appClient }: EditInformationFormProps) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const detailPath = applicationsPaths.appClient(poolId, appClient.clientId);
   const nameError = hasSubmitted ? validateClientName(clientName) : undefined;
-  const settingsErrors = hasSubmitted ? validateClientSettings(settings) : {};
+  const errors: ClientSettingsErrors = errorsOfChanges(
+    validateClientSettings(settings),
+    { ...openedSettings },
+    { ...settings },
+  );
+  const settingsErrors = hasSubmitted ? errors : {};
   const failure = dialogFailure(updateAppClient.error, 'Failed to update app client');
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (validateClientName(clientName) || hasErrors(validateClientSettings(settings))) return;
+    if (validateClientName(clientName) || hasErrors(errors)) return;
     const name = clientName.trim();
     const changes = toClientChanges(
       { clientName: appClient.clientName, ...toClientSettings(openedSettings) },

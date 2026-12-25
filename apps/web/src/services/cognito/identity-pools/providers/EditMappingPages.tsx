@@ -103,13 +103,13 @@ function RoleSettingsForm(props: MappingFormProps) {
 
   function submit(): void {
     setHasSubmitted(true);
-    if (hasFieldErrors(errors)) return;
     const roleMapping = toRoleMapping(values);
     const loadedMapping = loaded.provider.roleMapping;
     if (!changesSince({ roleMapping: loadedMapping }, { roleMapping })) {
       navigate(returnPath);
       return;
     }
+    if (hasFieldErrors(errors)) return;
     save.mutate(
       { roleMapping, loaded: loadedMapping },
       {
@@ -156,7 +156,6 @@ function AttributesForm(props: MappingFormProps) {
 
   function submit(): void {
     setHasSubmitted(true);
-    if (hasFieldErrors(errors)) return;
     const claimMapping = toClaimMapping(values);
     const loadedMapping = loaded.provider.claimMapping;
     // The API answers the default mapping with its tags, which the form does not send
@@ -165,6 +164,7 @@ function AttributesForm(props: MappingFormProps) {
       navigate(returnPath);
       return;
     }
+    if (hasFieldErrors(errors)) return;
     save.mutate(
       { claimMapping, loaded: loadedMapping },
       {
