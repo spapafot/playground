@@ -96,11 +96,11 @@ All labels are convention. Breadcrumbs "Projects" > "Create project".
 - h1 the project name; actions "Delete", "Edit" (primary).
 - Container "Project details": "Project name", "Project ID", "Project ARN" (copy), "Description", "Status" ("In progress", "Completed", "Failed"), "Stage" ("Development", "Live"), "Project type" ("Async"), "Created", "Last modified". The page refreshes every 2 seconds while the status is "In progress".
 - Container "Standard output": one column per file type (Document, Image, Video, Audio) listing what is turned on, or "-".
-- Table "Custom output blueprints (n)": "Name" (links to the blueprint), "Modality", "Blueprint Id", "Stage"; empty "No blueprints" / "This project has no custom output." A blueprint that no longer exists shows its id.
+- Table "Custom output blueprints (n)": "Name" (links to the blueprint), "Modality", "Blueprint Id", "Version" (Playground adds it, because a project can hold one blueprint in two versions), "Stage"; empty "No blueprints" / "This project has no custom output." A blueprint that no longer exists shows its id.
 
 ### Edit project (built without a capture)
 
-The create form with the name read-only; footer "Cancel", "Save changes". Only what the user changed is saved: UpdateDataAutomationProject replaces the whole configuration, so the API applies each changed setting and each added or removed blueprint to the current project and sends the rest back as it is stored (override settings, libraries, KMS key), without a stage (the project keeps its stage). A failure shows above the buttons.
+The create form with the name read-only; footer "Cancel", "Save changes". Only what the user changed is saved: UpdateDataAutomationProject replaces the whole configuration, so the API applies each changed setting and each added or removed blueprint to the current project and sends the rest back as it is stored (override settings, libraries, KMS key), without a stage (the project keeps its stage). A project needs at least one granularity and one text format for documents: when this edit and one made elsewhere would together remove the last one, the save is refused and the form says what is stored now. A blueprint that is in the project in two versions keeps both. A failure shows above the buttons.
 
 ### Delete project (built without a capture)
 
