@@ -130,6 +130,7 @@ describe('Proxies', () => {
     it('should show the dialable endpoint and the target health', async () => {
       mockApi({
         [PROXY_API]: { body: { proxy: createProxy('lc-proxy') } },
+        [`${PROXY_API}/endpoints`]: { body: { endpoints: [] } },
         [`${PROXY_API}/target-groups`]: { body: { targetGroups: [createTargetGroup()] } },
         [`${PROXY_API}/targets`]: {
           body: {

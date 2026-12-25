@@ -28,6 +28,7 @@ import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.j
 import type { DbClusterDto, DbInstanceDto } from '../shared/rds-dtos.js';
 import type { IntegrationDto } from './integrations-service.js';
 import type { ProxyDto, ProxyTargetDto } from './proxies-service.js';
+import type { ProxyEndpointDto } from './proxy-endpoints-service.js';
 import type { StatementResultDto } from './query-editor-service.js';
 import type { SecretDto } from './secrets-service.js';
 
@@ -277,6 +278,58 @@ describeLive('RDS connections routes (live)', () => {
       `/proxies/${proxyName}/target-groups`,
     );
     expect(groups.body.targetGroups[0]?.maxConnectionsPercent).toBe(90);
+  });
+
+  it('should create, rename and delete an endpoint of the proxy', async () => {
+    // Arrange
+    const endpointsPath = `/proxies/${proxyName}/endpoints`;
+    const endpointName = `${proxyName}-ep`;
+    const readEndpoint = (name: string) =>
+      call<{ endpoint: ProxyEndpointDto }>(`${endpointsPath}/${name}`);
+
+    // Act
+    const created = await call(endpointsPath, 'POST', {
+      name: endpointName,
+      targetRole: 'READ_WRITE',
+      subnetIds: SUBNETS,
+      securityGroupIds: [],
+    });
+    const available = await poll(
+      async () => (await readEndpoint(endpointName)).body.endpoint,
+      (endpoint) => endpoint.status === 'available',
+    );
+    const answer = await firstByte(
+      '127.0.0.1',
+      available.endpoint?.port ?? 0,
+      POSTGRES_SSL_REQUEST,
+    );
+    const renamed = await call(`${endpointsPath}/${endpointName}`, 'PATCH', {
+      newName: `${endpointName}-b`,
+    });
+    const listed = await call<{ endpoints: ProxyEndpointDto[] }>(endpointsPath);
+    const defaultEndpoint = listed.body.endpoints.find(({ isDefault }) => isDefault);
+    const refused = await call(`${endpointsPath}/${defaultEndpoint?.name}`, 'DELETE');
+    await poll(
+      async () => (await readEndpoint(`${endpointName}-b`)).body.endpoint,
+      (endpoint) => endpoint.status === 'available',
+    );
+    const deleted = await call(`${endpointsPath}/${endpointName}-b`, 'DELETE');
+    const gone = await poll(
+      () => readEndpoint(`${endpointName}-b`),
+      (response) => response.status === 404,
+    );
+
+    // Assert
+    expect(created.status).toBe(201);
+    expect(answer).toBe('S');
+    expect(renamed.status).toBe(200);
+    expect(listed.body.endpoints.map(({ name }) => name).sort()).toEqual([
+      proxyName,
+      `${endpointName}-b`,
+    ]);
+    expect(refused.status).toBe(409);
+    expect(deleted.status).toBe(204);
+    expect(gone.status).toBe(404);
   });
 
   it('should modify, rename and delete the proxy', async () => {

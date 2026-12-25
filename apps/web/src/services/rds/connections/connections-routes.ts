@@ -2,7 +2,7 @@ import { lazy } from 'react';
 
 import { rdsPaths } from '../rds-paths';
 import { crumb, id, name } from '../rds-route-helpers';
-import type { ServiceRoute } from '../../types';
+import type { RouteParams, ServiceRoute } from '../../types';
 
 const QueryEditorPage = lazy(async () => ({
   default: (await import('./QueryEditorPage')).QueryEditorPage,
@@ -20,6 +20,12 @@ const ProxyDetailsPage = lazy(async () => ({
 const EditProxyPage = lazy(async () => ({
   default: (await import('./EditProxyPage')).EditProxyPage,
 }));
+const CreateProxyEndpointPage = lazy(async () => ({
+  default: (await import('./CreateProxyEndpointPage')).CreateProxyEndpointPage,
+}));
+const ProxyEndpointDetailsPage = lazy(async () => ({
+  default: (await import('./ProxyEndpointDetailsPage')).ProxyEndpointDetailsPage,
+}));
 const ZeroEtlPage = lazy(async () => ({ default: (await import('./ZeroEtlPage')).ZeroEtlPage }));
 const CreateIntegrationPage = lazy(async () => ({
   default: (await import('./CreateIntegrationPage')).CreateIntegrationPage,
@@ -32,6 +38,11 @@ const EditIntegrationPage = lazy(async () => ({
 }));
 
 const PROXIES = crumb('Proxies', rdsPaths.proxies);
+
+function endpointName(params: RouteParams): string {
+  return params.endpointName ?? '';
+}
+
 const ZERO_ETL = crumb('Zero-ETL integrations', rdsPaths.zeroEtl);
 
 /** The connections area's pages; static segments before params within each list. */
@@ -77,6 +88,27 @@ export const connectionsRoutes: ServiceRoute[] = [
       crumb('Modify', rdsPaths.editProxy(name(params))),
     ],
     closesNavigation: true,
+  },
+  {
+    path: rdsPaths.createProxyEndpointPattern,
+    component: CreateProxyEndpointPage,
+    pageTitle: () => 'Create proxy endpoint',
+    breadcrumbs: (params) => [
+      PROXIES,
+      crumb(name(params), rdsPaths.proxy(name(params))),
+      crumb('Create proxy endpoint', rdsPaths.createProxyEndpoint(name(params))),
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: rdsPaths.proxyEndpointPattern,
+    component: ProxyEndpointDetailsPage,
+    pageTitle: (params) => `${endpointName(params)} | Proxy endpoints`,
+    breadcrumbs: (params) => [
+      PROXIES,
+      crumb(name(params), rdsPaths.proxy(name(params))),
+      crumb(endpointName(params), rdsPaths.proxyEndpoint(name(params), endpointName(params))),
+    ],
   },
   {
     path: rdsPaths.zeroEtl,

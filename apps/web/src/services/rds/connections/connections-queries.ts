@@ -5,14 +5,17 @@ import { rdsKeys, TRANSITION_POLL_INTERVAL_MS, useRdsMutation } from '../rds-que
 import { connectionsApi } from './connections-api';
 import type {
   CreateIntegrationInput,
+  CreateProxyEndpointInput,
   CreateProxyInput,
   DimensionKey,
   InsightsWindow,
   Integration,
   MetricSeries,
   ModifyIntegrationInput,
+  ModifyProxyEndpointInput,
   ModifyProxyInput,
   Proxy,
+  ProxyEndpoint,
   ProxyTarget,
   ProxyTargetGroup,
   Secret,
@@ -46,6 +49,10 @@ export const connectionsKeys = {
   proxySecrets: [...rdsKeys.area('proxies'), 'options', 'secrets'] as const,
   targetGroups: (name: string) => [...rdsKeys.resource('proxies', name), 'target-groups'] as const,
   targets: (name: string) => [...rdsKeys.resource('proxies', name), 'targets'] as const,
+  proxyEndpoints: (proxyName: string) =>
+    [...rdsKeys.resource('proxies', proxyName), 'endpoints'] as const,
+  proxyEndpoint: (proxyName: string, endpointName: string) =>
+    [...rdsKeys.resource('proxies', proxyName), 'endpoint', endpointName] as const,
   insights: rdsKeys.area('insights'),
   dbLoad: (resourceId: string, window: InsightsWindow) =>
     [
@@ -168,6 +175,62 @@ export function useDeleteProxy(): UseMutationResult<void, ApiError, string> {
     connectionsApi.deleteProxy,
     () => [connectionsKeys.proxies],
     (name) => [connectionsKeys.proxy(name)],
+  );
+}
+
+export function useProxyEndpoints(proxyName: string): UseQueryResult<ProxyEndpoint[], ApiError> {
+  return useQuery<ProxyEndpoint[], ApiError>({
+    queryKey: connectionsKeys.proxyEndpoints(proxyName),
+    queryFn: () => connectionsApi.listProxyEndpoints(proxyName),
+    refetchInterval: (query) =>
+      query.state.data?.some((endpoint) => isChangingStatus(endpoint.status))
+        ? TRANSITION_POLL_INTERVAL_MS
+        : false,
+  });
+}
+
+export function useProxyEndpoint(
+  proxyName: string,
+  endpointName: string,
+): UseQueryResult<ProxyEndpoint, ApiError> {
+  return useQuery<ProxyEndpoint, ApiError>({
+    queryKey: connectionsKeys.proxyEndpoint(proxyName, endpointName),
+    queryFn: () => connectionsApi.getProxyEndpoint(proxyName, endpointName),
+    refetchInterval: (query) => pollWhileChanging(query.state.data?.status),
+  });
+}
+
+export function useCreateProxyEndpoint(
+  proxyName: string,
+): UseMutationResult<ProxyEndpoint, ApiError, CreateProxyEndpointInput> {
+  return useRdsMutation(
+    (input) => connectionsApi.createProxyEndpoint(proxyName, input),
+    () => [connectionsKeys.proxyEndpoints(proxyName)],
+  );
+}
+
+export function useModifyProxyEndpoint(
+  proxyName: string,
+  endpointName: string,
+): UseMutationResult<ProxyEndpoint, ApiError, ModifyProxyEndpointInput> {
+  const endpointKey = connectionsKeys.proxyEndpoint(proxyName, endpointName);
+  return useRdsMutation(
+    (input) => connectionsApi.modifyProxyEndpoint(proxyName, endpointName, input),
+    ({ newName }) => [
+      connectionsKeys.proxyEndpoints(proxyName),
+      ...(newName === undefined ? [endpointKey] : []),
+    ],
+  );
+}
+
+export function useDeleteProxyEndpoint(
+  proxyName: string,
+  endpointName: string,
+): UseMutationResult<void, ApiError, void> {
+  return useRdsMutation(
+    () => connectionsApi.deleteProxyEndpoint(proxyName, endpointName),
+    () => [connectionsKeys.proxyEndpoints(proxyName)],
+    () => [connectionsKeys.proxyEndpoint(proxyName, endpointName)],
   );
 }
 

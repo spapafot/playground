@@ -1,6 +1,8 @@
 import type { StatusIndicatorProps } from '@cloudscape-design/components/status-indicator';
 
 import { EMPTY_VALUE } from '../../../config';
+import { formatPort } from '../rds-format';
+import type { Endpoint } from '../rds-types';
 import type { ClientPasswordAuthType, IamAuthMode, ProxyEngineFamily } from './connections-types';
 
 const SECONDS_PER_MINUTE = 60;
@@ -71,6 +73,11 @@ const TARGET_ROLE_LABELS: Record<string, string> = {
 
 export function formatTargetType(type: string | null): string {
   return labelOf(TARGET_TYPE_LABELS, type);
+}
+
+/** The address that a client dials, such as "127.0.0.1:9318". */
+export function formatEndpoint({ address, port }: Endpoint): string {
+  return `${address}:${formatPort(port)}`;
 }
 
 export function formatTargetRole(role: string | null): string {

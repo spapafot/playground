@@ -133,6 +133,11 @@ export const rdsPaths = {
   editProxyPattern: `${PROXIES}/:name/edit`,
   proxy: (name: string) => `${PROXIES}/${segment(name)}`,
   editProxy: (name: string) => `${PROXIES}/${segment(name)}/edit`,
+  createProxyEndpointPattern: `${PROXIES}/:name/endpoints/create`,
+  proxyEndpointPattern: `${PROXIES}/:name/endpoints/:endpointName`,
+  createProxyEndpoint: (proxyName: string) => `${PROXIES}/${segment(proxyName)}/endpoints/create`,
+  proxyEndpoint: (proxyName: string, name: string) =>
+    `${PROXIES}/${segment(proxyName)}/endpoints/${segment(name)}`,
 
   zeroEtl: ZERO_ETL,
   createIntegration: `${ZERO_ETL}/create`,

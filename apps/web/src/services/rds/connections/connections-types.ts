@@ -93,6 +93,37 @@ export interface ProxyTarget {
   description: string | null;
 }
 
+export type ProxyEndpointRole = 'READ_WRITE' | 'READ_ONLY';
+
+export interface ProxyEndpoint {
+  name: string;
+  arn: string;
+  proxyName: string;
+  status: string;
+  targetRole: string | null;
+  /** The one that RDS made with the proxy. It can be neither changed nor deleted. */
+  isDefault: boolean;
+  endpoint: Endpoint | null;
+  vpcId: string | null;
+  subnetIds: string[];
+  securityGroupIds: string[];
+  createdAt: string | null;
+}
+
+export interface CreateProxyEndpointInput {
+  name: string;
+  targetRole: ProxyEndpointRole;
+  subnetIds: string[];
+  securityGroupIds: string[];
+}
+
+export interface ModifyProxyEndpointInput {
+  newName?: string;
+  securityGroupIds?: string[];
+  /** The API applies the difference of the two lists. */
+  loaded?: { securityGroupIds: string[] };
+}
+
 export interface ConnectionPoolInput {
   maxConnectionsPercent?: number;
   maxIdleConnectionsPercent?: number;

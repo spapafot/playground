@@ -13,17 +13,22 @@ import {
 } from '@aws-sdk/client-pi';
 import {
   CreateDBProxyCommand,
+  CreateDBProxyEndpointCommand,
   type DBProxy,
+  type DBProxyEndpoint,
   CreateIntegrationCommand,
   DeleteDBProxyCommand,
+  DeleteDBProxyEndpointCommand,
   DeleteIntegrationCommand,
   DescribeDBClustersCommand,
   DescribeDBProxiesCommand,
+  DescribeDBProxyEndpointsCommand,
   DescribeDBProxyTargetGroupsCommand,
   DescribeDBProxyTargetsCommand,
   DescribeIntegrationsCommand,
   type Integration,
   ModifyDBProxyCommand,
+  ModifyDBProxyEndpointCommand,
   ModifyDBProxyTargetGroupCommand,
   ModifyIntegrationCommand,
   RDSClient,
@@ -605,6 +610,112 @@ describe('RDS connections routes', () => {
           createdAt: '2026-11-21T08:00:00.000Z',
         },
       ]);
+    });
+  });
+
+  describe('proxy endpoints', () => {
+    const ENDPOINT: DBProxyEndpoint = {
+      DBProxyEndpointName: 'lc-rds-ro',
+      DBProxyEndpointArn: `arn:aws:rds:us-east-1:${ACCOUNT}:db-proxy-endpoint:lc-rds-ro`,
+      DBProxyName: 'lc-rds-proxy',
+      Status: 'available',
+      TargetRole: 'READ_ONLY',
+      IsDefault: false,
+      Endpoint: '0.0.0.0:9319',
+      VpcId: 'vpc-00000000000000001',
+      VpcSubnetIds: SUBNETS,
+      VpcSecurityGroupIds: ['sg-a', 'sg-elsewhere'],
+    };
+
+    it('should list the endpoints with an address that a client can dial', async () => {
+      // Arrange
+      rdsMock.on(DescribeDBProxyEndpointsCommand).resolves({ DBProxyEndpoints: [ENDPOINT] });
+
+      // Act
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy/endpoints');
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.body?.endpoints).toEqual([
+        expect.objectContaining({
+          name: 'lc-rds-ro',
+          targetRole: 'READ_ONLY',
+          isDefault: false,
+          endpoint: { address: '127.0.0.1', port: 9319 },
+        }),
+      ]);
+    });
+
+    it('should create an endpoint and leave out an empty list of groups', async () => {
+      // Arrange
+      rdsMock.on(CreateDBProxyEndpointCommand).resolves({ DBProxyEndpoint: ENDPOINT });
+
+      // Act
+      const response = await callRoute(routes(), '/proxies/lc-rds-proxy/endpoints', 'POST', {
+        name: 'lc-rds-ro',
+        targetRole: 'READ_ONLY',
+        subnetIds: SUBNETS,
+        securityGroupIds: [],
+      });
+
+      // Assert
+      expect(response.status).toBe(201);
+      expect(rdsMock.commandCalls(CreateDBProxyEndpointCommand)[0]?.args[0].input).toEqual({
+        DBProxyName: 'lc-rds-proxy',
+        DBProxyEndpointName: 'lc-rds-ro',
+        TargetRole: 'READ_ONLY',
+        VpcSubnetIds: SUBNETS,
+        VpcSecurityGroupIds: undefined,
+      });
+    });
+
+    it('should keep a group that was added elsewhere, and send no group for a new name', async () => {
+      // Arrange
+      rdsMock.on(DescribeDBProxyEndpointsCommand).resolves({ DBProxyEndpoints: [ENDPOINT] });
+      rdsMock.on(ModifyDBProxyEndpointCommand).resolves({ DBProxyEndpoint: ENDPOINT });
+      const path = '/proxies/lc-rds-proxy/endpoints/lc-rds-ro';
+
+      // Act
+      await callRoute(routes(), path, 'PATCH', {
+        securityGroupIds: ['sg-b'],
+        loaded: { securityGroupIds: ['sg-a'] },
+      });
+      await callRoute(routes(), path, 'PATCH', { newName: 'lc-rds-reader' });
+
+      // Assert
+      const inputs = rdsMock
+        .commandCalls(ModifyDBProxyEndpointCommand)
+        .map((call) => call.args[0].input);
+      expect(inputs).toEqual([
+        { DBProxyEndpointName: 'lc-rds-ro', VpcSecurityGroupIds: ['sg-elsewhere', 'sg-b'] },
+        { DBProxyEndpointName: 'lc-rds-ro', NewDBProxyEndpointName: 'lc-rds-reader' },
+      ]);
+    });
+
+    it('should delete an endpoint and refuse a name that RDS does not take', async () => {
+      // Arrange
+      rdsMock.on(DeleteDBProxyEndpointCommand).resolves({});
+
+      // Act
+      const deleted = await callRoute(
+        routes(),
+        '/proxies/lc-rds-proxy/endpoints/lc-rds-ro',
+        'DELETE',
+      );
+      const refused = await callRoute(routes(), '/proxies/lc-rds-proxy/endpoints', 'POST', {
+        name: '1-bad--',
+        targetRole: 'READ_WRITE',
+        subnetIds: SUBNETS,
+        securityGroupIds: [],
+      });
+
+      // Assert
+      expect(deleted.status).toBe(204);
+      expect(rdsMock.commandCalls(DeleteDBProxyEndpointCommand)[0]?.args[0].input).toEqual({
+        DBProxyEndpointName: 'lc-rds-ro',
+      });
+      expect(refused.status).toBe(400);
+      expect(rdsMock.commandCalls(CreateDBProxyEndpointCommand)).toHaveLength(0);
     });
   });
 
