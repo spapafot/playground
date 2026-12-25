@@ -1,3 +1,4 @@
+import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Form from '@cloudscape-design/components/form';
@@ -13,6 +14,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { dialogFailure } from '../../../../../components/dialog-failure';
 import { DialogError } from '../../../../../components/DialogError';
 import { FormActions } from '../../../../../components/FormActions';
+import { JsonBlock } from '../../../../../components/JsonBlock';
 import { NotFoundState } from '../../../../../components/NotFoundState';
 import { RouterLink } from '../../../../../components/RouterLink';
 import { useNotifications, useReportError } from '../../../../../shell/notifications';
@@ -20,7 +22,7 @@ import { DeleteConfirmationModal } from '../../../components/DeleteConfirmationM
 import { EditFormLoader } from '../../../EditFormLoader';
 import { applicationsPaths } from '../../applications-paths';
 import { useResetStyle, useStyle, useStyles, useUpdateStyle } from '../../applications-queries';
-import type { StyleDetail } from '../../applications-types';
+import type { StyleDetail, StyleSettings } from '../../applications-types';
 import { COMPONENTS, FOUNDATION, QUICK_SETUP, type StyleSection } from './style-fields';
 import { changedSettings, type StyleMode } from './style-settings';
 import { StyleImages } from './StyleImages';
@@ -34,6 +36,8 @@ const SETTINGS_TABS = {
   components: 'components',
 };
 const IMAGES_TAB = 'images';
+const JSON_TAB = 'json';
+const JSON_INDENT = 2;
 const MODES: readonly StyleMode[] = ['light', 'dark'];
 const FULL_WIDTH = 12;
 const SETTINGS_WIDTH = 5;
@@ -144,6 +148,24 @@ function ComponentSettings({
       <StyleSections
         {...props}
         sections={COMPONENTS.filter((section) => section.id === componentId)}
+      />
+    </SpaceBetween>
+  );
+}
+
+/** Read-only: the only place that shows the settings without a field. */
+function SavedSettings({ settings }: { settings: StyleSettings }) {
+  return (
+    <SpaceBetween size="s">
+      <Box variant="p" color="text-body-secondary">
+        Every setting of the saved style, with Cognito&apos;s defaults for the ones it does not set.
+        Some have no field here, because AWS does not document their values or does not use them
+        yet. A save keeps them.
+      </Box>
+      <JsonBlock
+        text={JSON.stringify(settings, null, JSON_INDENT)}
+        label="Style settings as JSON"
+        showCopyButton
       />
     </SpaceBetween>
   );
@@ -273,6 +295,11 @@ function StyleEditorForm({ poolId, opened }: { poolId: string; opened: StyleDeta
                         assets={assets}
                       />
                     ),
+                  },
+                  {
+                    id: JSON_TAB,
+                    label: 'JSON',
+                    content: <SavedSettings settings={opened.settings} />,
                   },
                 ]}
               />

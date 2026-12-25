@@ -114,6 +114,12 @@ async function walk({ page, log, openPage, screenshot, expectText, chooseOption 
   await expectText('Uploaded (SVG)');
 
   log('Branding editor: settings and preview');
+  await page.getByRole('tab', { name: 'JSON' }).click();
+  await page
+    .getByLabel('Style settings as JSON')
+    .getByText(/"spacingDensity": "REGULAR"/)
+    .waitFor();
+  await screenshot('branding-editor-json');
   await page.getByRole('tab', { name: 'Quick setup' }).click();
   await page.getByRole('textbox', { name: 'Primary branding color', exact: true }).fill('#7d2105');
   await page.getByRole('spinbutton', { name: 'Border radius (px)' }).fill('20');

@@ -152,14 +152,51 @@ describe('StyleEditorPage', () => {
     expect(colorField('Page background color')).toHaveValue('red');
 
     // Act
-    await user.click(screen.getByRole('button', { name: /Spacing/ }));
-    await user.click(await screen.findByRole('option', { name: 'Compact' }));
+    await user.click(screen.getByRole('button', { name: /Display mode/ }));
+    await user.click(await screen.findByRole('option', { name: 'Browser adaptive' }));
     await save(user);
 
     // Assert
     await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
     expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
-      { settings: { categories: { global: { spacingDensity: 'COMPACT' } } } },
+      { settings: { categories: { global: { colorSchemeMode: 'DYNAMIC' } } } },
+    ]);
+  });
+
+  it('should show settings without documented values as JSON and send none of them', async () => {
+    // Arrange
+    const style = createStyleDetail();
+    const settings = {
+      ...style.settings,
+      categories: {
+        global: { colorSchemeMode: 'LIGHT', spacingDensity: 'COMPACT' },
+        form: { location: { horizontal: 'END' }, instructions: { enabled: true } },
+      },
+    };
+    const fetchMock = mockStyle({
+      [applicationsApiUrls.style()]: { body: { style: { ...style, settings } } },
+    });
+    const user = await openEditor();
+    fireEvent.change(colorField('Page background color'), { target: { value: '#7d2105' } });
+
+    // Act
+    await user.click(screen.getByRole('tab', { name: 'Foundation' }));
+    for (const label of ['Spacing', 'Horizontal alignment', 'Show instructions']) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('tab', { name: 'JSON' }));
+    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent(
+      '"spacingDensity": "COMPACT"',
+    );
+    expect(screen.getByLabelText('Style settings as JSON')).toHaveTextContent(
+      '"horizontal": "END"',
+    );
+    await save(user);
+
+    // Assert
+    await screen.findByText(`Style ${TEST_STYLE_ID} updated.`);
+    expect(getRequestBodies(fetchMock, 'PATCH', applicationsApiUrls.style())).toEqual([
+      { settings: { components: { pageBackground: { lightMode: { color: '7d2105ff' } } } } },
     ]);
   });
 

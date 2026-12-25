@@ -60,16 +60,6 @@ function borderRadius(...paths: string[]): NumberField {
   return { kind: 'number', label: 'Border radius (px)', paths, max: MAX_BORDER_RADIUS };
 }
 
-const HORIZONTAL_OPTIONS: readonly ChoiceOption[] = [
-  { label: 'Left', value: 'START' },
-  { label: 'Center', value: 'CENTER' },
-  { label: 'Right', value: 'END' },
-];
-
-function horizontal(label: string, path: string): ChoiceField {
-  return { kind: 'choice', label, paths: [path], options: HORIZONTAL_OPTIONS };
-}
-
 const DISPLAY_MODE: ChoiceField = {
   kind: 'choice',
   label: 'Display mode',
@@ -80,21 +70,11 @@ const DISPLAY_MODE: ChoiceField = {
     { label: 'Browser adaptive', value: 'DYNAMIC' },
   ],
 };
-const SPACING: ChoiceField = {
-  kind: 'choice',
-  label: 'Spacing',
-  paths: ['categories.global.spacingDensity'],
-  options: [
-    { label: 'Regular', value: 'REGULAR' },
-    { label: 'Compact', value: 'COMPACT' },
-  ],
-};
 const PAGE_BACKGROUND_IMAGE = toggle('Show image', 'components.pageBackground.image.enabled');
 const PAGE_BACKGROUND_COLOR = color(
   'Page background color',
   'components.pageBackground.$mode.color',
 );
-const FORM_ALIGNMENT = horizontal('Horizontal alignment', 'categories.form.location.horizontal');
 const FORM_LOGO = toggle('Form logo', 'components.form.logo.enabled');
 const HEADER_LOGO = toggle('Header logo', 'components.pageHeader.logo.enabled');
 const HEADER_COLOR = color(
@@ -146,12 +126,17 @@ function pageBar(id: string, name: 'header' | 'footer', path: string): StyleSect
           color('Border color', `${path}.$mode.borderColor`),
           toggle('Show background image', `${path}.backgroundImage.enabled`),
           toggle('Show logo', `${path}.logo.enabled`),
-          horizontal('Logo alignment', `${path}.logo.location`),
         ],
       },
     ],
   };
 }
+
+/*
+ * A setting has a field only when AWS names its values and uses it. The spacing, the alignments
+ * and the authentication behavior have undocumented values, and AWS does not use the
+ * instructions and the language selector yet. The JSON tab shows them all.
+ */
 
 /** The questions of the console's quick setup. Each field also stands in one of the sections. */
 export const QUICK_SETUP: readonly StyleSection[] = [
@@ -162,7 +147,6 @@ export const QUICK_SETUP: readonly StyleSection[] = [
       {
         fields: [
           DISPLAY_MODE,
-          SPACING,
           borderRadius(
             'componentClasses.buttons.borderRadius',
             'componentClasses.input.borderRadius',
@@ -184,7 +168,6 @@ export const QUICK_SETUP: readonly StyleSection[] = [
     groups: [
       {
         fields: [
-          FORM_ALIGNMENT,
           FORM_LOGO,
           color(
             'Primary branding color',
@@ -207,18 +190,13 @@ export const QUICK_SETUP: readonly StyleSection[] = [
 ];
 
 export const FOUNDATION: readonly StyleSection[] = [
-  { id: 'app-style', title: 'App style', groups: [{ fields: [DISPLAY_MODE, SPACING] }] },
+  { id: 'app-style', title: 'App style', groups: [{ fields: [DISPLAY_MODE] }] },
   {
     id: 'form-behavior',
     title: 'Form behavior',
     groups: [
       {
-        fields: [
-          FORM_ALIGNMENT,
-          toggle('Show graphics', 'categories.form.displayGraphics'),
-          toggle('Show instructions', 'categories.form.instructions.enabled'),
-          toggle('Show language selector', 'categories.form.languageSelector.enabled'),
-        ],
+        fields: [toggle('Show graphics', 'categories.form.displayGraphics')],
       },
     ],
   },
@@ -331,7 +309,6 @@ export const COMPONENTS: readonly StyleSection[] = [
           color('Border color', 'components.form.$mode.borderColor'),
           toggle('Show background image', 'components.form.backgroundImage.enabled'),
           FORM_LOGO,
-          horizontal('Logo alignment', 'components.form.logo.location'),
         ],
       },
     ],
