@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { errorBody, mockApi, renderApp } from '../../../../test/test-utils';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   POLICY_API,
   POLICY_ID,
@@ -17,12 +17,14 @@ const POLICY_PATH = `/bedrock/automated-reasoning/${POLICY_ID}`;
 const PAGE_PATH = `${POLICY_PATH}/builds/${WORKFLOW_ID}`;
 const BUILDS_API = `${POLICY_API}/build-workflows`;
 const BUILD_API = `${BUILDS_API}/${WORKFLOW_ID}`;
+const ANNOTATIONS_API = `${BUILD_API}/annotations`;
 
 function mockBuildApi(routes: Parameters<typeof mockApi>[0] = {}) {
   return mockApi({
     [`GET ${POLICY_API}`]: { body: { policy: policySummary() } },
     [`GET ${BUILD_API}`]: { body: { buildWorkflow: buildWorkflow() } },
     [`GET ${BUILD_API}/results`]: { body: { results: buildResults() } },
+    [`GET ${ANNOTATIONS_API}`]: { body: { annotationSet: { hash: 'hash-1', annotations: [] } } },
     ...routes,
   });
 }
@@ -161,6 +163,97 @@ describe('BuildResultsPage', () => {
     expect(
       fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url),
     ).toEqual([deletePath]);
+  });
+
+  describe('Annotations', () => {
+    const STORED = [
+      { type: 'deleteVariable', details: { name: 'bonusDays' } },
+      { type: 'updateFromRulesFeedback', details: { feedback: 'Too strict.', ruleIds: ['R1'] } },
+    ];
+    const storedSet = { body: { annotationSet: { hash: 'hash-1', annotations: STORED } } };
+
+    it('should add feedback on a rule of the build', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockBuildApi({ [`POST ${ANNOTATIONS_API}`]: { status: 204 } });
+      renderApp(PAGE_PATH);
+      const add = await screen.findByRole('button', { name: 'Add annotation' });
+      await waitFor(() => expect(add).toBeEnabled());
+      await user.click(add);
+      const dialog = await screen.findByRole('dialog', { name: 'Add annotation' });
+      await user.click(within(dialog).getByRole('radio', { name: /^Feedback on rules/ }));
+      await user.click(within(dialog).getByRole('button', { name: 'Add annotation' }));
+      const missing = await within(dialog).findByText('Enter a text.');
+      await user.click(within(dialog).getByRole('button', { name: /^Rules/ }));
+      await user.click(await screen.findByRole('option', { name: /A00000000001/ }));
+      await user.type(within(dialog).getByRole('textbox', { name: 'Feedback' }), 'Too strict.');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Add annotation' }));
+
+      // Assert
+      expect(await screen.findByText('Annotation added.')).toBeInTheDocument();
+      expect(missing).not.toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'POST', ANNOTATIONS_API)).toEqual([
+        { type: 'updateFromRulesFeedback', feedback: 'Too strict.', ruleIds: ['A00000000001'] },
+      ]);
+    });
+
+    it('should list every kind, and delete by the place in the set that it shows', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockBuildApi({
+        [`GET ${ANNOTATIONS_API}`]: storedSet,
+        [`DELETE ${ANNOTATIONS_API}/1?hash=hash-1`]: { status: 204 },
+      });
+      renderApp(PAGE_PATH);
+      const table = await screen.findByRole('table', { name: 'Annotations' });
+      const otherKind = await within(table).findByText('{"name":"bonusDays"}');
+      await user.click(within(table).getByRole('radio', { name: 'Select Too strict.' }));
+      await user.click(screen.getAllByRole('button', { name: 'Delete' })[1] as HTMLElement);
+      const dialog = await screen.findByRole('dialog', { name: 'Delete annotation' });
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('Annotation "Too strict." was deleted.')).toBeInTheDocument();
+      expect(otherKind).toBeInTheDocument();
+    });
+
+    it('should drop the selection when the set changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let hasChanged = false;
+      mockBuildApi({
+        [`GET ${ANNOTATIONS_API}`]: () =>
+          hasChanged
+            ? { body: { annotationSet: { hash: 'hash-2', annotations: STORED.slice(0, 1) } } }
+            : storedSet,
+        [`DELETE ${ANNOTATIONS_API}/0?hash=hash-1`]: () => {
+          hasChanged = true;
+          return {
+            status: 409,
+            body: errorBody('ChangedSinceOpened', 'The list of annotations changed.'),
+          };
+        },
+      });
+      renderApp(PAGE_PATH);
+      const table = await screen.findByRole('table', { name: 'Annotations' });
+      await user.click(await within(table).findByRole('radio', { name: /bonusDays/ }));
+      await user.click(screen.getAllByRole('button', { name: 'Delete' })[1] as HTMLElement);
+      const dialog = await screen.findByRole('dialog', { name: 'Delete annotation' });
+      await user.type(within(dialog).getByRole('textbox'), 'delete');
+
+      // Act
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+      // Assert
+      expect(await screen.findByText('The list of annotations changed.')).toBeInTheDocument();
+      await waitFor(() => expect(within(table).queryByText('Too strict.')).not.toBeInTheDocument());
+      expect(within(table).getByRole('radio', { name: /bonusDays/ })).not.toBeChecked();
+    });
   });
 
   it('should say that the build does not exist', async () => {

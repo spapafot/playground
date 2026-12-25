@@ -13,6 +13,7 @@ import { downloadTextFile } from '../../../../utils/download-text-file';
 import { testResultLabel } from '../safeguards-format';
 import { useBuildResults, useReadSourceDocument } from '../safeguards-queries';
 import type { BuildResults, PolicyScenario, SourceDocument } from '../safeguards-types';
+import { AnnotationsSection } from './annotations/AnnotationsSection';
 import { DefinitionTables } from './DefinitionTables';
 import { QualityReportSection } from './QualityReportSection';
 
@@ -140,6 +141,11 @@ export function BuildResultsSections({ policyId, workflowId }: BuildProps) {
           documents={results.sourceDocuments}
         />
       )}
+      <AnnotationsSection
+        policyId={policyId}
+        workflowId={workflowId}
+        rules={results.definition?.rules ?? []}
+      />
     </SpaceBetween>
   );
 }

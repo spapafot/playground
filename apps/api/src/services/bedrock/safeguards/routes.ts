@@ -36,6 +36,7 @@ import {
   setGuardrailTags,
   updateGuardrail,
 } from './guardrails-service.js';
+import { createPolicyAnnotationsRoutes } from './policy-annotations-routes.js';
 import { createPolicyTestsRoutes } from './policy-tests-routes.js';
 import {
   applyGuardrailSchema,
@@ -231,6 +232,7 @@ export const createSafeguardsRoutes: BedrockAreaRoutes = (context) => {
   });
 
   routes.route('/', createPolicyTestsRoutes(context));
+  routes.route('/', createPolicyAnnotationsRoutes(context));
 
   return routes;
 };

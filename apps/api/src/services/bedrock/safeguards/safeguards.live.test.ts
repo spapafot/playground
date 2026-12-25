@@ -17,6 +17,7 @@ import type {
   PolicySummaryDto,
 } from './automated-reasoning-service.js';
 import type { BuildResultsDto, SourceDocumentDto } from './automated-reasoning-results-service.js';
+import type { AnnotationSetDto } from './policy-annotations-service.js';
 import type { PolicyTestDto, PolicyTestsDto } from './policy-tests-service.js';
 import type {
   ApplyGuardrailResultDto,
@@ -597,7 +598,7 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
   );
 
   it(
-    'should read what a build made, and delete the build in the state it was read in',
+    'should read and annotate what a build made, and delete it in the state it was read in',
     async () => {
       // Arrange
       const policy = await createPolicy({
@@ -620,6 +621,26 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       const { document } = await readJson<{ document: SourceDocumentDto }>(
         `${buildsApi}/${ingest.id}/source-documents/${ingestResults.sourceDocuments[0]?.assetId}`,
       );
+      const annotationsApi = `${buildsApi}/${ingest.id}/annotations`;
+      const readAnnotations = async () =>
+        (await readJson<{ annotationSet: AnnotationSetDto }>(annotationsApi)).annotationSet;
+      const addAnnotation = (annotation: object) => sendJson(annotationsApi, 'POST', annotation);
+      const firstAnnotation = await addAnnotation({
+        type: 'addRuleFromNaturalLanguage',
+        naturalLanguage: 'Contractors accrue nothing.',
+      });
+      const oneAnnotation = await readAnnotations();
+      const secondAnnotation = await addAnnotation({
+        type: 'updateFromRulesFeedback',
+        feedback: 'Too strict.',
+        ruleIds: ['A00000000001'],
+      });
+      const twoAnnotations = await readAnnotations();
+      const deleteFirst = (hash: string) =>
+        app.request(`${annotationsApi}/0?hash=${hash}`, { method: 'DELETE' });
+      const staleAnnotationDelete = await deleteFirst(oneAnnotation.hash);
+      const annotationDelete = await deleteFirst(twoAnnotations.hash);
+      const annotationsLeft = await readAnnotations();
       const scenarios = await runBuild(policy.id, { type: 'GENERATE_POLICY_SCENARIOS' });
       const scenarioResults = await readResults(scenarios);
       const staleDelete = await deleteBuild(ingest, ingest.createdAt ?? '');
@@ -636,6 +657,14 @@ describeLive('Bedrock Automated Reasoning policies against the emulator', () => 
       });
       expect(ingestResults.scenarios).toBeNull();
       expect(document).toEqual({ name: 'leave.pdf', contentType: 'pdf', contentBase64 });
+      expect([firstAnnotation.status, secondAnnotation.status]).toEqual([204, 204]);
+      expect(twoAnnotations.annotations.map(({ type }) => type)).toEqual([
+        'addRuleFromNaturalLanguage',
+        'updateFromRulesFeedback',
+      ]);
+      expect(staleAnnotationDelete.status).toBe(409);
+      expect(annotationDelete.status).toBe(204);
+      expect(annotationsLeft.annotations).toEqual([twoAnnotations.annotations[1]]);
       expect(scenarioResults.scenarios).toEqual([
         expect.objectContaining({ expectedResult: 'VALID', ruleIds: ['A00000000001'] }),
       ]);

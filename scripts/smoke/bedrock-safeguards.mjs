@@ -3,8 +3,9 @@
 // panel, a version, tags, the edit wizard and the delete; then the Automated Reasoning list, Create
 // policy from typed text with its build, a policy version, the refused delete while a guardrail
 // uses the version, and the delete from the list; then the import fields of Create policy, the
-// sample policy, its tests with a generated scenario, and the results of its build. Needs the API,
-// the web dev server and the emulator running. Everything it creates is deleted at the end.
+// sample policy, its tests with a generated scenario, and the results and annotations of its build.
+// Needs the API, the web dev server and the emulator running. Everything it creates is deleted at
+// the end.
 // Usage: node scripts/smoke/bedrock-safeguards.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -524,8 +525,18 @@ async function buildResults(page) {
   if (download.suggestedFilename() !== 'remote-work-policy.txt') {
     throw new Error(`The source document was saved as ${download.suggestedFilename()}.`);
   }
+
+  log('Annotations');
+  await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+  const annotationDialog = page.getByRole('dialog', { name: 'Add annotation' });
+  await annotationDialog
+    .getByRole('textbox', { name: 'Rule', exact: true })
+    .fill('Interns may not work remotely.');
+  await annotationDialog.getByRole('button', { name: 'Add annotation', exact: true }).click();
+  await page.getByRole('table', { name: 'Annotations' }).getByText('Interns may').waitFor();
   await screenshot(page, 'build-results');
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Delete build' });
   await dialog.getByRole('textbox').fill('delete');
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
