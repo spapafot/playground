@@ -11,6 +11,12 @@ import {
   TagResourceCommand as TagAgentResourceCommand,
   UntagResourceCommand as UntagAgentResourceCommand,
 } from '@aws-sdk/client-bedrock-agent';
+import {
+  type BedrockDataAutomationClient,
+  ListTagsForResourceCommand as ListDataAutomationTagsCommand,
+  TagResourceCommand as TagDataAutomationResourceCommand,
+  UntagResourceCommand as UntagDataAutomationResourceCommand,
+} from '@aws-sdk/client-bedrock-data-automation';
 import { z } from 'zod';
 import { diffTags } from '../../shared/tags.js';
 import { withRollback } from '../../shared/with-rollback.js';
@@ -106,6 +112,34 @@ export function saveAgentResourceTags(
       read: () => getAgentResourceTags(client, resourceArn),
       tag: (tags) => client.send(new TagAgentResourceCommand({ resourceArn, tags })),
       untag: (tagKeys) => client.send(new UntagAgentResourceCommand({ resourceArn, tagKeys })),
+    },
+    input,
+  );
+}
+
+/** The tags of a Data Automation project, blueprint or library. */
+export async function getDataAutomationTags(
+  client: BedrockDataAutomationClient,
+  resourceARN: string,
+): Promise<TagMap> {
+  const response = await client.send(new ListDataAutomationTagsCommand({ resourceARN }));
+  return fromBedrockTags(response.tags);
+}
+
+export function saveDataAutomationTags(
+  client: BedrockDataAutomationClient,
+  resourceARN: string,
+  input: SaveTagsInput,
+): Promise<void> {
+  return saveTags(
+    {
+      read: () => getDataAutomationTags(client, resourceARN),
+      tag: (tags) =>
+        client.send(
+          new TagDataAutomationResourceCommand({ resourceARN, tags: toBedrockTags(tags) }),
+        ),
+      untag: (tagKeys) =>
+        client.send(new UntagDataAutomationResourceCommand({ resourceARN, tagKeys })),
     },
     input,
   );

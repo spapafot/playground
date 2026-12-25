@@ -102,9 +102,43 @@ export interface BlueprintSummary {
   lastModifiedAt: string | null;
 }
 
-export interface Blueprint extends BlueprintSummary {
+export type BlueprintStage = 'LIVE' | 'DEVELOPMENT';
+
+/** What a copy to a stage replaces. */
+export interface BlueprintStageContent {
   schema: string;
+  kmsKeyId: string | null;
 }
+
+export interface BlueprintStageDetails extends BlueprintStageContent {
+  stage: BlueprintStage;
+  description: string | null;
+  className: string | null;
+  lastModifiedAt: string | null;
+}
+
+/** The summary is that of the stage that was changed last. */
+export interface Blueprint extends BlueprintSummary {
+  /** The stages that the blueprint has, each with a schema of its own. */
+  stages: BlueprintStageDetails[];
+}
+
+export interface UpdateBlueprintInput {
+  stage: BlueprintStage;
+  schema: string;
+  /** The schema that the form was opened with; a save from an older one is refused. */
+  loaded: string;
+}
+
+export interface CopyBlueprintStageInput {
+  sourceStage: BlueprintStage;
+  targetStage: BlueprintStage;
+  /** Both stages as the dialog showed them; a copy from older ones is refused. */
+  loaded: { source: BlueprintStageContent; target: BlueprintStageContent | null };
+}
+
+/** The Data Automation resources with tags, by the segment of their API routes. */
+export type TaggedResource = 'projects' | 'blueprints';
 
 export interface BlueprintVersion {
   version: string;

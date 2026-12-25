@@ -2,6 +2,7 @@ import type { FoundationModel, ModelOptions } from '../bedrock-types';
 import { defaultStandardOutput } from './build-assess-format';
 import type {
   Blueprint,
+  BlueprintStageDetails,
   BlueprintSummary,
   BlueprintVersion,
   EvaluationJob,
@@ -71,7 +72,21 @@ export function createBlueprintSummary(
 }
 
 export function createBlueprint(overrides: Partial<Blueprint> = {}): Blueprint {
-  return { ...createBlueprintSummary(), schema: SCHEMA, ...overrides };
+  return { ...createBlueprintSummary(), stages: [createBlueprintStage()], ...overrides };
+}
+
+export function createBlueprintStage(
+  overrides: Partial<BlueprintStageDetails> = {},
+): BlueprintStageDetails {
+  return {
+    stage: 'LIVE',
+    description: 'An invoice',
+    className: 'Invoice',
+    schema: SCHEMA,
+    kmsKeyId: null,
+    lastModifiedAt: '2026-11-20T19:49:20.539Z',
+    ...overrides,
+  };
 }
 
 export function createBlueprintVersion(

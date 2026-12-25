@@ -3,8 +3,10 @@ import { BEDROCK_API_PATH } from '../bedrock-api';
 import type { SaveTagsInput, Tags } from '../bedrock-types';
 import type {
   Blueprint,
+  BlueprintStage,
   BlueprintSummary,
   BlueprintVersion,
+  CopyBlueprintStageInput,
   CreateBlueprintInput,
   CreateEvaluationJobInput,
   CreateProjectInput,
@@ -15,11 +17,14 @@ import type {
   EvaluationReport,
   Project,
   ProjectSummary,
+  TaggedResource,
+  UpdateBlueprintInput,
   UpdateProjectInput,
 } from './build-assess-types';
 
-const PROJECTS_PATH = `${BEDROCK_API_PATH}/data-automation/projects`;
-const BLUEPRINTS_PATH = `${BEDROCK_API_PATH}/data-automation/blueprints`;
+const DATA_AUTOMATION_PATH = `${BEDROCK_API_PATH}/data-automation`;
+const PROJECTS_PATH = `${DATA_AUTOMATION_PATH}/projects`;
+const BLUEPRINTS_PATH = `${DATA_AUTOMATION_PATH}/blueprints`;
 const EVALUATION_JOBS_PATH = `${BEDROCK_API_PATH}/evaluation-jobs`;
 
 export function projectApiPath(arn: string): string {
@@ -32,6 +37,20 @@ export function blueprintApiPath(arn: string): string {
 
 export function evaluationJobApiPath(arn: string): string {
   return `${EVALUATION_JOBS_PATH}/${encodeURIComponent(arn)}`;
+}
+
+export async function getDataAutomationTags(resource: TaggedResource, arn: string): Promise<Tags> {
+  const path = `${DATA_AUTOMATION_PATH}/${resource}/${encodeURIComponent(arn)}/tags`;
+  return (await request<{ tags: Tags }>(path)).tags;
+}
+
+export function setDataAutomationTags(
+  resource: TaggedResource,
+  arn: string,
+  input: SaveTagsInput,
+): Promise<void> {
+  const path = `${DATA_AUTOMATION_PATH}/${resource}/${encodeURIComponent(arn)}/tags`;
+  return request<void>(path, { method: 'PUT', body: input });
 }
 
 export async function listProjects(): Promise<ProjectSummary[]> {
@@ -82,13 +101,23 @@ export async function createBlueprint(input: CreateBlueprintInput): Promise<Blue
   return body.blueprint;
 }
 
-/** `loaded` is the schema that the form was opened with; a save from an older one is refused. */
 export async function updateBlueprintSchema(
   arn: string,
-  input: { schema: string; loaded: string },
+  input: UpdateBlueprintInput,
 ): Promise<Blueprint> {
   const body = await request<{ blueprint: Blueprint }>(blueprintApiPath(arn), {
     method: 'PUT',
+    body: input,
+  });
+  return body.blueprint;
+}
+
+export async function copyBlueprintStage(
+  arn: string,
+  input: CopyBlueprintStageInput,
+): Promise<Blueprint> {
+  const body = await request<{ blueprint: Blueprint }>(`${blueprintApiPath(arn)}/stage-copies`, {
+    method: 'POST',
     body: input,
   });
   return body.blueprint;
@@ -103,9 +132,14 @@ export async function listBlueprintVersions(arn: string): Promise<BlueprintVersi
   return body.versions;
 }
 
-export async function createBlueprintVersion(arn: string): Promise<BlueprintVersion> {
+/** `stage` is the one that was changed last: Bedrock makes a version of no other. */
+export async function createBlueprintVersion(
+  arn: string,
+  stage: BlueprintStage,
+): Promise<BlueprintVersion> {
   const body = await request<{ version: BlueprintVersion }>(`${blueprintApiPath(arn)}/versions`, {
     method: 'POST',
+    body: { stage },
   });
   return body.version;
 }

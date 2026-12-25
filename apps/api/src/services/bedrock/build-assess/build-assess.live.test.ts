@@ -209,11 +209,16 @@ describeLive('Bedrock build-assess (live)', () => {
 
     // Act
     const listed = await send('/data-automation/blueprints');
-    const firstVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST');
+    const firstVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST', {
+      stage: 'LIVE',
+    });
     const updated = await send(blueprintPath(blueprint.arn), 'PUT', {
+      stage: 'LIVE',
       schema: SCHEMA.replace('An invoice', 'A receipt'),
     });
-    const secondVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST');
+    const secondVersion = await send(`${blueprintPath(blueprint.arn)}/versions`, 'POST', {
+      stage: 'LIVE',
+    });
     const deletedVersion = await send(`${blueprintPath(blueprint.arn)}/versions/1`, 'DELETE');
     const versions = await send(`${blueprintPath(blueprint.arn)}/versions`);
 
@@ -252,6 +257,74 @@ describeLive('Bedrock build-assess (live)', () => {
     expect((await send(blueprintPath(blueprint.arn))).status).toBe(HTTP_NOT_FOUND);
   });
 
+  it('should copy a stage, keep the two apart and refuse to replace a newer schema', async () => {
+    // Arrange
+    const blueprint = await createBlueprint('lc-bedrock-build-stage');
+    const path = blueprintPath(blueprint.arn);
+    const draftSchema = SCHEMA.replace('An invoice', 'A draft');
+    const live = { schema: SCHEMA, kmsKeyId: null };
+    const stagesOf = (response: { body: unknown }) =>
+      (response.body as { blueprint: BlueprintDto }).blueprint.stages.map((stage) => [
+        stage.stage,
+        stage.description,
+      ]);
+
+    // Act
+    const copied = await send(`${path}/stage-copies`, 'POST', {
+      sourceStage: 'LIVE',
+      targetStage: 'DEVELOPMENT',
+      loaded: { source: live, target: null },
+    });
+    const edited = await send(path, 'PUT', {
+      stage: 'DEVELOPMENT',
+      schema: draftSchema,
+      loaded: SCHEMA,
+    });
+    const versionOfLive = await send(`${path}/versions`, 'POST', { stage: 'LIVE' });
+    const stale = await send(`${path}/stage-copies`, 'POST', {
+      sourceStage: 'LIVE',
+      targetStage: 'DEVELOPMENT',
+      loaded: { source: live, target: live },
+    });
+    const published = await send(`${path}/stage-copies`, 'POST', {
+      sourceStage: 'DEVELOPMENT',
+      targetStage: 'LIVE',
+      loaded: { source: { ...live, schema: draftSchema }, target: live },
+    });
+
+    // Assert
+    expect(blueprint.stages.map((stage) => stage.stage)).toEqual(['LIVE']);
+    expect(copied.status, JSON.stringify(copied.body)).toBe(HTTP_OK);
+    expect(stagesOf(edited)).toEqual([
+      ['LIVE', 'An invoice'],
+      ['DEVELOPMENT', 'A draft'],
+    ]);
+    expect(versionOfLive.status).toBe(HTTP_CONFLICT);
+    expect(stale.status).toBe(HTTP_CONFLICT);
+    expect(stagesOf(published)).toEqual([
+      ['LIVE', 'A draft'],
+      ['DEVELOPMENT', 'A draft'],
+    ]);
+  });
+
+  it('should change the tags of a blueprint', async () => {
+    // Arrange
+    const blueprint = await createBlueprint('lc-bedrock-build-tags');
+    const path = `${blueprintPath(blueprint.arn)}/tags`;
+
+    // Act
+    const saved = await send(path, 'PUT', { tags: { team: 'lc', stage: 'test' } });
+    const changed = await send(path, 'PUT', {
+      tags: { team: 'core' },
+      loaded: { team: 'lc', stage: 'test' },
+    });
+
+    // Assert
+    expect(saved.status).toBe(HTTP_NO_CONTENT);
+    expect(changed.status).toBe(HTTP_NO_CONTENT);
+    expect((await send(path)).body).toEqual({ tags: { team: 'core' } });
+  });
+
   it('should keep the KMS key of a blueprint and refuse an edit of an older schema', async () => {
     // Arrange
     const keyId = await createLiveKmsKey(app, uniqueName('lc-bedrock-build'));
@@ -272,10 +345,12 @@ describeLive('Bedrock build-assess (live)', () => {
 
     // Act
     const saved = await send(blueprintPath(blueprintArn), 'PUT', {
+      stage: 'LIVE',
       schema: SCHEMA.replace('An invoice', 'A receipt'),
       loaded: SCHEMA,
     });
     const stale = await send(blueprintPath(blueprintArn), 'PUT', {
+      stage: 'LIVE',
       schema: SCHEMA,
       loaded: SCHEMA,
     });

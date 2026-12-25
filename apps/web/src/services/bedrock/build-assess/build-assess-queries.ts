@@ -5,6 +5,7 @@ import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
 import type { SaveTagsInput, Tags } from '../bedrock-types';
 import {
   addBlueprintsToProject,
+  copyBlueprintStage,
   createBlueprint,
   createBlueprintVersion,
   createEvaluationJob,
@@ -14,6 +15,7 @@ import {
   deleteEvaluationJobs,
   deleteProject,
   getBlueprint,
+  getDataAutomationTags,
   getEvaluationJob,
   getEvaluationJobTags,
   getEvaluationReport,
@@ -22,6 +24,7 @@ import {
   listBlueprintVersions,
   listEvaluationJobs,
   listProjects,
+  setDataAutomationTags,
   setEvaluationJobTags,
   stopEvaluationJob,
   updateBlueprintSchema,
@@ -30,14 +33,18 @@ import {
 import { isEvaluationJobRunning, isProjectInProgress } from './build-assess-format';
 import type {
   Blueprint,
+  BlueprintStage,
   BlueprintSummary,
   BlueprintVersion,
+  CopyBlueprintStageInput,
   EvaluationApplicationType,
   EvaluationJob,
   EvaluationJobSummary,
   EvaluationReport,
   Project,
   ProjectSummary,
+  TaggedResource,
+  UpdateBlueprintInput,
   UpdateProjectInput,
 } from './build-assess-types';
 
@@ -51,6 +58,9 @@ const EVALUATION_REFRESH_MS = 3000;
 
 export const buildAssessKeys = {
   dataAutomation: DATA_AUTOMATION_KEY,
+  /** Under the key of the resource, so that they go when it is deleted. */
+  dataAutomationTags: (resource: TaggedResource, arn: string) =>
+    [...DATA_AUTOMATION_KEY, resource, arn, 'tags'] as const,
   projects: PROJECTS_KEY,
   projectList: [...PROJECTS_KEY, 'list'] as const,
   project: (arn: string) => [...PROJECTS_KEY, arn] as const,
@@ -66,6 +76,23 @@ export const buildAssessKeys = {
     [...bedrockKeys.resource('evaluations', arn), 'report'] as const,
   evaluationTags: (arn: string) => [...bedrockKeys.resource('evaluations', arn), 'tags'] as const,
 };
+
+export function useDataAutomationTags(
+  resource: TaggedResource,
+  arn: string,
+): UseQueryResult<Tags, ApiError> {
+  return useQuery<Tags, ApiError>({
+    queryKey: buildAssessKeys.dataAutomationTags(resource, arn),
+    queryFn: () => getDataAutomationTags(resource, arn),
+  });
+}
+
+export function useSetDataAutomationTags(resource: TaggedResource, arn: string) {
+  return useBedrockMutation(
+    (input: SaveTagsInput) => setDataAutomationTags(resource, arn, input),
+    () => [buildAssessKeys.dataAutomationTags(resource, arn)],
+  );
+}
 
 export function useProjects(): UseQueryResult<ProjectSummary[], ApiError> {
   return useQuery<ProjectSummary[], ApiError>({
@@ -141,8 +168,16 @@ export function useCreateBlueprint() {
 
 export function useUpdateBlueprintSchema() {
   return useBedrockMutation(
-    ({ arn, ...input }: { arn: string; schema: string; loaded: string }) =>
+    ({ arn, ...input }: { arn: string } & UpdateBlueprintInput) =>
       updateBlueprintSchema(arn, input),
+    () => [BLUEPRINTS_KEY],
+  );
+}
+
+export function useCopyBlueprintStage() {
+  return useBedrockMutation(
+    ({ arn, ...input }: { arn: string } & CopyBlueprintStageInput) =>
+      copyBlueprintStage(arn, input),
     () => [BLUEPRINTS_KEY],
   );
 }
@@ -157,7 +192,10 @@ export function useDeleteBlueprint() {
 }
 
 export function useCreateBlueprintVersion() {
-  return useBedrockMutation(createBlueprintVersion, () => [BLUEPRINTS_KEY]);
+  return useBedrockMutation(
+    ({ arn, stage }: { arn: string; stage: BlueprintStage }) => createBlueprintVersion(arn, stage),
+    () => [BLUEPRINTS_KEY],
+  );
 }
 
 export function useDeleteBlueprintVersion() {

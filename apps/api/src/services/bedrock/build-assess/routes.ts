@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { BedrockAreaRoutes } from '../bedrock-context.js';
 import {
+  getDataAutomationTags,
+  saveDataAutomationTags,
+  saveTagsSchema,
+} from '../shared/bedrock-tags.js';
+import {
+  BLUEPRINT_STAGES,
   BLUEPRINT_TYPES,
+  copyBlueprintStage,
   createBlueprint,
   createBlueprintVersion,
   deleteBlueprint,
@@ -111,10 +118,33 @@ const createBlueprintSchema = z.object({
   schema: schemaTextSchema,
 });
 
+const blueprintStageSchema = z.enum(BLUEPRINT_STAGES);
+
 const blueprintSchemaUpdateSchema = z.object({
+  stage: blueprintStageSchema,
   schema: schemaTextSchema,
   loaded: z.string().optional(),
 });
+
+const stageContentSchema = z.object({ schema: z.string(), kmsKeyId: z.string().nullable() });
+
+const copyStageSchema = z
+  .object({
+    sourceStage: blueprintStageSchema,
+    targetStage: blueprintStageSchema,
+    loaded: z
+      .object({ source: stageContentSchema, target: stageContentSchema.nullable() })
+      .optional(),
+  })
+  .refine(({ sourceStage, targetStage }) => sourceStage !== targetStage, {
+    message: 'Copy to the other stage',
+    path: ['targetStage'],
+  });
+
+const createVersionSchema = z.object({ stage: blueprintStageSchema });
+
+/** The Data Automation resources that take tags, by the segment of their routes. */
+const TAGGED_RESOURCES = ['projects', 'blueprints'] as const;
 
 const versionParamSchema = z.object({
   arn: z.string().min(1),
@@ -179,10 +209,23 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/data-automation/blueprints/:arn/versions', async (c) =>
     c.json({ versions: await listBlueprintVersions(context, c.req.param('arn')) }),
   );
-  routes.post('/data-automation/blueprints/:arn/versions', async (c) => {
-    const version = await createBlueprintVersion(context, c.req.param('arn'));
-    return c.json({ version }, HTTP_CREATED);
-  });
+  routes.post(
+    '/data-automation/blueprints/:arn/versions',
+    validate('json', createVersionSchema),
+    async (c) => {
+      const { stage } = c.req.valid('json');
+      const version = await createBlueprintVersion(context, c.req.param('arn'), stage);
+      return c.json({ version }, HTTP_CREATED);
+    },
+  );
+  routes.post(
+    '/data-automation/blueprints/:arn/stage-copies',
+    validate('json', copyStageSchema),
+    async (c) =>
+      c.json({
+        blueprint: await copyBlueprintStage(context, c.req.param('arn'), c.req.valid('json')),
+      }),
+  );
   routes.delete(
     '/data-automation/blueprints/:arn/versions/:version',
     validate('param', versionParamSchema),
@@ -192,6 +235,18 @@ export const createBuildAssessRoutes: BedrockAreaRoutes = (context) => {
       return c.body(null, HTTP_NO_CONTENT);
     },
   );
+
+  for (const resource of TAGGED_RESOURCES) {
+    const path = `/data-automation/${resource}/:arn/tags` as const;
+    routes.get(path, async (c) =>
+      c.json({ tags: await getDataAutomationTags(context.dataAutomation(), c.req.param('arn')) }),
+    );
+    routes.put(path, validate('json', saveTagsSchema), async (c) => {
+      const input = c.req.valid('json');
+      await saveDataAutomationTags(context.dataAutomation(), c.req.param('arn'), input);
+      return c.body(null, HTTP_NO_CONTENT);
+    });
+  }
 
   routes.route('/', createEvaluationRoutes(context));
 

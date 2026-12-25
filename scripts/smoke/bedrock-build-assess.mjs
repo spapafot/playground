@@ -1,6 +1,7 @@
 // Browser smoke test for the Bedrock build-assess area: Data Automation (overview, blueprints:
-// create, version, edit the schema, add to a project, delete; projects: create, edit, delete). The
-// evaluations are in bedrock-evaluations.mjs. Needs the API, the web dev server and the emulator.
+// create, version, edit the schema, copy a stage, add to a project, delete; projects: create, edit,
+// delete). The evaluations are in bedrock-evaluations.mjs. Needs the API, the web dev server and the
+// emulator.
 // Everything it creates is deleted at the end (names start with lc-bedrock-build-smoke).
 // Usage: node scripts/smoke/bedrock-build-assess.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
@@ -208,7 +209,7 @@ async function blueprints(page) {
   await page.getByRole('button', { name: 'Edit schema' }).click();
   await page.getByRole('heading', { level: 1, name: 'Edit blueprint' }).waitFor();
   const blueprintPath = `/bedrock/data-automation/blueprints/${encodeURIComponent(blueprintArn)}`;
-  await api(blueprintPath, jsonInit('PUT', { schema: SCHEMA_SAVED_ELSEWHERE }));
+  await api(blueprintPath, jsonInit('PUT', { stage: 'LIVE', schema: SCHEMA_SAVED_ELSEWHERE }));
   await setEditorText(page, EDITED_SCHEMA);
   expectedConflictPath = '/bedrock/data-automation/blueprints/';
   await page.getByRole('button', { name: 'Save changes' }).click();
@@ -225,6 +226,30 @@ async function blueprints(page) {
     throw new Error(`Unexpected blueprint: ${JSON.stringify(blueprint)}`);
   }
   await screenshot(page, 'blueprint-detail');
+
+  log('Copy the Live stage to Development, edit that one and copy it back');
+  await page.getByRole('button', { name: 'Copy to Development' }).click();
+  const newStageDialog = page.getByRole('dialog', { name: 'Copy to the Development stage' });
+  await newStageDialog.getByText('has no Development stage yet').waitFor();
+  await newStageDialog.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expectFlash(page, `Blueprint ${blueprintName} copied to the Development stage.`);
+  await page.getByRole('button', { name: 'Development stage' }).waitFor();
+  await page.getByRole('button', { name: 'Edit schema' }).click();
+  await page.getByText(`The Development stage of ${blueprintName}.`).waitFor();
+  await setEditorText(page, SCHEMA_SAVED_ELSEWHERE);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Copy to Live' }).click();
+  const replaceDialog = page.getByRole('dialog', { name: 'Copy to the Live stage' });
+  await replaceDialog.getByText('This replaces the Live stage').waitFor();
+  await replaceDialog.getByRole('button', { name: 'Schema that is replaced' }).click();
+  await screenshot(page, 'blueprint-copy-stage');
+  await replaceDialog.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expectFlash(page, `Blueprint ${blueprintName} copied to the Live stage.`);
+  const { blueprint: published } = await api(blueprintPath);
+  if (published.stages.map((item) => item.className).join() !== 'Invoice,Invoice') {
+    throw new Error(`Unexpected stages: ${JSON.stringify(published.stages)}`);
+  }
+  await screenshot(page, 'blueprint-two-stages');
 
   const { blueprint: photo } = await api(
     '/bedrock/data-automation/blueprints',

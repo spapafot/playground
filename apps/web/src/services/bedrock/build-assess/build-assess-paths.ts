@@ -1,4 +1,5 @@
 import { bedrockPaths, pathSegment, withTab } from '../bedrock-paths';
+import type { BlueprintStage } from './build-assess-types';
 
 const DATA_AUTOMATION = bedrockPaths.dataAutomation;
 const EVALUATIONS = bedrockPaths.evaluations;
@@ -12,6 +13,13 @@ const JOB_SEARCH_PARAM = 'job';
 /** The query parameter Create project reads its preselected blueprints from. */
 export const BLUEPRINTS_SEARCH_PARAM = 'blueprints';
 const BLUEPRINT_LIST_SEPARATOR = ',';
+
+/** Which stage of a blueprint a page shows. Without it, the stage that was changed last. */
+export const STAGE_SEARCH_PARAM = 'stage';
+
+function withStage(path: string, stage: BlueprintStage | undefined): string {
+  return stage ? `${path}?${STAGE_SEARCH_PARAM}=${stage}` : path;
+}
 
 /**
  * The build-assess area's pages. The projects and blueprints pages sit under Data Automation,
@@ -29,9 +37,11 @@ export const buildAssessPaths = {
   blueprints: `${DATA_AUTOMATION}/blueprints`,
   createBlueprint: `${DATA_AUTOMATION}/blueprints/create`,
   blueprintPattern: `${DATA_AUTOMATION}/blueprints/:blueprintArn`,
-  blueprint: (arn: string) => `${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}`,
+  blueprint: (arn: string, stage?: BlueprintStage) =>
+    withStage(`${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}`, stage),
   editBlueprintPattern: `${DATA_AUTOMATION}/blueprints/:blueprintArn/edit`,
-  editBlueprint: (arn: string) => `${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}/edit`,
+  editBlueprint: (arn: string, stage?: BlueprintStage) =>
+    withStage(`${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}/edit`, stage),
   evaluations: EVALUATIONS,
   evaluationsTab: (tab: EvaluationsTabId) => withTab(EVALUATIONS, tab),
   createEvaluation: `${EVALUATIONS}/create`,

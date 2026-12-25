@@ -33,22 +33,24 @@ ARNs hold `:` and `/`, so each travels as one URL-encoded path segment. Static s
 
 API routes (under `/api/bedrock`):
 
-| Method and path                                       | Operation                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `GET /data-automation/projects`                       | ListDataAutomationProjects (every page, both stages), then GetDataAutomationProject of each |
-| `POST /data-automation/projects`                      | CreateDataAutomationProject, then Get; 201                                                  |
-| `GET /data-automation/projects/:arn`                  | GetDataAutomationProject                                                                    |
-| `PATCH /data-automation/projects/:arn`                | UpdateDataAutomationProject with what changed and the rest as it is stored, then Get        |
-| `POST /data-automation/projects/:arn/blueprints`      | Adds blueprints to the custom output: Get, then UpdateDataAutomationProject; 204            |
-| `DELETE /data-automation/projects/:arn`               | DeleteDataAutomationProject; 204                                                            |
-| `GET /data-automation/blueprints`                     | ListBlueprints (account, every stage and page), then GetBlueprint of each                   |
-| `POST /data-automation/blueprints`                    | CreateBlueprint; 201                                                                        |
-| `GET /data-automation/blueprints/:arn`                | GetBlueprint                                                                                |
-| `PUT /data-automation/blueprints/:arn`                | UpdateBlueprint (the schema)                                                                |
-| `DELETE /data-automation/blueprints/:arn`             | DeleteBlueprint; 204                                                                        |
-| `GET /data-automation/blueprints/:arn/versions`       | GetBlueprint of each version from 1 to the latest; deleted versions are skipped             |
-| `POST /data-automation/blueprints/:arn/versions`      | CreateBlueprintVersion; 201                                                                 |
-| `DELETE /data-automation/blueprints/:arn/versions/:v` | DeleteBlueprint with `blueprintVersion`; 204                                                |
+| Method and path                                                              | Operation                                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `GET /data-automation/projects`                                              | ListDataAutomationProjects (every page, both stages), then GetDataAutomationProject of each |
+| `POST /data-automation/projects`                                             | CreateDataAutomationProject, then Get; 201                                                  |
+| `GET /data-automation/projects/:arn`                                         | GetDataAutomationProject                                                                    |
+| `PATCH /data-automation/projects/:arn`                                       | UpdateDataAutomationProject with what changed and the rest as it is stored, then Get        |
+| `POST /data-automation/projects/:arn/blueprints`                             | Adds blueprints to the custom output: Get, then UpdateDataAutomationProject; 204            |
+| `DELETE /data-automation/projects/:arn`                                      | DeleteDataAutomationProject; 204                                                            |
+| `GET /data-automation/blueprints`                                            | ListBlueprints (account, every stage and page), then GetBlueprint of each                   |
+| `POST /data-automation/blueprints`                                           | CreateBlueprint; 201                                                                        |
+| `GET /data-automation/blueprints/:arn`                                       | GetBlueprint of the stage changed last and of each stage (LIVE, DEVELOPMENT)                |
+| `PUT /data-automation/blueprints/:arn`                                       | UpdateBlueprint (the schema of the named stage)                                             |
+| `DELETE /data-automation/blueprints/:arn`                                    | DeleteBlueprint; 204                                                                        |
+| `GET /data-automation/blueprints/:arn/versions`                              | GetBlueprint of each version from 1 to the latest; deleted versions are skipped             |
+| `POST /data-automation/blueprints/:arn/versions`                             | CreateBlueprintVersion; 201. Refused (409) when `stage` is not the stage changed last       |
+| `POST /data-automation/blueprints/:arn/stage-copies`                         | CopyBlueprintStage; refused (409) when a stage is not as in `loaded`                        |
+| `GET`, `PUT /data-automation/projects/:arn/tags` and `/blueprints/:arn/tags` | ListTagsForResource; TagResource and UntagResource of what changed; 204                     |
+| `DELETE /data-automation/blueprints/:arn/versions/:v`                        | DeleteBlueprint with `blueprintVersion`; 204                                                |
 
 ## Shared chrome
 
@@ -97,6 +99,7 @@ All labels are convention. Breadcrumbs "Projects" > "Create project".
 - Container "Project details": "Project name", "Project ID", "Project ARN" (copy), "Description", "Status" ("In progress", "Completed", "Failed"), "Stage" ("Development", "Live"), "Project type" ("Async"), "Created", "Last modified". The page refreshes every 2 seconds while the status is "In progress".
 - Container "Standard output": one column per file type (Document, Image, Video, Audio) listing what is turned on, or "-".
 - Table "Custom output blueprints (n)": "Name" (links to the blueprint), "Modality", "Blueprint Id", "Version" (Playground adds it, because a project can hold one blueprint in two versions), "Stage"; empty "No blueprints" / "This project has no custom output." A blueprint that no longer exists shows its id.
+- Container "Tags" with "Manage tags", as on the other Bedrock pages.
 
 ### Edit project (built without a capture)
 
@@ -126,15 +129,23 @@ Convention labels; the console's create flow (upload a sample, generate with a p
 
 ### Blueprint details (built without a capture)
 
-- h1 the blueprint name; actions "Delete", "Create version", "Edit schema" (primary).
-- Container "Blueprint details": "Blueprint name", "Blueprint ID", "Blueprint ARN" (copy), "Modality", "Class", "Description", "Stage", "Latest version", "Created On", "Last modified".
+- h1 the blueprint name; actions "Delete", "Copy to Development" or "Copy to Live" (the stage that is not shown), "Create version", "Edit schema" (primary).
+- A blueprint has up to two stages, each with its own schema and KMS key. The page opens with the stage that was changed last. With two stages, a segmented control "Stage" ("Live stage", "Development stage") switches between them, and `?stage=` keeps the choice.
+- Container "Blueprint details": "Blueprint name", "Blueprint ID", "Blueprint ARN" (copy), "Modality", "Class", "Description", "Stage", "KMS key", "Latest version", "Created On", "Last modified". Class, description, KMS key and last change are those of the shown stage.
 - Container "Schema": the schema as read-only JSON with a copy button.
 - Table "Versions (n)": "Version" (a link that opens the version's schema in a modal), "Class", "Description", "Last modified"; single selection, action "Delete" (deletes that version). Empty: "No versions" / "Create a version to keep a copy of the current schema."
-- "Create version" answers "Version <n> of blueprint <name> created."
+- "Create version" answers "Version <n> of blueprint <name> created." Bedrock makes a version only of the stage that was changed last, so on the other stage the button is disabled and says why.
+- Container "Tags" with "Manage tags", as on the other Bedrock pages.
+
+### Copy to the other stage (built without a capture)
+
+Modal "Copy to the <stage> stage": "Copy the schema and the KMS key of the <stage> stage of <name> to the <stage> stage." When the blueprint has the target stage already, a warning "This replaces the <stage> stage" says before the copy that its schema and KMS key are lost, names that key and holds the schema in "Schema that is replaced". Without it: "The blueprint has no <stage> stage yet, so the copy creates it. The two stages then change apart from each other." Buttons "Cancel", "Copy". A copy is refused when one of the stages changed since the dialog opened; the dialog then shows what is stored now, and the next "Copy" goes through. The page moves to the target stage. The button is disabled while both stages hold the same schema and KMS key.
+
+A project has one stage and no copy: UpdateDataAutomationProject with another stage moves the project. Playground shows the stage and leaves it alone, because the AWS docs say that the console does not show projects of the Development stage.
 
 ### Edit blueprint schema (built without a capture)
 
-h1 "Edit blueprint"; the schema in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint, with the KMS key the blueprint has). When the schema was changed elsewhere meanwhile, the save is refused and "Stored schema" shows it; saving again replaces it. Any other failure shows above the buttons.
+h1 "Edit blueprint" with the description "The <stage> stage of <name>."; the schema of the stage that the details page showed in the JSON editor; footer "Cancel", "Save changes" (UpdateBlueprint, with the KMS key the stage has). When the schema was changed elsewhere meanwhile, the save is refused and "Stored schema" shows it; saving again replaces it. Any other failure shows above the buttons.
 
 ## Left out
 
@@ -145,17 +156,17 @@ h1 "Edit blueprint"; the schema in the JSON editor; footer "Cancel", "Save chang
 | Sample blueprints tab                                   | `ListBlueprints` with `resourceOwner` `SERVICE` is always empty: the emulator has none of Bedrock's 41 sample blueprints, so the tab could never fill.                                                   |
 | Create blueprint from a sample file or a prompt         | Needs a model to generate the schema; Playground's form takes the schema JSON.                                                                                                                           |
 | Test a project in the console, project inference        | InvokeDataAutomationAsync on files; out of scope like the demo.                                                                                                                                          |
-| Copy a blueprint stage (DEVELOPMENT to LIVE)            | The console screens captured show no stage action; the emulator keeps one stage per blueprint, so the details page only shows it.                                                                        |
-| Tags on projects and blueprints                         | Not on any captured screen; the emulator supports them (`ListTagsForResource`).                                                                                                                          |
+| Blueprint optimization                                  | InvokeBlueprintOptimizationAsync ends with "Success", but the schema stays as it was and no result file is written.                                                                                      |
+| Tags on the create forms                                | The details pages have them.                                                                                                                                                                             |
 
 ## Emulator behaviour
 
 Release 1.0.533, probed 2026-11-20 (the general write probe is in `bedrock.md`):
 
-- **Blueprint lists hold no names:** `ListBlueprints` summaries carry only `blueprintArn`, `creationTime` and the latest `blueprintVersion` (no name, stage or modality), so Playground reads each blueprint with GetBlueprint.
-- **Blueprint stages:** a blueprint holds one stage. Created without one it is `LIVE`; GetBlueprint without a stage answers whatever stage it has, and with the other stage 404. CopyBlueprintStage succeeds even when the blueprint already has the target stage.
+- **Blueprint lists** hold one entry for each blueprint, with the stage changed last and the latest `blueprintVersion`, but no modality, class or description, so Playground reads each blueprint with GetBlueprint.
+- **Blueprint stages:** `LIVE` and `DEVELOPMENT` are independent, each with its own schema, KMS key and last modified time. Created without a stage, a blueprint is `LIVE`. GetBlueprint and UpdateBlueprint without a stage take the stage that was changed last; GetBlueprint with a stage that the blueprint does not have answers 404. CopyBlueprintStage creates the target stage or replaces its schema and KMS key without a question. DeleteBlueprint removes both stages.
 - **Blueprint schemas** are not validated (`{not json` is stored). Modalities DOCUMENT, IMAGE, VIDEO and AUDIO are all accepted.
-- **Blueprint versions:** CreateBlueprintVersion numbers 1, 2, ...; GetBlueprint with `blueprintVersion` answers the snapshot (its stage reads `LIVE`); DeleteBlueprint with `blueprintVersion` deletes only that version; there is no ListBlueprintVersions. UpdateBlueprint changes the working schema, not the versions.
+- **Blueprint versions:** CreateBlueprintVersion takes no stage: it copies the one that was changed last, and numbers 1, 2, ...; GetBlueprint with `blueprintVersion` answers the snapshot (its stage reads `LIVE`); DeleteBlueprint with `blueprintVersion` deletes only that version; there is no ListBlueprintVersions. UpdateBlueprint changes the working schema, not the versions.
 - **Project lists** carry name, stage, type and creation time but no description, status or last modified time, so Playground reads each project with GetDataAutomationProject. `ListDataAutomationProjects` without a filter lists both stages.
 - **Project stages:** created without `projectStage` a project is `LIVE`. GetDataAutomationProject without a stage answers either stage; UpdateDataAutomationProject without a stage keeps it (with one, it moves the project to that stage).
 - **Project status:** `IN_PROGRESS` for about a second after create, update and delete, then `COMPLETED`.

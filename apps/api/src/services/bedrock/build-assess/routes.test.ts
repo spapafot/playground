@@ -1,6 +1,7 @@
 import {
   BedrockDataAutomationClient,
   ConflictException,
+  CopyBlueprintStageCommand,
   CreateBlueprintCommand,
   CreateBlueprintVersionCommand,
   CreateDataAutomationProjectCommand,
@@ -11,7 +12,10 @@ import {
   GetDataAutomationProjectCommand,
   ListBlueprintsCommand,
   ListDataAutomationProjectsCommand,
+  ListTagsForResourceCommand,
   ResourceNotFoundException,
+  TagResourceCommand,
+  UntagResourceCommand,
   UpdateBlueprintCommand,
   UpdateDataAutomationProjectCommand,
 } from '@aws-sdk/client-bedrock-data-automation';
@@ -626,9 +630,18 @@ describe('Bedrock build-assess routes', () => {
       });
     });
 
-    it('should get a blueprint with its schema and the latest version from the list', async () => {
+    it('should get a blueprint with both stages and the latest version from the list', async () => {
       // Arrange
-      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
+      const development = blueprint({
+        blueprintStage: 'DEVELOPMENT',
+        schema: '{"class":"Draft"}',
+        kmsKeyId: 'lc-key',
+      });
+      dataAutomationMock
+        .on(GetBlueprintCommand)
+        .resolves({ blueprint: development })
+        .on(GetBlueprintCommand, { blueprintStage: 'LIVE' })
+        .resolves({ blueprint: blueprint() });
       dataAutomationMock.on(ListBlueprintsCommand).resolves({
         blueprints: [
           { blueprintArn: BLUEPRINT_ARN, creationTime: CREATED_AT, blueprintVersion: '3' },
@@ -642,7 +655,22 @@ describe('Bedrock build-assess routes', () => {
       );
 
       // Assert
-      expect(response.body).toMatchObject({ blueprint: { schema: SCHEMA, latestVersion: '3' } });
+      expect(response.body).toMatchObject({
+        blueprint: {
+          stage: 'DEVELOPMENT',
+          className: 'Draft',
+          latestVersion: '3',
+          stages: [
+            { stage: 'LIVE', schema: SCHEMA, className: 'Invoice', kmsKeyId: null },
+            {
+              stage: 'DEVELOPMENT',
+              schema: '{"class":"Draft"}',
+              className: 'Draft',
+              kmsKeyId: 'lc-key',
+            },
+          ],
+        },
+      });
       expect(
         dataAutomationMock.commandCalls(ListBlueprintsCommand)[0]?.args[0].input,
       ).toMatchObject({
@@ -665,7 +693,9 @@ describe('Bedrock build-assess routes', () => {
 
       // Assert
       expect(response.status).toBe(201);
-      expect(response.body).toMatchObject({ blueprint: { id: BLUEPRINT_ID, type: 'IMAGE' } });
+      expect(response.body).toMatchObject({
+        blueprint: { id: BLUEPRINT_ID, type: 'IMAGE', stages: [{ stage: 'LIVE', schema: SCHEMA }] },
+      });
       expect(dataAutomationMock.commandCalls(CreateBlueprintCommand)[0]?.args[0].input).toEqual({
         blueprintName: 'lc-bedrock-build-invoice',
         type: 'IMAGE',
@@ -691,7 +721,7 @@ describe('Bedrock build-assess routes', () => {
       expect(dataAutomationMock.commandCalls(CreateBlueprintCommand)).toHaveLength(0);
     });
 
-    it('should update the schema and answer the blueprint', async () => {
+    it('should update the schema of the named stage and answer the blueprint', async () => {
       // Arrange
       dataAutomationMock.on(UpdateBlueprintCommand).resolves({ blueprint: blueprint() });
       dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
@@ -702,13 +732,18 @@ describe('Bedrock build-assess routes', () => {
         routes,
         `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
         'PUT',
-        { schema: '{"class":"Receipt"}' },
+        { stage: 'DEVELOPMENT', schema: '{"class":"Receipt"}' },
       );
 
       // Assert
       expect(response.status).toBe(200);
+      expect(dataAutomationMock.commandCalls(GetBlueprintCommand)[0]?.args[0].input).toEqual({
+        blueprintArn: BLUEPRINT_ARN,
+        blueprintStage: 'DEVELOPMENT',
+      });
       expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)[0]?.args[0].input).toEqual({
         blueprintArn: BLUEPRINT_ARN,
+        blueprintStage: 'DEVELOPMENT',
         schema: '{"class":"Receipt"}',
       });
     });
@@ -726,12 +761,13 @@ describe('Bedrock build-assess routes', () => {
         routes,
         `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
         'PUT',
-        { schema: '{"class":"Receipt"}', loaded: SCHEMA },
+        { stage: 'LIVE', schema: '{"class":"Receipt"}', loaded: SCHEMA },
       );
 
       // Assert
       expect(dataAutomationMock.commandCalls(UpdateBlueprintCommand)[0]?.args[0].input).toEqual({
         blueprintArn: BLUEPRINT_ARN,
+        blueprintStage: 'LIVE',
         schema: '{"class":"Receipt"}',
         encryptionConfiguration: { kmsKeyId: 'lc-key', kmsEncryptionContext: { team: 'lc' } },
       });
@@ -746,7 +782,7 @@ describe('Bedrock build-assess routes', () => {
         routes,
         `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}`,
         'PUT',
-        { schema: '{"class":"Receipt"}', loaded: '{"class":"Older"}' },
+        { stage: 'LIVE', schema: '{"class":"Receipt"}', loaded: '{"class":"Older"}' },
       );
 
       // Assert
@@ -800,8 +836,117 @@ describe('Bedrock build-assess routes', () => {
       });
     });
 
+    describe('stage copy', () => {
+      const COPY_PATH = `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}/stage-copies`;
+      const LIVE_CONTENT = { schema: SCHEMA, kmsKeyId: null };
+      const DRAFT = blueprint({ blueprintStage: 'DEVELOPMENT', schema: '{"class":"Draft"}' });
+      const DRAFT_CONTENT = { schema: '{"class":"Draft"}', kmsKeyId: null };
+
+      beforeEach(() => {
+        dataAutomationMock.on(CopyBlueprintStageCommand).resolves({});
+        dataAutomationMock.on(ListBlueprintsCommand).resolves({ blueprints: [] });
+        dataAutomationMock
+          .on(GetBlueprintCommand)
+          .resolves({ blueprint: blueprint() })
+          .on(GetBlueprintCommand, { blueprintStage: 'DEVELOPMENT' })
+          .resolves({ blueprint: DRAFT });
+      });
+
+      it('should copy over the stage that the dialog showed', async () => {
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'DEVELOPMENT',
+          targetStage: 'LIVE',
+          loaded: { source: DRAFT_CONTENT, target: LIVE_CONTENT },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(response.body).toMatchObject({ blueprint: { id: BLUEPRINT_ID } });
+        expect(
+          dataAutomationMock
+            .commandCalls(CopyBlueprintStageCommand)
+            .map((call) => call.args[0].input),
+        ).toEqual([
+          { blueprintArn: BLUEPRINT_ARN, sourceStage: 'DEVELOPMENT', targetStage: 'LIVE' },
+        ]);
+      });
+
+      it('should create a stage that the blueprint does not have', async () => {
+        // Arrange
+        dataAutomationMock
+          .on(GetBlueprintCommand, { blueprintStage: 'DEVELOPMENT' })
+          .rejects(notFound('Blueprint Arn not found.'));
+
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'LIVE',
+          targetStage: 'DEVELOPMENT',
+          loaded: { source: LIVE_CONTENT, target: null },
+        });
+
+        // Assert
+        expect(response.status).toBe(200);
+        expect(dataAutomationMock.commandCalls(CopyBlueprintStageCommand)).toHaveLength(1);
+      });
+
+      it.each([
+        ['the target stage was made meanwhile', { source: LIVE_CONTENT, target: null }],
+        [
+          'the KMS key of the target stage changed meanwhile',
+          { source: LIVE_CONTENT, target: { ...DRAFT_CONTENT, kmsKeyId: 'lc-old-key' } },
+        ],
+        [
+          'the source stage changed meanwhile',
+          { source: { ...LIVE_CONTENT, schema: '{"class":"Older"}' }, target: DRAFT_CONTENT },
+        ],
+      ])('should refuse the copy when %s', async (_label, loaded) => {
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'LIVE',
+          targetStage: 'DEVELOPMENT',
+          loaded,
+        });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(dataAutomationMock.commandCalls(CopyBlueprintStageCommand)).toHaveLength(0);
+      });
+
+      it('should refuse to copy a stage to itself', async () => {
+        // Act
+        const response = await callRoute(routes, COPY_PATH, 'POST', {
+          sourceStage: 'LIVE',
+          targetStage: 'LIVE',
+        });
+
+        // Assert
+        expect(response.status).toBe(400);
+        expect(dataAutomationMock.commandCalls(CopyBlueprintStageCommand)).toHaveLength(0);
+      });
+    });
+
+    it('should refuse a version of a stage that is not the one changed last', async () => {
+      // Arrange
+      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
+
+      // Act
+      const response = await callRoute(
+        routes,
+        `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}/versions`,
+        'POST',
+        { stage: 'DEVELOPMENT' },
+      );
+
+      // Assert
+      expect(response.status).toBe(409);
+      expect(dataAutomationMock.commandCalls(CreateBlueprintVersionCommand)).toHaveLength(0);
+    });
+
     it('should create a version and answer 201 with its number', async () => {
       // Arrange
+      dataAutomationMock.on(GetBlueprintCommand).resolves({ blueprint: blueprint() });
       dataAutomationMock
         .on(CreateBlueprintVersionCommand)
         .resolves({ blueprint: blueprint({ blueprintVersion: '1' }) });
@@ -811,6 +956,7 @@ describe('Bedrock build-assess routes', () => {
         routes,
         `/data-automation/blueprints/${encodeURIComponent(BLUEPRINT_ARN)}/versions`,
         'POST',
+        { stage: 'LIVE' },
       );
 
       // Assert
@@ -838,6 +984,43 @@ describe('Bedrock build-assess routes', () => {
         { blueprintArn: BLUEPRINT_ARN, blueprintVersion: '2' },
         { blueprintArn: BLUEPRINT_ARN },
       ]);
+    });
+  });
+
+  describe('data automation tags', () => {
+    it.each([
+      ['projects', PROJECT_ARN],
+      ['blueprints', BLUEPRINT_ARN],
+    ])('should save only what changed in the tags of %s', async (resource, arn) => {
+      // Arrange
+      const path = `/data-automation/${resource}/${encodeURIComponent(arn)}/tags`;
+      dataAutomationMock.on(ListTagsForResourceCommand).resolves({
+        tags: [
+          { key: 'team', value: 'lc' },
+          { key: 'added', value: 'elsewhere' },
+        ],
+      });
+      dataAutomationMock.on(TagResourceCommand).resolves({});
+      dataAutomationMock.on(UntagResourceCommand).resolves({});
+
+      // Act
+      const read = await callRoute(routes, path);
+      const saved = await callRoute(routes, path, 'PUT', {
+        tags: { stage: 'test' },
+        loaded: { team: 'lc' },
+      });
+
+      // Assert
+      expect(read.body).toEqual({ tags: { team: 'lc', added: 'elsewhere' } });
+      expect(saved.status).toBe(204);
+      expect(dataAutomationMock.commandCalls(UntagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceARN: arn,
+        tagKeys: ['team'],
+      });
+      expect(dataAutomationMock.commandCalls(TagResourceCommand)[0]?.args[0].input).toEqual({
+        resourceARN: arn,
+        tags: [{ key: 'stage', value: 'test' }],
+      });
     });
   });
 });

@@ -25,8 +25,14 @@ import {
   projectStatus,
 } from '../build-assess-format';
 import { buildAssessPaths } from '../build-assess-paths';
-import { useBlueprints, useProject } from '../build-assess-queries';
+import {
+  useBlueprints,
+  useDataAutomationTags,
+  useProject,
+  useSetDataAutomationTags,
+} from '../build-assess-queries';
 import type { Project, ProjectBlueprint } from '../build-assess-types';
+import { ResourceTags } from '../../components/ResourceTags';
 import { StatusCell } from '../../components/StatusCell';
 import { DeleteProjectModal } from './DeleteProjectModal';
 import { isMissingResource } from '../../bedrock-errors';
@@ -92,7 +98,18 @@ function CustomOutputTable({ blueprints }: { blueprints: readonly ProjectBluepri
         },
         { id: 'id', header: 'Blueprint Id', cell: (item) => item.id },
         { id: 'version', header: 'Version', cell: (item) => item.version ?? EMPTY_VALUE },
+        { id: 'stage', header: 'Stage', cell: (item) => formatStage(item.stage) },
       ]}
+    />
+  );
+}
+
+function ProjectTags({ arn }: { arn: string }) {
+  return (
+    <ResourceTags
+      query={useDataAutomationTags('projects', arn)}
+      mutation={useSetDataAutomationTags('projects', arn)}
+      resourceLabel="project"
     />
   );
 }
@@ -121,6 +138,7 @@ function ProjectContent({ project }: { project: Project }) {
       </Container>
       <StandardOutputSummary project={project} />
       <CustomOutputTable blueprints={project.blueprints} />
+      <ProjectTags arn={project.arn} />
     </SpaceBetween>
   );
 }
