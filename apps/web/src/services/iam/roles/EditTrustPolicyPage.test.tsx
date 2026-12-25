@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
-import { createRoleDetail, iamApiUrls } from '../iam-test-data';
+import { createRoleDetail, iamApiUrls, LAMBDA_TRUST_POLICY } from '../iam-test-data';
 
 const ROLE_NAME = 'lambda-role';
 const EDIT_PATH = `/iam/roles/${ROLE_NAME}/trust-policy`;
@@ -50,7 +50,7 @@ describe('EditTrustPolicyPage', () => {
     // Assert
     expect(await screen.findByText('Trust policy updated for lambda-role.')).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', TRUST_POLICY_API_PATH)).toEqual([
-      { document: EVENTS_TRUST_POLICY },
+      { document: EVENTS_TRUST_POLICY, loaded: LAMBDA_TRUST_POLICY },
     ]);
     expect(await screen.findByRole('tab', { name: 'Trust relationships' })).toHaveAttribute(
       'aria-selected',
@@ -69,7 +69,9 @@ describe('EditTrustPolicyPage', () => {
       },
     });
     renderApp(EDIT_PATH);
-    await screen.findByLabelText('Trust policy');
+    fireEvent.change(await screen.findByLabelText('Trust policy'), {
+      target: { value: EVENTS_TRUST_POLICY.replace('Principal', 'Principals') },
+    });
 
     // Act
     await user.click(screen.getByRole('button', { name: 'Update policy' }));

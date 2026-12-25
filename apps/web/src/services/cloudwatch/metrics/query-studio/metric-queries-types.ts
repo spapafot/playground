@@ -14,6 +14,9 @@ export interface MetricQueryDefinition extends MetricQuerySummary {
   createdAt: string | null;
 }
 
+/** The settings of a saved query that its edits started from, as they were stored. */
+export type LoadedMetricQuery = Pick<MetricQueryDefinition, 'path' | 'expression' | 'type'>;
+
 export interface MetricQueryInput {
   path: string;
   expression: string;

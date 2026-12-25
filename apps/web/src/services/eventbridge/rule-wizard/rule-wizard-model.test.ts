@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createRuleDetail } from '../eventbridge-test-data';
+import { createRuleDetail, createSqsTarget } from '../eventbridge-test-data';
 import { createEmptyTarget } from './rule-target-model';
 import {
   buildCreateRuleInput,
@@ -9,6 +9,7 @@ import {
   createDefaultValues,
   isStepValid,
   parseScheduleExpression,
+  reapplyRuleEdits,
   type RuleWizardValues,
   STEP_INDEX,
   validatePattern,
@@ -243,5 +244,57 @@ describe('valuesFromRule', () => {
     // Assert
     expect(values.ruleKind).toBe('schedule');
     expect(buildScheduleExpression(values)).toBe('rate(1 hour)');
+  });
+});
+
+describe('reapplyRuleEdits', () => {
+  const ADDED_ARN = `${QUEUE_ARN}-added`;
+
+  function openRule(targets: ReturnType<typeof createSqsTarget>[]): RuleWizardValues {
+    return valuesFromRule(createRuleDetail({ targets }), SAMPLE_CONTEXT);
+  }
+
+  function targetArns(values: RuleWizardValues): string[] {
+    return values.targets.map(({ arn }) => arn);
+  }
+
+  it('should keep a target that the user added next to one that was added elsewhere', () => {
+    // Arrange
+    const elsewhere = createSqsTarget({ id: 'Target2', arn: `${QUEUE_ARN}-elsewhere` });
+    const opened = openRule([createSqsTarget()]);
+    const added = { ...createEmptyTarget(), arn: ADDED_ARN };
+    const edited = { ...opened, targets: [...opened.targets, added] };
+
+    // Act
+    const values = reapplyRuleEdits(opened, edited, openRule([createSqsTarget(), elsewhere]));
+
+    // Assert
+    expect(targetArns(values)).toEqual([QUEUE_ARN, elsewhere.arn, ADDED_ARN]);
+  });
+
+  it('should fill the blank target of a rule that still has none', () => {
+    // Arrange
+    const opened = openRule([]);
+    const edited = {
+      ...opened,
+      targets: opened.targets.map((target) => ({ ...target, arn: ADDED_ARN })),
+    };
+
+    // Act
+    const values = reapplyRuleEdits(opened, edited, openRule([]));
+
+    // Assert
+    expect(targetArns(values)).toEqual([ADDED_ARN]);
+  });
+
+  it('should show one blank target after the only one was removed elsewhere', () => {
+    // Arrange
+    const opened = openRule([createSqsTarget()]);
+
+    // Act
+    const values = reapplyRuleEdits(opened, { ...opened, description: 'typed' }, openRule([]));
+
+    // Assert
+    expect(targetArns(values)).toEqual(['']);
   });
 });

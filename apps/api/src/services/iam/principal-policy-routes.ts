@@ -1,4 +1,5 @@
 import type { Hono } from 'hono';
+import { z } from 'zod';
 import { validate } from '../../validation.js';
 import {
   MAX_POLICY_NAME_LENGTH,
@@ -9,6 +10,11 @@ import {
 } from './iam-schemas.js';
 import type { PrincipalKind } from './iam-mappers.js';
 import type { IamService } from './iam-service.js';
+
+const putInlinePolicySchema = documentSchema.extend({
+  /** Null when the user makes a new policy, which then never replaces one of the same name. */
+  loaded: z.null().optional(),
+});
 
 /** Policy routes shared by roles, users and groups, mounted under /<plural>/:name. */
 export function addPrincipalPolicyRoutes(
@@ -50,7 +56,7 @@ export function addPrincipalPolicyRoutes(
   );
   routes.put(
     `${prefix}/:name/inline-policies/:policyName`,
-    validate('json', documentSchema),
+    validate('json', putInlinePolicySchema),
     async (context) => {
       const policyName = context.req.param('policyName');
       if (!ENTITY_NAME_PATTERN.test(policyName) || policyName.length > MAX_POLICY_NAME_LENGTH) {
@@ -59,8 +65,9 @@ export function addPrincipalPolicyRoutes(
           400,
         );
       }
-      const { document } = context.req.valid('json');
-      await service.putInlinePolicy(kind, context.req.param('name'), policyName, document);
+      const { document, loaded } = context.req.valid('json');
+      const name = context.req.param('name');
+      await service.putInlinePolicy(kind, name, policyName, document, loaded);
       return context.body(null, 204);
     },
   );

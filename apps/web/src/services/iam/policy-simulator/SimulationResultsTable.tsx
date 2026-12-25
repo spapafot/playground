@@ -9,6 +9,7 @@ import TextFilter from '@cloudscape-design/components/text-filter';
 
 import { EmptyState } from '../../../components/EmptyState';
 import { EMPTY_VALUE } from '../../../config';
+import { matchCountText } from '../../../utils/match-count';
 import type { SimulationDecision, SimulationResult } from './policy-simulator-api';
 
 const DECISIONS: Record<SimulationDecision, { type: StatusIndicatorProps.Type; label: string }> = {
@@ -118,7 +119,7 @@ export function SimulationResultsTable({ results, loading }: SimulationResultsTa
           {...filterProps}
           filteringPlaceholder="Find results"
           filteringAriaLabel="Find results"
-          countText={`${filteredItemsCount ?? 0} ${filteredItemsCount === 1 ? 'match' : 'matches'}`}
+          countText={matchCountText(filteredItemsCount)}
         />
       }
     />

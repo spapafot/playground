@@ -78,8 +78,23 @@ export const createMetricFilterSchema = z
   .object({ name: filterName, ...metricFilterFields })
   .refine(noDefaultWithDimensions, DEFAULT_WITH_DIMENSIONS);
 
+/** Read from a stored filter, which may break the rules for what a user enters. */
+const loadedMetricFilter = z.object({
+  filterPattern: z.string(),
+  metricNamespace: z.string(),
+  metricName: z.string(),
+  metricValue: z.string(),
+  defaultValue: metricFilterFields.defaultValue,
+  unit: metricFilterFields.unit,
+  dimensions: z.record(z.string(), z.string()).optional(),
+});
+
 export const updateMetricFilterSchema = z
-  .object(metricFilterFields)
+  .object({
+    ...metricFilterFields,
+    // What the form was opened with: only what differs from it is saved
+    loaded: loadedMetricFilter.optional(),
+  })
   .refine(noDefaultWithDimensions, DEFAULT_WITH_DIMENSIONS);
 
 export const logEventMessages = z

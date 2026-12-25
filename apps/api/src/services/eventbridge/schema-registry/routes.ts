@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { EventBridgeAreaRoutes } from '../eventbridge-context.js';
-import { isJsonObject, replaceTagsSchema, tagsSchema } from '../schemas.js';
+import { isJsonObject, loadedTagsSchema, replaceTagsSchema, tagsSchema } from '../schemas.js';
 import {
   CODE_BINDING_LANGUAGES,
   createRegistry,
@@ -56,6 +56,10 @@ const createRegistrySchema = z.object({
 
 const updateRegistrySchema = z.object({
   description: z.string().max(MAX_SCHEMA_DESCRIPTION_LENGTH).optional(),
+  tags: tagsSchema.optional(),
+  loaded: z
+    .object({ description: z.string().optional(), tags: loadedTagsSchema.optional() })
+    .optional(),
 });
 
 const createSchemaSchema = z.object({
@@ -78,6 +82,7 @@ const updateSchemaSchema = z
     description: z.string().max(MAX_SCHEMA_DESCRIPTION_LENGTH).optional(),
     type: z.enum(SCHEMA_TYPES).optional(),
     content: contentSchema.optional(),
+    loaded: z.object({ version: z.string(), description: z.string().optional() }).optional(),
   })
   .refine(
     (input) => input.content === undefined || input.type !== undefined,
@@ -122,17 +127,8 @@ export const createSchemaRegistryRoutes: EventBridgeAreaRoutes = (eventbridge) =
       '/schema-registries/:registry',
       validate('json', updateRegistrySchema),
       async (context) => {
-        const { description } = context.req.valid('json');
-        await updateRegistry(eventbridge, context.req.param('registry'), description);
-        return context.body(null, 204);
-      },
-    )
-    .put(
-      '/schema-registries/:registry/tags',
-      validate('json', replaceTagsSchema),
-      async (context) => {
-        const registry = await getRegistry(eventbridge, context.req.param('registry'));
-        await setSchemaTags(eventbridge, registry.arn, context.req.valid('json').tags);
+        const { loaded, ...edited } = context.req.valid('json');
+        await updateRegistry(eventbridge, context.req.param('registry'), edited, loaded);
         return context.body(null, 204);
       },
     )
@@ -172,7 +168,8 @@ export const createSchemaRegistryRoutes: EventBridgeAreaRoutes = (eventbridge) =
     })
     .put(SCHEMA_PATH, validate('json', updateSchemaSchema), async (context) => {
       const { registry, schema } = context.req.param();
-      const version = await updateSchema(eventbridge, registry, schema, context.req.valid('json'));
+      const { loaded, ...edited } = context.req.valid('json');
+      const version = await updateSchema(eventbridge, registry, schema, edited, loaded);
       return context.json({ version });
     })
     .delete(SCHEMA_PATH, async (context) => {
@@ -188,7 +185,7 @@ export const createSchemaRegistryRoutes: EventBridgeAreaRoutes = (eventbridge) =
     .put(`${SCHEMA_PATH}/tags`, validate('json', replaceTagsSchema), async (context) => {
       const { registry, schema } = context.req.param();
       const detail = await getSchema(eventbridge, registry, schema, undefined);
-      if (detail.arn) await setSchemaTags(eventbridge, detail.arn, context.req.valid('json').tags);
+      if (detail.arn) await setSchemaTags(eventbridge, detail.arn, context.req.valid('json'));
       return context.body(null, 204);
     })
     .get(`${SCHEMA_PATH}/export`, validate('query', versionQuerySchema), async (context) => {

@@ -1,4 +1,5 @@
 import {
+  DescribeRegistryCommand,
   DescribeSchemaCommand,
   ListSchemasCommand,
   ListSchemaVersionsCommand,
@@ -7,13 +8,20 @@ import {
   SearchSchemasCommand,
   TagResourceCommand,
   UntagResourceCommand,
+  UpdateRegistryCommand,
   UpdateSchemaCommand,
 } from '@aws-sdk/client-schemas';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createTestContext } from '../eventbridge-test-context.js';
 import { createEventBridgeRoutes } from '../routes.js';
-import { getSchema, listSchemas, setSchemaTags, updateSchema } from './schema-registry-service.js';
+import {
+  getSchema,
+  listSchemas,
+  setSchemaTags,
+  updateRegistry,
+  updateSchema,
+} from './schema-registry-service.js';
 
 const schemasMock = mockClient(SchemasClient);
 const context = createTestContext();
@@ -119,10 +127,91 @@ describe('schema registry', () => {
     });
   });
 
+  it('should refuse new content when somebody else added a version meanwhile', async () => {
+    schemasMock.on(DescribeSchemaCommand).resolves({ SchemaVersion: '3' });
+
+    const update = updateSchema(
+      context,
+      'orders',
+      'orders@OrderPlaced',
+      { type: 'OpenApi3', content: '{"openapi":"3.0.0"}' },
+      { version: '2' },
+    );
+
+    await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(schemasMock.commandCalls(UpdateSchemaCommand)).toHaveLength(0);
+  });
+
+  it('should leave the description out of an update that changes only the content', async () => {
+    // Arrange
+    schemasMock.on(DescribeSchemaCommand).resolves({ SchemaVersion: '2' });
+    schemasMock.on(UpdateSchemaCommand).resolves({ SchemaVersion: '3' });
+    const content = '{"openapi":"3.0.0"}';
+
+    // Act
+    await updateSchema(
+      context,
+      'orders',
+      'orders@OrderPlaced',
+      { type: 'OpenApi3', content, description: 'As opened' },
+      { version: '2', description: 'As opened' },
+    );
+
+    // Assert
+    const input = schemasMock.commandCalls(UpdateSchemaCommand)[0]?.args[0].input;
+    expect(input).toMatchObject({ Content: content, Description: undefined });
+  });
+
+  it('should put the description of a registry back when its tags are refused', async () => {
+    // Arrange
+    schemasMock.on(DescribeRegistryCommand).resolves({
+      RegistryName: 'orders',
+      RegistryArn: 'arn:aws:schemas:us-east-1:000000000000:registry/orders',
+      Description: 'Changed elsewhere',
+    });
+    schemasMock.on(ListTagsForResourceCommand).resolves({ Tags: {} });
+    schemasMock.on(UpdateRegistryCommand).resolves({});
+    schemasMock.on(TagResourceCommand).rejects(new Error('Too many tags'));
+
+    // Act
+    const update = updateRegistry(
+      context,
+      'orders',
+      { description: 'After', tags: { team: 'orders' } },
+      { description: 'Before', tags: {} },
+    );
+
+    // Assert
+    await expect(update).rejects.toThrow('Too many tags');
+    expect(
+      schemasMock.commandCalls(UpdateRegistryCommand).map(({ args }) => args[0].input.Description),
+    ).toEqual(['After', 'Changed elsewhere']);
+  });
+
+  it('should not write the description of a registry when only its tags changed', async () => {
+    // Arrange
+    schemasMock.on(DescribeRegistryCommand).resolves({ RegistryName: 'orders' });
+    schemasMock.on(ListTagsForResourceCommand).resolves({ Tags: { elsewhere: 'yes' } });
+    schemasMock.on(TagResourceCommand).resolves({});
+
+    // Act
+    await updateRegistry(
+      context,
+      'orders',
+      { description: 'As opened', tags: { team: 'orders' } },
+      { description: 'As opened', tags: {} },
+    );
+
+    // Assert
+    expect(schemasMock.commandCalls(UpdateRegistryCommand)).toHaveLength(0);
+    expect(schemasMock.commandCalls(UntagResourceCommand)).toHaveLength(0);
+    expect(schemasMock.commandCalls(TagResourceCommand)).toHaveLength(1);
+  });
+
   it('should remove the tags that are gone and set the others', async () => {
     schemasMock.on(ListTagsForResourceCommand).resolves({ Tags: { old: '1', kept: '2' } });
 
-    await setSchemaTags(context, SCHEMA_ARN, { kept: '3' });
+    await setSchemaTags(context, SCHEMA_ARN, { tags: { kept: '3' } });
 
     expect(schemasMock.commandCalls(UntagResourceCommand)[0]?.args[0].input.TagKeys).toEqual([
       'old',

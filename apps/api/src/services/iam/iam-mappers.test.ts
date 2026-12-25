@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   decodePolicyDocument,
   describeTrustedEntities,
-  diffTags,
   policyTypeOf,
   toAccountSummary,
   toAttachedManagedPolicy,
@@ -161,13 +160,6 @@ describe('policy mappers', () => {
 });
 
 describe('small helpers', () => {
-  it('should diff tag sets into removed keys and changed tags', () => {
-    expect(diffTags({ a: '1', b: '2' }, { b: '3', c: '' })).toEqual({
-      removedKeys: ['a'],
-      changedTags: { b: '3', c: '' },
-    });
-  });
-
   it('should read the account summary counters', () => {
     expect(
       toAccountSummary({ Users: 2, Groups: 1, Roles: 3, Policies: 4, Providers: 5, MFADevices: 0 }),

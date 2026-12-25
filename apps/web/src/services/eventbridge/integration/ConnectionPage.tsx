@@ -19,7 +19,7 @@ import { secretsManagerPaths } from '../../secretsmanager/secretsmanager-paths';
 import { DetailPairs } from '../components/DetailPairs';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { AUTHORIZATION_TYPE_LABELS } from './AuthorizationFields';
+import { AUTHORIZATION_TYPE_LABELS } from './connection-form-model';
 import {
   PARAMETER_LOCATION_LABELS,
   PARAMETER_LOCATIONS,

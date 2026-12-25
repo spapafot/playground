@@ -1,12 +1,12 @@
 import { request } from '../../../api/client';
-import type { RuleState } from '../eventbridge-types';
+import type { RuleState, TagsChange } from '../eventbridge-types';
 import type {
   CreateScheduleGroupInput,
   CreateScheduleInput,
   ScheduleDetail,
+  ScheduleEdit,
   ScheduleGroup,
   ScheduleGroupDetail,
-  ScheduleInput,
   ScheduleRef,
   ScheduleSummary,
 } from './scheduler-types';
@@ -34,8 +34,14 @@ export const schedulerApi = {
   createSchedule: (input: CreateScheduleInput): Promise<{ arn: string }> =>
     request<{ arn: string }>(SCHEDULES_PATH, { method: 'POST', body: input }),
 
-  updateSchedule: (schedule: ScheduleRef, input: ScheduleInput): Promise<{ arn: string }> =>
-    request<{ arn: string }>(schedulePath(schedule), { method: 'PUT', body: input }),
+  updateSchedule: (
+    schedule: ScheduleRef,
+    { input, loaded }: ScheduleEdit,
+  ): Promise<{ arn: string }> =>
+    request<{ arn: string }>(schedulePath(schedule), {
+      method: 'PUT',
+      body: { ...input, loaded },
+    }),
 
   setScheduleState: (schedule: ScheduleRef, state: RuleState): Promise<void> =>
     request<void>(`${schedulePath(schedule)}/${state === 'ENABLED' ? 'enable' : 'disable'}`, {
@@ -57,6 +63,6 @@ export const schedulerApi = {
   deleteGroup: (name: string): Promise<void> =>
     request<void>(groupPath(name), { method: 'DELETE' }),
 
-  setGroupTags: (name: string, tags: Record<string, string>): Promise<void> =>
-    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: { tags } }),
+  setGroupTags: (name: string, change: TagsChange): Promise<void> =>
+    request<void>(`${groupPath(name)}/tags`, { method: 'PUT', body: change }),
 };

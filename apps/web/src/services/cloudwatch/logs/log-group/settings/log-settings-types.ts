@@ -24,6 +24,11 @@ export interface MetricFilterInput {
   dimensions?: Record<string, string>;
 }
 
+/** Only what differs from `loaded`, what the form was opened with, is saved. */
+export interface MetricFilterEdit extends MetricFilterInput {
+  loaded: MetricFilterInput;
+}
+
 export interface MetricFilterTestMatch {
   eventNumber: number;
   message: string;
@@ -57,6 +62,11 @@ export interface CreateSubscriptionFilterInput {
   distribution?: 'ByLogStream' | 'Random';
 }
 
+/** Only what differs from `loaded`, what the dialog was opened with, is saved. */
+export interface SubscriptionFilterEdit extends Omit<CreateSubscriptionFilterInput, 'name'> {
+  loaded: Pick<SubscriptionFilter, 'filterPattern' | 'destinationArn' | 'roleArn' | 'distribution'>;
+}
+
 export const MANAGED_DATA_IDENTIFIERS = ['EmailAddress', 'IpAddress', 'CreditCardNumber'] as const;
 export type ManagedDataIdentifier = (typeof MANAGED_DATA_IDENTIFIERS)[number];
 
@@ -72,8 +82,27 @@ export interface DataProtectionPolicyInput {
   auditLogGroupName: string | null;
 }
 
+/** `loaded` is what the dialog was opened with. */
+export interface DataProtectionPolicyEdit {
+  policy: DataProtectionPolicyInput;
+  /** The document, null for no policy. */
+  loaded: string | null;
+}
+
+export interface IndexPolicyEdit {
+  fields: string[];
+  loaded: string[];
+}
+
+export interface TransformerEdit {
+  processors: TransformerProcessor[];
+  loaded: TransformerProcessor[] | null;
+}
+
 export interface IndexPolicy {
   fields: string[];
+  /** Fields with a type, such as facets. */
+  typedFields: string[];
   source: string;
   lastUpdateTime: string | null;
 }
@@ -144,6 +173,11 @@ export interface UpdateAnomalyDetectorInput {
   anomalyVisibilityTime?: number;
 }
 
+/** Only what differs from `loaded`, what the dialog was opened with, is saved. */
+export interface AnomalyDetectorEdit extends UpdateAnomalyDetectorInput {
+  loaded: UpdateAnomalyDetectorInput;
+}
+
 export interface Anomaly {
   id: string;
   detectorArn: string;
@@ -184,6 +218,13 @@ export interface ContributorInsightsRuleInput {
   valueField?: string;
   filters: RuleFilter[];
   enabled: boolean;
+}
+
+export type ContributorInsightsRuleSettings = Omit<ContributorInsightsRuleInput, 'name'>;
+
+/** Only what differs from `loaded`, what the dialog was opened with, is saved. */
+export interface ContributorInsightsRuleEdit extends ContributorInsightsRuleSettings {
+  loaded: ContributorInsightsRuleSettings;
 }
 
 export interface ContributorInsightsRule extends Omit<ContributorInsightsRuleInput, 'valueField'> {

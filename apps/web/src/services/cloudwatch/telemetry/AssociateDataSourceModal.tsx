@@ -1,12 +1,12 @@
 import Autosuggest from '@cloudscape-design/components/autosuggest';
 import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { useLogDataSources } from '../logs/log-group/settings/log-settings-queries';
 import {
   dataSourceNameSuggestions,
@@ -38,7 +38,6 @@ export function AssociateDataSourceModal({
   const associate = useAssociateS3TableIntegrationSource(integrationArn);
   const accountSources = useLogDataSources();
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const [values, setValues] = useState<DataSourceFormValues>({ name: '', type: '' });
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const errors = hasSubmitted ? validateDataSource(values, associated) : {};
@@ -57,27 +56,17 @@ export function AssociateDataSourceModal({
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to associate data source'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Associate data source"
+      saveLabel="Associate data source"
+      saving={associate.isPending}
+      error={dialogFailure(associate.error, 'Failed to associate data source')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={associate.isPending} onClick={save}>
-              Associate data source
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <Box variant="p">
@@ -116,6 +105,6 @@ export function AssociateDataSourceModal({
           />
         </FormField>
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

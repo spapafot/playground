@@ -14,7 +14,7 @@ import { type ObjectRef, toSdkRef } from '../objects/object-ref.js';
 import { fromTagSet, isAwsError, toTagSet } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import type { EncryptionInput, MetadataInput } from '../s3-object-settings.js';
-import { applyTagsChange, type TagsChange } from '../shared/tags-change.js';
+import { applyTagsChange, type TagsChange } from '../../shared/save-tags.js';
 import {
   type ActionResult,
   type ActionTargets,

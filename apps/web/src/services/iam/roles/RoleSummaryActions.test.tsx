@@ -45,7 +45,11 @@ describe('Role summary and sessions', () => {
     // Assert
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PATCH', ROLE_API_PATH)).toEqual([
-        { description: '', maxSessionDuration: 14400 },
+        {
+          description: '',
+          maxSessionDuration: 14400,
+          loaded: { description: 'Old text', maxSessionDuration: 3600 },
+        },
       ]);
     });
     expect(await screen.findByText(`Role ${ROLE_NAME} updated.`)).toBeInTheDocument();

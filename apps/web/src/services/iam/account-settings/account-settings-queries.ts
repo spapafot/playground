@@ -2,7 +2,12 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { useIamMutation } from '../iam-queries';
-import { accountSettingsApi, type PasswordPolicy, type StsSettings } from './account-settings-api';
+import {
+  accountSettingsApi,
+  type PasswordPolicy,
+  type PasswordPolicyEdit,
+  type StsSettings,
+} from './account-settings-api';
 
 export const accountSettingsQueryKeys = {
   alias: ['iam', 'account-alias'] as const,
@@ -34,10 +39,10 @@ export function usePasswordPolicy(): UseQueryResult<PasswordPolicy | null, ApiEr
 
 /** Null goes back to the IAM default password policy. */
 export function useSavePasswordPolicy() {
-  return useIamMutation<void, PasswordPolicy | null>((policy) =>
-    policy === null
+  return useIamMutation<void, PasswordPolicyEdit | null>((edit) =>
+    edit === null
       ? accountSettingsApi.deletePasswordPolicy()
-      : accountSettingsApi.updatePasswordPolicy(policy),
+      : accountSettingsApi.updatePasswordPolicy(edit),
   );
 }
 

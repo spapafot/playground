@@ -8,7 +8,7 @@ import { assertLoadedState } from '../../shared/loaded-state.js';
 import { getControlTags, setControlTags } from '../shared/control-tags.js';
 import { hasErrorName, toOptionalS3Tags, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
-import type { TagsChange } from '../shared/tags-change.js';
+import type { TagsChange } from '../../shared/save-tags.js';
 import { fromSdkFilter, toSdkFilter, type GroupFilter } from './group-filter.js';
 
 const HTTP_CONFLICT = 409;

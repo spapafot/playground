@@ -17,11 +17,12 @@ import {
   PutRolePolicyCommand,
   type Role,
 } from '@aws-sdk/client-iam';
+import { assertLoadedPolicy } from '../../shared/loaded-state.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { readServicePrincipals } from '../../shared/service-role.js';
 import type { PermissionsService } from '../permissions/permissions-service.js';
 import { expectEntity, hasTags } from '../iam-common.js';
 import {
-  diffTags,
   type RoleDetail,
   type RoleSummary,
   toRoleDetail,
@@ -185,35 +186,51 @@ export function createRolesService(getClient: () => IAMClient, dependencies: Rol
     return toRoleDetail(expectEntity(response.Role, 'Role'), instanceProfiles);
   }
 
-  async function updateRole(roleName: string, input: UpdateRoleInput): Promise<void> {
+  /**
+   * Changes what the user changed since `loaded`. UpdateRole sets a session duration that it is
+   * not given back to one hour, so both settings always go out, one of them as it is now.
+   */
+  async function updateRole(
+    roleName: string,
+    edited: UpdateRoleInput,
+    loaded: UpdateRoleInput = {},
+  ): Promise<void> {
+    const role = await describeRole(roleName);
+    const isEdited = (field: keyof UpdateRoleInput) =>
+      edited[field] !== undefined && edited[field] !== loaded[field];
     await getClient().send(
       new UpdateRoleCommand({
         RoleName: roleName,
-        Description: input.description,
-        MaxSessionDuration: input.maxSessionDuration,
+        Description: isEdited('description') ? edited.description : role.Description,
+        MaxSessionDuration: isEdited('maxSessionDuration')
+          ? edited.maxSessionDuration
+          : role.MaxSessionDuration,
       }),
     );
   }
 
-  async function updateTrustPolicy(roleName: string, document: string): Promise<void> {
+  /** `loaded` is the policy that the document was made from. */
+  async function updateTrustPolicy(
+    roleName: string,
+    document: string,
+    loaded?: string,
+  ): Promise<void> {
+    if (loaded !== undefined) {
+      const { trustPolicy } = toRoleDetail(await describeRole(roleName));
+      assertLoadedPolicy(`The trust policy of ${roleName}`, loaded, trustPolicy);
+    }
     await getClient().send(
       new UpdateAssumeRolePolicyCommand({ RoleName: roleName, PolicyDocument: document }),
     );
   }
 
-  async function setRoleTags(roleName: string, tags: Record<string, string>): Promise<void> {
-    const { removedKeys, changedTags } = diffTags(
-      toRoleDetail(await describeRole(roleName)).tags,
-      tags,
-    );
-    if (removedKeys.length > 0) {
-      await getClient().send(new UntagRoleCommand({ RoleName: roleName, TagKeys: removedKeys }));
-    }
-    if (Object.keys(changedTags).length > 0) {
-      await getClient().send(
-        new TagRoleCommand({ RoleName: roleName, Tags: toTagList(changedTags) }),
-      );
-    }
+  async function setRoleTags(roleName: string, change: TagsChange): Promise<void> {
+    await saveTags(toRoleDetail(await describeRole(roleName)).tags, change, {
+      remove: (keys) =>
+        getClient().send(new UntagRoleCommand({ RoleName: roleName, TagKeys: keys })),
+      set: (tags) =>
+        getClient().send(new TagRoleCommand({ RoleName: roleName, Tags: toTagList(tags) })),
+    });
   }
 
   /**

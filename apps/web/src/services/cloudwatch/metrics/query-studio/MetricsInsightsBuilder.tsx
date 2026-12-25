@@ -6,6 +6,7 @@ import Input from '@cloudscape-design/components/input';
 import Multiselect from '@cloudscape-design/components/multiselect';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useId } from 'react';
 
 import { toOptions, type MetricCatalog } from './metric-catalog';
 import {
@@ -55,6 +56,8 @@ export function MetricsInsightsBuilder({
   catalog,
   isLoadingMetrics,
 }: MetricsInsightsBuilderProps) {
+  // A FormField gives its ID to every control in it
+  const orderDirectionId = useId();
   const keys = catalog.dimensionKeys(query.namespace, query.metricName);
   const statusType = isLoadingMetrics ? 'loading' : 'finished';
 
@@ -217,6 +220,7 @@ export function MetricsInsightsBuilder({
           <SpaceBetween size="xs">
             <Select
               ariaLabel="Order by"
+              ariaLabelledby=""
               selectedOption={
                 ORDER_OPTIONS.find(
                   (option) => option.value === (query.orderBy?.statistic ?? NO_ORDER),
@@ -238,7 +242,9 @@ export function MetricsInsightsBuilder({
             />
             {query.orderBy && (
               <Select
+                controlId={orderDirectionId}
                 ariaLabel="Order direction"
+                ariaLabelledby=""
                 selectedOption={
                   DIRECTION_OPTIONS.find((option) => option.value === query.orderBy?.direction) ??
                   null

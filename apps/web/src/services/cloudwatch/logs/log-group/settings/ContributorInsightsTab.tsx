@@ -7,7 +7,7 @@ import { DeleteResourceModal } from '../../../../../components/DeleteResourceMod
 import { ResourceTable } from '../../../../../components/ResourceTable';
 import { useNotifications, useReportError } from '../../../../../shell/notifications';
 import { ContributorReportModal } from './ContributorReportModal';
-import { CreateRuleModal } from './CreateRuleModal';
+import { CreateRuleModal, EditRuleModal } from './CreateRuleModal';
 import {
   useContributorInsightsRules,
   useDeleteContributorInsightsRule,
@@ -25,11 +25,6 @@ export function ContributorInsightsTab({ logGroupName }: { logGroupName: string 
   const { notify } = useNotifications();
   const reportError = useReportError();
   const [openModal, setOpenModal] = useState<OpenModal>(null);
-  // Read from the current list, so a refetch never edits a stale rule
-  const editedRule =
-    openModal?.kind === 'edit'
-      ? query.data?.find((rule) => rule.name === openModal.name)
-      : undefined;
   const createButton = (
     <Button onClick={() => setOpenModal({ kind: 'create' })}>Create rule</Button>
   );
@@ -120,13 +115,8 @@ export function ContributorInsightsTab({ logGroupName }: { logGroupName: string 
       {openModal?.kind === 'create' && (
         <CreateRuleModal logGroupName={logGroupName} onDismiss={() => setOpenModal(null)} />
       )}
-      {editedRule && (
-        <CreateRuleModal
-          key={editedRule.name}
-          logGroupName={logGroupName}
-          rule={editedRule}
-          onDismiss={() => setOpenModal(null)}
-        />
+      {openModal?.kind === 'edit' && (
+        <EditRuleModal ruleName={openModal.name} onDismiss={() => setOpenModal(null)} />
       )}
       {openModal?.kind === 'report' && (
         <ContributorReportModal ruleName={openModal.name} onDismiss={() => setOpenModal(null)} />

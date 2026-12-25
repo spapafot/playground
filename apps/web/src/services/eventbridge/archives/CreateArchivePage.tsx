@@ -7,11 +7,7 @@ import {
   DEFAULT_EVENT_BUS_NAME,
   eventbridgePaths,
 } from '../eventbridge-paths';
-import {
-  type ArchiveFormValues,
-  buildCreateArchiveInput,
-  createArchiveFormValues,
-} from './archive-form-model';
+import { buildCreateArchiveInput, createArchiveFormValues } from './archive-form-model';
 import { ArchiveForm } from './ArchiveForm';
 import { useCreateArchive } from './archives-queries';
 
@@ -21,11 +17,11 @@ export function CreateArchivePage() {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const createArchive = useCreateArchive();
-  const [initialValues] = useState(() =>
+  const [values, setValues] = useState(() =>
     createArchiveFormValues(searchParams.get(BUS_QUERY_PARAMETER) || DEFAULT_EVENT_BUS_NAME),
   );
 
-  function create(values: ArchiveFormValues): void {
+  function create(): void {
     const input = buildCreateArchiveInput(values);
     createArchive.mutate(input, {
       onSuccess: () => {
@@ -39,7 +35,8 @@ export function CreateArchivePage() {
   return (
     <ArchiveForm
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       isSaving={createArchive.isPending}
       onSubmit={create}
       onCancel={() => navigate(eventbridgePaths.archives)}

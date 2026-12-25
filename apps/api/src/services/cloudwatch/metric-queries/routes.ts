@@ -31,6 +31,9 @@ const metricQuerySchema = z.object({
   expression: z.string().trim().min(1, 'Enter a query.').max(MAX_QUERY_EXPRESSION_LENGTH),
   type: z.enum(METRIC_QUERY_TYPES),
 });
+const updateMetricQuerySchema = metricQuerySchema.extend({
+  loaded: z.object({ path: z.string(), expression: z.string(), type: z.string() }).optional(),
+});
 
 export function createMetricQueriesRoutes(service: MetricQueriesService) {
   return new Hono()
@@ -43,11 +46,11 @@ export function createMetricQueriesRoutes(service: MetricQueriesService) {
     .get('/metric-queries/:id', async (context) =>
       context.json({ query: await service.getQuery(context.req.param('id')) }),
     )
-    .put('/metric-queries/:id', validate('json', metricQuerySchema), async (context) =>
-      context.json({
-        query: await service.updateQuery(context.req.param('id'), context.req.valid('json')),
-      }),
-    )
+    .put('/metric-queries/:id', validate('json', updateMetricQuerySchema), async (context) => {
+      const { loaded, ...edited } = context.req.valid('json');
+      const query = await service.updateQuery(context.req.param('id'), edited, loaded);
+      return context.json({ query });
+    })
     .delete('/metric-queries/:id', async (context) => {
       await service.deleteQuery(context.req.param('id'));
       return context.body(null, 204);

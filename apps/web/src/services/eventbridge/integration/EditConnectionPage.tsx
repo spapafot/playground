@@ -1,16 +1,21 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
+import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
+import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
-  buildUpdateConnectionInput,
-  type ConnectionFormValues,
+  buildConnectionEdit,
   connectionToFormValues,
+  describeConnection,
+  reapplyConnectionEdits,
 } from './connection-form-model';
 import { ConnectionForm } from './ConnectionForm';
-import { useConnection, useUpdateConnection } from './integration-queries';
+import { integrationKeys, useConnection, useUpdateConnection } from './integration-queries';
 import type { ConnectionDetail } from './integration-types';
 
 function EditForm({ connection }: { connection: ConnectionDetail }) {
@@ -18,24 +23,38 @@ function EditForm({ connection }: { connection: ConnectionDetail }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateConnection = useUpdateConnection(connection.name);
-  // Read once: a refetch after saving must not reset what the user is editing
-  const [initialValues] = useState(() => connectionToFormValues(connection));
+  const form = useEditForm(
+    integrationKeys.connection(connection.name),
+    connection,
+    connectionToFormValues,
+    { reapply: reapplyConnectionEdits, describe: describeConnection },
+  );
   const openDetails = () => navigate(eventbridgePaths.connection(connection.name));
 
-  function save(values: ConnectionFormValues): void {
-    updateConnection.mutate(buildUpdateConnectionInput(values, initialValues), {
+  function save(): void {
+    if (isSameValue(form.values, form.opened)) {
+      openDetails();
+      return;
+    }
+    updateConnection.mutate(buildConnectionEdit(form.values, form.opened, form.state), {
       onSuccess: () => {
         notify({ type: 'success', content: `Connection ${connection.name} was saved.` });
         openDetails();
       },
-      onError: (error) => reportError(error, 'Failed to save connection'),
+      onError: (error) => {
+        if (!form.reloadAfter(error)) reportError(error, 'Failed to save connection');
+      },
     });
   }
 
   return (
     <ConnectionForm
-      initialValues={initialValues}
-      isEdit
+      values={form.values}
+      opened={form.opened}
+      onChange={form.change}
+      notice={
+        form.hasChanged && <ChangedFieldsAlert setting="The connection" replaced={form.replaced} />
+      }
       isSaving={updateConnection.isPending}
       onSubmit={save}
       onCancel={openDetails}
@@ -48,7 +67,8 @@ export function EditConnectionPage() {
   const query = useConnection(name);
 
   // The form brings its own heading
-  if (query.data) return <EditForm connection={query.data} />;
+  const connection = freshData(query);
+  if (connection) return <EditForm connection={connection} />;
   return (
     <ResourcePage
       resourceType="connection"
@@ -57,7 +77,7 @@ export function EditConnectionPage() {
       backHref={eventbridgePaths.connections}
       backText="Connections"
     >
-      {() => null}
+      {() => <LoadingState text="Loading connection" />}
     </ResourcePage>
   );
 }

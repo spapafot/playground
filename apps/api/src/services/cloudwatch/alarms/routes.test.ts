@@ -254,6 +254,7 @@ describe('CloudWatch alarms routes', () => {
       const updated = await call(routes, `/query-alarms/${encodeURIComponent(ALARM_NAME)}`, 'PUT', {
         ...queryBody,
         label: 'Errors',
+        loaded: queryBody,
       });
 
       // Assert
@@ -261,7 +262,8 @@ describe('CloudWatch alarms routes', () => {
       expect(updated.status).toBe(200);
       expect(service.updateQueryAlarm).toHaveBeenCalledWith(
         ALARM_NAME,
-        expect.objectContaining({ label: 'Errors', query: queryBody.query }),
+        { ...queryBody, label: 'Errors' },
+        queryBody,
       );
     });
 
@@ -343,13 +345,13 @@ describe('CloudWatch alarms routes', () => {
 
     // Act
     const created = await call(routes, '/composite-alarms', 'POST', compositeBody);
-    const edited = await call(routes, compositePath, 'PUT', settings);
+    const edited = await call(routes, compositePath, 'PUT', { ...settings, loaded: settings });
 
     // Assert
     expect(created.status).toBe(201);
     expect(edited.status).toBe(200);
     expect(service.createCompositeAlarm).toHaveBeenCalledWith(compositeBody);
-    expect(service.updateCompositeAlarm).toHaveBeenCalledWith(COMPOSITE_NAME, settings);
+    expect(service.updateCompositeAlarm).toHaveBeenCalledWith(COMPOSITE_NAME, settings, settings);
   });
 
   it.each([
@@ -374,13 +376,19 @@ describe('CloudWatch alarms routes', () => {
 
     // Act
     const tags = await call(routes, `${alarmPath}/tags`);
-    const saved = await call(routes, `${alarmPath}/tags`, 'PUT', { tags: { team: 'checkout' } });
+    const saved = await call(routes, `${alarmPath}/tags`, 'PUT', {
+      tags: { team: 'checkout' },
+      loaded: { team: 'orders', 'aws:cloudformation:stack-name': 'shop' },
+    });
     const children = await call(routes, `${alarmPath}/children`);
 
     // Assert
     expect(tags).toEqual({ status: 200, body: { tags: { team: 'orders' } } });
     expect(saved.status).toBe(HTTP_NO_CONTENT);
-    expect(service.setTags).toHaveBeenCalledWith(ALARM_NAME, { team: 'checkout' });
+    expect(service.setTags).toHaveBeenCalledWith(ALARM_NAME, {
+      tags: { team: 'checkout' },
+      loaded: { team: 'orders', 'aws:cloudformation:stack-name': 'shop' },
+    });
     expect(children).toEqual({ status: 200, body: { alarms: [{ name: ALARM_NAME }] } });
   });
 
@@ -397,6 +405,12 @@ describe('CloudWatch alarms routes', () => {
     // Arrange
     const { routes, service } = createApp();
     const logAlarmPath = `/log-alarms/${encodeURIComponent(LOG_ALARM_NAME)}`;
+    // Made elsewhere with a query that Playground does not take
+    const loaded = {
+      ...logAlarmSettings,
+      queryString: 'fields @message | stats count(*)',
+      role: { roleArn: 'arn:aws:iam::000000000000:role/log-alarms' },
+    };
 
     // Act
     const created = await call(routes, '/log-alarms', 'POST', {
@@ -408,6 +422,7 @@ describe('CloudWatch alarms routes', () => {
       ...logAlarmSettings,
       role: { roleArn: 'arn:aws:iam::000000000000:role/log-alarms' },
       scheduleExpression: 'cron(0/5 * * * ?)',
+      loaded,
     });
 
     // Assert
@@ -421,6 +436,32 @@ describe('CloudWatch alarms routes', () => {
     expect(service.updateLogAlarm).toHaveBeenCalledWith(
       LOG_ALARM_NAME,
       expect.objectContaining({ scheduleExpression: 'cron(0/5 * * * ?)' }),
+      loaded,
+    );
+  });
+
+  it('should save a log alarm whose stored query it would refuse as a new one', async () => {
+    // Arrange
+    const { routes, service } = createApp();
+    const loaded = {
+      ...logAlarmSettings,
+      queryString: 'fields @message | stats count(*)',
+      role: { roleArn: 'arn:aws:iam::000000000000:role/log-alarms' },
+    };
+
+    // Act
+    const edited = await call(routes, `/log-alarms/${encodeURIComponent(LOG_ALARM_NAME)}`, 'PUT', {
+      ...loaded,
+      threshold: 99,
+      loaded,
+    });
+
+    // Assert
+    expect(edited.status).toBe(200);
+    expect(service.updateLogAlarm).toHaveBeenCalledWith(
+      LOG_ALARM_NAME,
+      { ...loaded, threshold: 99 },
+      loaded,
     );
   });
 

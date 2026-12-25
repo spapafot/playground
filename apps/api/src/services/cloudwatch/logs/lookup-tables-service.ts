@@ -7,6 +7,7 @@ import {
   type LookupTable as SdkLookupTable,
   UpdateLookupTableCommand,
 } from '@aws-sdk/client-cloudwatch-logs';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 
 export interface LookupTableSummary {
@@ -89,15 +90,25 @@ export function createLookupTablesService(getClient: () => CloudWatchLogsClient)
     return getLookupTable(name);
   }
 
-  /** UpdateLookupTable replaces the whole CSV content. */
+  /**
+   * UpdateLookupTable replaces the whole CSV content, and always needs it. Only the changes since
+   * `loaded` are saved, and content that somebody else changed too is not replaced.
+   */
   async function updateLookupTable(
     name: string,
-    input: LookupTableInput,
+    edited: LookupTableInput,
+    loaded?: LookupTableInput,
   ): Promise<LookupTableDetail> {
-    const table = await findTable(name);
+    const { arn, description, tableBody } = await getLookupTable(name);
+    const current = { description, tableBody };
+    const input = mergeEdit(
+      `The lookup table ${name}`,
+      { current, edited, loaded },
+      { units: ['tableBody'] },
+    );
     await getClient().send(
       new UpdateLookupTableCommand({
-        lookupTableArn: table.arn,
+        lookupTableArn: arn,
         description: input.description,
         tableBody: input.tableBody,
       }),

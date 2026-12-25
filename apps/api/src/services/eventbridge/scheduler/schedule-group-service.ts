@@ -11,6 +11,7 @@ import {
   UntagResourceCommand,
 } from '@aws-sdk/client-scheduler';
 import { tagsToRecord } from '../eventbridge-common.js';
+import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 
 const DEFAULT_GROUP_NAME = 'default';
@@ -95,22 +96,17 @@ export async function deleteScheduleGroup(
   await context.scheduler().send(new DeleteScheduleGroupCommand({ Name: name }));
 }
 
-/** Replaces the group's tags with the given set. */
+/** Saves what the user changed in the group's tags. */
 export async function setScheduleGroupTags(
   context: EventBridgeContext,
   name: string,
-  tags: Record<string, string>,
+  change: TagsChange,
 ): Promise<void> {
   const { arn, tags: currentTags } = await getScheduleGroup(context, name);
-  const removedKeys = Object.keys(currentTags).filter((key) => !(key in tags));
-  if (removedKeys.length > 0) {
-    await context
-      .scheduler()
-      .send(new UntagResourceCommand({ ResourceArn: arn, TagKeys: removedKeys }));
-  }
-  if (Object.keys(tags).length > 0) {
-    await context
-      .scheduler()
-      .send(new TagResourceCommand({ ResourceArn: arn, Tags: sdkTags(tags) }));
-  }
+  await saveTags(currentTags, change, {
+    remove: (keys) =>
+      context.scheduler().send(new UntagResourceCommand({ ResourceArn: arn, TagKeys: keys })),
+    set: (tags) =>
+      context.scheduler().send(new TagResourceCommand({ ResourceArn: arn, Tags: sdkTags(tags) })),
+  });
 }

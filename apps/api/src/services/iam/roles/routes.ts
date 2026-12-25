@@ -33,6 +33,15 @@ const createRoleSchema = z.object({
 const updateRoleSchema = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   maxSessionDuration: sessionDuration.optional(),
+  /** The summary that the dialog was opened with: only the difference is saved. */
+  loaded: z
+    .object({ description: z.string().optional(), maxSessionDuration: z.number().optional() })
+    .optional(),
+});
+
+const updateTrustPolicySchema = documentSchema.extend({
+  /** The policy that the page was opened with. */
+  loaded: z.string().optional(),
 });
 
 export function createRoleRoutes(service: IamService): Hono {
@@ -45,15 +54,21 @@ export function createRoleRoutes(service: IamService): Hono {
     context.json({ role: await service.getRole(context.req.param('name')) }),
   );
   routes.patch('/roles/:name', validate('json', updateRoleSchema), async (context) => {
-    await service.updateRole(context.req.param('name'), context.req.valid('json'));
+    const { loaded, ...summary } = context.req.valid('json');
+    await service.updateRole(context.req.param('name'), summary, loaded);
     return context.body(null, 204);
   });
-  routes.put('/roles/:name/trust-policy', validate('json', documentSchema), async (context) => {
-    await service.updateTrustPolicy(context.req.param('name'), context.req.valid('json').document);
-    return context.body(null, 204);
-  });
+  routes.put(
+    '/roles/:name/trust-policy',
+    validate('json', updateTrustPolicySchema),
+    async (context) => {
+      const { document, loaded } = context.req.valid('json');
+      await service.updateTrustPolicy(context.req.param('name'), document, loaded);
+      return context.body(null, 204);
+    },
+  );
   routes.put('/roles/:name/tags', validate('json', tagsBodySchema), async (context) => {
-    await service.setRoleTags(context.req.param('name'), context.req.valid('json').tags);
+    await service.setRoleTags(context.req.param('name'), context.req.valid('json'));
     return context.body(null, 204);
   });
   routes.post('/roles/:name/revoke-sessions', async (context) => {

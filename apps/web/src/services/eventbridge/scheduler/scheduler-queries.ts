@@ -1,19 +1,19 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
-import type { RuleState } from '../eventbridge-types';
+import type { RuleState, TagsChange } from '../eventbridge-types';
 import { useRefreshingMutation } from '../use-refreshing-mutation';
 import { schedulerApi } from './scheduler-api';
 import type {
   ScheduleDetail,
+  ScheduleEdit,
   ScheduleGroup,
   ScheduleGroupDetail,
-  ScheduleInput,
   ScheduleRef,
   ScheduleSummary,
 } from './scheduler-types';
 
-const schedulerKeys = {
+export const schedulerKeys = {
   schedules: ['eventbridge', 'schedules'] as const,
   scheduleList: (groupName?: string) =>
     ['eventbridge', 'schedules', 'list', groupName ?? null] as const,
@@ -57,7 +57,7 @@ export function useCreateSchedule() {
 
 export function useUpdateSchedule(schedule: ScheduleRef) {
   return useRefreshingMutation(
-    (input: ScheduleInput) => schedulerApi.updateSchedule(schedule, input),
+    (edit: ScheduleEdit) => schedulerApi.updateSchedule(schedule, edit),
     schedulerKeys.schedules,
   );
 }
@@ -85,7 +85,7 @@ export function useDeleteScheduleGroup() {
 
 export function useSetScheduleGroupTags(name: string) {
   return useRefreshingMutation(
-    (tags: Record<string, string>) => schedulerApi.setGroupTags(name, tags),
+    (change: TagsChange) => schedulerApi.setGroupTags(name, change),
     schedulerKeys.groups,
   );
 }

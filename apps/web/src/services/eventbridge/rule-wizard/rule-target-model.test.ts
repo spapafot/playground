@@ -6,6 +6,7 @@ import {
   buildTargetInput,
   createEmptyTarget,
   type RuleTargetDraft,
+  targetNotes,
   targetToDraft,
   validateTarget,
 } from './rule-target-model';
@@ -190,5 +191,29 @@ describe('buildTargetInput', () => {
 
     // Assert
     expect(input).toEqual(settings);
+  });
+});
+
+describe('targetNotes', () => {
+  const opened = createDraft({ id: 'a' });
+  const { delivery } = opened;
+  const stored = { ...opened, delivery: { ...delivery, retryAttempts: '9' } };
+
+  it('should name the stored settings that the shown target replaces', () => {
+    const shown = { ...opened, delivery: { ...delivery, retryAttempts: '3' } };
+
+    expect(targetNotes([opened], [stored], [shown])).toEqual([
+      `The target ${QUEUE_ARN} was changed. Saving again replaces these stored settings: Retry attempts: 9.`,
+    ]);
+  });
+
+  it('should say that a target the user removed was changed', () => {
+    expect(targetNotes([opened], [stored], [])).toEqual([
+      `The target ${QUEUE_ARN} was changed. Saving again removes it.`,
+    ]);
+  });
+
+  it('should say nothing about a target that the form shows as it is stored', () => {
+    expect(targetNotes([opened], [stored], [stored])).toEqual([]);
   });
 });

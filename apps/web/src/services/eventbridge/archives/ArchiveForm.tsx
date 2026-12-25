@@ -7,7 +7,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import Select from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 
 import { FormActions } from '../../../components/FormActions';
 import { JsonEditor } from '../../../components/JsonEditor';
@@ -28,36 +28,40 @@ const EDITOR_HEIGHT_PX = 220;
 
 interface ArchiveFormProps {
   mode: 'create' | 'edit';
-  initialValues: ArchiveFormValues;
+  values: ArchiveFormValues;
+  onChange: (changes: Partial<ArchiveFormValues>) => void;
+  /** The values of the archive to edit as it is stored. */
+  opened?: ArchiveFormValues;
   isSaving: boolean;
-  onSubmit: (values: ArchiveFormValues) => void;
+  /** Shown above the buttons. */
+  notice?: ReactNode;
+  /** Called once the values passed the validation. */
+  onSubmit: () => void;
   onCancel: () => void;
 }
 
 /** Built without a capture. Create archive and Edit archive. */
 export function ArchiveForm({
   mode,
-  initialValues,
+  values,
+  onChange: change,
+  opened,
   isSaving,
+  notice,
   onSubmit,
   onCancel,
 }: ArchiveFormProps) {
   const eventBuses = useEventBuses();
-  const [values, setValues] = useState(initialValues);
   // Errors stay hidden until the first submit, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const errors = hasSubmitted ? validateArchiveForm(values, mode) : NO_ERRORS;
+  const errors = hasSubmitted ? validateArchiveForm(values, mode, opened) : NO_ERRORS;
   const isCreate = mode === 'create';
   const busOptions = (eventBuses.data ?? []).map(({ name }) => ({ value: name, label: name }));
-
-  function change(changes: Partial<ArchiveFormValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
-    if (!hasArchiveFormErrors(validateArchiveForm(values, mode))) onSubmit(values);
+    if (!hasArchiveFormErrors(validateArchiveForm(values, mode, opened))) onSubmit();
   }
 
   return (
@@ -182,6 +186,7 @@ export function ArchiveForm({
               )}
             </SpaceBetween>
           </Container>
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

@@ -15,6 +15,7 @@ import {
   ValidateTelemetryPipelineConfigurationCommand,
   type ValidationError,
 } from '@aws-sdk/client-observabilityadmin';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { CloudwatchRequestError } from '../cloudwatch-errors.js';
 
 const HTTP_BAD_REQUEST = 400;
@@ -162,8 +163,17 @@ export function createTelemetryPipelinesService(getClient: () => ObservabilityAd
       return getPipeline(name);
     },
 
-    async updatePipeline(name: string, configuration: string): Promise<TelemetryPipelineDetail> {
+    /** `loaded` is the configuration that the page was opened with. */
+    async updatePipeline(
+      name: string,
+      configuration: string,
+      loaded?: string,
+    ): Promise<TelemetryPipelineDetail> {
       await assertValidConfiguration(configuration);
+      if (loaded !== undefined) {
+        const current = await getPipeline(name);
+        assertLoadedState(`The pipeline ${name}`, loaded, current.configuration);
+      }
       await getClient().send(
         new UpdateTelemetryPipelineCommand({
           PipelineIdentifier: name,

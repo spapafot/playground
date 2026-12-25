@@ -220,7 +220,11 @@ describe('EditPolicyPage', () => {
     // Assert
     expect(await screen.findByText('Policy orders-policy updated with version v2.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'POST', versionsPath)).toEqual([
-      { document: '{"Version":"2012-10-17","Statement":[]}', setAsDefault: true },
+      {
+        document: '{"Version":"2012-10-17","Statement":[]}',
+        setAsDefault: true,
+        loaded: { defaultVersionId: 'v1' },
+      },
     ]);
   });
 });

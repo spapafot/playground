@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   allMetrics,
@@ -273,6 +274,43 @@ describe('DashboardPage', () => {
       expect.objectContaining({ id: 'errors', metricName: 'Errors', returnData: false }),
       expect.objectContaining({ id: 'rate', expression: 'errors * 100', returnData: true }),
     ]);
+  });
+
+  it('should keep the edits after a change elsewhere, and save them on the second try', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = cloudwatchApiUrls.dashboard(DASHBOARD_NAME);
+    const changedBody = { widgets: [textWidget] };
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      ...changedElsewhere({
+        read: `GET ${url}`,
+        save: `PUT ${url}`,
+        before: { dashboard: createDashboardDetail(DASHBOARD_NAME, { widgets: [chartWidget] }) },
+        after: { dashboard: createDashboardDetail(DASHBOARD_NAME, changedBody) },
+        saved: { status: 200, body: { validationMessages: [] } },
+      }),
+    });
+    renderApp(DASHBOARD_PATH);
+    await user.click(await screen.findByRole('button', { name: 'Actions for Fleet' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('The dashboard changed since you opened this page');
+
+    // Assert
+    expect(screen.getAllByRole('listitem', { name: 'Fleet' })).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(`Dashboard ${DASHBOARD_NAME} saved.`)).toBeInTheDocument();
+    const [first, second] = getRequestBodies(fetchMock, 'PUT', url) as {
+      body: string;
+      loaded: string;
+    }[];
+    expect(JSON.parse(first?.loaded ?? '')).toEqual({ widgets: [chartWidget] });
+    expect(JSON.parse(second?.loaded ?? '')).toEqual(changedBody);
+    expect(second?.body).toBe(first?.body);
   });
 
   it('should show a not-found state for a dashboard that does not exist', async () => {

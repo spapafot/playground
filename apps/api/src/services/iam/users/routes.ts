@@ -41,7 +41,7 @@ export function createUserRoutes(service: IamService): Hono {
     return context.body(null, 204);
   });
   routes.put('/users/:name/tags', validate('json', tagsBodySchema), async (context) => {
-    await service.setUserTags(context.req.param('name'), context.req.valid('json').tags);
+    await service.setUserTags(context.req.param('name'), context.req.valid('json'));
     return context.body(null, 204);
   });
   routes.post('/users/:name/groups', validate('json', groupNamesBodySchema), async (context) => {

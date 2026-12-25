@@ -105,7 +105,9 @@ export function LogGroupListPage() {
       selection: { trackBy: 'name' },
     });
 
-  const selectedGroups = collectionProps.selectedItems ?? [];
+  // The selection keeps the rows as they were, so the groups are looked up in the current list
+  const selectedNames = new Set(collectionProps.selectedItems?.map(({ name }) => name));
+  const selectedGroups = (logGroups ?? []).filter(({ name }) => selectedNames.has(name));
   const hasSelection = selectedGroups.length > 0;
 
   function editRetentionOf(groups: ReadonlyArray<LogGroupSummary>): void {

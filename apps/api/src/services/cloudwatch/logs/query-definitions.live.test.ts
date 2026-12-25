@@ -1,4 +1,12 @@
+import {
+  CloudWatchLogsClient,
+  DescribeQueryDefinitionsCommand,
+  PutQueryDefinitionCommand,
+} from '@aws-sdk/client-cloudwatch-logs';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../../config.js';
+import { ClientFactory } from '../../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
 import type { SavedQuery } from './query-definitions-service.js';
 
@@ -6,6 +14,11 @@ const HTTP_NO_CONTENT = 204;
 const BASE_PATH = '/api/cloudwatch/logs/query-definitions';
 
 const app = liveApp();
+const config = loadConfig();
+const getLogsClient = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'cloudwatch-query-definitions-live',
+  (baseConfig) => new CloudWatchLogsClient(baseConfig),
+);
 const createdIds: string[] = [];
 
 function sendJson(path: string, method: string, body: unknown) {
@@ -53,6 +66,37 @@ describeLive('Saved queries against the emulator', () => {
     expect(listed).toMatchObject({ name: `${name}-renamed`, queryString: body.queryString });
     expect(deleted.status).toBe(HTTP_NO_CONTENT);
     expect(deletedAgain.status).toBe(404);
+  });
+
+  it('should keep what the console does not show when one field is saved', async () => {
+    // Arrange
+    const name = uniqueName('lc-eve-query');
+    const stored = {
+      name,
+      queryString: 'fields @message | filter level = "ERROR"',
+      queryLanguage: 'CWLI' as const,
+      parameters: [{ name: 'level', defaultValue: 'ERROR', description: 'The log level' }],
+      logGroupNames: [],
+    };
+    const { queryDefinitionId = '' } = await getLogsClient().send(
+      new PutQueryDefinitionCommand(stored),
+    );
+    createdIds.push(queryDefinitionId);
+    const loaded = { name, queryString: stored.queryString, logGroupNames: [] };
+
+    // Act
+    const saved = await sendJson(`${BASE_PATH}/${queryDefinitionId}`, 'PUT', {
+      ...loaded,
+      queryString: 'fields @timestamp',
+      loaded,
+    });
+
+    // Assert
+    expect(saved.status).toBe(HTTP_NO_CONTENT);
+    const { queryDefinitions = [] } = await getLogsClient().send(
+      new DescribeQueryDefinitionsCommand({ queryDefinitionNamePrefix: name }),
+    );
+    expect(queryDefinitions[0]).toMatchObject({ ...stored, queryString: 'fields @timestamp' });
   });
 
   it('should refuse a second saved query with a taken name', async () => {

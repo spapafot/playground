@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import { cloudwatchApiUrls, createAlarm } from '../../cloudwatch-test-data';
 
@@ -60,9 +61,138 @@ describe('EditMuteRulePage', () => {
         duration: 'PT3H',
         timezone: 'Europe/Athens',
         alarmNames: ['orders-latency'],
+        loaded: {
+          description: 'Nightly backup',
+          expression: 'cron(0 2 * * *)',
+          duration: 'PT2H',
+          timezone: 'Europe/Athens',
+          alarmNames: ['orders-latency'],
+          startDate: storedRule.startDate,
+        },
       },
     ]);
     expect(await screen.findByRole('heading', { level: 1, name: RULE_NAME })).toBeVisible();
+  });
+
+  it('should show a change made elsewhere and save over it on purpose', async () => {
+    // Arrange: the user makes it a one-time rule, somebody else gave it an end
+    const user = userEvent.setup();
+    const changedRule = {
+      ...storedRule,
+      description: 'Changed elsewhere',
+      expireDate: '2031-01-01T00:00:00.000Z',
+    };
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm('orders-latency')] } },
+      '/api/cloudwatch/alarm-mute-rules': { body: { muteRules: [] } },
+      ...changedElsewhere({
+        read: `GET ${RULE_URL}`,
+        save: `PUT ${RULE_URL}`,
+        before: { muteRule: storedRule },
+        after: { muteRule: changedRule },
+        saved: { status: 200, body: { muteRule: changedRule } },
+      }),
+    });
+    renderApp(`${RULE_PATH}/edit`);
+    await user.click(await screen.findByRole('radio', { name: /One time/ }));
+    await user.type(screen.getByLabelText(/^Mute starts at: date/), '2030/06/01');
+    await user.type(screen.getByLabelText(/^Mute starts at: time/), '18:30:00');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The mute rule changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: /^Description/ })).toHaveValue('Changed elsewhere');
+    expect(screen.getByRole('radio', { name: /One time/ })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
+    const [, second] = getRequestBodies(fetchMock, 'PUT', RULE_URL);
+    expect(second).toEqual({
+      description: 'Changed elsewhere',
+      expression: 'at(2030-06-01T18:30)',
+      duration: 'PT2H',
+      timezone: 'Europe/Athens',
+      alarmNames: ['orders-latency'],
+      loaded: {
+        description: 'Changed elsewhere',
+        expression: 'cron(0 2 * * *)',
+        duration: 'PT2H',
+        timezone: 'Europe/Athens',
+        alarmNames: ['orders-latency'],
+        startDate: storedRule.startDate,
+        expireDate: changedRule.expireDate,
+      },
+    });
+  });
+
+  it('should save the schedule with its time zone as the form shows them', async () => {
+    // Arrange: the user picks another time zone, somebody else another hour and duration
+    const user = userEvent.setup();
+    const changedRule = { ...storedRule, expression: 'cron(0 5 * * *)', duration: 'PT30M' };
+    const fetchMock = mockApi({
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm('orders-latency')] } },
+      '/api/cloudwatch/alarm-mute-rules': { body: { muteRules: [] } },
+      ...changedElsewhere({
+        read: `GET ${RULE_URL}`,
+        save: `PUT ${RULE_URL}`,
+        before: { muteRule: storedRule },
+        after: { muteRule: changedRule },
+        saved: { status: 200, body: { muteRule: changedRule } },
+      }),
+    });
+    renderApp(`${RULE_PATH}/edit`);
+    await user.click(await screen.findByRole('button', { name: /^Time zone/ }));
+    await user.click(await screen.findByRole('option', { name: 'UTC' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Act
+    expect(await screen.findByText('Cron expression: 0 5 * * *')).toBeVisible();
+    expect(screen.getByText('Duration: 30 minutes')).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Cron expression' })).toHaveValue('0 2 * * *');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', RULE_URL)[1]).toMatchObject({
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      timezone: 'UTC',
+      startDate: storedRule.startDate,
+      loaded: {
+        expression: 'cron(0 5 * * *)',
+        duration: 'PT30M',
+        timezone: 'Europe/Athens',
+        startDate: storedRule.startDate,
+      },
+    });
+  });
+
+  it('should save another setting next to a stored duration that the form cannot show', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const rule = { ...storedRule, duration: 'PT90S' };
+    const fetchMock = mockApi({
+      [RULE_URL]: { body: { muteRule: rule } },
+      [`PUT ${RULE_URL}`]: { body: { muteRule: rule } },
+      [cloudwatchApiUrls.alarms]: { body: { alarms: [createAlarm('orders-latency')] } },
+      '/api/cloudwatch/alarm-mute-rules': { body: { muteRules: [] } },
+    });
+    renderApp(`${RULE_PATH}/edit`);
+
+    // Act
+    await user.type(await screen.findByRole('textbox', { name: /^Description/ }), ' at night');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: the duration goes back as it is stored
+    expect(await screen.findByText(`Successfully updated mute rule ${RULE_NAME}.`)).toBeVisible();
+    const [body] = getRequestBodies(fetchMock, 'PUT', RULE_URL) as [
+      { duration: string; description: string; loaded: { duration: string } },
+    ];
+    expect(body.description).toBe('Nightly backup at night');
+    expect([body.duration, body.loaded.duration]).toEqual(['PT90S', 'PT90S']);
   });
 
   it('should say when the rule does not exist', async () => {

@@ -10,7 +10,7 @@ import { RouterLink } from '../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../config';
 import { formatDateTime } from '../../../utils/format';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { AUTHORIZATION_TYPE_LABELS } from './AuthorizationFields';
+import { AUTHORIZATION_TYPE_LABELS } from './connection-form-model';
 import { DeauthorizeConnectionModal } from './DeauthorizeConnectionModal';
 import { IntegrationStatus } from './IntegrationStatus';
 import { useConnections, useDeleteConnection } from './integration-queries';

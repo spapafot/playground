@@ -3,6 +3,7 @@ import FormField from '@cloudscape-design/components/form-field';
 import Grid from '@cloudscape-design/components/grid';
 import Input from '@cloudscape-design/components/input';
 import Select from '@cloudscape-design/components/select';
+import { useId } from 'react';
 
 import type { CronFields, Rate, RateUnit } from './schedule-expression';
 
@@ -32,6 +33,8 @@ interface RateFieldProps {
 }
 
 export function RateField({ rate, errorText, onChange }: RateFieldProps) {
+  // A FormField gives its ID to every control in it
+  const unitId = useId();
   return (
     <FormField label="Rate expression" errorText={errorText} stretch>
       <Grid gridDefinition={[{ colspan: RATE_VALUE_COLUMNS }, { colspan: RATE_UNIT_COLUMNS }]}>
@@ -39,11 +42,14 @@ export function RateField({ rate, errorText, onChange }: RateFieldProps) {
           type="number"
           inputMode="numeric"
           ariaLabel="Rate value"
+          ariaLabelledby=""
           value={rate.value}
           onChange={({ detail }) => onChange({ ...rate, value: detail.value })}
         />
         <Select
+          controlId={unitId}
           ariaLabel="Rate unit"
+          ariaLabelledby=""
           selectedOption={RATE_UNIT_OPTIONS.find((option) => option.value === rate.unit) ?? null}
           options={RATE_UNIT_OPTIONS}
           onChange={({ detail }) =>

@@ -23,6 +23,8 @@ const createPolicySchema = z.object({
 const createPolicyVersionSchema = z.object({
   document: policyDocument,
   setAsDefault: z.boolean().default(true),
+  /** The default version that the document was made from. */
+  loaded: z.object({ defaultVersionId: z.string() }).optional(),
 });
 
 const defaultVersionSchema = z.object({ versionId: z.string().min(1) });
@@ -48,7 +50,7 @@ export function createPolicyRoutes(service: IamService): Hono {
     return context.body(null, 204);
   });
   routes.put('/policies/:arn/tags', validate('json', tagsBodySchema), async (context) => {
-    await service.setPolicyTags(context.req.param('arn'), context.req.valid('json').tags);
+    await service.setPolicyTags(context.req.param('arn'), context.req.valid('json'));
     return context.body(null, 204);
   });
   routes.get('/policies/:arn/entities', validate('query', entitiesQuerySchema), async (context) =>
@@ -66,11 +68,9 @@ export function createPolicyRoutes(service: IamService): Hono {
     '/policies/:arn/versions',
     validate('json', createPolicyVersionSchema),
     async (context) => {
-      const { document, setAsDefault } = context.req.valid('json');
       const version = await service.createPolicyVersion(
         context.req.param('arn'),
-        document,
-        setAsDefault,
+        context.req.valid('json'),
       );
       return context.json({ version }, 201);
     },

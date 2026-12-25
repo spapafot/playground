@@ -78,9 +78,10 @@ async function addToDashboard({ name, isNew, graphs }: AddToDashboardInput): Pro
     await dashboardsApi.createDashboard({ name, body: withGraphs('{}', graphs) });
     return;
   }
-  // The stored body, read again now, so widgets that were added meanwhile stay
+  // The stored body, read again now, so widgets that were added meanwhile stay. A change between
+  // this read and the save is refused, and the next try reads the new body.
   const { body } = await dashboardsApi.getDashboard(name);
-  await dashboardsApi.saveDashboard(name, withGraphs(body, graphs));
+  await dashboardsApi.saveDashboard(name, withGraphs(body, graphs), body);
 }
 
 /** "Add to dashboard" (built without a capture): the graphs go to a CloudWatch dashboard. */

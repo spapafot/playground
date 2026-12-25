@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { useNotifications } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatDateWithAge } from '../iam-format';
 import { iamPaths } from '../iam-paths';
@@ -32,7 +33,6 @@ interface MfaModalProps {
 
 function RemoveMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const removeDevice = useRemoveMfaDevice(userName);
 
   function remove(): void {
@@ -41,7 +41,6 @@ function RemoveMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
         notify({ type: 'success', content: `MFA device ${device.deviceName} removed.` });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to remove the MFA device'),
     });
   }
 
@@ -50,6 +49,7 @@ function RemoveMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
       title="Remove MFA device?"
       confirmLabel="Remove"
       loading={removeDevice.isPending}
+      error={dialogFailure(removeDevice.error, 'Failed to remove the MFA device')}
       onConfirm={remove}
       onDismiss={onDismiss}
     >
@@ -61,7 +61,6 @@ function RemoveMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
 
 function ResyncMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const resyncDevice = useResyncMfaDevice(userName);
   const [codes, setCodes] = useState<MfaCodeValues>({ code1: '', code2: '' });
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -83,11 +82,7 @@ function ResyncMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
           onDismiss();
         },
         onError: (error) => {
-          if (error.status === HTTP_FORBIDDEN) {
-            setRejectedMessage(error.message);
-            return;
-          }
-          reportError(error, 'Failed to resynchronize the MFA device');
+          if (error.status === HTTP_FORBIDDEN) setRejectedMessage(error.message);
         },
       },
     );
@@ -98,6 +93,11 @@ function ResyncMfaDeviceModal({ userName, device, onDismiss }: MfaModalProps) {
       title="Resync MFA device"
       confirmLabel="Resync"
       loading={resyncDevice.isPending}
+      error={
+        resyncDevice.error?.status === HTTP_FORBIDDEN
+          ? undefined
+          : dialogFailure(resyncDevice.error, 'Failed to resynchronize the MFA device')
+      }
       onConfirm={resync}
       onDismiss={onDismiss}
     >

@@ -210,6 +210,35 @@ describe('dashboards service', () => {
     expect(messages).toEqual([{ dataPath: '/widgets/0', message: 'Unknown widget' }]);
   });
 
+  it('should refuse to replace a body that changed since the page loaded it', async () => {
+    // Arrange
+    cloudwatchMock.on(GetDashboardCommand).resolves({ DashboardBody: '{"widgets":[{"x":1}]}' });
+    cloudwatchMock.on(PutDashboardCommand).resolves({});
+
+    // Act
+    const save = service.saveDashboard(DASHBOARD_NAME, '{"widgets":[]}', '{"widgets":[{"x":0}]}');
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cloudwatchMock.commandCalls(PutDashboardCommand)).toHaveLength(0);
+  });
+
+  it('should save when the stored body is the loaded one written differently', async () => {
+    // Arrange
+    cloudwatchMock.on(GetDashboardCommand).resolves({ DashboardBody: '{ "widgets": [] }' });
+    cloudwatchMock.on(PutDashboardCommand).resolves({});
+    const body = '{"widgets":[{"x":1}]}';
+
+    // Act
+    await service.saveDashboard(DASHBOARD_NAME, body, '{"widgets":[]}');
+
+    // Assert
+    expect(cloudwatchMock.commandCalls(PutDashboardCommand)[0]?.args[0].input).toEqual({
+      DashboardName: DASHBOARD_NAME,
+      DashboardBody: body,
+    });
+  });
+
   it('should delete one dashboard', async () => {
     cloudwatchMock.on(DeleteDashboardsCommand).resolves({});
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { cloudwatchApiUrls } from '../cloudwatch-test-data';
 import {
   createStream,
@@ -15,6 +16,14 @@ import {
 } from './metric-streams-test-data';
 
 const DETAIL_PATH = `/cloudwatch/metric-streams/${STREAM_NAME}`;
+const OPENED_SETTINGS = {
+  firehoseArn: FIREHOSE_ARN,
+  role: { roleArn: ROLE_ARN },
+  outputFormat: 'json',
+  filterMode: 'include',
+  filters: createStream().filters,
+  additionalStatistics: createStream().additionalStatistics,
+};
 
 describe('MetricStreamDetailPage', () => {
   it('should show the settings, namespaces, statistics and tags', async () => {
@@ -80,7 +89,7 @@ describe('MetricStreamDetailPage', () => {
       { running: true },
     ]);
     expect(getRequestBodies(fetchMock, 'PUT', `${streamUrl(STREAM_NAME)}/tags`)).toEqual([
-      { tags: { team: 'web', env: '' } },
+      { tags: { team: 'web', env: '' }, loaded: { team: 'web' } },
     ]);
   });
 
@@ -104,16 +113,74 @@ describe('MetricStreamDetailPage', () => {
     expect(await screen.findByText(`Metric stream ${STREAM_NAME} was updated.`)).toBeVisible();
     expect(getRequestBodies(fetchMock, 'PUT', streamUrl(STREAM_NAME))).toEqual([
       {
-        firehoseArn: FIREHOSE_ARN,
-        role: { roleArn: ROLE_ARN },
-        outputFormat: 'json',
+        ...OPENED_SETTINGS,
         filterMode: 'all',
         filters: [],
-        additionalStatistics: [
-          { namespace: 'AWS/Lambda', metricName: 'Duration', statistics: ['p99', 'p50'] },
-        ],
+        loaded: OPENED_SETTINGS,
       },
     ]);
+  });
+
+  it('should keep the typed values after a change made elsewhere and save them again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const url = streamUrl(STREAM_NAME);
+    const changed = createStream({
+      outputFormat: 'opentelemetry1.0',
+      filters: [{ namespace: 'AWS/SQS', metricNames: [] }],
+    });
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${url}`,
+        save: `PUT ${url}`,
+        before: { stream: createStream() },
+        after: { stream: changed },
+        saved: { status: 200, body: { stream: changed } },
+      }),
+      [STREAMS_URL]: { body: { streams: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      [ROLES_URL]: { body: { roles: [] } },
+    });
+    renderApp(`${DETAIL_PATH}/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: /All metrics/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('The metric stream changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByRole('radio', { name: /All metrics/ })).toBeChecked();
+    expect(screen.getByText('Metrics to stream: include AWS/SQS')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert: the second save keeps the output format that was chosen elsewhere
+    expect(await screen.findByText(`Metric stream ${STREAM_NAME} was updated.`)).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+      ...OPENED_SETTINGS,
+      outputFormat: 'opentelemetry1.0',
+      filterMode: 'all',
+      filters: [],
+      loaded: { ...OPENED_SETTINGS, outputFormat: 'opentelemetry1.0', filters: changed.filters },
+    });
+  });
+
+  it('should send nothing when nothing was changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [streamUrl(STREAM_NAME)]: { body: { stream: createStream() } },
+      [STREAMS_URL]: { body: { streams: [] } },
+      [cloudwatchApiUrls.metrics]: { body: { metrics: [] } },
+      [ROLES_URL]: { body: { roles: [] } },
+    });
+    renderApp(`${DETAIL_PATH}/edit`);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('button', { name: 'Manage tags' })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PUT', streamUrl(STREAM_NAME))).toEqual([]);
   });
 
   it('should delete the stream, open the list and not ask for the deleted stream again', async () => {

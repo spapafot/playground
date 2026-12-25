@@ -82,7 +82,9 @@ export function EventBusListPage() {
       selection: { trackBy: 'name' },
     });
 
-  const selectedEventBus = collectionProps.selectedItems?.[0];
+  // The selection keeps the row as it was, so the bus is looked up in the current list
+  const selectedName = collectionProps.selectedItems?.[0]?.name;
+  const selectedEventBus = eventBuses?.find(({ name }) => name === selectedName);
   const deleteState = useEventBusDeleteState(selectedEventBus?.name);
 
   return (

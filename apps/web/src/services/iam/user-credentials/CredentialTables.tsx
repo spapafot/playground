@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { certificateError, sshPublicKeyError } from '../../../components/pem';
 import { CopyableValue } from '../../../components/CopyableValue';
 import { LoadingState } from '../../../components/LoadingState';
+import { dialogFailure } from '../../../components/dialog-failure';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { formatDateWithAge } from '../iam-format';
@@ -207,7 +208,6 @@ export function ServiceCredentialsTable({
         notify({ type: 'success', content: `Password of ${credentialId} reset.` });
         setShownCredential(credential);
       },
-      onError: (mutationError) => reportError(mutationError, 'Failed to reset the password'),
     });
   }
 
@@ -231,7 +231,11 @@ export function ServiceCredentialsTable({
         {
           id: RESET_ID,
           text: 'Reset password',
-          onSelect: (credential) => setResettingId(credential.serviceSpecificCredentialId),
+          onSelect: (credential) => {
+            // Without the error of an earlier try
+            resetCredential.reset();
+            setResettingId(credential.serviceSpecificCredentialId);
+          },
         },
       ]}
       columns={[
@@ -265,6 +269,7 @@ export function ServiceCredentialsTable({
           title="Reset password?"
           confirmLabel="Reset password"
           loading={resetCredential.isPending}
+          error={dialogFailure(resetCredential.error, 'Failed to reset the password')}
           onConfirm={() => reset(resettingId)}
           onDismiss={() => setResettingId(null)}
         >
@@ -291,7 +296,6 @@ function GenerateApiKeyModal({
   onGenerated,
   onDismiss,
 }: UserProps & { onGenerated: (credential: NewServiceCredential) => void; onDismiss: () => void }) {
-  const reportError = useReportError();
   const { notify } = useNotifications();
   const createKey = useCreateServiceCredential(userName, 'bedrock.amazonaws.com');
   const [expiry, setExpiry] = useState(DEFAULT_API_KEY_AGE_DAYS);
@@ -306,7 +310,6 @@ function GenerateApiKeyModal({
         });
         onGenerated(credential);
       },
-      onError: (error) => reportError(error, 'Failed to generate the API key'),
     });
   }
 
@@ -315,6 +318,7 @@ function GenerateApiKeyModal({
       title="Generate API key"
       confirmLabel="Generate API key"
       loading={createKey.isPending}
+      error={dialogFailure(createKey.error, 'Failed to generate the API key')}
       onConfirm={generate}
       onDismiss={onDismiss}
     >

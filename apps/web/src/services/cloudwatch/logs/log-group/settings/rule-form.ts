@@ -1,6 +1,9 @@
+import { isSameValue } from '../../../../../utils/changed-fields';
+import { errorsOfChanges, type FieldTexts, reapplyFields } from '../../../../../utils/edited-form';
 import type {
   ContributorInsightsRule,
   ContributorInsightsRuleInput,
+  ContributorInsightsRuleSettings,
   RuleFilter,
   RuleFilterOperator,
 } from './log-settings-types';
@@ -98,6 +101,39 @@ export function ruleErrors(draft: RuleDraft): RuleErrors {
   return errors;
 }
 
+/** What is wrong with an edit. A stored value that the user left alone blocks no other change. */
+export function ruleEditErrors(draft: RuleDraft, opened: RuleDraft): RuleErrors {
+  return errorsOfChanges(ruleErrors(draft), draft, opened, {
+    valueField: ['aggregateOn', 'valueField'],
+  });
+}
+
+/** The user's changes, put into the rule as somebody else saved it meanwhile. */
+export function reapplyRuleEdits(
+  opened: RuleDraft,
+  current: RuleDraft,
+  reopened: RuleDraft,
+): RuleDraft {
+  // The keys, the value and the filters name fields of the log format, and say together what counts
+  return reapplyFields(opened, current, reopened, [
+    ['logFormat', 'keys', 'aggregateOn', 'valueField', 'filters'],
+  ]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeRule(draft: RuleDraft): FieldTexts {
+  return {
+    'Log groups': draft.logGroupNames.join(', '),
+    'Log format': draft.logFormat,
+    Keys: draft.keys.join(', '),
+    'Aggregate on': draft.aggregateOn === 'Sum' ? `Sum of ${draft.valueField}` : draft.aggregateOn,
+    Filters: draft.filters
+      .map(({ match, operator, values }) => `${match} ${operator} ${values}`)
+      .join('; '),
+    State: draft.enabled ? 'Enabled' : 'Disabled',
+  };
+}
+
 function filterDraftOf(filter: RuleFilter): FilterDraft {
   const values = Array.isArray(filter.values) ? filter.values.join(', ') : String(filter.values);
   return { match: filter.match, operator: filter.operator, values };
@@ -117,7 +153,37 @@ export function draftFromRule(rule: ContributorInsightsRule): RuleDraft {
   };
 }
 
-export function toRuleInput(draft: RuleDraft): ContributorInsightsRuleInput {
+/** The settings of a stored rule, in the shape that a save takes. */
+export function ruleSettings(rule: ContributorInsightsRule): ContributorInsightsRuleSettings {
+  const { logGroupNames, logFormat, keys, aggregateOn, valueField, filters, enabled } = rule;
+  return {
+    logGroupNames,
+    logFormat,
+    keys,
+    aggregateOn,
+    ...(valueField === null ? {} : { valueField }),
+    filters,
+    enabled,
+  };
+}
+
+function toRuleFilter(filter: FilterDraft, storedFilters: RuleFilter[]): RuleFilter {
+  // The text of the form can't tell 500 from "500", so an unchanged filter goes back as stored
+  const stored = storedFilters.find((item) => isSameValue(filterDraftOf(item), filter));
+  return (
+    stored ?? {
+      match: filter.match.trim(),
+      operator: filter.operator,
+      values: filterValues(filter) ?? [],
+    }
+  );
+}
+
+/** `rule` is the stored rule when the draft edits one. */
+export function toRuleInput(
+  draft: RuleDraft,
+  rule?: ContributorInsightsRule,
+): ContributorInsightsRuleInput {
   return {
     name: draft.name.trim(),
     logGroupNames: draft.logGroupNames,
@@ -125,11 +191,7 @@ export function toRuleInput(draft: RuleDraft): ContributorInsightsRuleInput {
     keys: draft.keys.map((key) => key.trim()),
     aggregateOn: draft.aggregateOn,
     ...(draft.aggregateOn === 'Sum' ? { valueField: draft.valueField.trim() } : {}),
-    filters: draft.filters.map((filter) => ({
-      match: filter.match.trim(),
-      operator: filter.operator,
-      values: filterValues(filter) ?? [],
-    })),
+    filters: draft.filters.map((filter) => toRuleFilter(filter, rule?.filters ?? [])),
     enabled: draft.enabled,
   };
 }

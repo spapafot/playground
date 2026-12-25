@@ -1,7 +1,7 @@
-import { diffTags } from '../../shared/tags.js';
-import { withRollback } from '../../shared/with-rollback.js';
+import { diffTags } from './tags.js';
+import { withRollback } from './with-rollback.js';
 
-type TagMap = Record<string, string>;
+export type TagMap = Record<string, string>;
 
 /** What a form sends: its full tag map, and the one it was opened with. */
 export interface TagsChange {
@@ -9,17 +9,17 @@ export interface TagsChange {
   loaded?: TagMap;
 }
 
-/** The calls of a service that adds and removes single tags. */
+/** The two calls of a service that takes the removed and the changed tags apart. */
 interface TagCalls {
-  remove: (tagKeys: string[]) => Promise<unknown>;
+  remove: (keys: string[]) => Promise<unknown>;
   set: (tags: TagMap) => Promise<unknown>;
 }
 
 /**
- * Saves only what the user changed. S3 takes the removed and the changed tags in two calls, so the
- * removed ones come back when the second call fails.
+ * Saves only what the user changed in the tags of a form. The removed tags come back when the
+ * changed ones are refused, so a failed save leaves the tags as they were.
  */
-export async function saveTagsChange(
+export async function saveTags(
   current: TagMap,
   { tags, loaded }: TagsChange,
   { remove, set }: TagCalls,
@@ -35,7 +35,7 @@ export async function saveTagsChange(
   });
 }
 
-/** The whole set after the change, for calls that replace every tag. */
+/** The whole set of tags after the change, for calls that replace every tag. */
 export function applyTagsChange(current: TagMap, { tags, loaded }: TagsChange): TagMap {
   const { removedKeys, changedTags } = diffTags(current, tags, loaded);
   const kept = Object.entries(current).filter(([key]) => !removedKeys.includes(key));

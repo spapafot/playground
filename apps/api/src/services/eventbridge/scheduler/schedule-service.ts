@@ -10,6 +10,7 @@ import {
   type ScheduleSummary as SdkScheduleSummary,
   UpdateScheduleCommand,
 } from '@aws-sdk/client-scheduler';
+import { mergeEdit } from '../../shared/merge-edit.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import { type TargetKind, targetKindFromArn } from '../targets/target-kind.js';
@@ -18,8 +19,12 @@ import {
   type ScheduleTarget,
   type ScheduleTargetInput,
   toScheduleTarget,
+  toScheduleTargetSettings,
   toSdkScheduleTarget,
 } from './schedule-target.js';
+
+/** When a schedule runs: an hour means nothing without its time zone, nor a start without its end. */
+const TIMING_FIELDS = ['scheduleExpression', 'timeZone', 'startAt', 'endAt'] as const;
 
 export interface ScheduleSummary {
   name: string;
@@ -184,19 +189,46 @@ export async function createSchedule(
   return response.ScheduleArn ?? '';
 }
 
+/** The stored schedule in the shape that the form sends. */
+function toScheduleSettings(schedule: GetScheduleCommandOutput): ScheduleInput {
+  const detail = toScheduleDetail(schedule);
+  return {
+    description: detail.description ?? undefined,
+    scheduleExpression: detail.scheduleExpression,
+    timeZone: detail.timeZone,
+    startAt: detail.startAt ?? undefined,
+    endAt: detail.endAt ?? undefined,
+    flexibleWindowMinutes: detail.flexibleWindowMinutes,
+    state: detail.state,
+    actionAfterCompletion: detail.actionAfterCompletion,
+    kmsKeyArn: detail.kmsKeyArn ?? undefined,
+    target: toScheduleTargetSettings(schedule.Target),
+  };
+}
+
+/**
+ * UpdateSchedule replaces the whole schedule, so what changed since `loaded` goes on top of it. A
+ * save is refused when both sides changed when the schedule runs, or both changed its target.
+ */
 export async function updateSchedule(
   context: EventBridgeContext,
   groupName: string,
   name: string,
-  input: ScheduleInput,
+  edited: ScheduleInput,
+  loaded?: ScheduleInput,
 ): Promise<string> {
   const current = await context
     .scheduler()
     .send(new GetScheduleCommand({ GroupName: groupName, Name: name }));
+  const settings = mergeEdit(
+    `The schedule ${name}`,
+    { current: toScheduleSettings(current), edited, loaded },
+    { units: [TIMING_FIELDS, 'target'] },
+  );
   const response = await context.scheduler().send(
     new UpdateScheduleCommand({
-      ...toSdkSchedule(name, groupName, await withKmsKeyArn(context, input)),
-      Target: mergeTarget(current.Target, toSdkScheduleTarget(input.target)),
+      ...toSdkSchedule(name, groupName, await withKmsKeyArn(context, settings)),
+      Target: mergeTarget(current.Target, toSdkScheduleTarget(settings.target)),
     }),
   );
   return response.ScheduleArn ?? '';

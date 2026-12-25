@@ -3,10 +3,12 @@ import {
   DeleteSubscriptionFilterCommand,
   type LogGroup,
   PutSubscriptionFilterCommand,
+  type PutSubscriptionFilterCommandInput,
   type SubscriptionFilter as SdkSubscriptionFilter,
   paginateDescribeSubscriptionFilters,
 } from '@aws-sdk/client-cloudwatch-logs';
 import { AddPermissionCommand, RemovePermissionCommand } from '@aws-sdk/client-lambda';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import { lambdaStatementId } from '../../shared/lambda-permission.js';
 import { createServiceRole, deletePlaygroundServiceRole } from '../../shared/service-role.js';
 import { CloudwatchRequestError, alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
@@ -59,6 +61,14 @@ export interface CreateSubscriptionFilterInput {
   applyOnTransformedLogs?: boolean;
 }
 
+export type SubscriptionFilterEdit = Omit<CreateSubscriptionFilterInput, 'name'>;
+
+/** The settings that the form was opened with, as the list route answers them. */
+export type LoadedSubscriptionFilter = Pick<
+  SubscriptionFilter,
+  'filterPattern' | 'destinationArn' | 'roleArn' | 'distribution'
+>;
+
 export function destinationTypeOf(destinationArn: string): DestinationType {
   const service = destinationArn.split(':')[2];
   if (service === 'lambda') return 'Lambda';
@@ -98,6 +108,38 @@ function invokeStatementId(logGroupName: string, filterName: string): string {
   return lambdaStatementId(`cloudwatch-logs-${logGroupName}-${filterName}`);
 }
 
+function isDestinationChanged(
+  destination: SubscriptionDestination,
+  loaded: LoadedSubscriptionFilter,
+): boolean {
+  if (destination.type === 'lambda') return destination.functionArn !== loaded.destinationArn;
+  return (
+    destination.streamArn !== loaded.destinationArn ||
+    !('roleArn' in destination.role) ||
+    destination.role.roleArn !== loaded.roleArn
+  );
+}
+
+/**
+ * A role writes to one stream, and only Kinesis streams have a distribution. So an edit of one of
+ * the three is refused when one of them was changed elsewhere meanwhile.
+ */
+function assertSameDestination(
+  { destination, distribution = 'ByLogStream' }: SubscriptionFilterEdit,
+  current: SubscriptionFilter,
+  loaded: LoadedSubscriptionFilter,
+): void {
+  const isChangedElsewhere =
+    current.destinationArn !== loaded.destinationArn ||
+    current.roleArn !== loaded.roleArn ||
+    current.distribution !== loaded.distribution;
+  const isSameEdit =
+    !isDestinationChanged(destination, current) && distribution === current.distribution;
+  if (isChangedElsewhere && !isSameEdit) {
+    throw changedSinceOpenedError(`The destination of the subscription filter ${current.name}`);
+  }
+}
+
 /** What a create made before the filter itself, undone when the filter is refused. */
 interface CreatedHelpers {
   statement?: { functionArn: string; statementId: string };
@@ -105,16 +147,20 @@ interface CreatedHelpers {
 }
 
 export function createSubscriptionFiltersService(clients: LogSettingsClients) {
-  async function listSubscriptionFilters(logGroupName: string): Promise<SubscriptionFilter[]> {
-    const filters: SubscriptionFilter[] = [];
+  async function describeFilters(logGroupName: string): Promise<SdkSubscriptionFilter[]> {
+    const filters: SdkSubscriptionFilter[] = [];
     const pages = paginateDescribeSubscriptionFilters(
       { client: clients.logs(), stopOnSameToken: true },
       { logGroupName },
     );
     for await (const page of pages) {
-      filters.push(...(page.subscriptionFilters ?? []).map(toSubscriptionFilter));
+      filters.push(...(page.subscriptionFilters ?? []));
     }
     return filters;
+  }
+
+  async function listSubscriptionFilters(logGroupName: string): Promise<SubscriptionFilter[]> {
+    return (await describeFilters(logGroupName)).map(toSubscriptionFilter);
   }
 
   /** The console's "Grant permission" step: CloudWatch Logs may invoke the function. */
@@ -203,45 +249,44 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
   /**
    * Puts the filter. A Lambda destination gets the invoke permission the service tests for, and
    * a stream destination can get a new role; both are removed again when the filter is refused.
+   * Without a `destination` the filter keeps the one in `settings`.
    */
   async function putSubscriptionFilter(
     group: LogGroup,
-    input: CreateSubscriptionFilterInput,
+    settings: Omit<PutSubscriptionFilterCommandInput, 'logGroupName'>,
+    destination?: SubscriptionDestination,
   ): Promise<SubscriptionFilter> {
     const logGroupName = group.logGroupName ?? '';
+    const name = settings.filterName ?? '';
     const created: CreatedHelpers = {};
     try {
-      let destinationArn: string;
-      let roleArn: string | undefined;
-      if (input.destination.type === 'lambda') {
-        destinationArn = input.destination.functionArn;
-        const statementId = invokeStatementId(logGroupName, input.name);
+      let { destinationArn, roleArn } = settings;
+      if (destination?.type === 'lambda') {
+        destinationArn = destination.functionArn;
+        roleArn = undefined;
+      } else if (destination) {
+        destinationArn = destination.streamArn;
+        roleArn = await resolveRoleArn(destination, created);
+      }
+      if (destinationArn && destinationTypeOf(destinationArn) === 'Lambda') {
+        const statementId = invokeStatementId(logGroupName, name);
         const sourceArn = `${bareLogGroupArn(group)}:*`;
         if (await allowLogsToInvoke(destinationArn, sourceArn, statementId)) {
           created.statement = { functionArn: destinationArn, statementId };
         }
-      } else {
-        destinationArn = input.destination.streamArn;
-        roleArn = await resolveRoleArn(input.destination, created);
       }
-      await clients.logs().send(
-        new PutSubscriptionFilterCommand({
-          logGroupName,
-          filterName: input.name,
-          filterPattern: input.filterPattern,
-          destinationArn,
-          roleArn,
-          distribution: input.distribution,
-          applyOnTransformedLogs: input.applyOnTransformedLogs,
-        }),
-      );
+      await clients
+        .logs()
+        .send(
+          new PutSubscriptionFilterCommand({ ...settings, logGroupName, destinationArn, roleArn }),
+        );
     } catch (error) {
       await undo(created);
       throw error;
     }
     const filters = await listSubscriptionFilters(logGroupName);
-    const filter = filters.find((candidate) => candidate.name === input.name);
-    if (!filter) throw new Error(`The subscription filter ${input.name} was not saved.`);
+    const filter = filters.find((candidate) => candidate.name === name);
+    if (!filter) throw new Error(`The subscription filter ${name} was not saved.`);
     return filter;
   }
 
@@ -255,25 +300,46 @@ export function createSubscriptionFiltersService(clients: LogSettingsClients) {
     if (existing.some((filter) => filter.name === input.name)) {
       throw alreadyExistsError(`A subscription filter named ${input.name} already exists.`);
     }
-    return putSubscriptionFilter(group, input);
+    const { name, destination, ...settings } = input;
+    return putSubscriptionFilter(group, { ...settings, filterName: name }, destination);
   }
 
   /**
    * A put with the same name replaces the filter in place (its creation time stays), so editing
-   * is a put of a filter that must exist. A permission or role made for the old destination is
-   * left as it is, as the console does.
+   * is a put of the stored filter with the settings that differ from `loaded`. A permission or
+   * role made for the old destination is left as it is, as the console does.
    */
   async function updateSubscriptionFilter(
     logGroupName: string,
     name: string,
-    input: Omit<CreateSubscriptionFilterInput, 'name'>,
+    edited: SubscriptionFilterEdit,
+    loaded?: LoadedSubscriptionFilter,
   ): Promise<SubscriptionFilter> {
     const group = await describeLogGroup(clients.logs(), logGroupName);
-    const existing = await listSubscriptionFilters(logGroupName);
-    if (!existing.some((filter) => filter.name === name)) {
-      throw notFoundError(`The subscription filter ${name} does not exist.`);
+    const existing = await describeFilters(logGroupName);
+    const current = existing.find((filter) => filter.filterName === name);
+    if (!current) throw notFoundError(`The subscription filter ${name} does not exist.`);
+    const stored = { ...current };
+    delete stored.creationTime;
+    const { destination, filterPattern, distribution, applyOnTransformedLogs } = edited;
+    const keepsDestination = loaded && !isDestinationChanged(destination, loaded);
+    const isDistributionChanged =
+      distribution !== undefined && distribution !== loaded?.distribution;
+    if (loaded && (!keepsDestination || isDistributionChanged)) {
+      assertSameDestination(edited, toSubscriptionFilter(current), loaded);
     }
-    return putSubscriptionFilter(group, { ...input, name });
+    const isPatternChanged = filterPattern !== loaded?.filterPattern;
+    return putSubscriptionFilter(
+      group,
+      {
+        ...stored,
+        filterName: name,
+        filterPattern: isPatternChanged ? filterPattern : (stored.filterPattern ?? ''),
+        distribution: isDistributionChanged ? distribution : stored.distribution,
+        applyOnTransformedLogs: applyOnTransformedLogs ?? stored.applyOnTransformedLogs,
+      },
+      keepsDestination ? undefined : destination,
+    );
   }
 
   /**

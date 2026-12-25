@@ -1,3 +1,4 @@
+import { type FieldTexts, reapplyFields } from '../../../../utils/edited-form';
 import type { MetricFilter, MetricFilterInput } from '../log-group/settings/log-settings-types';
 
 const MAX_NAME_LENGTH = 512;
@@ -91,6 +92,33 @@ export function draftFromFilter(filter: MetricFilter): MetricFilterDraft {
     defaultValue: filter.defaultValue === null ? '' : String(filter.defaultValue),
     unit: filter.unit ?? '',
     dimensions: Object.entries(filter.dimensions).map(([key, value]) => ({ key, value })),
+  };
+}
+
+/** The user's changes, put into the filter as somebody else saved it meanwhile. */
+export function reapplyMetricFilterEdits(
+  opened: MetricFilterDraft,
+  current: MetricFilterDraft,
+  reopened: MetricFilterDraft,
+): MetricFilterDraft {
+  return reapplyFields(opened, current, reopened, [
+    // The value and the dimensions name fields of the pattern, and a default value is for a filter
+    // without dimensions
+    ['filterPattern', 'metricValue', 'defaultValue', 'unit', 'dimensions'],
+    ['metricNamespace', 'metricName'],
+  ]);
+}
+
+/** What the fields say, to name the stored values that a save replaces. */
+export function describeMetricFilter(draft: MetricFilterDraft): FieldTexts {
+  return {
+    'Filter pattern': draft.filterPattern,
+    'Metric namespace': draft.metricNamespace,
+    'Metric name': draft.metricName,
+    'Metric value': draft.metricValue,
+    'Default value': draft.defaultValue,
+    Unit: draft.unit,
+    Dimensions: draft.dimensions.map(({ key, value }) => `${key} = ${value}`).join(', '),
   };
 }
 
