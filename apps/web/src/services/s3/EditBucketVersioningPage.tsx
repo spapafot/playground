@@ -9,11 +9,12 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { freshData } from '../../api/fresh-data';
+import { InfoLink } from '../../components/InfoLink';
+import { LoadingState } from '../../components/LoadingState';
 import { ResourceErrorAlert } from '../../components/ResourceErrorAlert';
 import { useNotifications } from '../../shell/notifications';
 import { BucketGuard } from './components/BucketGuard';
-import { InfoLink } from '../../components/InfoLink';
-import { LoadingState } from '../../components/LoadingState';
 import { SettingsSection } from './components/SettingsSection';
 import { MFA_DELETE_DESCRIPTION, VERSIONING_DESCRIPTION } from './properties/property-descriptions';
 import { s3Paths } from './s3-paths';
@@ -36,23 +37,24 @@ function toChoice(versioning: BucketVersioning): VersioningChoice {
 function EditBucketVersioningForm({ bucketName }: { bucketName: string }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
-  const { data: properties, error, isPending, refetch } = useBucketProperties(bucketName);
+  const query = useBucketProperties(bucketName);
+  const properties = freshData(query);
   const putVersioning = usePutBucketVersioning(bucketName);
   const [chosen, setChosen] = useState<VersioningChoice | null>(null);
 
   const propertiesPath = s3Paths.bucketTab(bucketName, 'properties');
 
-  if (isPending) {
-    return <LoadingState text="Loading Bucket Versioning" />;
-  }
-  if (error) {
+  if (!properties && query.error) {
     return (
       <ResourceErrorAlert
-        error={error}
+        error={query.error}
         resourceLabel="bucket properties"
-        onRetry={() => void refetch()}
+        onRetry={() => void query.refetch()}
       />
     );
+  }
+  if (!properties) {
+    return <LoadingState text="Loading Bucket Versioning" />;
   }
 
   const { versioning, objectLock } = properties;
@@ -64,8 +66,12 @@ function EditBucketVersioningForm({ bucketName }: { bucketName: string }) {
     if (versioning.status !== 'ok') {
       return;
     }
-    const choice = chosen ?? toChoice(versioning.value);
-    putVersioning.mutate(choice === 'enable', {
+    // A bucket that was never versioned shows as suspended, and an untouched form keeps it so
+    if (chosen === null || chosen === toChoice(versioning.value)) {
+      navigate(propertiesPath);
+      return;
+    }
+    putVersioning.mutate(chosen === 'enable', {
       onSuccess: () => {
         notify({ type: 'success', content: 'Successfully edited Bucket Versioning.' });
         navigate(propertiesPath);

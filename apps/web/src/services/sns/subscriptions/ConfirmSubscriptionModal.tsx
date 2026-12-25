@@ -1,12 +1,10 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
-import SpaceBetween from '@cloudscape-design/components/space-between';
 import { type FormEvent, useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
 import { useConfirmSubscription } from '../sns-queries';
 import type { SubscriptionSummary } from '../sns-types';
 import { readConfirmationToken } from './confirmation-token';
@@ -22,7 +20,6 @@ export function ConfirmSubscriptionModal({
   onDismiss,
 }: ConfirmSubscriptionModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const confirmSubscription = useConfirmSubscription();
   const [text, setText] = useState('');
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -38,7 +35,6 @@ export function ConfirmSubscriptionModal({
           notify({ type: 'success', content: 'Subscription confirmed successfully.' });
           onDismiss();
         },
-        onError: (error) => reportError(error, 'Failed to confirm the subscription'),
       },
     );
   }
@@ -49,23 +45,13 @@ export function ConfirmSubscriptionModal({
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Confirm subscription"
-      closeAriaLabel="Close dialog"
+      saveLabel="Confirm subscription"
+      saving={confirmSubscription.isPending}
+      error={dialogFailure(confirmSubscription.error, 'Failed to confirm the subscription')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={confirmSubscription.isPending} onClick={confirm}>
-              Confirm subscription
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <form onSubmit={submit}>
         <FormField
@@ -77,6 +63,6 @@ export function ConfirmSubscriptionModal({
           <Input value={text} onChange={({ detail }) => setText(detail.value)} />
         </FormField>
       </form>
-    </Modal>
+    </FormModal>
   );
 }

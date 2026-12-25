@@ -3,7 +3,7 @@ import Header from '@cloudscape-design/components/header';
 import { useParams } from 'react-router-dom';
 
 import { PolicyForm } from '../shared/PolicyForm';
-import { ResourceGuard } from '../shared/ResourceGuard';
+import { ResourceFormGuard } from '../shared/ResourceFormGuard';
 import { tableBucketPaths } from './table-buckets-paths';
 import {
   usePutTableBucketPolicy,
@@ -19,7 +19,7 @@ export function EditTableBucketPolicyPage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Edit table bucket policy</Header>}>
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="table bucket"
         resourceName={name}
         query={query}
@@ -37,7 +37,7 @@ export function EditTableBucketPolicyPage() {
             returnPath={tableBucketPaths.bucketTab(name, 'permissions')}
           />
         )}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }
@@ -50,7 +50,7 @@ export function EditTablePolicyPage() {
 
   return (
     <ContentLayout header={<Header variant="h1">Edit table policy</Header>}>
-      <ResourceGuard
+      <ResourceFormGuard
         resourceType="table"
         resourceName={name}
         query={query}
@@ -68,7 +68,7 @@ export function EditTablePolicyPage() {
             returnPath={tableBucketPaths.tableTab(id, 'permissions')}
           />
         )}
-      </ResourceGuard>
+      </ResourceFormGuard>
     </ContentLayout>
   );
 }

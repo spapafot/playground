@@ -52,7 +52,8 @@ function objectLink(arn: string) {
 
 /** The API names the storage class by its code; the wizard showed its name. */
 function formatSettingValue([label, value]: [string, string]): string {
-  if (label !== STORAGE_CLASS_SETTING) return value || EMPTY_VALUE;
+  if (!value) return EMPTY_VALUE;
+  if (label !== STORAGE_CLASS_SETTING) return value;
   return STORAGE_CLASS_OPTIONS.find((option) => option.value === value)?.label ?? value;
 }
 

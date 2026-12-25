@@ -12,6 +12,8 @@ interface SettingFormProps {
   isSaving: boolean;
   isSaveDisabled?: boolean;
   errorText?: string;
+  /** Stands above the buttons, for example that the setting was changed elsewhere. */
+  notice?: ReactNode;
   onSave: () => void;
   children: ReactNode;
 }
@@ -23,6 +25,7 @@ export function SettingForm({
   isSaving,
   isSaveDisabled = false,
   errorText,
+  notice,
   onSave,
   children,
 }: SettingFormProps) {
@@ -46,7 +49,10 @@ export function SettingForm({
           />
         }
       >
-        <SpaceBetween size="l">{children}</SpaceBetween>
+        <SpaceBetween size="l">
+          {children}
+          {notice}
+        </SpaceBetween>
       </Form>
     </form>
   );

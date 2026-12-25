@@ -51,6 +51,7 @@ function JournalTableForm({ configuration }: { configuration: MetadataConfigurat
     save: (days) => metadataTablesApi.putJournalTable(bucketName, days),
     successText: 'Successfully edited journal table.',
     returnPath,
+    openedInput: configuration.journalTable.recordExpirationDays,
   });
 
   function submit(): void {
@@ -89,6 +90,7 @@ function InventoryTableForm({ configuration }: { configuration: MetadataConfigur
     save: (input) => metadataTablesApi.putInventoryTable(bucketName, input),
     successText: 'Successfully edited live inventory table.',
     returnPath,
+    openedInput: { enabled: wasEnabled, encryption: null },
   });
   const creates = isEnabled && !wasEnabled;
 

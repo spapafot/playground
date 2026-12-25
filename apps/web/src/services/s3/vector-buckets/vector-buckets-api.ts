@@ -1,7 +1,8 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
-import type { ServerAccessLogging } from '../shared/server-access-logging';
+import type { TagsChange } from '../s3-types';
+import type { PolicyInput } from '../shared/PolicyForm';
 import { toEncryptionInput } from '../shared/EncryptionFields';
+import type { LoggingChange } from '../shared/ServerAccessLoggingSection';
 import type {
   CreateVectorBucketInput,
   CreateVectorIndexInput,
@@ -40,13 +41,13 @@ export const vectorBucketsApi = {
       })
     ).bucket,
   deleteBucket: (name: string) => request<void>(bucketPath(name), { method: 'DELETE' }),
-  putPolicy: (name: string, policy: string) =>
-    request<void>(`${bucketPath(name)}/policy`, { method: 'PUT', body: { policy } }),
+  putPolicy: (name: string, input: PolicyInput) =>
+    request<void>(`${bucketPath(name)}/policy`, { method: 'PUT', body: input }),
   deletePolicy: (name: string) => request<void>(`${bucketPath(name)}/policy`, { method: 'DELETE' }),
-  setBucketTags: (name: string, tags: TagMap) =>
-    request<void>(`${bucketPath(name)}/tags`, { method: 'PUT', body: { tags } }),
-  putLogging: (name: string, logging: ServerAccessLogging | null) =>
-    request<void>(`${bucketPath(name)}/logging`, { method: 'PUT', body: { logging } }),
+  setBucketTags: (name: string, change: TagsChange) =>
+    request<void>(`${bucketPath(name)}/tags`, { method: 'PUT', body: change }),
+  putLogging: (name: string, change: LoggingChange) =>
+    request<void>(`${bucketPath(name)}/logging`, { method: 'PUT', body: change }),
 
   listIndexes: async (bucketName: string) =>
     (await request<{ indexes: VectorIndexSummary[] }>(`${bucketPath(bucketName)}/indexes`)).indexes,
@@ -60,8 +61,8 @@ export const vectorBucketsApi = {
       })
     ).index,
   deleteIndex: (id: VectorIndexId) => request<void>(indexPath(id), { method: 'DELETE' }),
-  setIndexTags: (id: VectorIndexId, tags: TagMap) =>
-    request<void>(`${indexPath(id)}/tags`, { method: 'PUT', body: { tags } }),
+  setIndexTags: (id: VectorIndexId, change: TagsChange) =>
+    request<void>(`${indexPath(id)}/tags`, { method: 'PUT', body: change }),
   addTextSearchField: (id: VectorIndexId, { metadataKey, language }: TextSearchFieldInput) =>
     request<void>(`${indexPath(id)}/text-search-fields/${encodeURIComponent(metadataKey)}`, {
       method: 'PUT',

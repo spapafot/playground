@@ -33,7 +33,8 @@ export function createTablesRoutes(service: TablesService): Hono {
       return context.body(null, 204);
     })
     .put('/tables/:name/tags', validate('json', tableTagsSchema), async (context) => {
-      await service.setTags(context.req.param('name'), context.req.valid('json').tags);
+      const { tags, loaded } = context.req.valid('json');
+      await service.setTags(context.req.param('name'), tags, loaded);
       return context.body(null, 204);
     })
     .post('/tables/:name/item-count', async (context) =>

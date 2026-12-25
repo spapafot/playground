@@ -10,7 +10,7 @@ import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Tiles from '@cloudscape-design/components/tiles';
-import type { FormEvent } from 'react';
+import { useId, type FormEvent } from 'react';
 
 import { InfoLink } from '../../../components/InfoLink';
 import type { SortKeyCondition, TableDetail } from '../dynamodb-types';
@@ -95,6 +95,9 @@ function tableOrIndexOptions(table: TableDetail): SelectProps.Option[] {
 }
 
 function QueryKeyFields({ table, values, errors, onChange }: ScanQueryFormProps) {
+  // A FormField gives its ID and its label to every control in it, but the sort key has up to three
+  const sortKeyValueId = useId();
+  const sortKeyValue2Id = useId();
   const { partitionKey, sortKey } = getKeySchema(table, values.indexName);
   const sortKeyCondition = values.sortKeyCondition;
 
@@ -122,6 +125,7 @@ function QueryKeyFields({ table, values, errors, onChange }: ScanQueryFormProps)
           >
             <Select
               ariaLabel="Sort key condition"
+              ariaLabelledby=""
               selectedOption={{
                 value: sortKeyCondition,
                 label: FILTER_CONDITION_LABELS[sortKeyCondition],
@@ -132,6 +136,7 @@ function QueryKeyFields({ table, values, errors, onChange }: ScanQueryFormProps)
               }
             />
             <Input
+              controlId={sortKeyValueId}
               value={values.sortKeyValue}
               placeholder="Enter sort key value"
               ariaLabel={`${sortKey.name} (Sort key) value`}
@@ -139,6 +144,7 @@ function QueryKeyFields({ table, values, errors, onChange }: ScanQueryFormProps)
             />
             {sortKeyCondition === 'BETWEEN' && (
               <Input
+                controlId={sortKeyValue2Id}
                 value={values.sortKeyValue2}
                 placeholder="Enter sort key value"
                 ariaLabel={`${sortKey.name} (Sort key) second value`}

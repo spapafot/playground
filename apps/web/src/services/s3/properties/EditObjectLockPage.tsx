@@ -6,6 +6,7 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { RETENTION_MODES } from '../object-lock-retention';
@@ -13,7 +14,7 @@ import { s3Paths } from '../s3-paths';
 import { useBucketProperties } from '../s3-queries';
 import type { BucketObjectLock, DefaultRetention, RetentionMode } from '../s3-types';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { propertiesApi } from './properties-api';
 import { OBJECT_LOCK_DESCRIPTION } from './property-descriptions';
 import { RetentionPeriodField } from './RetentionPeriodField';
@@ -43,21 +44,28 @@ function toRetentionDraft(retention: DefaultRetention | null): RetentionDraft {
   return retention ? { ...retention, period: String(retention.period) } : NEW_RETENTION;
 }
 
-function ObjectLockForm({
-  bucketName,
-  current,
-}: {
+interface ObjectLockFormProps {
   bucketName: string;
   current: BucketObjectLock;
-}) {
+  reload: () => Promise<BucketObjectLock | undefined>;
+}
+
+function ObjectLockForm({ bucketName, current, reload }: ObjectLockFormProps) {
   const [isAcknowledged, setIsAcknowledged] = useState(false);
   const [hasRetention, setHasRetention] = useState(current.defaultRetention !== null);
   const [retention, setRetention] = useState(() => toRetentionDraft(current.defaultRetention));
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'properties');
-  const { save, isSaving, errorText } = useSaveBucketSetting<DefaultRetention | null>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    DefaultRetention | null,
+    DefaultRetention | null
+  >({
     bucketName,
-    save: (input) => propertiesApi.putObjectLock(bucketName, input),
+    openedWith: current.defaultRetention,
+    // Saving the same still enables Object Lock when it was off
+    openedInput: current.enabled ? current.defaultRetention : undefined,
+    reload: async () => (await reload())?.defaultRetention,
+    save: (input, stored) => propertiesApi.putObjectLock(bucketName, input, stored),
     successText: 'Successfully edited Object Lock.',
     returnPath,
   });
@@ -75,6 +83,11 @@ function ObjectLockForm({
       isSaving={isSaving}
       isSaveDisabled={!current.enabled && !isAcknowledged}
       errorText={errorText}
+      notice={
+        hasChanged && (
+          <ChangedSettingAlert setting="The default retention" isDeleted={loaded === null} />
+        )
+      }
       onSave={submit}
     >
       <Container
@@ -142,7 +155,9 @@ export function EditObjectLockPage() {
       resourceLabel="bucket properties"
       selectSection={(properties) => properties.objectLock}
     >
-      {(objectLock) => <ObjectLockForm bucketName={bucketName} current={objectLock} />}
+      {(objectLock, { reload }) => (
+        <ObjectLockForm bucketName={bucketName} current={objectLock} reload={reload} />
+      )}
     </EditSettingPage>
   );
 }

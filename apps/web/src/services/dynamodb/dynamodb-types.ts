@@ -201,6 +201,12 @@ export interface UpdateTableInput {
   stream?: { enabled: boolean; viewType?: StreamViewType };
 }
 
+export interface SetTagsInput {
+  tags: Record<string, string>;
+  /** The tags that the form was opened with. */
+  loaded: Record<string, string>;
+}
+
 export interface UpdateTtlInput {
   enabled: boolean;
   attributeName: string;
@@ -260,7 +266,10 @@ export interface ItemPage {
   scannedCount: number;
 }
 
-export type PutItemMode = 'create' | 'replace';
+export type PutItemInput =
+  | { mode: 'create'; item: Item }
+  /** Saves the difference between the item that the save was built from and the edited one. */
+  | { mode: 'replace'; item: Item; loaded: Item };
 
 export interface VectorSearchInput {
   indexName: string;
@@ -277,6 +286,12 @@ export interface VectorSearchResult {
 export interface ResourcePolicy {
   policy: string | null;
   revisionId: string | null;
+}
+
+export interface PutPolicyInput {
+  policy: string;
+  /** The policy that the save was built from. */
+  loaded: ResourcePolicy;
 }
 
 export type CreationTimePrecision = 'MILLISECOND' | 'MICROSECOND';

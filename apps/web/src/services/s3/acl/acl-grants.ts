@@ -91,6 +91,36 @@ export function getAccountGrants(grants: AclGrant[]): AclGrant[] {
   return grants.filter((grant) => grant.grantee === 'account');
 }
 
+/** The granted options of one column, for example "List, Write". */
+export function describePermissions(permissions: AclPermission[], column: AclColumn): string {
+  const granted = column.options.filter((option) => permissions.includes(option.permission));
+  return granted.map((option) => option.label).join(', ');
+}
+
+/** One line per grantee with permissions, such as "S3 log delivery group: Objects Write". */
+export function describeGrants(grants: AclGrant[], resourceType: AclResourceType): string[] {
+  const grantees = [
+    ...PREDEFINED_GRANTEES[resourceType].map(({ grantee, name }) => ({
+      name,
+      permissions: findPermissions(grants, grantee),
+    })),
+    ...getAccountGrants(grants).map(({ canonicalId, permissions }) => ({
+      name: `Canonical ID ${canonicalId}`,
+      permissions,
+    })),
+  ];
+  return grantees.flatMap(({ name, permissions }) => {
+    const columns = ACL_COLUMNS[resourceType]
+      .map((column) => ({
+        header: column.header,
+        granted: describePermissions(permissions, column),
+      }))
+      .filter(({ granted }) => granted)
+      .map(({ header, granted }) => `${header} ${granted}`);
+    return columns.length > 0 ? [`${name}: ${columns.join('; ')}`] : [];
+  });
+}
+
 /** Replaces the permissions of a predefined grantee, adding the grantee when it had none. */
 export function withPermissions(
   grants: AclGrant[],

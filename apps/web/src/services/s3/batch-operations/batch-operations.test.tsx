@@ -96,6 +96,23 @@ describe('Batch Operations list', () => {
       { priority: 42 },
     ]);
   });
+
+  it('should send nothing when the priority was not changed', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [LIST_PATH]: { body: { jobs: [JOB] } },
+      [`PUT ${DETAIL_PATH}/priority`]: { status: 204 },
+    });
+    renderApp('/s3/jobs');
+    await user.click(await screen.findByRole('radio', { name: 'Select job-1' }));
+    await user.click(screen.getByRole('button', { name: 'Update priority' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Update priority' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'PUT', `${DETAIL_PATH}/priority`)).toEqual([]);
+  });
 });
 
 describe('Batch Operations job page', () => {
@@ -145,6 +162,17 @@ describe('Batch Operations job page', () => {
       await screen.findByRole('link', { name: 's3://source/lists/manifest.csv' }),
     ).toHaveAttribute('href', '/s3/buckets/source/object?prefix=lists%2Fmanifest.csv');
     expect(screen.getByText('Standard-IA')).toBeInTheDocument();
+  });
+
+  it('should show a dash when the job sets no storage class', async () => {
+    mockApi({
+      [DETAIL_PATH]: { body: { job: { ...JOB, operationSettings: [['Storage class', '']] } } },
+    });
+
+    renderApp('/s3/jobs/job-1');
+
+    const label = await screen.findByText('Storage class');
+    expect(label.closest('dt')?.nextElementSibling).toHaveTextContent(/^-$/);
   });
 
   it('should link the saved object list by its S3 URI', async () => {

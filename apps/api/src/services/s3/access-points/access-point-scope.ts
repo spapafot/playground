@@ -5,6 +5,7 @@ import {
   type ScopePermission,
 } from '@aws-sdk/client-s3-control';
 import { z } from 'zod';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
 
 /** The object operations a scope can allow, in the console's order. */
@@ -30,6 +31,11 @@ export const accessPointScopeSchema = z.object({
       `All prefixes together can have at most ${MAX_SCOPE_PREFIX_CHARACTERS} characters`,
     ),
   permissions: z.array(z.enum(SCOPE_PERMISSIONS)),
+});
+
+export const saveScopeSchema = accessPointScopeSchema.extend({
+  /** The scope as the page last read it. */
+  loaded: accessPointScopeSchema.optional(),
 });
 
 export type AccessPointScope = z.infer<typeof accessPointScopeSchema>;
@@ -66,7 +72,12 @@ export async function putAccessPointScope(
   context: S3AreaContext,
   name: string,
   scope: AccessPointScope,
+  loaded?: AccessPointScope,
 ): Promise<void> {
+  if (loaded) {
+    const current = await getAccessPointScope(context, name);
+    assertLoadedState(`The scope of the access point "${name}"`, loaded, current);
+  }
   const AccountId = await context.accountId();
   if (!hasScope(scope)) {
     await context.s3Control().send(new DeleteAccessPointScopeCommand({ AccountId, Name: name }));

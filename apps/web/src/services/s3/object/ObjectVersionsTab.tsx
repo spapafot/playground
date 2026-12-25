@@ -53,19 +53,22 @@ interface ObjectVersionsTabProps {
 
 export function ObjectVersionsTab({ bucketName, objectKey }: ObjectVersionsTabProps) {
   const query = useObjectVersions(bucketName, objectKey);
-  const [selectedRows, setSelectedRows] = useState<FileRow[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const prefix = getParentPrefix(objectKey);
+  const rows = (query.data ?? []).map((version) => toVersionRow(version, prefix));
+  // By ID, because a refresh can drop a selected version or make another one the current version
+  const selectedRows = rows.filter((row) => selectedIds.includes(getRowId(row)));
   return (
     <QueryGate query={query} resourceLabel="versions">
       {(versions) => (
         <Table
           variant="container"
-          items={versions.map((version) => toVersionRow(version, prefix))}
+          items={rows}
           columnDefinitions={buildColumnDefinitions(bucketName)}
           trackBy={getRowId}
           selectionType="multi"
           selectedItems={selectedRows}
-          onSelectionChange={({ detail }) => setSelectedRows(detail.selectedItems)}
+          onSelectionChange={({ detail }) => setSelectedIds(detail.selectedItems.map(getRowId))}
           ariaLabels={{
             tableLabel: 'Versions',
             selectionGroupLabel: 'Version selection',

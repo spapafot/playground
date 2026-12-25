@@ -1,18 +1,18 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { dialogFailure } from '../../../../components/dialog-failure';
 import { EmptyState } from '../../../../components/EmptyState';
+import { FormModal } from '../../../../components/FormModal';
 import { InfoLink } from '../../../../components/InfoLink';
 import { JsonBlock } from '../../../../components/JsonBlock';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { useFollowLink } from '../../../../components/RouterLink';
-import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useNotifications } from '../../../../shell/notifications';
 import { dynamodbPaths } from '../../dynamodb-paths';
 import { useDeleteTablePolicy, useTablePolicy } from '../../dynamodb-queries';
 import type { TableDetail } from '../../dynamodb-types';
@@ -28,7 +28,6 @@ export function formatPolicy(policy: string): string {
 
 function DeletePolicyModal({ table, onDismiss }: { table: TableDetail; onDismiss: () => void }) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const deletePolicy = useDeleteTablePolicy(table.name);
 
   function confirm(): void {
@@ -40,32 +39,21 @@ function DeletePolicyModal({ table, onDismiss }: { table: TableDetail; onDismiss
         });
         onDismiss();
       },
-      onError: (error) => reportError(error, 'Failed to delete the resource-based policy'),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header="Delete resource-based policy?"
-      closeAriaLabel="Close dialog"
+      saveLabel="Delete"
+      saving={deletePolicy.isPending}
+      error={dialogFailure(deletePolicy.error, 'Failed to delete the resource-based policy')}
+      onSave={confirm}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={deletePolicy.isPending} onClick={confirm}>
-              Delete
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       Principals that the policy allows lose that access to {table.name}. You can&apos;t undo this
       action.
-    </Modal>
+    </FormModal>
   );
 }
 

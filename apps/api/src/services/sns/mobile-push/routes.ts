@@ -46,6 +46,7 @@ const updateApplicationSchema = z
         endpointUpdated: eventTopic,
         endpointDeleted: eventTopic,
       })
+      .partial()
       .optional(),
   })
   .refine((input) => input.credentials || input.eventTopics, 'Send credentials or eventTopics');

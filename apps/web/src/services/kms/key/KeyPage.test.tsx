@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   errorBody,
+  expectErrorInDialog,
   getRequestBodies,
   lateRoute,
   mockApi,
@@ -19,6 +20,10 @@ import {
   ROOT_ONLY_POLICY,
 } from '../kms-test-data';
 
+const CHANGED_ANSWER = {
+  status: 409,
+  body: errorBody('ChangedSinceOpened', 'It changed since you opened this page.'),
+};
 const awsKey = createKeyDetail(AWS_KEY_ID, { aliases: ['aws/rds'], keyManager: 'AWS' });
 const customerKey = createKeyDetail(CUSTOMER_KEY_ID, {
   aliases: ['orders'],
@@ -141,7 +146,7 @@ describe('KeyPage', () => {
       ).toBeVisible();
       expect(
         getRequestBodies(fetchMock, 'PUT', kmsApiUrls.key(CUSTOMER_KEY_ID, '/policy')),
-      ).toEqual([{ policy }]);
+      ).toEqual([{ policy, loaded: ROOT_ONLY_POLICY }]);
     });
 
     it('should delete the selected alias after confirmation', async () => {
@@ -200,6 +205,7 @@ describe('KeyPage', () => {
       const dialog = await openPolicyEditor(user);
 
       // Act
+      fireEvent.change(dialog.getByLabelText('Key policy'), { target: { value: '{}' } });
       await user.click(dialog.getByRole('button', { name: 'Save changes' }));
 
       // Assert
@@ -235,7 +241,156 @@ describe('KeyPage', () => {
       ).toBeVisible();
       expect(
         getRequestBodies(fetchMock, 'PUT', kmsApiUrls.key(CUSTOMER_KEY_ID, '/rotation')),
-      ).toEqual([{ enabled: true, periodInDays: 180 }]);
+      ).toEqual([
+        { enabled: true, periodInDays: 180, loaded: { enabled: false, periodInDays: null } },
+      ]);
+    });
+
+    it('should send nothing when the policy dialog is saved without a change', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const fetchMock = mockApi(customerRoutes());
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+      const dialog = await openPolicyEditor(user);
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(
+        getRequestBodies(fetchMock, 'PUT', kmsApiUrls.key(CUSTOMER_KEY_ID, '/policy')),
+      ).toEqual([]);
+    });
+
+    it('should keep the typed policy when it changed elsewhere, and save it the second time', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const url = kmsApiUrls.key(CUSTOMER_KEY_ID, '/policy');
+      const policyElsewhere = '{"Version":"2012-10-17","Id":"elsewhere","Statement":[]}';
+      const typedPolicy = '{"Version":"2012-10-17","Id":"typed","Statement":[]}';
+      let stored = ROOT_ONLY_POLICY;
+      const fetchMock = mockApi(
+        customerRoutes({
+          [url]: () => ({ body: { policy: stored } }),
+          [`PUT ${url}`]: ({ body }) =>
+            (body as { loaded: string }).loaded === stored ? { status: 204 } : CHANGED_ANSWER,
+        }),
+      );
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}`);
+      const dialog = await openPolicyEditor(user);
+      fireEvent.change(dialog.getByLabelText('Key policy'), { target: { value: typedPolicy } });
+      stored = policyElsewhere;
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(
+        await dialog.findByText('The key policy changed since you opened this page'),
+      ).toBeInTheDocument();
+      expect(dialog.getByLabelText('Key policy')).toHaveValue(typedPolicy);
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+      expect(
+        await screen.findByText(`Updated the key policy of ${CUSTOMER_KEY_ID}.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+        policy: typedPolicy,
+        loaded: policyElsewhere,
+      });
+    });
+
+    it('should keep the typed rotation when it changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const url = kmsApiUrls.key(CUSTOMER_KEY_ID, '/rotation');
+      let rotation = createRotation({ enabled: true, periodInDays: 365 });
+      const fetchMock = mockApi(
+        customerRoutes({
+          [url]: () => ({ body: { rotation } }),
+          [`PUT ${url}`]: ({ body }) =>
+            (body as { loaded: { enabled: boolean } }).loaded.enabled === rotation.enabled
+              ? { status: 204 }
+              : CHANGED_ANSWER,
+        }),
+      );
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=keyRotation`);
+      await screen.findByText('Automatic key rotation');
+      await user.click(activeTabPanel().getByRole('button', { name: 'Edit' }));
+      const dialog = within(await screen.findByRole('dialog'));
+      const period = dialog.getByRole('textbox', { name: 'Rotation period (in days)' });
+      await user.clear(period);
+      await user.type(period, '180');
+      rotation = createRotation({ enabled: false });
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await dialog.findByText(/It is now off/)).toBeInTheDocument();
+      expect(period).toHaveValue('180');
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+      expect(
+        await screen.findByText(`Updated the automatic key rotation of ${CUSTOMER_KEY_ID}.`),
+      ).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', url)[1]).toEqual({
+        enabled: true,
+        periodInDays: 180,
+        loaded: { enabled: false, periodInDays: null },
+      });
+    });
+
+    it('should save tags with those it was opened with, and only show the tags of AWS', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const url = kmsApiUrls.key(CUSTOMER_KEY_ID, '/tags');
+      const loaded = { team: 'payments', 'aws:cloudformation:stack-name': 'shop' };
+      const fetchMock = mockApi(
+        customerRoutes({
+          [url]: { body: { tags: loaded } },
+          [`PUT ${url}`]: { status: 204 },
+        }),
+      );
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=tags`);
+      await screen.findByRole('tab', { name: 'Tags' });
+      await user.click(await activeTabPanel().findByRole('button', { name: 'Edit' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Edit tags' }));
+      expect(dialog.getByText('Tags of AWS services')).toBeInTheDocument();
+
+      // Act
+      await user.type(dialog.getByRole('textbox', { name: /^Value/ }), '-eu');
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(await screen.findByText(`Updated the tags of ${CUSTOMER_KEY_ID}.`)).toBeVisible();
+      expect(getRequestBodies(fetchMock, 'PUT', url)).toEqual([
+        { tags: { team: 'payments-eu' }, loaded },
+      ]);
+    });
+
+    it('should show why the tags were not saved inside the dialog', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const message = 'The key is pending deletion.';
+      mockApi(
+        customerRoutes({
+          [`PUT ${kmsApiUrls.key(CUSTOMER_KEY_ID, '/tags')}`]: {
+            status: 409,
+            body: errorBody('KMSInvalidStateException', message),
+          },
+        }),
+      );
+      renderApp(`/kms/keys/${CUSTOMER_KEY_ID}?tab=tags`);
+      await screen.findByRole('tab', { name: 'Tags' });
+      await user.click(await activeTabPanel().findByRole('button', { name: 'Edit' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Edit tags' }));
+
+      // Act
+      await user.click(dialog.getByRole('button', { name: 'Remove' }));
+      await user.click(dialog.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      await expectErrorInDialog('Edit tags', { header: 'Failed to update tags', message });
     });
 
     it('should show a rotation in progress and keep Rotate now disabled meanwhile', async () => {

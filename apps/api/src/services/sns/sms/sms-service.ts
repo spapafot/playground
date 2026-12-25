@@ -22,14 +22,15 @@ export interface SmsPreferences {
   usageReportBucket: string | null;
 }
 
+/** Only the preferences that the user changed: SNS keeps the others. */
 export interface UpdateSmsPreferencesInput {
-  defaultMessageType: SmsType;
+  defaultMessageType?: SmsType;
   /** Empty values clear the setting. */
-  defaultSenderId: string;
-  monthlySpendLimit: number;
-  deliveryStatusRoleArn: string;
-  successSampleRate: number;
-  usageReportBucket: string;
+  defaultSenderId?: string;
+  monthlySpendLimit?: number;
+  deliveryStatusRoleArn?: string;
+  successSampleRate?: number;
+  usageReportBucket?: string;
 }
 
 export async function getSmsPreferences(client: SNSClient): Promise<SmsPreferences> {
@@ -49,20 +50,26 @@ export async function getSmsPreferences(client: SNSClient): Promise<SmsPreferenc
   };
 }
 
+const ATTRIBUTE_NAMES: Record<keyof UpdateSmsPreferencesInput, string> = {
+  defaultMessageType: 'DefaultSMSType',
+  defaultSenderId: 'DefaultSenderID',
+  monthlySpendLimit: 'MonthlySpendLimit',
+  deliveryStatusRoleArn: 'DeliveryStatusIAMRole',
+  successSampleRate: 'DeliveryStatusSuccessSamplingRate',
+  usageReportBucket: 'UsageReportS3Bucket',
+};
+
 export async function updateSmsPreferences(
   client: SNSClient,
   input: UpdateSmsPreferencesInput,
 ): Promise<void> {
-  await client.send(
-    new SetSMSAttributesCommand({
-      attributes: {
-        DefaultSMSType: input.defaultMessageType,
-        DefaultSenderID: input.defaultSenderId,
-        MonthlySpendLimit: String(input.monthlySpendLimit),
-        DeliveryStatusIAMRole: input.deliveryStatusRoleArn,
-        DeliveryStatusSuccessSamplingRate: String(input.successSampleRate),
-        UsageReportS3Bucket: input.usageReportBucket,
-      },
-    }),
+  const attributes = Object.fromEntries(
+    Object.entries(input)
+      .filter(([, value]) => value !== undefined)
+      .map(([field, value]) => [
+        ATTRIBUTE_NAMES[field as keyof UpdateSmsPreferencesInput],
+        String(value),
+      ]),
   );
+  await client.send(new SetSMSAttributesCommand({ attributes }));
 }

@@ -48,13 +48,14 @@ describe('Policies routes', () => {
     const { app, service } = createTestApp();
 
     // Act
-    const saved = await sendJson(app, 'PUT', '/tables/orders/policy', { policy: POLICY });
+    const loaded = { policy: null, revisionId: null };
+    const saved = await sendJson(app, 'PUT', '/tables/orders/policy', { policy: POLICY, loaded });
     const deleted = await app.request('/tables/orders/policy', { method: 'DELETE' });
 
     // Assert
     expect(saved.status).toBe(204);
     expect(deleted.status).toBe(204);
-    expect(service.putPolicy).toHaveBeenCalledWith('orders', POLICY);
+    expect(service.putPolicy).toHaveBeenCalledWith('orders', POLICY, loaded);
     expect(service.deletePolicy).toHaveBeenCalledWith('orders');
   });
 });

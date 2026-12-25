@@ -7,19 +7,27 @@ import {
   type StorageClass,
   type Tier,
 } from '@aws-sdk/client-s3';
+import { afterFinalStep, withReportedRollback } from '../../shared/reported-rollback.js';
 import { headObject } from '../objects/object-details.js';
 import { listKeysUnder } from '../objects/object-listing.js';
 import { type ObjectRef, toSdkRef } from '../objects/object-ref.js';
-import { fromTagSet, isAwsError, type TagMap, toTagSet } from '../s3-common.js';
+import { fromTagSet, isAwsError, toTagSet } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import type { EncryptionInput, MetadataInput } from '../s3-object-settings.js';
+import { applyTagsChange, type TagsChange } from '../shared/tags-change.js';
 import {
   type ActionResult,
   type ActionTargets,
   resolveTargets,
   runForEach,
 } from './action-targets.js';
-import { copyObjectPlain, copyObjectWithSettings } from './copy-object.js';
+import {
+  copyObjectPlain,
+  copyObjectWithSettings,
+  setSharedGrants,
+  toS3Uri,
+  writeCopy,
+} from './copy-object.js';
 
 export type EditMode = 'add' | 'replace';
 
@@ -95,8 +103,12 @@ export async function moveObjects(
   }
   const sources = await resolveTargets(context, bucket, input.targets);
   return runForEach(sources, async (source) => {
-    await copyOne(context, source, toDestination(source, input), input.copiesSettings);
-    await deleteObject(context, source);
+    const destination = toDestination(source, input);
+    await copyOne(context, source, destination, input.copiesSettings);
+    await afterFinalStep(
+      `The object was copied to ${toS3Uri(destination)}, but the original could not be deleted.`,
+      () => deleteObject(context, source),
+    );
   });
 }
 
@@ -120,8 +132,12 @@ export async function renameObject(
   if (await objectExists(context, destination)) {
     throw requestError('ObjectAlreadyExists', `${destination.key} already exists.`, 409);
   }
-  await copyObjectWithSettings(context, source, destination);
-  await deleteObject(context, source);
+  await withReportedRollback(`A copy stays at ${toS3Uri(destination)}.`, async (onFailure) => {
+    const copy = await writeCopy(context, source, destination);
+    onFailure(() => deleteObject(context, copy.object));
+    await setSharedGrants(context, copy);
+    await deleteObject(context, source);
+  });
   return destination.key;
 }
 
@@ -153,14 +169,17 @@ export async function editMetadata(
   targets: ActionTargets,
   mode: EditMode,
   metadata: MetadataInput,
+  /** What the page read, when it shows the metadata of one object. */
+  loaded?: MetadataInput,
 ): Promise<ActionResult> {
-  const changeMetadata = (current: MetadataInput): MetadataInput =>
-    mode === 'replace'
-      ? metadata
-      : {
-          system: { ...current.system, ...metadata.system },
-          user: { ...current.user, ...metadata.user },
-        };
+  const change = (kind: keyof MetadataInput, current: Record<string, string>) =>
+    mode === 'add'
+      ? { ...current, ...metadata[kind] }
+      : applyTagsChange(current, { tags: metadata[kind], loaded: loaded?.[kind] });
+  const changeMetadata = (current: MetadataInput): MetadataInput => ({
+    system: change('system', current.system),
+    user: change('user', current.user),
+  });
   return runForEach(await resolveTargets(context, bucket, targets), (object) =>
     copyObjectWithSettings(context, object, object, { changeMetadata }),
   );
@@ -171,19 +190,17 @@ export async function editTags(
   bucket: string,
   targets: ActionTargets,
   mode: EditMode,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<ActionResult> {
   return runForEach(await resolveTargets(context, bucket, targets), async (object) => {
-    const current =
-      mode === 'add'
-        ? await context.s3().send(new GetObjectTaggingCommand(toSdkRef(object)))
-        : undefined;
-    await context.s3().send(
-      new PutObjectTaggingCommand({
-        ...toSdkRef(object),
-        Tagging: { TagSet: toTagSet({ ...fromTagSet(current?.TagSet), ...tags }) },
-      }),
-    );
+    const { TagSet } = await context.s3().send(new GetObjectTaggingCommand(toSdkRef(object)));
+    const current = fromTagSet(TagSet);
+    const tags = mode === 'add' ? { ...current, ...change.tags } : applyTagsChange(current, change);
+    await context
+      .s3()
+      .send(
+        new PutObjectTaggingCommand({ ...toSdkRef(object), Tagging: { TagSet: toTagSet(tags) } }),
+      );
   });
 }
 

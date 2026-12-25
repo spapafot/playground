@@ -65,6 +65,18 @@ export interface MaintenanceJob {
   failureMessage: string | null;
 }
 
+export interface CompactionSettings {
+  isEnabled: boolean;
+  targetFileSizeMB: number | null;
+  strategy: string | null;
+}
+
+export interface SnapshotSettings {
+  isEnabled: boolean;
+  minSnapshotsToKeep: number | null;
+  maxSnapshotAgeHours: number | null;
+}
+
 export interface TableDetail extends TableSummary {
   bucketName: string;
   format: string;
@@ -74,16 +86,8 @@ export interface TableDetail extends TableSummary {
   columns: TableColumn[] | null;
   encryption: StoredEncryption;
   storageClass: string | null;
-  compaction: {
-    isEnabled: boolean;
-    targetFileSizeMB: number | null;
-    strategy: string | null;
-  };
-  snapshots: {
-    isEnabled: boolean;
-    minSnapshotsToKeep: number | null;
-    maxSnapshotAgeHours: number | null;
-  };
+  compaction: CompactionSettings;
+  snapshots: SnapshotSettings;
   jobs: {
     compaction: MaintenanceJob | null;
     snapshots: MaintenanceJob | null;
@@ -132,6 +136,11 @@ export interface ReplicationInput {
 
 export interface ReplicationConfiguration extends ReplicationInput {
   versionToken: string;
+}
+
+/** Loaded is the configuration as the page last read it, null when the page adds one. */
+export interface ReplicationChange extends ReplicationInput {
+  loaded: ReplicationConfiguration | null;
 }
 
 export interface ReplicationDestinationStatus {

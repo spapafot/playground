@@ -6,13 +6,14 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { S3LocationField } from '../../../components/S3LocationField';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { s3Paths } from '../s3-paths';
 import { useBucketProperties } from '../s3-queries';
 import type { AccessLogging } from '../s3-types';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import {
   formatLoggingDestination,
   LOG_DATE_SOURCES,
@@ -33,18 +34,26 @@ const TITLE = 'Server access logging';
 function AccessLoggingForm({
   bucketName,
   current,
+  reload,
 }: {
   bucketName: string;
   current: AccessLogging | null;
+  reload: () => Promise<AccessLogging | null | undefined>;
 }) {
   const [isEnabled, setIsEnabled] = useState(current !== null);
   const [destination, setDestination] = useState(current ? formatLoggingDestination(current) : '');
   const [keyFormat, setKeyFormat] = useState<KeyFormat>(current?.keyFormat ?? 'simple');
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'properties');
-  const { save, isSaving, errorText } = useSaveBucketSetting<AccessLogging | null>({
+  const { save, isSaving, errorText, hasChanged } = useSaveLoadedSetting<
+    AccessLogging | null,
+    AccessLogging | null
+  >({
     bucketName,
-    save: (input) => propertiesApi.putAccessLogging(bucketName, input),
+    openedWith: current,
+    openedInput: current,
+    reload,
+    save: (input, loaded) => propertiesApi.putAccessLogging(bucketName, input, loaded),
     successText: 'Successfully edited server access logging.',
     returnPath,
   });
@@ -60,7 +69,13 @@ function AccessLoggingForm({
   }
 
   return (
-    <SettingForm cancelPath={returnPath} isSaving={isSaving} errorText={errorText} onSave={submit}>
+    <SettingForm
+      cancelPath={returnPath}
+      isSaving={isSaving}
+      errorText={errorText}
+      notice={hasChanged && <ChangedSettingAlert setting={TITLE} />}
+      onSave={submit}
+    >
       <Container
         header={
           <Header variant="h2" description={ACCESS_LOGGING_DESCRIPTION}>
@@ -148,7 +163,9 @@ export function EditAccessLoggingPage() {
       resourceLabel="bucket properties"
       selectSection={(properties) => properties.accessLogging}
     >
-      {(logging) => <AccessLoggingForm bucketName={bucketName} current={logging} />}
+      {(logging, { reload }) => (
+        <AccessLoggingForm bucketName={bucketName} current={logging} reload={reload} />
+      )}
     </EditSettingPage>
   );
 }

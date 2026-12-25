@@ -62,6 +62,26 @@ describe('BucketListPage', () => {
       expect(breadcrumbs.queryByText('Buckets')).not.toBeInTheDocument();
     });
 
+    it('should drop the selection when a refresh no longer lists the bucket', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let listed = buckets;
+      mockApi({ [BUCKETS_API_PATH]: () => ({ body: { buckets: listed } }) });
+      renderApp(BUCKETS_PATH);
+      await user.click(await screen.findByRole('radio', { name: /beta-logs/ }));
+      expect(screen.getByRole('button', { name: 'Copy ARN' })).toBeEnabled();
+
+      // Act
+      listed = [createBucket('alpha-assets')];
+      await user.click(screen.getByRole('button', { name: 'Refresh Buckets' }));
+
+      // Assert
+      await waitFor(() =>
+        expect(screen.queryByRole('link', { name: 'beta-logs' })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('button', { name: 'Copy ARN' })).toBeDisabled();
+    });
+
     it('should list 100 buckets per page with wrapped lines by default', async () => {
       // Arrange
       const user = userEvent.setup();

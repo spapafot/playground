@@ -203,6 +203,101 @@ describeLive('DynamoDB table settings against the live emulator', () => {
     expect(afterDelete.body.policy).toBeNull();
   });
 
+  it('should refuse a policy that was built from one that changed elsewhere', async () => {
+    // Arrange
+    const path = `/tables/${plainTable}/policy`;
+    const { arn } = await getTable(plainTable);
+    const opened = (await sendDynamodb<object>(path)).body;
+    const elsewhere = readPolicy(accountId, arn, 'dynamodb:Query');
+    await sendDynamodb(path, 'PUT', { policy: elsewhere, loaded: opened });
+    const mine = readPolicy(accountId, arn, 'dynamodb:GetItem');
+
+    // Act
+    const refused = await sendDynamodb(path, 'PUT', { policy: mine, loaded: opened });
+    const current = await sendDynamodb<{ policy: string }>(path);
+    const saved = await sendDynamodb(path, 'PUT', { policy: mine, loaded: current.body });
+    const stored = await sendDynamodb<{ policy: string }>(path);
+    await sendDynamodb(path, 'DELETE');
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(JSON.parse(current.body.policy)).toEqual(JSON.parse(elsewhere));
+    expect(saved.status).toBe(204);
+    expect(JSON.parse(stored.body.policy)).toEqual(JSON.parse(mine));
+  });
+
+  it('should save the edited attributes and keep what an application changed since', async () => {
+    // Arrange
+    const path = `/tables/${plainTable}/items`;
+    const pk = { S: 'edited' };
+    const loaded = {
+      pk,
+      text: { S: 'old' },
+      visits: { N: '1' },
+      note: { S: 'to remove' },
+      map: { M: { list: { L: [{ N: '1' }, { NULL: true }] } } },
+      binary: { B: 'AAEC/w==' },
+    };
+    const elsewhere = { ...loaded, visits: { N: '2' }, added: { S: 'elsewhere' } };
+    const read = async () =>
+      (await sendDynamodb<{ item: object }>(`${path}/get`, 'POST', { key: { pk } })).body.item;
+    await sendDynamodb(path, 'PUT', { mode: 'create', item: loaded });
+    await sendDynamodb(path, 'PUT', { mode: 'replace', item: elsewhere });
+    const edited = {
+      pk,
+      text: { S: 'mine' },
+      visits: loaded.visits,
+      map: { M: { list: { L: [{ N: '1' }] } } },
+      binary: loaded.binary,
+    };
+
+    // Act
+    const saved = await sendDynamodb(path, 'PUT', { mode: 'replace', item: edited, loaded });
+    const afterSave = await read();
+    const refused = await sendDynamodb(path, 'PUT', {
+      mode: 'replace',
+      item: { ...loaded, visits: { N: '9' } },
+      loaded,
+    });
+
+    // Assert
+    expect(saved.status).toBe(204);
+    expect(afterSave).toEqual({ ...edited, visits: { N: '2' }, added: { S: 'elsewhere' } });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(await read()).toEqual(afterSave);
+  });
+
+  it('should change the read units and the tags of a table without undoing other changes', async () => {
+    // Arrange
+    const path = `/tables/${plainTable}`;
+    await sendDynamodb(path, 'PATCH', {
+      billingMode: 'PROVISIONED',
+      readCapacity: 2,
+      writeCapacity: 3,
+    });
+    await waitForTableActive(plainTable);
+    await sendDynamodb(`${path}/tags`, 'PUT', { tags: { team: 'a', elsewhere: '1' } });
+
+    // Act
+    const capacity = await sendDynamodb(path, 'PATCH', { readCapacity: 4 });
+    const tags = await sendDynamodb(`${path}/tags`, 'PUT', {
+      tags: { team: 'b' },
+      loaded: { team: 'a' },
+    });
+    const table = await waitForTableActive(plainTable);
+
+    // Assert
+    expect([capacity.status, tags.status]).toEqual([204, 204]);
+    expect(table).toMatchObject({
+      billingMode: 'PROVISIONED',
+      readCapacity: 4,
+      writeCapacity: 3,
+      tags: { team: 'b', elsewhere: '1' },
+    });
+  });
+
   it('should explain why a policy the emulator refuses is wrong', async () => {
     // Act
     const response = await sendDynamodb<{ error: { message: string } }>(

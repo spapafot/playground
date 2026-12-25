@@ -18,6 +18,12 @@ export function FileRemovalSection({ bucket }: { bucket: TableBucketDetail }) {
   const setFileRemoval = useSetFileRemoval(bucket.name);
   const [isEditing, setIsEditing] = useState(false);
 
+  function openEdit(): void {
+    // Otherwise the dialog opens with the error of the last try
+    setFileRemoval.reset();
+    setIsEditing(true);
+  }
+
   return (
     <>
       <Container
@@ -25,7 +31,7 @@ export function FileRemovalSection({ bucket }: { bucket: TableBucketDetail }) {
           <Header
             variant="h2"
             description="Deletes the files that no snapshot of a table refers to, in every table of this bucket."
-            actions={<Button onClick={() => setIsEditing(true)}>Edit</Button>}
+            actions={<Button onClick={openEdit}>Edit</Button>}
           >
             Unreferenced file removal
           </Header>
@@ -43,6 +49,8 @@ export function FileRemovalSection({ bucket }: { bucket: TableBucketDetail }) {
       {isEditing && (
         <MaintenanceModal
           title="Edit unreferenced file removal"
+          settingName="Unreferenced file removal"
+          stored={bucket.fileRemoval}
           isEnabled={isEnabled}
           numberFields={[
             {

@@ -7,14 +7,14 @@ import {
   deleteMetricsFilter,
   getRequestMetrics,
   listMetricsFilters,
-  metricsFilterSchema,
   putMetricsFilter,
+  putMetricsFilterSchema,
 } from './request-metrics.js';
 import {
-  analyticsConfigurationSchema,
   deleteAnalyticsConfiguration,
   listAnalyticsConfigurations,
   putAnalyticsConfiguration,
+  putAnalyticsConfigurationSchema,
 } from './storage-class-analysis.js';
 
 const FILTERS_PATH = '/buckets/:bucket/metrics-filters';
@@ -33,8 +33,9 @@ export function createMetricsRoutes(context: S3Context): Hono {
     return c.json({ metricsFilters, analyticsConfigurations });
   });
 
-  routes.put(FILTERS_PATH, validate('json', metricsFilterSchema), async (c) => {
-    await putMetricsFilter(context, c.req.param('bucket'), c.req.valid('json'));
+  routes.put(FILTERS_PATH, validate('json', putMetricsFilterSchema), async (c) => {
+    const { loaded, ...filter } = c.req.valid('json');
+    await putMetricsFilter(context, c.req.param('bucket'), filter, loaded);
     return c.body(null, 204);
   });
 
@@ -54,8 +55,9 @@ export function createMetricsRoutes(context: S3Context): Hono {
     },
   );
 
-  routes.put(ANALYTICS_PATH, validate('json', analyticsConfigurationSchema), async (c) => {
-    await putAnalyticsConfiguration(context, c.req.param('bucket'), c.req.valid('json'));
+  routes.put(ANALYTICS_PATH, validate('json', putAnalyticsConfigurationSchema), async (c) => {
+    const { loaded, ...input } = c.req.valid('json');
+    await putAnalyticsConfiguration(context, c.req.param('bucket'), input, loaded);
     return c.body(null, 204);
   });
 

@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, expectErrorInDialog } from '../../../test/test-utils';
 import { createProperties } from '../properties/properties-test-data';
 import { LocationProbe, renderSettingsRoute } from '../properties/render-settings-route';
 import { type BucketConfigurationKind, s3Paths } from '../s3-paths';
@@ -16,7 +18,7 @@ import {
   createReplicationRule,
   MANAGEMENT_ROUTE,
 } from './management-test-data';
-import type { BucketManagement } from './management-types';
+import type { BucketManagement, InventoryConfiguration, LifecycleRule } from './management-types';
 import { ReplicationRulePage } from './replication/ReplicationRulePage';
 
 const BUCKET_API = '/api/s3/buckets/demo';
@@ -93,6 +95,50 @@ describe('bucket management pages', () => {
         noncurrentExpiration: null,
         abortIncompleteUploadsDays: null,
       });
+    });
+
+    it('should keep what was entered when the rule was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/lifecycle-rules/old%20logs`;
+      const opened = createLifecycleRule();
+      const changed = createLifecycleRule({ enabled: false, expirationDays: 30 });
+      const toManagement = (rule: LifecycleRule) =>
+        createManagement({
+          lifecycle: {
+            status: 'ok',
+            value: { transitionMinimumSize: 'all_storage_classes_128K', rules: [rule] },
+          },
+        });
+      const api = mockManagement(
+        {},
+        changedElsewhere({
+          read: MANAGEMENT_ROUTE,
+          save: route,
+          before: toManagement(opened),
+          after: toManagement(changed),
+        }),
+      );
+      renderPage('lifecycle', <LifecycleRulePage />, 'old logs');
+
+      // Act
+      const prefix = await screen.findByRole('textbox', { name: 'Prefix' });
+      await user.type(prefix, 'web/');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(
+        'The lifecycle rule changed since you opened this page',
+      );
+      const keptValue = (prefix as HTMLInputElement).value;
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(keptValue).toBe('logs/web/');
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toMatchObject([
+        { filter: { prefix: 'logs/web/' }, expirationDays: 365, loaded: opened },
+        { filter: { prefix: 'logs/web/' }, expirationDays: 365, loaded: changed },
+      ]);
     });
 
     it('should not offer a form for a rule that acts on a fixed date', async () => {
@@ -204,6 +250,42 @@ describe('bucket management pages', () => {
           metrics: true,
         },
         role: { mode: 'new', roleName: expect.stringMatching(/^s3-replication-role_/) },
+        loaded: { roleArn: '' },
+      });
+    });
+
+    it('should show in its dialog why versioning could not be enabled', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockManagement(
+        {},
+        {
+          'GET /api/s3/buckets/replicas/properties': {
+            body: createProperties({
+              versioning: { status: 'ok', value: { status: 'Disabled', mfaDelete: 'Disabled' } },
+            }),
+          },
+          'PUT /api/s3/buckets/replicas/versioning': {
+            status: 403,
+            body: errorBody('AccessDenied', 'Access denied.'),
+          },
+        },
+      );
+      renderPage('replication', <ReplicationRulePage />);
+      await user.click(
+        await screen.findByRole('radio', { name: 'Apply to all objects in the bucket' }),
+      );
+      await user.type(screen.getByRole('textbox', { name: 'Destination bucket' }), 's3://replicas');
+
+      // Act
+      await user.click(await screen.findByRole('button', { name: 'Enable Bucket Versioning' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Enable' }));
+
+      // Assert
+      await expectErrorInDialog('Enable Bucket Versioning', {
+        header: 'Failed to enable Bucket Versioning',
+        message: 'Access denied.',
       });
     });
 
@@ -241,7 +323,46 @@ describe('bucket management pages', () => {
       expect(api.requestsTo(route)[0]?.body).toMatchObject({
         rule: { name: 'two', priority: 5 },
         role: { mode: 'existing', roleArn: ROLE_ARN },
+        loaded: { roleArn: ROLE_ARN, rule: createReplicationRule({ name: 'two', priority: 1 }) },
       });
+    });
+
+    it('should keep what was entered when the rule was changed elsewhere', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const route = `PUT ${BUCKET_API}/replication-rules/copy%20all`;
+      const opened = { roleArn: ROLE_ARN, rules: [createReplicationRule()] };
+      const changed = { roleArn: `${ROLE_ARN}-2`, rules: [createReplicationRule({ priority: 7 })] };
+      const api = mockManagement(
+        {},
+        {
+          'GET /api/s3/buckets/replicas/properties': { body: createProperties() },
+          ...changedElsewhere({
+            read: MANAGEMENT_ROUTE,
+            save: route,
+            before: createManagement({ replication: { status: 'ok', value: opened } }),
+            after: createManagement({ replication: { status: 'ok', value: changed } }),
+          }),
+        },
+      );
+      renderPage('replication', <ReplicationRulePage />, 'copy all');
+
+      // Act
+      const priority = await screen.findByRole('textbox', { name: 'Priority' });
+      await user.type(priority, '5');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      const alertText = await screen.findByText(
+        'The replication rule or its IAM role changed since you opened this page',
+      );
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Assert
+      expect(alertText).toBeDefined();
+      expect(await screen.findByTestId('location')).toBeInTheDocument();
+      expect(api.requestsTo(route).map((request) => request.body)).toMatchObject([
+        { rule: { priority: 5 }, loaded: { roleArn: ROLE_ARN, rule: opened.rules[0] } },
+        { rule: { priority: 5 }, loaded: { roleArn: `${ROLE_ARN}-2`, rule: changed.rules[0] } },
+      ]);
     });
   });
 
@@ -279,6 +400,52 @@ describe('bucket management pages', () => {
       format: 'CSV',
       encryption: null,
       optionalFields: ['ETag'],
+      loaded: null,
     });
+  });
+
+  it('should keep what was entered when the inventory was changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const route = `PUT ${BUCKET_API}/inventory-configurations`;
+    const opened: InventoryConfiguration = {
+      name: 'weekly',
+      enabled: true,
+      prefix: '',
+      includesAllVersions: false,
+      destinationBucket: 'reports',
+      destinationPrefix: 'inventory',
+      frequency: 'Weekly',
+      format: 'CSV',
+      encryption: null,
+      optionalFields: ['Size', 'LifecycleExpirationDate'],
+    };
+    const changed: InventoryConfiguration = { ...opened, frequency: 'Daily' };
+    const api = mockManagement(
+      {},
+      changedElsewhere({
+        read: MANAGEMENT_ROUTE,
+        save: route,
+        before: createManagement({ inventory: { status: 'ok', value: [opened] } }),
+        after: createManagement({ inventory: { status: 'ok', value: [changed] } }),
+      }),
+    );
+    renderPage('inventory', <InventoryConfigurationPage />, 'weekly');
+
+    // Act
+    await user.click(await screen.findByRole('radio', { name: 'Disable' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alertText = await screen.findByText(
+      'The inventory configuration changed since you opened this page',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(alertText).toBeDefined();
+    expect(await screen.findByTestId('location')).toBeInTheDocument();
+    expect(api.requestsTo(route).map((request) => request.body)).toEqual([
+      { ...opened, enabled: false, loaded: opened },
+      { ...opened, enabled: false, loaded: changed },
+    ]);
   });
 });

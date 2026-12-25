@@ -21,3 +21,9 @@ export interface TableDashboard {
   settings: TableDashboardSettings;
   tags: TagMap;
 }
+
+export interface TableDashboardChange {
+  settings: TableDashboardSettings;
+  /** The settings that the page was opened with. */
+  loaded: TableDashboardSettings;
+}

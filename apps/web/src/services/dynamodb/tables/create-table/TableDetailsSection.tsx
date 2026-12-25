@@ -5,7 +5,7 @@ import Header from '@cloudscape-design/components/header';
 import Input from '@cloudscape-design/components/input';
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { InfoLink } from '../../../../components/InfoLink';
 import { KEY_TYPE_LABELS } from '../../dynamodb-format';
@@ -48,6 +48,8 @@ export function KeyField({
   errorText,
   onChange,
 }: KeyFieldProps) {
+  // A FormField gives its ID and its label to every control in it, so the type refuses both
+  const typeControlId = useId();
   return (
     <FormField
       label={label}
@@ -64,7 +66,9 @@ export function KeyField({
           onChange={({ detail }) => onChange({ keyName: detail.value })}
         />
         <Select
+          controlId={typeControlId}
           ariaLabel={`${ariaLabel} type`}
+          ariaLabelledby=""
           selectedOption={{ value: keyType, label: KEY_TYPE_LABELS[keyType] }}
           options={KEY_TYPE_OPTIONS}
           onChange={({ detail }) => onChange({ keyType: detail.selectedOption.value as KeyType })}

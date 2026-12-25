@@ -130,6 +130,14 @@ function toExpiration(header: string | undefined): ObjectDetails['expiration'] {
   return date ? { date, ruleName } : null;
 }
 
+export function toRetention(head: HeadObjectCommandOutput): ObjectRetention | null {
+  if (!head.ObjectLockMode || !head.ObjectLockRetainUntilDate) return null;
+  return {
+    mode: head.ObjectLockMode,
+    retainUntil: head.ObjectLockRetainUntilDate.toISOString(),
+  };
+}
+
 export function headObject(
   context: S3Context,
   object: ObjectRef,
@@ -165,12 +173,6 @@ export async function getObjectDetails(
     replicationStatus: head.ReplicationStatus ?? null,
     expiration: toExpiration(head.Expiration),
     legalHold: head.ObjectLockLegalHoldStatus === 'ON',
-    retention:
-      head.ObjectLockMode && head.ObjectLockRetainUntilDate
-        ? {
-            mode: head.ObjectLockMode,
-            retainUntil: head.ObjectLockRetainUntilDate.toISOString(),
-          }
-        : null,
+    retention: toRetention(head),
   };
 }

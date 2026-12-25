@@ -144,6 +144,7 @@ export async function saveEventNotification(
   bucket: string,
   input: EventNotificationInput,
   previousName: string | null,
+  loaded?: EventNotification | null,
 ): Promise<void> {
   const current = await getBucketNotifications(context, bucket);
   const destinationType = destinationTypeFromArn(input.destinationArn);
@@ -151,9 +152,11 @@ export async function saveEventNotification(
   const eventNotifications = saveNamed({
     items: current.eventNotifications,
     getName: (entry) => entry.name,
-    saved,
+    toSaved: () => saved,
     previousName,
     itemLabel: 'event notification',
+    toState: (entry) => entry,
+    loaded,
   });
   const undoDelivery = await allowS3Delivery(context, bucket, saved);
   try {

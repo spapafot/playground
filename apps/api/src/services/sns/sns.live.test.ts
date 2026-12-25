@@ -1,4 +1,15 @@
+import {
+  GetSubscriptionAttributesCommand,
+  GetTopicAttributesCommand,
+  SetSubscriptionAttributesCommand,
+  SetTopicAttributesCommand,
+  SNSClient,
+  TagResourceCommand,
+} from '@aws-sdk/client-sns';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../config.js';
+import { ClientFactory } from '../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import { createLiveLambdaHelpers, LAMBDA_LIVE_TEST_TIMEOUT_MS } from '../../test/live-lambda.js';
 import type { SubscriptionDetail, SubscriptionSummary, TopicDetail } from './sns-service.js';
@@ -14,6 +25,11 @@ interface ReceivedMessage {
 }
 
 const app = liveApp();
+const config = loadConfig();
+const sns = new ClientFactory(config, new EmulatorConnection(config)).provider(
+  'lc-sns-sdk',
+  (baseConfig) => new SNSClient(baseConfig),
+);
 const createdTopicArns: string[] = [];
 const createdQueueNames: string[] = [];
 const createdFunctionNames: string[] = [];
@@ -43,6 +59,22 @@ async function createTopic(body: Record<string, unknown>): Promise<string> {
   const { arn } = (await response.json()) as { arn: string };
   createdTopicArns.push(arn);
   return arn;
+}
+
+/** Everything that SNS stores for a topic, as the CLI would show it. */
+async function readAttributes(topicArn: string): Promise<Record<string, string>> {
+  const response = await sns().send(new GetTopicAttributesCommand({ TopicArn: topicArn }));
+  return response.Attributes ?? {};
+}
+
+async function setAttribute(topicArn: string, name: string, value: string): Promise<void> {
+  await sns().send(
+    new SetTopicAttributesCommand({
+      TopicArn: topicArn,
+      AttributeName: name,
+      AttributeValue: value,
+    }),
+  );
 }
 
 async function getTopic(topicArn: string): Promise<TopicDetail> {
@@ -181,6 +213,131 @@ describeLive('SNS against the live emulator', () => {
       maximumMessageSize: 1024,
       tags: { team: 'payments', owner: 'platform' },
     });
+  });
+
+  it('should change one setting and keep what was set and tagged elsewhere', async () => {
+    // Arrange
+    const topicArn = await createTopic({ name: uniqueName(NAME_PREFIX), tags: { team: 'a' } });
+    const loaded = await getTopic(topicArn);
+    await setAttribute(topicArn, 'KmsMasterKeyId', 'alias/aws/sns');
+    await setAttribute(
+      topicArn,
+      'DeliveryPolicy',
+      JSON.stringify({ http: { defaultSicklyRetryPolicy: { numRetries: 2 } } }),
+    );
+    await sns().send(
+      new TagResourceCommand({ ResourceArn: topicArn, Tags: [{ Key: 'added', Value: 'cli' }] }),
+    );
+    const before = await readAttributes(topicArn);
+
+    // Act
+    const response = await sendJson(topicPath(topicArn), 'PATCH', {
+      attributes: { DisplayName: 'Orders' },
+      tags: { env: 'dev' },
+      loaded: { policy: loaded.policy, deliveryPolicy: loaded.deliveryPolicy, tags: loaded.tags },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(await readAttributes(topicArn)).toEqual({ ...before, DisplayName: 'Orders' });
+    expect((await getTopic(topicArn)).tags).toEqual({ env: 'dev', added: 'cli' });
+  });
+
+  it('should answer 409 for a policy that was changed since, and store none of the save', async () => {
+    // Arrange
+    const topicArn = await createTopic({ name: uniqueName(NAME_PREFIX) });
+    const loaded = await getTopic(topicArn);
+    const policyWithId = (id: string) =>
+      JSON.stringify({ ...(JSON.parse(loaded.policy ?? '{}') as object), Id: id });
+    await setAttribute(topicArn, 'Policy', policyWithId('cli'));
+    const changed = await getTopic(topicArn);
+    const save = (policy: string | null) =>
+      sendJson(topicPath(topicArn), 'PATCH', {
+        attributes: { DisplayName: 'Orders', Policy: policyWithId('page') },
+        loaded: { policy },
+      });
+
+    // Act
+    const refused = await save(loaded.policy);
+    const afterRefusal = await getTopic(topicArn);
+    const accepted = await save(changed.policy);
+
+    // Assert
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+    expect(afterRefusal).toEqual(changed);
+    expect(accepted.status).toBe(204);
+    expect((await getTopic(topicArn)).policy).toContain('page');
+  });
+
+  it('should set the attributes back when SNS refuses a later one', async () => {
+    // Arrange
+    const topicArn = await createTopic({ name: uniqueName(NAME_PREFIX), tags: { team: 'a' } });
+    const before = await readAttributes(topicArn);
+
+    // Act
+    const response = await sendJson(topicPath(topicArn), 'PATCH', {
+      attributes: {
+        DisplayName: 'Orders',
+        MaximumMessageSize: '1024',
+        TracingConfig: 'Active',
+        SQSSuccessFeedbackSampleRate: '50',
+        Policy: 'not a policy',
+      },
+    });
+
+    // Assert: the size cannot be unset again, so it gets its default
+    expect(response.status).toBe(400);
+    expect(await readAttributes(topicArn)).toEqual({ ...before, MaximumMessageSize: '262144' });
+  });
+
+  it('should change one setting of a subscription and take back a refused save', async () => {
+    // Arrange
+    const topicArn = await createTopic({ name: uniqueName(NAME_PREFIX) });
+    const queueArn = `arn:aws:sqs:${REGION}:${ACCOUNT_ID}:${uniqueName(NAME_PREFIX)}`;
+    const created = await sendJson('/api/sns/subscriptions', 'POST', {
+      topicArn,
+      protocol: 'sqs',
+      endpoint: queueArn,
+      attributes: { FilterPolicy: '{"kind":["old"]}' },
+    });
+    const { arn } = (await created.json()) as { arn: string };
+    const read = async () =>
+      (await sns().send(new GetSubscriptionAttributesCommand({ SubscriptionArn: arn }))).Attributes;
+    const redrivePolicy = JSON.stringify({ deadLetterTargetArn: queueArn });
+    await sns().send(
+      new SetSubscriptionAttributesCommand({
+        SubscriptionArn: arn,
+        AttributeName: 'RedrivePolicy',
+        AttributeValue: redrivePolicy,
+      }),
+    );
+    const before = await read();
+
+    // Act
+    const saved = await sendJson(subscriptionPath(arn), 'PATCH', {
+      attributes: { RawMessageDelivery: 'true' },
+    });
+    const afterSave = await read();
+    const stale = await sendJson(subscriptionPath(arn), 'PATCH', {
+      attributes: { FilterPolicy: '{"kind":["page"]}' },
+      loaded: { filterPolicy: null },
+    });
+    const refused = await sendJson(subscriptionPath(arn), 'PATCH', {
+      attributes: { RedrivePolicy: '', RawMessageDelivery: 'false', FilterPolicy: '[1]' },
+    });
+    const afterRefusal = await read();
+    const removed = await sendJson(subscriptionPath(arn), 'PATCH', {
+      attributes: { RedrivePolicy: '' },
+    });
+
+    // Assert
+    expect([saved.status, stale.status, refused.status, removed.status]).toEqual([
+      204, 409, 400, 204,
+    ]);
+    expect(afterSave).toEqual({ ...before, RawMessageDelivery: 'true' });
+    expect(afterRefusal).toEqual(afterSave);
+    expect(await read()).not.toHaveProperty('RedrivePolicy');
   });
 
   it('should deliver only messages that match the filter policy to an SQS queue', async () => {

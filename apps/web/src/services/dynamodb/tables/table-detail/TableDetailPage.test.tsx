@@ -246,7 +246,7 @@ describe('TableDetailPage', () => {
       ]);
     });
 
-    it('should save the managed tags as the complete new tag set', async () => {
+    it('should save the managed tags with the ones that the dialog was opened with', async () => {
       // Arrange
       const user = userEvent.setup();
       const fetchMock = mockTableApi(ordersTable, {
@@ -267,7 +267,7 @@ describe('TableDetailPage', () => {
       // Assert
       expect(await screen.findByText('Tags updated for the orders table.')).toBeInTheDocument();
       expect(getRequestBodies(fetchMock, 'PUT', `${TABLE_API_PATH}/tags`)).toEqual([
-        { tags: { team: 'checkout', env: 'dev' } },
+        { tags: { team: 'checkout', env: 'dev' }, loaded: { team: 'checkout' } },
       ]);
     });
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { validateKeyValueRows, validateTagKeys, validateTags } from './tags';
+import { hasTagChanges, validateKeyValueRows, validateTagKeys, validateTags } from './tags';
 
 describe('validateTags', () => {
   it('should refuse keys that start with aws: in any case', () => {
@@ -123,5 +123,24 @@ describe('validateKeyValueRows', () => {
 
     // Assert
     expect(errors).toEqual([null, null, 'Tag keys must be unique.', 'Enter a tag key.']);
+  });
+});
+
+describe('hasTagChanges', () => {
+  it('should ignore the order of the tags and those of AWS, which no form edits', () => {
+    // Arrange
+    const loaded = { team: 'a', env: 'dev', 'aws:cloudformation:stack-name': 'shop' };
+
+    // Act
+    const isChanged = hasTagChanges(loaded, { env: 'dev', team: 'a' });
+
+    // Assert
+    expect(isChanged).toBe(false);
+  });
+
+  it('should see an added, a changed and a removed tag', () => {
+    expect(hasTagChanges({ team: 'a' }, { team: 'a', env: 'dev' })).toBe(true);
+    expect(hasTagChanges({ team: 'a' }, { team: 'b' })).toBe(true);
+    expect(hasTagChanges({ team: 'a' }, {})).toBe(true);
   });
 });

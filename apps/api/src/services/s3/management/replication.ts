@@ -2,18 +2,37 @@ import {
   DeleteBucketReplicationCommand,
   GetBucketReplicationCommand,
   PutBucketReplicationCommand,
+  type Destination,
   type ReplicationRule as SdkReplicationRule,
+  type ReplicationRuleFilter,
+  type SourceSelectionCriteria,
 } from '@aws-sdk/client-s3';
+import { isDeepStrictEqual } from 'node:util';
+import { assertLoadedState } from '../../shared/loaded-state.js';
 import { fromBucketArn, isAwsError, toBucketArn } from '../s3-common.js';
 import type { S3Context } from '../s3-context.js';
 import { noSuchItemError, saveNamed } from '../s3-named-items.js';
 import { fromSdkFilter, toSdkFilter } from '../s3-object-filter.js';
 import { withReplicationRole } from './replication-role.js';
-import type { ReplicationRole, ReplicationRuleInput } from './replication-schemas.js';
+import type {
+  LoadedReplication,
+  ReplicationRole,
+  ReplicationRuleInput,
+  SaveReplicationRuleInput,
+} from './replication-schemas.js';
 
 const ITEM_LABEL = 'replication rule';
 /** The only threshold S3 accepts, for Replication Time Control and for its metrics. */
 const THRESHOLD = { Minutes: 15 };
+/** A change of one of these turns a rule of the old API version into one of the new version. */
+const NEW_VERSION_FIELDS = [
+  'filter',
+  'priority',
+  'deleteMarkers',
+  'replicaModifications',
+  'replicationTimeControl',
+  'metrics',
+] as const;
 
 export interface ReplicationRule extends Omit<ReplicationRuleInput, 'storageClass'> {
   storageClass: string | null;
@@ -44,6 +63,11 @@ function getRuleName(rule: SdkReplicationRule): string {
   return rule.ID ?? '';
 }
 
+/** Rules of the old API version have a prefix, no filter, and replicate delete markers unasked. */
+function isOldVersion(rule: SdkReplicationRule): boolean {
+  return rule.Filter === undefined;
+}
+
 function toReplicationRule(rule: SdkReplicationRule): ReplicationRule {
   const destination = rule.Destination;
   const criteria = rule.SourceSelectionCriteria;
@@ -59,36 +83,99 @@ function toReplicationRule(rule: SdkReplicationRule): ReplicationRule {
       : null,
     replicationTimeControl: isEnabled(destination?.ReplicationTime),
     metrics: isEnabled(destination?.Metrics),
-    deleteMarkers: isEnabled(rule.DeleteMarkerReplication),
+    deleteMarkers: rule.DeleteMarkerReplication
+      ? isEnabled(rule.DeleteMarkerReplication)
+      : isOldVersion(rule),
     replicaModifications: isEnabled(criteria?.ReplicaModifications),
   };
 }
 
-function toSdkRule(input: ReplicationRuleInput): SdkReplicationRule {
-  const replicatesKms = input.replicaKmsKeyId !== null;
+/** Whether the input leaves all of these fields of the stored rule as they are. */
+function keeps(
+  before: ReplicationRule | undefined,
+  input: ReplicationRuleInput,
+  ...fields: (keyof ReplicationRuleInput)[]
+): boolean {
+  return (
+    before !== undefined && fields.every((field) => isDeepStrictEqual(before[field], input[field]))
+  );
+}
+
+function toSdkSourceCriteria(
+  input: ReplicationRuleInput,
+  stored: SdkReplicationRule | undefined,
+  before: ReplicationRule | undefined,
+): SourceSelectionCriteria | undefined {
+  if (keeps(before, input, 'replicaKmsKeyId', 'replicaModifications')) {
+    return stored?.SourceSelectionCriteria;
+  }
+  const kmsObjects = keeps(before, input, 'replicaKmsKeyId')
+    ? stored?.SourceSelectionCriteria?.SseKmsEncryptedObjects
+    : { Status: toStatus(input.replicaKmsKeyId !== null) };
+  if (!isEnabled(kmsObjects) && !input.replicaModifications) return undefined;
   return {
+    SseKmsEncryptedObjects: isEnabled(kmsObjects) ? kmsObjects : undefined,
+    ReplicaModifications: { Status: toStatus(input.replicaModifications) },
+  };
+}
+
+function toSdkDestination(
+  input: ReplicationRuleInput,
+  stored: SdkReplicationRule | undefined,
+  before: ReplicationRule | undefined,
+): Destination {
+  const destination = stored?.Destination;
+  // Replication Time Control needs metrics with a threshold, which stored metrics can lack
+  const isTimeControlNew =
+    input.replicationTimeControl && !keeps(before, input, 'replicationTimeControl');
+  const newMetrics = input.metrics
+    ? { Status: toStatus(true), EventThreshold: THRESHOLD }
+    : undefined;
+  const newTimeControl = input.replicationTimeControl
+    ? { Status: toStatus(true), Time: THRESHOLD }
+    : undefined;
+  const newKey =
+    input.replicaKmsKeyId === null ? undefined : { ReplicaKmsKeyID: input.replicaKmsKeyId };
+  return {
+    // The account of the bucket and the owner of the replicas go with the bucket they were set for
+    ...(before?.destinationBucket === input.destinationBucket ? destination : {}),
+    Bucket: toBucketArn(input.destinationBucket),
+    StorageClass: input.storageClass ?? undefined,
+    EncryptionConfiguration: keeps(before, input, 'replicaKmsKeyId')
+      ? destination?.EncryptionConfiguration
+      : newKey,
+    ReplicationTime: keeps(before, input, 'replicationTimeControl')
+      ? destination?.ReplicationTime
+      : newTimeControl,
+    Metrics:
+      keeps(before, input, 'metrics') && !isTimeControlNew ? destination?.Metrics : newMetrics,
+  };
+}
+
+function newFilter({ filter }: ReplicationRuleInput): ReplicationRuleFilter {
+  return toSdkFilter(filter) ?? { Prefix: '' };
+}
+
+/** What the form can't show of the stored rule stays, such as the replication of old objects. */
+function toSdkRule(
+  input: ReplicationRuleInput,
+  stored: SdkReplicationRule | undefined,
+): SdkReplicationRule {
+  const before = stored && toReplicationRule(stored);
+  const rule = {
+    ...stored,
     ID: input.name,
     Status: toStatus(input.enabled),
+    SourceSelectionCriteria: toSdkSourceCriteria(input, stored, before),
+    Destination: toSdkDestination(input, stored, before),
+  };
+  if (stored && isOldVersion(stored) && keeps(before, input, ...NEW_VERSION_FIELDS)) return rule;
+  return {
+    ...rule,
     Priority: input.priority,
-    Filter: toSdkFilter(input.filter) ?? { Prefix: '' },
+    Prefix: undefined,
+    Filter: keeps(before, input, 'filter') && stored?.Filter ? stored.Filter : newFilter(input),
     DeleteMarkerReplication: { Status: toStatus(input.deleteMarkers) },
-    SourceSelectionCriteria:
-      replicatesKms || input.replicaModifications
-        ? {
-            SseKmsEncryptedObjects: replicatesKms ? { Status: 'Enabled' } : undefined,
-            ReplicaModifications: { Status: toStatus(input.replicaModifications) },
-          }
-        : undefined,
-    Destination: {
-      Bucket: toBucketArn(input.destinationBucket),
-      StorageClass: input.storageClass ?? undefined,
-      EncryptionConfiguration:
-        input.replicaKmsKeyId === null ? undefined : { ReplicaKmsKeyID: input.replicaKmsKeyId },
-      ReplicationTime: input.replicationTimeControl
-        ? { Status: 'Enabled', Time: THRESHOLD }
-        : undefined,
-      Metrics: input.metrics ? { Status: 'Enabled', EventThreshold: THRESHOLD } : undefined,
-    },
   };
 }
 
@@ -130,22 +217,42 @@ export async function getReplicationConfiguration(
   return { roleArn, rules: rules.map(toReplicationRule) };
 }
 
+/**
+ * The role applies to every rule of the bucket. A form that kept the role it was opened with
+ * leaves the current one alone, and one that chose another must not undo a newer choice.
+ */
+function resolveRole(
+  role: ReplicationRole,
+  loaded: LoadedReplication | undefined,
+  currentRoleArn: string,
+): ReplicationRole {
+  if (!loaded) return role;
+  if (role.mode === 'existing' && role.roleArn === loaded.roleArn) {
+    return { mode: 'existing', roleArn: currentRoleArn || role.roleArn };
+  }
+  assertLoadedState('The IAM role of the replication rules', loaded.roleArn, currentRoleArn);
+  return role;
+}
+
 /** Adds a rule, or replaces the one named previousName, and sets the role of all rules. */
 export async function saveReplicationRule(
   context: S3Context,
   bucket: string,
-  { rule, role }: { rule: ReplicationRuleInput; role: ReplicationRole },
+  { rule, role, loaded }: SaveReplicationRuleInput,
   previousName: string | null,
 ): Promise<void> {
   const configuration = await readConfiguration(context, bucket);
   const rules = saveNamed({
     items: configuration.rules,
     getName: getRuleName,
-    saved: toSdkRule(rule),
+    toSaved: (stored) => toSdkRule(rule, stored),
     previousName,
     itemLabel: ITEM_LABEL,
+    toState: toReplicationRule,
+    loaded: loaded?.rule,
   });
-  await withReplicationRole(context, bucket, rule, role, (roleArn) =>
+  const newRole = resolveRole(role, loaded, configuration.roleArn);
+  await withReplicationRole(context, bucket, rule, newRole, (roleArn) =>
     writeConfiguration(context, bucket, { roleArn, rules }),
   );
 }

@@ -1,5 +1,6 @@
 import { request } from '../../../api/client';
-import type { TagMap } from '../s3-types';
+import type { TagsChange } from '../s3-types';
+import type { PolicyInput } from '../shared/PolicyForm';
 import type {
   CreatedFileSystem,
   CreateFileSystemAccessPointInput,
@@ -10,7 +11,8 @@ import type {
   FileSystemDetail,
   FileSystemSummary,
   MountTarget,
-  Synchronization,
+  SecurityGroupsChange,
+  SynchronizationChange,
 } from './file-systems-types';
 
 const FILE_SYSTEMS_PATH = '/s3/file-systems';
@@ -30,16 +32,16 @@ export const fileSystemsApi = {
   create: (input: CreateFileSystemInput) =>
     request<CreatedFileSystem>(FILE_SYSTEMS_PATH, { method: 'POST', body: input }),
   remove: (id: string) => request<void>(fileSystemPath(id), { method: 'DELETE' }),
-  putPolicy: (id: string, policy: string) =>
-    request<void>(`${fileSystemPath(id)}/policy`, { method: 'PUT', body: { policy } }),
+  putPolicy: (id: string, input: PolicyInput) =>
+    request<void>(`${fileSystemPath(id)}/policy`, { method: 'PUT', body: input }),
   deletePolicy: (id: string) => request<void>(`${fileSystemPath(id)}/policy`, { method: 'DELETE' }),
-  setSynchronization: (id: string, synchronization: Synchronization) =>
+  setSynchronization: (id: string, change: SynchronizationChange) =>
     request<void>(`${fileSystemPath(id)}/synchronization`, {
       method: 'PUT',
-      body: synchronization,
+      body: change,
     }),
-  setTags: (id: string, tags: TagMap) =>
-    request<void>(`${fileSystemPath(id)}/tags`, { method: 'PUT', body: { tags } }),
+  setTags: (id: string, change: TagsChange) =>
+    request<void>(`${fileSystemPath(id)}/tags`, { method: 'PUT', body: change }),
 
   listAccessPoints: async (id: string) =>
     (
@@ -60,10 +62,10 @@ export const fileSystemsApi = {
         `${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}`,
       )
     ).accessPoint,
-  setAccessPointTags: (id: string, accessPointId: string, tags: TagMap) =>
+  setAccessPointTags: (id: string, accessPointId: string, change: TagsChange) =>
     request<void>(`${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}/tags`, {
       method: 'PUT',
-      body: { tags },
+      body: change,
     }),
   deleteAccessPoint: (id: string, accessPointId: string) =>
     request<void>(`${fileSystemPath(id)}/access-points/${encodeURIComponent(accessPointId)}`, {
@@ -80,10 +82,10 @@ export const fileSystemsApi = {
         body: input,
       })
     ).mountTarget,
-  setSecurityGroups: (id: string, mountTargetId: string, securityGroupIds: string[]) =>
+  setSecurityGroups: (id: string, mountTargetId: string, change: SecurityGroupsChange) =>
     request<void>(
       `${fileSystemPath(id)}/mount-targets/${encodeURIComponent(mountTargetId)}/security-groups`,
-      { method: 'PUT', body: { securityGroupIds } },
+      { method: 'PUT', body: change },
     ),
   deleteMountTarget: (id: string, mountTargetId: string) =>
     request<void>(`${fileSystemPath(id)}/mount-targets/${encodeURIComponent(mountTargetId)}`, {

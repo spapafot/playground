@@ -2,9 +2,10 @@ import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
-import { FormModal } from '../shared/FormModal';
 import {
   useCreateNamespace,
   useDeleteNamespace,
@@ -108,12 +109,12 @@ export function CreateNamespaceModal({
 
   return (
     <FormModal
-      title="Create namespace"
-      submitLabel="Create namespace"
-      errorHeader="Failed to create namespace"
-      error={createNamespace.error}
-      isSubmitting={createNamespace.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Create namespace"
+      saveLabel="Create namespace"
+      error={saveFailure(createNamespace.error, 'Failed to create namespace')}
+      saving={createNamespace.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
       <FormField

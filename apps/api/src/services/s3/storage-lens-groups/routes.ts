@@ -18,6 +18,11 @@ const createGroupSchema = z.object({
   filter: groupFilterSchema,
   tags: tagMapSchema.optional(),
 });
+const updateGroupSchema = z.object({
+  filter: groupFilterSchema,
+  /** The filter as the page last read it. */
+  loaded: groupFilterSchema.optional(),
+});
 const nameParamSchema = z.object({ name: storageLensGroupNameSchema });
 
 /** Storage Lens groups. There is no list: the emulator doesn't implement ListStorageLensGroups. */
@@ -34,13 +39,10 @@ export const createStorageLensGroupsRoutes: S3AreaRoutes = (context) =>
     .put(
       '/storage-lens-groups/:name',
       validate('param', nameParamSchema),
-      validate('json', z.object({ filter: groupFilterSchema })),
+      validate('json', updateGroupSchema),
       async (c) => {
-        await updateStorageLensGroup(
-          context,
-          c.req.valid('param').name,
-          c.req.valid('json').filter,
-        );
+        const { filter, loaded } = c.req.valid('json');
+        await updateStorageLensGroup(context, c.req.valid('param').name, filter, loaded);
         return c.body(null, 204);
       },
     )
@@ -49,7 +51,7 @@ export const createStorageLensGroupsRoutes: S3AreaRoutes = (context) =>
       validate('param', nameParamSchema),
       validate('json', tagsBodySchema),
       async (c) => {
-        await setStorageLensGroupTags(context, c.req.valid('param').name, c.req.valid('json').tags);
+        await setStorageLensGroupTags(context, c.req.valid('param').name, c.req.valid('json'));
         return c.body(null, 204);
       },
     )

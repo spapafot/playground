@@ -1,17 +1,23 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   BatchWriteItemCommand,
+  ConditionalCheckFailedException,
   GetItemCommand,
   PutItemCommand,
   QueryCommand,
   ScanCommand,
   SearchVectorsCommand,
+  UpdateItemCommand,
+  type UpdateItemCommandInput,
   type WriteRequest,
 } from '@aws-sdk/client-dynamodb';
+import { assertLoadedState, changedSinceOpenedError } from '../../shared/loaded-state.js';
 import {
   fromSdkItem,
   itemSchema,
   type SdkItem,
   toSdkItem,
+  toSdkValue,
   type WireItem,
 } from '../attribute-codec.js';
 import { describeTable, indexKeys, isErrorNamed, sleep } from '../dynamodb-common.js';
@@ -26,6 +32,8 @@ import {
 const BATCH_WRITE_LIMIT = 25;
 const BATCH_RETRY_ATTEMPTS = 5;
 const BATCH_RETRY_BASE_DELAY_MS = 50;
+// UpdateItem refuses expressions of more than 4 KB or 300 operators
+const MAX_UPDATED_ATTRIBUTES = 100;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_INTERNAL_ERROR = 500;
@@ -89,6 +97,59 @@ function canonicalKey(key: WireItem): string {
       .sort()
       .map((name) => [name, key[name]]),
   );
+}
+
+function missingItemError(): DynamodbRequestError {
+  return new DynamodbRequestError(
+    'ConditionalCheckFailedException',
+    'The item does not exist anymore.',
+    HTTP_CONFLICT,
+  );
+}
+
+/** Sets or removes the changed attributes, on the condition that each has the loaded value. */
+function buildItemUpdate(
+  partitionKeyName: string,
+  changedNames: string[],
+  item: WireItem,
+  loaded: WireItem,
+): Pick<
+  UpdateItemCommandInput,
+  | 'UpdateExpression'
+  | 'ConditionExpression'
+  | 'ExpressionAttributeNames'
+  | 'ExpressionAttributeValues'
+> {
+  const names: Record<string, string> = { '#pk': partitionKeyName };
+  const values: SdkItem = {};
+  const assignments: string[] = [];
+  const removals: string[] = [];
+  const conditions = ['attribute_exists(#pk)'];
+  changedNames.forEach((name, index) => {
+    names[`#a${index}`] = name;
+    const [loadedValue, newValue] = [loaded[name], item[name]];
+    if (newValue) {
+      values[`:n${index}`] = toSdkValue(newValue);
+      assignments.push(`#a${index} = :n${index}`);
+    } else {
+      removals.push(`#a${index}`);
+    }
+    if (loadedValue) {
+      values[`:l${index}`] = toSdkValue(loadedValue);
+      conditions.push(`#a${index} = :l${index}`);
+    } else {
+      conditions.push(`attribute_not_exists(#a${index})`);
+    }
+  });
+  return {
+    UpdateExpression: [
+      ...(assignments.length > 0 ? [`SET ${assignments.join(', ')}`] : []),
+      ...(removals.length > 0 ? [`REMOVE ${removals.join(', ')}`] : []),
+    ].join(' '),
+    ConditionExpression: conditions.join(' AND '),
+    ExpressionAttributeNames: names,
+    ExpressionAttributeValues: values,
+  };
 }
 
 export function createItemsService(context: DynamodbContext) {
@@ -155,8 +216,51 @@ export function createItemsService(context: DynamodbContext) {
     return fromSdkItem(response.Item);
   }
 
+  /**
+   * Saves what changed between the item that the page showed and the edited one, so an attribute
+   * that an application changed in the meantime stays that way. A changed attribute that has
+   * another value by now is refused.
+   */
+  async function updateItem(tableName: string, item: WireItem, loaded: WireItem): Promise<void> {
+    const changedNames = [...new Set([...Object.keys(loaded), ...Object.keys(item)])].filter(
+      (name) => !isDeepStrictEqual(loaded[name], item[name]),
+    );
+    if (changedNames.length === 0) return;
+    const keys = indexKeys(await describeTable(context, tableName), undefined);
+    const keyNames = [keys.partitionKey.name, ...(keys.sortKey ? [keys.sortKey.name] : [])];
+    if (changedNames.some((name) => keyNames.includes(name))) {
+      throw invalidInput("The key of an item can't be changed.");
+    }
+    const key = Object.fromEntries(
+      Object.entries(item).filter(([name]) => keyNames.includes(name)),
+    );
+    if (changedNames.length > MAX_UPDATED_ATTRIBUTES) {
+      assertLoadedState('The item', loaded, await getItem(tableName, key));
+      return putItem(tableName, item, 'replace');
+    }
+    try {
+      await client().send(
+        new UpdateItemCommand({
+          TableName: tableName,
+          Key: toSdkItem(key),
+          ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
+          ...buildItemUpdate(keys.partitionKey.name, changedNames, item, loaded),
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ConditionalCheckFailedException)) throw error;
+      throw error.Item ? changedSinceOpenedError('The item') : missingItemError();
+    }
+  }
+
   /** "create" refuses an existing key and "replace" a missing one, through a condition. */
-  async function putItem(tableName: string, item: WireItem, mode: PutItemMode): Promise<void> {
+  async function putItem(
+    tableName: string,
+    item: WireItem,
+    mode: PutItemMode,
+    loaded?: WireItem,
+  ): Promise<void> {
+    if (mode === 'replace' && loaded) return updateItem(tableName, item, loaded);
     const { partitionKey } = indexKeys(await describeTable(context, tableName), undefined);
     const condition = mode === 'create' ? 'attribute_not_exists(#pk)' : 'attribute_exists(#pk)';
     try {
@@ -170,11 +274,12 @@ export function createItemsService(context: DynamodbContext) {
       );
     } catch (error) {
       if (!isErrorNamed(error, 'ConditionalCheckFailedException')) throw error;
-      const message =
-        mode === 'create'
-          ? 'An item with the same key already exists.'
-          : 'The item does not exist anymore.';
-      throw new DynamodbRequestError('ConditionalCheckFailedException', message, HTTP_CONFLICT);
+      if (mode === 'replace') throw missingItemError();
+      throw new DynamodbRequestError(
+        'ConditionalCheckFailedException',
+        'An item with the same key already exists.',
+        HTTP_CONFLICT,
+      );
     }
   }
 

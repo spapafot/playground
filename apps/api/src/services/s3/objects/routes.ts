@@ -3,7 +3,7 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
-import { aclGrantsSchema } from '../s3-acl.js';
+import { aclGrantsSchema, loadedAclSchema } from '../s3-acl.js';
 import type { S3Context } from '../s3-context.js';
 import { getObjectAcl, setObjectAcl } from './object-acl.js';
 import { getObjectDetails } from './object-details.js';
@@ -45,7 +45,10 @@ const deleteObjectsSchema = z
   .refine((input) => input.keys.length + input.versions.length + input.prefixes.length > 0, {
     message: 'Provide at least one key, version or prefix',
   });
-const objectAclSchema = z.object({ grants: aclGrantsSchema });
+const objectAclSchema = z.object({
+  grants: aclGrantsSchema,
+  loaded: loadedAclSchema.optional(),
+});
 
 /**
  * Objects: list, details, download, upload, delete and the settings of a single object
@@ -132,7 +135,8 @@ export function createObjectsRoutes(context: S3Context): Hono {
     validate('json', objectAclSchema),
     async (c) => {
       const object = { bucket: c.req.param('bucket'), ...c.req.valid('query') };
-      await setObjectAcl(context, object, c.req.valid('json').grants);
+      const { grants, loaded } = c.req.valid('json');
+      await setObjectAcl(context, object, grants, loaded);
       return c.body(null, 204);
     },
   );

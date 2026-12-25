@@ -5,13 +5,15 @@ import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure } from '../../../api/use-loaded-state';
+import { FormModal } from '../../../components/FormModal';
 import { useNotifications } from '../../../shell/notifications';
+import { accessPointNameOf } from '../filters/object-filter';
 import { DeleteResourceModal } from '../shared/DeleteResourceModal';
-import { FormModal } from '../shared/FormModal';
 import { S3ResourceTable } from '../shared/S3ResourceTable';
 import {
   useDeleteRequestMetricsFilter,
-  usePutRequestMetricsFilter,
+  useCreateRequestMetricsFilter,
   useRequestMetricsFilters,
   type RequestMetricsFilter,
 } from './directory-buckets-queries';
@@ -22,6 +24,11 @@ const FILTER_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 interface FilterErrors {
   name?: string;
   prefix?: string;
+}
+
+function describeScope({ prefix, accessPointArn }: RequestMetricsFilter): string {
+  if (accessPointArn) return `Access point ${accessPointNameOf(accessPointArn)}`;
+  return prefix === null ? 'Entire bucket' : `Directory ${prefix}`;
 }
 
 function filterErrors(
@@ -50,7 +57,7 @@ function CreateFilterModal({
   onDismiss: () => void;
 }) {
   const { notify } = useNotifications();
-  const putFilter = usePutRequestMetricsFilter(bucketName);
+  const putFilter = useCreateRequestMetricsFilter(bucketName);
   const [name, setName] = useState('');
   const [isLimited, setIsLimited] = useState(false);
   const [prefix, setPrefix] = useState('');
@@ -74,40 +81,42 @@ function CreateFilterModal({
 
   return (
     <FormModal
-      title="Create filter"
-      submitLabel="Create filter"
-      errorHeader="Failed to create filter"
-      error={putFilter.error}
-      isSubmitting={putFilter.isPending}
-      onSubmit={submit}
+      size="large"
+      header="Create filter"
+      saveLabel="Create filter"
+      error={saveFailure(putFilter.error, 'Failed to create filter')}
+      saving={putFilter.isPending}
+      onSave={submit}
       onDismiss={onDismiss}
     >
-      <FormField
-        label="Filter name"
-        constraintText="Up to 64 letters, numbers, periods, hyphens and underscores."
-        errorText={shown.name}
-      >
-        <Input value={name} onChange={({ detail }) => setName(detail.value)} />
-      </FormField>
-      <FormField label="Filter scope">
-        <RadioGroup
-          value={isLimited ? 'directory' : 'all'}
-          onChange={({ detail }) => setIsLimited(detail.value === 'directory')}
-          items={[
-            { value: 'all', label: 'This filter applies to all objects in the bucket' },
-            { value: 'directory', label: 'Limit the scope of this filter using a directory' },
-          ]}
-        />
-      </FormField>
-      {isLimited && (
-        <FormField label="Directory" errorText={shown.prefix}>
-          <Input
-            value={prefix}
-            placeholder="logs/"
-            onChange={({ detail }) => setPrefix(detail.value)}
+      <SpaceBetween size="l">
+        <FormField
+          label="Filter name"
+          constraintText="Up to 64 letters, numbers, periods, hyphens and underscores."
+          errorText={shown.name}
+        >
+          <Input value={name} onChange={({ detail }) => setName(detail.value)} />
+        </FormField>
+        <FormField label="Filter scope">
+          <RadioGroup
+            value={isLimited ? 'directory' : 'all'}
+            onChange={({ detail }) => setIsLimited(detail.value === 'directory')}
+            items={[
+              { value: 'all', label: 'This filter applies to all objects in the bucket' },
+              { value: 'directory', label: 'Limit the scope of this filter using a directory' },
+            ]}
           />
         </FormField>
-      )}
+        {isLimited && (
+          <FormField label="Directory" errorText={shown.prefix}>
+            <Input
+              value={prefix}
+              placeholder="logs/"
+              onChange={({ detail }) => setPrefix(detail.value)}
+            />
+          </FormField>
+        )}
+      </SpaceBetween>
     </FormModal>
   );
 }
@@ -119,10 +128,16 @@ export function RequestMetricsTab({ bucketName }: { bucketName: string }) {
   const [deletedName, setDeletedName] = useState<string | null>(null);
   const filters = query.data ?? [];
 
+  function openDelete(name: string): void {
+    // Otherwise the dialog opens with the error of the last try
+    deleteFilter.reset();
+    setDeletedName(name);
+  }
+
   function renderActions(selected: RequestMetricsFilter | undefined) {
     return (
       <SpaceBetween direction="horizontal" size="xs">
-        <Button disabled={!selected} onClick={() => selected && setDeletedName(selected.name)}>
+        <Button disabled={!selected} onClick={() => selected && openDelete(selected.name)}>
           Delete
         </Button>
         <Button variant="primary" onClick={() => setIsCreating(true)}>
@@ -156,7 +171,7 @@ export function RequestMetricsTab({ bucketName }: { bucketName: string }) {
           {
             id: 'scope',
             header: 'Filter scope',
-            cell: ({ prefix }) => (prefix === null ? 'Entire bucket' : `Directory ${prefix}`),
+            cell: describeScope,
           },
         ]}
       />

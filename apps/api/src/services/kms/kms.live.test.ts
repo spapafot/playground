@@ -1,4 +1,22 @@
+import {
+  DisableKeyRotationCommand,
+  GetKeyPolicyCommand,
+  GetKeyRotationStatusCommand,
+  KMSClient,
+  ListResourceTagsCommand,
+  PutKeyPolicyCommand,
+  TagResourceCommand,
+} from '@aws-sdk/client-kms';
+import {
+  CreateTopicCommand,
+  DeleteTopicCommand,
+  PublishCommand,
+  SNSClient,
+} from '@aws-sdk/client-sns';
 import { afterAll, expect, it } from 'vitest';
+import { loadConfig } from '../../config.js';
+import { ClientFactory } from '../../emulator/client-factory.js';
+import { EmulatorConnection } from '../../emulator/connection.js';
 import { describeLive, liveApp, uniqueName } from '../../test/live-emulator.js';
 import type { KeyAlias, KeyDetail, KeyRotation, KeySummary } from './kms-service.js';
 
@@ -20,6 +38,10 @@ const ROOT_POLICY = JSON.stringify({
 });
 
 const app = liveApp();
+const config = loadConfig();
+const factory = new ClientFactory(config, new EmulatorConnection(config));
+const kms = factory.provider('lc-kms-sdk', (baseConfig) => new KMSClient(baseConfig));
+const sns = factory.provider('lc-kms-sns', (baseConfig) => new SNSClient(baseConfig));
 const createdKeyIds: string[] = [];
 const createdAliases: string[] = [];
 
@@ -80,6 +102,18 @@ afterAll(async () => {
     });
   }
 });
+
+/** AWS managed keys exist only after a service used one: an encrypted topic makes aws/sns. */
+async function createAwsManagedKey(): Promise<void> {
+  const { TopicArn } = await sns().send(
+    new CreateTopicCommand({
+      Name: uniqueName(NAME_PREFIX),
+      Attributes: { KmsMasterKeyId: 'alias/aws/sns' },
+    }),
+  );
+  await sns().send(new PublishCommand({ TopicArn, Message: 'encrypted' }));
+  await sns().send(new DeleteTopicCommand({ TopicArn }));
+}
 
 describeLive('KMS against the emulator', () => {
   it('should create a key with an alias, tags and a policy, and list it as customer managed', async () => {
@@ -219,23 +253,71 @@ describeLive('KMS against the emulator', () => {
     expect(malformed.status).toBe(404);
   });
 
-  it('should refuse to change an AWS managed key', async (context) => {
-    // Arrange: AWS managed keys exist only after a service used one (RDS creates aws/rds)
+  it('should refuse a save that was built from an older state', async () => {
+    // Arrange
+    const key = await createKey({
+      alias: uniqueName(NAME_PREFIX),
+      policy: ROOT_POLICY,
+      tags: { team: 'payments' },
+    });
+    const KeyId = key.keyId;
+    const { policy: loadedPolicy } = await readJson<{ policy: string }>(
+      await app.request(keyPath(KeyId, '/policy')),
+    );
+    const loadedRotation = { enabled: true, periodInDays: 180 };
+    await sendJson(keyPath(KeyId, '/rotation'), 'PUT', loadedRotation);
+    const elsewhere = JSON.stringify({ ...JSON.parse(ROOT_POLICY), Id: 'changed-elsewhere' });
+    await kms().send(new PutKeyPolicyCommand({ KeyId, Policy: elsewhere }));
+    await kms().send(new DisableKeyRotationCommand({ KeyId }));
+    await kms().send(
+      new TagResourceCommand({ KeyId, Tags: [{ TagKey: 'added', TagValue: 'elsewhere' }] }),
+    );
+
+    // Act
+    const policySave = await sendJson(keyPath(KeyId, '/policy'), 'PUT', {
+      policy: ROOT_POLICY,
+      loaded: loadedPolicy,
+    });
+    const rotationSave = await sendJson(keyPath(KeyId, '/rotation'), 'PUT', {
+      enabled: true,
+      periodInDays: 200,
+      loaded: loadedRotation,
+    });
+    const tagsSave = await sendJson(keyPath(KeyId, '/tags'), 'PUT', {
+      tags: { team: 'orders' },
+      loaded: { team: 'payments' },
+    });
+
+    // Assert
+    expect([policySave.status, rotationSave.status, tagsSave.status]).toEqual([409, 409, 204]);
+    const { Policy } = await kms().send(new GetKeyPolicyCommand({ KeyId }));
+    expect(JSON.parse(Policy ?? '')).toEqual(JSON.parse(elsewhere));
+    const status = await kms().send(new GetKeyRotationStatusCommand({ KeyId }));
+    expect(status.KeyRotationEnabled).toBe(false);
+    const { Tags } = await kms().send(new ListResourceTagsCommand({ KeyId }));
+    expect(Tags).toHaveLength(2);
+    expect(Tags).toEqual(
+      expect.arrayContaining([
+        { TagKey: 'team', TagValue: 'orders' },
+        { TagKey: 'added', TagValue: 'elsewhere' },
+      ]),
+    );
+  });
+
+  it('should refuse to change an AWS managed key', async () => {
+    // Arrange
+    await createAwsManagedKey();
     const { keys } = await readJson<{ keys: KeySummary[] }>(
       await app.request('/api/kms/keys?manager=aws'),
     );
-    const awsKey = keys[0];
-    if (!awsKey) {
-      context.skip();
-      return;
-    }
+    const keyId = keys[0]?.keyId ?? 'no AWS managed key';
 
     // Act
-    const response = await sendJson(keyPath(awsKey.keyId, '/tags'), 'PUT', {
+    const response = await sendJson(keyPath(keyId, '/tags'), 'PUT', {
       tags: { 'lc-kms-live': 'refused' },
     });
     const tags = await readJson<{ tags: Record<string, string> }>(
-      await app.request(keyPath(awsKey.keyId, '/tags')),
+      await app.request(keyPath(keyId, '/tags')),
     );
 
     // Assert

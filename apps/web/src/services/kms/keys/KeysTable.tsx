@@ -204,7 +204,9 @@ export function KeysTable({ manager, title, actions }: KeysTableProps) {
     pageSize,
     defaultSorting: { sortingColumn: ALIASES_COLUMN },
   });
-  const selectedKeys = (collectionProps.selectedItems ?? []).map((row) => row.key);
+  // The selection keeps the rows as they were when they were selected
+  const selectedIds = new Set((collectionProps.selectedItems ?? []).map((row) => row.keyId));
+  const selectedKeys = rows.filter((row) => selectedIds.has(row.keyId)).map((row) => row.key);
 
   return (
     <SpaceBetween size="m">

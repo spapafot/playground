@@ -1,7 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { snsPaths } from '../sns-paths';
 import { createTopicDetail, topicApiUrl } from '../sns-test-data';
@@ -12,7 +13,6 @@ function mockTopic(topic: TopicDetail) {
   return mockApi({
     [`GET ${topicUrl}`]: { body: { topic } },
     [`PATCH ${topicUrl}`]: { status: 204 },
-    [`PUT ${topicUrl}/tags`]: { status: 204 },
     [`${topicUrl}/subscriptions`]: { body: { subscriptions: [] } },
   });
 }
@@ -52,16 +52,16 @@ describe('EditTopicPage', () => {
 
     // Assert
     expect(await screen.findByText('Topic orders updated successfully.')).toBeVisible();
-    const topicUrl = topicApiUrl(topic.arn);
-    expect(getRequestBodies(fetchMock, 'PATCH', topicUrl)).toEqual([
-      { attributes: { DisplayName: 'Orders' } },
-    ]);
-    expect(getRequestBodies(fetchMock, 'PUT', `${topicUrl}/tags`)).toEqual([
-      { tags: { team: 'payments' } },
+    expect(getRequestBodies(fetchMock, 'PATCH', topicApiUrl(topic.arn))).toEqual([
+      {
+        attributes: { DisplayName: 'Orders' },
+        tags: { team: 'payments' },
+        loaded: { policy: topic.policy, deliveryPolicy: null, tags: { team: 'checkout' } },
+      },
     ]);
   });
 
-  it('should skip the tags call when the tags did not change', async () => {
+  it('should leave the tags out when the tags did not change', async () => {
     // Arrange
     const user = userEvent.setup();
     const topic = createTopicDetail({ name: 'orders', tags: { team: 'checkout' } });
@@ -74,11 +74,104 @@ describe('EditTopicPage', () => {
 
     // Assert
     await screen.findByText('Topic orders updated successfully.');
-    const topicUrl = topicApiUrl(topic.arn);
-    expect(getRequestBodies(fetchMock, 'PATCH', topicUrl)).toEqual([
-      { attributes: { TracingConfig: 'Active' } },
+    expect(getRequestBodies(fetchMock, 'PATCH', topicApiUrl(topic.arn))).toEqual([
+      {
+        attributes: { TracingConfig: 'Active' },
+        loaded: { policy: topic.policy, deliveryPolicy: null, tags: topic.tags },
+      },
     ]);
-    expect(getRequestBodies(fetchMock, 'PUT', `${topicUrl}/tags`)).toHaveLength(0);
+  });
+
+  it('should send nothing and go back when nothing changed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const topic = createTopicDetail({ name: 'orders', tags: { 'aws:owner': 'stack' } });
+    const fetchMock = mockTopic(topic);
+    renderApp(snsPaths.editTopic(topic.arn));
+    expect(await screen.findByText('Tags of AWS services')).toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByRole('heading', { level: 1, name: 'orders' })).toBeVisible();
+    expect(getRequestBodies(fetchMock, 'PATCH', topicApiUrl(topic.arn))).toHaveLength(0);
+  });
+
+  it('should keep the typed policy when it changed elsewhere, and save it the second time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const topic = createTopicDetail({ name: 'orders', tags: { team: 'a' } });
+    const changedTopic = { ...topic, policy: '{"Id":"from-the-cli"}', tags: { added: 'x' } };
+    const topicUrl = topicApiUrl(topic.arn);
+    const fetchMock = mockApi({
+      ...changedElsewhere({
+        read: `GET ${topicUrl}`,
+        save: `PATCH ${topicUrl}`,
+        before: { topic },
+        after: { topic: changedTopic },
+      }),
+      [`${topicUrl}/subscriptions`]: { body: { subscriptions: [] } },
+    });
+    renderApp(snsPaths.editTopic(topic.arn));
+    const editor = await screen.findByLabelText('Access policy JSON');
+    fireEvent.change(editor, { target: { value: '{"Id":"typed"}' } });
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(
+      await screen.findByText('The access policy changed since you opened this page'),
+    ).toBeVisible();
+    expect(screen.getByLabelText('Stored access policy')).toHaveTextContent('from-the-cli');
+    expect(editor).toHaveValue('{"Id":"typed"}');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    expect(await screen.findByText('Topic orders updated successfully.')).toBeVisible();
+    const attributes = { Policy: '{"Id":"typed"}' };
+    expect(getRequestBodies(fetchMock, 'PATCH', topicUrl)).toEqual([
+      { attributes, loaded: { policy: topic.policy, deliveryPolicy: null, tags: topic.tags } },
+      {
+        attributes,
+        loaded: { policy: changedTopic.policy, deliveryPolicy: null, tags: topic.tags },
+      },
+    ]);
+  });
+
+  it('should keep the members of the delivery policy that the form does not show', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const deliveryPolicy = JSON.stringify({
+      http: {
+        defaultHealthyRetryPolicy: { numRetries: 4 },
+        defaultSicklyRetryPolicy: { numRetries: 2 },
+      },
+    });
+    const topic = createTopicDetail({ name: 'orders', deliveryPolicy });
+    const fetchMock = mockTopic(topic);
+    renderApp(snsPaths.editTopic(topic.arn));
+    const retries = await screen.findByLabelText('Number of retries');
+
+    // Act
+    await user.clear(retries);
+    await user.type(retries, '6');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Topic orders updated successfully.');
+    const [body] = getRequestBodies(fetchMock, 'PATCH', topicApiUrl(topic.arn)) as [
+      { attributes: { DeliveryPolicy: string } },
+    ];
+    expect(JSON.parse(body.attributes.DeliveryPolicy)).toEqual({
+      http: {
+        defaultHealthyRetryPolicy: { numRetries: 6 },
+        defaultSicklyRetryPolicy: { numRetries: 2 },
+      },
+    });
   });
 
   it('should show the high throughput scope of a FIFO topic as read-only', async () => {

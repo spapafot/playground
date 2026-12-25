@@ -164,7 +164,7 @@ describe('Access point page', () => {
 
     await waitFor(() =>
       expect(getRequestBodies(fetchMock, 'PUT', `${DETAIL_PATH}/tags`)).toEqual([
-        { tags: { team: 'storage-2' } },
+        { tags: { team: 'storage-2' }, loaded: { team: 'storage' } },
       ]),
     );
   });

@@ -22,8 +22,15 @@ const createQueueSchema = z.object({
   tags: z.record(z.string(), z.string()).optional(),
 });
 
-const updateQueueSchema = z.object({ attributes: z.record(z.string(), z.string()) });
-const queueTagsSchema = z.object({ tags: z.record(z.string().min(1), z.string()) });
+const tagMap = z.record(z.string().min(1), z.string());
+const updateQueueSchema = z.object({
+  attributes: z.record(z.string(), z.string()),
+  tags: tagMap.optional(),
+  loaded: z
+    .object({ attributes: z.record(z.string(), z.string()), tags: tagMap })
+    .partial()
+    .optional(),
+});
 
 const sendMessageSchema = z.object({
   body: z.string().min(1),
@@ -65,14 +72,7 @@ export function createSqsRoutes(service: SqsService) {
       context.json({ queue: await service.getQueue(context.req.param('name')) }),
     )
     .patch('/queues/:name', validate('json', updateQueueSchema), async (context) => {
-      await service.updateQueueAttributes(
-        context.req.param('name'),
-        context.req.valid('json').attributes,
-      );
-      return context.body(null, 204);
-    })
-    .put('/queues/:name/tags', validate('json', queueTagsSchema), async (context) => {
-      await service.setQueueTags(context.req.param('name'), context.req.valid('json').tags);
+      await service.updateQueue(context.req.param('name'), context.req.valid('json'));
       return context.body(null, 204);
     })
     .delete('/queues/:name', async (context) => {

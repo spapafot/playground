@@ -202,6 +202,7 @@ describeLive('S3 vector buckets against the emulator', () => {
     const path = await createIndexWithVectors();
 
     await expectLive(204, `${path}/text-search-fields/genre`, 'PUT', { language: null });
+    await expectLive(409, `${path}/text-search-fields/genre`, 'PUT', { language: 'en' });
     const added = await expectLive<{ index: VectorIndexDetail }>(200, path);
     await expectLive(204, `${path}/text-search-fields/genre`, 'DELETE');
     const removed = await expectLive<{ index: VectorIndexDetail }>(200, path);

@@ -100,6 +100,33 @@ describe('S3 object action routes', () => {
     expect(copies()[1]).not.toHaveProperty('ContentType');
   });
 
+  it('should save only the metadata that the user changed on the page', async () => {
+    // Elsewhere: Cache-Control was set and the owner changed
+    const loaded = {
+      system: { 'Content-Type': 'text/plain', 'x-amz-website-redirect-location': '/new' },
+      user: { owner: 'you', old: 'yes' },
+    };
+
+    await run('metadata', {
+      ...A_TXT,
+      mode: 'replace',
+      metadata: {
+        system: { 'Content-Type': 'text/html', 'x-amz-website-redirect-location': '/new' },
+        user: { owner: 'you', team: 'web' },
+      },
+      loaded,
+    });
+
+    expect(copies()).toMatchObject([
+      {
+        ContentType: 'text/html',
+        CacheControl: 'no-cache',
+        WebsiteRedirectLocation: '/new',
+        Metadata: { owner: 'me', team: 'web' },
+      },
+    ]);
+  });
+
   it('should refuse metadata a header can not carry', async () => {
     const { status } = await run('metadata', {
       ...A_TXT,
@@ -215,6 +242,47 @@ describe('S3 object action routes', () => {
     expect(deleted).toEqual(['a.txt']);
   });
 
+  it('should say what happened when the original of a moved object stays', async () => {
+    s3Mock.on(DeleteObjectCommand).rejects(awsError('AccessDenied', 403, 'Access denied.'));
+
+    const { body } = await run('move', {
+      targets: { objects: [{ key: 'a.txt' }] },
+      destinationBucket: 'photos',
+      destinationPrefix: 'new/',
+      copiesSettings: true,
+    });
+
+    expect(body).toMatchObject({
+      failed: [
+        {
+          key: 'a.txt',
+          message:
+            'The object was copied to s3://photos/new/a.txt, but the original could not be deleted. Access denied.',
+        },
+      ],
+    });
+  });
+
+  it('should say that an edited object lost its access control list', async () => {
+    s3Mock.on(GetObjectAclCommand).resolves({
+      Owner: { ID: 'owner-id' },
+      Grants: [{ Grantee: { Type: 'Group', URI: EVERYONE }, Permission: 'READ' }],
+    });
+    s3Mock.on(PutObjectAclCommand).rejects(awsError('AccessDenied', 403, 'Access denied.'));
+
+    const { body } = await run('storage-class', { ...A_TXT, storageClass: 'STANDARD' });
+
+    expect(body).toMatchObject({
+      failed: [
+        {
+          key: 'docs/a.txt',
+          message:
+            'The object was saved without the grants of its access control list, so set them again on s3://photos/docs/a.txt. Access denied.',
+        },
+      ],
+    });
+  });
+
   it('should refuse to move objects onto themselves or a folder into itself', async () => {
     const samePlace = await run('move', {
       ...A_TXT,
@@ -242,6 +310,29 @@ describe('S3 object action routes', () => {
     expect(taken.status).toBe(409);
     expect(renamed.body).toEqual({ key: 'docs/c.txt' });
     expect(s3Mock.commandCalls(DeleteObjectCommand)[0]?.args[0].input.Key).toBe('docs/a.txt');
+  });
+
+  it('should remove the copy when the renamed object could not be deleted', async () => {
+    s3Mock.on(HeadObjectCommand, { Key: 'docs/c.txt' }).rejects(awsError('NotFound', 404));
+    s3Mock.on(CopyObjectCommand).resolves({ VersionId: 'copy-version' });
+    s3Mock
+      .on(DeleteObjectCommand, { Key: 'docs/a.txt' })
+      .rejects(awsError('AccessDenied', 403, 'Access denied.'));
+    const rename = () => run('rename', { key: 'docs/a.txt', newName: 'c.txt' });
+
+    const cleanedUp = await rename();
+    s3Mock.on(DeleteObjectCommand).rejects(awsError('AccessDenied', 403, 'Access denied.'));
+    const leftBehind = await rename();
+
+    expect(cleanedUp).toMatchObject({ body: { error: { message: 'Access denied.' } } });
+    expect(s3Mock.commandCalls(DeleteObjectCommand)[1]?.args[0].input).toEqual({
+      Bucket: 'photos',
+      Key: 'docs/c.txt',
+      VersionId: 'copy-version',
+    });
+    expect(leftBehind).toMatchObject({
+      body: { error: { message: 'Access denied. A copy stays at s3://photos/docs/c.txt.' } },
+    });
   });
 
   it('should add tags to the ones a version has', async () => {

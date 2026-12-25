@@ -194,6 +194,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 
 ## Edit topic (not captured)
 
+- **Changes made elsewhere (convention, DESIGN.md "Saves and changes made elsewhere"):** a save sends only the attributes and tags that the user changed, all in one request: when SNS refuses one of them, the others are set back. When the access policy or the delivery policy that the user edited changed since the page was opened, nothing is saved: "The access policy changed since you opened this page" stands above the buttons with the stored policy, the typed text stays, and a second save goes through. "Edit subscription" does the same for the filter policy. The delivery policy fields go into the stored JSON, so members without a field, such as `defaultSicklyRetryPolicy`, stay, and the JSON preview shows them. A save without a change goes back and sends nothing.
 - Reuse the Create topic form, prefilled. Header h1 "Edit topic", breadcrumbs Amazon SNS > Topics > `<topic name>` > Edit, footer "Cancel" / primary "Save changes" (convention).
 - Type tiles and Name are read-only. High throughput is read-only once set ("Once enabled, this configuration cannot be modified.").
 
@@ -242,7 +243,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 
 - Delivery policy (HTTP/S): container with "Edit", showing the label/value pairs and JSON from the create form.
 - Encryption: container with "Edit", "Encryption" = "Disabled" / "Enabled" and the KMS key when enabled.
-- Tags: table "Tags" with Key | Value and "Manage tags" (convention).
+- Tags: table "Tags" with Key | Value and "Manage tags" (convention). The dialog lists the tags of AWS services for reading only, and saves only the tags that the user changed.
 
 ## Publish message
 
@@ -344,7 +345,7 @@ Capture limitations, not features: the create topic captures show a red flash "C
 - List "Platform applications": Name, Push notification platform, ARN. Actions "Delete" (typed "delete") and primary "Create platform application".
 - "Create platform application": Application name (errors for an empty name, more than 256 characters, or characters other than letters, numbers, ".", "-" and "_"), Push notification platform (Amazon Device Messaging (ADM), Apple iOS/VoIP/macOS with the checkbox "Use for development in sandbox", Baidu Cloud Push, Firebase Cloud Messaging (FCM), Microsoft Push Notification Service (MPNS), Windows Push Notification Services (WNS)), then the credentials of that platform. Apple and Firebase offer two authentication methods.
 - Application page: Details, tabs "Endpoints" (Endpoint ID, Token, Status, User data; "Create application endpoint", "Edit", "Delete") and "Event notifications" (the topics for endpoint created, updated and deleted).
-- "Edit platform application": the event topics, and a checkbox "Replace the credentials", because SNS never returns the saved ones.
+- "Edit platform application": the event topics, and a checkbox "Replace the credentials", because SNS never returns the saved ones. Only the event topics that changed are sent.
 
 ## Text messaging (SMS) (built without a capture)
 
@@ -365,15 +366,15 @@ Checked against the running emulator with the SDK; Playground is built around th
 - Topic attributes are strings. `GetTopicAttributes` on a new topic returns only Policy, Owner, TopicArn, DisplayName, EffectiveDeliveryPolicy and the SubscriptionsConfirmed / Pending / Deleted counts; KmsMasterKeyId, TracingConfig, DeliveryPolicy and MaximumMessageSize appear only once set. FIFO topics add FifoTopic, ContentBasedDeduplication and FifoThroughputScope.
 - "Maximum message size" is the `MaximumMessageSize` attribute in bytes (absent means 256 KiB). Publishing above it fails "Message too long".
 - The default topic policy differs from the console preview: condition key `AWS:SourceOwner` (not `AWS:SourceAccount`) and another action order.
-- `SetTopicAttributes` takes one attribute per call. An empty value clears KmsMasterKeyId, DisplayName and DeliveryPolicy. ContentBasedDeduplication on a Standard topic is rejected.
+- `SetTopicAttributes` takes one attribute per call. An empty value clears KmsMasterKeyId, DisplayName, DeliveryPolicy and ArchivePolicy, and brings back the default Policy. MaximumMessageSize, TracingConfig and the sample rates refuse an empty value: `PassThrough` and `0` make the last two disappear again, and a size stays in the answer once set. A DeliveryPolicy is stored and answered as it was sent, with members that SNS does not know. ContentBasedDeduplication on a Standard topic is rejected.
 - `CreateTopic` with an existing name returns the existing ARN (Playground answers 409 instead). A FIFO topic name without ".fifo" is rejected. `DeleteTopic` succeeds for a topic that does not exist and removes the topic's subscriptions.
 - FIFO topics accept only the `sqs` protocol, require MessageGroupId, and require MessageDeduplicationId unless content-based deduplication is on. Publishing returns a SequenceNumber.
 - `Subscribe` with `ReturnSubscriptionArn: true` returns a real ARN even for subscriptions that wait for confirmation (email, email-json, http, https); without it the answer is "pending confirmation". `ListSubscriptions` and `ListSubscriptionsByTopic` show those as `SubscriptionArn: "PendingConfirmation"`, so the console list has no ID or link for them. sqs and lambda subscriptions are confirmed at once.
 - A pending subscription cannot be unsubscribed ("Cannot unsubscribe a subscription that is pending confirmation"). Unknown ARNs answer NotFound 404.
-- Subscription attributes: `FilterPolicyScope` defaults to MessageAttributes and is only returned with a FilterPolicy; FilterPolicy "" removes both. RedrivePolicy cannot be removed once set ("" and "{}" fail "missing required value"). RawMessageDelivery is rejected for lambda.
+- Subscription attributes: `FilterPolicyScope` defaults to MessageAttributes and is only returned with a FilterPolicy; FilterPolicy "" removes both. RedrivePolicy "" and "{}" fail "missing required value"; a `SetSubscriptionAttributes` without an `AttributeValue` removes it. FilterPolicyScope and RawMessageDelivery refuse an empty value. A change of the scope to MessageAttributes is refused while a nested policy is stored, so the policy is set first. RawMessageDelivery is rejected for lambda.
 - SNS to SQS delivery needs a queue policy that allows `sns.amazonaws.com` to call `sqs:SendMessage` (condition `aws:SourceArn` = topic ARN); without it messages are dropped silently. Filter policies on message attributes work. Raw delivery sends the bare body with the message attributes; otherwise the body is the SNS JSON envelope.
 - **HTTP/S subscriptions:** the confirmation message and later notifications go only to endpoints the emulator serves itself (a Lambda function URL, an API Gateway stage). Nothing is sent to other hosts, and no email is sent. Subscribing the same endpoint again sends the same token once more. `ConfirmSubscription` works with it; another token answers 400 "Invalid parameter: Token".
 - **Delivery status logging** works: entries appear in the log group `sns/<region>/<account id>/<topic name>`. An empty role ARN clears it; an empty sample rate is refused.
 - **Archive policy:** only FIFO topics accept it, with 1 to 365 days. `GetTopicAttributes` then adds `BeginningArchiveTime`. A topic with an active archive policy cannot be deleted (400 "Topic cannot be deleted as it has an active archive policy."). A `ReplayPolicy` on a subscription delivers the archived messages again and sets `ReplayStatus`; an empty value clears it.
 - **Mobile push:** applications and endpoints are stored, and the topics for endpoint events receive their messages. Credentials are checked by form only: a Firebase API key must start with `AIza` and have 39 characters, Apple and MPNS need PEM text. `Publish` to an endpoint answers 501.
-- **SMS:** the preferences are stored and checked. The account is always in the sandbox. `CreateSMSSandboxPhoneNumber` answers 400 "No origination entities available to send" and the number can never be verified. `Publish` to a phone number answers 501.
+- **SMS:** the preferences are stored and checked. `SetSMSAttributes` keeps the attributes that a request leaves out. The account is always in the sandbox. `CreateSMSSandboxPhoneNumber` answers 400 "No origination entities available to send" and the number can never be verified. `Publish` to a phone number answers 501.

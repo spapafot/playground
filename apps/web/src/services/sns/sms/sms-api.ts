@@ -43,13 +43,14 @@ export function useSmsPreferences(): UseQueryResult<SmsPreferences, ApiError> {
   });
 }
 
+/** Takes only the preferences that changed: SNS keeps the others. */
 export function useUpdateSmsPreferences(): UseMutationResult<
   void,
   ApiError,
-  UpdateSmsPreferencesInput
+  Partial<UpdateSmsPreferencesInput>
 > {
   const queryClient = useQueryClient();
-  return useMutation<void, ApiError, UpdateSmsPreferencesInput>({
+  return useMutation<void, ApiError, Partial<UpdateSmsPreferencesInput>>({
     mutationFn: (input) => request<void>(PREFERENCES_PATH, { method: 'PUT', body: input }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PREFERENCES_KEY }),
   });

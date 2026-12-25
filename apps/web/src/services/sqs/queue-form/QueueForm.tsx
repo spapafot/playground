@@ -1,7 +1,7 @@
 import Form from '@cloudscape-design/components/form';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import type { QueueSummary } from '../../../api/types';
 import { FormActions } from '../../../components/FormActions';
@@ -32,6 +32,10 @@ interface QueueFormProps {
   /** Existing queues offered as dead-letter queue and redrive source queues. */
   candidateQueues: QueueSummary[];
   isSubmitting: boolean;
+  /** The tags of the queue that is edited. */
+  storedTags?: Record<string, string>;
+  /** Stands above the buttons, such as why the last save was refused. */
+  notice?: ReactNode;
   /** Called with values that passed validation. */
   onSubmit: (values: QueueFormValues) => void;
   onCancel: () => void;
@@ -45,6 +49,8 @@ export function QueueForm({
   context,
   candidateQueues,
   isSubmitting,
+  storedTags,
+  notice,
   onSubmit,
   onCancel,
 }: QueueFormProps) {
@@ -85,8 +91,10 @@ export function QueueForm({
           <TagsSection
             tags={values.tags}
             keyErrors={errors.tagKeys}
+            storedTags={storedTags}
             onChange={(tags) => change({ tags })}
           />
+          {notice}
         </SpaceBetween>
       </Form>
     </form>

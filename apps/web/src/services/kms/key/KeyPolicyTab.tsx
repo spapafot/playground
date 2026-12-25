@@ -1,18 +1,20 @@
-import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
 import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { saveFailure, useLoadedState } from '../../../api/use-loaded-state';
+import { ChangedPolicyAlert } from '../../../components/ChangedPolicyAlert';
+import { FormModal } from '../../../components/FormModal';
 import { JsonBlock } from '../../../components/JsonBlock';
 import { JsonEditor } from '../../../components/JsonEditor';
 import { LoadingState } from '../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications } from '../../../shell/notifications';
+import { isSameJson } from '../../../utils/json';
 import { indentPolicy, policyJsonError, readDefaultKeyPolicy } from '../key-policy';
-import { useKeyPolicy, usePutKeyPolicy } from '../kms-queries';
+import { kmsQueryKeys, useKeyPolicy, usePutKeyPolicy } from '../kms-queries';
 import { DefaultKeyPolicyView } from './DefaultKeyPolicyView';
 
 interface EditKeyPolicyModalProps {
@@ -25,53 +27,55 @@ interface EditKeyPolicyModalProps {
 function EditKeyPolicyModal({ keyId, policy, onDismiss }: EditKeyPolicyModalProps) {
   const { notify } = useNotifications();
   const putPolicy = usePutKeyPolicy(keyId);
+  const {
+    state: loaded,
+    hasChanged,
+    reloadAfter,
+  } = useLoadedState(kmsQueryKeys.policy(keyId), policy);
   const [text, setText] = useState(() => indentPolicy(policy));
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const jsonError = hasSubmitted ? policyJsonError(text) : null;
-  // The emulator's refusal (the lockout safety check, for example) stays inside the dialog
-  const saveError = putPolicy.error?.message ?? null;
 
   function save(): void {
     setHasSubmitted(true);
     if (policyJsonError(text) !== null) return;
-    putPolicy.mutate(text, {
+    if (isSameJson(text, loaded)) {
+      onDismiss();
+      return;
+    }
+    const input = { policy: text, loaded };
+    putPolicy.mutate(input, {
       onSuccess: () => {
         notify({ type: 'success', content: `Updated the key policy of ${keyId}.` });
         onDismiss();
       },
+      onError: (error) => void reloadAfter(error),
     });
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       size="large"
       header="Edit key policy"
-      closeAriaLabel="Close dialog"
+      saving={putPolicy.isPending}
+      // The emulator's refusal (the lockout safety check, for example) stays inside the dialog
+      error={saveFailure(putPolicy.error, 'Failed to update the key policy')}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button variant="primary" loading={putPolicy.isPending} onClick={save}>
-              Save changes
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
-      <JsonEditor
-        value={text}
-        onChange={(value) => {
-          setText(value);
-          putPolicy.reset();
-        }}
-        ariaLabel="Key policy"
-        errorText={jsonError ?? saveError ?? undefined}
-      />
-    </Modal>
+      <SpaceBetween size="m">
+        {hasChanged && <ChangedPolicyAlert policyName="key policy" storedPolicy={loaded} />}
+        <JsonEditor
+          value={text}
+          onChange={(value) => {
+            setText(value);
+            putPolicy.reset();
+          }}
+          ariaLabel="Key policy"
+          errorText={jsonError ?? undefined}
+        />
+      </SpaceBetween>
+    </FormModal>
   );
 }
 
@@ -109,7 +113,14 @@ export function KeyPolicyTab({ keyId, viewOnly, editable }: KeyPolicyTabProps) {
     }
     if (isPending) return <LoadingState text="Loading key policy" />;
     if (view === 'default' && defaultPolicy) {
-      return <DefaultKeyPolicyView keyId={keyId} policy={defaultPolicy} editable={editable} />;
+      return (
+        <DefaultKeyPolicyView
+          keyId={keyId}
+          policy={defaultPolicy}
+          policyText={policy}
+          editable={editable}
+        />
+      );
     }
     return <JsonBlock text={indentPolicy(policy)} label="Key policy" showCopyButton />;
   }

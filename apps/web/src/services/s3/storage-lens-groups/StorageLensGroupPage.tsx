@@ -87,6 +87,12 @@ export function StorageLensGroupPage() {
   const deleteGroup = useDeleteStorageLensGroup();
   const [isDeleting, setIsDeleting] = useState(false);
 
+  function openDelete(): void {
+    // Otherwise the dialog opens with the error of the last try
+    deleteGroup.reset();
+    setIsDeleting(true);
+  }
+
   return (
     <ContentLayout
       header={
@@ -95,7 +101,7 @@ export function StorageLensGroupPage() {
           actions={
             query.data && (
               <SpaceBetween direction="horizontal" size="xs">
-                <Button onClick={() => setIsDeleting(true)}>Delete</Button>
+                <Button onClick={openDelete}>Delete</Button>
                 <Button onClick={() => navigate(storageLensGroupPaths.edit(name))}>Edit</Button>
               </SpaceBetween>
             )

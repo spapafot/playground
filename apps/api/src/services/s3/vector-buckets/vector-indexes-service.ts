@@ -8,6 +8,7 @@ import {
 import { toEncryption, type Encryption, type EncryptionInput } from '../shared/encryption.js';
 import { collectPages, toIso, type TagMap } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import type { TagsChange } from '../shared/tags-change.js';
 import {
   toSdkTextSearchFields,
   toTextSearchFields,
@@ -128,8 +129,8 @@ export async function deleteVectorIndex(context: S3AreaContext, id: VectorIndexI
 export async function setVectorIndexTags(
   context: S3AreaContext,
   id: VectorIndexId,
-  tags: TagMap,
+  change: TagsChange,
 ): Promise<void> {
   const { index } = await context.s3Vectors().send(new GetIndexCommand(id));
-  await setVectorTags(context, index?.indexArn ?? '', tags);
+  await setVectorTags(context, index?.indexArn ?? '', change);
 }

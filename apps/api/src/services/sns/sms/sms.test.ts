@@ -55,6 +55,21 @@ describe('SMS preferences', () => {
     });
   });
 
+  it('should send only the preferences of the request, as SNS keeps the others', async () => {
+    // Arrange
+    snsMock.on(SetSMSAttributesCommand).resolves({});
+
+    // Act
+    const response = await save({ monthlySpendLimit: 5, defaultSenderId: '' });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(snsMock.commandCalls(SetSMSAttributesCommand)[0]?.args[0].input.attributes).toEqual({
+      MonthlySpendLimit: '5',
+      DefaultSenderID: '',
+    });
+  });
+
   it('should send every preference, so an empty one is cleared', async () => {
     // Arrange
     snsMock.on(SetSMSAttributesCommand).resolves({});

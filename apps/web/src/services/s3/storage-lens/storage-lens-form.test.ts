@@ -43,6 +43,33 @@ describe('toFormValues', () => {
     expect(toDashboardSettings(toFormValues(settings))).toEqual(settings);
   });
 
+  it('should keep the table bucket export that a report has next to its bucket', () => {
+    const report = SETTINGS.metricsExport;
+    const settings: DashboardSettings = {
+      ...SETTINGS,
+      tableExport: { encryption: 'SSE-S3' },
+      expandedPrefixesExport: { bucket: report, table: { encryption: 'none' } },
+    };
+    const form = toFormValues(settings);
+
+    const unchanged = toDashboardSettings(form);
+    const movedToTableBucket = toDashboardSettings({
+      ...form,
+      defaultReport: { ...form.defaultReport, bucketType: 'table', encryption: 'none' },
+    });
+    const turnedOff = toDashboardSettings({
+      ...form,
+      defaultReport: { ...form.defaultReport, isEnabled: false },
+    });
+
+    expect(unchanged).toEqual(settings);
+    expect(movedToTableBucket).toMatchObject({
+      metricsExport: null,
+      tableExport: { encryption: 'none' },
+    });
+    expect(turnedOff).toMatchObject({ metricsExport: null, tableExport: null });
+  });
+
   it('should drop the advanced reports and groups of a free dashboard', () => {
     const form = { ...toFormValues(SETTINGS), tier: 'free' as const };
 

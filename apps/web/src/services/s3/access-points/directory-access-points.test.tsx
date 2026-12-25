@@ -144,7 +144,11 @@ describe('Access points for directory buckets', () => {
 
     await waitFor(() => {
       expect(getRequestBodies(fetchMock, 'PUT', `${DETAIL_PATH}/scope`)).toEqual([
-        { prefixes: [], permissions: ['GetObject'] },
+        {
+          prefixes: [],
+          permissions: ['GetObject'],
+          loaded: { prefixes: ['logs/*'], permissions: ['GetObject'] },
+        },
       ]);
     });
   });

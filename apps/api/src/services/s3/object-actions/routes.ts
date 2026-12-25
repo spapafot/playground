@@ -21,6 +21,22 @@ import {
 const targetsSchema = z.object({ targets: actionTargetsSchema });
 const editModeSchema = z.enum(['add', 'replace']);
 
+/** With the state of the only object, a replace saves what the user changed in it. */
+const editMetadataSchema = targetsSchema.extend({
+  mode: editModeSchema,
+  metadata: metadataSchema,
+  loaded: z
+    .object({
+      system: z.record(z.string(), z.string()),
+      user: z.record(z.string(), z.string()),
+    })
+    .optional(),
+});
+const editTagsSchema = targetsSchema.extend({
+  mode: editModeSchema,
+  tags: tagsSchema,
+  loaded: tagsSchema.optional(),
+});
 const copySchema = targetsSchema.extend({
   basePrefix: z.string().default(''),
   destinationBucket: z.string().min(1),
@@ -82,23 +98,17 @@ export function createObjectActionsRoutes(context: S3Context): Hono {
     },
   );
 
-  routes.post(
-    `${path}/metadata`,
-    validate('json', targetsSchema.extend({ mode: editModeSchema, metadata: metadataSchema })),
-    async (c) => {
-      const { targets, mode, metadata } = c.req.valid('json');
-      return c.json(await editMetadata(context, c.req.param('bucket'), targets, mode, metadata));
-    },
-  );
+  routes.post(`${path}/metadata`, validate('json', editMetadataSchema), async (c) => {
+    const { targets, mode, metadata, loaded } = c.req.valid('json');
+    return c.json(
+      await editMetadata(context, c.req.param('bucket'), targets, mode, metadata, loaded),
+    );
+  });
 
-  routes.post(
-    `${path}/tags`,
-    validate('json', targetsSchema.extend({ mode: editModeSchema, tags: tagsSchema })),
-    async (c) => {
-      const { targets, mode, tags } = c.req.valid('json');
-      return c.json(await editTags(context, c.req.param('bucket'), targets, mode, tags));
-    },
-  );
+  routes.post(`${path}/tags`, validate('json', editTagsSchema), async (c) => {
+    const { targets, mode, ...change } = c.req.valid('json');
+    return c.json(await editTags(context, c.req.param('bucket'), targets, mode, change));
+  });
 
   routes.post(`${path}/make-public`, validate('json', targetsSchema), async (c) =>
     c.json(await makePublic(context, c.req.param('bucket'), c.req.valid('json').targets)),

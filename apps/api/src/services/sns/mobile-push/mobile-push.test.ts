@@ -118,6 +118,22 @@ describe('mobile push', () => {
     });
   });
 
+  it('should keep the topics of the events that the request does not name', async () => {
+    // Arrange
+    snsMock.on(SetPlatformApplicationAttributesCommand).resolves({});
+
+    // Act
+    const response = await send(APPLICATION_PATH, 'PATCH', {
+      eventTopics: { endpointUpdated: TOPIC_ARN },
+    });
+
+    // Assert
+    expect(response.status).toBe(204);
+    expect(
+      snsMock.commandCalls(SetPlatformApplicationAttributesCommand)[0]?.args[0].input.Attributes,
+    ).toEqual({ EventEndpointUpdated: TOPIC_ARN });
+  });
+
   it('should change only the endpoint attributes that were sent', async () => {
     // Arrange
     snsMock.on(SetEndpointAttributesCommand).resolves({});

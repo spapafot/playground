@@ -60,7 +60,9 @@ describeLive('S3 account settings against the emulator', () => {
       ],
     });
 
-    await expectLive(204, SETTINGS_PATH, 'PUT', { ...ALLOW_PUBLIC, blockPublicPolicy: true });
+    // Only the setting that changes is sent; the three others stay as they are
+    await expectLive(204, SETTINGS_PATH, 'PUT', ALLOW_PUBLIC);
+    await expectLive(204, SETTINGS_PATH, 'PUT', { blockPublicPolicy: true });
     expect(await getSettings()).toEqual({ ...ALLOW_PUBLIC, blockPublicPolicy: true });
     await expectLive(403, `/access-points/${accessPoint}/policy`, 'PUT', { policy });
 

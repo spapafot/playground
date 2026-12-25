@@ -11,6 +11,7 @@ import {
 } from '../metadata/metadata-draft';
 import { MetadataEditor } from '../metadata/MetadataEditor';
 import type { ObjectDetail } from '../s3-types';
+import { isSameContent } from '../shared/is-same-content';
 import { COPY_EDIT_NOTES, FOLDER_NOTE } from './edit-notes';
 import { EditModeField } from './EditModeField';
 import { type EditMode, objectActionsApi, toActionTargets } from './object-actions-api';
@@ -36,21 +37,22 @@ interface MetadataFormProps {
 function MetadataForm({ selection, object }: MetadataFormProps) {
   const { bucketName, rows } = selection;
   const [mode, setMode] = useState<EditMode>(object ? 'replace' : 'add');
-  const [metadata, setMetadata] = useState<MetadataDraft[]>(() =>
-    object ? toMetadataDrafts(object) : [],
-  );
+  const [opened] = useState<MetadataDraft[]>(() => (object ? toMetadataDrafts(object) : []));
+  const [metadata, setMetadata] = useState(opened);
   const [showErrors, setShowErrors] = useState(false);
 
   function prepare() {
     setShowErrors(true);
     if (hasMetadataErrors(metadata)) return null;
+    const edited = toObjectMetadata(metadata);
+    const targets = toActionTargets(rows);
+    if (!object) {
+      return () => objectActionsApi.editMetadata(bucketName, targets, { mode, metadata: edited });
+    }
+    const loaded = toObjectMetadata(opened);
+    if (isSameContent(edited, loaded)) return 'unchanged' as const;
     return () =>
-      objectActionsApi.editMetadata(
-        bucketName,
-        toActionTargets(rows),
-        mode,
-        toObjectMetadata(metadata),
-      );
+      objectActionsApi.editMetadata(bucketName, targets, { mode, metadata: edited, loaded });
   }
 
   return (

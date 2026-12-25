@@ -1,14 +1,14 @@
-import Box from '@cloudscape-design/components/box';
-import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import FormField from '@cloudscape-design/components/form-field';
 import Input from '@cloudscape-design/components/input';
-import Modal from '@cloudscape-design/components/modal';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Textarea from '@cloudscape-design/components/textarea';
 import { useState } from 'react';
 
-import { useNotifications, useReportError } from '../../../shell/notifications';
+import { dialogFailure } from '../../../components/dialog-failure';
+import { FormModal } from '../../../components/FormModal';
+import { useNotifications } from '../../../shell/notifications';
+import { changedFields } from '../../../utils/changed-fields';
 import { useCreatePlatformEndpoint, useUpdatePlatformEndpoint } from './mobile-push-queries';
 import type { PlatformEndpoint } from './mobile-push-types';
 
@@ -24,9 +24,10 @@ interface EndpointModalProps {
 /** Create or edit an application endpoint. Built without a capture. */
 export function EndpointModal({ applicationArn, endpoint, onDismiss }: EndpointModalProps) {
   const { notify } = useNotifications();
-  const reportError = useReportError();
   const createEndpoint = useCreatePlatformEndpoint(applicationArn);
   const updateEndpoint = useUpdatePlatformEndpoint(applicationArn, endpoint?.arn ?? '');
+  // A later refetch must not make a change from elsewhere look like the user's own
+  const [openedEndpoint] = useState(endpoint);
   const [token, setToken] = useState(endpoint?.token ?? '');
   const [userData, setUserData] = useState(endpoint?.userData ?? '');
   const [isEnabled, setIsEnabled] = useState(endpoint?.enabled ?? true);
@@ -48,35 +49,34 @@ export function EndpointModal({ applicationArn, endpoint, onDismiss }: EndpointM
         });
         onDismiss();
       },
-      onError: (error: Parameters<typeof reportError>[0]) =>
-        reportError(error, `Failed to ${endpoint ? 'save' : 'create'} application endpoint`),
     };
-    if (endpoint) updateEndpoint.mutate({ ...input, enabled: isEnabled }, callbacks);
-    else createEndpoint.mutate(input, callbacks);
+    if (!openedEndpoint) {
+      createEndpoint.mutate(input, callbacks);
+      return;
+    }
+    const changes = changedFields(
+      {
+        token: openedEndpoint.token,
+        userData: openedEndpoint.userData,
+        enabled: openedEndpoint.enabled,
+      },
+      { ...input, enabled: isEnabled },
+    );
+    if (Object.keys(changes).length === 0) onDismiss();
+    else updateEndpoint.mutate(changes, callbacks);
   }
 
   return (
-    <Modal
-      visible
+    <FormModal
       header={title}
-      closeAriaLabel="Close dialog"
+      saveLabel={endpoint ? 'Save changes' : 'Create application endpoint'}
+      saving={createEndpoint.isPending || updateEndpoint.isPending}
+      error={dialogFailure(
+        createEndpoint.error ?? updateEndpoint.error,
+        `Failed to ${endpoint ? 'save' : 'create'} application endpoint`,
+      )}
+      onSave={save}
       onDismiss={onDismiss}
-      footer={
-        <Box float="right">
-          <SpaceBetween direction="horizontal" size="xs">
-            <Button variant="link" onClick={onDismiss}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              loading={createEndpoint.isPending || updateEndpoint.isPending}
-              onClick={save}
-            >
-              {endpoint ? 'Save changes' : 'Create application endpoint'}
-            </Button>
-          </SpaceBetween>
-        </Box>
-      }
     >
       <SpaceBetween size="l">
         <FormField
@@ -99,6 +99,6 @@ export function EndpointModal({ applicationArn, endpoint, onDismiss }: EndpointM
           </Checkbox>
         )}
       </SpaceBetween>
-    </Modal>
+    </FormModal>
   );
 }

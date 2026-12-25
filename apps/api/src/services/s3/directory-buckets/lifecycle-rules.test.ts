@@ -99,6 +99,98 @@ describe('S3 directory bucket lifecycle routes', () => {
     });
   });
 
+  describe('with the rules as the page last read them', () => {
+    const STORED_LOGS = {
+      ID: 'logs',
+      Status: 'Enabled',
+      Filter: { Prefix: 'logs/' },
+      Expiration: { Days: 7 },
+    } as const;
+    /** Written with the older rule form, which the page can't make. */
+    const STORED_ELSEWHERE = {
+      ID: 'elsewhere',
+      Status: 'Enabled',
+      Prefix: 'tmp/',
+      Expiration: { Days: 1 },
+    } as const;
+
+    function savedRules() {
+      return s3Mock.commandCalls(PutBucketLifecycleConfigurationCommand)[0]?.args[0].input
+        .LifecycleConfiguration?.Rules;
+    }
+
+    beforeEach(() => {
+      s3Mock
+        .on(GetBucketLifecycleConfigurationCommand)
+        .resolves({ Rules: [STORED_LOGS, STORED_ELSEWHERE] });
+      s3Mock.on(PutBucketLifecycleConfigurationCommand).resolves({});
+    });
+
+    it('should change one rule and keep one that was added since as it is stored', async () => {
+      const response = await callRoute(routes(), PATH, 'PUT', {
+        rules: [{ ...RULE, expirationDays: 30 }],
+        loaded: [RULE],
+      });
+
+      expect(response.status).toBe(204);
+      expect(savedRules()).toEqual([
+        { ...STORED_LOGS, Expiration: { Days: 30 } },
+        STORED_ELSEWHERE,
+      ]);
+    });
+
+    it('should delete one rule and keep one that was added since', async () => {
+      const response = await callRoute(routes(), PATH, 'PUT', { rules: [], loaded: [RULE] });
+
+      expect(response.status).toBe(204);
+      expect(savedRules()).toEqual([STORED_ELSEWHERE]);
+    });
+
+    it('should not bring back a rule that was deleted since', async () => {
+      const deleted = { ...RULE, id: 'deleted' };
+
+      const response = await callRoute(routes(), PATH, 'PUT', {
+        rules: [{ ...RULE, isEnabled: false }, deleted],
+        loaded: [RULE, deleted],
+      });
+
+      expect(response.status).toBe(204);
+      expect(savedRules()?.map((rule) => rule.ID)).toEqual(['logs', 'elsewhere']);
+    });
+
+    it.each([
+      [
+        'a rule that was changed since',
+        [{ ...RULE, isEnabled: false }],
+        [{ ...RULE, expirationDays: 1 }],
+        'ChangedSinceOpened',
+      ],
+      [
+        'a new name for a rule that was changed since',
+        [{ ...RULE, id: 'new' }],
+        [{ ...RULE, expirationDays: 1 }],
+        'ChangedSinceOpened',
+      ],
+      [
+        'a rule that was deleted since',
+        [{ ...RULE, id: 'gone', isEnabled: false }],
+        [{ ...RULE, id: 'gone' }],
+        'ChangedSinceOpened',
+      ],
+      [
+        'a new rule with a name that was taken since',
+        [RULE, { ...RULE, id: 'elsewhere' }],
+        [RULE],
+        'ConfigurationAlreadyExists',
+      ],
+    ])('should refuse %s', async (_label, rules, loaded, code) => {
+      const response = await callRoute(routes(), PATH, 'PUT', { rules, loaded });
+
+      expect(response).toMatchObject({ status: 409, body: { error: { code } } });
+      expect(savedRules()).toBeUndefined();
+    });
+  });
+
   it('should delete the configuration when no rules are left', async () => {
     s3Mock.on(DeleteBucketLifecycleCommand).resolves({});
 

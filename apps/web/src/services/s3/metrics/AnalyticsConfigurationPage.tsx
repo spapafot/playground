@@ -6,6 +6,7 @@ import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
 import { S3LocationField } from '../../../components/S3LocationField';
+import { ChangedSettingAlert } from '../components/ChangedSettingAlert';
 import { EditConfigurationPage } from '../components/EditConfigurationPage';
 import { SettingForm } from '../components/SettingForm';
 import {
@@ -23,7 +24,7 @@ import { buildS3Uri } from '../s3-format';
 import { s3Paths } from '../s3-paths';
 import { parseS3Uri } from '../s3-uri';
 import { useBucketLocation } from '../use-bucket-location';
-import { useSaveBucketSetting } from '../use-save-bucket-setting';
+import { useSaveLoadedSetting } from '../use-save-bucket-setting';
 import { type AnalyticsConfiguration, metricsApi, useBucketMetrics } from './metrics-api';
 
 const ENABLE_VALUE = 'enable';
@@ -32,9 +33,10 @@ const DISABLE_VALUE = 'disable';
 interface AnalyticsFormProps {
   current: AnalyticsConfiguration | undefined;
   existingNames: string[];
+  reload: () => Promise<AnalyticsConfiguration | null | undefined>;
 }
 
-function AnalyticsForm({ current, existingNames }: AnalyticsFormProps) {
+function AnalyticsForm({ current, existingNames, reload }: AnalyticsFormProps) {
   const { bucketName } = useBucketLocation();
   const isNew = current === undefined;
   const [name, setName] = useState(current?.name ?? '');
@@ -47,9 +49,15 @@ function AnalyticsForm({ current, existingNames }: AnalyticsFormProps) {
   );
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'metrics');
-  const { save, isSaving, errorText } = useSaveBucketSetting<AnalyticsConfiguration>({
+  const { save, isSaving, errorText, loaded, hasChanged } = useSaveLoadedSetting<
+    AnalyticsConfiguration,
+    AnalyticsConfiguration | null
+  >({
     bucketName,
-    save: (input) => metricsApi.putAnalytics(bucketName, input),
+    openedWith: current ?? null,
+    openedInput: current,
+    reload,
+    save: (input, stored) => metricsApi.putAnalytics(bucketName, input, stored),
     successText: `Successfully ${isNew ? 'created' : 'edited'} analytics configuration "${name.trim()}".`,
     returnPath,
   });
@@ -73,6 +81,11 @@ function AnalyticsForm({ current, existingNames }: AnalyticsFormProps) {
       submitLabel={isNew ? 'Create configuration' : undefined}
       isSaving={isSaving}
       errorText={errorText}
+      notice={
+        hasChanged && (
+          <ChangedSettingAlert setting="The analytics configuration" isDeleted={loaded === null} />
+        )
+      }
       onSave={submit}
     >
       <Container>
@@ -147,8 +160,12 @@ export function AnalyticsConfigurationPage() {
       getName={(item) => item.name}
       tabId="metrics"
     >
-      {(item, existing) => (
-        <AnalyticsForm current={item} existingNames={existing.map(({ name }) => name)} />
+      {(item, existing, reload) => (
+        <AnalyticsForm
+          current={item}
+          existingNames={existing.map(({ name }) => name)}
+          reload={reload}
+        />
       )}
     </EditConfigurationPage>
   );

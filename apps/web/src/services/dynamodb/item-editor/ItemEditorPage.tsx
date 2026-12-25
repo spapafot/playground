@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
+import { freshData } from '../../../api/fresh-data';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
@@ -34,7 +35,7 @@ interface TableGateProps {
 
 /** Shows the loading, not found and error states until the table's key schema is known. */
 function TableGate({ tableName, table, error, onRetry, children }: TableGateProps) {
-  if (error && isNotFound(error)) {
+  if (!table && error && isNotFound(error)) {
     return (
       <NotFoundState
         title="Table not found"
@@ -44,7 +45,7 @@ function TableGate({ tableName, table, error, onRetry, children }: TableGateProp
       />
     );
   }
-  if (error) {
+  if (!table && error) {
     return <ResourceErrorAlert error={error} resourceLabel="table" onRetry={onRetry} />;
   }
   if (!table) {
@@ -69,11 +70,13 @@ interface ExistingItemEditorProps {
 }
 
 function ExistingItemEditor({ mode, table, itemKey }: ExistingItemEditorProps) {
-  const { data: item, error, refetch } = useItem(table.name, itemKey);
+  const query = useItem(table.name, itemKey);
+  const { error, refetch } = query;
+  const item = freshData(query);
   const backHref = dynamodbPaths.exploreTable(table.name);
   const backText = `Explore items: ${table.name}`;
 
-  if (!itemKey || (error && isNotFound(error))) {
+  if (!itemKey || (!item && error && isNotFound(error))) {
     return (
       <NotFoundState
         title="Item not found"
@@ -83,13 +86,13 @@ function ExistingItemEditor({ mode, table, itemKey }: ExistingItemEditorProps) {
       />
     );
   }
-  if (error) {
+  if (error && !item) {
     return <ResourceErrorAlert error={error} resourceLabel="item" onRetry={() => void refetch()} />;
   }
   if (!item) {
     return <LoadingState text="Loading item" />;
   }
-  return <ItemEditor mode={mode} table={table} initialItem={item} />;
+  return <ItemEditor mode={mode} table={table} itemKey={itemKey} initialItem={item} />;
 }
 
 function ExistingItemPage({ mode }: { mode: Exclude<ItemEditorMode, 'create'> }) {

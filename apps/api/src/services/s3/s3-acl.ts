@@ -34,17 +34,23 @@ export interface AccessControlList {
   grants: AclGrant[];
 }
 
+const aclGrantSchema = z.object({
+  grantee: z.enum(['owner', 'everyone', 'authenticated-users', 'log-delivery', 'account']),
+  canonicalId: z.string().trim().min(1).nullable().default(null),
+  permissions: z.array(z.enum(ACL_PERMISSIONS)),
+});
+
 export const aclGrantsSchema = z.array(
-  z
-    .object({
-      grantee: z.enum(['owner', 'everyone', 'authenticated-users', 'log-delivery', 'account']),
-      canonicalId: z.string().trim().min(1).nullable().default(null),
-      permissions: z.array(z.enum(ACL_PERMISSIONS)),
-    })
-    .refine((grant) => grant.grantee !== 'account' || grant.canonicalId !== null, {
-      message: 'A grant to another account needs its canonical user ID',
-    }),
+  aclGrantSchema.refine((grant) => grant.grantee !== 'account' || grant.canonicalId !== null, {
+    message: 'A grant to another account needs its canonical user ID',
+  }),
 );
+
+/** An access control list in the shape of the GET answer. */
+export const loadedAclSchema = z.object({
+  ownerId: z.string().nullable(),
+  grants: z.array(aclGrantSchema),
+});
 
 function toGranteeType(grantee: Grantee, ownerId: string | null): AclGranteeType {
   const group = (Object.keys(GROUP_URIS) as GroupGrantee[]).find(

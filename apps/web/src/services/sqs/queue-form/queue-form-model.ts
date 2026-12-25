@@ -6,6 +6,7 @@ import {
   type DurationValue,
   type TimeUnit,
 } from '../../../utils/duration';
+import { editableTags, fromTagMap } from '../../../utils/tags';
 
 export type QueueFormMode = 'create' | 'edit';
 export type EncryptionKeyType = 'sse-sqs' | 'sse-kms';
@@ -280,7 +281,7 @@ export function valuesFromQueue(queue: QueueDetail, context: QueueFormContext): 
       redrivePolicy?.maxReceiveCount === undefined
         ? defaults.maxReceiveCount
         : String(redrivePolicy.maxReceiveCount),
-    tags: Object.entries(queue.tags).map(([key, value]) => ({ key, value })),
+    tags: fromTagMap(editableTags(queue.tags)),
   };
 
   // A stored policy can only be shown in the Basic controls when it is exactly the policy
@@ -295,6 +296,12 @@ export function valuesFromQueue(queue: QueueDetail, context: QueueFormContext): 
   return isOwnerOnlyPolicy
     ? values
     : { ...values, policyMethod: 'advanced', advancedPolicy: formatPolicy(storedPolicy) };
+}
+
+/** The CLI can set any number of bytes, so a part of a KiB is valid when it is whole bytes. */
+function parseKibibytes(text: string): number | null {
+  const kibibytes = Number(text.trim() || Number.NaN);
+  return Number.isInteger(kibibytes * BYTES_PER_KIBIBYTE) ? kibibytes : null;
 }
 
 function isWithin(value: number | null, limits: { min: number; max: number }): boolean {
@@ -367,7 +374,7 @@ export function validateQueueForm(values: QueueFormValues, mode: QueueFormMode):
   if (!isWithin(durationToSeconds(values.deliveryDelay), LIMITS.deliveryDelaySeconds)) {
     fields.deliveryDelay = CONSTRAINTS.deliveryDelay;
   }
-  if (!isWithin(parseWholeNumber(values.maximumMessageSizeKib), LIMITS.maximumMessageSizeKib)) {
+  if (!isWithin(parseKibibytes(values.maximumMessageSizeKib), LIMITS.maximumMessageSizeKib)) {
     fields.maximumMessageSize = CONSTRAINTS.maximumMessageSize;
   }
   if (
@@ -490,13 +497,16 @@ export function buildTags(tags: TagEntry[]): Record<string, string> {
   return Object.fromEntries(tags.map((tag) => [tag.key.trim(), tag.value]));
 }
 
-export function areTagsEqual(
-  first: Record<string, string>,
-  second: Record<string, string>,
-): boolean {
-  const firstKeys = Object.keys(first);
-  return (
-    firstKeys.length === Object.keys(second).length &&
-    firstKeys.every((key) => first[key] === second[key])
+/** The attributes that the user changed since the form was opened: SQS keeps the others. */
+export function buildAttributeChanges(
+  initialValues: QueueFormValues,
+  values: QueueFormValues,
+  context: QueueFormContext,
+  original: Record<string, string>,
+): Record<string, string> {
+  const current = buildQueueAttributes(values, 'edit', context, original);
+  const initial = buildQueueAttributes(initialValues, 'edit', context, original);
+  return Object.fromEntries(
+    Object.entries(current).filter(([attributeName, value]) => initial[attributeName] !== value),
   );
 }

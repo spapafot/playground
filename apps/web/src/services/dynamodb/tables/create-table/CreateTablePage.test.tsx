@@ -118,7 +118,7 @@ describe('CreateTablePage', () => {
     renderApp(CREATE_TABLE_PATH);
     await user.type(await screen.findByPlaceholderText('Enter name for table'), 'invoices');
     await user.type(screen.getByPlaceholderText('Enter the partition key name'), 'customerId');
-    await user.click(screen.getByRole('button', { name: /Partition key type/ }));
+    await user.click(screen.getByRole('button', { name: 'Partition key type String' }));
     await user.click(await screen.findByRole('option', { name: 'Number' }));
     await user.click(screen.getByRole('radio', { name: /^Customize settings/ }));
     await user.click(screen.getByRole('radio', { name: /^DynamoDB Standard-IA/ }));

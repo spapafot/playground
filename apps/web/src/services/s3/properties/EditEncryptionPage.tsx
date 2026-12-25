@@ -3,6 +3,7 @@ import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { changedFields } from '../../../utils/changed-fields';
 import { EditSettingPage } from '../components/EditSettingPage';
 import { SettingForm } from '../components/SettingForm';
 import { BlockedEncryptionField } from '../encryption/BlockedEncryptionField';
@@ -25,14 +26,30 @@ interface EncryptionFormProps {
   current: BucketEncryption | null;
 }
 
+/** The settings to send. The type and its key belong together, so a change sends both. */
+function toChanges(
+  current: BucketEncryption | null,
+  edited: BucketEncryption,
+): Partial<BucketEncryption> {
+  if (!current) return edited;
+  const opened = {
+    ...toEncryptionSettings(toEncryptionDraft(current)),
+    isSseCBlocked: current.isSseCBlocked,
+  };
+  const changes = changedFields(opened, edited);
+  const { type, kmsKeyId } = edited;
+  return 'type' in changes || 'kmsKeyId' in changes ? { ...changes, type, kmsKeyId } : changes;
+}
+
 function EncryptionForm({ bucketName, current }: EncryptionFormProps) {
   const [draft, setDraft] = useState(() => toEncryptionDraft(current));
   const [isSseCBlocked, setIsSseCBlocked] = useState(current?.isSseCBlocked ?? true);
   const [showErrors, setShowErrors] = useState(false);
   const returnPath = s3Paths.bucketTab(bucketName, 'properties');
-  const { save, isSaving, errorText } = useSaveBucketSetting<BucketEncryption>({
+  const { save, isSaving, errorText } = useSaveBucketSetting<Partial<BucketEncryption>>({
     bucketName,
-    save: (input) => propertiesApi.putEncryption(bucketName, input),
+    openedInput: {},
+    save: (changes) => propertiesApi.changeEncryption(bucketName, changes),
     successText: 'Successfully edited default encryption.',
     returnPath,
   });
@@ -40,7 +57,7 @@ function EncryptionForm({ bucketName, current }: EncryptionFormProps) {
   function submit(): void {
     setShowErrors(true);
     if (getKmsKeyError(draft)) return;
-    save({ ...toEncryptionSettings(draft), isSseCBlocked });
+    save(toChanges(current, { ...toEncryptionSettings(draft), isSseCBlocked }));
   }
 
   return (

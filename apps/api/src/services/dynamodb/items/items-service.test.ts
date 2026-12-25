@@ -3,8 +3,10 @@ import {
   ConditionalCheckFailedException,
   DescribeTableCommand,
   DynamoDBClient,
+  GetItemCommand,
   PutItemCommand,
   QueryCommand,
+  UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -85,6 +87,83 @@ describe('Items service', () => {
     expect(dynamodbMock.commandCalls(PutItemCommand)[0]?.args[0].input.ConditionExpression).toBe(
       'attribute_exists(#pk)',
     );
+  });
+
+  it('should update only the attributes that changed since the item was loaded', async () => {
+    // Arrange
+    dynamodbMock.on(DescribeTableCommand).resolves({ Table: onDemandTable() });
+    dynamodbMock.on(UpdateItemCommand).resolves({});
+    const key = { pk: { S: 'a' }, sk: { N: '1' } };
+    const loaded = { ...key, name: { S: 'old' }, note: { S: 'x' }, visits: { N: '1' } };
+
+    // Act
+    await service.putItem(
+      'orders',
+      { ...key, name: { S: 'new' }, visits: { N: '1' }, blob: { B: 'AQI=' } },
+      'replace',
+      loaded,
+    );
+
+    // Assert
+    expect(dynamodbMock.commandCalls(PutItemCommand)).toHaveLength(0);
+    expect(dynamodbMock.commandCalls(UpdateItemCommand)[0]?.args[0].input).toEqual({
+      TableName: 'orders',
+      Key: key,
+      ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
+      UpdateExpression: 'SET #a0 = :n0, #a2 = :n2 REMOVE #a1',
+      ConditionExpression:
+        'attribute_exists(#pk) AND #a0 = :l0 AND #a1 = :l1 AND attribute_not_exists(#a2)',
+      ExpressionAttributeNames: { '#pk': 'pk', '#a0': 'name', '#a1': 'note', '#a2': 'blob' },
+      ExpressionAttributeValues: {
+        ':n0': { S: 'new' },
+        ':l0': { S: 'old' },
+        ':l1': { S: 'x' },
+        ':n2': { B: new Uint8Array([1, 2]) },
+      },
+    });
+  });
+
+  it.each([
+    ['an attribute has another value by now', { pk: { S: 'a' } }, 'ChangedSinceOpened'],
+    ['the item is gone', undefined, 'ConditionalCheckFailedException'],
+  ])('should answer 409 to an edited item when %s', async (_case, storedItem, name) => {
+    // Arrange
+    dynamodbMock.on(DescribeTableCommand).resolves({ Table: onDemandTable() });
+    dynamodbMock.on(UpdateItemCommand).rejects(
+      new ConditionalCheckFailedException({
+        message: 'The conditional request failed',
+        Item: storedItem,
+        $metadata: {},
+      }),
+    );
+    const loaded = { pk: { S: 'a' }, sk: { N: '1' }, name: { S: 'old' } };
+
+    // Act
+    const save = service.putItem('orders', { ...loaded, name: { S: 'new' } }, 'replace', loaded);
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name, $metadata: { httpStatusCode: 409 } });
+  });
+
+  it('should replace an item with too many changes for one update, unless it changed', async () => {
+    // Arrange
+    dynamodbMock.on(DescribeTableCommand).resolves({ Table: onDemandTable() });
+    const loaded = { pk: { S: 'a' }, sk: { N: '1' } };
+    dynamodbMock
+      .on(GetItemCommand)
+      .resolvesOnce({ Item: loaded })
+      .resolves({ Item: { ...loaded, name: { S: 'elsewhere' } } });
+    dynamodbMock.on(PutItemCommand).resolves({});
+    const attributes = Array.from({ length: 101 }, (_, index) => [`a${index}`, { S: 'x' }]);
+    const item = { ...loaded, ...Object.fromEntries(attributes) };
+
+    // Act
+    await service.putItem('orders', item, 'replace', loaded);
+    const secondSave = service.putItem('orders', item, 'replace', loaded);
+
+    // Assert
+    await expect(secondSave).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(dynamodbMock.commandCalls(PutItemCommand)).toHaveLength(1);
   });
 
   it('should delete items in batches of 25, drop repeated keys and retry unprocessed ones', async () => {

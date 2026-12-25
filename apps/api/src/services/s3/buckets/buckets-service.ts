@@ -95,7 +95,7 @@ async function applyInitialSettings(context: S3Context, input: CreateBucketInput
     // Refusing customer-provided keys is the default of a new bucket
     await setEncryption(context, name, { ...encryption, isSseCBlocked: true });
   }
-  if (tags && Object.keys(tags).length > 0) await setBucketTags(context, name, tags);
+  if (tags && Object.keys(tags).length > 0) await setBucketTags(context, name, { tags });
 }
 
 /** Creates the bucket with all of its settings, or not at all. */

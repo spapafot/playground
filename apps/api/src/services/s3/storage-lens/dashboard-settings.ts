@@ -1,12 +1,14 @@
 import type {
   AccountLevel,
   BucketLevel,
+  PrefixLevel,
   S3BucketDestination,
   StorageLensConfiguration,
   StorageLensDataExportEncryption,
   StorageLensGroupLevel,
   StorageLensTableDestination,
 } from '@aws-sdk/client-s3-control';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 
 const BUCKET_ARN_PREFIX = 'arn:aws:s3:::';
@@ -191,16 +193,21 @@ function toExportEncryption({
   return encryption === 'SSE-S3' ? { SSES3: {} } : undefined;
 }
 
+/** The form edits only a part of a destination: what it doesn't know stays as it is stored. */
 function toBucketDestination(
   metricsExport: MetricsExport | null,
   accountId: string,
+  existing: S3BucketDestination | undefined,
 ): S3BucketDestination | undefined {
   if (!metricsExport) return undefined;
+  const Arn = toBucketArn(metricsExport.bucketName);
+  // The bucket can belong to another account, which the form neither shows nor changes
+  const isSameBucket = existing?.Arn === Arn;
   return {
     Format: metricsExport.format,
     OutputSchemaVersion: 'V_1',
-    AccountId: accountId,
-    Arn: toBucketArn(metricsExport.bucketName),
+    AccountId: isSameBucket ? existing.AccountId : accountId,
+    Arn,
     Prefix: metricsExport.prefix || undefined,
     Encryption: toExportEncryption(metricsExport),
   };
@@ -250,61 +257,107 @@ interface ConfigurationTarget {
 
 function toGroupLevel(
   groups: StorageLensGroups | null,
-  { accountId, region }: ConfigurationTarget,
+  { accountId, region, existing }: ConfigurationTarget,
 ): StorageLensGroupLevel | undefined {
   if (!groups) return undefined;
+  const { Include = [], Exclude = [] } =
+    existing?.AccountLevel?.StorageLensGroupLevel?.SelectionCriteria ?? {};
+  const storedArns = [...Include, ...Exclude];
+  // The form names groups without their Region and account, so a stored group keeps its ARN
   const arns = groups.names.map(
-    (name) => `arn:aws:s3:${region}:${accountId}${GROUP_ARN_MARKER}${name}`,
+    (name) =>
+      storedArns.find((arn) => toGroupName(arn) === name) ??
+      `arn:aws:s3:${region}:${accountId}${GROUP_ARN_MARKER}${name}`,
   );
   if (groups.mode === 'include') return { SelectionCriteria: { Include: arns } };
   if (groups.mode === 'exclude') return { SelectionCriteria: { Exclude: arns } };
   return {};
 }
 
+function toPrefixLevel(
+  prefixAggregation: DashboardSettings['prefixAggregation'],
+): PrefixLevel | undefined {
+  if (!prefixAggregation) return undefined;
+  return {
+    StorageMetrics: {
+      IsEnabled: true,
+      SelectionCriteria: {
+        Delimiter: prefixAggregation.delimiter,
+        MaxDepth: prefixAggregation.maxDepth,
+        MinStorageBytesPercentage: prefixAggregation.minStoragePercentage,
+      },
+    },
+  };
+}
+
+/**
+ * The configuration with the settings. Each setting that is the same as the stored one keeps its
+ * stored form, with the parts that the settings don't show.
+ */
 export function toStorageLensConfiguration(
   settings: DashboardSettings,
   target: ConfigurationTarget,
 ): StorageLensConfiguration {
   const { id, accountId, existing } = target;
-  const metrics = toMetricMembers(settings.metricCategories);
-  const { prefixAggregation, metricsExport, expandedPrefixesExport } = settings;
+  const stored = existing && readDashboardSettings(existing);
+  /** The stored part when the setting is unchanged, otherwise a new one. */
+  function keepOr<Part>(
+    setting: keyof DashboardSettings,
+    storedPart: Part | undefined,
+    build: () => Part | undefined,
+  ): Part | undefined {
+    const isUnchanged = stored && isDeepStrictEqual(settings[setting], stored[setting]);
+    return isUnchanged ? storedPart : build();
+  }
+
+  const { prefixAggregation, expandedPrefixesExport: expanded } = settings;
+  const { AccountLevel: accountLevel, DataExport: dataExport } = existing ?? {};
+  const storedExpanded = existing?.ExpandedPrefixesDataExport;
+  const metrics = keepOr('metricCategories', {}, () => toMetricMembers(settings.metricCategories));
   return {
     ...existing,
     Id: id,
     IsEnabled: settings.isEnabled,
-    ...toScope(settings.scope, existing ?? {}),
+    ...keepOr('scope', {}, () => toScope(settings.scope, existing ?? {})),
     AccountLevel: {
-      ...existing?.AccountLevel,
+      ...accountLevel,
       ...metrics,
-      StorageLensGroupLevel: toGroupLevel(settings.storageLensGroups, target),
+      StorageLensGroupLevel: keepOr('storageLensGroups', accountLevel?.StorageLensGroupLevel, () =>
+        toGroupLevel(settings.storageLensGroups, target),
+      ),
       BucketLevel: {
-        ...existing?.AccountLevel?.BucketLevel,
+        ...accountLevel?.BucketLevel,
         ...metrics,
-        PrefixLevel: prefixAggregation
-          ? {
-              StorageMetrics: {
-                IsEnabled: true,
-                SelectionCriteria: {
-                  Delimiter: prefixAggregation.delimiter,
-                  MaxDepth: prefixAggregation.maxDepth,
-                  MinStorageBytesPercentage: prefixAggregation.minStoragePercentage,
-                },
-              },
-            }
-          : undefined,
+        PrefixLevel: keepOr('prefixAggregation', accountLevel?.BucketLevel?.PrefixLevel, () =>
+          toPrefixLevel(prefixAggregation),
+        ),
       },
     },
     DataExport: {
-      ...existing?.DataExport,
-      CloudWatchMetrics: settings.isCloudWatchPublished ? { IsEnabled: true } : undefined,
-      S3BucketDestination: toBucketDestination(metricsExport, accountId),
-      StorageLensTableDestination: toTableDestination(settings.tableExport),
+      ...dataExport,
+      CloudWatchMetrics: keepOr('isCloudWatchPublished', dataExport?.CloudWatchMetrics, () =>
+        settings.isCloudWatchPublished ? { IsEnabled: true } : undefined,
+      ),
+      S3BucketDestination: keepOr('metricsExport', dataExport?.S3BucketDestination, () =>
+        toBucketDestination(settings.metricsExport, accountId, dataExport?.S3BucketDestination),
+      ),
+      StorageLensTableDestination: keepOr(
+        'tableExport',
+        dataExport?.StorageLensTableDestination,
+        () => toTableDestination(settings.tableExport),
+      ),
     },
-    ExpandedPrefixesDataExport: expandedPrefixesExport
-      ? {
-          S3BucketDestination: toBucketDestination(expandedPrefixesExport.bucket, accountId),
-          StorageLensTableDestination: toTableDestination(expandedPrefixesExport.table),
-        }
-      : undefined,
+    ExpandedPrefixesDataExport: keepOr('expandedPrefixesExport', storedExpanded, () =>
+      expanded
+        ? {
+            S3BucketDestination: toBucketDestination(
+              expanded.bucket,
+              accountId,
+              storedExpanded?.S3BucketDestination,
+            ),
+            StorageLensTableDestination: toTableDestination(expanded.table),
+          }
+        : undefined,
+    ),
   };
 }
