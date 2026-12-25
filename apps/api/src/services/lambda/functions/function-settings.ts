@@ -16,7 +16,7 @@ const MAX_DURABLE_TIMEOUT_SECONDS = 31_622_400;
 const MAX_DURABLE_RETENTION_DAYS = 90;
 // Lambda's rule for environment variable keys: a letter, then letters, digits or underscores
 const ENVIRONMENT_KEY_PATTERN = /^[a-zA-Z]\w+$/;
-// An S3 Files access point can only be set with the CLI, but its mount path can be edited
+// The access point of an EFS or an S3 Files file system
 const ACCESS_POINT_PATTERN =
   /^arn:[^:]+:(elasticfilesystem|s3files):.+[:/]access-point\/fsap-[0-9a-f]+$/;
 const MOUNT_PATH_PATTERN = /^\/mnt\/[A-Za-z0-9-_.]+$/;
@@ -34,7 +34,7 @@ export const durableSchema = z.object({
 });
 
 const fileSystemSchema = z.object({
-  arn: z.string().regex(ACCESS_POINT_PATTERN, 'Enter the ARN of an EFS access point'),
+  arn: z.string().regex(ACCESS_POINT_PATTERN, 'Enter the ARN of an EFS or S3 Files access point'),
   localMountPath: z.string().regex(MOUNT_PATH_PATTERN, 'The path starts with /mnt/'),
 });
 

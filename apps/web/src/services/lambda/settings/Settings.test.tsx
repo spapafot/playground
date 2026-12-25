@@ -190,7 +190,7 @@ describe('File system settings', () => {
     ]);
   });
 
-  it('should move the mount path of an S3 Files access point, which the form cannot set', async () => {
+  it('should move the mount path of an S3 Files access point', async () => {
     // Arrange
     const user = userEvent.setup();
     const arn = `arn:aws:s3files:us-east-1:${ACCOUNT_ID}:file-system/fs-0123456789abcdef0/access-point/fsap-0123456789abcdef0`;
@@ -206,6 +206,31 @@ describe('File system settings', () => {
     expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
     expect(sentConfiguration(fetchMock)).toEqual([
       { fileSystem: { arn, localMountPath: '/mnt/data2' }, loaded: { fileSystems } },
+    ]);
+  });
+
+  it('should set an S3 Files access point and say that the emulator does not mount it', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const root = `arn:aws:s3files:us-east-1:${ACCOUNT_ID}:file-system/fs-0123456789abcdef0`;
+    const arn = `${root}/access-point/fsap-0123456789abcdef0`;
+    const fetchMock = mockApi(apiRoutes({ vpc: VPC, runtime: 'python3.13' }));
+    renderApp(`${BASE_PATH}/edit/file-system`);
+    const accessPoint = await screen.findByRole('textbox', { name: 'Access point' });
+    await user.type(screen.getByRole('textbox', { name: 'Local mount path' }), '/mnt/data');
+
+    // Act
+    await user.type(accessPoint, root);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Enter the ARN of an EFS or S3 Files access point.')).toBeVisible();
+    await user.type(accessPoint, arn.slice(root.length));
+    expect(screen.getByText(/keeps an S3 Files access point but does not mount it/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(await screen.findByText(SUCCESS_TEXT)).toBeVisible();
+    expect(sentConfiguration(fetchMock)).toEqual([
+      { fileSystem: { arn, localMountPath: '/mnt/data' }, loaded: { fileSystems: [] } },
     ]);
   });
 

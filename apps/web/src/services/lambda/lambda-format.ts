@@ -55,6 +55,11 @@ export function isPythonRuntime(runtime: string | null | undefined): boolean {
   return runtime?.startsWith('python') ?? false;
 }
 
+/** The emulator mounts EFS access points only. */
+export function isS3FilesAccessPoint(arn: string | undefined): boolean {
+  return arn?.split(':')[2] === 's3files';
+}
+
 const SNAPSTART_MIN_PYTHON_MINOR = 12;
 
 /** SnapStart caches initialized Python 3.12 and later; Node.js has no support for it. */

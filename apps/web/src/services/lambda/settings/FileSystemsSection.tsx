@@ -4,12 +4,12 @@ import { EMPTY_VALUE } from '../../../config';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { SettingsContainer } from '../components/SettingsContainer';
-import { isPythonRuntime } from '../lambda-format';
+import { isPythonRuntime, isS3FilesAccessPoint } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import { useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail, FunctionFileSystem } from '../lambda-types';
 
-/** Configuration > File systems: one EFS access point, which the function sees as a folder. */
+/** Configuration > File systems: one access point, which the function sees as a folder. */
 export function FileSystemsSection({
   functionDetail,
   readOnly = false,
@@ -53,7 +53,12 @@ export function FileSystemsSection({
           fileSystem && !readOnly ? () => setRemoving(functionDetail.fileSystems) : undefined
         }
         items={[
-          { label: 'EFS access point', value: fileSystem?.arn ?? EMPTY_VALUE },
+          {
+            label: isS3FilesAccessPoint(fileSystem?.arn)
+              ? 'S3 Files access point'
+              : 'EFS access point',
+            value: fileSystem?.arn ?? EMPTY_VALUE,
+          },
           { label: 'Local mount path', value: fileSystem?.localMountPath ?? EMPTY_VALUE },
         ]}
       />

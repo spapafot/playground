@@ -13,12 +13,13 @@ import { RouterLink } from '../../../components/RouterLink';
 import { changedFields } from '../../../utils/changed-fields';
 import { EditFunctionForm } from '../components/EditFunctionForm';
 import { FunctionFormPage } from '../components/FunctionFormPage';
-import { isPythonRuntime } from '../lambda-format';
+import { isPythonRuntime, isS3FilesAccessPoint } from '../lambda-format';
 import { lambdaPaths } from '../lambda-paths';
 import { lambdaQueryKeys, useUpdateConfiguration } from '../lambda-queries';
 import type { FunctionDetail, UpdateConfigurationInput } from '../lambda-types';
 
-const ACCESS_POINT_PATTERN = /^arn:[^:]+:elasticfilesystem:.+:access-point\/fsap-[0-9a-f]+$/;
+const ACCESS_POINT_PATTERN =
+  /^arn:[^:]+:(elasticfilesystem:[^:]+:\d+:|s3files:[^:]+:\d+:file-system\/fs-[0-9a-f]+\/)access-point\/fsap-[0-9a-f]+$/;
 const MOUNT_PATH_PATTERN = /^\/mnt\/[A-Za-z0-9-_.]+$/;
 
 function FileSystemForm({ functionDetail }: { functionDetail: FunctionDetail }) {
@@ -33,8 +34,7 @@ function FileSystemForm({ functionDetail }: { functionDetail: FunctionDetail }) 
   const [arn, setArn] = useState(current?.arn ?? '');
   const [localMountPath, setLocalMountPath] = useState(current?.localMountPath ?? '');
   const [isSubmitted, setIsSubmitted] = useState(false);
-  // An S3 Files access point, which the CLI can set, stays with a new mount path. After a change
-  // elsewhere the one that the form was opened with still counts
+  // A stored ARN always counts, also the one that the form was opened with after a change elsewhere
   const storedArns = [...functionDetail.fileSystems, ...fileSystems].map((stored) => stored.arn);
   const isArnValid = storedArns.includes(arn) || ACCESS_POINT_PATTERN.test(arn);
   const isPathValid = MOUNT_PATH_PATTERN.test(localMountPath);
@@ -75,6 +75,12 @@ function FileSystemForm({ functionDetail }: { functionDetail: FunctionDetail }) 
           <RouterLink href={lambdaPaths.editVpc(functionName)}>Edit the VPC settings</RouterLink>.
         </Alert>
       )}
+      {isS3FilesAccessPoint(arn) && (
+        <Alert type="info">
+          The emulator keeps an S3 Files access point but does not mount it. The function finds no
+          files under the mount path.
+        </Alert>
+      )}
       {!isPythonRuntime(functionDetail.runtime) && (
         <Alert type="info">
           The emulator mounts file systems for Python functions only. A Node.js function keeps the
@@ -91,9 +97,11 @@ function FileSystemForm({ functionDetail }: { functionDetail: FunctionDetail }) 
         <SpaceBetween size="l">
           <FormField
             label="Access point"
-            description="The ARN of an Amazon EFS access point."
+            description="The ARN of an Amazon EFS or Amazon S3 Files access point."
             errorText={
-              isSubmitted && !isArnValid ? 'Enter the ARN of an EFS access point.' : undefined
+              isSubmitted && !isArnValid
+                ? 'Enter the ARN of an EFS or S3 Files access point.'
+                : undefined
             }
           >
             <Input
