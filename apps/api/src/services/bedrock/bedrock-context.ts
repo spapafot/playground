@@ -1,12 +1,14 @@
 import type { BedrockClient } from '@aws-sdk/client-bedrock';
-import type { BedrockAgentClient } from '@aws-sdk/client-bedrock-agent';
-import type { BedrockAgentRuntimeClient } from '@aws-sdk/client-bedrock-agent-runtime';
-import type { BedrockDataAutomationClient } from '@aws-sdk/client-bedrock-data-automation';
-import type { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
-import type { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
-import type { IAMClient } from '@aws-sdk/client-iam';
+import { BedrockAgentClient } from '@aws-sdk/client-bedrock-agent';
+import { BedrockAgentRuntimeClient } from '@aws-sdk/client-bedrock-agent-runtime';
+import { BedrockDataAutomationClient } from '@aws-sdk/client-bedrock-data-automation';
+import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
+import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
+import { IAMClient } from '@aws-sdk/client-iam';
 import type { S3Client } from '@aws-sdk/client-s3';
 import type { Hono } from 'hono';
+import type { ClientFactory } from '../../emulator/client-factory.js';
+import { createBedrockClient } from './bedrock-client.js';
 
 /**
  * What every Bedrock area router receives. Each getter returns a client that is rebuilt after
@@ -33,3 +35,29 @@ export interface BedrockContext {
 
 /** The signature of every routes.ts under bedrock/<area>/; each defines its full paths. */
 export type BedrockAreaRoutes = (context: BedrockContext) => Hono;
+
+/**
+ * The IAM key differs from the IAM module's "iam" because the client factory refuses a second
+ * provider for a key. S3 uses the factory's own path-style client.
+ */
+export function createBedrockContext(clients: ClientFactory): BedrockContext {
+  return {
+    bedrock: clients.provider('bedrock', createBedrockClient),
+    runtime: clients.provider(
+      'bedrock-runtime',
+      (baseConfig) => new BedrockRuntimeClient(baseConfig),
+    ),
+    agent: clients.provider('bedrock-agent', (baseConfig) => new BedrockAgentClient(baseConfig)),
+    agentRuntime: clients.provider(
+      'bedrock-agent-runtime',
+      (baseConfig) => new BedrockAgentRuntimeClient(baseConfig),
+    ),
+    dataAutomation: clients.provider(
+      'bedrock-data-automation',
+      (baseConfig) => new BedrockDataAutomationClient(baseConfig),
+    ),
+    iam: clients.provider('bedrock-iam', (baseConfig) => new IAMClient(baseConfig)),
+    s3: clients.s3,
+    logs: clients.provider('bedrock-logs', (baseConfig) => new CloudWatchLogsClient(baseConfig)),
+  };
+}
