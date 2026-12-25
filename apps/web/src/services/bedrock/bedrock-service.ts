@@ -7,6 +7,7 @@ import { catalogRoutes } from './catalog/catalog-routes';
 import { customizationRoutes } from './customization/customization-routes';
 import { inferenceRoutes } from './inference/inference-routes';
 import { knowledgeBasesRoutes } from './knowledge-bases/knowledge-bases-routes';
+import { promptRoutes } from './prompt-management/prompt-routes';
 import { safeguardsRoutes } from './safeguards/safeguards-routes';
 
 /**
@@ -30,6 +31,7 @@ export const bedrockService: ServiceDefinition = {
     ...customizationRoutes,
     ...knowledgeBasesRoutes,
     ...safeguardsRoutes,
+    ...promptRoutes,
     ...buildAssessRoutes,
   ],
 };

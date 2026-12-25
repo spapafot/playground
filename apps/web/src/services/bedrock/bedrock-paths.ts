@@ -16,6 +16,7 @@ export const bedrockPaths = {
   knowledgeBases: `${BEDROCK_BASE_PATH}/knowledge-bases`,
   automatedReasoning: `${BEDROCK_BASE_PATH}/automated-reasoning`,
   guardrails: `${BEDROCK_BASE_PATH}/guardrails`,
+  promptManagement: `${BEDROCK_BASE_PATH}/prompt-management`,
   dataAutomation: `${BEDROCK_BASE_PATH}/data-automation`,
   evaluations: `${BEDROCK_BASE_PATH}/evaluations`,
   settings: `${BEDROCK_BASE_PATH}/settings`,

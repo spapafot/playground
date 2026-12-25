@@ -10,7 +10,7 @@ function link(text: string, href: string): SideNavigationProps.Link {
  * The console's side navigation with only the items Playground builds, in console order. Left
  * out (see docs/screens/bedrock.md "Scope"): Quickstart, API keys, the Labs section (Quotas,
  * Compare models), Provisioned Throughput, Imported models, Marketplace model deployments,
- * Flows, Prompt Management, Advanced Prompt Optimization, Agents (classic), Model access, and the
+ * Flows, Advanced Prompt Optimization, Agents (classic), Model access, and the
  * external links.
  */
 export function buildBedrockNavItems(): SideNavigationProps.Item[] {
@@ -56,6 +56,7 @@ export function buildBedrockNavItems(): SideNavigationProps.Item[] {
         link('Knowledge Bases (KB)', bedrockPaths.knowledgeBases),
         link('Automated Reasoning', bedrockPaths.automatedReasoning),
         link('Guardrails', bedrockPaths.guardrails),
+        link('Prompt Management', bedrockPaths.promptManagement),
         link('Data Automation', bedrockPaths.dataAutomation),
       ],
     },

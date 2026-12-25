@@ -112,16 +112,16 @@ The model details page; the catalog's table view, empty states and cross-region 
 
 ## Left out
 
-| Item                                                                                                       | Reason                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Overview: Quickstart, Model spotlight, API keys, Labs                                                      | Static or marketing content, or pages excluded in `bedrock.md` "Scope".   |
-| Overview: Provisioned Throughput, Imported models, Marketplace model deployments, Flows, Prompt Management | Their pages are not built (`bedrock.md` "Scope").                         |
-| Overview: AgentCore                                                                                        | Playground has no AgentCore console yet.                                  |
-| Catalog: Bedrock Marketplace tab, "Submit use case details"                                                | No Marketplace in the emulator; console-only action.                      |
-| Catalog: Spotlight filter, "Recently released" sort, "New" badges, descriptions, logos, card actions menu  | Console data the emulator's catalog does not return.                      |
-| Playground: Compare mode, Build, More options, Apply, saving, streaming                                    | Out of scope for the task; Converse is enough to exercise a model id.     |
-| Playground: Attach File, "Enter text to optimize"                                                          | The Playground API sends text only to Converse; OptimizePrompt not built. |
-| Playground: Top K                                                                                          | Converse's inferenceConfig has no Top K.                                  |
+| Item                                                                                                      | Reason                                                                    |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Overview: Quickstart, Model spotlight, API keys, Labs                                                     | Static or marketing content, or pages excluded in `bedrock.md` "Scope".   |
+| Overview: Provisioned Throughput, Imported models, Marketplace model deployments, Flows                   | Their pages are not built (`bedrock.md` "Scope").                         |
+| Overview: AgentCore                                                                                       | Playground has no AgentCore console yet.                                  |
+| Catalog: Bedrock Marketplace tab, "Submit use case details"                                               | No Marketplace in the emulator; console-only action.                      |
+| Catalog: Spotlight filter, "Recently released" sort, "New" badges, descriptions, logos, card actions menu | Console data the emulator's catalog does not return.                      |
+| Playground: Compare mode, Build, More options, Apply, saving, streaming                                   | Out of scope for the task; Converse is enough to exercise a model id.     |
+| Playground: Attach File, "Enter text to optimize"                                                         | The Playground API sends text only to Converse; OptimizePrompt not built. |
+| Playground: Top K                                                                                         | Converse's inferenceConfig has no Top K.                                  |
 
 ## Emulator behaviour
 

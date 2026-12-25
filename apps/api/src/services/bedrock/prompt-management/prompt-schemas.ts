@@ -29,9 +29,9 @@ const templateSchema = z.object({
     .max(MAX_MESSAGES),
 });
 
-export const promptParamSchema = z.object({ id: z.string().regex(PROMPT_ID_PATTERN) });
-
-export const promptVersionParamSchema = promptParamSchema.extend({
+/** The working draft has no number, so a delete of a version never takes it. */
+export const promptVersionParamSchema = z.object({
+  id: z.string().regex(PROMPT_ID_PATTERN),
   version: z.string().regex(VERSION_PATTERN),
 });
 

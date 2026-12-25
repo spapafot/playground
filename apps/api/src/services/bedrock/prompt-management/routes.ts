@@ -5,7 +5,6 @@ import { saveTagsSchema } from '../shared/bedrock-tags.js';
 import {
   createPromptSchema,
   createPromptVersionSchema,
-  promptParamSchema,
   promptVersionParamSchema,
   updatePromptSchema,
 } from './prompt-schemas.js';
@@ -27,7 +26,6 @@ const HTTP_NO_CONTENT = 204;
 /** Prompt Management. The test window runs a prompt through the playground's /runtime/converse. */
 export const createPromptManagementRoutes: BedrockAreaRoutes = (context) => {
   const routes = new Hono();
-  const promptParam = validate('param', promptParamSchema);
   const versionParam = validate('param', promptVersionParamSchema);
 
   routes.get('/prompts', async (c) => c.json({ prompts: await listPrompts(context) }));
@@ -36,36 +34,31 @@ export const createPromptManagementRoutes: BedrockAreaRoutes = (context) => {
     c.json({ prompt: await createPrompt(context, c.req.valid('json')) }, HTTP_CREATED),
   );
 
-  routes.get('/prompts/:id', promptParam, async (c) =>
-    c.json({ prompt: await getPrompt(context, c.req.valid('param').id) }),
+  routes.get('/prompts/:id', async (c) =>
+    c.json({ prompt: await getPrompt(context, c.req.param('id')) }),
   );
 
-  routes.patch('/prompts/:id', promptParam, validate('json', updatePromptSchema), async (c) =>
-    c.json({ prompt: await updatePrompt(context, c.req.valid('param').id, c.req.valid('json')) }),
+  routes.patch('/prompts/:id', validate('json', updatePromptSchema), async (c) =>
+    c.json({ prompt: await updatePrompt(context, c.req.param('id'), c.req.valid('json')) }),
   );
 
-  routes.delete('/prompts/:id', promptParam, async (c) => {
-    await deletePrompt(context, c.req.valid('param').id);
+  routes.delete('/prompts/:id', async (c) => {
+    await deletePrompt(context, c.req.param('id'));
     return c.body(null, HTTP_NO_CONTENT);
   });
 
-  routes.get('/prompts/:id/versions', promptParam, async (c) =>
-    c.json({ versions: await listPromptVersions(context, c.req.valid('param').id) }),
+  routes.get('/prompts/:id/versions', async (c) =>
+    c.json({ versions: await listPromptVersions(context, c.req.param('id')) }),
   );
 
-  routes.post(
-    '/prompts/:id/versions',
-    promptParam,
-    validate('json', createPromptVersionSchema),
-    async (c) => {
-      const { id } = c.req.valid('param');
-      const version = await createPromptVersion(context, id, c.req.valid('json').description);
-      return c.json({ version }, HTTP_CREATED);
-    },
-  );
+  routes.post('/prompts/:id/versions', validate('json', createPromptVersionSchema), async (c) => {
+    const id = c.req.param('id');
+    const version = await createPromptVersion(context, id, c.req.valid('json').description);
+    return c.json({ version }, HTTP_CREATED);
+  });
 
-  routes.get('/prompts/:id/versions/:version', versionParam, async (c) => {
-    const { id, version } = c.req.valid('param');
+  routes.get('/prompts/:id/versions/:version', async (c) => {
+    const { id, version } = c.req.param();
     return c.json({ prompt: await getPrompt(context, id, version) });
   });
 
@@ -75,12 +68,12 @@ export const createPromptManagementRoutes: BedrockAreaRoutes = (context) => {
     return c.body(null, HTTP_NO_CONTENT);
   });
 
-  routes.get('/prompts/:id/tags', promptParam, async (c) =>
-    c.json({ tags: await getPromptTags(context, c.req.valid('param').id) }),
+  routes.get('/prompts/:id/tags', async (c) =>
+    c.json({ tags: await getPromptTags(context, c.req.param('id')) }),
   );
 
-  routes.put('/prompts/:id/tags', promptParam, validate('json', saveTagsSchema), async (c) => {
-    await setPromptTags(context, c.req.valid('param').id, c.req.valid('json'));
+  routes.put('/prompts/:id/tags', validate('json', saveTagsSchema), async (c) => {
+    await setPromptTags(context, c.req.param('id'), c.req.valid('json'));
     return c.body(null, HTTP_NO_CONTENT);
   });
 

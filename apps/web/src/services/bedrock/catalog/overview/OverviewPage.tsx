@@ -43,8 +43,8 @@ const MODEL_CATALOG_DESCRIPTION =
 /**
  * The console's sections with only the features Playground builds. Left out (see
  * docs/screens/bedrock-catalog.md): Quickstart, the Model spotlight carousel, API keys, Labs,
- * Provisioned Throughput, Imported models, Marketplace model deployments, AgentCore, Flows and
- * Prompt Management.
+ * Provisioned Throughput, Imported models, Marketplace model deployments, AgentCore and
+ * Flows.
  */
 const SECTIONS: OverviewSection[] = [
   {
@@ -134,6 +134,12 @@ const SECTIONS: OverviewSection[] = [
             description:
               'To prevent inappropriate, offensive, or harmful content, apply filters to ensure that the generated content adheres to the standards or guidelines that you have established.',
             link: { text: 'View Guardrails', href: bedrockPaths.guardrails },
+          },
+          {
+            title: 'Prompt Management',
+            // Built without a capture: the console's text for this card was not saved
+            description: 'Create, test and version prompts, and use them in your applications.',
+            link: { text: 'View Prompt Management', href: bedrockPaths.promptManagement },
           },
           {
             title: 'Data automation',

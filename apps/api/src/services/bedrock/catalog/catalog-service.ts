@@ -2,6 +2,7 @@ import { GetFoundationModelCommand } from '@aws-sdk/client-bedrock';
 import {
   type ContentBlock,
   ConverseCommand,
+  type ConverseCommandInput,
   type ConverseCommandOutput,
   CountTokensCommand,
   type InferenceConfiguration,
@@ -33,6 +34,8 @@ export interface ConverseInput {
   system?: string;
   messages: ChatMessageInput[];
   inferenceConfig?: InferenceSettingsInput;
+  /** Settings that only this model knows, as Converse takes them. */
+  additionalModelRequestFields?: ConverseCommandInput['additionalModelRequestFields'];
 }
 
 export interface CountTokensInput {
@@ -125,6 +128,7 @@ export async function converse(
       system: toSystem(input.system),
       messages: toMessages(input.messages),
       inferenceConfig: toInferenceConfiguration(input.inferenceConfig),
+      additionalModelRequestFields: input.additionalModelRequestFields,
     }),
   );
   return toConverseReplyDto(output);

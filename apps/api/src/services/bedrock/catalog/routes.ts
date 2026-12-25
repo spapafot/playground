@@ -36,6 +36,7 @@ const converseSchema = z.object({
       stopSequences: z.array(z.string().min(1)).max(MAX_STOP_SEQUENCES).optional(),
     })
     .optional(),
+  additionalModelRequestFields: z.record(z.string(), z.json()).optional(),
 });
 
 const countTokensSchema = z.object(conversationFields);

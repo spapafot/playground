@@ -1,0 +1,236 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import {
+  BUILDER_PATH,
+  emptyPrompt,
+  MODEL_ID,
+  prompt,
+  PROMPT_API,
+  textTemplate,
+} from '../prompt-test-data';
+import type { Prompt } from '../prompt-types';
+
+const CONVERSE_API = '/api/bedrock/runtime/converse';
+const READ = `GET ${PROMPT_API}`;
+const SAVE = `PATCH ${PROMPT_API}`;
+const REPLY = {
+  text: 'No language model runs in this emulator.',
+  stopReason: 'end_turn',
+  inputTokens: 4,
+  outputTokens: 8,
+  totalTokens: 12,
+  latencyMs: 1,
+};
+
+function mockPrompt(stored: Prompt, routes: Parameters<typeof mockApi>[0] = {}) {
+  return mockApi({ [READ]: { body: { prompt: stored } }, ...routes });
+}
+
+function withText(text: string): Prompt {
+  const stored = prompt();
+  return { ...stored, template: { ...stored.template!, ...textTemplate(text) } };
+}
+
+async function typeMessage(text: string): Promise<void> {
+  fireEvent.change(await screen.findByRole('textbox', { name: 'User message 1' }), {
+    target: { value: text },
+  });
+}
+
+describe('PromptBuilderPage', () => {
+  it('should save only what changed and then allow a version of the draft', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(prompt(), {
+      [SAVE]: { body: { prompt: prompt({ temperature: 0.9 }) } },
+    });
+    renderApp(BUILDER_PATH);
+    const temperature = await screen.findByRole('spinbutton', { name: 'Temperature' });
+
+    // Act
+    fireEvent.change(temperature, { target: { value: '0.9' } });
+    const isBlockedBefore = screen
+      .getByRole('button', { name: 'Create version' })
+      .getAttribute('aria-disabled');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([
+      {
+        temperature: 0.9,
+        loaded: {
+          template: textTemplate('Summarize {{topic}}'),
+          additionalModelRequestFields: null,
+        },
+      },
+    ]);
+    expect(isBlockedBefore).toBe('true');
+    expect(screen.getByRole('button', { name: 'Create version' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(screen.getByRole('spinbutton', { name: 'Temperature' })).toHaveValue(0.9);
+  });
+
+  it('should build on the saved draft when it is saved a second time', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(prompt(), { [SAVE]: { body: { prompt: withText('First') } } });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await typeMessage('First');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByText('Draft of lc-prompt saved.');
+    await typeMessage('Second');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    const [, second] = getRequestBodies(fetchMock, 'PATCH', PROMPT_API);
+    expect(second).toMatchObject({
+      template: textTemplate('Second'),
+      loaded: { template: textTemplate('First') },
+    });
+  });
+
+  it('should ask for a message before the first save', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(emptyPrompt());
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(screen.getByText('Enter a message.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)).toEqual([]);
+  });
+
+  it('should show the stored messages after a change elsewhere and save on the second try', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      changedElsewhere({
+        read: READ,
+        save: SAVE,
+        before: { prompt: prompt() },
+        after: { prompt: withText('Changed elsewhere') },
+        saved: { status: 200, body: { prompt: withText('Mine') } },
+      }),
+    );
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await typeMessage('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    const stored = await screen.findByLabelText('Stored messages');
+    const typedText = screen.getByRole('textbox', { name: 'User message 1' });
+    expect(stored).toHaveTextContent('User: Changed elsewhere');
+    expect(typedText).toHaveValue('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(await screen.findByText('Draft of lc-prompt saved.')).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', PROMPT_API)[1]).toMatchObject({
+      template: textTemplate('Mine'),
+      loaded: { template: textTemplate('Changed elsewhere') },
+    });
+  });
+
+  it('should show why a save was refused and keep what was typed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPrompt(prompt(), {
+      [SAVE]: { status: 400, body: errorBody('ValidationException', 'The model is unknown.') },
+    });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await typeMessage('Mine');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Assert
+    expect(await screen.findByText('The model is unknown.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'User message 1' })).toHaveValue('Mine');
+  });
+
+  it('should run the prompt with the test values and show the reply', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockPrompt(prompt(), {
+      [`POST ${CONVERSE_API}`]: { body: { reply: REPLY } },
+    });
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Run' }));
+    const missingValue = screen.getByText('Enter a test value.');
+    expect(missingValue).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'topic' }), 'cats');
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+
+    // Assert
+    expect(await screen.findByLabelText('Model response')).toHaveTextContent(REPLY.text);
+    expect(getRequestBodies(fetchMock, 'POST', CONVERSE_API)).toEqual([
+      {
+        modelId: MODEL_ID,
+        messages: [{ role: 'user', text: 'Summarize cats' }],
+        inferenceConfig: { temperature: 0.5, maxTokens: 300, stopSequences: [] },
+      },
+    ]);
+  });
+
+  it('should ask for a model before a run', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPrompt(emptyPrompt());
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await typeMessage('Hello');
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+
+    // Assert
+    expect(screen.getByText('Select a model before you run the prompt.')).toBeInTheDocument();
+  });
+
+  it('should add an assistant message after a user message and remove it again', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockPrompt(prompt());
+    renderApp(BUILDER_PATH);
+
+    // Act
+    await user.click(await screen.findByRole('button', { name: 'Add message' }));
+    const added = screen.getByRole('textbox', { name: 'Assistant message 2' });
+    expect(added).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove message 2' }));
+
+    // Assert
+    expect(added).not.toBeInTheDocument();
+  });
+
+  it('should not let messages with images be edited', async () => {
+    // Arrange
+    const stored = prompt();
+    mockPrompt({ ...stored, template: { ...stored.template!, hasOtherContent: true } });
+
+    // Act
+    renderApp(BUILDER_PATH);
+
+    // Assert
+    expect(await screen.findByRole('textbox', { name: 'User message 1' })).toHaveAttribute(
+      'readonly',
+    );
+    expect(
+      within(screen.getByRole('main')).getByText(/content other than text/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add message' })).not.toBeInTheDocument();
+  });
+});

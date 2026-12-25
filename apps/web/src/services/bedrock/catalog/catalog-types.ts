@@ -19,7 +19,9 @@ export interface ConverseRequest {
   modelId: string;
   system?: string;
   messages: ChatMessage[];
-  inferenceConfig: InferenceSettings;
+  /** A setting that is left out takes the model's default. */
+  inferenceConfig: Partial<InferenceSettings>;
+  additionalModelRequestFields?: Record<string, unknown>;
 }
 
 export interface ConverseReply {
