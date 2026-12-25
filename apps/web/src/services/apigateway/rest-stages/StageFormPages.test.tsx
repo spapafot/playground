@@ -2,12 +2,8 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createRestApiDetail, createRestStage } from '../apigateway-test-data';
 import {
   createAccount,
@@ -144,22 +140,24 @@ describe('EditStagePage', () => {
     const user = userEvent.setup();
     const destinationArn = 'arn:aws:logs:us-east-1:000000000000:log-group:access';
     const format = '$context.requestId';
-    let stored: RestStageDetail = {
+    const stored: RestStageDetail = {
       ...prodDetail,
       throttling: { enabled: true, rateLimit: 20, burstLimit: 10 },
       accessLog: { destinationArn, format },
     };
     const fetchMock = mockStageApi(prodDetail, null, {
-      [STAGE_API_PATH]: () => ({ body: { stage: stored } }),
-      [`PUT ${STAGE_API_PATH}/settings`]: refuseOnceAsChanged(
-        () => {
-          stored = {
+      ...changedElsewhere({
+        read: STAGE_API_PATH,
+        save: `PUT ${STAGE_API_PATH}/settings`,
+        before: { stage: stored },
+        after: {
+          stage: {
             ...prodDetail,
             throttling: { enabled: false, rateLimit: null, burstLimit: null },
-          };
+          },
         },
-        { body: { stage: prodDetail } },
-      ),
+        saved: { body: { stage: prodDetail } },
+      }),
     });
     renderApp(`${STAGES_PATH}/prod/edit`);
     const burst = await screen.findByRole('spinbutton', { name: 'Burst' });
@@ -361,15 +359,15 @@ describe('CanaryFormPage', () => {
   it('should send only what changed in a canary, and create it again once it is gone', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stored: RestStageDetail = { ...prodDetail, canary };
+    const stored: RestStageDetail = { ...prodDetail, canary };
     const fetchMock = mockStageApi(prodDetail, null, {
-      [STAGE_API_PATH]: () => ({ body: { stage: stored } }),
-      [`PUT ${STAGE_API_PATH}/canary`]: refuseOnceAsChanged(
-        () => {
-          stored = prodDetail;
-        },
-        { body: { stage: prodDetail } },
-      ),
+      ...changedElsewhere({
+        read: STAGE_API_PATH,
+        save: `PUT ${STAGE_API_PATH}/canary`,
+        before: { stage: stored },
+        after: { stage: prodDetail },
+        saved: { body: { stage: prodDetail } },
+      }),
     });
     renderApp(`${STAGES_PATH}/prod/canary`);
     const percent = await screen.findByRole('spinbutton', { name: 'Requests to the canary' });
@@ -397,15 +395,14 @@ describe('CanaryFormPage', () => {
   it('should change a canary that was created elsewhere the second time', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stored = prodDetail;
     const fetchMock = mockStageApi(prodDetail, null, {
-      [STAGE_API_PATH]: () => ({ body: { stage: stored } }),
-      [`POST ${STAGE_API_PATH}/canary`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...prodDetail, canary };
-        },
-        { status: 201, body: { stage: prodDetail } },
-      ),
+      ...changedElsewhere({
+        read: STAGE_API_PATH,
+        save: `POST ${STAGE_API_PATH}/canary`,
+        before: { stage: prodDetail },
+        after: { stage: { ...prodDetail, canary } },
+        saved: { status: 201, body: { stage: prodDetail } },
+      }),
     });
     renderApp(`${STAGES_PATH}/prod/canary`);
 

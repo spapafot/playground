@@ -2,12 +2,8 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
 import type { HttpStage } from '../apigateway-types';
 import { ACCESS_LOG_FORMATS, logGroupArn } from './access-log-model';
@@ -76,16 +72,15 @@ describe('HttpLoggingPage', () => {
     // Arrange
     const user = userEvent.setup();
     const elsewhere = { destinationArn: logGroupArn('elsewhere'), format: '$context.requestId' };
-    let stage = loggedStage;
     const fetchMock = mockApi({
       [API_PATH]: { body: { api } },
-      [`${API_PATH}/stages`]: () => ({ body: { stages: [stage] } }),
-      [`PUT ${ACCESS_LOG_API_PATH}`]: refuseOnceAsChanged(
-        () => {
-          stage = { ...stage, accessLog: elsewhere };
-        },
-        { body: { stage: loggedStage } },
-      ),
+      ...changedElsewhere({
+        read: `${API_PATH}/stages`,
+        save: `PUT ${ACCESS_LOG_API_PATH}`,
+        before: { stages: [loggedStage] },
+        after: { stages: [{ ...loggedStage, accessLog: elsewhere }] },
+        saved: { body: { stage: loggedStage } },
+      }),
       '/api/cloudwatch/log-groups': { body: { logGroups: [{ name: LOG_GROUP }] } },
     });
     renderApp(PAGE);

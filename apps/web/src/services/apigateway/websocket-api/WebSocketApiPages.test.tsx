@@ -2,12 +2,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
   mockApi,
-  refuseOnceAsChanged,
   renderApp,
 } from '../../../test/test-utils';
 import { FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
@@ -283,15 +283,14 @@ describe('WebSocket API authorizers page', () => {
     // Arrange
     const user = userEvent.setup();
     const added = [...tokenAuthorizer.identitySources, 'route.request.header.Added'];
-    let stored = tokenAuthorizer;
     const fetchMock = mockWebSocketApi({
-      [`${API_PATH}/authorizers`]: () => ({ body: { authorizers: [stored] } }),
-      [`PUT ${API_PATH}/authorizers/auth1`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...tokenAuthorizer, identitySources: added };
-        },
-        { body: { authorizer: tokenAuthorizer } },
-      ),
+      ...changedElsewhere({
+        read: `${API_PATH}/authorizers`,
+        save: `PUT ${API_PATH}/authorizers/auth1`,
+        before: { authorizers: [tokenAuthorizer] },
+        after: { authorizers: [{ ...tokenAuthorizer, identitySources: added }] },
+        saved: { body: { authorizer: tokenAuthorizer } },
+      }),
     });
     renderApp(`${PAGE_PATH}/authorizers`);
     await user.click(await screen.findByRole('radio', { name: /token/ }));
@@ -563,15 +562,14 @@ describe('WebSocket API routes page', () => {
       url: 'https://example.com/elsewhere',
       responseBody: null,
     };
-    let storedRoutes = routes;
     const fetchMock = mockWebSocketApi({
-      [`${API_PATH}/routes`]: () => ({ body: { routes: storedRoutes } }),
-      [`PUT ${API_PATH}/routes/r2`]: refuseOnceAsChanged(
-        () => {
-          storedRoutes = [connectRoute, { ...pingRoute, integration: changedIntegration }];
-        },
-        { body: { routes } },
-      ),
+      ...changedElsewhere({
+        read: `${API_PATH}/routes`,
+        save: `PUT ${API_PATH}/routes/r2`,
+        before: { routes },
+        after: { routes: [connectRoute, { ...pingRoute, integration: changedIntegration }] },
+        saved: { body: { routes } },
+      }),
     });
     renderApp(`${PAGE_PATH}/routes`);
     await user.click(await screen.findByRole('radio', { name: /ping/ }));
@@ -795,15 +793,14 @@ describe('WebSocket API $connect authorization', () => {
     const user = userEvent.setup();
     const [connectRoute, pingRoute] = routes as [WebSocketRoute, WebSocketRoute];
     const authorizationPath = `${API_PATH}/routes/r1/authorization`;
-    let storedRoutes = routes;
     const fetchMock = mockWebSocketApi({
-      [`${API_PATH}/routes`]: () => ({ body: { routes: storedRoutes } }),
-      [`PUT ${authorizationPath}`]: refuseOnceAsChanged(
-        () => {
-          storedRoutes = [{ ...connectRoute, authorizationType: 'AWS_IAM' }, pingRoute];
-        },
-        { body: { routes } },
-      ),
+      ...changedElsewhere({
+        read: `${API_PATH}/routes`,
+        save: `PUT ${authorizationPath}`,
+        before: { routes },
+        after: { routes: [{ ...connectRoute, authorizationType: 'AWS_IAM' }, pingRoute] },
+        saved: { body: { routes } },
+      }),
     });
     renderApp(`${PAGE_PATH}/routes`);
     await user.click(await screen.findByRole('radio', { name: /\$connect/ }));

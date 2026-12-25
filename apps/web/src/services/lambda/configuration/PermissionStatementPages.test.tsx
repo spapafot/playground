@@ -2,13 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createFunctionDetail,
   createFunctionPolicy,
@@ -247,18 +242,20 @@ describe('EditPermissionsPage', () => {
       ...(snsStatement.editable as EditablePermission),
       sourceAccount: '000000000000',
     };
-    let statement = snsStatement;
     const fetchMock = mockApi({
       ...policyRoutes([snsStatement]),
-      [POLICY_URL]: () => ({
-        body: { policy: createFunctionPolicy({ document: '{}', statements: [statement] }) },
-      }),
-      [`PUT ${statementUrl}`]: refuseOnceAsChanged(
-        () => {
-          statement = { ...snsStatement, editable: newEditable };
+      ...changedElsewhere({
+        read: POLICY_URL,
+        save: `PUT ${statementUrl}`,
+        before: { policy: createFunctionPolicy({ document: '{}', statements: [snsStatement] }) },
+        after: {
+          policy: createFunctionPolicy({
+            document: '{}',
+            statements: [{ ...snsStatement, editable: newEditable }],
+          }),
         },
-        { body: { statement: snsStatement } },
-      ),
+        saved: { body: { statement: snsStatement } },
+      }),
     });
     renderApp(`${BASE_PATH}/edit/permissions/sns-orders`);
     await user.type(await screen.findByRole('textbox', { name: 'Source ARN' }), '-v2');

@@ -2,12 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createApiSummary, createRestStage } from '../apigateway-test-data';
 import type { UsagePlan, UsagePlanKey } from './usage-plans-types';
 
@@ -287,15 +283,14 @@ describe('Usage plan details page', () => {
   it('should say what was turned off elsewhere, then save the typed limits with the other ones', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stored = goldPlan;
     const fetchMock = mockPlansApi({
-      [`${PLANS_API}/p1gold`]: () => ({ body: { usagePlan: stored } }),
-      [`PUT ${PLANS_API}/p1gold`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...goldPlan, throttle: null, quota: null };
-        },
-        { body: { usagePlan: goldPlan } },
-      ),
+      ...changedElsewhere({
+        read: `${PLANS_API}/p1gold`,
+        save: `PUT ${PLANS_API}/p1gold`,
+        before: { usagePlan: goldPlan },
+        after: { usagePlan: { ...goldPlan, throttle: null, quota: null } },
+        saved: { body: { usagePlan: goldPlan } },
+      }),
     });
     renderApp('/apigateway/usage-plans/p1gold/edit');
     const burst = await screen.findByRole('textbox', { name: 'Burst' });

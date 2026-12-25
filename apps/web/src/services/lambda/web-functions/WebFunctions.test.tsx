@@ -2,12 +2,12 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
   mockApi,
-  refuseOnceAsChanged,
   renderApp,
 } from '../../../test/test-utils';
 import { ACCOUNT_ID, roleArn } from '../lambda-test-data';
@@ -268,17 +268,15 @@ describe('WebFunctionDetailPage', () => {
     const [opened, changed, typed] = ['opened', 'changed', 'typed'].map((sid) =>
       JSON.stringify({ Statement: [{ Sid: sid }] }),
     ) as [string, string, string];
-    let policy = opened;
     const fetchMock = mockApi({
       ...SHARED_ROUTES,
       [FUNCTION_URL]: { body: { webFunction: detail } },
-      [`${FUNCTION_URL}/policy`]: () => ({ body: { policy } }),
-      [`PUT ${FUNCTION_URL}/policy`]: refuseOnceAsChanged(
-        () => {
-          policy = changed;
-        },
-        { status: 204 },
-      ),
+      ...changedElsewhere({
+        read: `${FUNCTION_URL}/policy`,
+        save: `PUT ${FUNCTION_URL}/policy`,
+        before: { policy: opened },
+        after: { policy: changed },
+      }),
     });
     renderApp('/lambda/web-functions/shop?tab=permissions');
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
@@ -430,19 +428,15 @@ describe('Web Function endpoints and revisions', () => {
       { revisionId: SECOND_REVISION, weight: 10 },
     ];
     const moved = [{ revisionId: SECOND_REVISION, weight: 100 }];
-    let revisionWeights = split;
     const fetchMock = mockApi({
       ...SHARED_ROUTES,
       [FUNCTION_URL]: { body: { webFunction: detail } },
-      [`${FUNCTION_URL}/endpoints/live`]: () => ({
-        body: { endpoint: { ...endpoint, revisionWeights } },
+      ...changedElsewhere({
+        read: `${FUNCTION_URL}/endpoints/live`,
+        save: `PUT ${FUNCTION_URL}/endpoints/live`,
+        before: { endpoint: { ...endpoint, revisionWeights: split } },
+        after: { endpoint: { ...endpoint, revisionWeights: moved } },
       }),
-      [`PUT ${FUNCTION_URL}/endpoints/live`]: refuseOnceAsChanged(
-        () => {
-          revisionWeights = moved;
-        },
-        { status: 204 },
-      ),
     });
     renderApp('/lambda/web-functions/shop/endpoints/live/edit');
     const [first, second] = await screen.findAllByRole('spinbutton', { name: /Weight/ });
@@ -541,18 +535,17 @@ describe('Web Function endpoints and revisions', () => {
     // Arrange
     const user = userEvent.setup();
     const thirdRevision = '00000000-0000-0000-0000-000000000003';
-    let webFunction = detail;
+    const newest = { ...detail.revisions[0]!, revisionId: thirdRevision };
     const fetchMock = mockApi({
       ...SHARED_ROUTES,
-      [FUNCTION_URL]: () => ({ body: { webFunction } }),
       [`${FUNCTION_URL}/revisions/${SECOND_REVISION}`]: { body: { revision: latestRevision } },
-      [`POST ${FUNCTION_URL}/revisions`]: refuseOnceAsChanged(
-        () => {
-          const newest = { ...detail.revisions[0]!, revisionId: thirdRevision };
-          webFunction = { ...detail, revisions: [newest, ...detail.revisions] };
-        },
-        { status: 201, body: { revision: latestRevision } },
-      ),
+      ...changedElsewhere({
+        read: FUNCTION_URL,
+        save: `POST ${FUNCTION_URL}/revisions`,
+        before: { webFunction: detail },
+        after: { webFunction: { ...detail, revisions: [newest, ...detail.revisions] } },
+        saved: { status: 201, body: { revision: latestRevision } },
+      }),
     });
     renderApp('/lambda/web-functions/shop/revisions/create');
     await user.type(await screen.findByRole('textbox', { name: 'Description' }), 'Mine');

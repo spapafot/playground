@@ -2,13 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createEventSourceMapping,
   createFunctionDetail,
@@ -211,15 +206,14 @@ describe('EditTriggerPage', () => {
     const url = `${MAPPINGS_URL}/${mapping.uuid}`;
     const opened = { minimum: 1, maximum: 10 };
     const elsewhere = { minimum: 3, maximum: 20 };
-    let provisionedPollers = opened;
     const fetchMock = mockTriggers([], {
-      [url]: () => ({ body: { eventSourceMapping: { ...mapping, provisionedPollers } } }),
-      [`PATCH ${url}`]: refuseOnceAsChanged(
-        () => {
-          provisionedPollers = elsewhere;
-        },
-        { body: { eventSourceMapping: mapping } },
-      ),
+      ...changedElsewhere({
+        read: url,
+        save: `PATCH ${url}`,
+        before: { eventSourceMapping: { ...mapping, provisionedPollers: opened } },
+        after: { eventSourceMapping: { ...mapping, provisionedPollers: elsewhere } },
+        saved: { body: { eventSourceMapping: mapping } },
+      }),
     });
     renderApp(`/lambda/event-source-mappings/${mapping.uuid}/edit`);
     const maximum = await screen.findByRole('spinbutton', { name: 'Maximum event pollers' });

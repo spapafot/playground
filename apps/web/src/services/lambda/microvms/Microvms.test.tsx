@@ -2,12 +2,12 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
   mockApi,
-  refuseOnceAsChanged,
   renderApp,
 } from '../../../test/test-utils';
 import { ACCOUNT_ID, roleArn } from '../lambda-test-data';
@@ -251,16 +251,14 @@ describe('MicroVM images', () => {
   it('should keep the form when a newer version exists, then build another one', async () => {
     // Arrange
     const user = userEvent.setup();
-    let current = image;
     const fetchMock = mockApi({
       ...SHARED_ROUTES,
-      [IMAGE_URL]: () => ({ body: { image: current } }),
-      [`PUT ${IMAGE_URL}`]: refuseOnceAsChanged(
-        () => {
-          current = { ...image, versions: [version('3.0'), ...image.versions] };
-        },
-        { status: 204 },
-      ),
+      ...changedElsewhere({
+        read: IMAGE_URL,
+        save: `PUT ${IMAGE_URL}`,
+        before: { image },
+        after: { image: { ...image, versions: [version('3.0'), ...image.versions] } },
+      }),
     });
     renderApp('/lambda/microvm-images/greeter/update');
     const description = await screen.findByRole('textbox', { name: 'Description' });

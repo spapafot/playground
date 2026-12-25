@@ -2,12 +2,8 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createFunctionAlias,
   createFunctionDetail,
@@ -22,7 +18,9 @@ describe('EditAliasPage', () => {
   it('should keep the typed weight when the second version changed elsewhere, then save it', async () => {
     // Arrange
     const user = userEvent.setup();
-    let alias = createFunctionAlias(FUNCTION_NAME, 'live', { additionalVersionWeights: { 2: 25 } });
+    const alias = createFunctionAlias(FUNCTION_NAME, 'live', {
+      additionalVersionWeights: { 2: 25 },
+    });
     const fetchMock = mockApi({
       [functionApiUrl(FUNCTION_NAME)]: { body: { function: createFunctionDetail(FUNCTION_NAME) } },
       [functionApiUrl(FUNCTION_NAME, '/versions')]: {
@@ -30,13 +28,13 @@ describe('EditAliasPage', () => {
           versions: ['1', '2', '3'].map((version) => createFunctionVersion(FUNCTION_NAME, version)),
         },
       },
-      [ALIAS_URL]: () => ({ body: { alias } }),
-      [`PATCH ${ALIAS_URL}`]: refuseOnceAsChanged(
-        () => {
-          alias = { ...alias, additionalVersionWeights: { 3: 10 } };
-        },
-        { body: { alias } },
-      ),
+      ...changedElsewhere({
+        read: ALIAS_URL,
+        save: `PATCH ${ALIAS_URL}`,
+        before: { alias },
+        after: { alias: { ...alias, additionalVersionWeights: { 3: 10 } } },
+        saved: { body: { alias } },
+      }),
     });
     renderApp(`/lambda/functions/${FUNCTION_NAME}/aliases/live/edit`);
     const weight = await screen.findByRole('spinbutton', { name: 'Weight' });

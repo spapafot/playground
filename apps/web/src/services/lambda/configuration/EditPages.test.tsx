@@ -2,13 +2,8 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createEventSourceMapping,
   createFunctionDetail,
@@ -392,16 +387,15 @@ describe('EditFunctionUrlPage', () => {
   it('should save the whole CORS settings again after CORS was turned off elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
-    let cors: typeof URL_CONFIG.cors | null = URL_CONFIG.cors;
     const fetchMock = mockApi({
       ...functionPageRoutes(detail),
-      [URL_API]: () => ({ body: { functionUrl: { ...URL_CONFIG, cors } } }),
-      [`PATCH ${URL_API}`]: refuseOnceAsChanged(
-        () => {
-          cors = null;
-        },
-        { body: { functionUrl: URL_CONFIG } },
-      ),
+      ...changedElsewhere({
+        read: URL_API,
+        save: `PATCH ${URL_API}`,
+        before: { functionUrl: URL_CONFIG },
+        after: { functionUrl: { ...URL_CONFIG, cors: null } },
+        saved: { body: { functionUrl: URL_CONFIG } },
+      }),
     });
     renderApp(`${BASE_PATH}/edit/function-url`);
     await user.click(await screen.findByRole('button', { name: 'Additional settings' }));

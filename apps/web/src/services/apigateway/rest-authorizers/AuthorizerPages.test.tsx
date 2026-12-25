@@ -2,12 +2,8 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { createRestApiDetail, FUNCTION_ARN, lambdaFunctionOptions } from '../apigateway-test-data';
 import type { RestAuthorizer, TestAuthorizerResult } from './rest-authorizers-types';
 
@@ -268,15 +264,14 @@ describe('Authorizer form page', () => {
       identitySource: 'method.request.header.A',
     };
     const added = 'method.request.header.A, method.request.header.B';
-    let stored = opened;
     const fetchMock = mockAuthorizerApi([], {
-      [AUTHORIZERS_API_PATH]: () => ({ body: { authorizers: [stored] } }),
-      [`PUT ${AUTHORIZERS_API_PATH}/auth01`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...opened, identitySource: added };
-        },
-        { body: { authorizer: opened } },
-      ),
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth01`,
+        before: { authorizers: [opened] },
+        after: { authorizers: [{ ...opened, identitySource: added }] },
+        saved: { body: { authorizer: opened } },
+      }),
     });
     renderApp(`${PAGE}/auth01/edit`);
     const source = await screen.findByDisplayValue('A');

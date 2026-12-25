@@ -2,12 +2,12 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
   mockApi,
-  refuseOnceAsChanged,
   renderApp,
 } from '../../../test/test-utils';
 import { createHttpApiDetail, createHttpStage } from '../apigateway-test-data';
@@ -172,15 +172,14 @@ describe('HttpThrottlingPage', () => {
   it('should keep the typed limit when the route lost its settings, and save both limits then', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stage = defaultStage;
     const fetchMock = mockSettingsApi({
-      [STAGES_API_PATH]: () => ({ body: { stages: [stage] } }),
-      [`PUT ${DEFAULT_STAGE_API_PATH}/route-settings`]: refuseOnceAsChanged(
-        () => {
-          stage = { ...defaultStage, routeSettings: [] };
-        },
-        { body: { stage: defaultStage } },
-      ),
+      ...changedElsewhere({
+        read: STAGES_API_PATH,
+        save: `PUT ${DEFAULT_STAGE_API_PATH}/route-settings`,
+        before: { stages: [defaultStage] },
+        after: { stages: [{ ...defaultStage, routeSettings: [] }] },
+        saved: { body: { stage: defaultStage } },
+      }),
     });
     renderApp(`${THROTTLING_PATH}?route=${encodeURIComponent(ORDERS_ROUTE)}`);
     await user.click(await screen.findByRole('button', { name: 'Edit selected route throttling' }));
@@ -216,22 +215,22 @@ describe('HttpThrottlingPage', () => {
   it('should say that throttling was turned on elsewhere, then replace its limits', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stage = defaultStage;
+    const throttledStage = {
+      ...defaultStage,
+      defaultRouteSettings: {
+        ...defaultStage.defaultRouteSettings,
+        throttlingBurstLimit: 7,
+        throttlingRateLimit: 3,
+      },
+    };
     const fetchMock = mockSettingsApi({
-      [STAGES_API_PATH]: () => ({ body: { stages: [stage] } }),
-      [`PUT ${DEFAULT_STAGE_API_PATH}/default-route-settings`]: refuseOnceAsChanged(
-        () => {
-          stage = {
-            ...defaultStage,
-            defaultRouteSettings: {
-              ...defaultStage.defaultRouteSettings,
-              throttlingBurstLimit: 7,
-              throttlingRateLimit: 3,
-            },
-          };
-        },
-        { body: { stage: defaultStage } },
-      ),
+      ...changedElsewhere({
+        read: STAGES_API_PATH,
+        save: `PUT ${DEFAULT_STAGE_API_PATH}/default-route-settings`,
+        before: { stages: [defaultStage] },
+        after: { stages: [throttledStage] },
+        saved: { body: { stage: defaultStage } },
+      }),
     });
     renderApp(THROTTLING_PATH);
     await user.click(await screen.findByRole('button', { name: 'Edit default route throttling' }));

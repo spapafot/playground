@@ -2,12 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   ACCOUNT_ID,
   createFunctionDetail,
@@ -128,16 +124,16 @@ describe('VPC settings', () => {
     // Arrange
     const user = userEvent.setup();
     const newVpc = { ...VPC, subnetIds: ['subnet-9'] };
-    let stored = createFunctionDetail(FUNCTION_NAME, { vpc: VPC });
+    const stored = createFunctionDetail(FUNCTION_NAME, { vpc: VPC });
     const fetchMock = mockApi({
       ...apiRoutes(),
-      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: stored } }),
-      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...stored, vpc: newVpc };
-        },
-        { body: { function: stored } },
-      ),
+      ...changedElsewhere({
+        read: functionApiUrl(FUNCTION_NAME),
+        save: `PATCH ${CONFIGURATION_URL}`,
+        before: { function: stored },
+        after: { function: { ...stored, vpc: newVpc } },
+        saved: { body: { function: stored } },
+      }),
     });
     renderApp(`${BASE_PATH}/edit/vpc`);
     await user.click(await screen.findByRole('button', { name: /^VPC/ }));
@@ -220,17 +216,17 @@ describe('File system settings', () => {
       `arn:aws:s3files:us-east-1:${ACCOUNT_ID}:file-system/fs-0123456789abcdef0/access-point/${id}`;
     const opened = [{ arn: accessPoint('fsap-0a'), localMountPath: '/mnt/data' }];
     const elsewhere = [{ arn: accessPoint('fsap-0b'), localMountPath: '/mnt/out' }];
-    let fileSystems = opened;
-    const detail = () => createFunctionDetail(FUNCTION_NAME, { vpc: VPC, fileSystems });
+    const withFileSystems = (fileSystems: typeof opened) =>
+      createFunctionDetail(FUNCTION_NAME, { vpc: VPC, fileSystems });
     const fetchMock = mockApi({
       ...apiRoutes(),
-      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: detail() } }),
-      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
-        () => {
-          fileSystems = elsewhere;
-        },
-        { body: { function: detail() } },
-      ),
+      ...changedElsewhere({
+        read: functionApiUrl(FUNCTION_NAME),
+        save: `PATCH ${CONFIGURATION_URL}`,
+        before: { function: withFileSystems(opened) },
+        after: { function: withFileSystems(elsewhere) },
+        saved: { body: { function: withFileSystems(opened) } },
+      }),
     });
     renderApp(`${BASE_PATH}/edit/file-system`);
     await user.type(await screen.findByRole('textbox', { name: 'Local mount path' }), '2');
@@ -319,21 +315,20 @@ describe('Monitoring and operations tools', () => {
   it('should save a log level with the format after text logs were chosen elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
-    let logging: Partial<FunctionDetail> = {
+    const opened = createFunctionDetail(FUNCTION_NAME, {
       logFormat: 'JSON',
       applicationLogLevel: 'WARN',
       systemLogLevel: 'DEBUG',
-    };
-    const detail = () => createFunctionDetail(FUNCTION_NAME, logging);
+    });
     const fetchMock = mockApi({
       ...apiRoutes(),
-      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: detail() } }),
-      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
-        () => {
-          logging = { logFormat: 'Text' };
-        },
-        { body: { function: detail() } },
-      ),
+      ...changedElsewhere({
+        read: functionApiUrl(FUNCTION_NAME),
+        save: `PATCH ${CONFIGURATION_URL}`,
+        before: { function: opened },
+        after: { function: createFunctionDetail(FUNCTION_NAME, { logFormat: 'Text' }) },
+        saved: { body: { function: opened } },
+      }),
     });
     renderApp(`${BASE_PATH}/edit/logging`);
     await user.click(await screen.findByRole('button', { name: /Application log level/ }));

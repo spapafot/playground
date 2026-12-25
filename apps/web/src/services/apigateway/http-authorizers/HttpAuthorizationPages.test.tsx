@@ -2,12 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createHttpApiDetail,
   createHttpRoute,
@@ -127,15 +123,15 @@ describe('Authorization page', () => {
     it('should keep the choice when the route was protected elsewhere, and save it again', async () => {
       // Arrange
       const user = userEvent.setup();
-      let routes = [openRoute, jwtRoute];
+      const routes = [openRoute, jwtRoute];
       const fetchMock = mockAuthorizationApi(undefined, routes, {
-        [`${API_PATH}/routes`]: () => ({ body: { routes } }),
-        [`PUT ${API_PATH}/routes/route01/authorization`]: refuseOnceAsChanged(
-          () => {
-            routes = [{ ...openRoute, authorizationType: 'AWS_IAM' }, jwtRoute];
-          },
-          { body: { route: openRoute } },
-        ),
+        ...changedElsewhere({
+          read: `${API_PATH}/routes`,
+          save: `PUT ${API_PATH}/routes/route01/authorization`,
+          before: { routes },
+          after: { routes: [{ ...openRoute, authorizationType: 'AWS_IAM' }, jwtRoute] },
+          saved: { body: { route: openRoute } },
+        }),
       });
       renderApp(PAGE);
       await user.click(await screen.findByRole('radio', { name: /GET \/orders/ }));
@@ -358,15 +354,16 @@ describe('HTTP authorizer form page', () => {
   it('should save the caching with its identity sources after they were removed elsewhere', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stored = lambdaAuthorizer;
     const fetchMock = mockAuthorizationApi(undefined, undefined, {
-      [AUTHORIZERS_API_PATH]: () => ({ body: { authorizers: [stored] } }),
-      [`PUT ${AUTHORIZERS_API_PATH}/auth02`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...lambdaAuthorizer, identitySources: [], resultTtlInSeconds: 0 };
+      ...changedElsewhere({
+        read: AUTHORIZERS_API_PATH,
+        save: `PUT ${AUTHORIZERS_API_PATH}/auth02`,
+        before: { authorizers: [lambdaAuthorizer] },
+        after: {
+          authorizers: [{ ...lambdaAuthorizer, identitySources: [], resultTtlInSeconds: 0 }],
         },
-        { body: { authorizer: lambdaAuthorizer } },
-      ),
+        saved: { body: { authorizer: lambdaAuthorizer } },
+      }),
     });
     renderApp(`${PAGE}/auth02/edit`);
     const ttl = await screen.findByRole('spinbutton', { name: 'TTL' });

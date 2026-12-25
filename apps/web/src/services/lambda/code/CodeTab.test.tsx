@@ -2,13 +2,8 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  errorBody,
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createFunctionCode,
   createFunctionDetail,
@@ -81,16 +76,16 @@ describe('CodeTab', () => {
     // Arrange
     const user = userEvent.setup();
     const newCode = 'export const handler = async () => 2;';
-    let deployed = createFunctionCode();
+    const deployed = createFunctionCode();
     const fetchMock = mockApi({
       ...functionPageRoutes(detail),
-      [CODE_URL]: () => ({ body: { code: deployed } }),
-      [`PUT ${CODE_URL}`]: refuseOnceAsChanged(
-        () => {
-          deployed = createFunctionCode({ files: [], codeSha256: 'deployed-elsewhere' });
-        },
-        { body: { function: detail } },
-      ),
+      ...changedElsewhere({
+        read: CODE_URL,
+        save: `PUT ${CODE_URL}`,
+        before: { code: deployed },
+        after: { code: createFunctionCode({ files: [], codeSha256: 'deployed-elsewhere' }) },
+        saved: { body: { function: detail } },
+      }),
     });
     renderApp(DETAIL_PATH);
     const editor = await screen.findByLabelText('Code editor for index.mjs');

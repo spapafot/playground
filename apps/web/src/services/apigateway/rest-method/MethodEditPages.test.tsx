@@ -2,12 +2,8 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createMockMethod,
   createRestApiDetail,
@@ -115,18 +111,18 @@ describe('Edit method request page', () => {
         authorizerId: 'cog001',
         authorizationScopes,
       });
-    let method = withScopes('email');
+    const method = withScopes('email');
     const fetchMock = mockApi({
       [API_PATH]: { body: { restApi } },
       [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
       [`${API_PATH}/authorizers`]: { body: { authorizers: [cognitoAuthorizer] } },
-      [METHOD_API_PATH]: () => ({ body: { method } }),
-      [`PUT ${METHOD_API_PATH}/method-request`]: refuseOnceAsChanged(
-        () => {
-          method = withScopes('email', 'phone');
-        },
-        { body: { method } },
-      ),
+      ...changedElsewhere({
+        read: METHOD_API_PATH,
+        save: `PUT ${METHOD_API_PATH}/method-request`,
+        before: { method },
+        after: { method: withScopes('email', 'phone') },
+        saved: { body: { method } },
+      }),
     });
     renderApp(`${METHOD_PAGE}/edit-method-request`);
     const scopes = await screen.findByRole('textbox', { name: 'Authorization scopes' });
@@ -243,17 +239,17 @@ describe('Edit integration request page', () => {
         }),
       );
     };
-    let method = httpMethod('https://example.com/pets');
+    const method = httpMethod('https://example.com/pets');
     const fetchMock = mockApi({
       [API_PATH]: { body: { restApi } },
       [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
-      [METHOD_API_PATH]: () => ({ body: { method } }),
-      [`PUT ${METHOD_API_PATH}/integration-request`]: refuseOnceAsChanged(
-        () => {
-          method = httpMethod('https://example.com/elsewhere');
-        },
-        { body: { method } },
-      ),
+      ...changedElsewhere({
+        read: METHOD_API_PATH,
+        save: `PUT ${METHOD_API_PATH}/integration-request`,
+        before: { method },
+        after: { method: httpMethod('https://example.com/elsewhere') },
+        saved: { body: { method } },
+      }),
     });
     renderApp(`${METHOD_PAGE}/edit-integration-request`);
     const url = await screen.findByRole('textbox', { name: 'Endpoint URL' });
@@ -307,17 +303,17 @@ describe('Edit integration request page', () => {
         }),
       );
     };
-    let method = awsMethod('opened');
+    const method = awsMethod('opened');
     const fetchMock = mockApi({
       [API_PATH]: { body: { restApi } },
       [`${API_PATH}/resources`]: { body: { resources: createRestResources() } },
-      [METHOD_API_PATH]: () => ({ body: { method } }),
-      [`PUT ${METHOD_API_PATH}/integration-request`]: refuseOnceAsChanged(
-        () => {
-          method = awsMethod('elsewhere');
-        },
-        { body: { method } },
-      ),
+      ...changedElsewhere({
+        read: METHOD_API_PATH,
+        save: `PUT ${METHOD_API_PATH}/integration-request`,
+        before: { method },
+        after: { method: awsMethod('elsewhere') },
+        saved: { body: { method } },
+      }),
     });
     renderApp(`${METHOD_PAGE}/edit-integration-request`);
     const action = await screen.findByRole('textbox', { name: 'Action name' });

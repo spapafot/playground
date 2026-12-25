@@ -2,12 +2,8 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createMockMethod,
   createRestApiDetail,
@@ -162,16 +158,15 @@ describe('Enable CORS page', () => {
   it('should keep the typed values after a change elsewhere and save them the second time', async () => {
     // Arrange
     const user = userEvent.setup();
-    let stored = STORED_CORS;
     const newer = { ...STORED_CORS, allowOrigin: 'https://new.example.com' };
     const fetchMock = mockCorsApi([], {
-      [CORS_API_PATH]: () => ({ body: { cors: stored } }),
-      [`POST ${CORS_API_PATH}`]: refuseOnceAsChanged(
-        () => {
-          stored = newer;
-        },
-        { body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods: [] } } },
-      ),
+      ...changedElsewhere({
+        read: CORS_API_PATH,
+        save: `POST ${CORS_API_PATH}`,
+        before: { cors: STORED_CORS },
+        after: { cors: newer },
+        saved: { body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods: [] } } },
+      }),
     });
     renderApp(PAGE);
     const headers = await screen.findByRole('textbox', { name: 'Access-Control-Allow-Headers' });
@@ -198,16 +193,15 @@ describe('Enable CORS page', () => {
   it('should leave out a method that was deleted elsewhere when it saves the second time', async () => {
     // Arrange
     const user = userEvent.setup();
-    let resources = petsWithMethods('GET', 'POST');
     const path = `${API_PATH}/resources`;
     const fetchMock = mockCorsApi([], {
-      [path]: () => resources[path]!,
-      [`POST ${CORS_API_PATH}`]: refuseOnceAsChanged(
-        () => {
-          resources = petsWithMethods('POST');
-        },
-        { body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods: [] } } },
-      ),
+      ...changedElsewhere({
+        read: path,
+        save: `POST ${CORS_API_PATH}`,
+        before: petsWithMethods('GET', 'POST')[path]!.body,
+        after: petsWithMethods('POST')[path]!.body,
+        saved: { body: { cors: { updatedMethods: ['OPTIONS'], proxyMethods: [] } } },
+      }),
     });
     renderApp(PAGE);
     await screen.findByRole('heading', { name: 'Enable CORS' });

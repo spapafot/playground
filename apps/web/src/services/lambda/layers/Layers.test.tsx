@@ -2,12 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import {
-  getRequestBodies,
-  mockApi,
-  refuseOnceAsChanged,
-  renderApp,
-} from '../../../test/test-utils';
+import { changedElsewhere } from '../../../test/changed-elsewhere';
+import { getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   ACCOUNT_ID,
   createFunctionDetail,
@@ -219,16 +215,15 @@ describe('Function layers', () => {
     // Arrange
     const user = userEvent.setup();
     const newLayers = [{ arn: layerArn(3), codeSize: 10 }];
-    let stored = detail;
     const fetchMock = mockApi({
       ...routes,
-      [functionApiUrl(FUNCTION_NAME)]: () => ({ body: { function: stored } }),
-      [`PATCH ${CONFIGURATION_URL}`]: refuseOnceAsChanged(
-        () => {
-          stored = { ...detail, layers: newLayers };
-        },
-        { body: { function: detail } },
-      ),
+      ...changedElsewhere({
+        read: functionApiUrl(FUNCTION_NAME),
+        save: `PATCH ${CONFIGURATION_URL}`,
+        before: { function: detail },
+        after: { function: { ...detail, layers: newLayers } },
+        saved: { body: { function: detail } },
+      }),
     });
     renderApp(`${FUNCTION_PATH}/edit/layers`);
     await user.click(await screen.findByRole('button', { name: `Remove ${layerArn(1)}` }));

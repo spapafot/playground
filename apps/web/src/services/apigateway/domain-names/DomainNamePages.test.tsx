@@ -2,12 +2,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import {
   errorBody,
   expectErrorInDialog,
   getRequestBodies,
   mockApi,
-  refuseOnceAsChanged,
   renderApp,
 } from '../../../test/test-utils';
 import { createApiSummary, createHttpStage, createRestStage } from '../apigateway-test-data';
@@ -369,15 +369,20 @@ describe('Domain name details page', () => {
     // Arrange
     const user = userEvent.setup();
     const detailPath = `${DOMAIN_NAMES_API}/rest/api.example.com`;
-    let [mapping] = restDetail.mappings as [ApiMapping];
+    const [mapping] = restDetail.mappings as [ApiMapping];
     const fetchMock = mockDomainNamesApi({
-      [detailPath]: () => ({ body: { domainName: { ...restDetail, mappings: [mapping] } } }),
-      [`PUT ${detailPath}/mappings/shop`]: refuseOnceAsChanged(
-        () => {
-          mapping = { ...mapping, apiId: 'otherid01', apiName: 'other', stage: 'live' };
+      ...changedElsewhere({
+        read: detailPath,
+        save: `PUT ${detailPath}/mappings/shop`,
+        before: { domainName: { ...restDetail, mappings: [mapping] } },
+        after: {
+          domainName: {
+            ...restDetail,
+            mappings: [{ ...mapping, apiId: 'otherid01', apiName: 'other', stage: 'live' }],
+          },
         },
-        { body: { mappings: [mapping] } },
-      ),
+        saved: { body: { mappings: [mapping] } },
+      }),
     });
     renderApp('/apigateway/domain-names/rest/api.example.com');
     await user.click(await screen.findByRole('radio', { name: /shop/ }));
@@ -570,15 +575,14 @@ describe('Domain name details page', () => {
       truststoreUri: 's3://lc-apigw-truststores/new.pem',
       truststoreVersion: '7',
     };
-    let { mutualTls } = mutualTlsDetail;
     const fetchMock = mockDomainNamesApi({
-      [detailPath]: () => ({ body: { domainName: { ...mutualTlsDetail, mutualTls } } }),
-      [`PUT ${detailPath}`]: refuseOnceAsChanged(
-        () => {
-          mutualTls = elsewhere;
-        },
-        { body: { domainName: mutualTlsDetail } },
-      ),
+      ...changedElsewhere({
+        read: detailPath,
+        save: `PUT ${detailPath}`,
+        before: { domainName: mutualTlsDetail },
+        after: { domainName: { ...mutualTlsDetail, mutualTls: elsewhere } },
+        saved: { body: { domainName: mutualTlsDetail } },
+      }),
     });
     renderApp('/apigateway/domain-names/http/mtls.example.com');
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
@@ -696,15 +700,14 @@ describe('Domain name details page', () => {
     const user = userEvent.setup();
     const typed = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow"}]}';
     const changed = '{"Version":"2012-10-17","Statement":[{"Effect":"Deny"}]}';
-    let domainName = privateDetail;
     const fetchMock = mockDomainNamesApi({
-      [PRIVATE_DOMAIN_API]: () => ({ body: { domainName } }),
-      [`PUT ${PRIVATE_DOMAIN_API}/policy`]: refuseOnceAsChanged(
-        () => {
-          domainName = { ...privateDetail, policy: changed };
-        },
-        { body: { domainName: { ...privateDetail, policy: typed } } },
-      ),
+      ...changedElsewhere({
+        read: PRIVATE_DOMAIN_API,
+        save: `PUT ${PRIVATE_DOMAIN_API}/policy`,
+        before: { domainName: privateDetail },
+        after: { domainName: { ...privateDetail, policy: changed } },
+        saved: { body: { domainName: { ...privateDetail, policy: typed } } },
+      }),
     });
     renderApp('/apigateway/domain-names/rest/in.example.com%2Babc123');
     await user.click(await screen.findByRole('tab', { name: 'Resource policy' }));
