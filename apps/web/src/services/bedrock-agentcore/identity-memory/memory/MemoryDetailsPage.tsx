@@ -24,6 +24,7 @@ import {
   formatList,
   formatOptional,
   formatStrategyType,
+  isMemoryChanging,
   memoryStatus,
 } from '../identity-memory-format';
 import { identityMemoryPaths } from '../identity-memory-paths';
@@ -107,7 +108,7 @@ export function MemoryDetailsPage() {
   const { data: memory, error, isPending, refetch } = useMemory(memoryId);
   const deleteMemories = useDeleteMemories();
   const [isDeleting, setIsDeleting] = useState(false);
-  const canChange = Boolean(memory) && memory?.status !== 'DELETING';
+  const canChange = memory !== undefined && !isMemoryChanging(memory.status);
 
   if (isNotFound(error)) {
     return (

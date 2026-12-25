@@ -6,11 +6,13 @@ import {
 } from '@aws-sdk/client-ecr';
 import {
   CreateRoleCommand,
+  DeleteRoleCommand,
   ListRolesCommand,
   PutRolePolicyCommand,
   type Role,
 } from '@aws-sdk/client-iam';
 import { ListBucketsCommand } from '@aws-sdk/client-s3';
+import { withRollback } from '../../shared/with-rollback.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 import { parseS3Uri } from '../tools/tools-format.js';
 
@@ -125,22 +127,26 @@ export async function createServiceRole(
       },
     ],
   };
-  const response = await context.iam().send(
-    new CreateRoleCommand({
-      RoleName: roleName,
-      AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
-      Description: 'Created by Playground for Amazon Bedrock AgentCore',
-    }),
-  );
-  if (options.recordingS3Uri) {
-    await context.iam().send(
-      new PutRolePolicyCommand({
+  const response = await withRollback(async (onFailure) => {
+    const created = await context.iam().send(
+      new CreateRoleCommand({
         RoleName: roleName,
-        PolicyName: RECORDING_WRITE_POLICY_NAME,
-        PolicyDocument: recordingWritePolicy(options.recordingS3Uri),
+        AssumeRolePolicyDocument: JSON.stringify(trustPolicy),
+        Description: 'Created by Playground for Amazon Bedrock AgentCore',
       }),
     );
-  }
+    onFailure(() => context.iam().send(new DeleteRoleCommand({ RoleName: roleName })));
+    if (options.recordingS3Uri) {
+      await context.iam().send(
+        new PutRolePolicyCommand({
+          RoleName: roleName,
+          PolicyName: RECORDING_WRITE_POLICY_NAME,
+          PolicyDocument: recordingWritePolicy(options.recordingS3Uri),
+        }),
+      );
+    }
+    return created;
+  });
   return {
     name: response.Role?.RoleName ?? roleName,
     arn: response.Role?.Arn ?? '',

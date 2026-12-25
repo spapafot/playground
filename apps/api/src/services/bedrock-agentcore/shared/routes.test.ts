@@ -1,13 +1,19 @@
 import { DescribeImagesCommand, DescribeRepositoriesCommand, ECRClient } from '@aws-sdk/client-ecr';
-import { CreateRoleCommand, IAMClient, PutRolePolicyCommand } from '@aws-sdk/client-iam';
+import {
+  CreateRoleCommand,
+  DeleteRoleCommand,
+  IAMClient,
+  MalformedPolicyDocumentException,
+  PutRolePolicyCommand,
+} from '@aws-sdk/client-iam';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestAgentCoreContext } from '../agentcore-test-context.js';
+import { callRoute, createTestAgentCoreContext, withApiErrors } from '../agentcore-test-context.js';
 import { createSharedRoutes } from './routes.js';
 
 const ecrMock = mockClient(ECRClient);
 const iamMock = mockClient(IAMClient);
-const routes = createSharedRoutes(createTestAgentCoreContext());
+const routes = withApiErrors(createSharedRoutes(createTestAgentCoreContext()));
 
 beforeEach(() => {
   ecrMock.reset();
@@ -108,6 +114,32 @@ describe('AgentCore shared routes', () => {
         Statement: [{ Principal: { Service: 'bedrock-agentcore.amazonaws.com' } }],
       });
       expect(iamMock.commandCalls(PutRolePolicyCommand)).toHaveLength(0);
+    });
+
+    it('should delete the new role again when its policy is refused', async () => {
+      // Arrange
+      iamMock.on(CreateRoleCommand).resolves({});
+      iamMock
+        .on(PutRolePolicyCommand)
+        .rejects(
+          new MalformedPolicyDocumentException({
+            message: 'Bad',
+            $metadata: { httpStatusCode: 400 },
+          }),
+        );
+      iamMock.on(DeleteRoleCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/service-roles', 'POST', {
+        roleName: 'lc-role',
+        recordingS3Uri: 's3://lc-recordings/browser/',
+      });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(iamMock.commandCalls(DeleteRoleCommand)[0]?.args[0].input).toEqual({
+        RoleName: 'lc-role',
+      });
     });
 
     it('should let a new browser role write its recordings under the S3 location', async () => {

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -41,6 +41,23 @@ describe('Evaluations', () => {
       expect(row.getByText('Completed')).toBeInTheDocument();
       expect(row.getByText('Builtin.Helpfulness, Builtin.Correctness')).toBeInTheDocument();
       expect(row.getByText('Nightly run')).toBeInTheDocument();
+    });
+
+    it('should drop a selected evaluation that is gone after a refresh', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let batchEvaluations = [createBatchEvaluation()];
+      mockApi({ [API.batchEvaluations]: () => ({ body: { batchEvaluations } }) });
+      renderApp(PAGE);
+      await user.click(await screen.findByRole('checkbox', { name: 'Select lc_eval' }));
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+
+      // Act
+      batchEvaluations = [];
+      await user.click(screen.getByRole('button', { name: 'Refresh batch evaluations' }));
+
+      // Assert
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled());
     });
 
     it('should delete the selected evaluations', async () => {

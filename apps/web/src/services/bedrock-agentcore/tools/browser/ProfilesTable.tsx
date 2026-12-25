@@ -14,6 +14,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { BoldEmptyState } from '../components/BoldEmptyState';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { StatusCell } from '../components/StatusCell';
@@ -82,7 +83,7 @@ export function ProfilesTable() {
       },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selected] = currentSelection(profiles, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <SpaceBetween size="l">

@@ -15,6 +15,7 @@ import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { BoldEmptyState } from '../components/BoldEmptyState';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { matchesAny, PAGINATION_LABELS } from '../components/table-labels';
@@ -76,7 +77,7 @@ export function ConfigurationBundlesTable() {
       sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems?.[0];
+  const [selected] = currentSelection(bundles, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <SpaceBetween size="l">

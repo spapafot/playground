@@ -16,6 +16,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { HowItWorks } from '../components/HowItWorks';
 import { StatusCell } from '../components/StatusCell';
@@ -115,7 +116,7 @@ function BatchEvaluationsTable() {
       pagination: { pageSize },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = currentSelection(evaluations, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <SpaceBetween size="l">

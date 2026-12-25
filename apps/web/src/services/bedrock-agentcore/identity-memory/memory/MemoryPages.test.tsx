@@ -44,6 +44,24 @@ describe('Memory', () => {
       expect(screen.queryByRole('columnheader', { name: 'Events created' })).toBeNull();
     });
 
+    it('should turn the actions on when the memory selected while it changed is active', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let status = 'CREATING';
+      mockApi({ [API.memories]: () => ({ body: { memories: [createMemory({ status })] } }) });
+      renderApp(PAGE);
+      await user.click(await screen.findByRole('radio', { name: `Select ${MEMORY_ID}` }));
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+
+      // Act
+      status = 'ACTIVE';
+      await user.click(screen.getByRole('button', { name: 'Refresh memories' }));
+
+      // Assert
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled());
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled();
+    });
+
     it('should delete the selected memory after the typed confirmation', async () => {
       // Arrange
       const user = userEvent.setup();

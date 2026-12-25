@@ -17,6 +17,7 @@ import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { DEFAULT_PAGE_SIZE, TablePreferences } from '../../../../components/TablePreferences';
 import { formatDateTime } from '../../../../utils/format';
+import { currentSelection } from '../../components/current-selection';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { HowItWorks } from '../components/HowItWorks';
 import { formatUtcOffset, formatVendor } from '../identity-memory-format';
@@ -129,7 +130,7 @@ export function OutboundAuthPage() {
       pagination: { pageSize },
       selection: { trackBy: 'name' },
     });
-  const [selected] = collectionProps.selectedItems ?? [];
+  const [selected] = currentSelection(clients, collectionProps.selectedItems, ({ name }) => name);
 
   return (
     <ContentLayout
