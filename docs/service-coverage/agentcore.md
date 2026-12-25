@@ -1,6 +1,6 @@
 # Amazon Bedrock AgentCore
 
-Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators.
+Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth with API keys and workload identities, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators, policy engines with their policies, and capacity providers.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -69,6 +69,6 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Capacity providers - Edit, Delete                            | Action  | Built         | Works      | The service changes only the description, and keeps a capacity provider that an agent uses                         |
 | Capacity providers - left-out settings                       | Setting | Missing       | Works      | Monitoring, key pair, instance profile, reservation, encryption and speed of the volumes; Duplicate copies them    |
 | Capacity providers - tags                                    | Setting | Not supported | Partial    | The emulator takes tags at the creation but cannot show or change them                                             |
-| Resources - Optimizations                                    | Nav     | Out of scope  | Partial    | A/B tests work in the emulator; insights and the recommendations list do not                                       |
+| Resources - Optimizations                                    | Nav     | Out of scope  | Partial    | The lists of A/B tests and recommendations work in the emulator; insights do not                                   |
 | Resources - Registry                                         | Nav     | Out of scope  | Stub (501) | ListRegistries answers AccessDenied (a stub); the console reports a regional limit                                 |
 | Amazon Bedrock                                               | Nav     | Built         | -          | Link to Playground's Bedrock Overview                                                                              |
