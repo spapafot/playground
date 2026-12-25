@@ -13,7 +13,12 @@ import {
 } from '@aws-sdk/client-lightsail';
 import { mockClient } from 'aws-sdk-client-mock';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { callRoute, createTestLightsailContext, withApiErrors } from '../lightsail-test-context.js';
+import {
+  callRoute,
+  createTestLightsailContext,
+  lightsailError,
+  withApiErrors,
+} from '../lightsail-test-context.js';
 import { toAlarmSummary } from './alarms-service.js';
 import { toContactMethodSummary } from './contact-methods-service.js';
 import { toInstanceMetricPoints } from './instance-metrics-service.js';
@@ -181,8 +186,12 @@ describe('Lightsail monitoring routes', () => {
       });
     });
 
-    it('should put an alarm with the defaults and answer 201 with it', async () => {
+    it('should create an alarm with the defaults and answer 201 with it', async () => {
       // Arrange
+      lightsailMock
+        .on(GetAlarmsCommand)
+        .rejectsOnce(lightsailError('NotFoundException'))
+        .resolves({ alarms: [ALARM] });
       lightsailMock.on(PutAlarmCommand).resolves({});
 
       // Act
@@ -200,6 +209,13 @@ describe('Lightsail monitoring routes', () => {
         notificationTriggers: [],
         notificationEnabled: true,
       });
+    });
+
+    it('should refuse a name that an alarm has already, as PutAlarm would replace it', async () => {
+      const response = await callRoute(routes(), '/alarms', 'POST', VALID_ALARM_BODY);
+
+      expect(response.status).toBe(409);
+      expect(lightsailMock.commandCalls(PutAlarmCommand)).toHaveLength(0);
     });
 
     it('should refuse more datapoints to alarm than evaluation periods', async () => {

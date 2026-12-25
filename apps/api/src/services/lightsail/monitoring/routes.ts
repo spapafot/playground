@@ -5,7 +5,7 @@ import { validate } from '../../../validation.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import { resourceNameSchema } from '../lightsail-schemas.js';
 import { METRIC_RANGE_IDS, metricWindow } from '../storage/metric-ranges.js';
-import { deleteAlarm, listAlarms, putAlarm, testAlarm } from './alarms-service.js';
+import { deleteAlarm, listAlarms, createAlarm, testAlarm } from './alarms-service.js';
 import {
   createContactMethod,
   deleteContactMethod,
@@ -101,7 +101,7 @@ export function createMonitoringRoutes(context: LightsailContext): Hono {
   );
 
   routes.post('/alarms', validate('json', putAlarmSchema), async (c) => {
-    const alarm = await putAlarm(context, c.req.valid('json'));
+    const alarm = await createAlarm(context, c.req.valid('json'));
     return c.json({ alarm }, 201);
   });
 

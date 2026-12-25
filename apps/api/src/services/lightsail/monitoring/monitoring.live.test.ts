@@ -99,6 +99,14 @@ describeLive('Lightsail monitoring against the emulator', () => {
     const inAlarm = await alarmState(alarmName);
     await send(`/alarms/${alarmName}/test`, 'POST', { state: 'OK' });
     const backToOk = await alarmState(alarmName);
+    const sameName = await send('/alarms', 'POST', {
+      alarmName,
+      metricName: 'NetworkIn',
+      monitoredResourceName: instanceName,
+      comparisonOperator: 'GreaterThanThreshold',
+      threshold: 1,
+      evaluationPeriods: 1,
+    });
     const noToken = await send('/alarms', 'POST', {
       alarmName: uniqueName(`${NAME_PREFIX}-token`),
       metricName: 'MetadataNoToken',
@@ -112,6 +120,7 @@ describeLive('Lightsail monitoring against the emulator', () => {
 
     // Assert
     expect(putResponse.status).toBe(201);
+    expect(sameName.status).toBe(409);
     expect(alarm).toMatchObject({
       monitoredResourceName: instanceName,
       monitoredResourceType: 'Instance',

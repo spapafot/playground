@@ -10,6 +10,8 @@ import {
   TestAlarmCommand,
   type TreatMissingData,
 } from '@aws-sdk/client-lightsail';
+import { toApiError } from '../../../emulator/errors.js';
+import { LightsailRequestError } from '../instances/lightsail-request-error.js';
 import type { LightsailContext } from '../lightsail-context.js';
 import { toIso } from '../lightsail-mappers.js';
 import { collectPages } from '../lightsail-pages.js';
@@ -81,6 +83,8 @@ export function toAlarmSummary(alarm: Alarm): AlarmSummary {
   };
 }
 
+const HTTP_NOT_FOUND = 404;
+
 /** Every alarm, or only those on one resource. */
 export async function listAlarms(
   context: LightsailContext,
@@ -103,15 +107,31 @@ export async function getAlarm(
   return toAlarmSummary(output.alarms?.[0] ?? { name: alarmName });
 }
 
+async function hasAlarm(context: LightsailContext, alarmName: string): Promise<boolean> {
+  try {
+    await getAlarm(context, alarmName);
+    return true;
+  } catch (error) {
+    if (toApiError(error).status === HTTP_NOT_FOUND) return false;
+    throw error;
+  }
+}
+
 /**
- * PutAlarm creates the alarm, or replaces every setting of an alarm with that name (settings
- * left out fall back to their defaults). It answers only its operation, so the alarm is read
- * back.
+ * Creates an alarm. PutAlarm replaces every setting of an alarm that has the name already, on
+ * whatever resource, so a taken name is refused here. It answers only its operation, so the alarm
+ * is read back.
  */
-export async function putAlarm(
+export async function createAlarm(
   context: LightsailContext,
   input: PutAlarmInput,
 ): Promise<AlarmSummary> {
+  if (await hasAlarm(context, input.alarmName)) {
+    throw new LightsailRequestError(
+      'OperationFailureException',
+      `There is already an alarm named ${input.alarmName}. Enter another name.`,
+    );
+  }
   await context.lightsail().send(new PutAlarmCommand(input));
   return getAlarm(context, input.alarmName);
 }
