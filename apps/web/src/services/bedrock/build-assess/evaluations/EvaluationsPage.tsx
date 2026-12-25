@@ -32,6 +32,7 @@ import { useModelName } from '../components/use-model-name';
 import { DeleteEvaluationJobsModal } from './DeleteEvaluationJobsModal';
 import { StopEvaluationJobsModal } from './StopEvaluationJobsModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'evaluations';
 
@@ -122,7 +123,7 @@ export function EvaluationsPage() {
       },
       selection: { trackBy: 'arn', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = selectedRows(jobs, collectionProps.selectedItems, (job) => job.arn);
   const canStop =
     selected.length > 0 && selected.every((job) => isEvaluationJobStoppable(job.status));
   const canDelete =

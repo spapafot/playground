@@ -27,6 +27,7 @@ import { useCustomModels } from '../customization-queries';
 import type { CustomModelSummary } from '../customization-types';
 import { DeleteCustomModelModal } from './DeleteCustomModelModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const FINE_TUNE_LABEL = 'Fine-tune model';
 
@@ -123,7 +124,7 @@ export function CustomModelsTable() {
       },
       selection: { trackBy: 'arn' },
     });
-  const [selected] = collectionProps.selectedItems ?? [];
+  const [selected] = selectedRows(models, collectionProps.selectedItems, (model) => model.arn);
 
   return (
     <SpaceBetween size="l">

@@ -25,6 +25,7 @@ import { useBatchInferenceJobs } from '../inference-queries';
 import type { BatchInferenceJob } from '../inference-types';
 import { StopJobsModal } from './StopJobsModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'jobs';
 
@@ -115,7 +116,7 @@ export function BatchInferencePage() {
       },
       selection: { trackBy: 'id', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = selectedRows(jobs, collectionProps.selectedItems, (job) => job.id);
   const stoppable = selected.filter((job) => isJobStoppable(job.status));
 
   return (

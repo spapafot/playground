@@ -30,6 +30,7 @@ import { knowledgeBasesPaths } from './knowledge-bases-paths';
 import { useKnowledgeBases } from './knowledge-bases-queries';
 import type { KnowledgeBaseSummary } from './knowledge-bases-types';
 import { matchCountText } from '../../../utils/match-count';
+import { selectedRows } from '../selected-rows';
 
 const CREATE_LABEL = 'Create Managed KB';
 
@@ -186,7 +187,7 @@ export function KnowledgeBaseListPage() {
       selection: { trackBy: 'id' },
     });
 
-  const selectedItems = collectionProps.selectedItems ?? [];
+  const selectedItems = selectedRows(knowledgeBases, collectionProps.selectedItems, ({ id }) => id);
   const totalCount = knowledgeBases?.length ?? 0;
   const counter =
     selectedItems.length > 0 ? `(${selectedItems.length}/${totalCount})` : `(${totalCount})`;

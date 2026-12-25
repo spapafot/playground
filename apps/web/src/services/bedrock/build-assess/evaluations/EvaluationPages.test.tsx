@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -57,6 +57,27 @@ describe('EvaluationsPage', () => {
     expect(row.getByText('Completed')).toBeInTheDocument();
     expect(await row.findByText('Nova Pro')).toBeInTheDocument();
     expect(row.getByText('Automatic: Programmatic')).toBeInTheDocument();
+  });
+
+  it('should not offer Stop for a selected job that a refresh shows as completed', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    let job = RUNNING;
+    mockApi({
+      [API.modelOptions]: { body: MODEL_OPTIONS },
+      [API.jobs]: () => ({ body: { evaluationJobs: [job] } }),
+    });
+    renderApp(PAGES.evaluations);
+    await user.click(await screen.findByRole('checkbox', { name: 'Select lc-running' }));
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+
+    // Act
+    job = { ...RUNNING, status: 'Completed' };
+    await user.click(screen.getByRole('button', { name: 'Refresh model evaluations' }));
+
+    // Assert
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
   });
 
   it('should stop only running jobs and delete only finished ones', async () => {

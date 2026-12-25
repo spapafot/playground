@@ -23,6 +23,7 @@ import { usePolicies } from '../safeguards-queries';
 import type { PolicySummary } from '../safeguards-types';
 import { DeletePolicyModal } from './DeletePolicyModal';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const OVERVIEW_COLUMNS = [
   {
@@ -125,7 +126,7 @@ export function PoliciesListPage() {
       selection: { trackBy: 'id' },
     });
 
-  const [selected] = collectionProps.selectedItems ?? [];
+  const [selected] = selectedRows(policies, collectionProps.selectedItems, ({ id }) => id);
 
   return (
     <ContentLayout

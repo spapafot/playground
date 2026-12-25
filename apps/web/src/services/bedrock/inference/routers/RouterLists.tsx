@@ -25,6 +25,7 @@ import type { PromptRouter } from '../inference-types';
 import { DeletePromptRoutersModal } from './DeletePromptRoutersModal';
 import { formatRouterModels, formatRoutingCriteria } from './router-display';
 import { matchCountText } from '../../../../utils/match-count';
+import { selectedRows } from '../../selected-rows';
 
 const RESOURCE_LABEL = 'prompt routers';
 
@@ -118,7 +119,7 @@ export function ConfiguredRoutersTable() {
       sorting: {},
       selection: { trackBy: 'arn', keepSelection: true },
     });
-  const selected = collectionProps.selectedItems ?? [];
+  const selected = selectedRows(routers, collectionProps.selectedItems, (router) => router.arn);
 
   return (
     <SpaceBetween size="m">
