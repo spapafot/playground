@@ -45,7 +45,10 @@ export type RdsQueryArea =
   | 'integrations'
   | 'query-editor'
   | 'insights'
-  | 'pickers';
+  | 'pickers'
+  | 'reserved-instances'
+  | 'reserved-offerings'
+  | 'capacity-reservations';
 
 /**
  * Every RDS query key is ['rds', <area>, ...]. Keep finer keys in the area's own queries file

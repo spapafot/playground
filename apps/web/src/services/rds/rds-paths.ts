@@ -9,6 +9,8 @@ const CLUSTER_SNAPSHOTS = `${SNAPSHOTS}/clusters`;
 const SUBNET_GROUPS = `${RDS_BASE_PATH}/subnet-groups`;
 const PARAMETER_GROUPS = `${RDS_BASE_PATH}/parameter-groups`;
 const OPTION_GROUPS = `${RDS_BASE_PATH}/option-groups`;
+const RESERVED_INSTANCES = `${RDS_BASE_PATH}/reserved-instances`;
+const CAPACITY_RESERVATIONS = `${RDS_BASE_PATH}/capacity-reservations`;
 const EVENT_SUBSCRIPTIONS = `${RDS_BASE_PATH}/event-subscriptions`;
 const PROXIES = `${RDS_BASE_PATH}/proxies`;
 const ZERO_ETL = `${RDS_BASE_PATH}/zero-etl`;
@@ -101,6 +103,15 @@ export const rdsPaths = {
   createOptionGroup: `${OPTION_GROUPS}/create`,
   optionGroupPattern: `${OPTION_GROUPS}/:name`,
   optionGroup: (name: string) => `${OPTION_GROUPS}/${segment(name)}`,
+
+  reservedInstances: RESERVED_INSTANCES,
+  purchaseReservedInstance: `${RESERVED_INSTANCES}/purchase`,
+  reservedInstancePattern: `${RESERVED_INSTANCES}/:id`,
+  reservedInstance: (id: string) => `${RESERVED_INSTANCES}/${segment(id)}`,
+  capacityReservations: CAPACITY_RESERVATIONS,
+  createCapacityReservation: `${CAPACITY_RESERVATIONS}/create`,
+  capacityReservationPattern: `${CAPACITY_RESERVATIONS}/:id`,
+  capacityReservation: (id: string) => `${CAPACITY_RESERVATIONS}/${segment(id)}`,
 
   events: `${RDS_BASE_PATH}/events`,
   eventSubscriptions: EVENT_SUBSCRIPTIONS,

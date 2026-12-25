@@ -8,6 +8,7 @@ import { groupsRoutes } from './groups/groups-routes';
 import { operationsRoutes } from './operations/operations-routes';
 import { buildRdsNavItems } from './rds-navigation';
 import { RDS_BASE_PATH, rdsPaths } from './rds-paths';
+import { reservationsRoutes } from './reservations/reservations-routes';
 
 // The console names the service "Aurora and RDS" in its side nav, breadcrumbs and titles
 const CONSOLE_NAME = 'Aurora and RDS';
@@ -31,5 +32,6 @@ export const rdsService: ServiceDefinition = {
     ...backupsRoutes,
     ...groupsRoutes,
     ...connectionsRoutes,
+    ...reservationsRoutes,
   ],
 };

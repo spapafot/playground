@@ -6,6 +6,7 @@ import { createDatabasesRoutes } from './databases/routes.js';
 import { createGroupsRoutes } from './groups/routes.js';
 import { createOperationsRoutes } from './operations/routes.js';
 import type { RdsAreaRoutes, RdsContext } from './rds-context.js';
+import { createReservationsRoutes } from './reservations/routes.js';
 import { createSharedRoutes } from './shared/routes.js';
 
 /**
@@ -24,6 +25,7 @@ import { createSharedRoutes } from './shared/routes.js';
  * - groups: /subnet-groups, /parameter-groups, /cluster-parameter-groups, /option-groups
  * - operations: /dashboard, /events, /event-subscriptions, /recommendations, /certificates
  * - connections: /query-editor/..., /proxies, /integrations, /insights/...
+ * - reservations: /reserved-instances, /reserved-offerings, /capacity-reservations
  */
 const AREA_ROUTES: readonly RdsAreaRoutes[] = [
   createSharedRoutes,
@@ -33,6 +35,7 @@ const AREA_ROUTES: readonly RdsAreaRoutes[] = [
   createGroupsRoutes,
   createOperationsRoutes,
   createConnectionsRoutes,
+  createReservationsRoutes,
 ];
 
 export function createRdsRoutes(context: RdsContext): Hono {

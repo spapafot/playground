@@ -151,7 +151,7 @@ The engine versions and instance classes come from the shared `/engine-versions`
 
 ### Left out of the middle of the page
 
-- "Capacity reservations" ("Specify capacity reservation - optional", "Specify a capacity reservation for your database.", "No capacity reservation", "Specify capacity reservation for Aurora Replica - optional"): every capacity reservation operation is a stub.
+- "Capacity reservations" ("Specify capacity reservation - optional", "Specify a capacity reservation for your database.", "No capacity reservation", "Specify capacity reservation for Aurora Replica - optional"): the emulator accepts any reservation there and ignores it.
 - "Read replica write forwarding" ("Turn on local write forwarding", "Issues write operations from reader DB instances within the same DB cluster."): no emulator behaviour.
 - "IAM roles - optional" ("Add existing IAM roles to associate with this cluster when it's created. Your account quota allows up to 5 roles.", "Feature", "IAM role", "Add role"): out of scope for this wave.
 - "Babelfish settings" ("Turn on Babelfish"): the emulator serves no SQL Server wire.

@@ -4,14 +4,15 @@ Amazon RDS (Wave 4). Labels are verbatim from the real console unless marked "(c
 
 This file holds the shared chrome, the side navigation, the scope, the routes, the capture map and the emulator behaviour. Each area's screens are in their own file, written by that area's builder from its captures before its pages:
 
-| Area        | Spec                 | Screens                                                                                                           |
-| ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| databases   | `rds-databases.md`   | Databases list, instance and cluster details with their tabs, the list and detail actions                         |
-| create      | `rds-create.md`      | Create database (Standard and Easy create), Modify, Create read replica, Add reader, restores, connection details |
-| backups     | `rds-backups.md`     | Snapshots, Take snapshot, snapshot details, Copy, Export to Amazon S3, Exports in Amazon S3, Automated backups    |
-| groups      | `rds-groups.md`      | Subnet groups, Parameter groups, Option groups                                                                    |
-| operations  | `rds-operations.md`  | Dashboard, Events, Event subscriptions, Recommendations, Certificate update                                       |
-| connections | `rds-connections.md` | Query editor, Proxies, Zero-ETL integrations, CloudWatch Database Insights                                        |
+| Area         | Spec                  | Screens                                                                                                           |
+| ------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| databases    | `rds-databases.md`    | Databases list, instance and cluster details with their tabs, the list and detail actions                         |
+| create       | `rds-create.md`       | Create database (Standard and Easy create), Modify, Create read replica, Add reader, restores, connection details |
+| backups      | `rds-backups.md`      | Snapshots, Take snapshot, snapshot details, Copy, Export to Amazon S3, Exports in Amazon S3, Automated backups    |
+| groups       | `rds-groups.md`       | Subnet groups, Parameter groups, Option groups                                                                    |
+| operations   | `rds-operations.md`   | Dashboard, Events, Event subscriptions, Recommendations, Certificate update                                       |
+| connections  | `rds-connections.md`  | Query editor, Proxies, Zero-ETL integrations, CloudWatch Database Insights                                        |
+| reservations | `rds-reservations.md` | Reserved instances, Capacity reservations                                                                         |
 
 ## Captures
 
@@ -19,36 +20,36 @@ The captures are git-ignored: they hold the account ID, resource names and ARNs.
 
 Three capture rounds, no databases in the account. Where the same page exists twice, the later file wins.
 
-| File                                                            | Screen                                                                                                           | Area        |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------- |
-| `2026-11-20/rds/01-dashboard.html`                              | Dashboard (wins over `2026-11-14/rds/01`)                                                                        | operations  |
-| `2026-11-20/rds/02-databases-empty.html`                        | Databases, empty (wins over `2026-11-14/rds/02`)                                                                 | databases   |
-| `2026-11-14/rds/04-create-postgresql-full.html`                 | Create database, Standard create, PostgreSQL                                                                     | create      |
-| `2026-11-14/rds/05-create-postgresql-easy.html`                 | Create database, Easy create, PostgreSQL                                                                         | create      |
-| `2026-11-14/rds/06-create-mysql-full.html`                      | Create database, Standard create, MySQL                                                                          | create      |
-| `2026-11-20/rds/18-create-database-aurora-postgresql-full.html` | Create database, Standard create, Aurora PostgreSQL (wins over `2026-11-14/rds/03`)                              | create      |
-| `2026-11-14/rds/07-manual-snapshots-empty.html`                 | Snapshots, Manual tab, empty                                                                                     | backups     |
-| `2026-11-14/rds/08-take-snapshot-no-instance.html`              | Take snapshot, no DB instance                                                                                    | backups     |
-| `2026-11-20/rds/05-automated-backups-current-region.html`       | Automated backups, Current Region                                                                                | backups     |
-| `2026-11-20/rds/06-automated-backups-replicated.html`           | Automated backups, Replicated (not built, see Scope)                                                             | backups     |
-| `2026-11-20/rds/07-automated-backups-retained.html`             | Automated backups, Retained                                                                                      | backups     |
-| `2026-11-20/rds/08-exports-in-s3.html`                          | Exports in Amazon S3                                                                                             | backups     |
-| `2026-11-14/rds/09-subnet-groups-empty.html`                    | Subnet groups, empty                                                                                             | groups      |
-| `2026-11-14/rds/10-create-db-subnet-group.html`                 | Create DB subnet group                                                                                           | groups      |
-| `2026-11-14/rds/11-custom-parameter-groups-empty.html`          | Parameter groups, Custom tab, empty                                                                              | groups      |
-| `2026-11-14/rds/12-create-parameter-group.html`                 | Create parameter group                                                                                           | groups      |
-| `2026-11-14/rds/13-default-parameter-groups-empty.html`         | Parameter groups, Default tab                                                                                    | groups      |
-| `2026-11-20/rds/13-option-groups.html`                          | Option groups                                                                                                    | groups      |
-| `2026-11-20/rds/15-event-subscriptions.html`                    | Event subscriptions                                                                                              | operations  |
-| `2026-11-20/rds/16-event-list.html`                             | Events                                                                                                           | operations  |
-| `2026-11-20/rds/17-recommendations.html`                        | Recommendations                                                                                                  | operations  |
-| `2026-11-20/admin/rds/01-query-editor.html`                     | Query editor with "No databases that support query editor" (wins over `rds/03`, a Secrets Manager denial)        | connections |
-| `2026-11-20/admin/rds/02-database-insights.html`                | CloudWatch Database Insights, Database Instance, "No instances found" (wins over `rds/04`, an alarm-read denial) | connections |
-| `2026-11-20/rds/11-proxies.html`                                | Proxies                                                                                                          | connections |
-| `2026-11-20/rds/14-zero-etl.html`                               | Zero-ETL integrations                                                                                            | connections |
-| `2026-11-20/rds/09-capacity-reservations.html`                  | Capacity reservations (not built, see Scope)                                                                     | -           |
-| `2026-11-20/rds/10-reserved-instances.html`                     | Reserved instances (not built, see Scope)                                                                        | -           |
-| `2026-11-20/rds/12-custom-engine-versions-sql-server.html`      | Custom engine versions, SQL Server (not built, see Scope)                                                        | -           |
+| File                                                            | Screen                                                                                                           | Area         |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------ |
+| `2026-11-20/rds/01-dashboard.html`                              | Dashboard (wins over `2026-11-14/rds/01`)                                                                        | operations   |
+| `2026-11-20/rds/02-databases-empty.html`                        | Databases, empty (wins over `2026-11-14/rds/02`)                                                                 | databases    |
+| `2026-11-14/rds/04-create-postgresql-full.html`                 | Create database, Standard create, PostgreSQL                                                                     | create       |
+| `2026-11-14/rds/05-create-postgresql-easy.html`                 | Create database, Easy create, PostgreSQL                                                                         | create       |
+| `2026-11-14/rds/06-create-mysql-full.html`                      | Create database, Standard create, MySQL                                                                          | create       |
+| `2026-11-20/rds/18-create-database-aurora-postgresql-full.html` | Create database, Standard create, Aurora PostgreSQL (wins over `2026-11-14/rds/03`)                              | create       |
+| `2026-11-14/rds/07-manual-snapshots-empty.html`                 | Snapshots, Manual tab, empty                                                                                     | backups      |
+| `2026-11-14/rds/08-take-snapshot-no-instance.html`              | Take snapshot, no DB instance                                                                                    | backups      |
+| `2026-11-20/rds/05-automated-backups-current-region.html`       | Automated backups, Current Region                                                                                | backups      |
+| `2026-11-20/rds/06-automated-backups-replicated.html`           | Automated backups, Replicated (not built, see Scope)                                                             | backups      |
+| `2026-11-20/rds/07-automated-backups-retained.html`             | Automated backups, Retained                                                                                      | backups      |
+| `2026-11-20/rds/08-exports-in-s3.html`                          | Exports in Amazon S3                                                                                             | backups      |
+| `2026-11-14/rds/09-subnet-groups-empty.html`                    | Subnet groups, empty                                                                                             | groups       |
+| `2026-11-14/rds/10-create-db-subnet-group.html`                 | Create DB subnet group                                                                                           | groups       |
+| `2026-11-14/rds/11-custom-parameter-groups-empty.html`          | Parameter groups, Custom tab, empty                                                                              | groups       |
+| `2026-11-14/rds/12-create-parameter-group.html`                 | Create parameter group                                                                                           | groups       |
+| `2026-11-14/rds/13-default-parameter-groups-empty.html`         | Parameter groups, Default tab                                                                                    | groups       |
+| `2026-11-20/rds/13-option-groups.html`                          | Option groups                                                                                                    | groups       |
+| `2026-11-20/rds/15-event-subscriptions.html`                    | Event subscriptions                                                                                              | operations   |
+| `2026-11-20/rds/16-event-list.html`                             | Events                                                                                                           | operations   |
+| `2026-11-20/rds/17-recommendations.html`                        | Recommendations                                                                                                  | operations   |
+| `2026-11-20/admin/rds/01-query-editor.html`                     | Query editor with "No databases that support query editor" (wins over `rds/03`, a Secrets Manager denial)        | connections  |
+| `2026-11-20/admin/rds/02-database-insights.html`                | CloudWatch Database Insights, Database Instance, "No instances found" (wins over `rds/04`, an alarm-read denial) | connections  |
+| `2026-11-20/rds/11-proxies.html`                                | Proxies                                                                                                          | connections  |
+| `2026-11-20/rds/14-zero-etl.html`                               | Zero-ETL integrations                                                                                            | connections  |
+| `2026-11-20/rds/09-capacity-reservations.html`                  | Capacity reservations, empty                                                                                     | reservations |
+| `2026-11-20/rds/10-reserved-instances.html`                     | Reserved instances, empty                                                                                        | reservations |
+| `2026-11-20/rds/12-custom-engine-versions-sql-server.html`      | Custom engine versions, SQL Server (not built, see Scope)                                                        | -            |
 
 The dashboard cost widget showed "Unable to load"; Cost Explorer is out of scope, so the widget is left out.
 
@@ -87,7 +88,7 @@ Aurora and RDS
   Certificate update
 ```
 
-Playground shows every item except Reserved instances, Capacity reservations and Custom engine versions (see Scope), in the same order and without dividers (the capture has none).
+Playground shows every item except Custom engine versions (see Scope), in the same order and without dividers (the capture has none).
 
 ## Scope
 
@@ -103,8 +104,8 @@ Decided from the source scan and the write probe below. "Out" items are left out
 | Snapshots                                                                        | In: Manual tab                                                                            | Instance and cluster snapshots, copy, restore and export work. System is always empty (no automated snapshots are listed), Shared with me and Public need ModifyDBSnapshotAttribute and DescribeDBSnapshotAttributes (stubs), Backup service has no AWS Backup |
 | Exports in Amazon S3                                                             | In                                                                                        | StartExportTask completes in under a second and writes real Parquet files to the bucket; CancelExportTask works                                                                                                                                                |
 | Automated backups                                                                | In: Current Region, Retained                                                              | DescribeDBInstanceAutomatedBackups and DescribeDBClusterAutomatedBackups list active backups; a deleted instance keeps a retained one. Replicated needs a second Region                                                                                        |
-| Reserved instances                                                               | Out                                                                                       | DescribeReservedDBInstances, DescribeReservedDBInstancesOfferings and PurchaseReservedDBInstancesOffering are stubs; no purchase flow by decision                                                                                                              |
-| Capacity reservations                                                            | Out                                                                                       | Every capacity reservation operation is a stub                                                                                                                                                                                                                 |
+| Reserved instances                                                               | In                                                                                        | Offerings, purchase and list work. A record: it changes nothing for a DB instance and cannot be deleted                                                                                                                                                        |
+| Capacity reservations                                                            | In, without a future start                                                                | Create, modify and cancel work. A record: DB instances do not use the capacity                                                                                                                                                                                 |
 | Proxies                                                                          | In                                                                                        | Create, modify, delete, targets and target group work; the proxy endpoint is a real listener. Proxy endpoints (the Endpoints tab) are stubs                                                                                                                    |
 | Subnet groups                                                                    | In                                                                                        | Create, modify and delete work on the default VPC's subnets                                                                                                                                                                                                    |
 | Parameter groups                                                                 | In                                                                                        | DB and DB cluster parameter groups: create, modify, reset, copy, delete; default groups are seeded per family                                                                                                                                                  |
@@ -121,39 +122,41 @@ Decided from the source scan and the write probe below. "Out" items are left out
 
 All under `/rds`; paths are in `apps/web/src/services/rds/rds-paths.ts`. Static segments come before params.
 
-| Path                                                                                           | Page                         | Area        |
-| ---------------------------------------------------------------------------------------------- | ---------------------------- | ----------- |
-| `/dashboard`                                                                                   | Dashboard                    | operations  |
-| `/databases`                                                                                   | Databases                    | databases   |
-| `/databases/create`                                                                            | Create database              | create      |
-| `/databases/instances/:id`                                                                     | Instance details             | databases   |
-| `/databases/instances/:id/modify`                                                              | Modify DB instance           | create      |
-| `/databases/instances/:id/read-replica`                                                        | Create read replica          | create      |
-| `/databases/instances/:id/restore-point-in-time`                                               | Restore to point in time     | create      |
-| `/databases/clusters/:id`                                                                      | Cluster details              | databases   |
-| `/databases/clusters/:id/modify`                                                               | Modify DB cluster            | create      |
-| `/databases/clusters/:id/add-reader`                                                           | Add reader                   | create      |
-| `/databases/clusters/:id/restore-point-in-time`                                                | Restore to point in time     | create      |
-| `/snapshots`                                                                                   | Snapshots                    | backups     |
-| `/snapshots/create`                                                                            | Take snapshot                | backups     |
-| `/snapshots/instances/:id`, `/snapshots/clusters/:id`                                          | Snapshot details             | backups     |
-| `/snapshots/instances/:id/restore`, `/snapshots/clusters/:id/restore`                          | Restore snapshot             | create      |
-| `/snapshots/instances/:id/copy`, `/snapshots/clusters/:id/copy`                                | Copy snapshot                | backups     |
-| `/snapshots/instances/:id/export`, `/snapshots/clusters/:id/export`                            | Export to Amazon S3          | backups     |
-| `/exports`                                                                                     | Exports in Amazon S3         | backups     |
-| `/automated-backups`                                                                           | Automated backups            | backups     |
-| `/subnet-groups`, `/subnet-groups/create`, `/subnet-groups/:name`, `/subnet-groups/:name/edit` | Subnet groups                | groups      |
-| `/parameter-groups`, `/parameter-groups/create`                                                | Parameter groups             | groups      |
-| `/parameter-groups/instance/:name`, `/parameter-groups/cluster/:name` (+ `/edit`)              | Parameter group details      | groups      |
-| `/option-groups`, `/option-groups/create`, `/option-groups/:name`                              | Option groups                | groups      |
-| `/events`                                                                                      | Events                       | operations  |
-| `/event-subscriptions`, `/event-subscriptions/create`, `/event-subscriptions/:name/edit`       | Event subscriptions          | operations  |
-| `/recommendations`                                                                             | Recommendations              | operations  |
-| `/certificate-update`                                                                          | Certificate update           | operations  |
-| `/query-editor`                                                                                | Query editor                 | connections |
-| `/database-insights`                                                                           | CloudWatch Database Insights | connections |
-| `/proxies`, `/proxies/create`, `/proxies/:name`, `/proxies/:name/edit`                         | Proxies                      | connections |
-| `/zero-etl`, `/zero-etl/create`, `/zero-etl/:id`, `/zero-etl/:id/edit`                         | Zero-ETL integrations        | connections |
+| Path                                                                                           | Page                         | Area         |
+| ---------------------------------------------------------------------------------------------- | ---------------------------- | ------------ |
+| `/dashboard`                                                                                   | Dashboard                    | operations   |
+| `/databases`                                                                                   | Databases                    | databases    |
+| `/databases/create`                                                                            | Create database              | create       |
+| `/databases/instances/:id`                                                                     | Instance details             | databases    |
+| `/databases/instances/:id/modify`                                                              | Modify DB instance           | create       |
+| `/databases/instances/:id/read-replica`                                                        | Create read replica          | create       |
+| `/databases/instances/:id/restore-point-in-time`                                               | Restore to point in time     | create       |
+| `/databases/clusters/:id`                                                                      | Cluster details              | databases    |
+| `/databases/clusters/:id/modify`                                                               | Modify DB cluster            | create       |
+| `/databases/clusters/:id/add-reader`                                                           | Add reader                   | create       |
+| `/databases/clusters/:id/restore-point-in-time`                                                | Restore to point in time     | create       |
+| `/snapshots`                                                                                   | Snapshots                    | backups      |
+| `/snapshots/create`                                                                            | Take snapshot                | backups      |
+| `/snapshots/instances/:id`, `/snapshots/clusters/:id`                                          | Snapshot details             | backups      |
+| `/snapshots/instances/:id/restore`, `/snapshots/clusters/:id/restore`                          | Restore snapshot             | create       |
+| `/snapshots/instances/:id/copy`, `/snapshots/clusters/:id/copy`                                | Copy snapshot                | backups      |
+| `/snapshots/instances/:id/export`, `/snapshots/clusters/:id/export`                            | Export to Amazon S3          | backups      |
+| `/exports`                                                                                     | Exports in Amazon S3         | backups      |
+| `/automated-backups`                                                                           | Automated backups            | backups      |
+| `/subnet-groups`, `/subnet-groups/create`, `/subnet-groups/:name`, `/subnet-groups/:name/edit` | Subnet groups                | groups       |
+| `/parameter-groups`, `/parameter-groups/create`                                                | Parameter groups             | groups       |
+| `/parameter-groups/instance/:name`, `/parameter-groups/cluster/:name` (+ `/edit`)              | Parameter group details      | groups       |
+| `/option-groups`, `/option-groups/create`, `/option-groups/:name`                              | Option groups                | groups       |
+| `/events`                                                                                      | Events                       | operations   |
+| `/event-subscriptions`, `/event-subscriptions/create`, `/event-subscriptions/:name/edit`       | Event subscriptions          | operations   |
+| `/recommendations`                                                                             | Recommendations              | operations   |
+| `/certificate-update`                                                                          | Certificate update           | operations   |
+| `/query-editor`                                                                                | Query editor                 | connections  |
+| `/database-insights`                                                                           | CloudWatch Database Insights | connections  |
+| `/proxies`, `/proxies/create`, `/proxies/:name`, `/proxies/:name/edit`                         | Proxies                      | connections  |
+| `/zero-etl`, `/zero-etl/create`, `/zero-etl/:id`, `/zero-etl/:id/edit`                         | Zero-ETL integrations        | connections  |
+| `/reserved-instances`, `/reserved-instances/purchase`, `/reserved-instances/:id`               | Reserved instances           | reservations |
+| `/capacity-reservations`, `/capacity-reservations/create`, `/capacity-reservations/:id`        | Capacity reservations        | reservations |
 
 ## Endpoints and connecting
 

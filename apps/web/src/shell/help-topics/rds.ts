@@ -220,5 +220,10 @@ export const help: ServiceHelp = {
       one or three years, and matching databases in the Region cost less. A reservation cannot be
       canceled.
     `,
+    'Capacity reservations': `
+      Keeps room for DB instances of one engine and class in the Availability Zones that you choose,
+      so that you can start them at any time. It is capacity and not a lower price: that is what a
+      reserved instance gives. The reservation runs until its end date or until you cancel it.
+    `,
   },
 };
