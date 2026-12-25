@@ -14,7 +14,7 @@ export const FIREWALL_DESCRIPTION =
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** Region codes Intl knows that are not countries WAF geo matching takes. */
-const NOT_COUNTRIES = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
+const NOT_COUNTRIES = new Set('AC CP CQ DG EA EU EZ IC QO TA UN XA XB ZZ'.split(' '));
 const IPV4_CIDR = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/;
 const IPV6_CIDR = /^[0-9A-Fa-f:.]+\/(\d{1,3})$/;
 const MAX_IPV4_PREFIX = 32;
@@ -28,6 +28,11 @@ export interface CountryOption {
 
 let countryOptions: CountryOption[] | undefined;
 
+/** Intl also names withdrawn codes, such as DD for Germany. WAF takes only the current one. */
+function isCurrentCode(code: string): boolean {
+  return new Intl.Locale(`und-${code}`).region === code;
+}
+
 /** ISO 3166 alpha-2 countries by English name, from the browser's Intl data. */
 export function allCountries(): CountryOption[] {
   if (countryOptions) {
@@ -39,7 +44,7 @@ export function allCountries(): CountryOption[] {
     for (const second of LETTERS) {
       const code = `${first}${second}`;
       const name = NOT_COUNTRIES.has(code) ? undefined : names.of(code);
-      if (name && name !== code) {
+      if (name && name !== code && isCurrentCode(code)) {
         options.push({ code, name });
       }
     }
