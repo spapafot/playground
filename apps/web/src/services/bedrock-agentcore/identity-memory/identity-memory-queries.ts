@@ -51,6 +51,8 @@ export const identityMemoryKeys = {
   memories: MEMORIES_KEY,
   memoryList: [...MEMORIES_KEY, 'list'] as const,
   memory: (id: string) => agentCoreKeys.resource('memories', id),
+  /** Its events and records. */
+  memoryContents: (id: string) => [...agentCoreKeys.resource('memories', id), 'contents'] as const,
   evaluations: EVALUATIONS_KEY,
   evaluationList: [...EVALUATIONS_KEY, 'list'] as const,
   evaluation: (id: string) => agentCoreKeys.resource('evaluations', id),
@@ -133,9 +135,16 @@ export function useUpdateMemory(id: string) {
   );
 }
 
-/** The deleted memory stays listed as Deleting for a second, so its own key is refreshed too. */
+/**
+ * The deleted memory stays listed as Deleting for a second, so its own key is refreshed too. Its
+ * events and records are gone at once.
+ */
 export function useDeleteMemories() {
-  return useAgentCoreMutation(deleteMemories, () => [MEMORIES_KEY]);
+  return useAgentCoreMutation(
+    deleteMemories,
+    () => [MEMORIES_KEY],
+    (ids: string[]) => ids.map(identityMemoryKeys.memoryContents),
+  );
 }
 
 export function useBatchEvaluations(): UseQueryResult<BatchEvaluation[], ApiError> {

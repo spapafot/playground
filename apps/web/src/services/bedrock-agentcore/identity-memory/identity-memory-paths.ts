@@ -1,4 +1,8 @@
 import { agentCorePaths, externalPaths, pathSegment } from '../agentcore-paths';
+import { withTab } from '../components/tab-param';
+
+export type MemoryTabId = 'strategies' | 'events' | 'records' | 'tags';
+export const MEMORY_TAB_IDS: readonly MemoryTabId[] = ['strategies', 'events', 'records', 'tags'];
 
 const OAUTH_CLIENTS_PATH = `${agentCorePaths.outboundAuth}/oauth-clients`;
 const BATCH_EVALUATIONS_PATH = `${agentCorePaths.evaluations}/batch-evaluations`;
@@ -17,7 +21,8 @@ export const identityMemoryPaths = {
   memory: agentCorePaths.memory,
   createMemory: `${agentCorePaths.memory}/create`,
   memoryDetailsPattern: `${agentCorePaths.memory}/:memoryId`,
-  memoryDetails: (id: string) => `${agentCorePaths.memory}/${pathSegment(id)}`,
+  memoryDetails: (id: string, tab?: MemoryTabId) =>
+    withTab(`${agentCorePaths.memory}/${pathSegment(id)}`, tab),
   editMemoryPattern: `${agentCorePaths.memory}/:memoryId/edit`,
   editMemory: (id: string) => `${agentCorePaths.memory}/${pathSegment(id)}/edit`,
   knowledgeBases: agentCorePaths.knowledgeBases,

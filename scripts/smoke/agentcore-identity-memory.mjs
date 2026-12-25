@@ -27,6 +27,8 @@ const TRANSIENT_DEV_SERVER_ERROR =
 const MEMORY_ID_IN_URL = /\/bedrock-agentcore\/memory\/([^/?]+)$/;
 const EVALUATION_ID_IN_URL = /\/bedrock-agentcore\/evaluations\/batch-evaluations\/([^/?]+)$/;
 const KMS_KEY_ARN = 'arn:aws:kms:us-east-1:000000000000:key/00000000-0000-0000-0000-000000000000';
+/** Not "Memory details" or "Memory records", which are headings of the details page. */
+const MEMORY_LIST_HEADING = /^Memory( \(\d+\))?$/;
 const SEMANTIC_NAMESPACE = '/strategies/{memoryStrategyId}/actors/{actorId}';
 
 const screenshotDirectory =
@@ -259,12 +261,57 @@ async function outboundAuth(page) {
   clientCreated = false;
 }
 
+async function memoryContents(page) {
+  log('Events: create one');
+  await page.getByRole('tab', { name: 'Events' }).click();
+  await page.getByText('No events', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Create event' }).first().click();
+  const eventDialog = page.getByRole('dialog', { name: 'Create event' });
+  await eventDialog.getByRole('textbox', { name: /^Actor ID/ }).fill('user-1');
+  await eventDialog.getByRole('textbox', { name: /^Message/ }).fill('I like green tea');
+  await screenshot(page, 'memory-create-event');
+  await eventDialog.getByRole('button', { name: 'Create event' }).click();
+  await page.getByRole('row', { name: /User: I like green tea/ }).waitFor();
+  await screenshot(page, 'memory-events');
+
+  log('Memory records: the strategy makes one from the event');
+  await waitForApi(`/memories/${memoryId}/records`, (body) => body?.records.length === 1);
+  await page.getByRole('tab', { name: 'Memory records' }).click();
+  await page.getByRole('row', { name: /USER: I like green tea/ }).waitFor();
+
+  log('Memory records: create, change, search and delete one');
+  await page.getByRole('button', { name: 'Create memory record' }).click();
+  const recordDialog = page.getByRole('dialog', { name: 'Create memory record' });
+  await recordDialog.getByRole('textbox', { name: /^Content/ }).fill('The user lives in Athens');
+  await recordDialog.getByRole('textbox', { name: /^Namespace/ }).fill('/users/1/');
+  await recordDialog.getByRole('button', { name: 'Create memory record' }).click();
+  await expectFlash(page, /^Memory record .* was created\.$/);
+  await page
+    .getByRole('row', { name: /lives in Athens/ })
+    .getByRole('radio')
+    .check();
+  await page.getByRole('button', { name: 'Edit', exact: true }).last().click();
+  const editDialog = page.getByRole('dialog', { name: 'Edit memory record' });
+  await editDialog.getByRole('textbox', { name: 'Content' }).fill('The user lives in Patras');
+  await editDialog.getByRole('button', { name: 'Save changes' }).click();
+  await expectFlash(page, /^Memory record .* was updated\.$/);
+  await page.getByRole('textbox', { name: /^Search query/ }).fill('patras weather');
+  await page.getByRole('button', { name: 'Search' }).click();
+  const found = page.getByRole('row', { name: /lives in Patras/ });
+  await found.getByText('0.50').waitFor();
+  await screenshot(page, 'memory-records');
+  await found.getByRole('radio').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).last().click();
+  await confirmTypedDelete(page, 'Delete memory record');
+  await expectFlash(page, /^Memory record .* was deleted\.$/);
+}
+
 async function memory(page) {
   log('Memory: create with two strategies');
   await openPage(
     page,
     `${BASE_URL}/bedrock-agentcore/memory`,
-    page.getByRole('heading', { level: 2, name: /^Memory/ }),
+    page.getByRole('heading', { level: 2, name: MEMORY_LIST_HEADING }),
   );
   await expectTitle(page, 'Memory | Amazon Bedrock AgentCore');
   await screenshot(page, 'memory');
@@ -312,11 +359,13 @@ async function memory(page) {
   }
   await page.getByText('SummaryMemory', { exact: true }).waitFor({ state: 'detached' });
 
+  await memoryContents(page);
+
   log('Delete the memory');
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).first().click();
   await confirmTypedDelete(page, `Delete ${memoryName}?`);
   await expectFlash(page, `Memory ${memoryName} deleted.`);
-  await page.getByRole('heading', { level: 2, name: /^Memory/ }).waitFor();
+  await page.getByRole('heading', { level: 2, name: MEMORY_LIST_HEADING }).waitFor();
   await waitForApi(`/memories/${memoryId}`, (_body, status) => status === 404);
   await page.getByRole('link', { name: memoryId, exact: true }).waitFor({ state: 'detached' });
   memoryId = '';

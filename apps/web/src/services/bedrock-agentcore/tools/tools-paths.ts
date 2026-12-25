@@ -1,6 +1,5 @@
 import { agentCorePaths, pathSegment } from '../agentcore-paths';
-
-export const TAB_SEARCH_PARAM = 'tab';
+import { withTab } from '../components/tab-param';
 
 export type BrowserTabId = 'browsers' | 'profiles';
 export type GatewayTabId = 'gateways' | 'configuration-bundles';
@@ -11,10 +10,6 @@ export const GATEWAY_TAB_IDS: readonly GatewayTabId[] = ['gateways', 'configurat
 /** The built-in tools' ids. */
 export const BUILT_IN_BROWSER_ID = 'aws.browser.v1';
 export const BUILT_IN_CODE_INTERPRETER_ID = 'aws.codeinterpreter.v1';
-
-function withTab(path: string, tab: string | undefined): string {
-  return tab ? `${path}?${TAB_SEARCH_PARAM}=${tab}` : path;
-}
 
 const BUNDLES_PATH = `${agentCorePaths.gateways}/configuration-bundles`;
 
@@ -47,11 +42,3 @@ export const toolsPaths = {
   bundlePattern: `${BUNDLES_PATH}/:bundleId`,
   bundle: (id: string) => `${BUNDLES_PATH}/${pathSegment(id)}`,
 };
-
-export function readTab<Tab extends string>(
-  searchParams: URLSearchParams,
-  tabs: readonly Tab[],
-): Tab {
-  const tab = searchParams.get(TAB_SEARCH_PARAM);
-  return tabs.find((candidate) => candidate === tab) ?? (tabs[0] as Tab);
-}
