@@ -88,6 +88,7 @@ async function patchFlow(body: unknown, stored = flow()) {
   agentMock.on(GetFlowCommand).resolves(stored);
   agentMock.on(UpdateFlowCommand).resolves(stored);
   agentMock.on(PrepareFlowCommand).resolves({});
+  agentMock.on(ValidateFlowDefinitionCommand).resolves({ validations: [] });
   const response = await callRoute(routes, FLOW_PATH, 'PATCH', body);
   return { response, sent: agentMock.commandCalls(UpdateFlowCommand)[0]?.args[0].input };
 }
@@ -196,7 +197,10 @@ describe('flow routes', () => {
       const { response, sent } = await patchFlow({ description: '' });
 
       // Assert
-      expect(response.status).toBe(200);
+      expect(response).toMatchObject({
+        status: 200,
+        body: { flow: { definition: DEFINITION, validations: [] } },
+      });
       expect(sent).toEqual({
         flowIdentifier: FLOW_ID,
         name: 'lc-flow',

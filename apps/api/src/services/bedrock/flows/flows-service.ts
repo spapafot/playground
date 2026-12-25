@@ -215,16 +215,17 @@ function assertDefinitionNotChanged(
 /**
  * UpdateFlow replaces the draft and drops what a request leaves out, so the draft is read first
  * and goes back with the changes. Then the flow is prepared again, as it could not run otherwise.
+ * Answers the saved flow with what is wrong with it.
  */
 export async function updateFlow(
   context: BedrockContext,
   id: string,
   input: UpdateFlowInput,
-): Promise<FlowSummaryDto> {
+): Promise<FlowDto> {
   const stored = await readFlow(context, id);
   assertDefinitionNotChanged(input, stored.definition);
   const definition = input.definition ?? stored.definition;
-  const updated = await context.agent().send(
+  await context.agent().send(
     new UpdateFlowCommand({
       flowIdentifier: id,
       name: input.name ?? stored.name,
@@ -239,7 +240,9 @@ export async function updateFlow(
       prepareFlow(context, id),
     );
   }
-  return toFlowSummaryDto(updated);
+  return afterFinalStep('The flow was saved, but it could not be read again.', () =>
+    getFlow(context, id),
+  );
 }
 
 /** Also deletes the versions and the aliases; Bedrock refuses a flow with aliases otherwise. */

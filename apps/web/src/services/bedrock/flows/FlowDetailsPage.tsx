@@ -104,7 +104,20 @@ export function FlowDetailsPage() {
     return (
       <SpaceBetween size="l">
         <FlowOverview flow={flow} />
-        <Container header={<Header variant="h2">Working draft</Header>}>
+        <Container
+          header={
+            <Header
+              variant="h2"
+              actions={
+                <Button onClick={() => navigate(flowPaths.builder(flow.id))}>
+                  Edit in flow builder
+                </Button>
+              }
+            >
+              Working draft
+            </Header>
+          }
+        >
           <SpaceBetween size="l">
             <FlowValidationAlert validations={flow.validations} />
             <FlowDefinitionContent definition={flow.definition} />

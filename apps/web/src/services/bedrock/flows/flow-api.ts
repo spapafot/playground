@@ -6,6 +6,7 @@ import type {
   CreateFlowInput,
   Flow,
   FlowAlias,
+  FlowRun,
   FlowSummary,
   FlowVersion,
   FlowVersionSummary,
@@ -45,10 +46,18 @@ export const flowApi = {
       })
     ).flow,
 
-  update: async (flowId: string, input: UpdateFlowInput): Promise<FlowSummary> =>
-    (await request<{ flow: FlowSummary }>(flowPath(flowId), { method: 'PATCH', body: input })).flow,
+  update: async (flowId: string, input: UpdateFlowInput): Promise<Flow> =>
+    (await request<{ flow: Flow }>(flowPath(flowId), { method: 'PATCH', body: input })).flow,
 
   delete: (flowId: string): Promise<void> => request<void>(flowPath(flowId), { method: 'DELETE' }),
+
+  run: async (flowId: string, input: unknown): Promise<FlowRun> =>
+    (
+      await request<{ run: FlowRun }>(`${flowPath(flowId)}/run`, {
+        method: 'POST',
+        body: { input },
+      })
+    ).run,
 
   listVersions: async (flowId: string): Promise<FlowVersionSummary[]> =>
     (await request<{ versions: FlowVersionSummary[] }>(`${flowPath(flowId)}/versions`)).versions,

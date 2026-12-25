@@ -91,6 +91,25 @@ export interface FlowAlias {
   updatedAt: string | null;
 }
 
+export interface FlowValue {
+  name: string;
+  content: unknown;
+}
+
+/** What went into a node and what came out of it in a test run. */
+export interface FlowTraceStep {
+  nodeName: string;
+  inputs: FlowValue[];
+  outputs: FlowValue[];
+}
+
+export interface FlowRun {
+  /** One per flow output node that ran; after an iterator, one per item. */
+  outputs: { nodeName: string; content: unknown }[];
+  /** In the order in which the nodes ran. */
+  steps: FlowTraceStep[];
+}
+
 export interface CreateFlowInput {
   name: string;
   description?: string;

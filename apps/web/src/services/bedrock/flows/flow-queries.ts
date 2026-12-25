@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
 import { bedrockKeys, useBedrockMutation } from '../bedrock-queries';
@@ -9,6 +9,7 @@ import type {
   CreateFlowInput,
   Flow,
   FlowAlias,
+  FlowRun,
   FlowSummary,
   FlowVersion,
   FlowVersionSummary,
@@ -102,6 +103,13 @@ export function useUpdateFlow(flowId: string) {
     (input: UpdateFlowInput) => flowApi.update(flowId, input),
     () => [flowKeys.list, flowKeys.draft(flowId)],
   );
+}
+
+/** A test run changes nothing that a page shows. */
+export function useRunFlow(flowId: string) {
+  return useMutation<FlowRun, ApiError, unknown>({
+    mutationFn: (input) => flowApi.run(flowId, input),
+  });
 }
 
 export function useDeleteFlow() {

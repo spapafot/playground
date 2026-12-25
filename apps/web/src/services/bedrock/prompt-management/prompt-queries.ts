@@ -33,10 +33,14 @@ export function usePrompt(promptId: string): UseQueryResult<Prompt, ApiError> {
   });
 }
 
-export function usePromptVersions(promptId: string): UseQueryResult<PromptSummary[], ApiError> {
+export function usePromptVersions(
+  promptId: string,
+  isEnabled = true,
+): UseQueryResult<PromptSummary[], ApiError> {
   return useQuery<PromptSummary[], ApiError>({
     queryKey: promptKeys.versions(promptId),
     queryFn: () => promptApi.listVersions(promptId),
+    enabled: isEnabled,
   });
 }
 

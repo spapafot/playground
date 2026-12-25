@@ -11,6 +11,9 @@ const FlowListPage = lazy(async () => ({
 const FlowDetailsPage = lazy(async () => ({
   default: (await import('./FlowDetailsPage')).FlowDetailsPage,
 }));
+const FlowBuilderPage = lazy(async () => ({
+  default: (await import('./builder/FlowBuilderPage')).FlowBuilderPage,
+}));
 const FlowVersionPage = lazy(async () => ({
   default: (await import('./FlowVersionPage')).FlowVersionPage,
 }));
@@ -36,6 +39,17 @@ export const flowRoutes: ServiceRoute[] = [
     pageTitle: (params) => `${flowIdOf(params)} | ${LIST_TITLE}`,
     breadcrumbs: flowCrumbs,
     breadcrumbGroup: FlowBreadcrumbs,
+  },
+  {
+    path: flowPaths.builderPattern,
+    component: FlowBuilderPage,
+    pageTitle: (params) => `Flow builder | ${flowIdOf(params)} | ${LIST_TITLE}`,
+    breadcrumbs: (params) => [
+      ...flowCrumbs(params),
+      { text: 'Flow builder', href: flowPaths.builder(flowIdOf(params)) },
+    ],
+    breadcrumbGroup: FlowBreadcrumbs,
+    closesNavigation: true,
   },
   {
     path: flowPaths.versionPattern,

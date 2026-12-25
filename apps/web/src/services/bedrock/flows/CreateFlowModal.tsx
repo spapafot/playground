@@ -52,7 +52,7 @@ export function CreateFlowModal({ onDismiss }: { onDismiss: () => void }) {
     createJob: createFlow,
     onCreated: (flow) => {
       notify({ type: 'success', content: `Flow ${flow.name} created.` });
-      navigate(flowPaths.flow(flow.id));
+      navigate(flowPaths.builder(flow.id));
     },
   });
   const { values, errors, change, errorText } = form;
