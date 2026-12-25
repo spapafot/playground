@@ -1,4 +1,5 @@
-import { toTagMap, validateTags, type TagDraft } from '../../../../../utils/tags';
+import { toTagMap, type TagDraft } from '../../../../../utils/tags';
+import { validateBedrockTags } from '../../../components/bedrock-tags';
 import { isKmsKeyArn } from '../../../components/kms-key-arn';
 import { isS3Uri } from '../../../components/s3-location';
 import { serviceRoleError, type ServiceRoleChoice } from '../../../components/service-role';
@@ -99,7 +100,7 @@ export function validateCommonValues(
       values.description.length > maxDescriptionLength
         ? `The description can have up to ${maxDescriptionLength} characters.`
         : undefined,
-    tags: validateTags(values.tags),
+    tags: validateBedrockTags(values.tags),
     outputS3Uri: outputUriError(values.outputS3Uri),
     kmsKeyArn:
       values.usesCustomKey && !isKmsKeyArn(values.kmsKeyArn)

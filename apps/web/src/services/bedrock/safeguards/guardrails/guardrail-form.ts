@@ -1,5 +1,6 @@
 import { changedFields } from '../../../../utils/changed-fields';
-import { toTagMap, validateTags, type TagDraft } from '../../../../utils/tags';
+import { toTagMap, type TagDraft } from '../../../../utils/tags';
+import { validateBedrockTags } from '../../components/bedrock-tags';
 import { HARMFUL_CATEGORIES, parsePolicyArn } from '../safeguards-format';
 import type {
   ContentFilterType,
@@ -509,7 +510,7 @@ export function validateDetails(
       values.sameMessageForResponses || isStored('blockedOutputsMessaging')
         ? undefined
         : messageError(values.blockedOutputsMessaging),
-    tags: validateTags(values.tags),
+    tags: validateBedrockTags(values.tags),
   };
 }
 

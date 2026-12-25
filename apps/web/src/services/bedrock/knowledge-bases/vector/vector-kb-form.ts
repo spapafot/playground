@@ -1,4 +1,5 @@
-import { type TagDraft, toTagMap, validateTags } from '../../../../utils/tags';
+import { type TagDraft, toTagMap } from '../../../../utils/tags';
+import { validateBedrockTags } from '../../components/bedrock-tags';
 import type { FoundationModel } from '../../bedrock-types';
 import { hasErrors } from '../../components/form-errors';
 import type { ModelSelection } from '../../components/model-selection';
@@ -116,7 +117,7 @@ export function validateDetails(values: VectorKnowledgeBaseValues): DetailsError
     name: validateResourceName(values.name) ?? undefined,
     description: validateDescription(values.description) ?? undefined,
     role: serviceRoleError(values.role) ?? undefined,
-    tags: validateTags(values.tags),
+    tags: validateBedrockTags(values.tags),
   };
 }
 

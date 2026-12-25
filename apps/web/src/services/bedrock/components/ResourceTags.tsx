@@ -17,10 +17,10 @@ import {
   fromTagMap,
   hasTagChanges,
   toTagMap,
-  validateTags,
   type TagDraft,
 } from '../../../utils/tags';
 import type { SaveTagsInput, Tags } from '../bedrock-types';
+import { validateBedrockTags } from './bedrock-tags';
 
 interface ManageTagsModalProps {
   tags: Tags;
@@ -39,14 +39,15 @@ function ManageTagsModal({
   const { notify } = useNotifications();
   // A refetch while the dialog is open must not count as what the user saw
   const [loaded] = useState(currentTags);
-  const [tags, setTags] = useState<TagDraft[]>(() => fromTagMap(editableTags(loaded)));
+  const [stored] = useState<TagDraft[]>(() => fromTagMap(editableTags(loaded)));
+  const [tags, setTags] = useState(stored);
   // Errors stay hidden until the first save, then follow every edit
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const keyErrors = hasSubmitted ? validateTags(tags) : [];
+  const errors = validateBedrockTags(tags, stored);
 
   function save(): void {
     setHasSubmitted(true);
-    if (validateTags(tags).some((message) => message !== null)) return;
+    if (errors.some((message) => message !== null)) return;
     const edited = toTagMap(tags);
     if (!hasTagChanges(loaded, edited)) {
       onDismiss();
@@ -74,7 +75,7 @@ function ManageTagsModal({
     >
       <SpaceBetween size="m">
         <ReservedTags tags={loaded} />
-        <TagsEditor tags={tags} keyErrors={keyErrors} onChange={setTags} />
+        <TagsEditor tags={tags} keyErrors={hasSubmitted ? errors : []} onChange={setTags} />
       </SpaceBetween>
     </FormModal>
   );

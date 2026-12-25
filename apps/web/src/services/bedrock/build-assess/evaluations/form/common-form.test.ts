@@ -42,9 +42,12 @@ describe('common evaluation form', () => {
     expect(hasErrors(errors)).toBe(true);
   });
 
-  it('should count an error of a tag as an error of the form', () => {
+  it.each([
+    { key: '', value: 'lc' },
+    { key: 'team', value: '<b>lc</b>' },
+  ])('should count an error of a tag as an error of the form', (tag) => {
     // Act
-    const tags = [{ key: '', value: 'lc' }];
+    const tags = [tag];
     const errors = validateCommonValues({ ...COMPLETE, tags }, MAX_DESCRIPTION_LENGTH);
 
     // Assert

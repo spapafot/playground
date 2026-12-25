@@ -1,4 +1,5 @@
-import { validateTags, type TagDraft } from '../../../../utils/tags';
+import { type TagDraft } from '../../../../utils/tags';
+import { validateBedrockTags } from '../../components/bedrock-tags';
 import type {
   PolicyDefinitionInput,
   PolicyDocument,
@@ -123,7 +124,7 @@ export function validateCreatePolicy(values: CreatePolicyFormValues): CreatePoli
     document: values.sourceType === 'document' ? validateDocumentSource(values.document) : {},
     definitionFile:
       values.sourceType === 'import' && !values.definitionFile ? 'Choose a JSON file.' : undefined,
-    tags: validateTags(values.tags),
+    tags: validateBedrockTags(values.tags),
   };
 }
 
