@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { SOCIAL_PROVIDERS } from '../services/cognito/identity-pools/provider-sources';
 import { s3Service } from '../services/s3/s3-service';
 import { loadTopicHelp } from './topic-help';
 import { TopicHelpPanel } from './TopicHelpPanel';
@@ -19,6 +20,9 @@ const TITLED_COMPONENT_PATTERN =
   /^(?:export )?function ([A-Z]\w*)[\s\S]*<InfoLink\s+topic=\{(?:title|label)\}/;
 /** Some of them show the link only when the page asks for it with `info`. */
 const INFO_ON_REQUEST_PATTERN = /\binfo \? <InfoLink/;
+/** The topic comes from an entry of a list in the same file, such as the steps of a wizard. */
+const LISTED_TOPIC_PATTERN = /<InfoLink\s+topic=\{(?:title|[A-Z_]+\[\w+\]\.title)\}/;
+const LISTED_TITLE_PATTERN = /[{\n]\s*title: '([^']+)'/g;
 const FUNCTION_NAME_PATTERN = /^(?:export )?function (\w+)/;
 const FUNCTION_START = /\n(?=(?:export )?function )/;
 
@@ -73,7 +77,10 @@ function findTopicsOfSource(
       )
       .map(([, title, constant]) => title ?? titles.get(constant ?? ''));
   });
-  return [...literals, ...constants, ...titled].filter((topic) => topic !== undefined);
+  const listed = LISTED_TOPIC_PATTERN.test(source)
+    ? [...source.matchAll(LISTED_TITLE_PATTERN)].map(([, title]) => title)
+    : [];
+  return [...literals, ...constants, ...titled, ...listed].filter((topic) => topic !== undefined);
 }
 
 async function findTopics(serviceId: string): Promise<string[]> {
@@ -136,6 +143,14 @@ describe('topic help', () => {
     expect(topics).not.toHaveLength(0);
     // Add a missing text to src/shell/help-topics/<service id>.ts
     expect(topicsWithoutText).toEqual([]);
+  });
+
+  it.each([
+    ...new Set(Object.values(SOCIAL_PROVIDERS).map(({ idLabel }) => idLabel)),
+    'OIDC details',
+    'SAML details',
+  ])('should have a text for "%s", which a Cognito page puts together', async (topic) => {
+    expect(await loadTopicHelp('cognito', topic)).not.toBeNull();
   });
 
   it('should find a topic whatever its capitals and without its "optional" suffix', async () => {

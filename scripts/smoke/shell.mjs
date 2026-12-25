@@ -56,6 +56,9 @@ async function checkSearch({ page, log, screenshot, expectText }) {
   await page.getByRole('option', { name: /^Subscriptions/ }).click();
   await expectTitle(page, 'Subscriptions | Simple Notification Service | us-east-1');
 
+  await search.fill('Virtual Private Cloud');
+  await page.getByRole('option', { name: /^VPC/ }).first().waitFor();
+
   await search.fill('no such service');
   await expectText('No matching services or features');
   await search.fill('');

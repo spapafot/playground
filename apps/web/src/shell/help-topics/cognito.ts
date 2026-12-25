@@ -311,6 +311,24 @@ export const help: ServiceHelp = {
 
       The IP address exceptions are always allowed or always blocked, whatever the risk is.
     `,
+    'Protect against malicious sign-in attempts': `
+      Threat protection compares a sign-in with the earlier ones of the user, such as the place, the
+      device and the IP address, and gives it a risk level. Your risk responses say what happens
+      then: the user signs in, has to give a second factor, or is blocked.
+    `,
+    'Protect against unsafe passwords': `
+      Threat protection looks for the password of a user in lists of passwords that have leaked from
+      other websites. You can block the user until they choose another password.
+    `,
+    'Log and analyze user activity': `
+      Each sign-in of a user is kept with its risk in the event history of the user. Log streaming
+      also sends the activity to CloudWatch Logs, Amazon Data Firehose or Amazon S3, where you can
+      search it and keep it longer.
+    `,
+    'Monitor authentication activities for analysis': `
+      In the mode Audit only, threat protection records the risks and blocks nobody. Watch the
+      results for some time before you choose risk responses that can stop a sign-in.
+    `,
     'Log streaming': `
       Sends the activity of users, with the risks that were found, to a place where you can keep and
       search it. It needs the Plus feature plan, and threat protection in the mode Audit only or
@@ -380,9 +398,65 @@ export const help: ServiceHelp = {
       The basic flow gives the application more control and is less safe. Leave it off unless you
       need it.
     `,
+    'Configure identity pool trust': `
+      Choose who can get AWS credentials from the identity pool: users who signed in, guests, or
+      both. For users who sign in, also choose the services where they do it. The next steps ask
+      only for what you chose here.
+    `,
+    'Configure permissions': `
+      The credentials that the identity pool gives out belong to an IAM role, and the policies of
+      the role decide what users may do. Users who signed in and guests have a role each. A new role
+      can do almost nothing at first: add policies to it in IAM.
+    `,
+    'Connect identity providers': `
+      Say which application of each provider the identity pool trusts, for example the app client of
+      a user pool or the client ID at Google. Tokens that were made for another application get no
+      credentials.
+
+      For each provider you can also choose the roles of its users, and which claims of the token
+      become session tags.
+    `,
+    'Configure properties': `
+      The name of the identity pool, whether your application may also use the basic (classic) flow,
+      and the tags. The name only helps you to find the pool: your application uses its ID.
+    `,
+    'Review and create': `
+      Check your choices, and go back to a step to change them. Nothing is made before you choose
+      Create identity pool. New IAM roles are made together with the identity pool.
+    `,
     'User pool details': `
       The user pool and the app client whose users get credentials. The identity pool accepts only
       tokens that were made for this app client.
+    `,
+    'Register your app': `
+      The provider signs users in only for applications that it knows. Register your application
+      there first. It gets an ID, and the tokens of its users carry this ID, so that the identity
+      pool can tell them from the tokens of other applications.
+    `,
+    'App ID': `
+      The ID that the provider gave your application when you registered it. The identity pool
+      accepts only tokens that were made for this application.
+    `,
+    'Client ID': `
+      The OAuth 2.0 client ID of your application at Google. It ends in .apps.googleusercontent.com.
+      The identity pool accepts only tokens that were made for this client.
+    `,
+    'Services ID': `
+      The identifier of the services ID that you made for your application in your Apple developer
+      account. The identity pool accepts only tokens that were made for it.
+    `,
+    'Consumer key': `
+      The key that names your application at Twitter, also called the API key. Together with the
+      consumer secret it lets Amazon Cognito check the tokens of your users.
+    `,
+    'OIDC details': `
+      An OpenID Connect provider that you added to IAM, with its URL and the client IDs of your
+      applications. The identity pool accepts the tokens of this provider for these client IDs.
+    `,
+    'SAML details': `
+      A SAML provider that you added to IAM with the metadata document of the identity provider, for
+      example the directory of a company. The identity pool accepts the assertions that this provider
+      signed.
     `,
     'Developer provider details': `
       For users who sign in with your own system. Your backend checks the user, and then asks Amazon

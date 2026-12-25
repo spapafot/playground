@@ -148,6 +148,17 @@ describe('searchConsole', () => {
     },
   );
 
+  it.each([
+    ['Elastic Compute Cloud', 'ec2'],
+    ['Virtual Private Cloud', 'vpc'],
+    ['Identity and Access Management', 'iam'],
+    ['Simple Storage Service', 's3'],
+    ['Relational Database Service', 'rds'],
+  ])('should find a service first by "%s", what its short name stands for', (name, id) => {
+    expect(searchConsole(name).services[0]?.id).toBe(id);
+    expect(searchConsole(name).features[0]?.service.id).toBe(id);
+  });
+
   it('should put features whose own name matches before those of a matching service', () => {
     const { features } = searchConsole('event');
     const nameMatches = features.map(({ text }) => /event/i.test(text));

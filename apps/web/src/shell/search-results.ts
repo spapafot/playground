@@ -47,9 +47,24 @@ function rankNames(names: readonly string[], words: readonly string[]): number {
   return names.some((name) => containsEveryWord(name, words)) ? 1 : 2;
 }
 
+/** What the short names of these services stand for. The pages of the console never write it out. */
+const WRITTEN_OUT_NAMES: Readonly<Record<string, string>> = {
+  ec2: 'Elastic Compute Cloud',
+  iam: 'Identity and Access Management',
+  rds: 'Relational Database Service',
+  s3: 'Simple Storage Service',
+  vpc: 'Virtual Private Cloud',
+};
+
 /** The short name, the one of the breadcrumbs, and the one of the Services menu and the titles. */
 function serviceNames(service: ServiceDefinition): string[] {
-  return [service.name, service.fullName, service.documentTitleName];
+  const writtenOutName = WRITTEN_OUT_NAMES[service.id];
+  return [
+    service.name,
+    service.fullName,
+    service.documentTitleName,
+    ...(writtenOutName ? [writtenOutName] : []),
+  ];
 }
 
 function searchServices(words: readonly string[]): ServiceDefinition[] {
