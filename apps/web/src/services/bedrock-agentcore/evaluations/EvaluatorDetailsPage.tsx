@@ -34,7 +34,7 @@ import type {
   RatingLevel,
   RatingScale,
 } from './evaluations-types';
-import { editDisabledReason } from './evaluator-actions';
+import { deleteDisabledReason, editDisabledReason } from './evaluator-actions';
 import { EvaluatorNotFound } from './EvaluatorNotFound';
 import { EVALUATOR_LIMITATION } from './limitations';
 
@@ -191,11 +191,15 @@ export function EvaluatorDetailsPage() {
           description={EVALUATOR_LIMITATION}
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <Button disabled={!evaluator} onClick={() => setIsDeleting(true)}>
+              <Button
+                disabled={!evaluator || deleteDisabledReason(evaluator) !== undefined}
+                disabledReason={evaluator && deleteDisabledReason(evaluator)}
+                onClick={() => setIsDeleting(true)}
+              >
                 Delete
               </Button>
               <Button
-                disabled={!evaluator || evaluator.isLocked}
+                disabled={!evaluator || editDisabledReason(evaluator) !== undefined}
                 disabledReason={evaluator && editDisabledReason(evaluator)}
                 onClick={() => navigate(evaluationPaths.editEvaluator(evaluatorId))}
               >

@@ -1,8 +1,12 @@
 import { agentCorePaths, pathSegment } from '../agentcore-paths';
 import { withTab } from '../components/tab-param';
 
-export type EvaluationTabId = 'batch-evaluation' | 'evaluators';
-export const EVALUATION_TAB_IDS: readonly EvaluationTabId[] = ['batch-evaluation', 'evaluators'];
+export type EvaluationTabId = 'batch-evaluation' | 'evaluation-configurations' | 'evaluators';
+export const EVALUATION_TAB_IDS: readonly EvaluationTabId[] = [
+  'batch-evaluation',
+  'evaluation-configurations',
+  'evaluators',
+];
 
 const EVALUATORS_PATH = `${agentCorePaths.evaluations}/evaluators`;
 const CONFIGURATIONS_PATH = `${agentCorePaths.evaluations}/evaluation-configurations`;

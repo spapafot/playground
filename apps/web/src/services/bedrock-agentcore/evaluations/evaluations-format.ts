@@ -4,6 +4,7 @@ import type {
   EvaluationConfigurationSummary,
   EvaluatorLevel,
   EvaluatorSummary,
+  FilterOperator,
 } from './evaluations-types';
 
 const BUILT_IN_TYPE = 'Builtin';
@@ -32,6 +33,17 @@ const STATUSES: Record<string, StatusDisplay> = {
   ERROR: { type: 'error', label: 'Error' },
 };
 
+export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
+  Equals: 'Equals',
+  NotEquals: 'Does not equal',
+  Contains: 'Contains',
+  NotContains: 'Does not contain',
+  GreaterThan: 'Greater than',
+  GreaterThanOrEqual: 'Greater than or equal',
+  LessThan: 'Less than',
+  LessThanOrEqual: 'Less than or equal',
+};
+
 /** Names of the service for settings that no form has. */
 const SETTING_LABELS: Record<string, string> = {
   additionalModelRequestFields: 'additional model request fields',
@@ -56,10 +68,14 @@ export function evaluationStatus(status: string | null): StatusDisplay | null {
   return status ? (STATUSES[status] ?? { type: 'info', label: status }) : null;
 }
 
+export function executionStatus(isEnabled: boolean): StatusDisplay {
+  return isEnabled ? { type: 'success', label: 'Enabled' } : { type: 'stopped', label: 'Disabled' };
+}
+
 /** While true, the service refuses every change with a conflict. */
-export function isConfigurationChanging({
+export function isChanging({
   status,
-}: Pick<EvaluationConfigurationSummary, 'status'>): boolean {
+}: Pick<EvaluationConfigurationSummary | EvaluatorSummary, 'status'>): boolean {
   return ['CREATING', 'UPDATING', 'DELETING'].includes(status ?? '');
 }
 

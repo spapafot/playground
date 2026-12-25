@@ -13,13 +13,27 @@ const EvaluatorDetailsPage = lazy(async () => ({
 const EditEvaluatorPage = lazy(async () => ({
   default: (await import('./EditEvaluatorPage')).EditEvaluatorPage,
 }));
+const CreateConfigurationPage = lazy(async () => ({
+  default: (await import('./CreateConfigurationPage')).CreateConfigurationPage,
+}));
+const ConfigurationDetailsPage = lazy(async () => ({
+  default: (await import('./ConfigurationDetailsPage')).ConfigurationDetailsPage,
+}));
+const EditConfigurationPage = lazy(async () => ({
+  default: (await import('./EditConfigurationPage')).EditConfigurationPage,
+}));
 
 const EVALUATIONS_CRUMB: Breadcrumb = { text: 'Evaluations', href: agentCorePaths.evaluations };
 const EVALUATORS_CRUMB: Breadcrumb = {
   text: 'Custom evaluators',
   href: evaluationPaths.tab('evaluators'),
 };
+const CONFIGURATIONS_CRUMB: Breadcrumb = {
+  text: 'Evaluation configurations',
+  href: evaluationPaths.tab('evaluation-configurations'),
+};
 const CREATE_EVALUATOR_TITLE = 'Create custom evaluator';
+const CREATE_CONFIGURATION_TITLE = 'Create evaluation configuration';
 
 function evaluatorId(params: RouteParams): string {
   return params.evaluatorId ?? '';
@@ -28,6 +42,19 @@ function evaluatorId(params: RouteParams): string {
 function evaluatorCrumbs(params: RouteParams): Breadcrumb[] {
   const id = evaluatorId(params);
   return [EVALUATIONS_CRUMB, EVALUATORS_CRUMB, { text: id, href: evaluationPaths.evaluator(id) }];
+}
+
+function configurationId(params: RouteParams): string {
+  return params.configurationId ?? '';
+}
+
+function configurationCrumbs(params: RouteParams): Breadcrumb[] {
+  const id = configurationId(params);
+  return [
+    EVALUATIONS_CRUMB,
+    CONFIGURATIONS_CRUMB,
+    { text: id, href: evaluationPaths.configuration(id) },
+  ];
 }
 
 /** Static segments ("create") come before the parameter routes. */
@@ -58,5 +85,32 @@ export const evaluationsRoutes: ServiceRoute[] = [
     component: EvaluatorDetailsPage,
     pageTitle: evaluatorId,
     breadcrumbs: evaluatorCrumbs,
+  },
+  {
+    path: evaluationPaths.createConfiguration,
+    component: CreateConfigurationPage,
+    pageTitle: () => CREATE_CONFIGURATION_TITLE,
+    breadcrumbs: () => [
+      EVALUATIONS_CRUMB,
+      CONFIGURATIONS_CRUMB,
+      { text: CREATE_CONFIGURATION_TITLE, href: evaluationPaths.createConfiguration },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: evaluationPaths.editConfigurationPattern,
+    component: EditConfigurationPage,
+    pageTitle: (params) => `Edit ${configurationId(params)}`,
+    breadcrumbs: (params) => [
+      ...configurationCrumbs(params),
+      { text: 'Edit', href: evaluationPaths.editConfiguration(configurationId(params)) },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: evaluationPaths.configurationPattern,
+    component: ConfigurationDetailsPage,
+    pageTitle: configurationId,
+    breadcrumbs: configurationCrumbs,
   },
 ];

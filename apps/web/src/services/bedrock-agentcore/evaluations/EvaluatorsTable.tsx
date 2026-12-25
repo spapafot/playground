@@ -15,7 +15,7 @@ import { evaluationPaths } from './evaluations-paths';
 import { useEvaluators } from './evaluations-queries';
 import type { EvaluatorSummary } from './evaluations-types';
 import { EVALUATOR_LIMITATION } from './limitations';
-import { editDisabledReason } from './evaluator-actions';
+import { deleteDisabledReason, editDisabledReason } from './evaluator-actions';
 
 const COLUMNS: TableProps.ColumnDefinition<EvaluatorSummary>[] = [
   {
@@ -89,15 +89,15 @@ export function EvaluatorsTable() {
         renderActions={(selected) => (
           <SpaceBetween direction="horizontal" size="xs">
             <Button
-              disabled={!selected || selected.isLocked}
+              disabled={!selected || editDisabledReason(selected) !== undefined}
               disabledReason={selected && editDisabledReason(selected)}
               onClick={() => selected && navigate(evaluationPaths.editEvaluator(selected.id))}
             >
               Edit
             </Button>
             <Button
-              disabled={!selected || isBuiltIn(selected)}
-              disabledReason={selected && "A built-in evaluator can't be deleted."}
+              disabled={!selected || deleteDisabledReason(selected) !== undefined}
+              disabledReason={selected && deleteDisabledReason(selected)}
               onClick={() => selected && setDeleting(selected)}
             >
               Delete

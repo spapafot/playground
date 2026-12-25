@@ -10,7 +10,7 @@ This file holds the shared chrome, the side navigation, the routes, the scope an
 | harness         | `agentcore-harness.md`         | Harnesses, Playground                                                              |
 | tools           | `agentcore-tools.md`           | Browser and browser profiles, Code Interpreter, Gateways and configuration bundles |
 | identity-memory | `agentcore-identity-memory.md` | Outbound Auth, Memory, Knowledge Bases (KB), Evaluations                           |
-| evaluations     | `agentcore-evaluations.md`     | Custom evaluators                                                                  |
+| evaluations     | `agentcore-evaluations.md`     | Evaluation configurations, custom evaluators                                       |
 
 ## Captures
 
@@ -66,7 +66,6 @@ Playground keeps Overview, Agents, Playground; **Connections** Browser, Code Int
 | Policy                                                                        | `ListPolicyEngines` and `ListPolicies` are stubs.                                                                                                                                                                           |
 | Optimizations                                                                 | Insights: no operations. Recommendations: `ListRecommendations` is a stub. A/B tests: `CreateAbTest` works but needs an online evaluation configuration, which the emulator can create but neither list nor delete (stubs). |
 | Registry                                                                      | `ListRegistries` answers AccessDenied / is a stub; the console reports a regional limit.                                                                                                                                    |
-| Evaluations: Evaluation configurations and Evaluators tabs                    | `ListOnlineEvaluationConfigs` and `ListEvaluators` are stubs.                                                                                                                                                               |
 | Outbound Auth: API key providers                                              | Create, get, update and delete work, but `ListApiKeyCredentialProviders` is a stub.                                                                                                                                         |
 | Code Interpreter: custom code interpreters                                    | Create, get and delete work, but `ListCodeInterpreters` is a stub; only the built-in `aws.codeinterpreter.v1` is shown (GetCodeInterpreter).                                                                                |
 | Agent runtime versions, browser and code interpreter sessions, memory records | List operations are stubs.                                                                                                                                                                                                  |

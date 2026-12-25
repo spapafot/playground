@@ -23,6 +23,7 @@ import {
   evaluationPaths,
   type EvaluationTabId,
 } from '../../evaluations/evaluations-paths';
+import { ConfigurationsTable } from '../../evaluations/ConfigurationsTable';
 import { EvaluatorsTable } from '../../evaluations/EvaluatorsTable';
 import { DeleteResourcesModal } from '../components/DeleteResourcesModal';
 import { HowItWorks } from '../components/HowItWorks';
@@ -231,6 +232,18 @@ export function EvaluationsPage() {
                 </div>
               ),
             },
+            {
+              title: 'Create an evaluation configuration',
+              description:
+                'Evaluation configurations associate agents to evaluators to monitor performance.',
+              action: (
+                <div>
+                  <Button onClick={() => navigate(evaluationPaths.createConfiguration)}>
+                    Create evaluation configuration
+                  </Button>
+                </div>
+              ),
+            },
           ]}
         />
         <Tabs
@@ -244,6 +257,11 @@ export function EvaluationsPage() {
               id: 'batch-evaluation',
               label: 'Batch evaluation',
               content: <BatchEvaluationsTable />,
+            },
+            {
+              id: 'evaluation-configurations',
+              label: 'Evaluation configurations',
+              content: <ConfigurationsTable />,
             },
             { id: 'evaluators', label: 'Custom evaluators', content: <EvaluatorsTable /> },
           ]}

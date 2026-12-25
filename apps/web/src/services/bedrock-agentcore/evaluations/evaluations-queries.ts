@@ -15,7 +15,7 @@ import {
   updateEvaluationConfiguration,
   updateEvaluator,
 } from './evaluations-api';
-import { isConfigurationChanging } from './evaluations-format';
+import { isChanging } from './evaluations-format';
 import type {
   EvaluationConfiguration,
   EvaluationConfigurationSummary,
@@ -38,6 +38,9 @@ export function useEvaluators(): UseQueryResult<EvaluatorSummary[], ApiError> {
   return useQuery<EvaluatorSummary[], ApiError>({
     queryKey: [...EVALUATORS_KEY, 'list'],
     queryFn: listEvaluators,
+    // A deleted evaluator stays listed as Deleting for some seconds
+    refetchInterval: ({ state }) =>
+      (state.data ?? []).some(isChanging) ? TRANSITIONAL_REFRESH_MS : false,
   });
 }
 
@@ -75,7 +78,7 @@ export function useEvaluationConfigurations(): UseQueryResult<
     queryKey: [...CONFIGURATIONS_KEY, 'list'],
     queryFn: listEvaluationConfigurations,
     refetchInterval: ({ state }) =>
-      (state.data ?? []).some(isConfigurationChanging) ? TRANSITIONAL_REFRESH_MS : false,
+      (state.data ?? []).some(isChanging) ? TRANSITIONAL_REFRESH_MS : false,
   });
 }
 
@@ -86,7 +89,7 @@ export function useEvaluationConfiguration(
     queryKey: evaluationKeys.configuration(id),
     queryFn: () => getEvaluationConfiguration(id),
     refetchInterval: ({ state }) =>
-      state.data && isConfigurationChanging(state.data) ? TRANSITIONAL_REFRESH_MS : false,
+      state.data && isChanging(state.data) ? TRANSITIONAL_REFRESH_MS : false,
   });
 }
 

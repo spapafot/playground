@@ -1,7 +1,7 @@
 import FormField from '@cloudscape-design/components/form-field';
 import Multiselect from '@cloudscape-design/components/multiselect';
 
-import { formatEvaluatorType, isBuiltIn } from './evaluations-format';
+import { formatEvaluatorType, isBuiltIn, isChanging } from './evaluations-format';
 import { useEvaluators } from './evaluations-queries';
 import type { EvaluatorSummary } from './evaluations-types';
 
@@ -24,7 +24,7 @@ export function EvaluatorsField({
   errorText,
 }: EvaluatorsFieldProps) {
   const { data: evaluators = [], isPending, error, refetch } = useEvaluators();
-  const custom = evaluators.filter((evaluator) => !isBuiltIn(evaluator));
+  const custom = evaluators.filter((evaluator) => !isBuiltIn(evaluator) && !isChanging(evaluator));
   const options = evaluators.map(toOption);
   return (
     <FormField label="Evaluators" constraintText={constraintText} errorText={errorText}>

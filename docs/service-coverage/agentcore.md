@@ -1,6 +1,6 @@
 # Amazon Bedrock AgentCore
 
-Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth, memory, knowledge bases (shared with Bedrock) and batch evaluations.
+Playground covers agents with their versions and endpoints, harnesses with the Playground, browsers and browser profiles, the built-in code interpreter, gateways with targets and configuration bundles, outbound auth, memory, knowledge bases (shared with Bedrock), batch evaluations, evaluation configurations and custom evaluators.
 
 Column values are explained in the [coverage index](../service-coverage.md).
 
@@ -42,10 +42,10 @@ Column values are explained in the [coverage index](../service-coverage.md).
 | Memory - memory records                                      | Tab     | Built        | Partial    | List, search, create, edit, delete; the emulator repeats the messages instead of extracting facts         |
 | Memory - events                                              | Tab     | Built        | Works      | Per actor and session; create and delete                                                                  |
 | Memory - tags                                                | Tab     | Built        | Works      |                                                                                                           |
-| Resources - Evaluations                                      | Nav     | Built        | Works      | The Batch evaluation and Custom evaluators tabs                                                           |
+| Resources - Evaluations                                      | Nav     | Built        | Works      | -                                                                                                         |
 | Evaluations - Start, Stop, Delete batch evaluation           | Action  | Built        | Works      | -                                                                                                         |
 | Evaluations - Compare                                        | Action  | Missing      | Partial    | The emulator returns no results                                                                           |
-| Evaluations - Evaluation configurations                      | Tab     | Missing      | Works      | -                                                                                                         |
+| Evaluations - Evaluation configurations                      | Tab     | Built        | Partial    | Create, edit, enable, disable, delete; the emulator samples no traces, so there are no scores             |
 | Evaluations - Custom evaluators                              | Tab     | Built        | Partial    | Create, edit, delete; evaluations call no model or function, so there are no scores. Tags cannot be read  |
 | Resources - Gateways                                         | Nav     | Built        | Works      | Gateways and Configuration bundles tabs; metric columns left out                                          |
 | Gateways - Create, Edit, Delete gateway                      | Action  | Built        | Works      | IAM or JWT inbound auth; custom claims are kept but not editable; delete is refused while targets exist   |

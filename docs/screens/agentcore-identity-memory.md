@@ -53,8 +53,8 @@ From `05-knowledge-bases.html`. The page lists the same bedrock-agent knowledge 
 From `14-batch-evaluations.html`.
 
 - **Header:** "Evaluations". The cross-Region notice and the "Transaction Search required for trace delivery" alert (a CloudWatch setting) are left out.
-- **How it works:** the console has three steps in three columns; Playground keeps the first, in the first of three columns, "Create a batch evaluation": "Create a batch evaluation to assess built-in or custom evaluator scores for agent traces. Compare results to assess performance over variations." Button "Create batch evaluation". "Create an evaluation configuration" and "View results in AgentCore Observability" are left out.
-- **Tabs:** Batch evaluation, Evaluation configurations, Custom evaluators. Playground shows "Batch evaluation" and "Custom evaluators" (`agentcore-evaluations.md`); the address names the open tab (`?tab=`).
+- **How it works:** the console has three steps in three columns; Playground keeps the first two, in three columns, "Create a batch evaluation": "Create a batch evaluation to assess built-in or custom evaluator scores for agent traces. Compare results to assess performance over variations." Button "Create batch evaluation". "Create an evaluation configuration": "Evaluation configurations associate agents to evaluators to monitor performance." (the sentence about A/B tests is left out). Button "Create evaluation configuration". "View results in AgentCore Observability" is left out.
+- **Tabs:** Batch evaluation, Evaluation configurations, Custom evaluators. The last two are in `agentcore-evaluations.md`; the address names the open tab (`?tab=`).
 - **Table "Batch evaluation (`<n>`)"**, "Info". Actions in order: Delete, Compare, Create batch evaluation (primary); Refresh first (convention). Filter placeholder "Find batch evaluation". Multi selection.
   - Columns: Name, Description, Evaluators, Status, Creation time (UTC`<offset>`), Updated time (UTC`<offset>`).
   - Empty state: "No batch evaluations available".
@@ -106,10 +106,9 @@ Console conventions (DESIGN.md "Page patterns"); labels follow the AgentCore API
 | Memory: the six metric columns                                                                                                              | CloudWatch metrics; the emulator records none.                                                                        |
 | Memory: custom and episodic strategies, KMS key                                                                                             | Custom strategies need model and prompt overrides.                                                                    |
 | Knowledge Bases: Test, Use with Amazon Quick                                                                                                | Retrieval testing is not built (as in Bedrock); Amazon Quick is another product.                                      |
-| Evaluations: Evaluation configurations tab                                                                                                  | Not built yet.                                                                                                        |
 | Evaluations: Compare                                                                                                                        | Needs evaluation results; the emulator returns none.                                                                  |
 | Evaluations: time range filter                                                                                                              | The emulator refuses the SDK's timestamps in `filterConfig.timeRange` (400 "invalid timestamp: failed to parse int"). |
-| Evaluations: How it works steps 2 and 3, Transaction Search alert                                                                           | Evaluation configurations and Observability are not built.                                                            |
+| Evaluations: How it works step 3, Transaction Search alert                                                                                  | Observability is not built.                                                                                           |
 
 ## Emulator behaviour
 
