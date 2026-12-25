@@ -110,15 +110,21 @@ function ToolResultsForm({
   );
 }
 
+/** A browser takes the focus from a disabled button only with the next frame. */
+function isFocusLost(): boolean {
+  const { activeElement } = document;
+  return !activeElement || activeElement === document.body || activeElement.matches(':disabled');
+}
+
 /**
- * The button that sends a message is disabled or gone while the answer comes, and the keyboard
+ * The button that sends a message is disabled or gone once the answer is there, and the keyboard
  * focus with it. This puts it into the field for the next message.
  */
 function useFocusAfterAnswer(status: string, answeredId: number | undefined) {
   const formRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const hasAnswer = status === 'success' || status === 'error';
-    if (hasAnswer && document.activeElement === document.body) {
+    if (hasAnswer && isFocusLost()) {
       formRef.current?.querySelector('textarea')?.focus();
     }
   }, [status, answeredId]);

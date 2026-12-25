@@ -368,6 +368,28 @@ describe('harness pages', () => {
       await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus());
     });
 
+    it('should put the focus into the message field after an answer in words', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      const parts = [{ type: 'TEXT', text: 'Hello to you.' }];
+      mockApi({
+        ...HARNESS_ROUTE,
+        [`POST ${API.invocations}`]: {
+          body: { answer: { parts, stopReason: 'end_turn', inputTokens: 1, outputTokens: 2 } },
+        },
+      });
+      renderApp(`${PLAYGROUND}?harness=${HARNESS_ID}`);
+      const message = await screen.findByRole('textbox', { name: 'Message' });
+      await user.type(message, 'Hello');
+
+      // Act
+      await user.click(screen.getByRole('button', { name: 'Send message' }));
+
+      // Assert: the send button stays, but the empty field disables it
+      expect(await screen.findByText('Hello to you.')).toBeVisible();
+      await waitFor(() => expect(message).toHaveFocus());
+    });
+
     it('should keep the message when the harness cannot answer', async () => {
       const user = userEvent.setup();
       mockApi({
