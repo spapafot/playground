@@ -3,6 +3,7 @@ import { createBuildAssessRoutes } from './build-assess/routes.js';
 import type { BedrockAreaRoutes, BedrockContext } from './bedrock-context.js';
 import { createCatalogRoutes } from './catalog/routes.js';
 import { createCustomizationRoutes } from './customization/routes.js';
+import { createFlowsRoutes } from './flows/routes.js';
 import { createInferenceRoutes } from './inference/routes.js';
 import { createKnowledgeBasesRoutes } from './knowledge-bases/routes.js';
 import { createPromptManagementRoutes } from './prompt-management/routes.js';
@@ -18,6 +19,7 @@ import { createSharedRoutes } from './shared/routes.js';
  * - customization: /custom-models, /customization-jobs, /invocation-logging
  * - knowledge-bases: /knowledge-bases
  * - prompt-management: /prompts
+ * - flows: /flows
  * - safeguards: /guardrails, /automated-reasoning-policies
  * - build-assess: /data-automation, /evaluation-jobs
  */
@@ -28,6 +30,7 @@ const AREA_ROUTES: readonly BedrockAreaRoutes[] = [
   createCustomizationRoutes,
   createKnowledgeBasesRoutes,
   createPromptManagementRoutes,
+  createFlowsRoutes,
   createSafeguardsRoutes,
   createBuildAssessRoutes,
 ];
