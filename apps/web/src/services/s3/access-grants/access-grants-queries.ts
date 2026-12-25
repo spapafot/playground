@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 
 import type { ApiError } from '../../../api/client';
+import { saveWithServiceRole } from '../../../components/save-with-service-role';
 import type { ServiceRoleChoice } from '../../../components/service-role';
-import { createWithServiceRole } from '../shared/new-service-role';
 import { useInvalidatingMutation } from '../shared/use-invalidating-mutation';
 import { accessGrantsApi } from './access-grants-api';
 import type { TagMap, TagsChange } from '../s3-types';
@@ -61,15 +61,12 @@ export function useAccessGrantsLocations() {
 
 export function useRegisterLocation() {
   return useInvalidatingMutation(
-    async ({ scope, role }: { scope: string; role: ServiceRoleChoice }) =>
-      createWithServiceRole(
-        role,
-        GRANTS_ROLE_SERVICE_ID,
-        (roleArn) => accessGrantsApi.registerLocation({ scope, roleArn }),
-        async () => {
-          if (!(await accessGrantsApi.getInstance())) throw new Error(NO_INSTANCE_MESSAGE);
-        },
-      ),
+    async ({ scope, role }: { scope: string; role: ServiceRoleChoice }) => {
+      if (!(await accessGrantsApi.getInstance())) throw new Error(NO_INSTANCE_MESSAGE);
+      return saveWithServiceRole(role, GRANTS_ROLE_SERVICE_ID, (roleArn) =>
+        accessGrantsApi.registerLocation({ scope, roleArn }),
+      );
+    },
     [keys.locations],
   );
 }
@@ -77,7 +74,7 @@ export function useRegisterLocation() {
 export function useSetLocationRole(id: string) {
   return useInvalidatingMutation(
     async (role: ServiceRoleChoice) =>
-      createWithServiceRole(role, GRANTS_ROLE_SERVICE_ID, (roleArn) =>
+      saveWithServiceRole(role, GRANTS_ROLE_SERVICE_ID, (roleArn) =>
         accessGrantsApi.setLocationRole(id, roleArn),
       ),
     [keys.locations],
