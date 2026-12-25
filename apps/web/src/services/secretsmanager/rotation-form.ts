@@ -171,17 +171,23 @@ export function reapplyRotation(
   };
 }
 
-/** The stored settings that the next save replaces, such as "Rotation schedule: rate(5 days)". */
+/** The stored settings that the next save changes, such as "Rotation schedule: rate(5 days)". */
 export function replacedRotation(
   rotation: SecretRotation,
   { lambdaArn, rules }: RotationInput,
 ): string[] {
   const schedule = formatRotationSchedule(rotation);
   const window = rotation.duration ? `, window ${formatWindowDuration(rotation.duration)}` : '';
+  // Turning rotation on sends the function and the schedule also when they stay the same
+  const stored = storedSchedule(rotation);
+  const keepsRules =
+    rules?.duration === (rotation.duration ?? undefined) &&
+    rules?.scheduleExpression === stored?.scheduleExpression &&
+    rules?.automaticallyAfterDays === stored?.automaticallyAfterDays;
   return [
     ...(rotation.enabled ? [] : ['Automatic rotation: off']),
-    ...(rules ? [`Rotation schedule: ${schedule}${window}`] : []),
-    ...(lambdaArn === undefined
+    ...(rules && !keepsRules ? [`Rotation schedule: ${schedule}${window}`] : []),
+    ...(lambdaArn === undefined || lambdaArn === rotation.lambdaArn
       ? []
       : [`Lambda rotation function: ${rotation.lambdaArn ?? EMPTY_VALUE}`]),
   ];
