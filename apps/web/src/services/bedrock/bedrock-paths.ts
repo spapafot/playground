@@ -14,6 +14,7 @@ export const bedrockPaths = {
   customModels: `${BEDROCK_BASE_PATH}/custom-models`,
   promptRouters: `${BEDROCK_BASE_PATH}/prompt-routers`,
   knowledgeBases: `${BEDROCK_BASE_PATH}/knowledge-bases`,
+  flows: `${BEDROCK_BASE_PATH}/flows`,
   automatedReasoning: `${BEDROCK_BASE_PATH}/automated-reasoning`,
   guardrails: `${BEDROCK_BASE_PATH}/guardrails`,
   promptManagement: `${BEDROCK_BASE_PATH}/prompt-management`,

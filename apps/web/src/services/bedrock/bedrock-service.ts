@@ -5,6 +5,7 @@ import { buildBedrockNavItems } from './bedrock-navigation';
 import { buildAssessRoutes } from './build-assess/build-assess-routes';
 import { catalogRoutes } from './catalog/catalog-routes';
 import { customizationRoutes } from './customization/customization-routes';
+import { flowRoutes } from './flows/flow-routes';
 import { inferenceRoutes } from './inference/inference-routes';
 import { knowledgeBasesRoutes } from './knowledge-bases/knowledge-bases-routes';
 import { promptRoutes } from './prompt-management/prompt-routes';
@@ -30,6 +31,7 @@ export const bedrockService: ServiceDefinition = {
     ...inferenceRoutes,
     ...customizationRoutes,
     ...knowledgeBasesRoutes,
+    ...flowRoutes,
     ...safeguardsRoutes,
     ...promptRoutes,
     ...buildAssessRoutes,

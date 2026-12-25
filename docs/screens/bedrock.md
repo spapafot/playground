@@ -4,15 +4,17 @@ Amazon Bedrock (Wave 4). Labels are verbatim from the real console unless marked
 
 This file holds the shared chrome, the side navigation, the routes, the scope and the emulator behaviour. Each area's screens are in their own file:
 
-| Area            | Spec                         | Screens                                                                      |
-| --------------- | ---------------------------- | ---------------------------------------------------------------------------- |
-| catalog         | `bedrock-catalog.md`         | Overview, Model catalog and model details, Chat / Text playground, Tokenizer |
-| inference       | `bedrock-inference.md`       | Inference profiles, Prompt routers, Batch inference                          |
-| customization   | `bedrock-customization.md`   | Custom models (models and jobs), Settings                                    |
-| knowledge-bases | `bedrock-knowledge-bases.md` | Knowledge Bases (KB), data sources, sync, test                               |
-| safeguards      | `bedrock-safeguards.md`      | Guardrails, Automated Reasoning                                              |
-| build-assess    | `bedrock-build-assess.md`    | Data Automation                                                              |
-| build-assess    | `bedrock-evaluations.md`     | Evaluations                                                                  |
+| Area            | Spec                           | Screens                                                                      |
+| --------------- | ------------------------------ | ---------------------------------------------------------------------------- |
+| catalog         | `bedrock-catalog.md`           | Overview, Model catalog and model details, Chat / Text playground, Tokenizer |
+| inference       | `bedrock-inference.md`         | Inference profiles, Prompt routers, Batch inference                          |
+| customization   | `bedrock-customization.md`     | Custom models (models and jobs), Settings                                    |
+| knowledge-bases | `bedrock-knowledge-bases.md`   | Knowledge Bases (KB), data sources, sync, test                               |
+| flows           | `bedrock-flows.md`             | Flows, versions, aliases                                                     |
+| prompts         | `bedrock-prompt-management.md` | Prompt Management                                                            |
+| safeguards      | `bedrock-safeguards.md`        | Guardrails, Automated Reasoning                                              |
+| build-assess    | `bedrock-build-assess.md`      | Data Automation                                                              |
+| build-assess    | `bedrock-evaluations.md`       | Evaluations                                                                  |
 
 ## Captures
 
@@ -106,7 +108,6 @@ Left out, with the reason (see "Emulator behaviour" for the probes):
 | Provisioned Throughput                                       | Only "Purchase Provisioned Throughput" can fill the list; excluded by decision.                                                                                                                                                                                                                                                                                                  |
 | Imported models                                              | `ListImportedModels` and `ListModelImportJobs` are stubs (501).                                                                                                                                                                                                                                                                                                                  |
 | Marketplace model deployments, Model catalog Marketplace tab | Need a SageMaker / Marketplace subscription the emulator does not model.                                                                                                                                                                                                                                                                                                         |
-| Flows                                                        | Not built yet.                                                                                                                                                                                                                                                                                                                                                                   |
 | Advanced Prompt Optimization                                 | Not built yet.                                                                                                                                                                                                                                                                                                                                                                   |
 | Model access                                                 | A retirement notice (feature state).                                                                                                                                                                                                                                                                                                                                             |
 | Guardrails organization section                              | The Organizations Bedrock policy is disabled (feature state).                                                                                                                                                                                                                                                                                                                    |

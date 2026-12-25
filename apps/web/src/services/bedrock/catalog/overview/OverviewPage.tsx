@@ -124,6 +124,12 @@ const SECTIONS: OverviewSection[] = [
             link: { text: 'View Knowledge Bases', href: bedrockPaths.knowledgeBases },
           },
           {
+            title: 'Flows',
+            description:
+              'Connect Prompts, Agents, Knowledge Bases, Guardrails and other AWS services using a node-based visual builder to create, test and deploy user-defined GenAI applications.',
+            link: { text: 'View Flows', href: bedrockPaths.flows },
+          },
+          {
             title: 'Automated Reasoning',
             description:
               'Create and manage policies that encapsulate the rules of a knowledge domain into a structured format. These policies can be used with Automated Reasoning checks in Amazon Bedrock Guardrails to ensure foundational models content is factually accurate.',

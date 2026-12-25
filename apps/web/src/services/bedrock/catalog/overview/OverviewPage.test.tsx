@@ -34,6 +34,7 @@ describe('OverviewPage', () => {
         '/bedrock/custom-models',
         '/bedrock/prompt-routers',
         '/bedrock/knowledge-bases',
+        '/bedrock/flows',
         '/bedrock/automated-reasoning',
         '/bedrock/guardrails',
         '/bedrock/data-automation',
@@ -52,12 +53,7 @@ describe('OverviewPage', () => {
     await screen.findByRole('heading', { level: 2, name: 'Test' });
 
     // Assert
-    for (const text of [
-      'View Quickstart',
-      'View API keys',
-      'View Provisioned Throughput',
-      'View Flows',
-    ]) {
+    for (const text of ['View Quickstart', 'View API keys', 'View Provisioned Throughput']) {
       expect(screen.queryByText(text)).not.toBeInTheDocument();
     }
   });

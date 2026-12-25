@@ -26,6 +26,7 @@ export type BedrockQueryArea =
   | 'knowledge-bases'
   | 'guardrails'
   | 'prompt-management'
+  | 'flows'
   | 'automated-reasoning'
   | 'data-automation'
   | 'agents'
