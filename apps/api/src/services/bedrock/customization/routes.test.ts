@@ -848,6 +848,18 @@ describe('Bedrock customization routes', () => {
         expect(response.status).toBe(409);
       });
 
+      it('should refuse an S3 location for one that was removed meanwhile', async () => {
+        // Act
+        const { response, saved } = await putLogging(
+          { ...STORED, s3Config: undefined } as unknown as typeof STORED,
+          { ...LOADED, s3Uri: 's3://lc-other/', loaded: LOADED },
+        );
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(saved).toBeUndefined();
+      });
+
       it('should refuse a save that would leave no destination', async () => {
         // Act: the S3 location was removed meanwhile, and the user removes CloudWatch Logs
         const { response } = await putLogging(

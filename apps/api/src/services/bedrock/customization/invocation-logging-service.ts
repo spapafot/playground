@@ -112,8 +112,8 @@ export function toLoggingConfig(
 
 /**
  * What the user changed in the settings the form was opened with, applied to the current ones. A
- * save is refused when logging was turned on or off elsewhere, when the CloudWatch Logs destination
- * was changed on both sides, or when no destination would be left.
+ * save is refused when logging was turned on or off elsewhere, when a destination was changed on both
+ * sides, or when no destination would be left.
  */
 export function applyLoggingEdit(
   current: InvocationLoggingDto | null,
@@ -126,12 +126,12 @@ export function applyLoggingEdit(
     isDeepStrictEqual(loadedValue, desiredValue) ? currentValue : desiredValue;
   const isIncluded = (type: keyof InvocationLoggingDataTypes) =>
     pick(current.dataTypes[type], loaded.dataTypes[type], desired.dataTypes[type]);
-  // The log group, the role and the location for large data belong together
-  if (
-    !isDeepStrictEqual(desired.cloudWatch, loaded.cloudWatch) &&
-    !isDeepStrictEqual(desired.cloudWatch, current.cloudWatch) &&
-    !isDeepStrictEqual(current.cloudWatch, loaded.cloudWatch)
-  ) {
+  // CloudWatch Logs goes as one: the log group, the role and the location for large data
+  const isChangedOnBothSides = (destination: 's3Uri' | 'cloudWatch') =>
+    !isDeepStrictEqual(desired[destination], loaded[destination]) &&
+    !isDeepStrictEqual(desired[destination], current[destination]) &&
+    !isDeepStrictEqual(current[destination], loaded[destination]);
+  if (isChangedOnBothSides('s3Uri') || isChangedOnBothSides('cloudWatch')) {
     throw changedSinceOpenedError(LOGGING_SUBJECT);
   }
   const settings: InvocationLoggingDto = {
