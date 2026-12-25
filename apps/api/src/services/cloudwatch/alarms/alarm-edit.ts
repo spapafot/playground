@@ -126,7 +126,7 @@ export function mergeWatchingAlarmEdit<Settings extends WatchingAlarmSettings>(
   const merged = mergeEdit<WatchingAlarmFields>(
     subject,
     { current: settingsOfMetricAlarm(current), edited, loaded },
-    { units: [CONDITION_FIELDS], lists: ACTION_LISTS },
+    { units: [CONDITION_FIELDS, 'warmUp'], lists: ACTION_LISTS },
   );
   if (!watchesSameKind(merged, edited)) throw changedSinceOpenedError(subject);
   return merged as Settings;

@@ -360,9 +360,9 @@ function mergeRuleSettings(current: Rule, edited: RuleInput, loaded?: RuleInput)
     scheduleExpression: current.ScheduleExpression,
   };
   const merged = mergeEdit(
-    `The event pattern of ${current.Name}`,
+    `The rule ${current.Name}`,
     { current: stored, edited: ruleSettings(edited), loaded: loaded && ruleSettings(loaded) },
-    { units: ['eventPattern'] },
+    { units: ['eventPattern', 'scheduleExpression'] },
   );
   return { ...merged, state: merged.state === stored.state ? current.State : merged.state };
 }

@@ -304,6 +304,20 @@ describe('saves of an alarm', () => {
       expect(savedMetricAlarm()).toBeUndefined();
     });
 
+    it('should refuse another warm-up period when the warm-up was changed elsewhere', async () => {
+      storeMetricAlarm(stored);
+      const loaded = { ...settings, warmUp: { minutes: 30, waitForFullPeriod: false } };
+
+      const save = service.updateQueryAlarm(
+        ALARM_NAME,
+        { ...loaded, warmUp: { ...loaded.warmUp, minutes: 60 } },
+        loaded,
+      );
+
+      await expect(save).rejects.toMatchObject(CHANGED_SINCE_OPENED);
+      expect(savedMetricAlarm()).toBeUndefined();
+    });
+
     it('should save nothing when the alarm watches a metric by now', async () => {
       // Arrange
       storeMetricAlarm({

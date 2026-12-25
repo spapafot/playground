@@ -371,8 +371,36 @@ describe('EventBridge rule service', () => {
     // Assert
     await expect(update).rejects.toMatchObject({
       name: 'ChangedSinceOpened',
-      message: expect.stringContaining('The event pattern of order-created changed') as string,
+      message: expect.stringContaining('The rule order-created changed') as string,
     });
+    expect(eventBridgeMock.commandCalls(PutRuleCommand)).toHaveLength(0);
+  });
+
+  it('should refuse to replace a schedule that was changed elsewhere', async () => {
+    // Arrange: one side changes the minute, the other one the hour
+    const opened = {
+      state: 'ENABLED' as const,
+      scheduleExpression: 'cron(0 2 * * ? *)',
+      targets: [],
+    };
+    eventBridgeMock.on(DescribeRuleCommand).resolves({
+      Arn: RULE_ARN,
+      State: 'ENABLED',
+      ScheduleExpression: 'cron(0 8 * * ? *)',
+    });
+    eventBridgeMock.on(ListTargetsByRuleCommand).resolves({ Targets: [] });
+
+    // Act
+    const update = updateRule(
+      context,
+      'default',
+      'order-created',
+      { ...opened, scheduleExpression: 'cron(30 2 * * ? *)' },
+      opened,
+    );
+
+    // Assert
+    await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
     expect(eventBridgeMock.commandCalls(PutRuleCommand)).toHaveLength(0);
   });
 
