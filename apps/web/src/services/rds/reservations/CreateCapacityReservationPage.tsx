@@ -127,7 +127,8 @@ export function CreateCapacityReservationPage() {
         actions={
           <FormActions
             submitLabel="Create capacity reservation"
-            isSubmitting={create.isPending}
+            // Until the page is gone: a cancelled reservation stays listed and keeps its name
+            isSubmitting={create.isPending || create.isSuccess}
             onCancel={() => navigate(rdsPaths.capacityReservations)}
           />
         }

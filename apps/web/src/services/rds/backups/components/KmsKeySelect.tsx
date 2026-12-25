@@ -44,7 +44,8 @@ function CreateKeyModal({ onDismiss, onCreated }: CreateKeyModalProps) {
 
   function submit(event?: FormEvent): void {
     event?.preventDefault();
-    if (aliasError) return;
+    // Enter in the field submits too, and a key without an alias could be made twice
+    if (aliasError || createKey.isPending) return;
     createKey.mutate(trimmed ? { alias: trimmed } : {}, {
       onSuccess: (key) => {
         notify({

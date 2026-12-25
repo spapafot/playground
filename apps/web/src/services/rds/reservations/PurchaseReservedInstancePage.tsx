@@ -65,6 +65,9 @@ export function PurchaseReservedInstancePage() {
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isReviewing, setReviewing] = useState(false);
+  // From the click until the page is gone: a second purchase would cost twice, and nobody can
+  // delete it. The purchase itself is over before the list page has loaded
+  const [isPurchasing, setPurchasing] = useState(false);
   const offerings = useReservedOfferings(product);
 
   const productOfferings = offerings.data ?? [];
@@ -107,6 +110,8 @@ export function PurchaseReservedInstancePage() {
   }
 
   function submit(input: PurchaseReservedInstanceInput): void {
+    if (isPurchasing) return;
+    setPurchasing(true);
     purchase.mutate(input, {
       onSuccess: (reservation) => {
         notify({
@@ -115,6 +120,7 @@ export function PurchaseReservedInstancePage() {
         });
         navigate(rdsPaths.reservedInstances);
       },
+      onError: () => setPurchasing(false),
     });
   }
 
@@ -291,12 +297,12 @@ export function PurchaseReservedInstancePage() {
         <ReviewPurchaseModal
           offering={offering}
           input={input}
-          isPurchasing={purchase.isPending}
+          isPurchasing={isPurchasing}
           error={purchase.error}
           onPurchase={() => submit(input)}
           onDismiss={() => {
             // A purchase on its way goes through; a second one would buy twice
-            if (!purchase.isPending) setReviewing(false);
+            if (!isPurchasing) setReviewing(false);
           }}
         />
       )}

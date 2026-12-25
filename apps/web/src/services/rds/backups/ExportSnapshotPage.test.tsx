@@ -2,7 +2,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
+import {
+  errorBody,
+  getRequestBodies,
+  lateRoute,
+  mockApi,
+  renderApp,
+} from '../../../test/test-utils';
 import {
   API,
   createExportTask,
@@ -145,6 +151,24 @@ describe('ExportSnapshotPage', () => {
       expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(2),
     );
     expect(screen.getByRole('radio', { name: 'Create and use a new service role' })).toBeChecked();
+  });
+
+  it('should create one key when Enter is pressed twice', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const { fetchMock } = mockExport({
+      [`POST ${API.kmsKeys}`]: lateRoute({ status: 201, body: { key: NEW_KEY } }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('button', { name: 'Create an AWS KMS key' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create an AWS KMS key' });
+
+    // Act
+    await user.type(within(dialog).getByRole('textbox', { name: 'Alias' }), '{Enter}{Enter}');
+
+    // Assert
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(getRequestBodies(fetchMock, 'POST', API.kmsKeys)).toEqual([{}]);
   });
 
   it('should offer only customer managed keys and create one in place', async () => {
