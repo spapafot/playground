@@ -44,6 +44,7 @@ const hyphenPrefix = 'lc-agentcore-tools-smoke';
 const browserName = `${underscorePrefix}_${suffix}`;
 const profileName = `${underscorePrefix}_p_${suffix}`;
 const bundleName = `${underscorePrefix}_${suffix}`;
+const sessionName = `${hyphenPrefix}-${suffix}`;
 const gatewayName = `${hyphenPrefix}-${suffix}`;
 const lambdaTargetName = 'lc-agentcore-tools-lambda';
 const mcpTargetName = 'lc-agentcore-tools-mcp';
@@ -215,6 +216,7 @@ async function browserPages(page) {
   await page.getByText('Enabled', { exact: true }).waitFor();
   await page.getByText(`s3://${recordingBucket}/sessions/`).waitFor();
   await screenshot(page, 'browser-detail');
+  await browserSession(page);
 
   log(`Delete browser ${browserId}`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -237,6 +239,51 @@ async function browserPages(page) {
   await expectFlash(page, `Profile ${profileName} deleted.`);
 }
 
+async function fillCode(page, code) {
+  const editor = page.locator('.ace_editor').first();
+  await editor.click();
+  await page.keyboard.press('Control+A');
+  // Pasted text is not auto-closed or indented by the editor, typed text is
+  await page.keyboard.insertText(code);
+}
+
+async function startSession(page) {
+  await page.getByRole('button', { name: 'Start session' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Start session' });
+  await dialog.getByLabel(/Session name/).fill(sessionName);
+  await dialog.getByRole('button', { name: 'Start session' }).click();
+  await expectFlash(page, /Session \S+ was started\./);
+}
+
+async function browserSession(page) {
+  await startSession(page);
+  const row = page.getByRole('row').filter({ hasText: sessionName });
+  await row.getByText('Ready').waitFor();
+  await row.getByRole('radio').click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
+  await row.getByText('Terminated').waitFor();
+  await screenshot(page, 'browser-sessions');
+  log('A browser session was started and stopped');
+}
+
+/** Runs code twice in one session: the second run reads a variable of the first. */
+async function codeSession(page) {
+  await startSession(page);
+  await page.getByRole('heading', { level: 1, name: sessionName }).waitFor();
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await fillCode(page, 'answer = 41');
+  await run.click();
+  await page.getByText('The code printed nothing.').waitFor();
+  await fillCode(page, 'print("answer:", answer + 1)');
+  await run.click();
+  await page.getByLabel('Output', { exact: true }).getByText('answer: 42').waitFor();
+  await screenshot(page, 'code-session');
+  await page.getByRole('button', { name: 'Stop session' }).click();
+  await page.getByText('This session has ended').waitFor();
+  await screenshot(page, 'code-session-ended');
+  log('Code ran in a session of the code interpreter');
+}
+
 async function codeInterpreterPages(page) {
   log('Code interpreter: the built-in tool and its details');
   await openPage(
@@ -250,6 +297,7 @@ async function codeInterpreterPages(page) {
   await page.getByRole('heading', { level: 1, name: 'AgentCore Code Interpreter' }).waitFor();
   await page.getByText('Sandbox', { exact: true }).waitFor();
   await screenshot(page, 'code-interpreter-detail');
+  await codeSession(page);
 }
 
 async function gatewayPages(page) {

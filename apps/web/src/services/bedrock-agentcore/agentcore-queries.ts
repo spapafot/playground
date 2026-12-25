@@ -17,6 +17,7 @@ export type AgentCoreQueryArea =
   | 'browsers'
   | 'browser-profiles'
   | 'code-interpreters'
+  | 'tool-sessions'
   | 'gateways'
   | 'configuration-bundles'
   | 'outbound-auth'

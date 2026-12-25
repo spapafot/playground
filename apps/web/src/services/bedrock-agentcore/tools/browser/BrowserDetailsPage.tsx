@@ -14,6 +14,7 @@ import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
+import { ToolSessionsTable } from '../../tool-sessions/ToolSessionsTable';
 import { DeleteResourceModal } from '../components/DeleteResourceModal';
 import { StatusCell } from '../components/StatusCell';
 import { formatNetworkMode, toolDescription, toolName } from '../tools-format';
@@ -96,6 +97,12 @@ export function BrowserDetailsPage() {
       <SpaceBetween size="l">
         <BrowserDetails browser={browser} />
         <SessionRecording browser={browser} />
+        <ToolSessionsTable
+          tool="browser"
+          toolId={browser.id}
+          description="The emulator only keeps the sessions. It opens no web pages in them, so there is no live view."
+          renderId={({ id }) => id}
+        />
       </SpaceBetween>
     );
   }

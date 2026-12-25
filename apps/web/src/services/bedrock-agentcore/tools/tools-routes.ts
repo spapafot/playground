@@ -31,6 +31,9 @@ const CodeInterpreterDetailsPage = lazy(async () => ({
   default: (await import('./code-interpreter/CodeInterpreterDetailsPage'))
     .CodeInterpreterDetailsPage,
 }));
+const CodeSessionPage = lazy(async () => ({
+  default: (await import('../tool-sessions/CodeSessionPage')).CodeSessionPage,
+}));
 const GatewaysPage = lazy(async () => ({
   default: (await import('./gateways/GatewaysPage')).GatewaysPage,
 }));
@@ -141,6 +144,21 @@ export const toolsRoutes: ServiceRoute[] = [
         href: toolsPaths.codeInterpreterDetails(param(params, 'codeInterpreterId')),
       },
     ],
+    breadcrumbGroup: CodeInterpreterBreadcrumbs,
+  },
+  {
+    path: toolsPaths.codeSessionPattern,
+    component: CodeSessionPage,
+    pageTitle: (params) => param(params, 'sessionId'),
+    breadcrumbs: (params) => {
+      const codeInterpreterId = param(params, 'codeInterpreterId');
+      const sessionId = param(params, 'sessionId');
+      return [
+        CODE_INTERPRETER_CRUMB,
+        { text: codeInterpreterId, href: toolsPaths.codeInterpreterDetails(codeInterpreterId) },
+        { text: sessionId, href: toolsPaths.codeSession(codeInterpreterId, sessionId) },
+      ];
+    },
     breadcrumbGroup: CodeInterpreterBreadcrumbs,
   },
   agentCorePageRoute({ path: agentCorePaths.gateways, component: GatewaysPage, title: 'Gateways' }),

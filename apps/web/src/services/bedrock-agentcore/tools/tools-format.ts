@@ -24,6 +24,7 @@ const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   UPDATE_PENDING_AUTH: 'pending',
   SYNCHRONIZE_PENDING_AUTH: 'pending',
   DELETED: 'stopped',
+  TERMINATED: 'stopped',
 };
 
 /** Statuses the emulator leaves within seconds; pages refresh while one shows. */

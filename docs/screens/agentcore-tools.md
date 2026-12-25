@@ -20,22 +20,23 @@ No create form, detail page or target page was opened in the console: those are 
 
 Static segments (`create`, `profiles`, `configuration-bundles`) are registered before the parameters. Every page sits under its side navigation path, so the nav item stays active.
 
-| Route                                                         | Page                                                           | Document title segment      |
-| ------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- |
-| `/bedrock-agentcore/browser`                                  | Browser; `?tab=browsers` (default) or `profiles`               | Browser                     |
-| `/bedrock-agentcore/browser/create`                           | Create browser (built without a capture)                       | Create browser              |
-| `/bedrock-agentcore/browser/profiles/create`                  | Create profile (built without a capture)                       | Create profile              |
-| `/bedrock-agentcore/browser/:browserId`                       | Browser details, built-in or custom (built without a capture)  | `<browser id>`              |
-| `/bedrock-agentcore/code-interpreter`                         | Code interpreter                                               | Code Interpreter            |
-| `/bedrock-agentcore/code-interpreter/:codeInterpreterId`      | Code interpreter details (built without a capture)             | `<code interpreter id>`     |
-| `/bedrock-agentcore/gateways`                                 | Gateways; `?tab=gateways` (default) or `configuration-bundles` | Gateways                    |
-| `/bedrock-agentcore/gateways/create`                          | Create gateway (built without a capture)                       | Create gateway              |
-| `/bedrock-agentcore/gateways/configuration-bundles/create`    | Create configuration bundle (built without a capture)          | Create configuration bundle |
-| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId` | Configuration bundle details (built without a capture)         | `<bundle id>`               |
-| `/bedrock-agentcore/gateways/:gatewayId`                      | Gateway details with its targets (built without a capture)     | `<gateway id>`              |
-| `/bedrock-agentcore/gateways/:gatewayId/edit`                 | Edit gateway (built without a capture)                         | Edit gateway                |
-| `/bedrock-agentcore/gateways/:gatewayId/targets/create`       | Add target (built without a capture)                           | Add target                  |
-| `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId`    | Target details (built without a capture)                       | `<target id>`               |
+| Route                                                                        | Page                                                           | Document title segment      |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------- |
+| `/bedrock-agentcore/browser`                                                 | Browser; `?tab=browsers` (default) or `profiles`               | Browser                     |
+| `/bedrock-agentcore/browser/create`                                          | Create browser (built without a capture)                       | Create browser              |
+| `/bedrock-agentcore/browser/profiles/create`                                 | Create profile (built without a capture)                       | Create profile              |
+| `/bedrock-agentcore/browser/:browserId`                                      | Browser details, built-in or custom (built without a capture)  | `<browser id>`              |
+| `/bedrock-agentcore/code-interpreter`                                        | Code interpreter                                               | Code Interpreter            |
+| `/bedrock-agentcore/code-interpreter/:codeInterpreterId`                     | Code interpreter details (built without a capture)             | `<code interpreter id>`     |
+| `/bedrock-agentcore/code-interpreter/:codeInterpreterId/sessions/:sessionId` | Session of a code interpreter (built without a capture)        | `<session id>`              |
+| `/bedrock-agentcore/gateways`                                                | Gateways; `?tab=gateways` (default) or `configuration-bundles` | Gateways                    |
+| `/bedrock-agentcore/gateways/create`                                         | Create gateway (built without a capture)                       | Create gateway              |
+| `/bedrock-agentcore/gateways/configuration-bundles/create`                   | Create configuration bundle (built without a capture)          | Create configuration bundle |
+| `/bedrock-agentcore/gateways/configuration-bundles/:bundleId`                | Configuration bundle details (built without a capture)         | `<bundle id>`               |
+| `/bedrock-agentcore/gateways/:gatewayId`                                     | Gateway details with its targets (built without a capture)     | `<gateway id>`              |
+| `/bedrock-agentcore/gateways/:gatewayId/edit`                                | Edit gateway (built without a capture)                         | Edit gateway                |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/create`                      | Add target (built without a capture)                           | Add target                  |
+| `/bedrock-agentcore/gateways/:gatewayId/targets/:targetId`                   | Target details (built without a capture)                       | `<target id>`               |
 
 API routes (under `/api/bedrock-agentcore`):
 
@@ -132,6 +133,24 @@ Console URL `/bedrock-agentcore/code`; breadcrumbs "Amazon Bedrock AgentCore" > 
 
 "Code interpreter details": "Name", "Code interpreter ID", "Code interpreter ARN" (copy), "Status", "Type" ("Built-in"), "Description", "Network mode" ("Sandbox"), "Created", "Last updated". No actions.
 
+### Sessions (built without a capture)
+
+On the details pages of a browser and of the code interpreter, below the other containers.
+
+- **Sessions (n):** search "Find sessions"; columns "Session ID" (a link for the code interpreter), "Name", "Status" ("Ready", "Terminated"), "Created"; the newest first. Buttons "Stop" (one running session) and "Start session" (primary). Empty: "No sessions", "No sessions to display.", "Start session".
+- Description, browser: "The emulator only keeps the sessions. It opens no web pages in them, so there is no live view." Code interpreter: "Open a running session to run code in it."
+- **Start session** dialog: "Session name - optional" (up to 100 characters), "Session timeout" (60 to 28800 seconds; 3600 for a browser, 900 for the code interpreter). Success: "Session <id> was started."; for the code interpreter the page of the session opens.
+- Stop: "Session <id> was stopped." without a question first. The session stays in the list.
+
+### Session of the code interpreter (built without a capture)
+
+- Header: the session name, or its ID; action "Stop session" while it runs.
+- Info alert: "The code runs inside the emulator. It has no network and no extra Python packages, and a program that runs too long is stopped."
+- **Session details:** "Session ID", "Name", "Status", "Session timeout", "Created".
+- **Run code** ("Variables and files stay from one run to the next, until the session ends."): "Language" ("Python", "JavaScript", "Shell command"), "Code" (editor), button "Run".
+- **Result:** "Exit code", "Duration", "Output", "Error output", all as plain text; "The code printed nothing." without either.
+- After the end of the session: "This session has ended", "Its variables and files are gone. Start another session to run code."; "Run" is disabled, the code and the last result stay.
+
 ## Gateways (`12-gateways.html`, `13-configuration-bundles.html`)
 
 Console URL `/bedrock-agentcore/toolsAndGateways`; breadcrumbs "Amazon Bedrock AgentCore" > "Gateways". The page has no h1.
@@ -221,7 +240,6 @@ No create form, detail page or target page was opened in the console. These foll
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | "View results" / "Assess performance using observability" steps, "View observability", the observability alert | Observability is out of scope for AgentCore (`agentcore.md` "Scope").                                               |
 | Gateway columns "Invocations", "Error rate", "Throttle rate" and the "Last 24 hours" date range                | CloudWatch metrics of gateways; the emulator publishes none.                                                        |
-| Browser and code interpreter sessions                                                                          | `ListBrowserSessions` and `ListCodeInterpreterSessions` are stubs; a started session could never be listed.         |
 | Custom code interpreters, "Create code interpreter", Delete on Code interpreter                                | Create, get and delete work, but `ListCodeInterpreters` is a stub (501): a created one could never be listed again. |
 | Browser network mode VPC, browser signing, enterprise policies, certificates, file systems                     | Not probed; Playground has no VPC picker here. Public is the mode the emulator's built-in browser uses.             |
 | Browser and profile edit                                                                                       | There is no UpdateBrowser or UpdateBrowserProfile.                                                                  |
@@ -239,6 +257,7 @@ Release 1.0.533, probed through the JS SDK on 2026-11-20 (resources `lc_agentcor
 - **Built-ins:** `ListBrowsers` lists `aws.browser.v1` (name `aws_browser_v1`, PUBLIC, `READY`) under `type: SYSTEM`; custom browsers under `CUSTOM`. `GetCodeInterpreter aws.codeinterpreter.v1` answers `aws_codeinterpreter_v1` (SANDBOX). Neither has a description. Deleting the built-in browser answers 404.
 - **Names:** browsers and profiles `[a-zA-Z][a-zA-Z0-9_]{0,47}`; gateways `([0-9a-zA-Z][-]?){1,48}`; targets `([0-9a-zA-Z][-]?){1,100}`; bundles `[a-zA-Z][a-zA-Z0-9_]{0,99}`. Ids are `<name>-<10 characters>`. Browser descriptions up to 4,096 characters, gateway and target descriptions up to 200. Duplicate browser, profile, gateway and bundle names answer 409; duplicate target names are accepted.
 - **Browser:** create answers `READY` at once. A recording needs a valid bucket name and a non-empty prefix (400 otherwise). The bucket must exist ("S3 location 's3://<bucket>/<prefix>' does not exist or is in a different region"), and the execution role must allow `s3:PutObject` under the prefix ("The execution role '<role arn>' does not have permission to write to S3 location ..."). On create the emulator writes a check object under the prefix, so the bucket has to be emptied before it can be deleted. A new role created on a failed submit is reused on the retry with the policy for the first location, so changing the location after a failure needs another new role. Delete answers `DELETED` and the browser is gone. Profiles answer `READY`; delete answers `DELETING` and the profile is gone from the next list.
+- **Sessions:** start answers `READY` at once for browsers and code interpreters. Names are free text and not unique. A timeout under 60 seconds is accepted, one above 28800 answers 400. A session becomes `TERMINATED` at its timeout or by a stop and stays in the list; a second stop answers 409, a call into it 400 "is not active". The live view and automation endpoints of a browser session answer 404, and its screenshot stays an empty page after typing an address. `executeCode` runs Python (RustPython, its variables stay between runs) and JavaScript (without `process`); TypeScript answers a text that no engine runs it. `executeCommand` has a small shell (`ls`, `cat`, `echo`; no `pip`). There is no network. An endless loop is stopped after about half a second, "after spending its step budget". The whole output comes in one event at the end.
 - **Gateways:** `CREATING` > `READY` in under a second; protocol defaults to MCP. `CUSTOM_JWT` without `authorizerConfiguration` answers 400; the discovery URL must match `.+/\.well-known/openid-configuration` (http is accepted); allowed audiences and clients are optional in the emulator. `NONE` and `AUTHENTICATE_ONLY` are accepted too. The gateway URL is `https://127.0.0.1:9297/_aws/bedrock-agentcore-gateway/<id>/mcp`. Update replaces the whole gateway: what it is not sent is cleared, also the policy engine, the interceptors, the KMS key and the protocol configuration, so the API sends back what it read. It refuses a new name (400 "must be the name the gateway was created with"); an empty description answers 400 and leaving it out clears it; `UPDATING` > `READY`. Delete of a gateway with targets answers 400 "... has targets associated with it. Delete all targets before deleting the gateway."
 - **Targets:** a Lambda target needs an existing function (400 "Lambda function not found") and ends `READY` with or without `GATEWAY_IAM_ROLE`. OpenAPI inline payloads are not parsed (`not json` becomes `READY`); OpenAPI targets end `READY`. MCP server endpoints must be https; the emulator calls the endpoint and the target ends `FAILED` with a status reason when it does not answer MCP. Without credential configurations the emulator stores `GATEWAY_IAM_ROLE`. OAuth and API key provider ARNs are not checked; OAuth gets `grantType: CLIENT_CREDENTIALS`. `ListGatewayTargets` reports `targetType` (`LAMBDA`, `OPEN_API_SCHEMA`, `MCP_SERVER`). `SynchronizeGatewayTargets` takes exactly one target id (400 for more) and only MCP server targets (400 "Target type LAMBDA is not supported for synchronization", the same for `OPEN_API_SCHEMA`); it answers `SYNCHRONIZING` and the target returns to its status with `lastSynchronizedAt` set. Playground offers Synchronize on MCP server targets only. Delete answers `DELETING`; the target is gone about a second later.
 - **Configuration bundles:** create needs a name and components (an empty map is accepted); the component keys are not checked. `createdAt`, `updatedAt` and `versionCreatedAt` are epoch seconds with nine decimals, as the SDK model says. Create, list and delete parse; Get and Get version fail in the SDK ("Epoch timestamps must be expressed as floating point numbers or their string representation"): their responses hold a document (the components), so the SDK parses the JSON with a reviver that keeps a nine-decimal number as a `NumericValue`, which its epoch parser refuses. Playground adds a command-level middleware to those two calls that quotes the three values; the parser accepts the quoted number. Delete answers `DELETING` and the bundle is gone at once.

@@ -26,6 +26,9 @@ export const toolsPaths = {
   codeInterpreter: agentCorePaths.codeInterpreter,
   codeInterpreterDetailsPattern: `${agentCorePaths.codeInterpreter}/:codeInterpreterId`,
   codeInterpreterDetails: (id: string) => `${agentCorePaths.codeInterpreter}/${pathSegment(id)}`,
+  codeSessionPattern: `${agentCorePaths.codeInterpreter}/:codeInterpreterId/sessions/:sessionId`,
+  codeSession: (codeInterpreterId: string, sessionId: string) =>
+    `${agentCorePaths.codeInterpreter}/${pathSegment(codeInterpreterId)}/sessions/${pathSegment(sessionId)}`,
   gateways: (tab?: GatewayTabId) => withTab(agentCorePaths.gateways, tab),
   createGateway: `${agentCorePaths.gateways}/create`,
   gatewayPattern: `${agentCorePaths.gateways}/:gatewayId`,

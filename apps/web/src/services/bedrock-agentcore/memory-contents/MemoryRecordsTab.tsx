@@ -106,12 +106,13 @@ export function MemoryRecordsTab({ memory }: { memory: Memory }) {
             id: 'namespace',
             header: 'Namespace',
             cell: ({ namespaces }) => formatList(namespaces),
-            width: 260,
+            width: 220,
           },
           {
             id: 'strategy',
             header: 'Strategy',
             cell: ({ strategyId }) => strategyName(strategyId, memory.strategies),
+            width: 160,
           },
           ...(isRanked
             ? [
@@ -129,7 +130,7 @@ export function MemoryRecordsTab({ memory }: { memory: Memory }) {
             header: 'Created',
             cell: ({ createdAt }) => formatDateTime(createdAt),
             sortingField: 'createdAt',
-            width: 260,
+            width: 220,
           },
         ]}
         renderActions={(selected) => (
