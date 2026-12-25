@@ -2,7 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
+import { changedElsewhere } from '../../../../test/changed-elsewhere';
+import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../../test/test-utils';
 import {
   API,
   createLoggingConfig,
@@ -14,9 +15,12 @@ import {
 const PAGE = '/bedrock/settings';
 const ALL_DATA_TYPES = { text: true, image: true, embedding: true, video: true, audio: false };
 
-function mockSettingsApi(loggingConfig: unknown = null) {
+function mockSettingsApi(
+  loggingConfig: unknown = null,
+  routes: Parameters<typeof mockApi>[0] = {},
+) {
   return mockApi({
-    [API.logging]: { body: { loggingConfig } },
+    [`GET ${API.logging}`]: { body: { loggingConfig } },
     [`PUT ${API.logging}`]: { status: 204 },
     [`DELETE ${API.logging}`]: { status: 204 },
     [API.logGroups]: { body: { logGroups: LOG_GROUPS } },
@@ -43,6 +47,7 @@ function mockSettingsApi(loggingConfig: unknown = null) {
         },
       },
     },
+    ...routes,
   });
 }
 
@@ -111,6 +116,7 @@ describe('SettingsPage', () => {
         s3Uri: 's3://lc-logs/invocations',
         cloudWatch: null,
         dataTypes: { ...ALL_DATA_TYPES, video: false },
+        loaded: null,
       },
     ]);
     expect(getRequestBodies(fetchMock, 'POST', API.serviceRoles)).toHaveLength(0);
@@ -150,6 +156,7 @@ describe('SettingsPage', () => {
           largeDataS3Uri: 's3://lc-logs/large',
         },
         dataTypes: ALL_DATA_TYPES,
+        loaded: null,
       },
     ]);
   });
@@ -183,6 +190,81 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('Model invocation logging turned off.')).toBeVisible();
     expect(getRequestBodies(fetchMock, 'DELETE', API.logging)).toHaveLength(1);
     expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toHaveLength(0);
+  });
+
+  it('should keep the typed values and save over logging that was turned off elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const opened = createLoggingConfig();
+    const fetchMock = mockSettingsApi(opened, {
+      ...changedElsewhere({
+        read: `GET ${API.logging}`,
+        save: `PUT ${API.logging}`,
+        before: { loggingConfig: opened },
+        after: { loggingConfig: null },
+      }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /^Video/ }));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await screen.findByText(/Logging is off now/);
+    const video = screen.getByRole('checkbox', { name: /^Video/ });
+
+    // Act
+    const isStillUnchecked = !(video as HTMLInputElement).checked;
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(isStillUnchecked).toBe(true);
+    expect(await screen.findByText('Model invocation logging settings saved.')).toBeVisible();
+    const input = { ...opened, dataTypes: { ...ALL_DATA_TYPES, video: false } };
+    expect(getRequestBodies(fetchMock, 'PUT', API.logging)).toEqual([
+      { ...input, loaded: opened },
+      { ...input, loaded: null },
+    ]);
+  });
+
+  it('should name the settings that were turned on elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockSettingsApi(null, {
+      ...changedElsewhere({
+        read: `GET ${API.logging}`,
+        save: `PUT ${API.logging}`,
+        before: { loggingConfig: null },
+        after: { loggingConfig: createLoggingConfig({ s3Uri: 's3://lc-other/logs' }) },
+      }),
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /Model invocation logging/ }));
+    await user.type(screen.getByRole('textbox', { name: 'S3 location' }), 's3://lc-logs/mine');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(await screen.findByText('S3 location: s3://lc-other/logs')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'S3 location' })).toHaveValue('s3://lc-logs/mine');
+  });
+
+  it('should show a refused save above the button', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    mockSettingsApi(createLoggingConfig(), {
+      [`PUT ${API.logging}`]: {
+        status: 400,
+        body: errorBody('ValidationException', 'The bucket policy refuses the logs.'),
+      },
+    });
+    renderApp(PAGE);
+    await user.click(await screen.findByRole('checkbox', { name: /^Video/ }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    // Assert
+    expect(await screen.findByText('The bucket policy refuses the logs.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /^Video/ })).not.toBeChecked();
   });
 
   it('should enable Save settings only while the form differs from the saved state', async () => {

@@ -8,6 +8,7 @@ import type {
   CustomModelSummary,
   InvocationLogging,
   LogGroup,
+  SaveInvocationLoggingInput,
 } from './customization-types';
 
 const MODELS_PATH = `${BEDROCK_API_PATH}/custom-models`;
@@ -58,8 +59,8 @@ export async function getInvocationLogging(): Promise<InvocationLogging | null> 
   return (await request<{ loggingConfig: InvocationLogging | null }>(LOGGING_PATH)).loggingConfig;
 }
 
-export function saveInvocationLogging(config: InvocationLogging): Promise<void> {
-  return request<void>(LOGGING_PATH, { method: 'PUT', body: config });
+export function saveInvocationLogging(input: SaveInvocationLoggingInput): Promise<void> {
+  return request<void>(LOGGING_PATH, { method: 'PUT', body: input });
 }
 
 export function deleteInvocationLogging(): Promise<void> {

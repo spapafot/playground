@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   DeleteModelInvocationLoggingConfigurationCommand,
   GetModelInvocationLoggingConfigurationCommand,
@@ -6,8 +7,10 @@ import {
   type S3Config,
 } from '@aws-sdk/client-bedrock';
 import { DescribeLogGroupsCommand, type LogGroup } from '@aws-sdk/client-cloudwatch-logs';
+import { changedSinceOpenedError } from '../../shared/loaded-state.js';
 import type { BedrockContext } from '../bedrock-context.js';
 
+const LOGGING_SUBJECT = 'The model invocation logging settings';
 const S3_SCHEME = 's3://';
 const TRAILING_SLASHES = /\/+$/;
 
@@ -77,49 +80,107 @@ export function toInvocationLoggingDto(config: LoggingConfig): InvocationLogging
   };
 }
 
-export function toLoggingConfig(input: InvocationLoggingDto): LoggingConfig {
+/** The configuration to save. A location that does not change goes in as it is stored. */
+export function toLoggingConfig(
+  settings: InvocationLoggingDto,
+  stored: LoggingConfig = {},
+): LoggingConfig {
+  const { s3Uri, cloudWatch, dataTypes } = settings;
+  const toLocation = (uri: string | null, storedLocation: S3Config | undefined) => {
+    if (uri === toS3Uri(storedLocation)) return storedLocation;
+    return uri ? toS3Config(uri) : undefined;
+  };
   return {
-    s3Config: input.s3Uri ? toS3Config(input.s3Uri) : undefined,
-    cloudWatchConfig: input.cloudWatch
+    s3Config: toLocation(s3Uri, stored.s3Config),
+    cloudWatchConfig: cloudWatch
       ? {
-          logGroupName: input.cloudWatch.logGroupName,
-          roleArn: input.cloudWatch.roleArn,
-          largeDataDeliveryS3Config: input.cloudWatch.largeDataS3Uri
-            ? toS3Config(input.cloudWatch.largeDataS3Uri)
-            : undefined,
+          logGroupName: cloudWatch.logGroupName,
+          roleArn: cloudWatch.roleArn,
+          largeDataDeliveryS3Config: toLocation(
+            cloudWatch.largeDataS3Uri,
+            stored.cloudWatchConfig?.largeDataDeliveryS3Config,
+          ),
         }
       : undefined,
-    textDataDeliveryEnabled: input.dataTypes.text,
-    imageDataDeliveryEnabled: input.dataTypes.image,
-    embeddingDataDeliveryEnabled: input.dataTypes.embedding,
-    videoDataDeliveryEnabled: input.dataTypes.video,
-    audioDataDeliveryEnabled: input.dataTypes.audio,
+    textDataDeliveryEnabled: dataTypes.text,
+    imageDataDeliveryEnabled: dataTypes.image,
+    embeddingDataDeliveryEnabled: dataTypes.embedding,
+    videoDataDeliveryEnabled: dataTypes.video,
+    audioDataDeliveryEnabled: dataTypes.audio,
   };
+}
+
+/**
+ * What the user changed in the settings the form was opened with, applied to the current ones. A
+ * save is refused when logging was turned on or off elsewhere, or when it would leave no
+ * destination.
+ */
+export function applyLoggingEdit(
+  current: InvocationLoggingDto | null,
+  loaded: InvocationLoggingDto | null,
+  desired: InvocationLoggingDto,
+): InvocationLoggingDto {
+  if (!current && !loaded) return desired;
+  if (!current || !loaded) throw changedSinceOpenedError(LOGGING_SUBJECT);
+  const pick = <Value>(currentValue: Value, loadedValue: Value, desiredValue: Value): Value =>
+    isDeepStrictEqual(loadedValue, desiredValue) ? currentValue : desiredValue;
+  const isIncluded = (type: keyof InvocationLoggingDataTypes) =>
+    pick(current.dataTypes[type], loaded.dataTypes[type], desired.dataTypes[type]);
+  const settings: InvocationLoggingDto = {
+    s3Uri: pick(current.s3Uri, loaded.s3Uri, desired.s3Uri),
+    cloudWatch: pick(current.cloudWatch, loaded.cloudWatch, desired.cloudWatch),
+    dataTypes: {
+      text: isIncluded('text'),
+      image: isIncluded('image'),
+      embedding: isIncluded('embedding'),
+      video: isIncluded('video'),
+      audio: isIncluded('audio'),
+    },
+  };
+  if (!settings.s3Uri && !settings.cloudWatch) throw changedSinceOpenedError(LOGGING_SUBJECT);
+  return settings;
+}
+
+async function readLoggingConfig(context: BedrockContext): Promise<LoggingConfig | undefined> {
+  const response = await context
+    .bedrock()
+    .send(new GetModelInvocationLoggingConfigurationCommand({}));
+  return response.loggingConfig;
 }
 
 /** Null when logging is off: the emulator then answers without a configuration. */
 export async function getInvocationLogging(
   context: BedrockContext,
 ): Promise<InvocationLoggingDto | null> {
-  const response = await context
-    .bedrock()
-    .send(new GetModelInvocationLoggingConfigurationCommand({}));
-  return response.loggingConfig ? toInvocationLoggingDto(response.loggingConfig) : null;
+  const config = await readLoggingConfig(context);
+  return config ? toInvocationLoggingDto(config) : null;
+}
+
+export interface SaveInvocationLoggingInput extends InvocationLoggingDto {
+  /** The settings the form was opened with. Without them, the input replaces the current ones. */
+  loaded?: InvocationLoggingDto | null;
 }
 
 /**
+ * PutModelInvocationLoggingConfiguration replaces the whole configuration.
+ *
  * With CloudWatch Logs, the log group and the role must both exist; the emulator answers 400
  * "Failed to validate permissions for log group" otherwise. The S3 bucket is not checked.
  */
 export async function putInvocationLogging(
   context: BedrockContext,
-  input: InvocationLoggingDto,
+  { loaded, ...desired }: SaveInvocationLoggingInput,
 ): Promise<void> {
-  await context
-    .bedrock()
-    .send(
-      new PutModelInvocationLoggingConfigurationCommand({ loggingConfig: toLoggingConfig(input) }),
-    );
+  const stored = await readLoggingConfig(context);
+  const settings =
+    loaded === undefined
+      ? desired
+      : applyLoggingEdit(stored ? toInvocationLoggingDto(stored) : null, loaded, desired);
+  await context.bedrock().send(
+    new PutModelInvocationLoggingConfigurationCommand({
+      loggingConfig: toLoggingConfig(settings, stored),
+    }),
+  );
 }
 
 export async function deleteInvocationLogging(context: BedrockContext): Promise<void> {

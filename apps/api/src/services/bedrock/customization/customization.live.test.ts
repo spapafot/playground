@@ -1,5 +1,10 @@
+import {
+  GetModelInvocationLoggingConfigurationCommand,
+  PutModelInvocationLoggingConfigurationCommand,
+} from '@aws-sdk/client-bedrock';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { describeLive, liveApp, uniqueName } from '../../../test/live-emulator.js';
+import { createLiveBedrockContext } from '../bedrock-live-context.js';
 import type {
   CustomizationJobDto,
   CustomizationJobSummaryDto,
@@ -230,5 +235,51 @@ describeLive('Bedrock customization (live)', () => {
     expect(missingGroup.status).toBe(HTTP_BAD_REQUEST);
     expect((await send('/bedrock/invocation-logging', 'DELETE')).status).toBe(HTTP_NO_CONTENT);
     expect((await send('/bedrock/invocation-logging')).body).toEqual({ loggingConfig: null });
+  });
+
+  it('should keep the prefix and the data types that the form was not opened with', async () => {
+    // Arrange
+    const { bedrock } = createLiveBedrockContext();
+    const opened: InvocationLoggingDto = {
+      s3Uri: `s3://${bucketName}/invocations/`,
+      cloudWatch: null,
+      dataTypes: { text: true, image: false, embedding: false, video: false, audio: false },
+    };
+    await bedrock().send(
+      new PutModelInvocationLoggingConfigurationCommand({
+        loggingConfig: {
+          s3Config: { bucketName, keyPrefix: 'invocations/' },
+          textDataDeliveryEnabled: true,
+          imageDataDeliveryEnabled: false,
+          embeddingDataDeliveryEnabled: false,
+          videoDataDeliveryEnabled: false,
+          audioDataDeliveryEnabled: true,
+        },
+      }),
+    );
+
+    // Act
+    const saved = await send('/bedrock/invocation-logging', 'PUT', {
+      ...opened,
+      dataTypes: { ...opened.dataTypes, image: true },
+      loaded: opened,
+    });
+    const { loggingConfig } = await bedrock().send(
+      new GetModelInvocationLoggingConfigurationCommand({}),
+    );
+    await send('/bedrock/invocation-logging', 'DELETE');
+    const stale = await send('/bedrock/invocation-logging', 'PUT', { ...opened, loaded: opened });
+    const second = await send('/bedrock/invocation-logging', 'PUT', { ...opened, loaded: null });
+
+    // Assert
+    expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_NO_CONTENT);
+    expect(loggingConfig?.s3Config).toEqual({ bucketName, keyPrefix: 'invocations/' });
+    expect(loggingConfig).toMatchObject({
+      textDataDeliveryEnabled: true,
+      imageDataDeliveryEnabled: true,
+      audioDataDeliveryEnabled: true,
+    });
+    expect(stale.status).toBe(HTTP_CONFLICT);
+    expect(second.status).toBe(HTTP_NO_CONTENT);
   });
 });

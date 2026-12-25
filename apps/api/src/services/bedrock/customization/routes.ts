@@ -62,8 +62,30 @@ const createFineTuningJobSchema = z.object({
     .default({}),
 });
 
+/** The settings as GET /invocation-logging answers them; null while logging is off. */
+const loadedInvocationLoggingSchema = z
+  .object({
+    s3Uri: z.string().nullable(),
+    cloudWatch: z
+      .object({
+        logGroupName: z.string(),
+        roleArn: z.string(),
+        largeDataS3Uri: z.string().nullable(),
+      })
+      .nullable(),
+    dataTypes: z.object({
+      text: z.boolean(),
+      image: z.boolean(),
+      embedding: z.boolean(),
+      video: z.boolean(),
+      audio: z.boolean(),
+    }),
+  })
+  .nullable();
+
 const invocationLoggingSchema = z
   .object({
+    loaded: loadedInvocationLoggingSchema.optional(),
     s3Uri: s3UriSchema.nullable(),
     cloudWatch: z
       .object({

@@ -77,6 +77,11 @@ export interface InvocationLogging {
   dataTypes: InvocationLoggingDataTypes;
 }
 
+export interface SaveInvocationLoggingInput extends InvocationLogging {
+  /** The settings that the form was opened with: only what the user changed in them is saved. */
+  loaded: InvocationLogging | null;
+}
+
 export interface LogGroup {
   name: string;
   arn: string | null;

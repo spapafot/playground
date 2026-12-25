@@ -466,6 +466,7 @@ describe('Bedrock customization routes', () => {
 
     it('should save both destinations with the bucket and prefix of each S3 URI', async () => {
       // Arrange
+      bedrockMock.on(GetModelInvocationLoggingConfigurationCommand).resolves({});
       bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).resolves({});
 
       // Act
@@ -502,6 +503,7 @@ describe('Bedrock customization routes', () => {
 
     it('should save S3 only without a CloudWatch configuration', async () => {
       // Arrange
+      bedrockMock.on(GetModelInvocationLoggingConfigurationCommand).resolves({});
       bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).resolves({});
 
       // Act
@@ -548,6 +550,7 @@ describe('Bedrock customization routes', () => {
 
     it('should pass on the 400 for a log group or role that does not exist', async () => {
       // Arrange
+      bedrockMock.on(GetModelInvocationLoggingConfigurationCommand).resolves({});
       bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).rejects(
         new ValidationException({
           message: `Failed to validate permissions for log group: ${LOG_GROUP}, with role: ${ROLE_ARN}.`,
@@ -565,6 +568,75 @@ describe('Bedrock customization routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ error: { code: 'ValidationException' } });
+    });
+
+    describe('PUT with the settings the form was opened with', () => {
+      const STORED = {
+        s3Config: { bucketName: 'lc-logs', keyPrefix: 'invocations/' },
+        cloudWatchConfig: { logGroupName: LOG_GROUP, roleArn: ROLE_ARN },
+        textDataDeliveryEnabled: true,
+        audioDataDeliveryEnabled: true,
+      };
+      const LOADED = {
+        s3Uri: 's3://lc-logs/invocations/',
+        cloudWatch: { logGroupName: LOG_GROUP, roleArn: ROLE_ARN, largeDataS3Uri: null },
+        dataTypes: { text: true, image: false, embedding: false, video: false, audio: false },
+      };
+
+      async function putLogging(stored: typeof STORED | undefined, body: unknown) {
+        bedrockMock
+          .on(GetModelInvocationLoggingConfigurationCommand)
+          .resolves({ loggingConfig: stored });
+        bedrockMock.on(PutModelInvocationLoggingConfigurationCommand).resolves({});
+        const response = await callRoute(routes, '/invocation-logging', 'PUT', body);
+        const [save] = bedrockMock.commandCalls(PutModelInvocationLoggingConfigurationCommand);
+        return { response, saved: save?.args[0].input.loggingConfig };
+      }
+
+      it('should keep what was changed meanwhile and the prefix as it is stored', async () => {
+        // Act: audio was turned on after the form was opened
+        const { response, saved } = await putLogging(STORED, {
+          ...LOADED,
+          dataTypes: { ...LOADED.dataTypes, image: true },
+          loaded: LOADED,
+        });
+
+        // Assert
+        expect(response.status).toBe(204);
+        expect(saved).toEqual({
+          s3Config: STORED.s3Config,
+          cloudWatchConfig: { ...STORED.cloudWatchConfig, largeDataDeliveryS3Config: undefined },
+          textDataDeliveryEnabled: true,
+          imageDataDeliveryEnabled: true,
+          embeddingDataDeliveryEnabled: false,
+          videoDataDeliveryEnabled: false,
+          audioDataDeliveryEnabled: true,
+        });
+      });
+
+      it.each([
+        ['turned off', undefined, LOADED],
+        ['turned on', STORED, null],
+      ])('should refuse a save when logging was %s meanwhile', async (_change, stored, loaded) => {
+        // Act
+        const { response, saved } = await putLogging(stored, { ...LOADED, loaded });
+
+        // Assert
+        expect(response.status).toBe(409);
+        expect(response.body).toMatchObject({ error: { code: 'ChangedSinceOpened' } });
+        expect(saved).toBeUndefined();
+      });
+
+      it('should refuse a save that would leave no destination', async () => {
+        // Act: the S3 location was removed meanwhile, and the user removes CloudWatch Logs
+        const { response } = await putLogging(
+          { ...STORED, s3Config: undefined } as unknown as typeof STORED,
+          { ...LOADED, cloudWatch: null, loaded: LOADED },
+        );
+
+        // Assert
+        expect(response.status).toBe(409);
+      });
     });
 
     it('should turn logging off and answer 204', async () => {

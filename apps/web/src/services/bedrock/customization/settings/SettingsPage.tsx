@@ -4,7 +4,9 @@ import Container from '@cloudscape-design/components/container';
 import ContentLayout from '@cloudscape-design/components/content-layout';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
+import { useState } from 'react';
 
+import { freshData } from '../../../../api/fresh-data';
 import { InfoLink } from '../../../../components/InfoLink';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
@@ -44,9 +46,23 @@ function ModelPermissions() {
 
 /** Settings, from 42-settings.html. */
 export function SettingsPage() {
-  const { data: config, error, isPending, refetch } = useInvocationLogging();
+  const query = useInvocationLogging();
+  const { error, refetch } = query;
+  // Null while logging is off
+  const config = freshData(query);
+  const [saveCount, setSaveCount] = useState(0);
 
   function renderLogging() {
+    if (config !== undefined) {
+      return (
+        <InvocationLoggingForm
+          // A save starts the form again from what is stored
+          key={saveCount}
+          config={config}
+          onSaved={() => setSaveCount((count) => count + 1)}
+        />
+      );
+    }
     if (error) {
       return (
         <ResourceErrorAlert
@@ -56,9 +72,7 @@ export function SettingsPage() {
         />
       );
     }
-    if (isPending) return <LoadingState text="Loading model invocation logging settings" />;
-    // A new saved configuration starts the form again from it
-    return <InvocationLoggingForm key={JSON.stringify(config)} config={config ?? null} />;
+    return <LoadingState text="Loading model invocation logging settings" />;
   }
 
   return (
