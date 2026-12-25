@@ -4,8 +4,7 @@ import {
   UntagResourceCommand,
 } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
-import { diffTags } from '../../shared/tags.js';
-import { withRollback } from '../../shared/with-rollback.js';
+import { saveTags, type TagMap } from '../../shared/save-tags.js';
 import type { AgentCoreContext } from '../agentcore-context.js';
 
 const MAX_TAG_KEY_LENGTH = 128;
@@ -13,7 +12,7 @@ const MAX_TAG_VALUE_LENGTH = 256;
 const MAX_ARN_LENGTH = 1011;
 const AGENTCORE_ARN_PATTERN = /^arn:aws(-[^:]+)?:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:.+$/;
 
-export type TagMap = Record<string, string>;
+export type { TagMap };
 
 export const tagsSchema = z.record(
   z.string().min(1).max(MAX_TAG_KEY_LENGTH),
@@ -44,19 +43,13 @@ export async function saveResourceTags(
   tags: TagMap,
   loaded?: TagMap,
 ): Promise<void> {
-  const addTags = (added: TagMap) =>
-    context.control().send(new TagResourceCommand({ resourceArn: arn, tags: added }));
-  const current = await getResourceTags(context, arn);
-  const { removedKeys, changedTags } = diffTags(current, tags, loaded);
-  await withRollback(async (onFailure) => {
-    if (removedKeys.length > 0) {
-      await context
-        .control()
-        .send(new UntagResourceCommand({ resourceArn: arn, tagKeys: removedKeys }));
-      onFailure(() =>
-        addTags(Object.fromEntries(removedKeys.map((key) => [key, current[key] ?? '']))),
-      );
-    }
-    if (Object.keys(changedTags).length > 0) await addTags(changedTags);
-  });
+  const control = context.control();
+  await saveTags(
+    await getResourceTags(context, arn),
+    { tags, loaded },
+    {
+      remove: (tagKeys) => control.send(new UntagResourceCommand({ resourceArn: arn, tagKeys })),
+      set: (added) => control.send(new TagResourceCommand({ resourceArn: arn, tags: added })),
+    },
+  );
 }
