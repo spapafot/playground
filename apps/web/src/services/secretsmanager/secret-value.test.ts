@@ -101,6 +101,17 @@ describe('secret value conversions', () => {
     expect(formatJsonForDisplay('{"a":1}')).toBe('{\n  "a": 1\n}');
     expect(formatJsonForDisplay('not json')).toBe('not json');
   });
+
+  it('should keep every digit of a stored number when the secret is shown as plaintext', () => {
+    // Arrange
+    const plaintext = '{"accountNumber":12345678901234567890}';
+
+    // Act
+    const formatted = formatJsonForDisplay(plaintext);
+
+    // Assert
+    expect(formatted).toBe('{\n  "accountNumber": 12345678901234567890\n}');
+  });
 });
 
 describe('secret value validation', () => {
