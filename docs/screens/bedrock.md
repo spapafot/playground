@@ -70,7 +70,7 @@ Saved console pages of 2026-11-20. Three pages were denied at first and saved ag
 
 Feature states, not permission gaps (not built as working features): the Custom models Jobs tab's red "Unknown Operation" banner (still there as administrator; the jobs table rendered empty), the Guardrails organization section (the Organizations Bedrock policy is disabled), and Model access (a retirement notice).
 
-Not opened in the console: the Evaluations RAG tab, data-automation libraries, later guardrail wizard steps, the prompt-optimization create form, imported-model jobs, fine-tune, configure prompt router, purchase provisioned throughput, generate API keys, and submit use case.
+Not opened in the console: the Evaluations RAG tab, Data Automation libraries, later guardrail wizard steps, the prompt-optimization create form, imported-model jobs, fine-tune, configure prompt router, purchase provisioned throughput, generate API keys, and submit use case.
 
 ## Shared chrome
 

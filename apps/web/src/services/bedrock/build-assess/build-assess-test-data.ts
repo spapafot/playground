@@ -38,6 +38,7 @@ export function createProjectSummary(overrides: Partial<ProjectSummary> = {}): P
     stage: 'LIVE',
     type: 'ASYNC',
     status: 'COMPLETED',
+    libraryArn: null,
     createdAt: '2026-11-20T19:49:20.614Z',
     lastModifiedAt: '2026-11-20T19:49:22.614Z',
     ...overrides,

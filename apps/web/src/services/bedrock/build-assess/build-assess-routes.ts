@@ -7,6 +7,7 @@ import { buildAssessPaths } from './build-assess-paths';
 import {
   BlueprintBreadcrumbs,
   EvaluationBreadcrumbs,
+  LibraryBreadcrumbs,
   ProjectBreadcrumbs,
 } from './components/BuildAssessBreadcrumbs';
 
@@ -38,6 +39,21 @@ const BlueprintDetailsPage = lazy(async () => ({
 const EditBlueprintPage = lazy(async () => ({
   default: (await import('./data-automation/EditBlueprintPage')).EditBlueprintPage,
 }));
+const LibrariesPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/LibrariesPage')).LibrariesPage,
+}));
+const CreateLibraryPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/CreateLibraryPage')).CreateLibraryPage,
+}));
+const LibraryDetailsPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/LibraryDetailsPage')).LibraryDetailsPage,
+}));
+const AddVocabularyPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/AddVocabularyPage')).AddVocabularyPage,
+}));
+const EditVocabularyPage = lazy(async () => ({
+  default: (await import('./data-automation/libraries/EditVocabularyPage')).EditVocabularyPage,
+}));
 const EvaluationsPage = lazy(async () => ({
   default: (await import('./evaluations/EvaluationsPage')).EvaluationsPage,
 }));
@@ -68,6 +84,7 @@ const BLUEPRINTS_CRUMB: Breadcrumb = {
   text: 'Custom output setup',
   href: buildAssessPaths.blueprints,
 };
+const LIBRARIES_CRUMB: Breadcrumb = { text: 'Libraries', href: buildAssessPaths.libraries };
 const EVALUATIONS_CRUMB: Breadcrumb = { text: 'Evaluations', href: buildAssessPaths.evaluations };
 
 function projectArnOf(params: RouteParams): string {
@@ -76,6 +93,10 @@ function projectArnOf(params: RouteParams): string {
 
 function blueprintArnOf(params: RouteParams): string {
   return params.blueprintArn ?? '';
+}
+
+function libraryArnOf(params: RouteParams): string {
+  return params.libraryArn ?? '';
 }
 
 function jobArnOf(params: RouteParams): string {
@@ -101,13 +122,22 @@ function blueprintCrumbs(params: RouteParams): Breadcrumb[] {
   ];
 }
 
+function libraryCrumbs(params: RouteParams): Breadcrumb[] {
+  const arn = libraryArnOf(params);
+  return [
+    DATA_AUTOMATION_CRUMB,
+    LIBRARIES_CRUMB,
+    { text: arnLastSegment(arn), href: buildAssessPaths.library(arn) },
+  ];
+}
+
 function evaluationCrumbs(params: RouteParams): Breadcrumb[] {
   const arn = jobArnOf(params);
   return [EVALUATIONS_CRUMB, { text: arnLastSegment(arn), href: buildAssessPaths.evaluation(arn) }];
 }
 
 /**
- * Data Automation (overview, projects, blueprints) and Evaluations. The document title segments
+ * Data Automation (overview, projects, blueprints, libraries) and Evaluations. The document title segments
  * are the console's ("Data Automation overview", "Data Automation Projects", "Evaluation Jobs
  * List"); static segments come before the parameter routes.
  */
@@ -186,6 +216,58 @@ export const buildAssessRoutes: ServiceRoute[] = [
       { text: 'Edit schema', href: buildAssessPaths.editBlueprint(blueprintArnOf(params)) },
     ],
     breadcrumbGroup: BlueprintBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.libraries,
+    component: LibrariesPage,
+    pageTitle: () => 'Data Automation Libraries',
+    breadcrumbs: () => [DATA_AUTOMATION_CRUMB, LIBRARIES_CRUMB],
+  },
+  {
+    path: buildAssessPaths.createLibrary,
+    component: CreateLibraryPage,
+    pageTitle: () => 'Create library',
+    breadcrumbs: () => [
+      DATA_AUTOMATION_CRUMB,
+      LIBRARIES_CRUMB,
+      { text: 'Create library', href: buildAssessPaths.createLibrary },
+    ],
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.libraryPattern,
+    component: LibraryDetailsPage,
+    pageTitle: (params) => arnLastSegment(libraryArnOf(params)),
+    breadcrumbs: libraryCrumbs,
+    breadcrumbGroup: LibraryBreadcrumbs,
+  },
+  {
+    path: buildAssessPaths.addVocabularyPattern,
+    component: AddVocabularyPage,
+    pageTitle: () => 'Add custom vocabulary list',
+    breadcrumbs: (params) => [
+      ...libraryCrumbs(params),
+      {
+        text: 'Add custom vocabulary list',
+        href: buildAssessPaths.addVocabulary(libraryArnOf(params)),
+      },
+    ],
+    breadcrumbGroup: LibraryBreadcrumbs,
+    closesNavigation: true,
+  },
+  {
+    path: buildAssessPaths.vocabularyPattern,
+    component: EditVocabularyPage,
+    pageTitle: ({ vocabularyId = '' }) => vocabularyId,
+    breadcrumbs: (params) => [
+      ...libraryCrumbs(params),
+      {
+        text: params.vocabularyId ?? '',
+        href: buildAssessPaths.vocabulary(libraryArnOf(params), params.vocabularyId ?? ''),
+      },
+    ],
+    breadcrumbGroup: LibraryBreadcrumbs,
     closesNavigation: true,
   },
   bedrockPageRoute({

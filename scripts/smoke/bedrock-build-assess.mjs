@@ -1,6 +1,7 @@
 // Browser smoke test for the Bedrock build-assess area: Data Automation (overview, blueprints:
 // create, version, edit the schema, copy a stage, add to a project, delete; projects: create, edit,
-// delete). The evaluations are in bedrock-evaluations.mjs. Needs the API, the web dev server and the
+// delete; libraries: create, custom vocabulary lists, association with a project, delete). The
+// evaluations are in bedrock-evaluations.mjs. Needs the API, the web dev server and the
 // emulator.
 // Everything it creates is deleted at the end (names start with lc-bedrock-build-smoke).
 // Usage: node scripts/smoke/bedrock-build-assess.mjs [screenshot directory]
@@ -25,6 +26,7 @@ const EDITOR_CHANGE_DELAY_MS = 800;
 const TRANSIENT_DEV_SERVER_ERROR =
   /Outdated Optimize Dep|Failed to fetch dynamically imported module|error loading dynamically imported module/;
 const PROJECT_ARN_IN_URL = /\/bedrock\/data-automation\/projects\/([^/?]+)$/;
+const LIBRARY_ARN_IN_URL = /\/bedrock\/data-automation\/libraries\/([^/?]+)$/;
 const BLUEPRINT_ARN_IN_URL = /\/bedrock\/data-automation\/blueprints\/([^/?]+)$/;
 const EDITED_SCHEMA = JSON.stringify({
   $schema: 'http://json-schema.org/draft-07/schema#',
@@ -36,6 +38,23 @@ const EDITED_SCHEMA = JSON.stringify({
     total: { type: 'number', inferenceType: 'explicit', instruction: 'The receipt total' },
   },
 });
+const CALLS_STANDARD_OUTPUT = {
+  document: {
+    granularity: ['PAGE'],
+    boundingBox: false,
+    generativeSummary: false,
+    textFormats: ['MARKDOWN'],
+    additionalFileFormat: false,
+  },
+  image: { extractionCategories: [], boundingBox: false, generativeFields: [] },
+  video: { extractionCategories: [], boundingBox: false, generativeFields: [] },
+  audio: {
+    extractionCategories: ['TRANSCRIPT'],
+    speakerLabeling: false,
+    channelLabeling: false,
+    generativeFields: [],
+  },
+};
 const SCHEMA_SAVED_ELSEWHERE = EDITED_SCHEMA.replace('"Receipt"', '"Invoice"');
 
 const screenshotDirectory =
@@ -47,6 +66,9 @@ const prefix = 'lc-bedrock-build-smoke';
 const blueprintName = `${prefix}-doc-${suffix}`;
 const photoBlueprintName = `${prefix}-photo-${suffix}`;
 const projectName = `${prefix}-${suffix}`;
+const libraryName = `${prefix}-words-${suffix}`;
+const callsProjectName = `${prefix}-calls-${suffix}`;
+const resultsBucketName = `${prefix}-${suffix}`;
 
 const problems = [];
 const transientProblems = [];
@@ -135,6 +157,8 @@ async function warmUp(page) {
       '/bedrock/data-automation/projects/create',
       '/bedrock/data-automation/blueprints',
       '/bedrock/data-automation/blueprints/create',
+      '/bedrock/data-automation/libraries',
+      '/bedrock/data-automation/libraries/create',
     ]) {
       await page.goto(`${BASE_URL}${warmUpPath}`);
       await page.waitForLoadState('networkidle').catch(() => {});
@@ -356,6 +380,114 @@ async function projects(page, { blueprintArn, photoArn }) {
   await page.getByRole('link', { name: blueprintName, exact: true }).waitFor({ state: 'detached' });
 }
 
+async function waitForIngestionJobs(page, count) {
+  await page.getByRole('heading', { name: `Ingestion jobs (${count})` }).waitFor();
+  // The page refreshes by itself while a job runs
+  await page
+    .getByRole('table', { name: 'Ingestion jobs' })
+    .getByText('In progress')
+    .waitFor({ state: 'detached', timeout: PROJECT_TIMEOUT_MS });
+}
+
+async function libraries(page) {
+  await api('/s3/buckets', jsonInit('POST', { name: resultsBucketName }));
+  const { project } = await api(
+    '/bedrock/data-automation/projects',
+    jsonInit('POST', {
+      name: callsProjectName,
+      description: 'Calls',
+      standardOutput: CALLS_STANDARD_OUTPUT,
+      blueprintArns: [],
+    }),
+  );
+
+  log('Create a library from the overview');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/data-automation`,
+    page.getByRole('link', { name: 'Manage libraries' }),
+  );
+  await page.getByRole('link', { name: 'Manage libraries' }).click();
+  await page.getByRole('heading', { level: 1, name: 'Libraries' }).waitFor();
+  await expectTitle(page, 'Data Automation Libraries | Amazon Bedrock');
+  await page.getByRole('button', { name: 'Create library' }).first().click();
+  await page.getByPlaceholder('Enter a library name').fill(libraryName);
+  await page.getByRole('textbox', { name: /Description/ }).fill('Playground smoke test');
+  await screenshot(page, 'library-create');
+  await page.getByRole('button', { name: 'Create library', exact: true }).click();
+  const libraryArn = await waitForResourcePage(page, LIBRARY_ARN_IN_URL);
+  await expectFlash(page, `Library ${libraryName} created.`);
+
+  log('Add a custom vocabulary list and edit it');
+  await page.getByRole('button', { name: 'Add custom vocabulary list' }).click();
+  await page.getByPlaceholder('medical-en').fill('medical-en');
+  await page.getByRole('button', { name: /^Language/ }).click();
+  await page.getByRole('option', { name: 'English' }).click();
+  await page.getByRole('textbox', { name: 'Phrase 1', exact: true }).fill('ibuprofen');
+  await page.getByRole('button', { name: 'Add phrase' }).click();
+  await page.getByRole('textbox', { name: 'Phrase 2', exact: true }).fill('sheesha');
+  await page.getByRole('textbox', { name: 'Display phrase 2 as' }).fill('Shisha');
+  await page.getByPlaceholder('s3://bucket/prefix/').fill(`s3://${resultsBucketName}/results/`);
+  await screenshot(page, 'library-add-vocabulary');
+  await page.getByRole('button', { name: 'Add custom vocabulary list' }).click();
+  await expectFlash(page, 'Ingestion job started. It adds the custom vocabulary list medical-en.');
+  await page.getByRole('link', { name: 'medical-en', exact: true }).click();
+  await page.getByRole('heading', { level: 1, name: 'Edit custom vocabulary list' }).waitFor();
+  await page.getByRole('button', { name: 'Remove sheesha' }).click();
+  await page.getByRole('button', { name: 'Save updates' }).click();
+  await expectFlash(page, 'It updates the custom vocabulary list medical-en.');
+  await waitForIngestionJobs(page, 2);
+  const libraryPath = `/bedrock/data-automation/libraries/${encodeURIComponent(libraryArn)}`;
+  const { vocabulary } = await api(`${libraryPath}/vocabularies/medical-en`);
+  if (vocabulary.phrases.map(({ text }) => text).join() !== 'ibuprofen') {
+    throw new Error(`Unexpected vocabulary: ${JSON.stringify(vocabulary)}`);
+  }
+
+  log('Associate the library with a project and take it out on the page of the project');
+  await page.getByRole('button', { name: 'Associate projects' }).click();
+  const associateDialog = page.getByRole('dialog', { name: 'Associate projects' });
+  await associateDialog.getByRole('button', { name: /Projects/ }).click();
+  await page.getByRole('option', { name: new RegExp(callsProjectName) }).click();
+  await page.keyboard.press('Escape');
+  await associateDialog.getByRole('button', { name: 'Associate project', exact: true }).click();
+  await expectFlash(page, `Library ${libraryName} associated with 1 project.`);
+  await page.getByRole('link', { name: callsProjectName, exact: true }).waitFor();
+  await screenshot(page, 'library-detail');
+  await page.getByRole('link', { name: callsProjectName, exact: true }).click();
+  await page.getByRole('link', { name: libraryName, exact: true }).waitFor();
+  await screenshot(page, 'project-with-library');
+  await page.getByRole('button', { name: 'Dissociate library' }).click();
+  await page
+    .getByRole('dialog', { name: 'Dissociate project' })
+    .getByRole('button', { name: 'Dissociate project' })
+    .click();
+  await page.getByText('No associated library').waitFor();
+  const { project: withoutLibrary } = await api(
+    `/bedrock/data-automation/projects/${encodeURIComponent(project.arn)}`,
+  );
+  if (withoutLibrary.libraryArn !== null || withoutLibrary.description !== 'Calls') {
+    throw new Error(`Unexpected project: ${JSON.stringify(withoutLibrary)}`);
+  }
+
+  log('Delete the list and the library');
+  await openPage(
+    page,
+    `${BASE_URL}/bedrock/data-automation/libraries/${encodeURIComponent(libraryArn)}`,
+    page.getByRole('link', { name: 'medical-en', exact: true }),
+  );
+  await page.getByRole('radio', { name: 'Select medical-en' }).check();
+  await page.getByRole('button', { name: 'Delete custom vocabulary list' }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete custom vocabulary list' });
+  await screenshot(page, 'library-delete-vocabulary');
+  await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByText('No custom vocabulary lists').waitFor({ timeout: PROJECT_TIMEOUT_MS });
+  await waitForIngestionJobs(page, 3);
+  await page.getByRole('button', { name: 'Delete library' }).click();
+  await confirmTypedDelete(page, `Delete library ${libraryName}?`);
+  await expectFlash(page, `Library ${libraryName} deleted.`);
+  await page.getByRole('heading', { level: 1, name: 'Libraries' }).waitFor();
+}
+
 async function cleanUp() {
   const { projects: leftProjects } = await api('/bedrock/data-automation/projects');
   for (const project of leftProjects.filter((item) => item.name.startsWith(prefix))) {
@@ -372,6 +504,14 @@ async function cleanUp() {
     );
     log(`Cleaned up blueprint ${blueprint.name}`);
   }
+  const { libraries: leftLibraries } = await api('/bedrock/data-automation/libraries');
+  for (const library of leftLibraries.filter((item) => item.name.startsWith(prefix))) {
+    await fetch(`${API_URL}/bedrock/data-automation/libraries/${encodeURIComponent(library.arn)}`, {
+      method: 'DELETE',
+    });
+    log(`Cleaned up library ${library.name}`);
+  }
+  await fetch(`${API_URL}/s3/buckets/${resultsBucketName}`, { method: 'DELETE' });
 }
 
 async function run() {
@@ -385,6 +525,7 @@ async function run() {
     await warmUp(page);
     const created = await blueprints(page);
     await projects(page, created);
+    await libraries(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

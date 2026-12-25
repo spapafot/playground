@@ -35,6 +35,7 @@ import type { Project, ProjectBlueprint } from '../build-assess-types';
 import { ResourceTags } from '../../components/ResourceTags';
 import { StatusCell } from '../../components/StatusCell';
 import { DeleteProjectModal } from './DeleteProjectModal';
+import { ProjectLibrary } from './libraries/ProjectLibrary';
 import { isMissingResource } from '../../bedrock-errors';
 
 const FILE_TYPES = [
@@ -138,6 +139,7 @@ function ProjectContent({ project }: { project: Project }) {
       </Container>
       <StandardOutputSummary project={project} />
       <CustomOutputTable blueprints={project.blueprints} />
+      <ProjectLibrary project={project} />
       <ProjectTags arn={project.arn} />
     </SpaceBetween>
   );

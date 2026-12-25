@@ -42,6 +42,15 @@ export const buildAssessPaths = {
   editBlueprintPattern: `${DATA_AUTOMATION}/blueprints/:blueprintArn/edit`,
   editBlueprint: (arn: string, stage?: BlueprintStage) =>
     withStage(`${DATA_AUTOMATION}/blueprints/${pathSegment(arn)}/edit`, stage),
+  libraries: `${DATA_AUTOMATION}/libraries`,
+  createLibrary: `${DATA_AUTOMATION}/libraries/create`,
+  libraryPattern: `${DATA_AUTOMATION}/libraries/:libraryArn`,
+  library: (arn: string) => `${DATA_AUTOMATION}/libraries/${pathSegment(arn)}`,
+  addVocabularyPattern: `${DATA_AUTOMATION}/libraries/:libraryArn/add-vocabulary`,
+  addVocabulary: (arn: string) => `${DATA_AUTOMATION}/libraries/${pathSegment(arn)}/add-vocabulary`,
+  vocabularyPattern: `${DATA_AUTOMATION}/libraries/:libraryArn/vocabularies/:vocabularyId`,
+  vocabulary: (arn: string, id: string) =>
+    `${DATA_AUTOMATION}/libraries/${pathSegment(arn)}/vocabularies/${pathSegment(id)}`,
   evaluations: EVALUATIONS,
   evaluationsTab: (tab: EvaluationsTabId) => withTab(EVALUATIONS, tab),
   createEvaluation: `${EVALUATIONS}/create`,

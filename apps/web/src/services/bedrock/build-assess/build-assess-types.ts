@@ -62,6 +62,8 @@ export interface ProjectSummary {
   stage: string | null;
   type: string | null;
   status: string | null;
+  /** A project can use one library. */
+  libraryArn: string | null;
   createdAt: string | null;
   lastModifiedAt: string | null;
 }
@@ -138,7 +140,7 @@ export interface CopyBlueprintStageInput {
 }
 
 /** The Data Automation resources with tags, by the segment of their API routes. */
-export type TaggedResource = 'projects' | 'blueprints';
+export type TaggedResource = 'projects' | 'blueprints' | 'libraries';
 
 export interface BlueprintVersion {
   version: string;
