@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { agentCorePageRoute } from '../agentcore-route-helpers';
 import { capacityPaths } from './capacity-paths';
+import { CapacityProviderBreadcrumbs } from './CapacityProviderBreadcrumbs';
 
 const CapacityProvidersPage = lazy(async () => ({
   default: (await import('./CapacityProvidersPage')).CapacityProvidersPage,
@@ -42,5 +43,6 @@ export const capacityProviderRoutes: ServiceRoute[] = [
       const id = providerIdOf(params);
       return [LIST_CRUMB, { text: id, href: capacityPaths.provider(id) }];
     },
+    breadcrumbGroup: CapacityProviderBreadcrumbs,
   },
 ];

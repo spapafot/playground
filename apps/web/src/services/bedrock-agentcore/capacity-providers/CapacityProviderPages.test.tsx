@@ -116,6 +116,9 @@ describe('CapacityProviderDetailsPage', () => {
     mockApi(providerRoutes());
     renderApp(DETAILS_PAGE);
     expect(await screen.findByText('Linux (x86_64)')).toBeVisible();
+    const crumbs = within(screen.getByRole('navigation', { name: 'Breadcrumbs' }));
+    // Cloudscape draws the crumbs a second time to measure them
+    expect((await crumbs.findAllByText('lc_gpu'))[0]).toBeInTheDocument();
     expect(screen.getByText('10 minutes')).toBeVisible();
     expect(screen.getByRole('row', { name: /data 20 GiB gp3/ })).toBeVisible();
     expect(screen.getByText(/does not show: monitoring\./)).toBeVisible();

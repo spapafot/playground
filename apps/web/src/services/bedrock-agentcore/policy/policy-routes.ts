@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { agentCorePageRoute } from '../agentcore-route-helpers';
 import { policyPaths } from './policy-paths';
+import { PolicyBreadcrumbs, PolicyEngineBreadcrumbs } from './PolicyBreadcrumbs';
 
 const PolicyPage = lazy(async () => ({ default: (await import('./PolicyPage')).PolicyPage }));
 const CreatePolicyEnginePage = lazy(async () => ({
@@ -56,6 +57,7 @@ export const policyRoutes: ServiceRoute[] = [
     component: PolicyEngineDetailsPage,
     pageTitle: engineIdOf,
     breadcrumbs: engineCrumbs,
+    breadcrumbGroup: PolicyEngineBreadcrumbs,
   },
   {
     path: policyPaths.createPolicyPattern,
@@ -65,6 +67,7 @@ export const policyRoutes: ServiceRoute[] = [
       ...engineCrumbs(params),
       { text: CREATE_POLICY_TITLE, href: policyPaths.createPolicy(engineIdOf(params)) },
     ],
+    breadcrumbGroup: PolicyEngineBreadcrumbs,
     closesNavigation: true,
   },
   {
@@ -75,6 +78,7 @@ export const policyRoutes: ServiceRoute[] = [
       ...policyCrumbs(params),
       { text: 'Edit', href: policyPaths.editPolicy(engineIdOf(params), policyIdOf(params)) },
     ],
+    breadcrumbGroup: PolicyBreadcrumbs,
     closesNavigation: true,
   },
   {
@@ -82,5 +86,6 @@ export const policyRoutes: ServiceRoute[] = [
     component: PolicyDetailsPage,
     pageTitle: policyIdOf,
     breadcrumbs: policyCrumbs,
+    breadcrumbGroup: PolicyBreadcrumbs,
   },
 ];

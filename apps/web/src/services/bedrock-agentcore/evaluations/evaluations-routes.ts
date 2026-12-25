@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import type { Breadcrumb, RouteParams, ServiceRoute } from '../../types';
 import { agentCorePaths } from '../agentcore-paths';
 import { evaluationPaths } from './evaluations-paths';
+import { EvaluationConfigurationBreadcrumbs, EvaluatorBreadcrumbs } from './EvaluationsBreadcrumbs';
 
 const CreateEvaluatorPage = lazy(async () => ({
   default: (await import('./CreateEvaluatorPage')).CreateEvaluatorPage,
@@ -78,6 +79,7 @@ export const evaluationsRoutes: ServiceRoute[] = [
       ...evaluatorCrumbs(params),
       { text: 'Edit', href: evaluationPaths.editEvaluator(evaluatorId(params)) },
     ],
+    breadcrumbGroup: EvaluatorBreadcrumbs,
     closesNavigation: true,
   },
   {
@@ -85,6 +87,7 @@ export const evaluationsRoutes: ServiceRoute[] = [
     component: EvaluatorDetailsPage,
     pageTitle: evaluatorId,
     breadcrumbs: evaluatorCrumbs,
+    breadcrumbGroup: EvaluatorBreadcrumbs,
   },
   {
     path: evaluationPaths.createConfiguration,
@@ -105,6 +108,7 @@ export const evaluationsRoutes: ServiceRoute[] = [
       ...configurationCrumbs(params),
       { text: 'Edit', href: evaluationPaths.editConfiguration(configurationId(params)) },
     ],
+    breadcrumbGroup: EvaluationConfigurationBreadcrumbs,
     closesNavigation: true,
   },
   {
@@ -112,5 +116,6 @@ export const evaluationsRoutes: ServiceRoute[] = [
     component: ConfigurationDetailsPage,
     pageTitle: configurationId,
     breadcrumbs: configurationCrumbs,
+    breadcrumbGroup: EvaluationConfigurationBreadcrumbs,
   },
 ];
