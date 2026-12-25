@@ -5,17 +5,19 @@ import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import { useState } from 'react';
 
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { useStoredForm } from '../../components/use-stored-form';
 import { lightsailPaths } from '../../lightsail-paths';
 import { useRegion } from '../../lightsail-queries';
 import {
   isOriginChanged,
-  type OriginDraft,
   originDraftError,
-  toOriginDraft,
+  reapplyOrigin,
   toOriginInput,
+  toOriginValues,
 } from '../distribution-origin';
 import { formatOriginType, formatProtocolPolicy } from '../networking-format';
 import { useUpdateDistribution } from '../networking-queries';
@@ -41,7 +43,8 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
   const update = useUpdateDistribution();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const [draft, setDraft] = useState<OriginDraft>(() => toOriginDraft(distribution.origin));
+  const form = useStoredForm(toOriginValues(distribution.origin), reapplyOrigin);
+  const { values: draft } = form;
   const [isSubmitted, setSubmitted] = useState(false);
   const origin = distribution.origin;
   const draftError = originDraftError(draft);
@@ -52,17 +55,23 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
     update.mutate(
       {
         name: distribution.name,
-        update: { origin: toOriginInput(draft, region.data?.name ?? 'us-east-1') },
+        update: {
+          origin: toOriginInput(draft, region.data?.name ?? 'us-east-1'),
+          loaded: { origin: form.opened.stored },
+        },
       },
       {
         onSuccess: () => {
           setSubmitted(false);
+          form.markSaved(draft);
           notify({
             type: 'success',
             content: `The distribution ${distribution.name} now uses ${draft.name ?? ''} as its origin.`,
           });
         },
-        onError: (error) => reportError(error, 'Failed to change the origin'),
+        onError: (error) => {
+          if (!form.reloadAfter(error)) reportError(error, 'Failed to change the origin');
+        },
       },
     );
   }
@@ -91,7 +100,7 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
             actions={
               <Button
                 variant="primary"
-                disabled={!isOriginChanged(draft, origin)}
+                disabled={!isOriginChanged(draft, form.opened.stored)}
                 loading={update.isPending}
                 onClick={save}
               >
@@ -103,11 +112,14 @@ export function OriginTab({ distribution }: { distribution: DistributionSummary 
           </Header>
         }
       >
-        <OriginFields
-          value={draft}
-          onChange={setDraft}
-          errorText={isSubmitted ? draftError : null}
-        />
+        <SpaceBetween size="l">
+          <OriginFields
+            value={draft}
+            onChange={form.change}
+            errorText={isSubmitted ? draftError : null}
+          />
+          {form.hasConflict && <ChangedFieldsAlert setting="The origin" />}
+        </SpaceBetween>
       </Container>
     </SpaceBetween>
   );

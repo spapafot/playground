@@ -143,10 +143,7 @@ const forwardedQueryStringsSchema = z.object({
 
 const ttlSchema = z.number().int().min(0).max(MAX_TTL_SECONDS);
 
-/**
- * The settings of cached content. UpdateDistribution replaces them as a whole: a field left out
- * is dropped, so the web always sends every field.
- */
+/** The settings of cached content. */
 export const cacheSettingsSchema = z
   .object({
     defaultTTL: ttlSchema.optional(),
@@ -215,17 +212,30 @@ export const createDistributionSchema = z.object({
   tags: tagsInputSchema.default([]),
 });
 
+/** What the distribution's GET route answered when the form was opened. */
+const loadedDistributionSchema = z.object({
+  origin: z.looseObject({}).nullable().optional(),
+  cacheBehaviorSettings: z.looseObject({}).nullable().optional(),
+  cacheBehaviors: z.array(z.looseObject({})).optional(),
+});
+
 export const updateDistributionSchema = z
   .object({
     origin: originSchema.optional(),
     defaultCacheBehavior: cacheBehaviorSchema.optional(),
+    /** With `loaded` only the settings to change: the others stay. Without it, all of them. */
     cacheBehaviorSettings: cacheSettingsSchema.optional(),
     cacheBehaviors: cacheBehaviorsSchema.optional(),
     isEnabled: z.boolean().optional(),
+    loaded: loadedDistributionSchema.optional(),
   })
-  .refine((update) => Object.values(update).some((value) => value !== undefined), {
-    message: 'Change the origin, the cache behavior, the cache settings or isEnabled',
-  });
+  .refine(
+    ({ origin, defaultCacheBehavior, cacheBehaviorSettings, cacheBehaviors, isEnabled }) =>
+      [origin, defaultCacheBehavior, cacheBehaviorSettings, cacheBehaviors, isEnabled].some(
+        (change) => change !== undefined,
+      ),
+    { message: 'Change the origin, the cache behavior, the cache settings or isEnabled' },
+  );
 
 export const distributionBundleSchema = z.object({ bundleId: z.string().min(1) });
 

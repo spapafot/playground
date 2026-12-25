@@ -6,17 +6,19 @@ import Header from '@cloudscape-design/components/header';
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs';
 import RadioGroup from '@cloudscape-design/components/radio-group';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { ChangedFieldsAlert } from '../../../../components/ChangedFieldsAlert';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
 import { formatDateTime } from '../../../../utils/format';
 import { ResourceStateIndicator } from '../../components/ResourceStateIndicator';
+import { useStoredForm } from '../../components/use-stored-form';
 import {
-  type CachingDraft,
-  cachingDraftErrors,
+  cachingChangeErrors,
   hasCachingErrors,
-  toCachingDraft,
-  toCachingInput,
+  reapplyCaching,
+  toCachingUpdate,
+  toCachingValues,
 } from '../distribution-cache-model';
 import {
   useLatestCacheReset,
@@ -83,29 +85,34 @@ function CacheResetSection({ distributionName }: { distributionName: string }) {
  * directory and file overrides, and "Reset cache" with the latest reset.
  */
 export function CachingTab({ distribution }: { distribution: DistributionSummary }) {
-  const [draft, setDraft] = useState<CachingDraft>(() => toCachingDraft(distribution));
+  const form = useStoredForm(toCachingValues(distribution), reapplyCaching);
+  const { opened, values: draft, change } = form;
   const [isSubmitted, setSubmitted] = useState(false);
   const update = useUpdateDistribution();
   const { notify } = useNotifications();
   const reportError = useReportError();
-  const errors = cachingDraftErrors(draft);
-
-  // A refetch after the save shows the stored caching again
-  useEffect(() => {
-    setDraft(toCachingDraft(distribution));
-  }, [distribution]);
+  const errors = cachingChangeErrors(opened, draft);
 
   function save(): void {
     setSubmitted(true);
     if (hasCachingErrors(errors)) return;
+    const changes = toCachingUpdate(opened, draft);
+    // Such as a blank typed after a name
+    if (Object.keys(changes).length === 0) {
+      setSubmitted(false);
+      return;
+    }
     update.mutate(
-      { name: distribution.name, update: toCachingInput(draft) },
+      { name: distribution.name, update: changes },
       {
         onSuccess: () => {
           setSubmitted(false);
+          form.markSaved(draft);
           notify({ type: 'success', content: `Saved the caching of ${distribution.name}.` });
         },
-        onError: (error) => reportError(error, 'Failed to save the caching'),
+        onError: (error) => {
+          if (!form.reloadAfter(error)) reportError(error, 'Failed to save the caching');
+        },
       },
     );
   }
@@ -118,7 +125,12 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
             variant="h2"
             description="Saving deploys the distribution again."
             actions={
-              <Button variant="primary" loading={update.isPending} onClick={save}>
+              <Button
+                variant="primary"
+                disabled={!form.isChanged}
+                loading={update.isPending}
+                onClick={save}
+              >
                 Save changes
               </Button>
             }
@@ -131,9 +143,7 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
           <FormField label="Default behavior">
             <RadioGroup
               value={draft.behavior}
-              onChange={({ detail }) =>
-                setDraft({ ...draft, behavior: detail.value as CacheBehavior })
-              }
+              onChange={({ detail }) => change({ behavior: detail.value as CacheBehavior })}
               ariaLabel="Default behavior"
               items={[
                 {
@@ -149,11 +159,12 @@ export function CachingTab({ distribution }: { distribution: DistributionSummary
               ]}
             />
           </FormField>
-          <CachingFields draft={draft} onChange={setDraft} errors={isSubmitted ? errors : null} />
+          <CachingFields draft={draft} onChange={change} errors={isSubmitted ? errors : null} />
+          {form.hasConflict && <ChangedFieldsAlert setting="The caching" />}
           {distribution.cacheBehaviorSettings === null && (
             <Box variant="small">
               This distribution was created without cache settings, so the fields show the defaults.
-              Saving stores them.
+              A change of one of them stores them all.
             </Box>
           )}
         </SpaceBetween>

@@ -344,6 +344,43 @@ describeLive('Lightsail networking against the emulator', () => {
     });
 
     // Act
+    const partial = await send(`/distributions/${distributionName}`, 'PATCH', {
+      cacheBehaviorSettings: { defaultTTL: 60 },
+      loaded: afterUpdate,
+    });
+    const afterPartial = await waitFor(
+      () => getDistribution(distributionName),
+      (distribution) => distribution.status === 'Deployed',
+    );
+    const stale = await send(`/distributions/${distributionName}`, 'PATCH', {
+      cacheBehaviorSettings: { defaultTTL: 90 },
+      loaded: afterUpdate,
+    });
+
+    // Assert
+    expect(partial.status).toBe(204);
+    expect(afterPartial.cacheBehaviorSettings).toEqual({
+      ...afterUpdate.cacheBehaviorSettings,
+      defaultTTL: 60,
+    });
+    expect(afterPartial.cacheBehaviors).toEqual(afterUpdate.cacheBehaviors);
+    expect(stale.status).toBe(409);
+
+    // Act
+    const httpsOrigin = await send(`/distributions/${distributionName}`, 'PATCH', {
+      origin: { name: instanceName, protocolPolicy: 'https-only' },
+      loaded: { origin: afterPartial.origin },
+    });
+    const afterOrigin = await waitFor(
+      () => getDistribution(distributionName),
+      (distribution) => distribution.status === 'Deployed',
+    );
+
+    // Assert
+    expect(httpsOrigin.status).toBe(204);
+    expect(afterOrigin.origin).toEqual({ ...afterPartial.origin, protocolPolicy: 'https-only' });
+
+    // Act
     const noReset = await send(`/distributions/${distributionName}/cache-reset`);
     const reset = await send(`/distributions/${distributionName}/cache-reset`, 'POST');
     const completed = await waitFor(

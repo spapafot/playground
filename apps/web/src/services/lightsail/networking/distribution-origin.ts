@@ -1,3 +1,4 @@
+import { reapplyFields } from '../../../utils/edited-form';
 import type {
   DistributionOrigin,
   OriginInput,
@@ -9,6 +10,11 @@ export interface OriginDraft {
   resourceType: OriginResourceType;
   name: string | null;
   protocolPolicy: OriginProtocolPolicy;
+}
+
+/** The origin form of a distribution, with the stored origin that it was filled from. */
+export interface OriginValues extends OriginDraft {
+  stored: DistributionOrigin | null;
 }
 
 export const ORIGIN_TYPE_OPTIONS: readonly { value: OriginResourceType; label: string }[] = [
@@ -43,6 +49,19 @@ export function toOriginDraft(origin: DistributionOrigin | null): OriginDraft {
     name: origin.name,
     protocolPolicy: origin.protocolPolicy === 'https-only' ? 'https-only' : 'http-only',
   };
+}
+
+export function toOriginValues(origin: DistributionOrigin | null): OriginValues {
+  return { ...toOriginDraft(origin), stored: origin };
+}
+
+/** The new stored origin with what the user chose. The type and the resource go together. */
+export function reapplyOrigin(
+  opened: OriginValues,
+  current: OriginValues,
+  reopened: OriginValues,
+): OriginValues {
+  return reapplyFields(opened, current, reopened, [['resourceType', 'name']]);
 }
 
 export function originDraftError(draft: OriginDraft): string | null {

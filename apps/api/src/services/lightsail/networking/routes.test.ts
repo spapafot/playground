@@ -222,6 +222,7 @@ describe('Lightsail networking routes', () => {
 
     it('should answer 204 after updating each attribute', async () => {
       // Arrange
+      lightsailMock.on(GetLoadBalancerCommand).resolves({ loadBalancer: {} });
       lightsailMock.on(UpdateLoadBalancerAttributeCommand).resolves({});
 
       // Act

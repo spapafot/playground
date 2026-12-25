@@ -330,6 +330,36 @@ describe('LoadBalancerPage', () => {
     ]);
   });
 
+  it('should send only the cookie duration when session persistence stays on', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const attributesApi = loadBalancerApi(LOAD_BALANCER_NAME, '/attributes');
+    const loadBalancer = testLoadBalancer();
+    loadBalancer.configurationOptions = {
+      ...loadBalancer.configurationOptions,
+      sessionStickinessEnabled: true,
+      cookieDurationSeconds: 500,
+    };
+    const fetchMock = mockApi(
+      pageRoutes(loadBalancer, [], { [`PATCH ${attributesApi}`]: { status: 204 } }),
+    );
+    renderApp(`${PAGE}?tab=sessions`);
+    const duration = await screen.findByRole('spinbutton', { name: 'Cookie duration (seconds)' });
+    await user.clear(duration);
+    await user.type(duration, '900');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Assert
+    expect(
+      await screen.findByText(`Changed the cookie duration of ${LOAD_BALANCER_NAME}.`),
+    ).toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'PATCH', attributesApi)).toEqual([
+      { cookieDurationSeconds: 900 },
+    ]);
+  });
+
   it('should show the emulator refusal when the load balancer is an origin', async () => {
     // Arrange
     const user = userEvent.setup();
