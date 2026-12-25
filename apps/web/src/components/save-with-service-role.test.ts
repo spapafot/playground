@@ -46,6 +46,39 @@ describe('saveWithServiceRole', () => {
     expect(getRequestBodies(fetchMock, 'DELETE', ROLE_API)).toHaveLength(1);
   });
 
+  it('should delete the new role when the emulator does not support the save', async () => {
+    // Arrange
+    const fetchMock = mockRoles();
+    const unsupported = new ApiError(501, 'UNSUPPORTED', 'Not supported.');
+
+    // Act
+    const saving = saveWithServiceRole(NEW_ROLE, SERVICE_ID, () => Promise.reject(unsupported));
+
+    // Assert
+    await expect(saving).rejects.toBe(unsupported);
+    expect(getRequestBodies(fetchMock, 'DELETE', ROLE_API)).toHaveLength(1);
+  });
+
+  it.each([
+    ['the connection broke off', new ApiError(0, 'NETWORK_ERROR', 'No connection.')],
+    ['the server failed', new ApiError(500, 'InternalError', 'The job was not read.')],
+    ['the emulator was not reachable', new ApiError(503, 'EMULATOR_UNREACHABLE', 'No answer.')],
+  ])('should keep the new role and say so when %s', async (_reason, failure) => {
+    // Arrange
+    const fetchMock = mockRoles();
+
+    // Act
+    const saving = saveWithServiceRole(NEW_ROLE, SERVICE_ID, () => Promise.reject(failure));
+
+    // Assert
+    await expect(saving).rejects.toMatchObject({
+      status: failure.status,
+      leftover:
+        'The new service role lc-role was kept, because the save may have gone through. If nothing uses the role, delete it in IAM.',
+    });
+    expect(getRequestBodies(fetchMock, 'DELETE', ROLE_API)).toHaveLength(0);
+  });
+
   it('should name the role that could not be deleted again', async () => {
     // Arrange
     mockRoles({

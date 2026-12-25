@@ -5,6 +5,8 @@ import {
   type ServiceRoleOption,
 } from './service-role';
 
+const NOT_IMPLEMENTED_STATUS = 501;
+
 interface CreatedServiceRole {
   role: ServiceRoleOption;
   /** False when a role of that name already trusted the service. That role is kept. */
@@ -14,7 +16,7 @@ interface CreatedServiceRole {
 interface SaveRules {
   /** More fields for the route that makes the role, such as what the role must be allowed to do. */
   details?: Record<string, string>;
-  /** For a save that can fail after it stored the role: such a role stays. */
+  /** For a save of several steps that can be refused after one of them stored the role. */
   isRoleInUse?: (roleArn: string) => Promise<boolean>;
 }
 
@@ -54,12 +56,24 @@ async function createRole(
   }
 }
 
+/**
+ * Whether the save certainly stored nothing. After a broken connection or a server error it may have
+ * gone through.
+ */
+function isRefusal({ status }: ApiError): boolean {
+  return (status >= 400 && status < 500) || status === NOT_IMPLEMENTED_STATUS;
+}
+
 /** Nothing when the role is gone or in use, otherwise what stayed. */
 async function deleteUnusedRole(
   { name, arn }: ServiceRoleOption,
   serviceId: string,
+  saveError: ApiError,
   isRoleInUse: (roleArn: string) => Promise<boolean>,
 ): Promise<string | null> {
+  if (!isRefusal(saveError)) {
+    return `The new service role ${name} was kept, because the save may have gone through. If nothing uses the role, delete it in IAM.`;
+  }
   try {
     if (await isRoleInUse(arn)) return null;
     await request<void>(`/${serviceId}/service-roles/${encodeURIComponent(name)}`, {
@@ -73,7 +87,7 @@ async function deleteUnusedRole(
 
 /**
  * Runs `save` with the chosen service role. A new role is made first, because the save needs its
- * ARN, and deleted again when the save fails, so a refused form leaves no role behind. The service
+ * ARN, and deleted again when the save is refused, so such a form leaves no role behind. The service
  * needs DELETE /api/<service>/service-roles/<name>, which deletes only roles that Playground made.
  * Check what the form can find out itself before this call.
  */
@@ -88,7 +102,9 @@ export async function saveWithServiceRole<Result>(
   try {
     return await save(role.arn);
   } catch (error) {
-    const leftover = created ? await deleteUnusedRole(role, serviceId, isRoleInUse) : null;
-    throw leftover ? new RoleLeftBehindError(toApiError(error), leftover) : error;
+    if (!created) throw error;
+    const saveError = toApiError(error);
+    const leftover = await deleteUnusedRole(role, serviceId, saveError, isRoleInUse);
+    throw leftover ? new RoleLeftBehindError(saveError, leftover) : error;
   }
 }

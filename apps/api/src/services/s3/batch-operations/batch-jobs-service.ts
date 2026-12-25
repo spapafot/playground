@@ -19,6 +19,7 @@ import {
   toS3Tags,
 } from '../shared/s3-area-common.js';
 import type { S3AreaContext } from '../shared/s3-area-context.js';
+import { readBack } from '../../shared/read-back.js';
 import { applyTagsChange, type TagsChange } from '../../shared/save-tags.js';
 import { toBatchJobDetail, toBatchJobSummary } from './batch-job-mappers.js';
 import {
@@ -122,7 +123,7 @@ export async function createBatchJob(
       ...(await toManifestInput(context, input.manifest)),
     }),
   );
-  return getBatchJob(context, response.JobId ?? '');
+  return readBack('The job was created', () => getBatchJob(context, response.JobId ?? ''));
 }
 
 export async function setBatchJobPriority(
