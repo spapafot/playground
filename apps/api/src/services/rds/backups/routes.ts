@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { validate } from '../../../validation.js';
 import type { RdsAreaRoutes } from '../rds-context.js';
 import {
+  deleteClusterAutomatedBackup,
   deleteInstanceAutomatedBackup,
   listAutomatedBackups,
 } from './automated-backups-service.js';
@@ -162,6 +163,11 @@ export const createBackupsRoutes: RdsAreaRoutes = (context) => {
 
   routes.delete('/automated-backups/instances/:resourceId', async (c) => {
     await deleteInstanceAutomatedBackup(context, c.req.param('resourceId'));
+    return c.body(null, 204);
+  });
+
+  routes.delete('/automated-backups/clusters/:resourceId', async (c) => {
+    await deleteClusterAutomatedBackup(context, c.req.param('resourceId'));
     return c.body(null, 204);
   });
 

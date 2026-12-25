@@ -113,7 +113,7 @@ describe('ClusterDetailsPage', () => {
     expect(getRequestBodies(fetchMock, 'POST', `${CLUSTER_API}/failover`)).toEqual([{}]);
   });
 
-  it('should delete the cluster with its instances without offering to retain backups', async () => {
+  it('should delete the cluster with its instances and offer to retain its backups', async () => {
     // Arrange
     const user = userEvent.setup();
     const fetchMock = mockCluster({ [`DELETE ${CLUSTER_API}`]: { status: 204 } });
@@ -130,8 +130,7 @@ describe('ClusterDetailsPage', () => {
 
     // Act
     await user.click(dialog.getByRole('checkbox', { name: /Create final snapshot/ }));
-    // The emulator never keeps a retained cluster backup, so the option is not offered
-    expect(dialog.queryByRole('checkbox', { name: /Retain automated backups/ })).toBeNull();
+    expect(dialog.getByRole('checkbox', { name: /Retain automated backups/ })).not.toBeChecked();
     await user.click(
       dialog.getByRole('checkbox', { name: /I acknowledge that upon cluster deletion/ }),
     );

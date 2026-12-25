@@ -17,6 +17,7 @@ import {
   CopyDBClusterSnapshotCommand,
   CopyDBSnapshotCommand,
   CreateDBSnapshotCommand,
+  DeleteDBClusterAutomatedBackupCommand,
   DeleteDBInstanceAutomatedBackupCommand,
   DeleteDBSnapshotCommand,
   DescribeDBClusterAutomatedBackupsCommand,
@@ -445,6 +446,24 @@ describe('RDS backups routes', () => {
       expect(
         rdsMock.commandCalls(DeleteDBInstanceAutomatedBackupCommand)[0]?.args[0].input,
       ).toEqual({ DbiResourceId: 'db-ABC' });
+    });
+
+    it('should delete a retained cluster backup by its resource ID', async () => {
+      // Arrange
+      rdsMock.on(DeleteDBClusterAutomatedBackupCommand).resolves({});
+
+      // Act
+      const response = await callRoute(
+        routes(),
+        '/automated-backups/clusters/cluster-ABC',
+        'DELETE',
+      );
+
+      // Assert
+      expect(response.status).toBe(204);
+      expect(rdsMock.commandCalls(DeleteDBClusterAutomatedBackupCommand)[0]?.args[0].input).toEqual(
+        { DbClusterResourceId: 'cluster-ABC' },
+      );
     });
 
     it('should answer 404 for a backup that is gone', async () => {

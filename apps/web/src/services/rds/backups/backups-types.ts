@@ -92,6 +92,9 @@ export interface AutomatedBackup {
   databaseCreateTime: string | null;
 }
 
+/** What names one backup: the resource ID stays after its database is gone. */
+export type AutomatedBackupRef = Pick<AutomatedBackup, 'kind' | 'resourceId'>;
+
 export interface KmsKey {
   id: string;
   arn: string;

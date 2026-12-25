@@ -4,6 +4,7 @@ import { encode, RDS_API_PATH } from '../rds-api';
 import type { DatabaseKind } from '../rds-paths';
 import type {
   AutomatedBackup,
+  AutomatedBackupRef,
   CopySnapshotInput,
   CreateKmsKeyInput,
   ExportTask,
@@ -79,8 +80,8 @@ export const backupsApi = {
     (await request<{ automatedBackups: AutomatedBackup[] }>(`${RDS_API_PATH}/automated-backups`))
       .automatedBackups,
 
-  deleteInstanceAutomatedBackup: (resourceId: string): Promise<void> =>
-    request<void>(`${RDS_API_PATH}/automated-backups/instances/${encode(resourceId)}`, {
+  deleteAutomatedBackup: ({ kind, resourceId }: AutomatedBackupRef): Promise<void> =>
+    request<void>(`${RDS_API_PATH}/automated-backups/${kind}s/${encode(resourceId)}`, {
       method: 'DELETE',
     }),
 

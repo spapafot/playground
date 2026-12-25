@@ -19,6 +19,7 @@ import { backupsApi, EXPORT_PICKERS_SERVICE_ID } from './backups-api';
 import { isExportRunning } from './backups-format';
 import type {
   AutomatedBackup,
+  AutomatedBackupRef,
   CopySnapshotInput,
   CreateKmsKeyInput,
   ExportTask,
@@ -146,10 +147,8 @@ export function useAutomatedBackups(): UseQueryResult<AutomatedBackup[], ApiErro
   });
 }
 
-export function useDeleteInstanceAutomatedBackup(): UseMutationResult<void, ApiError, string> {
-  return useRdsMutation(backupsApi.deleteInstanceAutomatedBackup, () => [
-    backupsKeys.automatedBackups,
-  ]);
+export function useDeleteAutomatedBackup(): UseMutationResult<void, ApiError, AutomatedBackupRef> {
+  return useRdsMutation(backupsApi.deleteAutomatedBackup, () => [backupsKeys.automatedBackups]);
 }
 
 export function useKmsKeys(): UseQueryResult<KmsKey[], ApiError> {

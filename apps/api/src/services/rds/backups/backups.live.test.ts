@@ -9,6 +9,7 @@ import {
   RDSClient,
   waitUntilDBClusterAvailable,
   waitUntilDBInstanceAvailable,
+  DescribeDBClustersCommand,
 } from '@aws-sdk/client-rds';
 import { DeleteRoleCommand, DeleteRolePolicyCommand, IAMClient } from '@aws-sdk/client-iam';
 import { DeleteAliasCommand, KMSClient, ScheduleKeyDeletionCommand } from '@aws-sdk/client-kms';
@@ -352,6 +353,45 @@ describeLive('RDS backups routes (live)', () => {
       method: 'DELETE',
     });
     expect(again.status).toBe(404);
+  });
+
+  it('should delete the backup that a cluster delete retained', async () => {
+    const id = uniqueName('lc-rds-backups-ret');
+    await rds().send(
+      new CreateDBClusterCommand({
+        DBClusterIdentifier: id,
+        Engine: 'aurora-postgresql',
+        MasterUsername: 'playground',
+        ManageMasterUserPassword: true,
+      }),
+    );
+    await until(
+      async () =>
+        (await rds().send(new DescribeDBClustersCommand({ DBClusterIdentifier: id })))
+          .DBClusters?.[0]?.Status,
+      (status) => status === 'available',
+    );
+    await rds().send(
+      new DeleteDBClusterCommand({
+        DBClusterIdentifier: id,
+        SkipFinalSnapshot: true,
+        DeleteAutomatedBackups: false,
+      }),
+    );
+    const find = async () =>
+      (
+        await json<{ automatedBackups: AutomatedBackupDto[] }>('/automated-backups')
+      ).body?.automatedBackups.find(
+        (backup) => backup.databaseId === id && backup.status === 'retained',
+      );
+    const retained = await until(find, (backup) => backup !== undefined);
+
+    const deleted = await json(`/automated-backups/clusters/${retained?.resourceId}`, {
+      method: 'DELETE',
+    });
+
+    expect(deleted.status).toBe(204);
+    expect(await find()).toBeUndefined();
   });
 
   it('should delete the snapshots', async () => {

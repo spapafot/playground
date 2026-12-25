@@ -1,6 +1,7 @@
 import {
   type DBClusterAutomatedBackup,
   type DBInstanceAutomatedBackup,
+  DeleteDBClusterAutomatedBackupCommand,
   DeleteDBInstanceAutomatedBackupCommand,
   paginateDescribeDBClusterAutomatedBackups,
   paginateDescribeDBInstanceAutomatedBackups,
@@ -112,10 +113,7 @@ export async function listAutomatedBackups(context: RdsContext): Promise<Automat
   return backups;
 }
 
-/**
- * Deletes a retained instance backup. Throws DBInstanceAutomatedBackupNotFoundFault (404) for
- * a missing one. Cluster backups have no counterpart: DeleteDBClusterAutomatedBackup is a stub.
- */
+/** Deletes a retained instance backup. Throws DBInstanceAutomatedBackupNotFoundFault (404). */
 export async function deleteInstanceAutomatedBackup(
   context: RdsContext,
   resourceId: string,
@@ -123,4 +121,14 @@ export async function deleteInstanceAutomatedBackup(
   await context
     .rds()
     .send(new DeleteDBInstanceAutomatedBackupCommand({ DbiResourceId: resourceId }));
+}
+
+/** Deletes a retained cluster backup. Throws DBClusterAutomatedBackupNotFoundFault (404). */
+export async function deleteClusterAutomatedBackup(
+  context: RdsContext,
+  resourceId: string,
+): Promise<void> {
+  await context
+    .rds()
+    .send(new DeleteDBClusterAutomatedBackupCommand({ DbClusterResourceId: resourceId }));
 }
