@@ -1,3 +1,4 @@
+import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import { isFifoQueueName } from '../eventbridge-format';
 import type { TargetKind } from '../eventbridge-types';
 import { arnError } from '../targets/arn-error';
@@ -123,6 +124,31 @@ export function validatePipeTarget(
     errors.partitionKey = 'Enter a partition key.';
   }
   return errors;
+}
+
+const TARGET_ERROR_SOURCES = {
+  arn: ['kind', 'arn'],
+  messageGroupId: ['kind', 'arn', 'messageGroupId'],
+  partitionKey: ['kind', 'arn', 'partitionKey'],
+} as const;
+
+/** Without the errors of what the pipe was `opened` with. */
+export function validatePipeTargetChanges(
+  draft: PipeTargetDraft,
+  opened: PipeTargetDraft | undefined,
+  sourceBatchSize: string,
+): PipeTargetErrors {
+  const errors = validatePipeTarget(draft, sourceBatchSize);
+  return errorsOfChanges(errors, draft, opened, TARGET_ERROR_SOURCES);
+}
+
+/** The user's changes, put into the enrichment or target as somebody else saved it meanwhile. */
+export function reapplyResourceEdits<Draft extends PipeEnrichmentDraft>(
+  opened: Draft,
+  current: Draft,
+  reopened: Draft,
+): Draft {
+  return reapplyFields(opened, current, reopened, [['kind', 'arn']]);
 }
 
 export function buildPipeEnrichment(draft: PipeEnrichmentDraft): PipeInput['enrichment'] {

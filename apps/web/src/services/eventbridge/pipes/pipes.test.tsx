@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { PipeDetail } from './pipe-types';
 
@@ -314,6 +315,55 @@ describe('Edit pipe', () => {
       description: 'Paid orders',
       loaded,
     });
+  });
+
+  it('should keep the typed filter and take over the rest after a change elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `${PIPES}/orders-pipe`;
+    const after: PipeDetail = {
+      ...pipe,
+      description: 'Elsewhere',
+      filters: ['{"eventName":["REMOVE"]}'],
+      logging: null,
+    };
+    const fetchMock = mockApi({
+      ...routes,
+      ...changedElsewhere({
+        read: path,
+        save: `PUT ${path}`,
+        before: { pipe },
+        after: { pipe: after },
+        saved: { status: 200, body: { arn: pipe.arn } },
+      }),
+    });
+    renderApp('/eventbridge/pipes/orders-pipe/edit');
+    await screen.findByRole('heading', { name: 'Pipe detail' });
+    await goToNextStep(user, 'Event patterns');
+    fireEvent.change(screen.getByRole('textbox', { name: /pattern/i }), {
+      target: { value: '{"eventName":["MODIFY"]}' },
+    });
+    await goToNextStep(user, 'Enrichment');
+    await goToNextStep(user, 'Target');
+    await goToNextStep(user, 'Permissions');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Save pipe' }));
+    await screen.findByText('The pipe changed since you opened this page');
+    expect(screen.queryByText('Failed to save pipe')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save pipe' }));
+
+    // Assert
+    await screen.findByText('Pipe orders-pipe was saved.');
+    const [, second] = getRequestBodies(fetchMock, 'PUT', path) as Array<{ loaded: object }>;
+    expect(second).toMatchObject({
+      description: 'Elsewhere',
+      filters: ['{"eventName":["MODIFY"]}'],
+      loaded: { description: 'Elsewhere', filters: after.filters },
+    });
+    expect(second).not.toHaveProperty('logging');
+    expect(second?.loaded).not.toHaveProperty('logging');
   });
 
   it('should send nothing for an unchanged pipe that logs to a bucket', async () => {

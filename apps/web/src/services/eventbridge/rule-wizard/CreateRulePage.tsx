@@ -29,15 +29,15 @@ export function CreateRulePage() {
   const sampleEventContext = useSampleEventContext();
   const startEventBusName = searchParams.get(BUS_QUERY_PARAMETER) || DEFAULT_EVENT_BUS_NAME;
   const startsAsSchedule = searchParams.get(RULE_TYPE_QUERY_PARAMETER) === SCHEDULE_RULE_TYPE;
-  const [initialValues] = useState<RuleWizardValues>(() => ({
+  const [values, setValues] = useState<RuleWizardValues>(() => ({
     ...createDefaultValues(startEventBusName, sampleEventContext),
     ...(startsAsSchedule ? { ruleKind: 'schedule' } : {}),
   }));
   const [rejectedName, setRejectedName] = useState<RejectedName | null>(null);
 
-  function submit(values: RuleWizardValues): void {
-    const input = buildCreateRuleInput(values);
-    const { eventBusName } = values;
+  function submit(submitted: RuleWizardValues): void {
+    const input = buildCreateRuleInput(submitted);
+    const { eventBusName } = submitted;
     createRule.mutate(
       { eventBusName, input },
       {
@@ -66,7 +66,8 @@ export function CreateRulePage() {
   return (
     <RuleWizard
       mode="create"
-      initialValues={initialValues}
+      values={values}
+      onChange={(changes) => setValues((current) => ({ ...current, ...changes }))}
       isSubmitting={createRule.isPending}
       rejectedName={rejectedName}
       onSubmit={submit}

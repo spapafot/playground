@@ -13,7 +13,7 @@ import type {
   ScheduleSummary,
 } from './scheduler-types';
 
-const schedulerKeys = {
+export const schedulerKeys = {
   schedules: ['eventbridge', 'schedules'] as const,
   scheduleList: (groupName?: string) =>
     ['eventbridge', 'schedules', 'list', groupName ?? null] as const,

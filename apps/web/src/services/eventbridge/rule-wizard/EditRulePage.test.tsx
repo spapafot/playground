@@ -1,12 +1,14 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import {
   createEventBusSummary,
   createQueueOption,
   createRuleDetail,
+  createSqsTarget,
   EVENTBRIDGE_API_PATH,
   ruleApiPath,
 } from '../eventbridge-test-data';
@@ -119,6 +121,87 @@ describe('EditRulePage', () => {
     // Assert
     expect(await screen.findByRole('heading', { name: 'order-created' })).toBeInTheDocument();
     expect(getRequestBodies(fetchMock, 'PUT', RULE_API_PATH)).toEqual([]);
+  });
+
+  it('should keep the typed pattern and take over the rest when the rule changed elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const added = createSqsTarget({ id: 'Target2', arn: `${QUEUE_ARN}-two` });
+    const after = {
+      ...rule,
+      eventPattern: '{"source":["elsewhere"]}',
+      targets: [...rule.targets, added],
+      tags: { ...rule.tags, owner: 'elsewhere' },
+    };
+    const fetchMock = mockEditApi(
+      changedElsewhere({
+        read: RULE_API_PATH,
+        save: `PUT ${RULE_API_PATH}`,
+        before: { rule },
+        after: { rule: after },
+        saved: { status: 200, body: { arn: rule.arn } },
+      }),
+    );
+    renderApp(`${EDIT_RULE_PATH}?step=2`);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Event pattern' }), {
+      target: { value: '{"source":["mine"]}' },
+    });
+    for (let step = 2; step < STEP_COUNT; step += 1) {
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+    }
+    await user.click(await screen.findByRole('button', { name: 'Update rule' }));
+    await screen.findByText('The rule changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Update rule' }));
+
+    // Assert
+    await screen.findByText('Rule order-created was updated successfully.');
+    const [first, second] = getRequestBodies(fetchMock, 'PUT', RULE_API_PATH) as Array<
+      Record<string, unknown>
+    >;
+    const delivery = { maximumRetryAttempts: 185, maximumEventAgeInSeconds: 86_400 };
+    const loaded = {
+      description: 'New orders',
+      state: 'ENABLED',
+      eventPattern: after.eventPattern,
+      targets: [
+        { id: 'Target1', arn: QUEUE_ARN, ...delivery },
+        { id: 'Target2', arn: added.arn, ...delivery },
+      ],
+      tags: after.tags,
+    };
+    expect(first).toMatchObject({ eventPattern: '{"source":["mine"]}', tags: rule.tags });
+    expect(second).toEqual({ ...loaded, eventPattern: '{"source":["mine"]}', loaded });
+  });
+
+  it.each([
+    ['no targets', []],
+    ['a FIFO queue without a message group', [createSqsTarget({ arn: `${QUEUE_ARN}.fifo` })]],
+  ])('should save another setting of a stored rule with %s', async (_case, targets) => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockEditApi({
+      [RULE_API_PATH]: { body: { rule: { ...rule, targets } } },
+      [`PUT ${RULE_API_PATH}`]: { body: { arn: rule.arn } },
+    });
+    renderApp(EDIT_RULE_PATH);
+    await user.type(await screen.findByDisplayValue('New orders'), ' only');
+
+    // Act
+    for (let step = 1; step < STEP_COUNT; step += 1) {
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+    }
+    await user.click(await screen.findByRole('button', { name: 'Update rule' }));
+
+    // Assert
+    await screen.findByText('Rule order-created was updated successfully.');
+    expect(getRequestBodies(fetchMock, 'PUT', RULE_API_PATH)).toEqual([
+      expect.objectContaining({
+        description: 'New orders only',
+        targets: targets.map(({ id, arn }) => expect.objectContaining({ id, arn }) as unknown),
+      }),
+    ]);
   });
 
   it('should show the not-found state for a rule that does not exist', async () => {

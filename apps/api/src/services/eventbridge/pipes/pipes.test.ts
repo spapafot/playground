@@ -213,6 +213,11 @@ describe('PUT /pipes/:name since the pipe was opened', () => {
   it.each([
     ['filters that were changed elsewhere', { filters: ['{"a":[2]}'] }, {}],
     [
+      'other logs than the ones that were switched on elsewhere',
+      { logging: { level: 'INFO', includesExecutionData: false, logGroupName: '/mine' } },
+      {},
+    ],
+    [
       'settings for a target that is another one by now',
       { target: { ...SETTINGS.target, arn: BUS_ARN, inputTemplate: '<$.body>' } },
       { Target: `${BUS_ARN}-two` },

@@ -3,6 +3,7 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
+import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import { isFifoQueueName, resourceNameFromArn } from '../eventbridge-format';
 import { inputTemplateError } from '../event-pattern/input-transformer';
 import type { RuleTarget, RuleTargetInput, TargetInput, TargetKind } from '../eventbridge-types';
@@ -13,6 +14,7 @@ import {
   type DeliverySettingsDraft,
   type DeliverySettingsErrors,
   deliverySettingsToDraft,
+  reapplyDeliveryEdits,
   validateDeliverySettings,
 } from '../targets/delivery-settings';
 import {
@@ -361,6 +363,56 @@ export function validateTarget(
   return Object.fromEntries(
     Object.entries(errors).filter(([, error]) => error !== undefined),
   ) as RuleTargetErrors;
+}
+
+const INPUT_FIELDS = [
+  'inputType',
+  'inputPath',
+  'constantInput',
+  'inputPaths',
+  'inputTemplate',
+] as const;
+const HTTP_ERROR_SOURCES = ['kind', 'arn', 'http'] as const;
+const TARGET_ERROR_SOURCES = {
+  arn: ['kind', 'arn'],
+  messageGroupId: ['kind', 'arn', 'messageGroupId'],
+  role: ['kind', 'usesRole', 'role'],
+  ecsTask: ['kind', 'ecsTask'],
+  pathParameters: HTTP_ERROR_SOURCES,
+  headers: HTTP_ERROR_SOURCES,
+  queryStrings: HTTP_ERROR_SOURCES,
+  inputPath: INPUT_FIELDS,
+  constantInput: INPUT_FIELDS,
+  inputPaths: INPUT_FIELDS,
+  inputTemplate: INPUT_FIELDS,
+} as const;
+
+/** The errors of a target's changes since the wizard was opened with `openedTargets`. */
+export function validateTargetChanges(
+  target: RuleTargetDraft,
+  openedTargets: readonly RuleTargetDraft[] | undefined,
+  eventBusName: string,
+  endpoints?: ApiDestinationEndpoints,
+): RuleTargetErrors {
+  const opened = openedTargets?.find(({ key }) => key === target.key);
+  const errors = validateTarget(target, eventBusName, endpoints);
+  return errorsOfChanges(errors, target, opened, TARGET_ERROR_SOURCES);
+}
+
+/** The user's changes to a target, put into the target as somebody else saved it meanwhile. */
+export function reapplyTargetEdits(
+  opened: RuleTargetDraft,
+  current: RuleTargetDraft,
+  reopened: RuleTargetDraft,
+): RuleTargetDraft {
+  return {
+    ...reapplyFields(opened, current, reopened, [
+      ['kind', 'arn'],
+      ['usesRole', 'role'],
+      INPUT_FIELDS,
+    ]),
+    delivery: reapplyDeliveryEdits(opened.delivery, current.delivery, reopened.delivery),
+  };
 }
 
 /** Whether one of the settings in the collapsed section has an error, so it must open. */

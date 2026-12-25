@@ -3,6 +3,7 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
+import { reapplyFields } from '../../../utils/edited-form';
 import { fromTagMap, type TagDraft } from '../../../utils/tags';
 import {
   chosenLogGroupName,
@@ -18,6 +19,7 @@ import {
   EMPTY_PIPE_SOURCE,
   type PipeSourceDraft,
   pipeSourceToDraft,
+  reapplySourceEdits,
   validatePipeSource,
 } from './pipe-source-model';
 import {
@@ -29,8 +31,9 @@ import {
   pipeEnrichmentToDraft,
   type PipeTargetDraft,
   pipeTargetToDraft,
+  reapplyResourceEdits,
   validatePipeEnrichment,
-  validatePipeTarget,
+  validatePipeTargetChanges,
 } from './pipe-target-model';
 import type { PipeDetail, PipeInput } from './pipe-types';
 import { customKeyError } from '../components/custom-key';
@@ -117,6 +120,20 @@ export function pipeToFormValues(pipe: PipeDetail): PipeFormValues {
   };
 }
 
+/** The user's changes, put into the pipe as somebody else saved it meanwhile. */
+export function reapplyPipeEdits(
+  opened: PipeFormValues,
+  current: PipeFormValues,
+  reopened: PipeFormValues,
+): PipeFormValues {
+  return {
+    ...reapplyFields(opened, current, reopened, [['usesCustomKey', 'kmsKeyArn']]),
+    source: reapplySourceEdits(opened.source, current.source, reopened.source),
+    enrichment: reapplyResourceEdits(opened.enrichment, current.enrichment, reopened.enrichment),
+    target: reapplyResourceEdits(opened.target, current.target, reopened.target),
+  };
+}
+
 export function suggestedPipeLogGroup({ name }: PipeFormValues): string {
   return `${DEFAULT_LOG_GROUP_PREFIX}${name.trim()}`;
 }
@@ -158,7 +175,12 @@ export function validatePipeSettings(values: PipeFormValues): PipeSettingsErrors
   };
 }
 
-export function isPipeStepValid(stepIndex: number, values: PipeFormValues): boolean {
+/** What a pipe holds since it was `opened` always passes. */
+export function isPipeStepValid(
+  stepIndex: number,
+  values: PipeFormValues,
+  opened?: PipeFormValues,
+): boolean {
   const hasNoErrors = (errors: object) => Object.keys(errors).length === 0;
   switch (stepIndex) {
     case PIPE_STEP.source:
@@ -170,7 +192,9 @@ export function isPipeStepValid(stepIndex: number, values: PipeFormValues): bool
     case PIPE_STEP.enrichment:
       return hasNoErrors(validatePipeEnrichment(values.enrichment));
     case PIPE_STEP.target:
-      return hasNoErrors(validatePipeTarget(values.target, values.source.batchSize));
+      return hasNoErrors(
+        validatePipeTargetChanges(values.target, opened?.target, values.source.batchSize),
+      );
     case PIPE_STEP.settings: {
       const { role, kmsKey, logGroupName, tags } = validatePipeSettings(values);
       return (

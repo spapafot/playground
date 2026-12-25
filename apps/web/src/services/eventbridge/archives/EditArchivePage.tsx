@@ -1,33 +1,38 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
-  type ArchiveFormValues,
   archiveToFormValues,
   buildArchiveSettings,
+  reapplyArchiveEdits,
 } from './archive-form-model';
 import type { ArchiveDetail } from './archive-types';
 import { ArchiveForm } from './ArchiveForm';
-import { useArchive, useUpdateArchive } from './archives-queries';
+import { archiveKeys, useArchive, useUpdateArchive } from './archives-queries';
 
 function EditForm({ archive }: { archive: ArchiveDetail }) {
   const navigate = useNavigate();
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateArchive = useUpdateArchive(archive.name);
-  // Read once: a refetch must not reset the edits, and a save sends the difference from this
-  const [initialValues] = useState(() => archiveToFormValues(archive));
+  const { opened, values, change, hasChanged, reloadAfter } = useEditForm(
+    archiveKeys.archive(archive.name),
+    archive,
+    archiveToFormValues,
+    reapplyArchiveEdits,
+  );
   const openDetails = () => navigate(eventbridgePaths.archive(archive.name));
 
-  function save(values: ArchiveFormValues): void {
+  function save(): void {
     const settings = buildArchiveSettings(values);
-    const loaded = buildArchiveSettings(initialValues);
+    const loaded = buildArchiveSettings(opened);
     if (isSameValue(settings, loaded)) {
       openDetails();
       return;
@@ -38,15 +43,20 @@ function EditForm({ archive }: { archive: ArchiveDetail }) {
         notify({ type: 'success', content: `Archive ${archive.name} was saved.` });
         openDetails();
       },
-      onError: (error) => reportError(error, 'Failed to save archive'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save archive');
+      },
     });
   }
 
   return (
     <ArchiveForm
       mode="edit"
-      initialValues={initialValues}
+      values={values}
+      onChange={change}
+      opened={opened}
       isSaving={updateArchive.isPending}
+      notice={hasChanged && <ChangedFieldsAlert setting="The archive" />}
       onSubmit={save}
       onCancel={openDetails}
     />

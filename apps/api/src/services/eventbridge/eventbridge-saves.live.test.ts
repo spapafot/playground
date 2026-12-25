@@ -155,6 +155,40 @@ describeLive('EventBridge saves against the live emulator', () => {
     }
   });
 
+  it('should refuse a pattern that changed elsewhere, and save it over the new one', async () => {
+    // Arrange: a rule without targets, which the form would not take as a new one
+    const name = `${prefix}-pattern`;
+    const rulePath = `/api/eventbridge/buses/default/rules/${name}`;
+    const pattern = (source: string) => JSON.stringify({ source: [`${prefix}.${source}`] });
+    const save = (openedPattern: string) => {
+      const loaded = { state: 'ENABLED', eventPattern: openedPattern, targets: [] };
+      return live.send('PUT', rulePath, { ...loaded, eventPattern: pattern('mine'), loaded });
+    };
+    await eventbridge().send(new PutRuleCommand({ Name: name, EventPattern: pattern('before') }));
+    try {
+      await eventbridge().send(
+        new PutRuleCommand({ Name: name, EventPattern: pattern('elsewhere') }),
+      );
+
+      // Act
+      const refused = await save(pattern('before'));
+      const { EventPattern: kept } = await eventbridge().send(
+        new DescribeRuleCommand({ Name: name }),
+      );
+      const saved = await save(pattern('elsewhere'));
+
+      // Assert
+      expect(refused.status).toBe(HTTP_CONFLICT);
+      expect(kept).toBe(pattern('elsewhere'));
+      expect(saved.status).toBe(200);
+      expect(await eventbridge().send(new DescribeRuleCommand({ Name: name }))).toMatchObject({
+        EventPattern: pattern('mine'),
+      });
+    } finally {
+      await live.send('DELETE', rulePath);
+    }
+  });
+
   it('should keep the settings of a bus that changed meanwhile, and its other log delivery', async () => {
     // Arrange: the bus logs to a bucket, which Playground has no field for
     const busPath = `/api/eventbridge/buses/${prefix}`;

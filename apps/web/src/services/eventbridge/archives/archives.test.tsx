@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import { eventbridgePaths } from '../eventbridge-paths';
 import {
@@ -181,6 +182,41 @@ describe('archives', () => {
         },
       },
     ]);
+  });
+
+  it('should keep the typed pattern and take over the rest after a change elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `${ARCHIVES_API_PATH}/orders-archive`;
+    const after = createArchive({ description: 'Elsewhere', retentionDays: 30 });
+    const fetchMock = mockArchivesApi(
+      changedElsewhere({
+        read: `GET ${path}`,
+        save: `PUT ${path}`,
+        before: { archive: ordersArchive },
+        after: { archive: after },
+        saved: { status: 200, body: { arn: after.arn } },
+      }),
+    );
+    renderApp(eventbridgePaths.editArchive('orders-archive'));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Event pattern' }), {
+      target: { value: '{"source":["mine"]}' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The archive changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText('Archive orders-archive was saved.');
+    const [, second] = getRequestBodies(fetchMock, 'PUT', path);
+    expect(second).toEqual({
+      description: 'Elsewhere',
+      eventPattern: '{"source":["mine"]}',
+      retentionDays: 30,
+      loaded: { description: 'Elsewhere', retentionDays: 30 },
+    });
   });
 
   it('should save nothing when nothing was changed', async () => {

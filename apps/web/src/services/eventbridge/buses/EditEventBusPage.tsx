@@ -1,18 +1,19 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { ResourcePage } from '../components/ResourcePage';
 import { eventbridgePaths } from '../eventbridge-paths';
-import { useEventBus, useUpdateEventBus } from '../eventbridge-queries';
+import { eventbridgeKeys, useEventBus, useUpdateEventBus } from '../eventbridge-queries';
 import type { EventBusDetail } from '../eventbridge-types';
 import {
   buildEventBusSettings,
-  type EventBusFormValues,
   eventBusToFormValues,
+  reapplyEventBusEdits,
 } from './event-bus-form-model';
 import { EventBusForm } from './EventBusForm';
 
@@ -21,14 +22,18 @@ function EditForm({ eventBus }: { eventBus: EventBusDetail }) {
   const { notify } = useNotifications();
   const reportError = useReportError();
   const updateEventBus = useUpdateEventBus(eventBus.name);
-  // Read once: a refetch must not reset what the user is editing, and a save sends the difference
-  const [initialValues] = useState(() => eventBusToFormValues(eventBus));
+  const { opened, values, change, hasChanged, reloadAfter } = useEditForm(
+    eventbridgeKeys.eventBus(eventBus.name),
+    eventBus,
+    eventBusToFormValues,
+    reapplyEventBusEdits,
+  );
   const openDetails = () => navigate(eventbridgePaths.eventBus(eventBus.name));
 
-  function save(values: EventBusFormValues): void {
+  function save(): void {
     const edit = {
       settings: buildEventBusSettings(values),
-      loaded: buildEventBusSettings(initialValues),
+      loaded: buildEventBusSettings(opened),
     };
     if (isSameValue(edit.settings, edit.loaded)) {
       openDetails();
@@ -39,15 +44,19 @@ function EditForm({ eventBus }: { eventBus: EventBusDetail }) {
         notify({ type: 'success', content: `Event bus ${eventBus.name} was saved.` });
         openDetails();
       },
-      onError: (error) => reportError(error, 'Failed to save event bus'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to save event bus');
+      },
     });
   }
 
   return (
     <EventBusForm
       mode="edit"
-      initialValues={initialValues}
+      values={values}
+      onChange={change}
       isSaving={updateEventBus.isPending}
+      notice={hasChanged && <ChangedFieldsAlert setting="The event bus" />}
       onSubmit={save}
       onCancel={openDetails}
     />

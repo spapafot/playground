@@ -2,7 +2,7 @@ import Container from '@cloudscape-design/components/container';
 import Header from '@cloudscape-design/components/header';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Wizard, { type WizardProps } from '@cloudscape-design/components/wizard';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import type { ApiError } from '../../../api/client';
 import { ReservedTags } from '../../../components/ReservedTags';
@@ -19,12 +19,12 @@ import {
   isStepValid,
   type RuleWizardValues,
   STEP_INDEX,
-  validatePattern,
   validateRuleDetail,
-  validateSchedule,
+  validateTargets,
+  validateTriggerChanges,
 } from './rule-wizard-model';
 import { resolveTargetRoles } from './resolve-target-roles';
-import { type ApiDestinationEndpoints, validateTarget } from './rule-target-model';
+import type { ApiDestinationEndpoints } from './rule-target-model';
 import type { RuleWizardMode } from './rule-wizard-types';
 import { ScheduleStep } from './ScheduleStep';
 import { TargetsStep } from './TargetsStep';
@@ -37,12 +37,17 @@ export interface RejectedName {
 
 interface RuleWizardProps {
   mode: RuleWizardMode;
-  initialValues: RuleWizardValues;
+  values: RuleWizardValues;
+  onChange: (changes: Partial<RuleWizardValues>) => void;
+  /** The values of the rule to edit as it is stored. */
+  opened?: RuleWizardValues;
   initialStepIndex?: number;
   /** The tags of the rule to edit, to show those of AWS next to the editable ones. */
   storedTags?: Readonly<Record<string, string>>;
   isSubmitting: boolean;
   rejectedName?: RejectedName | null;
+  /** Shown below the review, above the buttons. */
+  notice?: ReactNode;
   /** Called with values that passed every step's validation, once their roles exist. */
   onSubmit: (values: RuleWizardValues) => void;
   onCancel: () => void;
@@ -62,17 +67,19 @@ function buildStepTitles(mode: RuleWizardMode, values: RuleWizardValues): string
 
 export function RuleWizard({
   mode,
-  initialValues,
+  values,
+  onChange: change,
+  opened,
   initialStepIndex = STEP_INDEX.ruleDetail,
   storedTags = NO_TAGS,
   isSubmitting,
   rejectedName = null,
+  notice,
   onSubmit,
   onCancel,
 }: RuleWizardProps) {
   const eventBuses = useEventBuses();
   const reportError = useReportError();
-  const [values, setValues] = useState(initialValues);
   const [isCreatingRoles, setIsCreatingRoles] = useState(false);
   const apiDestinations = useApiDestinations(
     values.targets.some(({ kind }) => kind === 'api-destination'),
@@ -81,7 +88,7 @@ export function RuleWizard({
     (apiDestinations.data ?? []).map(({ arn, endpoint }) => [arn, endpoint]),
   );
   const { activeStepIndex, setActiveStepIndex, showsErrors, navigate, submit } = useWizardSteps(
-    (stepIndex) => isStepValid(stepIndex, values, endpoints),
+    (stepIndex) => isStepValid(stepIndex, values, opened, endpoints),
     STEP_INDEX.review,
     initialStepIndex,
   );
@@ -89,10 +96,6 @@ export function RuleWizard({
   useEffect(() => {
     if (rejectedName) setActiveStepIndex(STEP_INDEX.ruleDetail);
   }, [rejectedName, setActiveStepIndex]);
-
-  function change(changes: Partial<RuleWizardValues>): void {
-    setValues((current) => ({ ...current, ...changes }));
-  }
 
   async function createRolesAndSubmit(): Promise<void> {
     setIsCreatingRoles(true);
@@ -110,9 +113,11 @@ export function RuleWizard({
 
   const ruleDetailErrors = showsErrors(STEP_INDEX.ruleDetail) ? validateRuleDetail(values) : {};
   const nameRejected = rejectedName !== null && rejectedName.name === values.name.trim();
-  const triggerErrors = showsErrors(STEP_INDEX.trigger);
+  const triggerErrors = showsErrors(STEP_INDEX.trigger)
+    ? validateTriggerChanges(values, opened)
+    : {};
   const targetErrors = showsErrors(STEP_INDEX.targets)
-    ? values.targets.map((target) => validateTarget(target, values.eventBusName, endpoints))
+    ? validateTargets(values, opened, endpoints)
     : [];
   const tagKeyErrors = showsErrors(STEP_INDEX.tags)
     ? toKeyErrors(validateEventBridgeTags(values.tags))
@@ -140,17 +145,9 @@ export function RuleWizard({
       title: stepTitles[STEP_INDEX.trigger] ?? '',
       content:
         values.ruleKind === 'pattern' ? (
-          <EventPatternStep
-            values={values}
-            errors={triggerErrors ? validatePattern(values) : {}}
-            onChange={change}
-          />
+          <EventPatternStep values={values} errors={triggerErrors} onChange={change} />
         ) : (
-          <ScheduleStep
-            values={values}
-            errors={triggerErrors ? validateSchedule(values) : {}}
-            onChange={change}
-          />
+          <ScheduleStep values={values} errors={triggerErrors} onChange={change} />
         ),
     },
     {
@@ -191,7 +188,12 @@ export function RuleWizard({
     },
     {
       title: stepTitles[STEP_INDEX.review] ?? '',
-      content: <ReviewStep values={values} stepTitles={stepTitles} onEdit={setActiveStepIndex} />,
+      content: (
+        <SpaceBetween size="l">
+          <ReviewStep values={values} stepTitles={stepTitles} onEdit={setActiveStepIndex} />
+          {notice}
+        </SpaceBetween>
+      ),
     },
   ];
 

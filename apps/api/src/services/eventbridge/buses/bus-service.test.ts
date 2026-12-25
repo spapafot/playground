@@ -157,6 +157,26 @@ describe('EventBridge bus service', () => {
     expect(sqsMock.calls()).toHaveLength(0);
   });
 
+  it('should not switch on again the logs that were switched off elsewhere', async () => {
+    // Arrange
+    eventBridgeMock
+      .on(DescribeEventBusCommand)
+      .resolves({ ...storedBus, LogConfig: { Level: 'OFF', IncludeDetail: 'NONE' } });
+    const loaded = { logging: { level: 'ERROR' as const, includesDetail: false } };
+
+    // Act
+    const update = updateEventBus(
+      context,
+      'orders-bus',
+      { logging: { level: 'ERROR', includesDetail: true } },
+      loaded,
+    );
+
+    // Assert
+    await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(eventBridgeMock.commandCalls(UpdateEventBusCommand)).toHaveLength(0);
+  });
+
   it('should put the settings back when the new queue refuses the access', async () => {
     // Arrange
     eventBridgeMock.on(DescribeEventBusCommand).resolves(storedBus);

@@ -5,6 +5,7 @@ import {
   isDateTimeComplete,
   utcToIso,
 } from '../../../components/date-time-value';
+import { reapplyFields } from '../../../utils/edited-form';
 import { arnError } from '../targets/arn-error';
 import type { PipeDetail, PipeInput, PipeSourceKind, StreamStartingPosition } from './pipe-types';
 
@@ -125,6 +126,15 @@ export function validatePipeSource(draft: PipeSourceDraft): PipeSourceErrors {
     ...(isStreamSource(draft.kind) ? validateStream(draft) : {}),
   };
   return Object.fromEntries(Object.entries(errors).filter(([, error]) => error !== undefined));
+}
+
+/** The user's changes, put into the source as somebody else saved it meanwhile. */
+export function reapplySourceEdits(
+  opened: PipeSourceDraft,
+  current: PipeSourceDraft,
+  reopened: PipeSourceDraft,
+): PipeSourceDraft {
+  return reapplyFields(opened, current, reopened, [['startingPosition', 'startingAt']]);
 }
 
 function textToLimit(text: string): number {

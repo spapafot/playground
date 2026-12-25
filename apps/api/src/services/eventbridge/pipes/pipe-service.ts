@@ -15,7 +15,7 @@ import {
   UpdatePipeCommand,
 } from '@aws-sdk/client-pipes';
 import { changedSinceOpenedError } from '../../shared/loaded-state.js';
-import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
 import { saveTags, type TagsChange } from '../../shared/save-tags.js';
 import { emptyToNull } from '../eventbridge-common.js';
 import type { EventBridgeContext } from '../eventbridge-context.js';
@@ -223,7 +223,6 @@ function toPipeSettings(pipe: DescribePipeCommandOutput): PipeSettings {
   };
 }
 
-/** The settings of another target or enrichment don't fit a new one, so that is taken as sent. */
 /**
  * Refuses edited settings of a target or an enrichment that is another one by now, and an input
  * template that changed on both sides.
@@ -256,9 +255,11 @@ function mergePipeSettings(
     loaded.enrichment,
   );
   assertSameResource(`The target of ${name}`, current.target, edited.target, loaded.target);
+  assertSameSwitch(`The logs of ${name}`, { current, edited, loaded }, 'logging');
   const merged = mergeEdit(current, edited, loaded, { nested: ['enrichment', 'logging'] });
   return {
     ...merged,
+    // The settings of another target or enrichment don't fit a new one, so that is taken as sent
     source: mergeEdit(current.source, edited.source, loaded.source, { nested: ['stream'] }),
     enrichment:
       edited.enrichment?.arn === loaded.enrichment?.arn ? merged.enrichment : edited.enrichment,

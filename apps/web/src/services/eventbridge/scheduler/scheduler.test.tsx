@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { changedElsewhere } from '../../../test/changed-elsewhere';
 import { errorBody, getRequestBodies, mockApi, renderApp } from '../../../test/test-utils';
 import type { ScheduleDetail } from './scheduler-types';
 
@@ -327,6 +328,58 @@ describe('Edit schedule', () => {
       ...openedWith,
       description: 'Weekly',
       loaded: openedWith,
+    });
+  });
+});
+
+describe('Edit schedule after a change elsewhere', () => {
+  it('should keep the typed input and take over the rest', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const path = `${SCHEDULES}/reports/nightly`;
+    const after = {
+      ...schedule,
+      description: 'Elsewhere',
+      target: { ...schedule.target, input: 'elsewhere', maximumRetryAttempts: 9 },
+    };
+    const fetchMock = mockApi({
+      ...routes,
+      ...changedElsewhere({
+        read: path,
+        save: `PUT ${path}`,
+        before: { schedule },
+        after: { schedule: after },
+        saved: { status: 200, body: { arn: schedule.arn } },
+      }),
+    });
+    renderApp('/eventbridge/schedules/reports/nightly/edit');
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^Message/ }), {
+      target: { value: 'mine' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('button', { name: 'Save schedule' }));
+    await screen.findByText('The schedule changed since you opened this page');
+    expect(screen.queryByText('Failed to save schedule')).not.toBeInTheDocument();
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save schedule' }));
+
+    // Assert
+    await screen.findByText('Schedule nightly was saved.');
+    const [first, second] = getRequestBodies(fetchMock, 'PUT', path);
+    expect(first).toMatchObject({
+      target: { input: 'mine' },
+      loaded: { target: { input: 'run' } },
+    });
+    expect(second).toMatchObject({
+      description: 'Elsewhere',
+      target: { input: 'mine', maximumRetryAttempts: 9 },
+      loaded: {
+        description: 'Elsewhere',
+        target: { input: 'elsewhere', maximumRetryAttempts: 9 },
+      },
     });
   });
 });

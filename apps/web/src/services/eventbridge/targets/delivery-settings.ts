@@ -1,3 +1,4 @@
+import { reapplyFields } from '../../../utils/edited-form';
 import { arnError } from './arn-error';
 
 const SECONDS_PER_MINUTE = 60;
@@ -69,6 +70,18 @@ export function validateDeliverySettings(draft: DeliverySettingsDraft): Delivery
     if (queueError) errors.deadLetterQueueArn = queueError;
   }
   return errors;
+}
+
+/** The user's changes, put into the settings as somebody else saved them meanwhile. */
+export function reapplyDeliveryEdits(
+  opened: DeliverySettingsDraft,
+  current: DeliverySettingsDraft,
+  reopened: DeliverySettingsDraft,
+): DeliverySettingsDraft {
+  return reapplyFields(opened, current, reopened, [
+    ['ageHours', 'ageMinutes'],
+    ['usesDeadLetterQueue', 'deadLetterQueueArn'],
+  ]);
 }
 
 /** Call it only with a draft that has no errors. */

@@ -9,6 +9,7 @@ import {
   serviceRoleError,
   suggestRoleName,
 } from '../../../components/service-role';
+import { reapplyFields } from '../../../utils/edited-form';
 import {
   buildCron,
   buildRate,
@@ -27,14 +28,16 @@ import {
   type DeliverySettingsDraft,
   type DeliverySettingsErrors,
   deliverySettingsToDraft,
+  reapplyDeliveryEdits,
   validateDeliverySettings,
 } from '../targets/delivery-settings';
 import {
   buildScheduleTarget,
   EMPTY_SCHEDULE_TARGET,
+  reapplyScheduleTargetEdits,
   type ScheduleTargetDraft,
   scheduleTargetToDraft,
-  validateScheduleTarget,
+  validateScheduleTargetChanges,
 } from './schedule-target-model';
 import type { ScheduleDetail, ScheduleInput } from './scheduler-types';
 import {
@@ -150,6 +153,24 @@ export function scheduleToFormValues(schedule: ScheduleDetail): ScheduleFormValu
   };
 }
 
+/** The user's changes, put into the schedule as somebody else saved it meanwhile. */
+export function reapplyScheduleEdits(
+  opened: ScheduleFormValues,
+  current: ScheduleFormValues,
+  reopened: ScheduleFormValues,
+): ScheduleFormValues {
+  return {
+    ...reapplyFields(opened, current, reopened, [
+      ['pattern', 'runAt', 'cron', 'rate'],
+      // The dates are in the time zone of the schedule
+      ['timeZone', 'startAt', 'endAt'],
+      ['usesCustomKey', 'kmsKeyArn'],
+    ]),
+    target: reapplyScheduleTargetEdits(opened.target, current.target, reopened.target),
+    delivery: reapplyDeliveryEdits(opened.delivery, current.delivery, reopened.delivery),
+  };
+}
+
 export function buildScheduleExpression(values: ScheduleFormValues): string {
   if (values.pattern === 'one-time') return buildOneTimeExpression(values.runAt);
   return values.pattern === 'rate' ? buildRate(values.rate) : buildCron(values.cron);
@@ -204,12 +225,17 @@ function isFree(errors: object): boolean {
   return Object.values(errors).every((error) => error === undefined);
 }
 
-export function isScheduleStepValid(stepIndex: number, values: ScheduleFormValues): boolean {
+/** What a schedule holds since it was `opened` always passes. */
+export function isScheduleStepValid(
+  stepIndex: number,
+  values: ScheduleFormValues,
+  opened?: ScheduleFormValues,
+): boolean {
   switch (stepIndex) {
     case SCHEDULE_STEP.pattern:
       return isFree(validateSchedulePattern(values));
     case SCHEDULE_STEP.target:
-      return isFree(validateScheduleTarget(values.target));
+      return isFree(validateScheduleTargetChanges(values.target, opened?.target));
     case SCHEDULE_STEP.settings: {
       const errors = validateScheduleSettings(values);
       return errors.role === null && errors.kmsKey === undefined && isFree(errors.delivery);

@@ -1,19 +1,20 @@
-import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { isNotFound } from '../../../api/client';
 import { freshData } from '../../../api/fresh-data';
+import { useEditForm } from '../../../api/use-edit-form';
+import { ChangedFieldsAlert } from '../../../components/ChangedFieldsAlert';
 import { LoadingState } from '../../../components/LoadingState';
 import { NotFoundState } from '../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../components/ResourceErrorAlert';
 import { useNotifications, useReportError } from '../../../shell/notifications';
 import { isSameValue } from '../../../utils/changed-fields';
 import { eventbridgePaths, STEP_QUERY_PARAMETER } from '../eventbridge-paths';
-import { useRule, useUpdateRule } from '../eventbridge-queries';
+import { eventbridgeKeys, useRule, useUpdateRule } from '../eventbridge-queries';
 import type { RuleDetail } from '../eventbridge-types';
 import {
-  buildLoadedRule,
   buildRuleInput,
+  reapplyRuleEdits,
   type RuleWizardValues,
   STEP_INDEX,
   valuesFromRule,
@@ -40,12 +41,16 @@ function EditRuleWizard({
   const reportError = useReportError();
   const updateRule = useUpdateRule(rule.eventBusName, rule.name);
   const sampleEventContext = useSampleEventContext();
-  // Read once: a refetch after saving must not reset what the user is editing
-  const [initialValues] = useState(() => valuesFromRule(rule, sampleEventContext));
+  const { state, opened, values, change, hasChanged, reloadAfter } = useEditForm(
+    eventbridgeKeys.rule(rule.eventBusName, rule.name),
+    rule,
+    (current) => valuesFromRule(current, sampleEventContext),
+    reapplyRuleEdits,
+  );
   const rulePath = eventbridgePaths.rule(rule.eventBusName, rule.name);
 
-  function submit(values: RuleWizardValues): void {
-    const edit = { input: buildRuleInput(values), loaded: buildLoadedRule(initialValues) };
+  function submit(submitted: RuleWizardValues): void {
+    const edit = { input: buildRuleInput(submitted), loaded: buildRuleInput(opened) };
     if (isSameValue(edit.input, edit.loaded)) {
       navigate(rulePath);
       return;
@@ -55,17 +60,22 @@ function EditRuleWizard({
         notify({ type: 'success', content: `Rule ${rule.name} was updated successfully.` });
         navigate(rulePath);
       },
-      onError: (error) => reportError(error, 'Failed to update rule'),
+      onError: (error) => {
+        if (!reloadAfter(error)) reportError(error, 'Failed to update rule');
+      },
     });
   }
 
   return (
     <RuleWizard
       mode="edit"
-      initialValues={initialValues}
+      values={values}
+      onChange={change}
+      opened={opened}
       initialStepIndex={initialStepIndex}
-      storedTags={rule.tags}
+      storedTags={state.tags}
       isSubmitting={updateRule.isPending}
+      notice={hasChanged && <ChangedFieldsAlert setting="The rule" />}
       onSubmit={submit}
       onCancel={() => navigate(rulePath)}
     />

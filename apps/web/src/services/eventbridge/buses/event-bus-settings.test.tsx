@@ -166,6 +166,42 @@ describe('event bus settings', () => {
     });
   });
 
+  it('should show the choice again when the logs were switched off elsewhere', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockBusApi(
+      ordersBus,
+      changedElsewhere({
+        read: `GET ${BUS_API_PATH}`,
+        save: `PUT ${BUS_API_PATH}`,
+        before: { eventBus: ordersBus },
+        after: { eventBus: { ...ordersBus, description: 'Elsewhere', logging: null } },
+        saved: { status: 200, body: { arn: ordersBus.arn } },
+      }),
+    );
+    renderApp(eventbridgePaths.editEventBus(BUS_NAME));
+    await screen.findByRole('combobox', { name: 'Dead-letter queue' });
+    await chooseLogLevel(user, 'Error');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByText('The event bus changed since you opened this page');
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Assert
+    await screen.findByText(`Event bus ${BUS_NAME} was saved.`);
+    const kept = {
+      description: 'Elsewhere',
+      kmsKeyIdentifier: KEY_ARN,
+      deadLetterQueueArn: QUEUE_ARN,
+    };
+    expect(getRequestBodies(fetchMock, 'PUT', BUS_API_PATH)[1]).toEqual({
+      ...kept,
+      logging: { ...ordersBus.logging, level: 'ERROR' },
+      loaded: kept,
+    });
+  });
+
   it('should send nothing for an unchanged bus that logs to another place', async () => {
     // Arrange
     const user = userEvent.setup();

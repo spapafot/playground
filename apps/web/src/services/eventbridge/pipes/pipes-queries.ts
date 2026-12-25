@@ -9,7 +9,7 @@ import { pipesApi } from './pipes-api';
 
 const TRANSITION_REFRESH_MS = 1000;
 
-const pipeKeys = {
+export const pipeKeys = {
   all: ['eventbridge', 'pipes'] as const,
   lists: ['eventbridge', 'pipes', 'list'] as const,
   list: (sourceArn?: string) => ['eventbridge', 'pipes', 'list', sourceArn ?? null] as const,

@@ -11,7 +11,7 @@ import {
   type UpdateEventBusCommandInput,
 } from '@aws-sdk/client-eventbridge';
 import { assertLoadedPolicy } from '../../shared/loaded-state.js';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertSameSwitch, mergeEdit } from '../../shared/merge-edit.js';
 import { withReportedRollback } from '../../shared/reported-rollback.js';
 import { addQueuePolicyStatement, queueSendStatement } from '../../shared/resource-policy.js';
 import type { TagsChange } from '../../shared/save-tags.js';
@@ -192,6 +192,7 @@ export async function updateEventBus(
     deadLetterQueueArn: eventBus.DeadLetterConfig?.Arn,
     logging: logging ? { ...logging, logGroupName: logging.logGroupName ?? undefined } : undefined,
   };
+  assertSameSwitch(`The logs of ${name}`, { current, edited, loaded }, 'logging');
   const settings = mergeEdit(current, edited, loaded, { nested: ['logging'] });
   const changed = new Set(
     SETTING_NAMES.filter((setting) => !isDeepStrictEqual(settings[setting], current[setting])),

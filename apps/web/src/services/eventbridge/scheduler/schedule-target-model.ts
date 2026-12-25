@@ -1,3 +1,4 @@
+import { errorsOfChanges, reapplyFields } from '../../../utils/edited-form';
 import { getJsonErrorText } from '../../../utils/json';
 import { isFifoQueueName } from '../eventbridge-format';
 import type { TargetKind } from '../eventbridge-types';
@@ -148,6 +149,36 @@ export function validateScheduleTarget(draft: ScheduleTargetDraft): ScheduleTarg
     if (Object.keys(ecsErrors).length > 0) errors.ecsTask = ecsErrors;
   }
   return errors;
+}
+
+const RESOURCE_FIELDS = ['kind', 'arn', 'apiService', 'apiOperation'] as const;
+const TARGET_ERROR_SOURCES = {
+  arn: RESOURCE_FIELDS,
+  apiService: RESOURCE_FIELDS,
+  apiOperation: RESOURCE_FIELDS,
+  input: [...RESOURCE_FIELDS, 'input'],
+  messageGroupId: [...RESOURCE_FIELDS, 'messageGroupId'],
+  partitionKey: [...RESOURCE_FIELDS, 'partitionKey'],
+  eventSource: [...RESOURCE_FIELDS, 'eventSource'],
+  eventDetailType: [...RESOURCE_FIELDS, 'eventDetailType'],
+  ecsTask: [...RESOURCE_FIELDS, 'ecsTask'],
+} as const;
+
+/** Without the errors of what the schedule was `opened` with. */
+export function validateScheduleTargetChanges(
+  draft: ScheduleTargetDraft,
+  opened: ScheduleTargetDraft | undefined,
+): ScheduleTargetErrors {
+  return errorsOfChanges(validateScheduleTarget(draft), draft, opened, TARGET_ERROR_SOURCES);
+}
+
+/** The user's changes, put into the target as somebody else saved it meanwhile. */
+export function reapplyScheduleTargetEdits(
+  opened: ScheduleTargetDraft,
+  current: ScheduleTargetDraft,
+  reopened: ScheduleTargetDraft,
+): ScheduleTargetDraft {
+  return reapplyFields(opened, current, reopened, [RESOURCE_FIELDS]);
 }
 
 /** The part of the target that does not depend on the settings step. */

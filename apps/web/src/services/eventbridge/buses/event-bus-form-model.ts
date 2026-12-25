@@ -1,3 +1,4 @@
+import { reapplyFields } from '../../../utils/edited-form';
 import { fromTagMap, type TagDraft, toTagMap } from '../../../utils/tags';
 import {
   chosenLogGroupName,
@@ -76,6 +77,15 @@ export function eventBusToFormValues(eventBus: EventBusDetail): EventBusFormValu
     logging: toLoggingDraft(logging, logging?.includesDetail ?? false),
     tags: fromTagMap(eventBus.tags),
   };
+}
+
+/** The user's changes, put into the event bus as somebody else saved it meanwhile. */
+export function reapplyEventBusEdits(
+  opened: EventBusFormValues,
+  current: EventBusFormValues,
+  reopened: EventBusFormValues,
+): EventBusFormValues {
+  return reapplyFields(opened, current, reopened, [['usesCustomKey', 'kmsKeyIdentifier']]);
 }
 
 export function suggestedEventBusLogGroup({ name }: EventBusFormValues): string {
