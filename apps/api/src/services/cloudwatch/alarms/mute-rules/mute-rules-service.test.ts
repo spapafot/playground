@@ -143,7 +143,7 @@ describe('mute rules service', () => {
     });
   });
 
-  it('should drop a date that was set meanwhile when the rule becomes a one-time rule', async () => {
+  it('should not make a rule a one-time rule when it got a date meanwhile', async () => {
     // Arrange
     cloudwatchMock
       .on(GetAlarmMuteRuleCommand)
@@ -156,17 +156,44 @@ describe('mute rules service', () => {
       alarmNames: ['orders-latency'],
     };
 
+    const save = (opened: typeof loaded & { startDate?: string }) =>
+      service.updateMuteRule(RULE_NAME, { ...loaded, expression: 'at(2027-06-01T18:30)' }, opened);
+
     // Act
-    await service.updateMuteRule(
+    const refused = save(loaded);
+
+    // Assert: a one-time rule has no dates, so the date that the page now shows goes
+    await expect(refused).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)).toHaveLength(0);
+    await save({ ...loaded, startDate: '2027-01-01T00:00:00.000Z' });
+    const input = cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)[0]?.args[0].input;
+    expect(input?.Rule?.Schedule?.Expression).toBe('at(2027-06-01T18:30)');
+    expect(input?.StartDate).toBeUndefined();
+  });
+
+  it('should refuse a date for a rule that became a one-time rule meanwhile', async () => {
+    // Arrange
+    cloudwatchMock.on(GetAlarmMuteRuleCommand).resolves({
+      ...storedRule,
+      Rule: { Schedule: { Expression: 'at(2027-06-01T18:30)', Duration: 'PT2H', Timezone: 'UTC' } },
+    });
+    const loaded = {
+      expression: 'cron(0 2 * * *)',
+      duration: 'PT2H',
+      timezone: 'UTC',
+      alarmNames: ['orders-latency'],
+    };
+
+    // Act
+    const save = service.updateMuteRule(
       RULE_NAME,
-      { ...loaded, expression: 'at(2027-06-01T18:30)' },
+      { ...loaded, startDate: '2027-01-01T00:00:00.000Z' },
       loaded,
     );
 
     // Assert
-    const input = cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)[0]?.args[0].input;
-    expect(input?.Rule?.Schedule?.Expression).toBe('at(2027-06-01T18:30)');
-    expect(input?.StartDate).toBeUndefined();
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cloudwatchMock.commandCalls(PutAlarmMuteRuleCommand)).toHaveLength(0);
   });
 
   it('should edit a rule by sending every setting, which clears the ones left out', async () => {

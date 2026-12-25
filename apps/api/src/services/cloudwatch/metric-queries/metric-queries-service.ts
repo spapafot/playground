@@ -8,7 +8,7 @@ import {
   type QueryType,
   paginateListMetricDataQueryDefinitions,
 } from '@aws-sdk/client-cloudwatch';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { notFoundError } from '../cloudwatch-errors.js';
 
 /** Query Studio's languages, as metric data query definitions store them. */
@@ -131,7 +131,11 @@ export function createMetricQueriesService(getClient: () => CloudWatchClient) {
     loaded?: StoredMetricQuery,
   ): Promise<MetricQueryDefinition> {
     const { path, expression, type } = await getQuery(id);
-    const input = mergeEdit<StoredMetricQuery>({ path, expression, type }, edited, loaded);
+    const current: StoredMetricQuery = { path, expression, type };
+    assertNotChangedByBoth(`The query ${path}`, { current, edited, loaded }, [
+      ['expression', 'type'],
+    ]);
+    const input = mergeEdit<StoredMetricQuery>(current, edited, loaded);
     await getClient().send(
       new PutMetricDataQueryDefinitionCommand({
         Id: id,

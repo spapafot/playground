@@ -252,6 +252,20 @@ describe('metric streams service', () => {
       });
     });
 
+    it('should refuse another filter mode when the namespaces changed elsewhere', async () => {
+      // Arrange
+      cloudwatchMock
+        .on(GetMetricStreamCommand)
+        .resolves({ ...stored, IncludeFilters: [{ Namespace: 'AWS/SQS' }] });
+
+      // Act
+      const save = service.updateStream(name, { ...loaded, filterMode: 'exclude' }, loaded);
+
+      // Assert
+      await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+      expect(cloudwatchMock.commandCalls(PutMetricStreamCommand)).toHaveLength(0);
+    });
+
     it('should refuse a save when the namespaces changed on both sides', async () => {
       // Arrange
       cloudwatchMock

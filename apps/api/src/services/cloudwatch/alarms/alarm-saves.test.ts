@@ -231,6 +231,26 @@ describe('saves of an alarm', () => {
       });
     });
 
+    it('should refuse another metric when the query was changed elsewhere', async () => {
+      // Arrange
+      storeMetricAlarm({ ...stored, Metrics: [{ Id: 'latency', Expression: `${QUERY} LIMIT 5` }] });
+      const edited: MetricAlarmSettings = {
+        ...SHARED_SETTINGS,
+        namespace: 'Orders',
+        metricName: 'Latency',
+        dimensions: [],
+        statistic: 'Average',
+        period: 60,
+      };
+
+      // Act
+      const save = service.updateAlarm(ALARM_NAME, edited, settings);
+
+      // Assert
+      await expect(save).rejects.toMatchObject(CHANGED_SINCE_OPENED);
+      expect(savedMetricAlarm()).toBeUndefined();
+    });
+
     it('should turn into an alarm on a metric and keep what was changed elsewhere', async () => {
       // Arrange
       storeMetricAlarm({ ...stored, AlarmDescription: 'Set elsewhere' });

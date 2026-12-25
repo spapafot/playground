@@ -89,7 +89,7 @@ export function mergeWatchingAlarmEdit<Settings extends WatchingAlarmSettings>(
   assertNotChangedByBoth<WatchingAlarmFields>(
     alarmSubject(current),
     { current: stored, edited, loaded },
-    ['math', 'query'],
+    [WATCHED_FIELDS],
   );
   const merged = mergeEdit<WatchingAlarmFields>(stored, edited, loaded, {
     lists: ACTION_FIELDS,

@@ -5,7 +5,7 @@ import {
   PutQueryDefinitionCommand,
   type QueryDefinition,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 
 /** The most saved queries one list answers; DescribeQueryDefinitions pages hold up to 1000. */
@@ -124,9 +124,9 @@ export function createQueryDefinitionsService(getClient: () => CloudWatchLogsCli
     );
     if (!stored) throw notFoundError(`The saved query ${id} does not exist.`);
     const { name, queryString, logGroupNames } = toSavedQuery(stored);
-    const input = mergeEdit({ name, queryString, logGroupNames }, edited, loaded, {
-      lists: ['logGroupNames'],
-    });
+    const current = { name, queryString, logGroupNames };
+    assertNotChangedByBoth(`The query ${name}`, { current, edited, loaded }, ['queryString']);
+    const input = mergeEdit(current, edited, loaded, { lists: ['logGroupNames'] });
     await putQueryDefinition(input, stored);
   }
 

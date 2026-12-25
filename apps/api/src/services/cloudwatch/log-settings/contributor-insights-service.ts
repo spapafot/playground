@@ -8,10 +8,12 @@ import {
   PutInsightRuleCommand,
   paginateDescribeInsightRules,
 } from '@aws-sdk/client-cloudwatch';
-import { mergeEdit } from '../../shared/merge-edit.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../cloudwatch-errors.js';
 import type { LogSettingsClients } from './log-settings-clients.js';
 
+/** Only a sum has a field for the value. */
+const AGGREGATION_FIELDS = ['aggregateOn', 'valueField'] as const;
 const RULE_SCHEMA = { Name: 'CloudWatchLogRule', Version: 1 } as const;
 /** The top contributors a report lists, as the console's rule graph shows them. */
 export const REPORT_CONTRIBUTORS = 10;
@@ -184,7 +186,7 @@ export function editRuleBody(
   const body = JSON.parse(definition) as RuleBody;
   const settings = mergeEdit(current, edited, loaded, {
     lists: ['logGroupNames', 'keys'],
-    groups: [['aggregateOn', 'valueField']],
+    groups: [AGGREGATION_FIELDS],
   });
   const contribution = { ...body.Contribution };
   delete contribution.ValueOf;
@@ -259,6 +261,11 @@ export function createContributorInsightsService(clients: LogSettingsClients) {
     loaded?: ContributorInsightsRuleSettings,
   ): Promise<ContributorInsightsRule> {
     const current = await getRule(name);
+    assertNotChangedByBoth(
+      `The Contributor Insights rule ${name}`,
+      { current: toRuleSettings(current), edited, loaded },
+      [AGGREGATION_FIELDS],
+    );
     const isEnabled = edited.enabled === loaded?.enabled ? current.enabled : edited.enabled;
     await clients.cloudwatch().send(
       new PutInsightRuleCommand({

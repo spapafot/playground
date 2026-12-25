@@ -408,4 +408,17 @@ describe('Contributor Insights rule edit', () => {
       AggregateOn: 'Count',
     });
   });
+
+  it('should refuse to count when the summed field was changed elsewhere', async () => {
+    const loaded = { ...opened, valueField: 'Size' };
+
+    const update = service.updateRule(
+      'top',
+      { ...loaded, aggregateOn: 'Count', valueField: undefined },
+      loaded,
+    );
+
+    await expect(update).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(cloudwatchMock.commandCalls(PutInsightRuleCommand)).toHaveLength(0);
+  });
 });

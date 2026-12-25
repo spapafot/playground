@@ -157,6 +157,22 @@ describe('query definitions service', () => {
     });
   });
 
+  it('should refuse to replace a query text that was changed elsewhere', async () => {
+    // Arrange
+    logsMock.on(DescribeQueryDefinitionsCommand).resolves({
+      queryDefinitions: [
+        { ...input, queryDefinitionId: QUERY_ID, queryString: 'fields @elsewhere' },
+      ],
+    });
+
+    // Act
+    const save = service.updateSavedQuery(QUERY_ID, { ...input, queryString: 'mine' }, input);
+
+    // Assert
+    await expect(save).rejects.toMatchObject({ name: 'ChangedSinceOpened' });
+    expect(logsMock.commandCalls(PutQueryDefinitionCommand)).toHaveLength(0);
+  });
+
   it('should answer 404 when deleting a saved query that does not exist', async () => {
     // Arrange
     logsMock

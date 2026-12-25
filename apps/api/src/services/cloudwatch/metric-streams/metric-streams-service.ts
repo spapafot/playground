@@ -72,6 +72,8 @@ export const METRIC_STREAMS_PRINCIPAL = 'streams.metrics.cloudwatch.amazonaws.co
 export const METRIC_STREAM_ROLE_DESCRIPTION =
   'Created by Playground for CloudWatch metric streams to write to Firehose';
 const METRIC_STREAM_ROLE_POLICY = 'PlaygroundMetricStreamPolicy';
+/** The mode says what the filters mean. */
+const FILTER_FIELDS = ['filterMode', 'filters'] as const;
 const ROLE_EXISTS_ERROR = 'EntityAlreadyExistsException';
 /**
  * The name a taken role name is reported with, so the form can tell it from a taken stream name.
@@ -376,11 +378,10 @@ export function createMetricStreamsService(
     const stored = await getStoredStream(name);
     const current = toStreamSettings(toMetricStreamDetail(stored, {}));
     assertNotChangedByBoth(`The metric stream ${name}`, { current, edited, loaded }, [
-      'filterMode',
-      'filters',
+      FILTER_FIELDS,
       'additionalStatistics',
     ]);
-    const settings = mergeEdit(current, edited, loaded, { groups: [['filterMode', 'filters']] });
+    const settings = mergeEdit(current, edited, loaded, { groups: [FILTER_FIELDS] });
     await putWithRole({ ...settings, name }, { current: stored });
     return getStream(name);
   }

@@ -8,7 +8,8 @@ import {
   PutAlarmMuteRuleCommand,
   paginateListAlarmMuteRules,
 } from '@aws-sdk/client-cloudwatch';
-import { mergeEdit } from '../../../shared/merge-edit.js';
+import { changedSinceOpenedError } from '../../../shared/loaded-state.js';
+import { assertNotChangedByBoth, mergeEdit } from '../../../shared/merge-edit.js';
 import { alreadyExistsError, notFoundError } from '../../cloudwatch-errors.js';
 import { toIsoTime } from '../alarm-summary.js';
 
@@ -16,6 +17,8 @@ export const MAX_LISTED_MUTE_RULES = 1000;
 const ARN_NAME_MARKER = ':alarm-mute-rule:';
 const NOT_FOUND_ERROR = 'ResourceNotFoundException';
 const ACTIVE_STATUS: AlarmMuteRuleStatus = 'ACTIVE';
+/** Only a recurring rule has dates. */
+const SCHEDULE_FIELDS = ['expression', 'startDate', 'expireDate'] as const;
 /** CloudWatch reads a schedule in UTC unless the rule names a time zone. */
 const DEFAULT_TIMEZONE = 'UTC';
 /** Recurring rules have a cron() expression. */
@@ -202,12 +205,14 @@ export function createMuteRulesService(getClient: () => CloudWatchClient) {
     loaded?: MuteRuleSettings,
   ): Promise<MuteRuleDetail> {
     const current = toMuteRuleSettings(await getMuteRule(name));
-    // A one-time rule takes no dates, also none that were set meanwhile
+    const subject = `The mute rule ${name}`;
     const isOtherType = loaded && isOneTime(loaded) !== isOneTime(edited);
-    const settings = mergeEdit(current, edited, loaded, {
-      lists: ['alarmNames'],
-      groups: isOtherType ? [['expression', 'startDate', 'expireDate']] : [],
-    });
+    const groups = isOtherType ? [SCHEDULE_FIELDS] : [];
+    assertNotChangedByBoth(subject, { current, edited, loaded }, groups);
+    const settings = mergeEdit(current, edited, loaded, { lists: ['alarmNames'], groups });
+    // A one-time rule takes no dates, and somebody else can have made it one meanwhile
+    const hasDates = Boolean(settings.startDate ?? settings.expireDate);
+    if (loaded && isOneTime(settings) && hasDates) throw changedSinceOpenedError(subject);
     await putMuteRule(name, settings);
     return getMuteRule(name);
   }
