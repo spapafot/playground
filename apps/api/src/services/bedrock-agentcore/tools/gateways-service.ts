@@ -4,6 +4,7 @@ import {
   type CredentialProviderConfiguration,
   DeleteGatewayCommand,
   DeleteGatewayTargetCommand,
+  type GatewayPolicyEngineMode,
   type GatewaySummary,
   GetGatewayCommand,
   type GetGatewayCommandOutput,
@@ -42,14 +43,28 @@ export interface CreateGatewayInput {
   tags?: Record<string, string>;
 }
 
+export const POLICY_ENGINE_MODES = ['ENFORCE', 'LOG_ONLY'] as const;
+
+/** The policy engine of a gateway and what it does with its decisions. */
+export interface GatewayPolicyEngine {
+  arn: string;
+  mode: GatewayPolicyEngineMode;
+}
+
 /** Only what the user changed; the gateway keeps everything else. */
 export interface UpdateGatewayInput {
   /** Empty removes the description. */
   description?: string;
   roleArn?: string;
   authorizer?: AuthorizerInput;
-  /** The authorization that the page was opened with; it is saved as a whole. */
-  loaded?: { authorizerType: string | null; jwt: Record<string, unknown> | null };
+  /** Null takes the policy engine away. */
+  policyEngine?: GatewayPolicyEngine | null;
+  /** The parts of the page's gateway that are saved as a whole and were changed. */
+  loaded?: {
+    authorizerType?: string | null;
+    jwt?: Record<string, unknown> | null;
+    policyEngine?: { arn: string; mode: string } | null;
+  };
 }
 
 export type TargetConfigurationInput =
@@ -95,6 +110,7 @@ export interface GatewayDto extends GatewaySummaryDto {
   roleArn: string | null;
   /** Set for CUSTOM_JWT gateways. */
   jwt: JwtAuthorizerDto | null;
+  policyEngine: GatewayPolicyEngine | null;
 }
 
 export interface TargetSummaryDto {
@@ -154,6 +170,7 @@ export function toGatewaySummaryDto(
 }
 
 export function toGatewayDto(gateway: GetGatewayResponse): GatewayDto {
+  const { arn, mode } = gateway.policyEngineConfiguration ?? {};
   return {
     ...toGatewaySummaryDto(gateway),
     arn: gateway.gatewayArn ?? '',
@@ -161,6 +178,7 @@ export function toGatewayDto(gateway: GetGatewayResponse): GatewayDto {
     statusReasons: gateway.statusReasons ?? [],
     roleArn: gateway.roleArn ?? null,
     jwt: toJwtAuthorizerDto(gateway.authorizerConfiguration),
+    policyEngine: arn && mode ? { arn, mode } : null,
   };
 }
 
@@ -179,8 +197,8 @@ const READ_ONLY_GATEWAY_KEYS = [
 ] as const;
 
 /**
- * UpdateGateway clears what it is not sent, so everything that Playground does not know (a policy
- * engine, interceptors, a KMS key, the protocol configuration) goes along unchanged.
+ * UpdateGateway clears what it is not sent, so everything that Playground does not know
+ * (interceptors, a KMS key, the protocol configuration) goes along unchanged.
  */
 export function toUpdateGatewayRequest(
   id: string,
@@ -199,6 +217,9 @@ export function toUpdateGatewayRequest(
       input.authorizer,
       current.authorizerConfiguration,
     );
+  }
+  if (input.policyEngine !== undefined) {
+    request.policyEngineConfiguration = input.policyEngine ?? undefined;
   }
   return request;
 }
@@ -368,12 +389,22 @@ export async function updateGateway(
   input: UpdateGatewayInput,
 ): Promise<GatewayDto> {
   const current = await context.control().send(new GetGatewayCommand({ gatewayIdentifier: id }));
-  if (input.authorizer) {
-    const { authorizerType, jwt } = toGatewayDto(current);
-    assertLoadedState(`The inbound authorization of gateway ${current.name ?? id}`, input.loaded, {
-      authorizerType,
-      jwt,
-    });
+  const { authorizerType, jwt, policyEngine } = toGatewayDto(current);
+  const name = current.name ?? id;
+  if (input.authorizer && input.loaded) {
+    const { authorizerType: loadedType, jwt: loadedJwt } = input.loaded;
+    assertLoadedState(
+      `The inbound authorization of gateway ${name}`,
+      { authorizerType: loadedType, jwt: loadedJwt },
+      { authorizerType, jwt },
+    );
+  }
+  if (input.policyEngine !== undefined) {
+    assertLoadedState(
+      `The policy engine of gateway ${name}`,
+      input.loaded?.policyEngine,
+      policyEngine,
+    );
   }
   await context
     .control()

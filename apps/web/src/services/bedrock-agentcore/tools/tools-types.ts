@@ -78,6 +78,13 @@ export interface Gateway extends GatewaySummary {
   statusReasons: string[];
   roleArn: string | null;
   jwt: JwtAuthorizer | null;
+  policyEngine: GatewayPolicyEngine | null;
+}
+
+/** The policy engine of a gateway, and whether its decisions count or are only logged. */
+export interface GatewayPolicyEngine {
+  arn: string;
+  mode: 'ENFORCE' | 'LOG_ONLY';
 }
 
 export interface CreateGatewayInput {
@@ -94,8 +101,10 @@ export interface UpdateGatewayInput {
   description?: string;
   roleArn?: string;
   authorizer?: AuthorizerInput;
-  /** The authorization that the form was opened with; it is saved as a whole. */
-  loaded?: Pick<Gateway, 'authorizerType' | 'jwt'>;
+  /** Null takes the policy engine away. */
+  policyEngine?: GatewayPolicyEngine | null;
+  /** The changed parts that are saved as a whole, as the form was opened with them. */
+  loaded?: Partial<Pick<Gateway, 'authorizerType' | 'jwt' | 'policyEngine'>>;
 }
 
 export type TargetType = 'LAMBDA' | 'OPEN_API_SCHEMA' | 'MCP_SERVER';

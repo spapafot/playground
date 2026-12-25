@@ -144,10 +144,12 @@ export function useGateways(): UseQueryResult<GatewaySummary[], ApiError> {
   });
 }
 
+/** An empty ID reads nothing, for a dialog in which no gateway is chosen yet. */
 export function useGateway(id: string): UseQueryResult<Gateway, ApiError> {
   return useQuery<Gateway, ApiError>({
     queryKey: toolsKeys.gateway(id),
     queryFn: () => getGateway(id),
+    enabled: id !== '',
     refetchInterval: (query) =>
       isSettling(query.state.data?.status ?? null) ? SETTLING_REFRESH_MS : false,
   });

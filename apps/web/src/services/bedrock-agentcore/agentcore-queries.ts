@@ -19,6 +19,7 @@ export type AgentCoreQueryArea =
   | 'code-interpreters'
   | 'tool-sessions'
   | 'gateways'
+  | 'policy-engines'
   | 'configuration-bundles'
   | 'outbound-auth'
   | 'workload-identities'

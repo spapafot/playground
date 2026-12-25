@@ -10,6 +10,7 @@ export interface StatusDisplay {
 
 const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   READY: 'success',
+  ACTIVE: 'success',
   CREATING: 'in-progress',
   UPDATING: 'in-progress',
   DELETING: 'in-progress',
@@ -17,6 +18,7 @@ const STATUS_TYPES: Record<string, StatusIndicatorProps.Type> = {
   SAVING: 'in-progress',
   FAILED: 'error',
   CREATE_FAILED: 'error',
+  UPDATE_FAILED: 'error',
   DELETE_FAILED: 'error',
   UPDATE_UNSUCCESSFUL: 'error',
   SYNCHRONIZE_UNSUCCESSFUL: 'error',

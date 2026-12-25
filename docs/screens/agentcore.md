@@ -11,6 +11,7 @@ This file holds the shared chrome, the side navigation, the routes, the scope an
 | tools           | `agentcore-tools.md`           | Browser and browser profiles, Code Interpreter, Gateways and configuration bundles |
 | identity-memory | `agentcore-identity-memory.md` | Outbound Auth, Memory, Knowledge Bases (KB), Evaluations                           |
 | evaluations     | `agentcore-evaluations.md`     | Evaluation configurations, custom evaluators                                       |
+| policy          | `agentcore-policy.md`          | Policy engines, policies, the gateways that use them                               |
 
 ## Captures
 

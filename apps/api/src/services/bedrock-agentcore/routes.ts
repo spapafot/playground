@@ -5,6 +5,7 @@ import { createHarnessRoutes } from './harness/routes.js';
 import { createIdentityRoutes } from './identity/routes.js';
 import { createIdentityMemoryRoutes } from './identity-memory/routes.js';
 import { createMemoryContentsRoutes } from './memory-contents/routes.js';
+import { createPolicyRoutes } from './policy/routes.js';
 import { createRuntimeRoutes } from './runtime/routes.js';
 import { createSharedRoutes } from './shared/routes.js';
 import { createToolSessionsRoutes } from './tool-sessions/routes.js';
@@ -20,6 +21,7 @@ import { createToolsRoutes } from './tools/routes.js';
  * - tool-sessions: /browsers/:id/sessions, /code-interpreters/:id/sessions
  * - identity-memory: /oauth2-credential-providers, /token-vault, /memories, /batch-evaluations
  * - evaluations: /evaluators, /evaluation-configurations
+ * - policy: /policy-engines
  * - identity: /api-key-credential-providers, /workload-identities
  * - memory-contents: /memories/:id/actors, /sessions, /events, /records
  */
@@ -32,6 +34,7 @@ const AREA_ROUTES: readonly AgentCoreAreaRoutes[] = [
   createIdentityMemoryRoutes,
   createIdentityRoutes,
   createEvaluationsRoutes,
+  createPolicyRoutes,
   createMemoryContentsRoutes,
 ];
 

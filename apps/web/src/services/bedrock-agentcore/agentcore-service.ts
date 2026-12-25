@@ -6,6 +6,7 @@ import { evaluationsRoutes } from './evaluations/evaluations-routes';
 import { identityRoutes } from './identity/identity-routes';
 import { identityMemoryRoutes } from './identity-memory/identity-memory-routes';
 import { harnessRoutes } from './harness/harness-routes';
+import { policyRoutes } from './policy/policy-routes';
 import { runtimeRoutes } from './runtime/runtime-routes';
 import { toolsRoutes } from './tools/tools-routes';
 
@@ -29,6 +30,7 @@ export const agentCoreService: ServiceDefinition = {
     ...harnessRoutes,
     ...toolsRoutes,
     ...evaluationsRoutes,
+    ...policyRoutes,
     ...identityRoutes,
     ...identityMemoryRoutes,
   ],

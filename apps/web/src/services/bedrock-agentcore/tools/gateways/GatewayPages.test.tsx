@@ -404,6 +404,23 @@ describe('Gateway pages', () => {
   });
 
   describe('GatewayDetailsPage', () => {
+    it('should link to the policy engine of the gateway', async () => {
+      const arn =
+        'arn:aws:bedrock-agentcore:us-east-1:000000000000:policy-engine/lc_shop-abcdefghij';
+      mockApi({
+        [API.targets(GATEWAY_ID)]: { body: { targets: [] } },
+        [API.gateway(GATEWAY_ID)]: {
+          body: { gateway: gateway({ policyEngine: { arn, mode: 'LOG_ONLY' } }) },
+        },
+      });
+      renderApp(`/bedrock-agentcore/gateways/${GATEWAY_ID}`);
+      expect(await screen.findByRole('link', { name: 'lc_shop-abcdefghij' })).toHaveAttribute(
+        'href',
+        '/bedrock-agentcore/policy/lc_shop-abcdefghij',
+      );
+      expect(screen.getByText('Log only')).toBeVisible();
+    });
+
     it('should synchronize an MCP server target and not a Lambda one', async () => {
       // Arrange
       const user = userEvent.setup();

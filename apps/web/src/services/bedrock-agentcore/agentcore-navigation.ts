@@ -8,7 +8,7 @@ function link(text: string, href: string): SideNavigationProps.Link {
 
 /**
  * The console's side navigation with only the items Playground builds, in console order. Left
- * out (see docs/screens/agentcore.md "Scope"): Observability, Payments, Policy,
+ * out (see docs/screens/agentcore.md "Scope"): Observability, Payments,
  * Capacity providers, Optimizations, Registry and the external links.
  */
 export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
@@ -36,6 +36,7 @@ export function buildAgentCoreNavItems(): SideNavigationProps.Item[] {
         link('Memory', agentCorePaths.memory),
         link('Evaluations', agentCorePaths.evaluations),
         link('Gateways', agentCorePaths.gateways),
+        link('Policy', agentCorePaths.policy),
       ],
     },
     { type: 'divider' },

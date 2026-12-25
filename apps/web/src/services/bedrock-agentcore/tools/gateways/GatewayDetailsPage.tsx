@@ -15,10 +15,13 @@ import { CopyableValue } from '../../../../components/CopyableValue';
 import { LoadingState } from '../../../../components/LoadingState';
 import { NotFoundState } from '../../../../components/NotFoundState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
+import { RouterLink } from '../../../../components/RouterLink';
 import { EMPTY_VALUE } from '../../../../config';
 import { formatDateTime } from '../../../../utils/format';
 import { formatAuthorizer, jwtAuthorizerItems } from '../../components/jwt-authorizer';
 import { ResourceTags } from '../../components/ResourceTags';
+import { formatPolicyEngineMode, policyEngineId } from '../../policy/policy-format';
+import { policyPaths } from '../../policy/policy-paths';
 import { StatusCell } from '../components/StatusCell';
 import { isSettling } from '../tools-format';
 import { toolsPaths } from '../tools-paths';
@@ -43,6 +46,17 @@ function gatewayItems(gateway: Gateway): KeyValuePairsProps.Item[] {
     { label: 'Service role', value: gateway.roleArn ?? EMPTY_VALUE },
   ];
   if (gateway.jwt) items.push(...jwtAuthorizerItems(gateway.jwt));
+  if (gateway.policyEngine) {
+    const { arn, mode } = gateway.policyEngine;
+    const engineId = policyEngineId(arn);
+    items.push(
+      {
+        label: 'Policy engine',
+        value: <RouterLink href={policyPaths.engine(engineId)}>{engineId}</RouterLink>,
+      },
+      { label: 'Policy enforcement mode', value: formatPolicyEngineMode(mode) },
+    );
+  }
   items.push(
     { label: 'Created', value: formatDateTime(gateway.createdAt) },
     { label: 'Last updated', value: formatDateTime(gateway.updatedAt) },

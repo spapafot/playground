@@ -123,6 +123,7 @@ export function gateway(overrides: Partial<Gateway> = {}): Gateway {
     statusReasons: [],
     roleArn: ROLE_ARN,
     jwt: null,
+    policyEngine: null,
     ...overrides,
   };
 }

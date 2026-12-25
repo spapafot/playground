@@ -1,7 +1,8 @@
 import type { SchemaDefinition } from '@aws-sdk/client-bedrock-agentcore-control';
 import { z } from 'zod';
 import { authorizerSchema, newAuthorizerSchema } from '../shared/jwt-authorizer.js';
-import { tagsSchema } from '../shared/tags-service.js';
+import { resourceArnSchema, tagsSchema } from '../shared/tags-service.js';
+import { POLICY_ENGINE_MODES } from './gateways-service.js';
 
 // The emulator's (and AWS's) rules, from its validation messages
 const TOOL_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
@@ -75,12 +76,19 @@ export const updateGatewaySchema = z.object({
   description: z.string().max(MAX_GATEWAY_DESCRIPTION_LENGTH).optional(),
   roleArn: roleArnSchema.optional(),
   authorizer: authorizerSchema.optional(),
-  /** The inbound authorization that the page was opened with, as the gateway's route answers it. */
+  /** Null takes the policy engine away. */
+  policyEngine: z
+    .object({ arn: resourceArnSchema, mode: z.enum(POLICY_ENGINE_MODES) })
+    .nullable()
+    .optional(),
+  /** The changed parts as the page was opened with them, as the gateway's route answers them. */
   loaded: z
     .object({
       authorizerType: z.string().nullable(),
       jwt: z.record(z.string(), z.unknown()).nullable(),
+      policyEngine: z.object({ arn: z.string(), mode: z.string() }).nullable(),
     })
+    .partial()
     .optional(),
 });
 
