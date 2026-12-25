@@ -16,15 +16,13 @@ import {
 } from '../authentication-test-data';
 
 const METHODS_PATH = sectionPath('authentication/authentication-methods');
-const SES_EMAIL = {
+const SES_SENDER = {
   sendingAccount: 'DEVELOPER' as const,
   sourceArn: 'arn:aws:ses:us-east-1:000000000000:identity/noreply@example.com',
   from: 'Example App <noreply@example.com>',
-  replyToEmailAddress: 'help@example.com',
   configurationSet: 'lc-cog-auth-set',
 };
-
-const { replyToEmailAddress: _, ...SES_SENDER } = SES_EMAIL;
+const SES_EMAIL = { ...SES_SENDER, replyToEmailAddress: 'help@example.com' };
 const COGNITO_SENDER = {
   sendingAccount: 'COGNITO_DEFAULT' as const,
   sourceArn: null,

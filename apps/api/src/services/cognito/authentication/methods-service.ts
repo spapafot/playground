@@ -137,8 +137,12 @@ export function toEmailConfiguration(
   return configuration;
 }
 
-function changesSender({ replyToEmailAddress: _, ...sender }: EmailSettings): boolean {
-  return Object.values(sender).some((value) => value !== undefined);
+function changesSender(settings: EmailSettings): boolean {
+  const { sendingAccount, sourceArn, fromEmailAddress, fromSenderName, configurationSet } =
+    settings;
+  return [sendingAccount, sourceArn, fromEmailAddress, fromSenderName, configurationSet].some(
+    (value) => value !== undefined,
+  );
 }
 
 /**
