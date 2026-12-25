@@ -1,10 +1,10 @@
 // Browser smoke test for the Bedrock customization area: the Custom models page (Models and Jobs
 // tabs), the fine-tuning job form (a new service role, the job and its custom model), the job and
 // model pages, deleting a custom model from its page and another from the list, and the Settings
-// page's model invocation logging (save with S3 and CloudWatch Logs, then turn it off). Needs the
-// API, the web dev server and the emulator running. Everything it creates (custom models, roles,
-// bucket, log group) is deleted at the end and the logging setting is put back; the emulator keeps
-// the customization jobs listed (Bedrock cannot delete them).
+// page's model invocation logging (save with S3 and CloudWatch Logs, then turn it off) and data
+// retention mode. Needs the API, the web dev server and the emulator running. Everything it creates
+// (custom models, roles, bucket, log group) is deleted at the end and both settings are put back;
+// the emulator keeps the customization jobs listed (Bedrock cannot delete them).
 // Usage: node scripts/smoke/bedrock-customization.mjs [screenshot directory]
 // Env: PLAYGROUND_WEB_URL (default http://localhost:5173), PLAYGROUND_API_URL (default
 // http://127.0.0.1:8787/api).
@@ -54,6 +54,7 @@ let transientErrorCount = 0;
 let screenshotIndex = 0;
 let loggingBefore = null;
 let loggingTouched = false;
+let retentionModeBefore = null;
 let expectedConflictPath = null;
 
 function log(message) {
@@ -465,7 +466,26 @@ async function invocationLogging(page) {
   if (after.loggingConfig !== null) throw new Error('Logging is still on.');
 }
 
+async function dataRetention(page) {
+  log('Settings: choose another data retention mode');
+  const readMode = async () => (await api('/bedrock/data-retention')).dataRetention.mode;
+  retentionModeBefore = await readMode();
+  const select = page.getByRole('button', { name: /Account data retention mode/ });
+  await select.click();
+  const option = retentionModeBefore === 'none' ? /^AWS review/ : /^No data retention/;
+  await page.getByRole('option', { name: option }).click();
+  await screenshot(page, 'settings-data-retention');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expectFlash(page, 'Data retention settings saved.');
+  const expected = retentionModeBefore === 'none' ? 'aws_review' : 'none';
+  const actual = await readMode();
+  if (actual !== expected) throw new Error(`Unexpected data retention mode: ${actual}`);
+}
+
 async function cleanUp() {
+  if (retentionModeBefore) {
+    await api('/bedrock/data-retention', jsonInit('PUT', { mode: retentionModeBefore }));
+  }
   const { customModels } = await api('/bedrock/custom-models');
   for (const model of customModels) {
     if ([modelName, copyName, distilledModelName, listModelName].includes(model.name)) {
@@ -509,6 +529,7 @@ async function run() {
     await createDistillationJob(page);
     await deleteModelFromList(page);
     await invocationLogging(page);
+    await dataRetention(page);
   } catch (error) {
     await screenshot(page, 'failure').catch(() => {});
     throw error;

@@ -1,3 +1,4 @@
+import { DataRetentionMode } from '@aws-sdk/client-bedrock';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { validate } from '../../../validation.js';
@@ -12,6 +13,7 @@ import {
   listCustomModels,
   stopCustomizationJob,
 } from './custom-models-service.js';
+import { getDataRetention, putDataRetention } from './data-retention-service.js';
 import {
   deleteInvocationLogging,
   getInvocationLogging,
@@ -123,6 +125,8 @@ const createJobSchema = z.discriminatedUnion('customizationType', [
   distillationJobSchema,
 ]);
 
+const dataRetentionSchema = z.object({ mode: z.enum(DataRetentionMode) });
+
 /** The settings as GET /invocation-logging answers them; null while logging is off. */
 const loadedInvocationLoggingSchema = z
   .object({
@@ -226,6 +230,14 @@ export const createCustomizationRoutes: BedrockAreaRoutes = (context) => {
   routes.get('/invocation-logging/log-groups', async (c) =>
     c.json({ logGroups: await listLogGroups(context) }),
   );
+
+  routes.get('/data-retention', async (c) =>
+    c.json({ dataRetention: await getDataRetention(context) }),
+  );
+  routes.put('/data-retention', validate('json', dataRetentionSchema), async (c) => {
+    await putDataRetention(context, c.req.valid('json').mode);
+    return c.body(null, HTTP_NO_CONTENT);
+  });
 
   return routes;
 };

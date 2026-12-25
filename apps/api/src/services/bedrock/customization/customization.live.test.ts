@@ -15,6 +15,7 @@ import type {
   CustomModelDto,
   CustomModelSummaryDto,
 } from './custom-models-service.js';
+import type { DataRetentionDto } from './data-retention-service.js';
 import type { InvocationLoggingDto, LogGroupDto } from './invocation-logging-service.js';
 import type { ModelCopyJobDto } from './model-copy-service.js';
 
@@ -363,6 +364,27 @@ describeLive('Bedrock customization (live)', () => {
 
     // Assert
     expect(response.status).toBe(HTTP_BAD_REQUEST);
+  });
+
+  it('should save and read every data retention mode of the account', async () => {
+    // Arrange: one setting for the whole account, so put back what was there
+    const read = async () =>
+      ((await send('/bedrock/data-retention')).body as { dataRetention: DataRetentionDto })
+        .dataRetention.mode;
+    const before = await read();
+
+    // Act
+    const modes: (string | null)[] = [];
+    for (const mode of ['inherit', 'provider_data_share', 'aws_review', 'none', 'default']) {
+      const saved = await send('/bedrock/data-retention', 'PUT', { mode });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(HTTP_NO_CONTENT);
+      modes.push(await read());
+    }
+    await send('/bedrock/data-retention', 'PUT', { mode: before });
+
+    // Assert
+    expect(modes).toEqual(['inherit', 'provider_data_share', 'aws_review', 'none', 'default']);
+    expect(await read()).toBe(before);
   });
 
   it('should save, read and turn off model invocation logging', async () => {

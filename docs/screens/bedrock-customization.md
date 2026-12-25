@@ -201,6 +201,24 @@ With the toggle on (built without a capture, from the console's documented field
 - CloudWatch Logs: "Log group name" (a select of the emulator's log groups; "No log groups" with a link to CloudWatch Logs when there are none), "Choose a method to authorize Bedrock" (the shared service role field, suggested name `AmazonBedrockLoggingRole_<suffix>`; label by convention), "S3 bucket for large data delivery - optional" (S3 URI).
 - "Save settings" saves (PutModelInvocationLoggingConfiguration) and flashes "Model invocation logging settings saved."; with the toggle turned off it deletes the configuration and flashes "Model invocation logging turned off.". The form then shows the saved state. An audio flag set outside Playground is kept as it is. A new role is created before the save (the emulator checks that it exists) and deleted again when the save is refused. Only what the user changed is saved: the S3 location, the CloudWatch Logs destination and each data type are applied to the current configuration on their own. When logging was turned on or off elsewhere meanwhile, the S3 location or the CloudWatch Logs destination was changed on both sides, or no destination would be left, the save is refused and an alert names what is stored now; saving again replaces it. Any other failure shows above the button.
 
+### Data retention
+
+From the Settings page of the console's newer look (a saved console page, 2026-12-24); the legacy page does not have it. Playground shows it below the logging settings.
+
+- Container header "Data retention" with the external link "Learn more" and the button "Save" (disabled until another mode is chosen). Description "Controls whether Amazon Bedrock retains data from inference requests for this account." The console adds "This setting can be changed at the project-level."; Playground has no projects, so the sentence is left out.
+- Select "Account data retention mode":
+
+| Option              | Description                                                                                                                                                                                                                                  | Mode                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Inherit             | Uses the policy configured for this account. If none is configured, the model's default applies.                                                                                                                                             | `inherit`             |
+| Default             | Retains data according to each model's default policy.                                                                                                                                                                                       | `default`             |
+| Share with provider | Shares retained inputs and outputs with the model provider for abuse detection and potential human review.                                                                                                                                   | `provider_data_share` |
+| AWS review          | Allows inputs and outputs to be retained for human review by AWS. This is required by model providers for access to some models. If the model does not require retention or human review, AWS will not retain nor review inputs and outputs. | `aws_review`          |
+| No data retention   | No data is retained from inference requests.                                                                                                                                                                                                 | `none`                |
+
+- Below the select, by Playground: "The emulator only stores this setting: a request gets the same answer in every mode."
+- "Save" sends the mode and flashes "Data retention settings saved." (by convention). It is a single value, so the user's choice wins over a change made elsewhere. A refused save shows its error below the container and keeps the choice.
+
 ## Built without a capture
 
 The list with models, the fields of a chosen VPC, both detail pages, the copy, delete and stop dialogs, the Settings fields behind the logging toggle, and the refresh buttons.
@@ -216,7 +234,7 @@ The list with models, the fields of a chosen VPC, both detail pages, the copy, d
 | Tags on custom models and jobs                                      | `jobTags` and `customModelTags` are accepted, but `ListTagsForResource` answers 404 for custom models and customization jobs, so tags could never be shown.                                                     |
 | Training and validation metrics                                     | The emulator returns none.                                                                                                                                                                                      |
 | "Learn more" on the continued pre-training banner                   | Its target is not in the capture.                                                                                                                                                                               |
-| Data retention (`PutAccountDataRetention`)                          | Works, but is not in the console's Settings capture.                                                                                                                                                            |
+| Where retained data is stored (`PutAccountDataRetentionStorage`)    | A stub, like the calls for the organization and for projects.                                                                                                                                                   |
 | "Open in playground" for a custom model                             | Converse refuses custom model ARNs (404).                                                                                                                                                                       |
 
 ## Emulator behaviour
@@ -235,3 +253,4 @@ From the write probe (`bedrock.md` "Write probe") and while building:
 - Jobs cannot be deleted (no API), so test jobs stay listed until the emulator restarts.
 - Invocation logging with CloudWatch Logs needs a log group and a role that both exist: a missing log group or an unknown role answers 400 "Failed to validate permissions for log group: `<name>`, with role: `<role arn>`". The S3 bucket is not checked (not even its name). `roleArn` is required with a CloudWatch destination, and `bucketName` with an S3 one.
 - Get answers `{}` when logging is off, and lists only the data type flags that are on.
+- `GetAccountDataRetention` and `PutAccountDataRetention` work for all five modes; the mode is `default` at first. Converse answers the same in every mode. The `...DataRetentionStorage` calls for the account, the organization and projects are stubs.

@@ -11,7 +11,8 @@ import { InfoLink } from '../../../../components/InfoLink';
 import { LoadingState } from '../../../../components/LoadingState';
 import { ResourceErrorAlert } from '../../../../components/ResourceErrorAlert';
 import { RouterLink, useFollowLink } from '../../../../components/RouterLink';
-import { useInvocationLogging } from '../customization-queries';
+import { useDataRetention, useInvocationLogging } from '../customization-queries';
+import { DataRetentionForm } from './DataRetentionForm';
 import { InvocationLoggingForm } from './InvocationLoggingForm';
 
 // Linked by path only, so this area does not import the IAM service
@@ -44,7 +45,23 @@ function ModelPermissions() {
   );
 }
 
-/** Settings, from 42-settings.html. */
+function DataRetention() {
+  const query = useDataRetention();
+  const dataRetention = freshData(query);
+  if (dataRetention) return <DataRetentionForm storedMode={dataRetention.mode} />;
+  if (query.error) {
+    return (
+      <ResourceErrorAlert
+        error={query.error}
+        resourceLabel="data retention settings"
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+  return <LoadingState text="Loading data retention settings" />;
+}
+
+/** Settings, from 42-settings.html. "Data retention" is from the console's newer Settings page. */
 export function SettingsPage() {
   const query = useInvocationLogging();
   const { error, refetch } = query;
@@ -86,6 +103,7 @@ export function SettingsPage() {
       <SpaceBetween size="l">
         <ModelPermissions />
         {renderLogging()}
+        <DataRetention />
       </SpaceBetween>
     </ContentLayout>
   );

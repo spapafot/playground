@@ -27,6 +27,7 @@ function mockSettingsApi(
 ) {
   return mockApi({
     [`GET ${API.logging}`]: { body: { loggingConfig } },
+    [`GET ${API.dataRetention}`]: { body: { dataRetention: { mode: 'default' } } },
     [`PUT ${API.logging}`]: { status: 204 },
     [`DELETE ${API.logging}`]: { status: 204 },
     [API.logGroups]: { body: { logGroups: LOG_GROUPS } },
@@ -372,5 +373,93 @@ describe('SettingsPage', () => {
     expect(enabledAfterChange).toBe(true);
     expect(save).toBeDisabled();
     expect(within(screen.getByRole('main')).queryByText('No log groups')).toBeNull();
+  });
+
+  describe('data retention', () => {
+    const modeSelect = () => screen.findByRole('button', { name: /Account data retention mode/ });
+    // Next to "Save settings" of the logging form
+    const saveButton = () => screen.getByRole('button', { name: 'Save' });
+
+    async function pickMode(user: ReturnType<typeof userEvent.setup>, label: RegExp) {
+      await user.click(await modeSelect());
+      await user.click(await screen.findByRole('option', { name: label }));
+    }
+
+    it('should show the stored mode and offer no save before it changes', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSettingsApi();
+      renderApp(PAGE);
+
+      // Act
+      const shown = await modeSelect();
+      const disabledAtFirst = (saveButton() as HTMLButtonElement).disabled;
+      await pickMode(user, /^AWS review/);
+      const enabledAfterChange = !(saveButton() as HTMLButtonElement).disabled;
+      await pickMode(user, /^Default/);
+
+      // Assert
+      expect(shown).toHaveTextContent('Default');
+      expect([disabledAtFirst, enabledAfterChange]).toEqual([true, true]);
+      expect(saveButton()).toBeDisabled();
+    });
+
+    it('should save the chosen mode', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      let mode = 'default';
+      const fetchMock = mockSettingsApi(null, {
+        [`GET ${API.dataRetention}`]: () => ({ body: { dataRetention: { mode } } }),
+        [`PUT ${API.dataRetention}`]: () => {
+          mode = 'none';
+          return { status: 204 };
+        },
+      });
+      renderApp(PAGE);
+
+      // Act
+      await pickMode(user, /^No data retention/);
+      await user.click(saveButton());
+
+      // Assert
+      expect(await screen.findByText('Data retention settings saved.')).toBeInTheDocument();
+      expect(getRequestBodies(fetchMock, 'PUT', API.dataRetention)).toEqual([{ mode: 'none' }]);
+      expect(await modeSelect()).toHaveTextContent('No data retention');
+      expect(saveButton()).toBeDisabled();
+    });
+
+    it('should keep the chosen mode and say why a save was refused', async () => {
+      // Arrange
+      const user = userEvent.setup();
+      mockSettingsApi(null, {
+        [`PUT ${API.dataRetention}`]: {
+          status: 403,
+          body: errorBody('AccessDeniedException', 'The mode may not be changed.'),
+        },
+      });
+      renderApp(PAGE);
+
+      // Act
+      await pickMode(user, /^Share with provider/);
+      await user.click(saveButton());
+
+      // Assert
+      expect(await screen.findByText('The mode may not be changed.')).toBeInTheDocument();
+      expect(await modeSelect()).toHaveTextContent('Share with provider');
+      expect(saveButton()).toBeEnabled();
+    });
+
+    it('should show a mode that this console does not know as it is stored', async () => {
+      // Arrange
+      mockSettingsApi(null, {
+        [`GET ${API.dataRetention}`]: { body: { dataRetention: { mode: 'region_only' } } },
+      });
+
+      // Act
+      renderApp(PAGE);
+
+      // Assert
+      expect(await modeSelect()).toHaveTextContent('region_only');
+    });
   });
 });

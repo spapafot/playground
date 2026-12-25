@@ -7,6 +7,8 @@ import type {
   CustomizationJobSummary,
   CustomModel,
   CustomModelSummary,
+  DataRetention,
+  DataRetentionMode,
   InvocationLogging,
   LogGroup,
   ModelCopyJob,
@@ -15,6 +17,7 @@ import type {
 
 const MODELS_PATH = `${BEDROCK_API_PATH}/custom-models`;
 const JOBS_PATH = `${BEDROCK_API_PATH}/customization-jobs`;
+const DATA_RETENTION_PATH = `${BEDROCK_API_PATH}/data-retention`;
 const LOGGING_PATH = `${BEDROCK_API_PATH}/invocation-logging`;
 
 export function customModelApiPath(arn: string): string {
@@ -77,6 +80,14 @@ export function saveInvocationLogging(input: SaveInvocationLoggingInput): Promis
 
 export function deleteInvocationLogging(): Promise<void> {
   return request<void>(LOGGING_PATH, { method: 'DELETE' });
+}
+
+export async function getDataRetention(): Promise<DataRetention> {
+  return (await request<{ dataRetention: DataRetention }>(DATA_RETENTION_PATH)).dataRetention;
+}
+
+export function saveDataRetention(mode: DataRetentionMode): Promise<void> {
+  return request<void>(DATA_RETENTION_PATH, { method: 'PUT', body: { mode } });
 }
 
 export async function listLogGroups(): Promise<LogGroup[]> {

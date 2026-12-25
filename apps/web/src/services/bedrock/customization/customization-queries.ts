@@ -9,11 +9,13 @@ import {
   deleteInvocationLogging,
   getCustomizationJob,
   getCustomModel,
+  getDataRetention,
   getInvocationLogging,
   listCustomizationJobs,
   listCustomModels,
   listLogGroups,
   listModelCopyJobs,
+  saveDataRetention,
   saveInvocationLogging,
   stopCustomizationJob,
 } from './customization-api';
@@ -27,6 +29,7 @@ import type {
   CopyModelInput,
   CustomizationJob,
   CustomModel,
+  DataRetention,
   InvocationLogging,
   LogGroup,
 } from './customization-types';
@@ -45,6 +48,7 @@ export const customizationKeys = {
   job: (arn: string) => bedrockKeys.resource('customization-jobs', arn),
   settings: SETTINGS_KEY,
   invocationLogging: [...SETTINGS_KEY, 'invocation-logging'] as const,
+  dataRetention: [...SETTINGS_KEY, 'data-retention'] as const,
   logGroups: [...SETTINGS_KEY, 'log-groups'] as const,
 };
 
@@ -112,6 +116,17 @@ export function useInvocationLogging(): UseQueryResult<InvocationLogging | null,
     queryKey: customizationKeys.invocationLogging,
     queryFn: getInvocationLogging,
   });
+}
+
+export function useDataRetention(): UseQueryResult<DataRetention, ApiError> {
+  return useQuery<DataRetention, ApiError>({
+    queryKey: customizationKeys.dataRetention,
+    queryFn: getDataRetention,
+  });
+}
+
+export function useSaveDataRetention() {
+  return useBedrockMutation(saveDataRetention, () => [customizationKeys.dataRetention]);
 }
 
 export function useLogGroups(enabled: boolean): UseQueryResult<LogGroup[], ApiError> {

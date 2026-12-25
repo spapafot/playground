@@ -5,6 +5,7 @@ import {
   CreateModelCustomizationJobCommand,
   DeleteCustomModelCommand,
   DeleteModelInvocationLoggingConfigurationCommand,
+  GetAccountDataRetentionCommand,
   GetCustomModelCommand,
   GetModelCopyJobCommand,
   GetModelCustomizationJobCommand,
@@ -12,6 +13,7 @@ import {
   ListCustomModelsCommand,
   ListModelCopyJobsCommand,
   ListModelCustomizationJobsCommand,
+  PutAccountDataRetentionCommand,
   PutModelInvocationLoggingConfigurationCommand,
   ResourceNotFoundException,
   StopModelCustomizationJobCommand,
@@ -642,6 +644,46 @@ describe('Bedrock customization routes', () => {
       // Assert
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ error: { code: 'ValidationException' } });
+    });
+  });
+
+  describe('data retention', () => {
+    it('should answer the mode of the account', async () => {
+      // Arrange
+      bedrockMock
+        .on(GetAccountDataRetentionCommand)
+        .resolves({ mode: 'aws_review', updatedAt: CREATED_AT });
+
+      // Act
+      const response = await callRoute(routes, '/data-retention');
+
+      // Assert
+      expect(response).toEqual({
+        status: 200,
+        body: { dataRetention: { mode: 'aws_review' } },
+      });
+    });
+
+    it('should save the chosen mode', async () => {
+      // Arrange
+      bedrockMock.on(PutAccountDataRetentionCommand).resolves({});
+
+      // Act
+      const response = await callRoute(routes, '/data-retention', 'PUT', { mode: 'none' });
+
+      // Assert
+      expect(response.status).toBe(204);
+      const [save] = bedrockMock.commandCalls(PutAccountDataRetentionCommand);
+      expect(save?.args[0].input).toEqual({ mode: 'none' });
+    });
+
+    it('should refuse a mode that Bedrock does not have', async () => {
+      // Act
+      const response = await callRoute(routes, '/data-retention', 'PUT', { mode: 'forever' });
+
+      // Assert
+      expect(response.status).toBe(400);
+      expect(bedrockMock.commandCalls(PutAccountDataRetentionCommand)).toHaveLength(0);
     });
   });
 

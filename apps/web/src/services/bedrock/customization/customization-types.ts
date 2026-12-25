@@ -158,6 +158,14 @@ export interface SaveInvocationLoggingInput extends InvocationLogging {
   loaded: InvocationLogging | null;
 }
 
+export type DataRetentionMode =
+  'inherit' | 'default' | 'provider_data_share' | 'aws_review' | 'none';
+
+export interface DataRetention {
+  /** A plain string: Bedrock may get modes that this console does not know. */
+  mode: string | null;
+}
+
 export interface LogGroup {
   name: string;
   arn: string | null;

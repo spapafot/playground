@@ -140,6 +140,7 @@ export const API = {
   copyJobs: '/api/bedrock/model-copy-jobs',
   jobs: '/api/bedrock/customization-jobs',
   job: (arn: string) => `/api/bedrock/customization-jobs/${encodeURIComponent(arn)}`,
+  dataRetention: '/api/bedrock/data-retention',
   logging: '/api/bedrock/invocation-logging',
   logGroups: '/api/bedrock/invocation-logging/log-groups',
   serviceRoles: '/api/bedrock/service-roles',
