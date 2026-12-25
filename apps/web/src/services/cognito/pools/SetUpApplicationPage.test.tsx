@@ -102,7 +102,7 @@ describe('SetUpApplicationPage', () => {
     await user.click(screen.getByRole('checkbox', { name: /Email/ }));
     await user.click(screen.getByRole('checkbox', { name: /Enable self-registration/ }));
     await user.click(screen.getByRole('button', { name: /Select attributes/ }));
-    await user.click(await screen.findByRole('option', { name: 'name' }));
+    await user.click(await screen.findByRole('option', { name: /^name/ }));
     const returnUrl = screen.getByRole('textbox', { name: 'Return URL' });
     await user.clear(returnUrl);
     await user.type(returnUrl, 'https://localhost:3000/callback');

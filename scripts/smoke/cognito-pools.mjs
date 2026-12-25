@@ -167,7 +167,7 @@ async function runWizard(page) {
   await nameInput.fill(appName);
   await page.getByRole('checkbox', { name: /Email/ }).check();
   await page.getByRole('button', { name: /Select attributes/ }).click();
-  await page.getByRole('option', { name: 'name', exact: true }).click();
+  await page.getByRole('option', { name: /^name/ }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Return URL' }).fill(RETURN_URL);
   await screenshot(page, 'wizard');
