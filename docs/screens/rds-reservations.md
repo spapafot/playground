@@ -8,7 +8,7 @@ Two saved console pages of 2026-11-20, both with an empty list: Capacity reserva
 
 Built without a capture (from console conventions, the RDS user guide and the API's own terms):
 
-- Purchase Reserved DB Instance, and the details page of a reserved instance.
+- Purchase Reserved DB Instance with its review, and the details page of a reserved instance.
 - Create capacity reservation, the details page of a capacity reservation, and the Modify and Cancel dialogs.
 - Both lists with rows, and the items of the Actions menu.
 
@@ -35,8 +35,9 @@ Built without a capture (from console conventions, the RDS user guide and the AP
 ### Purchase Reserved DB Instance (convention)
 
 - Container "Options": "Product description" (every product that has offerings, by its API name, such as `postgresql` or `oracle-se2(li)`), "DB instance class" (the classes with an offering for the product), "Deployment option" ("Single-AZ DB instance", "Multi-AZ DB instance"), "Term" ("1 year", "3 years"), "Offering type" ("No Upfront", "Partial Upfront", "All Upfront"), "Reservation ID - optional", "Number of DB instances".
-- Container "Pricing details": "One-time payment (per DB instance)", "Hourly charge (per DB instance)", "Total one-time payment". A note says that the emulator bills nothing, that RDS has no way to delete a reserved instance and that databases do not change.
-- Container "Tags - optional". Buttons: "Cancel", "Submit".
+- Container "Pricing details": "One-time payment (per DB instance)", "Hourly charge (per DB instance)", "Total one-time payment". A note says that the emulator bills nothing.
+- Container "Tags - optional". Buttons: "Cancel", "Review purchase".
+- "Review purchase" opens a dialog of the same name with the terms, the "Total one-time payment" and the "Total hourly charge", because on AWS a purchase costs money and cannot be canceled. The warning also says that the emulator bills nothing, changes nothing for the DB instances and cannot delete the reservation until it is reset. "Purchase" waits for the acknowledgement. A refused purchase shows its reason in the dialog.
 - The terms name exactly one offering. When there is none, the form says so under "Offering type" and sends nothing.
 
 ### Details (convention)

@@ -46,6 +46,14 @@ async function chooseClass(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await classes.findByText('db.t3.micro'));
 }
 
+async function purchase(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Review purchase' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Review purchase' }));
+  await user.click(dialog.getByRole('checkbox', { name: /I acknowledge/ }));
+  await user.click(dialog.getByRole('button', { name: 'Purchase' }));
+  return dialog;
+}
+
 describe('Reserved instances', () => {
   it('should list the reservations and open one', async () => {
     const user = userEvent.setup();
@@ -97,7 +105,7 @@ describe('Reserved instances', () => {
     await user.type(count, '2');
     expect(screen.getByText('$199.48')).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: /Reservation ID/ }), 'orders-reserved');
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await purchase(user);
 
     // Assert
     expect(await screen.findByText('Successfully purchased orders-reserved.')).toBeInTheDocument();
@@ -118,7 +126,7 @@ describe('Reserved instances', () => {
     await chooseClass(user);
 
     await user.click(screen.getByRole('radio', { name: 'Multi-AZ DB instance' }));
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await user.click(screen.getByRole('button', { name: 'Review purchase' }));
 
     expect(
       await screen.findByText('RDS has no offering with these terms. Choose other terms.'),
@@ -126,7 +134,28 @@ describe('Reserved instances', () => {
     expect(getRequestBodies(fetchMock, 'POST', LIST_API)).toEqual([]);
   });
 
-  it('should keep the form open with the reason of a refused purchase', async () => {
+  it('should buy nothing before the user acknowledged the cost', async () => {
+    // Arrange
+    const user = userEvent.setup();
+    const fetchMock = mockApi(purchaseRoutes());
+    renderApp('/rds/reserved-instances/purchase');
+    await chooseClass(user);
+    await user.click(screen.getByRole('radio', { name: 'All Upfront' }));
+
+    // Act
+    await user.click(screen.getByRole('button', { name: 'Review purchase' }));
+
+    // Assert
+    const dialog = within(await screen.findByRole('dialog', { name: 'Review purchase' }));
+    expect(dialog.getByText('$99.74')).toBeInTheDocument();
+    expect(dialog.getByText(/The emulator bills nothing/)).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Purchase' })).toBeDisabled();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Review purchase' })).not.toBeInTheDocument();
+    expect(getRequestBodies(fetchMock, 'POST', LIST_API)).toEqual([]);
+  });
+
+  it('should show the reason of a refused purchase in the dialog, and not again when it reopens', async () => {
     const user = userEvent.setup();
     mockApi({
       ...purchaseRoutes(),
@@ -138,10 +167,13 @@ describe('Reserved instances', () => {
     renderApp('/rds/reserved-instances/purchase');
     await chooseClass(user);
 
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    const dialog = await purchase(user);
 
-    expect(await screen.findByText('The quota is 40.')).toBeInTheDocument();
-    const heading = screen.getByRole('heading', { level: 1 });
-    expect(within(heading).getByText('Purchase Reserved DB Instance')).toBeInTheDocument();
+    expect(await dialog.findByText('The quota is 40.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Review purchase' }));
+    const reopened = within(await screen.findByRole('dialog', { name: 'Review purchase' }));
+    expect(reopened.queryByText('The quota is 40.')).not.toBeInTheDocument();
+    expect(reopened.getByRole('checkbox', { name: /I acknowledge/ })).not.toBeChecked();
   });
 });

@@ -82,6 +82,15 @@ async function walkPurchase({ page, log, openPage, screenshot, expectText, choos
   );
   await expectText(`$${(offering.fixedPrice * 2).toFixed(2)}`);
   await screenshot('purchase');
+  await page.getByRole('button', { name: 'Review purchase' }).click();
+  const review = page.getByRole('dialog', { name: 'Review purchase' });
+  await review.getByText('A purchase cannot be canceled').waitFor();
+  if (await review.getByRole('button', { name: 'Purchase' }).isEnabled()) {
+    throw new Error('The purchase does not wait for the acknowledgement.');
+  }
+  await screenshot('review-purchase');
+  await review.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await review.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('heading', { level: 1, name: /Reserved instances/ }).waitFor();
   await screenshot('reserved-instances');

@@ -33,6 +33,8 @@ import {
   useReservedOfferings,
   useReservedProducts,
 } from './reservations-queries';
+import type { PurchaseReservedInstanceInput } from './reservations-types';
+import { ReviewPurchaseModal } from './ReviewPurchaseModal';
 
 const ONE_YEAR_SECONDS = 31_536_000;
 const DEPLOYMENT_ITEMS = [
@@ -62,6 +64,7 @@ export function PurchaseReservedInstancePage() {
   const [count, setCount] = useState('1');
   const [tags, setTags] = useState<TagDraft[]>([]);
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isReviewing, setReviewing] = useState(false);
   const offerings = useReservedOfferings(product);
 
   const productOfferings = offerings.data ?? [];
@@ -95,185 +98,208 @@ export function PurchaseReservedInstancePage() {
     setInstanceClass(null);
   }
 
-  function submit(event: FormEvent): void {
+  function review(event: FormEvent): void {
     event.preventDefault();
     setHasSubmitted(true);
     if (Object.values(errors).some(Boolean) || tagErrors.some(Boolean) || !offering) return;
-    purchase.mutate(
-      {
+    purchase.reset();
+    setReviewing(true);
+  }
+
+  function submit(input: PurchaseReservedInstanceInput): void {
+    purchase.mutate(input, {
+      onSuccess: (reservation) => {
+        notify({
+          type: 'success',
+          content: `Successfully purchased ${reservation.reservedInstanceId}.`,
+        });
+        navigate(rdsPaths.reservedInstances);
+      },
+    });
+  }
+
+  const input: PurchaseReservedInstanceInput | null = offering
+    ? {
         offeringId: offering.offeringId,
         ...(reservedInstanceId && { reservedInstanceId }),
         instanceCount,
         tags,
-      },
-      {
-        onSuccess: (reservation) => {
-          notify({
-            type: 'success',
-            content: `Successfully purchased ${reservation.reservedInstanceId}.`,
-          });
-          navigate(rdsPaths.reservedInstances);
-        },
-      },
-    );
-  }
+      }
+    : null;
 
   return (
-    <form onSubmit={submit} noValidate>
-      <Form
-        errorText={purchase.error?.message}
-        header={
-          <Header variant="h1" info={<InfoLink topic="Reserved instances" />}>
-            Purchase Reserved DB Instance
-          </Header>
-        }
-        actions={
-          <FormActions
-            submitLabel="Submit"
-            isSubmitting={purchase.isPending}
-            onCancel={() => navigate(rdsPaths.reservedInstances)}
-          />
-        }
-      >
-        <SpaceBetween size="l">
-          <Container header={<Header variant="h2">Options</Header>}>
-            <SpaceBetween size="l">
-              <FormField
-                label="Product description"
-                description="The DB engine and the license of the DB instances."
-                controlId="reserved-product"
-                errorText={shown(errors.product)}
-              >
-                <Select
+    <>
+      <form onSubmit={review} noValidate>
+        <Form
+          header={
+            <Header variant="h1" info={<InfoLink topic="Reserved instances" />}>
+              Purchase Reserved DB Instance
+            </Header>
+          }
+          actions={
+            <FormActions
+              submitLabel="Review purchase"
+              isSubmitting={false}
+              onCancel={() => navigate(rdsPaths.reservedInstances)}
+            />
+          }
+        >
+          <SpaceBetween size="l">
+            <Container header={<Header variant="h2">Options</Header>}>
+              <SpaceBetween size="l">
+                <FormField
+                  label="Product description"
+                  description="The DB engine and the license of the DB instances."
                   controlId="reserved-product"
-                  filteringType="auto"
-                  options={toOptions(products.data ?? [])}
-                  selectedOption={product ? { value: product, label: product } : null}
-                  placeholder="Choose a product description"
-                  empty="No products"
-                  onChange={({ detail }) => chooseProduct(detail.selectedOption.value ?? null)}
-                  {...lookupStatusProps(products, 'Loading products')}
-                />
-              </FormField>
-              <FormField
-                label="DB instance class"
-                controlId="reserved-class"
-                errorText={shown(errors.instanceClass)}
-              >
-                <Select
+                  errorText={shown(errors.product)}
+                >
+                  <Select
+                    controlId="reserved-product"
+                    filteringType="auto"
+                    options={toOptions(products.data ?? [])}
+                    selectedOption={product ? { value: product, label: product } : null}
+                    placeholder="Choose a product description"
+                    empty="No products"
+                    onChange={({ detail }) => chooseProduct(detail.selectedOption.value ?? null)}
+                    {...lookupStatusProps(products, 'Loading products')}
+                  />
+                </FormField>
+                <FormField
+                  label="DB instance class"
                   controlId="reserved-class"
-                  filteringType="auto"
-                  disabled={product === null}
-                  options={classOptions}
-                  selectedOption={
-                    classOptions.find((option) => option.value === instanceClass) ?? null
+                  errorText={shown(errors.instanceClass)}
+                >
+                  <Select
+                    controlId="reserved-class"
+                    filteringType="auto"
+                    disabled={product === null}
+                    options={classOptions}
+                    selectedOption={
+                      classOptions.find((option) => option.value === instanceClass) ?? null
+                    }
+                    placeholder="Choose a DB instance class"
+                    empty="No DB instance classes"
+                    onChange={({ detail }) => setInstanceClass(detail.selectedOption.value ?? null)}
+                    {...lookupStatusProps(offerings, 'Loading DB instance classes')}
+                  />
+                </FormField>
+                <FormField label="Deployment option">
+                  <RadioGroup
+                    ariaLabel="Deployment option"
+                    value={deployment}
+                    items={DEPLOYMENT_ITEMS}
+                    onChange={({ detail }) => setDeployment(detail.value)}
+                  />
+                </FormField>
+                <FormField label="Term">
+                  <RadioGroup
+                    ariaLabel="Term"
+                    value={String(durationSeconds)}
+                    items={termItems}
+                    onChange={({ detail }) => setDurationSeconds(Number(detail.value))}
+                  />
+                </FormField>
+                <FormField
+                  label="Offering type"
+                  description="How much of the price you pay at the start of the term."
+                  errorText={shown(errors.offering)}
+                >
+                  <RadioGroup
+                    ariaLabel="Offering type"
+                    value={offeringType}
+                    items={OFFERING_TYPE_ITEMS}
+                    onChange={({ detail }) => setOfferingType(detail.value)}
+                  />
+                </FormField>
+                <FormField
+                  label={
+                    <span>
+                      Reservation ID - <i>optional</i>
+                    </span>
                   }
-                  placeholder="Choose a DB instance class"
-                  empty="No DB instance classes"
-                  onChange={({ detail }) => setInstanceClass(detail.selectedOption.value ?? null)}
-                  {...lookupStatusProps(offerings, 'Loading DB instance classes')}
-                />
-              </FormField>
-              <FormField label="Deployment option">
-                <RadioGroup
-                  ariaLabel="Deployment option"
-                  value={deployment}
-                  items={DEPLOYMENT_ITEMS}
-                  onChange={({ detail }) => setDeployment(detail.value)}
-                />
-              </FormField>
-              <FormField label="Term">
-                <RadioGroup
-                  ariaLabel="Term"
-                  value={String(durationSeconds)}
-                  items={termItems}
-                  onChange={({ detail }) => setDurationSeconds(Number(detail.value))}
-                />
-              </FormField>
-              <FormField
-                label="Offering type"
-                description="How much of the price you pay at the start of the term."
-                errorText={shown(errors.offering)}
-              >
-                <RadioGroup
-                  ariaLabel="Offering type"
-                  value={offeringType}
-                  items={OFFERING_TYPE_ITEMS}
-                  onChange={({ detail }) => setOfferingType(detail.value)}
-                />
-              </FormField>
-              <FormField
-                label={
-                  <span>
-                    Reservation ID - <i>optional</i>
-                  </span>
-                }
-                description="Helps you to find the purchase later. RDS generates an ID without one."
-                constraintText={RESERVED_ID_CONSTRAINT}
-                controlId="reserved-id"
-                errorText={shown(errors.reservedInstanceId)}
-              >
-                <Input
+                  description="Helps you to find the purchase later. RDS generates an ID without one."
+                  constraintText={RESERVED_ID_CONSTRAINT}
                   controlId="reserved-id"
-                  value={reservedInstanceId}
-                  onChange={({ detail }) => setReservedInstanceId(detail.value.trim())}
-                />
-              </FormField>
-              <FormField
-                label="Number of DB instances"
-                controlId="reserved-count"
-                errorText={shown(errors.count)}
-              >
-                <Input
+                  errorText={shown(errors.reservedInstanceId)}
+                >
+                  <Input
+                    controlId="reserved-id"
+                    value={reservedInstanceId}
+                    onChange={({ detail }) => setReservedInstanceId(detail.value.trim())}
+                  />
+                </FormField>
+                <FormField
+                  label="Number of DB instances"
                   controlId="reserved-count"
-                  type="number"
-                  inputMode="numeric"
-                  value={count}
-                  onChange={({ detail }) => setCount(detail.value)}
+                  errorText={shown(errors.count)}
+                >
+                  <Input
+                    controlId="reserved-count"
+                    type="number"
+                    inputMode="numeric"
+                    value={count}
+                    onChange={({ detail }) => setCount(detail.value)}
+                  />
+                </FormField>
+              </SpaceBetween>
+            </Container>
+            <Container header={<Header variant="h2">Pricing details</Header>}>
+              <SpaceBetween size="m">
+                <KeyValuePairs
+                  columns={3}
+                  items={[
+                    {
+                      label: 'One-time payment (per DB instance)',
+                      value: offering
+                        ? formatPrice(offering.fixedPrice, offering.currencyCode)
+                        : '-',
+                    },
+                    {
+                      label: 'Hourly charge (per DB instance)',
+                      value: offering
+                        ? formatPrice(offering.hourlyPrice, offering.currencyCode)
+                        : '-',
+                    },
+                    {
+                      label: 'Total one-time payment',
+                      value: offering
+                        ? formatPrice(offering.fixedPrice * instanceCount, offering.currencyCode)
+                        : '-',
+                    },
+                  ]}
                 />
-              </FormField>
-            </SpaceBetween>
-          </Container>
-          <Container header={<Header variant="h2">Pricing details</Header>}>
-            <SpaceBetween size="m">
-              <KeyValuePairs
-                columns={3}
-                items={[
-                  {
-                    label: 'One-time payment (per DB instance)',
-                    value: offering ? formatPrice(offering.fixedPrice, offering.currencyCode) : '-',
-                  },
-                  {
-                    label: 'Hourly charge (per DB instance)',
-                    value: offering
-                      ? formatPrice(offering.hourlyPrice, offering.currencyCode)
-                      : '-',
-                  },
-                  {
-                    label: 'Total one-time payment',
-                    value: offering
-                      ? formatPrice(offering.fixedPrice * instanceCount, offering.currencyCode)
-                      : '-',
-                  },
-                ]}
+                <Alert type="info">{NO_BILLING_TEXT}</Alert>
+              </SpaceBetween>
+            </Container>
+            <Container
+              header={
+                <Header variant="h2">
+                  Tags - <i>optional</i>
+                </Header>
+              }
+            >
+              <TagsEditor
+                tags={tags}
+                keyErrors={hasSubmitted ? tagErrors : {}}
+                onChange={setTags}
               />
-              <Alert type="info">
-                {NO_BILLING_TEXT} It keeps the reservation in the list until it stops, because RDS
-                has no way to delete one. Your databases do not change.
-              </Alert>
-            </SpaceBetween>
-          </Container>
-          <Container
-            header={
-              <Header variant="h2">
-                Tags - <i>optional</i>
-              </Header>
-            }
-          >
-            <TagsEditor tags={tags} keyErrors={hasSubmitted ? tagErrors : {}} onChange={setTags} />
-          </Container>
-        </SpaceBetween>
-      </Form>
-    </form>
+            </Container>
+          </SpaceBetween>
+        </Form>
+      </form>
+      {isReviewing && offering && input && (
+        <ReviewPurchaseModal
+          offering={offering}
+          input={input}
+          isPurchasing={purchase.isPending}
+          error={purchase.error}
+          onPurchase={() => submit(input)}
+          onDismiss={() => {
+            // A purchase on its way goes through; a second one would buy twice
+            if (!purchase.isPending) setReviewing(false);
+          }}
+        />
+      )}
+    </>
   );
 }
