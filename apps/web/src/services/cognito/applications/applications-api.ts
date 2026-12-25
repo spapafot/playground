@@ -1,5 +1,6 @@
-import { request } from '../../../api/client';
+import { API_BASE_PATH, request } from '../../../api/client';
 import { userPoolApiPath } from '../cognito-queries';
+import { readAsBase64 } from '../image-file';
 import type {
   AppClientChanges,
   AppClientDetail,
@@ -45,6 +46,15 @@ function customDomainPath(poolId: string): string {
 
 function managedLoginPath(poolId: string, part: string): string {
   return `${userPoolApiPath(poolId)}/managed-login/${part}`;
+}
+
+function hostedUiLogoPath(poolId: string): string {
+  return managedLoginPath(poolId, 'ui-customization/logo');
+}
+
+/** For an <img>. The version makes the browser load the image again after it was replaced. */
+export function hostedUiLogoUrl(poolId: string, version: string | null): string {
+  return `${API_BASE_PATH}${hostedUiLogoPath(poolId)}?version=${encodeURIComponent(version ?? '')}`;
 }
 
 export const applicationsApi = {
@@ -233,6 +243,15 @@ export const applicationsApi = {
         managedLoginPath(poolId, 'ui-customization'),
       )
     ).uiCustomization,
+
+  setHostedUiLogo: async (poolId: string, file: File): Promise<void> =>
+    request<void>(hostedUiLogoPath(poolId), {
+      method: 'PUT',
+      body: { image: await readAsBase64(file) },
+    }),
+
+  deleteHostedUiLogo: (poolId: string): Promise<void> =>
+    request<void>(hostedUiLogoPath(poolId), { method: 'DELETE' }),
 
   /** `loaded` is the CSS that the form was opened with. */
   setUiCustomization: async (

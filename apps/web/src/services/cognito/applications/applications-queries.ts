@@ -296,3 +296,17 @@ export function useSetUiCustomization(poolId: string) {
     () => [applicationsKeys.uiCustomization(poolId)],
   );
 }
+
+export function useSetHostedUiLogo(poolId: string) {
+  return useCognitoMutation(
+    (file: File) => applicationsApi.setHostedUiLogo(poolId, file),
+    () => [applicationsKeys.uiCustomization(poolId)],
+  );
+}
+
+export function useDeleteHostedUiLogo(poolId: string) {
+  return useCognitoMutation(
+    () => applicationsApi.deleteHostedUiLogo(poolId),
+    () => [applicationsKeys.uiCustomization(poolId)],
+  );
+}

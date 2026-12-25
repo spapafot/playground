@@ -37,6 +37,7 @@ export const applicationsApiUrls = {
   terms: `${poolUrl}/managed-login/terms`,
   termsDocument: (termsId: string = TEST_TERMS_ID) => `${poolUrl}/managed-login/terms/${termsId}`,
   uiCustomization: `${poolUrl}/managed-login/ui-customization`,
+  hostedUiLogo: `${poolUrl}/managed-login/ui-customization/logo`,
 };
 
 export function createAppClientSummary(

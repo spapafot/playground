@@ -8,6 +8,7 @@ interface DeleteConfirmationModalProps {
   title: string;
   children: ReactNode;
   loading: boolean;
+  confirmLabel?: string;
   onConfirm: () => void;
   onDismiss: () => void;
 }
@@ -17,6 +18,7 @@ export function DeleteConfirmationModal({
   title,
   children,
   loading,
+  confirmLabel = 'Delete',
   onConfirm,
   onDismiss,
 }: DeleteConfirmationModalProps) {
@@ -33,7 +35,7 @@ export function DeleteConfirmationModal({
               Cancel
             </Button>
             <Button variant="primary" loading={loading} onClick={onConfirm}>
-              Delete
+              {confirmLabel}
             </Button>
           </SpaceBetween>
         </Box>

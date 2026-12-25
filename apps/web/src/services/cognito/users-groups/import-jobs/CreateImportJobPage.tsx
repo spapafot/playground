@@ -2,7 +2,7 @@ import Alert from '@cloudscape-design/components/alert';
 import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Container from '@cloudscape-design/components/container';
-import FileUpload, { type FileUploadProps } from '@cloudscape-design/components/file-upload';
+import FileUpload from '@cloudscape-design/components/file-upload';
 import Form from '@cloudscape-design/components/form';
 import FormField from '@cloudscape-design/components/form-field';
 import Header from '@cloudscape-design/components/header';
@@ -18,6 +18,7 @@ import { dialogFailure } from '../../../../components/dialog-failure';
 import { DialogError } from '../../../../components/DialogError';
 import { FormActions } from '../../../../components/FormActions';
 import { useNotifications, useReportError } from '../../../../shell/notifications';
+import { FILE_UPLOAD_STRINGS } from '../../file-upload-strings';
 import { RoleSelect } from '../components/RoleSelect';
 import { usersGroupsApi } from '../users-groups-api';
 import { usersGroupsPaths } from '../users-groups-paths';
@@ -39,16 +40,6 @@ const HTTP_CONFLICT = 409;
 const CSV_MIME_TYPE = 'text/csv';
 /** A failure in the browser itself has no HTTP status. */
 const NO_HTTP_STATUS = 0;
-
-const FILE_UPLOAD_STRINGS: FileUploadProps.I18nStrings = {
-  uploadButtonText: () => 'Choose file',
-  dropzoneText: () => 'Drop a file to upload',
-  removeFileAriaLabel: (_fileIndex, fileName) => `Remove file ${fileName}`,
-  limitShowFewer: 'Show fewer files',
-  limitShowMore: 'Show more files',
-  errorIconAriaLabel: 'Error',
-  warningIconAriaLabel: 'Warning',
-};
 
 const ROLE_ITEMS: { value: RoleChoice; label: string; description: string }[] = [
   {
